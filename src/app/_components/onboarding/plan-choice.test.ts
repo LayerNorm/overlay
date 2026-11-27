@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { planChoiceReason } from './OnboardingPlanChoice'
+import { planChoiceReason } from './plan-choice'
 
 const summary = (subscription: Record<string, unknown>, state: string) => ({ subscription, executionAccess: { state, canExecute: state === 'ready' } }) as never
 const unseen = { firstTask: false, paidFeature: false }
