@@ -95,9 +95,13 @@ behind a GitHub runner backlog when this was written).
 - Done: canonical local checkout is `~/Downloads/overlay`; new worktrees go in
   `~/Downloads/overlay-worktrees/`. The old `~/Downloads/overlay-mono` stays only until its
   open sessions and older worktrees finish.
-- Owner action: create the `mac-release` and `release-publish` environments in this repository
-  and re-enter the Apple signing, notarization and `SENTRY_DSN` secrets before the next desktop
-  release.
+- Done (2026-11-28): the `mac-release` and `release-publish` environments exist here, with the old
+  repository's protection (`DevelopedByDev` approves, protected branches only).
+- Owner action: re-enter the Apple signing, notarization and `SENTRY_DSN` secrets in `mac-release`
+  before the next desktop release.
+- Open: Desktop 0.6.0 and older look for updates in the archived `LayerNorm/overlay-desktop`. The
+  first release from here must also reach that feed (proposed: unarchive it, publish the same
+  signed files, archive it again), tested by updating a real 0.6.0 app. Not decided or tested.
 
 ## Phase 4 record
 

@@ -60,7 +60,11 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   npmjs.com must name `LayerNorm` / `overlay` / `publish-agent-host.yml` / `Production` exactly
   and allow `npm publish` (new ones allow only `npm stage publish`). npm can't edit one: delete
   and recreate it, then publish within 2 days or it expires. A refused sign-in shows as a 404
-  on the upload; the reason is the `oidc` line in the publish step's verbose log.
+  on the upload; the reason is the `oidc` line in the publish step's verbose log. npm reviews an
+  upload before it is public, so wait for it before rerunning the workflow or moving the desktop pin.
+- **Desktop host lockfile:** `apps/desktop/agent-host-bundle/package-lock.json` is npm's, so Bun's
+  7-day rule does not cover it. After a relock, check publish dates and lock anything younger
+  (except our own packages) to an older allowed version.
 
 ## Building, testing and releasing
 
@@ -85,7 +89,8 @@ releases install without a restored cache.
   `latest-mac.yml`. Desktop releases are therefore the only releases marked latest here; any
   other release must be created as a prerelease or with `--latest=false`. The workflow needs
   the `mac-release` environment (Apple signing and notarization secrets, `SENTRY_DSN`) and the
-  `release-publish` environment.
+  `release-publish` environment. Apps up to 0.6.0 still check the archived
+  `LayerNorm/overlay-desktop`, so the first release from here must also reach that feed.
 - **Mobile EAS builds** upload the repository from the root and build `apps/mobile`. Mobile's
   `scripts/prepare-eas-workspace.cjs` refuses to run outside the monorepo, so a mobile build
   always uses the same shared code as web at that commit.
