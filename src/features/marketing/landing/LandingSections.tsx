@@ -5,7 +5,7 @@ import {
   Terminal, Users, Zap,
 } from 'lucide-react'
 import { OverlayMark } from '@/components/brand/OverlayMark'
-import { MARKETING_MCP_DOCS_URL, MARKETING_SLACK_INSTALL_PATH } from '@/shared/marketing/marketing'
+import { MARKETING_MCP_DOCS_URL, MARKETING_SELF_HOSTING_DOCS_URL, MARKETING_SLACK_INSTALL_PATH } from '@/shared/marketing/marketing'
 import { AppleMark } from './AppleMark'
 import { GithubMark } from './GithubMark'
 import { LandingAgent, LandingPerson, LANDING_PEOPLE, type LandingAgentId, type LandingPersonId } from './LandingAgent'
@@ -274,10 +274,10 @@ export function CloudSection() {
         </div>
         <div className="cell" id="open-source">
           <div className="art">
-            <div className="code-card"><span className="p">$</span> git clone overlay<br /><span className="p">$</span> docker compose up<br /><span className="p">#</span> AGPL-3.0 · self-hosted</div>
+            <div className="code-card"><span className="p">$</span> git clone https://github.com/LayerNorm/overlay.git<br /><span className="p">$</span> cd overlay<br /><span className="p">#</span> AGPL-3.0 · self-hosted</div>
           </div>
           <h3 className="h3">Hosted, or on your servers</h3>
-          <p className="body">Use our cloud, or self-host the open-source release on infrastructure you control.</p>
+          <p className="body">Use our cloud, or <a href={MARKETING_SELF_HOSTING_DOCS_URL}>self-host the open-source release</a> on infrastructure you control.</p>
         </div>
       </div>
     </section>
