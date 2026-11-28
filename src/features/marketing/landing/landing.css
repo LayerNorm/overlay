@@ -166,7 +166,7 @@
 .sl .plats .tool { white-space: nowrap; }
 .sl .share-row { display: flex; align-items: center; gap: 8px; padding: 7px 12px; }
 .sl .share-row .role { margin-left: auto; font-size: 11px; color: var(--sl-faint); }
-.sl .code-card { width: 100%; max-width: 260px; line-height: 1.8; }
+.sl .code-card { overflow-wrap: anywhere; width: 100%; max-width: 260px; line-height: 1.8; }
 
 /* Control list */
 .sl .split { display: grid; grid-template-columns: 340px 1fr; gap: 56px; }

@@ -9,6 +9,7 @@ import {
   MARKETING_DOCS_URL,
   MARKETING_GITHUB_URL,
   MARKETING_SALES_URL,
+  MARKETING_SELF_HOSTING_DOCS_URL,
 } from "@/shared/marketing/marketing";
 
 const linkClass =
@@ -23,7 +24,7 @@ const FOOTER_COLUMNS: Array<{ title: string; links: FootLink[] }> = [
     title: "Product",
     links: [
       { label: "Agents", href: "/home#control-plane" },
-      { label: "Platforms", href: "/home#get-overlay" },
+      { label: "Platforms", href: "/home#cloud" },
       { label: "Computers", href: "/home#ai-employees" },
       { label: "Automations", href: "/home#deploy" },
       { label: "Pricing", href: "/pricing" },
@@ -36,7 +37,7 @@ const FOOTER_COLUMNS: Array<{ title: string; links: FootLink[] }> = [
       { label: "Docs", href: MARKETING_DOCS_URL, external: true },
       { label: "Blog", href: "/blog" },
       { label: "Changelog", href: "/changelog" },
-      { label: "Self-hosting", href: "/self-hosting" },
+      { label: "Self-hosting", href: MARKETING_SELF_HOSTING_DOCS_URL, external: true },
       { label: "Compare", href: "/compare" },
     ],
   },
