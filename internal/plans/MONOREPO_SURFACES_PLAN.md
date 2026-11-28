@@ -99,9 +99,9 @@ behind a GitHub runner backlog when this was written).
   repository's protection (`DevelopedByDev` approves, protected branches only).
 - Owner action: re-enter the Apple signing, notarization and `SENTRY_DSN` secrets in `mac-release`
   before the next desktop release.
-- Open: Desktop 0.6.0 and older look for updates in the archived `LayerNorm/overlay-desktop`. The
-  first release from here must also reach that feed (proposed: unarchive it, publish the same
-  signed files, archive it again), tested by updating a real 0.6.0 app. Not decided or tested.
+- Decided (2026-11-28): Desktop 0.7.0 goes out in both repositories, because 0.6.0 and older look
+  for updates in the archived `LayerNorm/overlay-desktop`. Steps: `internal/develop/surfaces.md`.
+  Version prepared; not built, released or tested (waits for the signing secrets).
 
 ## Phase 4 record
 
