@@ -28,7 +28,7 @@ WorkOS sign-in flows require the local callback URL to match the WorkOS applicat
 
 For OIDC deployments, including Keycloak-compatible realm issuers, verify browser callback wiring and token claims before production use.
 
-Default web sign-in/sign-up and server SSO callbacks use the shared authenticated home (`/app/work`) when no return destination is supplied. Explicit same-origin paths, including `/account`, and supported desktop handoff redirects retain their existing validation and routing.
+Default web sign-in/sign-up and server SSO callbacks use the shared authenticated home (`/app`, which opens Agents by default) when no return destination is supplied. Explicit same-origin paths, including `/account`, and supported desktop handoff redirects retain their existing validation and routing.
 
 Protected-route sign-in redirects preserve the full path and query for both missing and invalid sessions, including Better Auth sign-in. In particular, `/account?desktop_code_challenge=...` must retain its PKCE challenge through sign-in and the account-settings alias; do not reduce the return destination to a pathname. Protected APIs still return 401 JSON rather than browser redirects.
 

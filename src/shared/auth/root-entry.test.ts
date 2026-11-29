@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   ROOT_APP_DESTINATION,
+  ROOT_APP_FALLBACK_DESTINATION,
   classifyRootSessionResponse,
   resolveRootEntryDestination,
 } from './root-entry'
@@ -50,4 +51,8 @@ test('an incomplete authenticated payload is treated as signed out', () => {
     }),
     'unauthenticated',
   )
+})
+
+test('people who never arranged their sidebar land on Agents', () => {
+  assert.equal(ROOT_APP_FALLBACK_DESTINATION, '/app/agents')
 })

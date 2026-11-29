@@ -102,6 +102,8 @@ function AuthenticatedOnboardingShell({
   const dismissIntro = useCallback(() => setIntro(false), []);
   const skip = useCallback(() => {
     enableChecklist(workspaceId, false);
+    // Setup can cover any page, so skipping opens the default one, as finishing does.
+    router.replace(buildWorkspaceHref(workspaceId, "/app/agents"));
     // If saving fails, still open the workspace for this visit; setup resumes next time.
     void skipOnboarding(workspaceId).then(
       () => {
@@ -109,7 +111,7 @@ function AuthenticatedOnboardingShell({
       },
       () => setBypass(true),
     );
-  }, [workspaceId]);
+  }, [buildWorkspaceHref, router, workspaceId]);
   useEffect(() => {
     const abort = new AbortController();
     void (async () => {

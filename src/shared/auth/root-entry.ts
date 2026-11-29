@@ -1,7 +1,7 @@
 /** Where a signed-in person lands: `/app`, which opens the first page in their sidebar. */
 export const ROOT_APP_DESTINATION = '/app'
-/** Where `/app` sends a person who never arranged their sidebar: Work. */
-export const ROOT_APP_FALLBACK_DESTINATION = '/app/work'
+/** Where `/app` sends a person who never arranged their sidebar, and the fallback everywhere else: Agents. */
+export const ROOT_APP_FALLBACK_DESTINATION = '/app/agents'
 
 export type RootSessionResolution =
   | 'authenticated'

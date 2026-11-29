@@ -32,7 +32,7 @@ export const DEFAULT_OVERLAY_BRAND_CONFIG: OverlayBrandConfig = {
   shortName: 'Overlay',
   logoSrc: '/assets/overlay-logo.png',
   logoAlt: '',
-  homeHref: '/app/work',
+  homeHref: '/app/agents',
   supportEmail: 'divyansh@layernorm.co',
   organizationName: 'Overlay',
 }

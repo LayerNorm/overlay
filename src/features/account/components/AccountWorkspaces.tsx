@@ -32,7 +32,7 @@ export function AccountWorkspaces() {
     setError(null)
     try {
       await overlayAppClient.workspaces.activate(workspaceId)
-      router.push(buildWorkspaceHref(workspaceId, '/app/work'))
+      router.push(buildWorkspaceHref(workspaceId, '/app/agents'))
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not open the workspace.')
     } finally {
@@ -46,7 +46,7 @@ export function AccountWorkspaces() {
     setBusy(invitationId)
     try {
       const result = await identityRequest<WorkspaceInvitationAcceptResponse>(`/api/v1/workspace-invitations/${encodeURIComponent(invitationId)}/accept`, { method: 'POST', headers: { 'idempotency-key': `accept-invitation:${invitationId}` } })
-      router.push(buildWorkspaceHref(result.workspace.id, '/app/work'))
+      router.push(buildWorkspaceHref(result.workspace.id, '/app/agents'))
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not accept the invitation.') }
     finally { setBusy(null) }
   }
@@ -56,13 +56,13 @@ export function AccountWorkspaces() {
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {directory === undefined ? <p className="text-sm text-muted-foreground" role="status">Loading workspaces...</p> : null}
     {directory?.workspaces.length === 0 ? <p className="py-4 text-sm text-muted-foreground">You have no workspaces yet.</p> : null}
-    <div className="space-y-3">{directory?.workspaces.map((workspace) => <Link key={workspace.id} href={buildWorkspaceHref(workspace.id, '/app/work')} aria-busy={busy === workspace.id} onNavigate={(event) => { event.preventDefault(); void openWorkspace(workspace.id) }} className="-mx-3 flex items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-(--surface-subtle) focus-visible:outline-ring">
+    <div className="space-y-3">{directory?.workspaces.map((workspace) => <Link key={workspace.id} href={buildWorkspaceHref(workspace.id, '/app/agents')} aria-busy={busy === workspace.id} onNavigate={(event) => { event.preventDefault(); void openWorkspace(workspace.id) }} className="-mx-3 flex items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-(--surface-subtle) focus-visible:outline-ring">
       <WorkspaceAvatar workspace={workspace} />
       <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{workspace.name}</p><p className="mt-1 text-xs text-muted-foreground">{workspaceMemberLabel(workspace)}</p></div>
       <span className="text-xs capitalize text-muted-foreground">{workspace.role}</span><ChevronRight className="size-4 text-muted-foreground" />
     </Link>)}</div>
     {directory?.invitations.length ? <div className="mt-6 space-y-3"><h3 className="text-sm font-medium">Invitations</h3>{directory.invitations.map((invitation) => <div key={invitation.id} className="flex items-center gap-3"><div className="min-w-0 flex-1 text-sm"><p className="truncate">{invitation.workspaceName}</p><p className="text-xs capitalize text-muted-foreground">{invitation.role}</p></div><Button size="sm" variant="secondary" disabled={Boolean(busy)} onClick={() => void accept(invitation.id)}>{busy === invitation.id ? 'Joining...' : 'Join'}</Button></div>)}</div> : null}
-    <Dialog open={creating} onOpenChange={setCreating}>{creating ? <CreateAccountWorkspace onCancel={() => setCreating(false)} onCreated={(id) => { setCreating(false); router.push(buildWorkspaceHref(id, '/app/work')) }} /> : null}</Dialog>
+    <Dialog open={creating} onOpenChange={setCreating}>{creating ? <CreateAccountWorkspace onCancel={() => setCreating(false)} onCreated={(id) => { setCreating(false); router.push(buildWorkspaceHref(id, '/app/agents')) }} /> : null}</Dialog>
   </section>
 }
 
