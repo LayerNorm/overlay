@@ -43,6 +43,9 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
   `page.context` from the framed app's exact origin and window, so the app never sees the
   person's browsing unless they open the + menu or choose "Add this page". Page text is capped
   at `PAGE_TEXT_LIMIT` (60,000 characters); Chrome's own pages are never read.
+- **Icons.** `public/icons/` is scaled from the web app's `src/app/icon.png`, so the logo matches
+  every other surface. Only the 16px size enlarges the mark on its tile; at the normal scale its
+  two eyes blur into one bar. Regenerate all four when the web icon changes.
 - **Minimal permissions.** `sidePanel`, `scripting` and host access. No content scripts, no
   `externally_connectable`, no `tabs`, `storage` or `debugger`. Later phases add only what
   they use.
