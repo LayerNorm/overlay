@@ -53,7 +53,7 @@ export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClo
     }
   }
   return (
-    <DialogFrame open={open} onOpenChange={(next) => { if (!next) onClose() }} className="max-w-2xl"
+    <DialogFrame open={open} onOpenChange={(next) => { if (!next) onClose() }} className="max-h-[calc(100dvh-2rem)] w-[min(600px,92vw)] overflow-y-auto"
       title={reason === 'first_task' ? 'Your first task is done' : 'Your free trial has ended'}
       description={reason === 'first_task' ? 'Keep Overlay working for you. Choose how you want to run it.' : 'Choose how you want to run Overlay from here.'}>
       <div className="grid gap-3 sm:grid-cols-2">
