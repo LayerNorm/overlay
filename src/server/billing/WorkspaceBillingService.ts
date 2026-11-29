@@ -13,6 +13,7 @@ import {
   isValidTopUpAmount,
   quantityToPlanAmountCents,
 } from '@/shared/billing/billing-pricing'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { validateAutoTopUpInput } from '@/shared/billing/auto-top-up'
 import { billingPeriodStartOf, composeWorkspaceBillingSummary } from '@/shared/billing/workspace-billing-summary'
 import type { BillingRepository } from './BillingRepository'
@@ -162,6 +163,8 @@ export class WorkspaceBillingService {
   }): Promise<{ url: string | null }> {
     const { account, workspaceId } = await this.requireTopUpAccount(args)
     if (!isValidTopUpAmount(args.amountCents)) this.fail('Unsupported top-up amount.', 400)
+    const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    if (isWorkspaceTrial(plan)) this.fail('Add a plan before adding usage.', 409)
     const result = await this.deps.billingProvider().createCheckoutSession({
       userId: args.actorUserId,
       billingAccountId: account.billingAccountId,

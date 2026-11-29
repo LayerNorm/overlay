@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { canManageWorkspace } from '@overlay/workspace-contracts'
-import { EXECUTION_ACCESS_MESSAGES, workspaceExecutionAccess, type WorkspaceExecutionAccess } from '@/shared/billing/execution-access'
+import { EXECUTION_ACCESS_MESSAGES, isWorkspaceTrial, workspaceExecutionAccess, type WorkspaceExecutionAccess } from '@/shared/billing/execution-access'
 import type { WorkspaceService } from '@/server/workspaces/WorkspaceService'
 import type { BillingRepository } from './BillingRepository'
 
@@ -16,6 +16,8 @@ export class WorkspaceExecutionError extends Error {
   }
 }
 
+type ExecutionCheck = { userId: string; workspaceId?: string; checkBudget?: boolean; paidOnly?: boolean }
+
 export class WorkspaceExecutionPolicy {
   constructor(private readonly deps: {
     billingEnabled: () => Promise<boolean>
@@ -23,7 +25,8 @@ export class WorkspaceExecutionPolicy {
     workspaces: Pick<WorkspaceService, 'resolveActiveWorkspace'>
   }) {}
 
-  async inspect(args: { userId: string; workspaceId?: string; checkBudget?: boolean }) {
+  /** `paidOnly` is for features a trial doesn't include: the workspace then counts as one without a plan. */
+  async inspect(args: ExecutionCheck) {
     const workspace = await this.deps.workspaces.resolveActiveWorkspace(args.userId, args.workspaceId)
     const canManage = canManageWorkspace(workspace.membership.role)
     const billingEnabled = await this.deps.billingEnabled()
@@ -35,13 +38,14 @@ export class WorkspaceExecutionPolicy {
     ]) : [null, null]
     return {
       billingEnabled,
-      access: workspaceExecutionAccess({ billingEnabled, accountStatus: account?.status, subscription, remainingCents: entitlements?.budgetRemainingCents ?? 0, totalCents: entitlements?.budgetTotalCents, checkBudget: args.checkBudget }),
+      access: args.paidOnly && isWorkspaceTrial(subscription) ? { state: 'subscription_required' as const, canExecute: false }
+        : workspaceExecutionAccess({ billingEnabled, accountStatus: account?.status, subscription, remainingCents: entitlements?.budgetRemainingCents ?? 0, totalCents: entitlements?.budgetTotalCents, checkBudget: args.checkBudget }),
       canManage,
       workspaceId: workspace.workspace.id,
     }
   }
 
-  async require(args: { userId: string; workspaceId?: string; checkBudget?: boolean }) {
+  async require(args: ExecutionCheck) {
     const result = await this.inspect(args)
     if (!result.access.canExecute) throw new WorkspaceExecutionError(result.access, result.canManage)
     return result
@@ -60,6 +64,6 @@ export async function workspaceExecutionPolicy() {
   })
 }
 
-export async function requireWorkspaceExecution(args: { userId: string; workspaceId?: string; checkBudget?: boolean }) {
+export async function requireWorkspaceExecution(args: ExecutionCheck) {
   return (await workspaceExecutionPolicy()).require(args)
 }

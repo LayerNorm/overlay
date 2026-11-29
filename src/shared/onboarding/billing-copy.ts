@@ -12,6 +12,7 @@ export function onboardingFirstTaskMessage(
   summary: Pick<WorkspaceBillingSummaryResponse, 'canManage' | 'executionAccess' | 'subscription'>,
   workspaceName: string,
 ): string {
+  if (summary.canManage && summary.executionAccess?.state === 'subscription_required') return "I've saved your first task. I can start once this workspace has a plan."
   if (!summary.executionAccess?.canExecute) return onboardingTaskMessage(summary, workspaceName)
   return isWorkspaceTrial(summary.subscription)
     ? "Got it. This one's on us, so you don't need a card."

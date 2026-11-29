@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { WORKSPACE_TRIAL_CREDIT_CENTS, WORKSPACE_TRIAL_DURATION_MS, workspaceExecutionAccess } from '@/shared/billing/execution-access'
+import { WORKSPACE_TRIAL_CREDIT_CENTS, WORKSPACE_TRIAL_DURATION_MS, isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { canceledPlanCreditPatch, ensureEmptyBalance, ensureWorkspaceBillingAccount, requireCanonicalBalanceAccount } from './accountModel'
@@ -265,6 +265,7 @@ export const upsertByServer = mutation({
     if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) {
       return { billingAccountId, applied: false }
     }
+    if (isWorkspaceTrial(existing) && args.stripeSubscriptionId && args.status !== 'active') return { billingAccountId, applied: false }
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
     const planKind = args.planKind ?? existing?.planKind ?? 'free'
@@ -358,10 +359,11 @@ async function fundPaidPeriod(ctx: MutationCtx, args: {
   if (renewal && balance.reservedMicros > 0) throw new Error('billing_period_rollover_has_active_reservations')
   const includedMicros = args.amountCents * 10_000
   // The first paid period replaces a trial: its credit and what it paid for leave the ledger, so the plan starts full.
+  // Usage paid by top-ups stays, because `topUpPurchasedMicros` still counts it.
   const trialGrantMicros = !renewal ? Math.min(subscription.trialGrantMicros ?? 0, balance.institutionalGrantMicros) : 0
   if (trialGrantMicros > 0 && balance.reservedMicros > 0) throw new Error('billing_period_rollover_has_active_reservations')
   const trialReset = trialGrantMicros > 0
-    ? { institutionalGrantMicros: balance.institutionalGrantMicros - trialGrantMicros, usedMicros: 0, allowanceUsedMicros: 0 }
+    ? { institutionalGrantMicros: balance.institutionalGrantMicros - trialGrantMicros, usedMicros: Math.max(0, balance.usedMicros - balance.allowanceUsedMicros), allowanceUsedMicros: 0 }
     : {}
   if (!renewal && balance.includedMicros !== 0 && balance.includedMicros !== includedMicros) {
     throw new Error('paid_period_requires_balance_reconciliation')
@@ -791,6 +793,7 @@ export const upsertFromStripeInternal = internalMutation({
     if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId
       && (args.status === 'canceled' || existing.status !== 'canceled')) return { applied: false }
     if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) return { applied: false }
+    if (isWorkspaceTrial(existing) && args.status !== 'active') return { applied: false } // Checkout not paid: keep the trial.
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
     const value = {

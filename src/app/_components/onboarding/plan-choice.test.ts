@@ -13,9 +13,9 @@ test('a trial shows the plan choice once when the first task is done', () => {
 })
 
 test('a trial shows the plan choice once when its time or credit ends, even after the first one', () => {
-  for (const state of ['subscription_required', 'budget_exhausted']) {
-    assert.equal(planChoiceReason({ taskStatus: 'done', summary: summary(trial, state), seen: { firstTask: true, trialEnded: false } }), 'trial_ended')
-    assert.equal(planChoiceReason({ taskStatus: 'done', summary: summary(trial, state), seen: { firstTask: false, trialEnded: true } }), null)
+  for (const [state, expired] of [['subscription_required', false], ['ready', true]] as const) {
+    assert.equal(planChoiceReason({ taskStatus: 'done', summary: summary(trial, state), seen: { firstTask: true, trialEnded: false }, expired }), 'trial_ended')
+    assert.equal(planChoiceReason({ taskStatus: 'done', summary: summary(trial, state), seen: { firstTask: false, trialEnded: true }, expired }), null)
   }
 })
 

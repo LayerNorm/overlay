@@ -297,6 +297,8 @@ export interface UnifiedSidebarProps {
   onToggleActivity?: () => void
   scope: PanelScope
   account: ReactNode
+  /** A setup checklist, above the account (and the rail's mode switch). */
+  setup?: ReactNode
   /** Toggle collapse with Cmd/Ctrl+B. */
   keyboardShortcut?: boolean
   resizable?: boolean
@@ -415,6 +417,7 @@ export function UnifiedSidebar({
   onToggleActivity,
   scope,
   account,
+  setup,
   keyboardShortcut = false,
   resizable = false,
   inlineMore = false,
@@ -495,6 +498,7 @@ export function UnifiedSidebar({
             {footerItems.map((item) => <NavRow key={item.id} item={item} collapsed={collapsed} />)}
           </SidebarMenu>
         ) : null}
+        {setup}
         {account}
       </SidebarFooter>
     </Sidebar>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys } from '@overlay/desktop-bridge'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { getModel } from '@/shared/ai/gateway/model-data'
 import { privateModelIdentity, resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
 import { PRIVATE_MODEL_PROVIDERS, PRIVATE_PROVIDER_NAMES, type PrivateModelProvider } from '@/shared/agents/private-threads'
@@ -91,9 +92,9 @@ export function usePrivateModel(
   const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
   // The catalog also holds the person's own connections, which Overlay's models can't run.
   const hosted = Boolean(catalog) && !connection
-  // Only a workspace without a plan counts as unpaid. One that is paid but low on budget, or has a billing problem,
+  // Only a workspace without a plan, or on its trial, counts as unpaid. One that is paid but low on budget, or has a billing problem,
   // still goes through Overlay's servers, which say what to do: it never moves to a key here instead.
-  const unpaid = billing?.executionAccess?.state === 'subscription_required'
+  const unpaid = billing?.executionAccess?.state === 'subscription_required' || isWorkspaceTrial(billing?.subscription)
   const available = relay && !unpaid
   // Nothing is chosen until billing is known, so a connection's thread never starts on a key by accident.
   const chosen = keyModels && billing !== undefined

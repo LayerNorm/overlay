@@ -2,11 +2,13 @@
 
 import { AlertCircle } from 'lucide-react'
 import { UsageMeterBar } from '@overlay/ui/primitives'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { formatBytes } from '@/shared/storage/storage-limits'
 
 export interface SidebarEntitlements {
   tier: 'free' | 'pro' | 'max'
   planKind?: 'free' | 'paid'
+  status?: string
   creditsUsed: number
   creditsTotal: number
   budgetUsedCents?: number
@@ -64,7 +66,7 @@ export function UsageBar({ entitlements }: { entitlements: SidebarEntitlements |
     return <p className="text-[11px] text-(--muted-light)">Loading...</p>
   }
 
-  if (planKindOf(entitlements) === 'free') {
+  if (planKindOf(entitlements) === 'free' && !isWorkspaceTrial(entitlements)) {
     return <p className="text-[11px] text-(--muted-light)">Auto model messages are unlimited. Premium models and budgeted tools are unavailable on this plan.</p>
   }
 

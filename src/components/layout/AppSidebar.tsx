@@ -221,16 +221,16 @@ export default function AppSidebar({
     />
   )
 
-  const onboardingChecklist = (expanded: boolean) => (
+  const onboardingChecklist = (
     <OnboardingChecklist
       workspaceId={s.activeWorkspaceId ?? null}
-      expanded={expanded}
+      expanded={railExpanded}
       buildHref={(href) => (s.activeWorkspaceId ? s.buildWorkspaceHref(s.activeWorkspaceId, href) : href)}
       navigate={(href) => s.router.push(href)}
     />
   )
   const desktopAccountSlot = (
-    <>{onboardingChecklist(railExpanded)}<DesktopAccountSlot
+    <DesktopAccountSlot
       menuRef={s.menuRef}
       isGuestConfirmed={s.isGuestConfirmed}
       workspace={workspace}
@@ -242,7 +242,7 @@ export default function AppSidebar({
       accountMenu={accountMenuContent}
       userAvatar={userAvatar}
       onSignIn={() => s.requireAuth('send')}
-    /></>
+    />
   )
   const mobileAccountSlot = (
     <DesktopAccountSlot
@@ -369,6 +369,7 @@ export default function AppSidebar({
           }}
           onSearch={() => s.openGlobalSearch(null)}
           account={desktopAccountSlot}
+          setup={onboardingChecklist}
           className={classicLayout ? 'hidden md:flex' : `hidden h-full md:flex ${s.hideTemporaryChatChrome ? 'w-0 opacity-0 pointer-events-none' : 'opacity-100'}`}
         >
           {panelChildren}

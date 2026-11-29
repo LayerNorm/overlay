@@ -366,7 +366,8 @@ export class ConversationalOnboardingService {
         session: { ...current, revision, step: 'complete' as const, reply, taskId: task.id,
           ...(current.flowVersion === 4 && task.assignmentExecution?.conversationId ? { taskConversationId: task.assignmentExecution.conversationId } : {}) },
         outbox: [
-          { clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: task.title.trim(), kind: 'user' as const },
+          // Flow 4 already showed the task when it was saved.
+          ...(current.flowVersion === 4 ? [] : [{ clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: task.title.trim(), kind: 'user' as const }]),
           { clientNonce: this.nonce(userId, current.runId, revision, 'assistant'), content: reply.message, kind: 'assistant' as const },
         ],
       },

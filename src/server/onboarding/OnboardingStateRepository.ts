@@ -54,6 +54,13 @@ export class ConvexOnboardingStateRepository implements OnboardingStateRepositor
     return result === true
   }
 
+  /** Starts the workspace's one free trial; a no-op when the person or the workspace isn't eligible. */
+  async startWorkspaceTrial(userId: string, workspaceId: string) {
+    await convex.mutation('billing/accountSubscriptions:startWorkspaceTrialByServer', {
+      serverSecret: this.serverSecret, workspaceId, userId,
+    }, { throwOnError: true })
+  }
+
   async reset(userId: string) {
     const result = await convex.mutation<{ ok: boolean }>('auth/onboarding:resetByServer', {
       serverSecret: this.serverSecret,

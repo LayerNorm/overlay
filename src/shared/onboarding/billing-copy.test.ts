@@ -15,5 +15,5 @@ test('the first task is only called free when a trial pays for it', () => {
   assert.match(onboardingFirstTaskMessage({ ...ready, subscription: trial }, 'Acme'), /on us/)
   assert.equal(onboardingFirstTaskMessage({ ...ready, subscription: paid }, 'Acme'), "Got it. Acme's budget covers this.")
   const unpaid = { canManage: true, executionAccess: { state: 'subscription_required' as const, canExecute: false }, subscription: trial }
-  assert.doesNotMatch(onboardingFirstTaskMessage(unpaid, 'Acme'), /on us/)
+  assert.equal(onboardingFirstTaskMessage(unpaid, 'Acme'), "I've saved your first task. I can start once this workspace has a plan.")
 })

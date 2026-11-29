@@ -72,8 +72,9 @@ export function workspaceExecutionAccess(input: {
   const now = input.now ?? Date.now()
   if (input.accountStatus && subscription && isWorkspaceTrial(subscription)) {
     // A trial always checks its balance: Overlay pays for it, so it stops at the credit, not at an existing hold.
+    // Out of time or credit, it's a workspace without a plan: what comes next is subscribing, not adding usage.
     if (!workspaceTrialActive(subscription, now)) return access('subscription_required')
-    if (workspaceBudgetLow(input)) return access('budget_exhausted')
+    if (workspaceBudgetLow(input)) return access('subscription_required')
     return access('ready')
   }
   if (!input.accountStatus || !subscription || subscription.planKind !== 'paid') return access('subscription_required')

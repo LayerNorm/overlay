@@ -9,10 +9,12 @@ export function planChoiceReason(args: {
   taskStatus?: string
   summary: WorkspaceBillingSummaryResponse | null | undefined
   seen: PlanChoiceSeen
+  /** The trial's last day passed while the page was open; time alone doesn't refresh the live summary. */
+  expired?: boolean
 }): PlanChoiceReason | null {
   const { summary, seen, taskStatus } = args
   if (!summary || !isWorkspaceTrial(summary.subscription)) return null
-  const ended = summary.executionAccess?.state === 'subscription_required' || summary.executionAccess?.state === 'budget_exhausted'
+  const ended = args.expired || summary.executionAccess?.state === 'subscription_required'
   if (ended) return seen.trialEnded ? null : 'trial_ended'
   return !seen.firstTask && (taskStatus === 'review' || taskStatus === 'done') ? 'first_task' : null
 }

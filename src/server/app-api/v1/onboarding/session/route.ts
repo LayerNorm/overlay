@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
+import { canManageWorkspace } from '@overlay/workspace-contracts'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { getWorkService } from '@/server/work'
 import { OnboardingActionSchema } from '@/shared/onboarding/session'
@@ -12,19 +13,17 @@ import { onboardingFirstTaskMessage, onboardingTaskMessage } from '@/shared/onbo
 import { logger } from '@/server/observability/logger'
 import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 
-function service() {
+/** `mayStartTrial` is the person's role now, since the session keeps the one they had when setup began. */
+function service(mayStartTrial = false) {
   const server = getOverlayServerContext()
+  const repository = new ConvexOnboardingStateRepository()
   return new ConversationalOnboardingService({
-    repository: new ConvexOnboardingStateRepository(),
+    repository,
     startTrial: async (userId, workspaceId) => {
-      const [{ getOverlayCapabilities }, { lazyConvex }, { getInternalApiSecret }] = await Promise.all([
-        import('@/server/capabilities'), import('@/server/database/lazy-convex'), import('@/server/shared/internal-api-secret'),
-      ])
-      if (!(await getOverlayCapabilities()).billing) return
+      const { getOverlayCapabilities } = await import('@/server/capabilities')
+      if (!mayStartTrial || !(await getOverlayCapabilities()).billing) return
       // Without a trial, onboarding offers the plan instead; a failed start must never block the first task's draft.
-      await lazyConvex.mutation('billing/accountSubscriptions:startWorkspaceTrialByServer', {
-        serverSecret: getInternalApiSecret(), workspaceId, userId,
-      }, { throwOnError: true }).catch((error) => {
+      await repository.startWorkspaceTrial(userId, workspaceId).catch((error) => {
         logger.error('[onboarding] Could not start the workspace trial', { error: error instanceof Error ? error.message : 'unknown error' })
       })
     },
@@ -77,10 +76,11 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
   try {
     const parsed = OnboardingActionSchema.safeParse(context.parsedJson)
     if (!parsed.success) return NextResponse.json({ error: 'Invalid onboarding action', code: 'validation_error' }, { status: 400 })
-    const onboarding = service()
+    const manager = canManageWorkspace(context.workspace.membership.role)
+    const onboarding = service(manager)
     if (parsed.data.action === 'start') {
       const result = await onboarding.start(context.auth.userId, context.workspace.workspace.id, {
-        member: !['owner', 'admin'].includes(context.workspace.membership.role),
+        member: !manager,
         ...(parsed.data.prefill ? { prefill: parsed.data.prefill } : {}),
       })
       return responseWithCompletionCookie(result, context.auth.userId)

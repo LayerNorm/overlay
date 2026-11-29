@@ -41,6 +41,13 @@ const spend = (t: Awaited<ReturnType<typeof fixture>>, cents: number, operationI
   events: [{ type: 'agent', modelId: 'test-model', cost: cents, timestamp: Date.now() }],
 })
 
+const paidInvoice = (billingAccountId: string, period: number) => ({ id: 'evt-paid', type: 'invoice.paid', created: period, data: { object: {
+  id: 'in-first', status: 'paid', currency: 'usd', amount_paid: 800, billing_reason: 'subscription_create', customer: 'cus-trial',
+  parent: { subscription_details: { subscription: 'sub-trial', metadata: { billingAccountId } } },
+  lines: { has_more: false, data: [{ quantity: 8, period: { start: period, end: period + 2_592_000 },
+    pricing: { price_details: { price: 'price_paid' } }, parent: { subscription_item_details: { proration: false } } }] },
+} } })
+
 test('a person gets one $1 trial, however many workspaces they create', async () => {
   const t = await fixture()
   expect(await start(t, 'ws-1')).toEqual({ started: true })
@@ -81,12 +88,7 @@ test('the first paid invoice replaces the trial, so the plan starts with its ful
   await spend(t, 100, 'op-1')
   const { id } = await state(t)
   const period = Math.floor(Date.now() / 1000) + 60
-  const event = { id: 'evt-paid', type: 'invoice.paid', created: period, data: { object: {
-    id: 'in-first', status: 'paid', currency: 'usd', amount_paid: 800, billing_reason: 'subscription_create', customer: 'cus-trial',
-    parent: { subscription_details: { subscription: 'sub-trial', metadata: { billingAccountId: id } } },
-    lines: { has_more: false, data: [{ quantity: 8, period: { start: period, end: period + 2_592_000 },
-      pricing: { price_details: { price: 'price_paid' } }, parent: { subscription_item_details: { proration: false } } }] },
-  } } }
+  const event = paidInvoice(id, period)
   await t.mutation(processEvent, { event })
   const after = await state(t)
   expect(after.subscription).toMatchObject({ provider: 'stripe', planKind: 'paid', status: 'active', trialGrantMicros: 0, paidInvoiceId: 'in-first' })
@@ -94,4 +96,32 @@ test('the first paid invoice replaces the trial, so the plan starts with its ful
   await t.mutation(processEvent, { event: { ...event, id: 'evt-paid-again' } })
   expect((await state(t)).balance).toEqual(after.balance)
   expect(await start(t, 'ws-1', 'user-b')).toEqual({ started: false })
+})
+
+test('an unpaid or failed checkout leaves the trial running', async () => {
+  const t = await fixture()
+  await start(t, 'ws-1')
+  const before = await state(t)
+  const created = Math.floor(Date.now() / 1000)
+  for (const [id, type, status] of [['evt-1', 'customer.subscription.created', 'incomplete'], ['evt-2', 'customer.subscription.updated', 'incomplete_expired']]) {
+    await t.mutation(processEvent, { event: { id, type, created, data: { object: { id: 'sub-unpaid', customer: 'cus-trial', status,
+      metadata: { billingAccountId: before.id }, items: { data: [{ price: { id: 'price_paid' }, quantity: 8, current_period_start: created, current_period_end: created + 2_592_000 }] } } } } })
+  }
+  await t.mutation(processEvent, { event: { id: 'evt-3', type: 'invoice.payment_failed', created, data: { object: {
+    id: 'in-failed', customer: 'cus-trial', parent: { subscription_details: { subscription: 'sub-unpaid', metadata: { billingAccountId: before.id } } } } } } })
+  expect((await state(t)).subscription).toEqual(before.subscription)
+})
+
+test('upgrading keeps top-ups bought during a trial, spent and unspent', async () => {
+  const t = await fixture()
+  await start(t, 'ws-1')
+  const { id, balance } = await state(t)
+  // $1 of trial credit and an $8 top-up, of which $5 was spent: $1 from the trial, $4 from the top-up.
+  await t.run((ctx) => ctx.db.patch(balance!._id, { usedMicros: 5_000_000, allowanceUsedMicros: 1_000_000, topUpPurchasedMicros: 8_000_000, topUpBalanceMicros: 4_000_000 }))
+  await t.mutation(processEvent, { event: paidInvoice(id, Math.floor(Date.now() / 1000) + 60) })
+  const after = (await state(t)).balance!
+  expect(after).toMatchObject({ includedMicros: 8_000_000, institutionalGrantMicros: 0, usedMicros: 4_000_000, allowanceUsedMicros: 0, topUpBalanceMicros: 4_000_000 })
+  const byTotal = after.includedMicros + after.institutionalGrantMicros + after.topUpPurchasedMicros - after.usedMicros
+  const bySource = after.includedMicros + after.institutionalGrantMicros - after.allowanceUsedMicros + after.topUpBalanceMicros
+  expect(byTotal).toBe(bySource)
 })

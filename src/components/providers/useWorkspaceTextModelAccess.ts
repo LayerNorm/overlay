@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { ChatModel } from '@/shared/ai/gateway/model-types'
 import { getModelsByIntelligence } from '@/shared/ai/gateway/model-data'
 import { byokConnectionsToChatModels } from '@/shared/ai/gateway/byok-model-conversion'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { useByokModels } from './useByokModels'
 import { useLiveWorkspaceEntitlements } from '@/hooks/use-billing'
 
 export type WorkspaceModelEntitlements = {
   tier: 'free' | 'pro' | 'max'
   planKind?: 'free' | 'paid'
+  status?: string
+  billingPeriodEnd?: string
   creditsUsed: number
   creditsTotal: number
   budgetUsedCents?: number
@@ -47,7 +50,9 @@ export function resolveEntitlementDerived(
   const budgetUsedCents = entitlements ? budgetUsedCentsFor(entitlements) : 0
   const budgetRemainingCents = entitlements ? budgetRemainingCentsFor(entitlements) : 0
   const isBudgetExhaustedPaid = billingEnabled && Boolean(entitlements) && isPaidSubscription && budgetRemainingCents <= 0
-  const isModelAccessRestricted = billingEnabled && (!entitlements || !isPaidSubscription || budgetRemainingCents <= 0)
+  // A trial's credit pays for models too, until its last day; paid features still need `isPaidSubscription`.
+  const onTrial = entitlements !== null && isWorkspaceTrial(entitlements) && Date.parse(entitlements.billingPeriodEnd ?? '') > Date.now()
+  const isModelAccessRestricted = billingEnabled && (!entitlements || !(isPaidSubscription || onTrial) || budgetRemainingCents <= 0)
   const effectiveOnlyAllowZdrModels = onlyAllowZdrModels
   return {
     isPaidSubscription,

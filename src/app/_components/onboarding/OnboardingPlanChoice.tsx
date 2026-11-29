@@ -8,6 +8,7 @@ import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contrac
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import { DESKTOP_DOWNLOAD_PATH } from '@/shared/web/latest-release'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { navigateToOnboardingCheckout } from './checkout-navigation'
 import { trackOnboarding } from './onboarding-analytics'
 import { planChoiceReason, type PlanChoiceReason, type PlanChoiceSeen } from './plan-choice'
@@ -93,7 +94,14 @@ export function OnboardingPlanGate({ workspaceId, taskStatus, summary }: {
   summary: WorkspaceBillingSummaryResponse | null | undefined
 }) {
   const [seen, setSeen] = useState(() => readSeen(workspaceId))
-  const reason = planChoiceReason({ taskStatus, summary, seen })
+  const endsAt = summary && isWorkspaceTrial(summary.subscription) ? summary.subscription.currentPeriodEnd : undefined
+  const [expiredAt, setExpiredAt] = useState<number | null>(null)
+  useEffect(() => {
+    if (endsAt === undefined) return
+    const timer = window.setTimeout(() => setExpiredAt(endsAt), Math.max(0, endsAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [endsAt])
+  const reason = planChoiceReason({ taskStatus, summary, seen, expired: endsAt !== undefined && expiredAt === endsAt })
   useEffect(() => { if (reason === 'first_task') trackOnboarding('onboarding_task_completed', {}) }, [reason])
   if (!reason || !summary) return null
   const close = () => {

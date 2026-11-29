@@ -73,7 +73,7 @@ export async function consumePrivateThreadWebSearches(userId: string, searches: 
 
 export async function privateThreadTier(principal: Pick<McpPrincipal, 'userId' | 'workspaceId'>): Promise<PrivateThreadTier> {
   const policy = await workspaceExecutionPolicy()
-  const { access } = await policy.inspect({ userId: principal.userId, workspaceId: principal.workspaceId, checkBudget: false })
+  const { access } = await policy.inspect({ userId: principal.userId, workspaceId: principal.workspaceId, checkBudget: false, paidOnly: true })
   if (access.canExecute) return 'paid'
   const { humanMemberCount } = await getOverlayServerContext().workspaceService.countMemberKinds({
     actorUserId: principal.userId,

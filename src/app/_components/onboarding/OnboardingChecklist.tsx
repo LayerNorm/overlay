@@ -17,7 +17,7 @@ function ProgressRing({ value }: { value: number }) {
   </svg>
 }
 
-/** "Get started n/7" at the bottom of the primary sidebar, shown after onboarding v2 until done or dismissed. */
+/** "Get started n/7" above the mode switch, shown once setup is finished or skipped, until done or dismissed. */
 export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate }: {
   workspaceId: string | null
   expanded: boolean
@@ -55,14 +55,14 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
     navigate(href === '/download' ? href : buildHref(href))
   }
   return (
-    <div className="relative px-2 pb-1">
+    <div className="relative">
       <Popover open={open} onOpenChange={(next) => {
         setOpen(next)
         if (next) { trackOnboarding('onboarding_checklist_opened', { done: done.size }); if (!state.tooltipSeen) update((current) => ({ ...current, tooltipSeen: true })) }
       }}>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="sm" aria-label={`Get started, ${done.size} of ${CHECKLIST_ITEMS.length} done`}
-            className="h-auto w-full justify-start gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-normal">
+            className={expanded ? 'h-auto w-full justify-start gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-normal' : 'size-10 rounded-lg p-0'}>
             <ProgressRing value={progress} />
             {expanded ? <><span className="flex-1">Get started</span><span className="text-xs text-muted-foreground">{done.size}/{CHECKLIST_ITEMS.length}</span></> : null}
           </Button>
@@ -85,7 +85,7 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
           </ul>
         </PopoverContent>
       </Popover>
-      {showTooltip ? <div role="status" className="absolute bottom-full left-2 z-50 mb-2 w-60 rounded-lg border border-(--border) bg-(--surface-elevated) p-3 text-xs shadow-lg">
+      {showTooltip ? <div role="status" className={`absolute z-50 w-60 ${expanded ? 'bottom-full left-0 mb-2' : 'bottom-0 left-full ml-3'} rounded-lg border border-(--border) bg-(--surface-elevated) p-3 text-xs shadow-lg`}>
         <p className="font-medium text-[13px]">Your setup checklist lives here</p>
         <p className="mt-1 text-muted-foreground">Invite teammates, import memories and connect your tools whenever you are ready.</p>
         <Button className="mt-2" variant="secondary" size="sm" onClick={() => update((current) => ({ ...current, tooltipSeen: true }))}>Got it</Button>

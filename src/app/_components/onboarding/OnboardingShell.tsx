@@ -15,6 +15,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useLiveWorkspaceBilling } from "@/hooks/use-billing";
 import { onboardingThread, type OnboardingSession, type OnboardingSessionResponse } from "@/shared/onboarding/session";
+import { useLeaveToAgents } from "@/hooks/use-leave-to-agents";
 import { useWorkspaceHref } from "@/hooks/use-workspace-href";
 import { OnboardingHandoff } from "@/components/providers/OnboardingHandoff";
 import { agentThreadHref } from "@/components/layout/sidebar-nav";
@@ -100,10 +101,12 @@ function AuthenticatedOnboardingShell({
   const [desktopSetup, setDesktopSetup] = useState(false);
   const conversation = useRef<HTMLDivElement>(null);
   const dismissIntro = useCallback(() => setIntro(false), []);
+  const revealed = !bypass && (!result || desktopSetup || (active && !result.completed)) ? 'hidden' : handoff ? 'handoff' : 'open';
+  const leave = useLeaveToAgents(router, pathname, revealed);
   const skip = useCallback(() => {
     enableChecklist(workspaceId, false);
     // Setup can cover any page, so skipping opens the default one, as finishing does.
-    router.replace(buildWorkspaceHref(workspaceId, "/app/agents"));
+    leave(buildWorkspaceHref(workspaceId, "/app/agents"));
     // If saving fails, still open the workspace for this visit; setup resumes next time.
     void skipOnboarding(workspaceId).then(
       () => {
@@ -111,7 +114,7 @@ function AuthenticatedOnboardingShell({
       },
       () => setBypass(true),
     );
-  }, [buildWorkspaceHref, router, workspaceId]);
+  }, [buildWorkspaceHref, leave, workspaceId]);
   useEffect(() => {
     const abort = new AbortController();
     void (async () => {
@@ -147,8 +150,8 @@ function AuthenticatedOnboardingShell({
     const thread = onboardingThread(session);
     const href = agentThreadHref(buildWorkspaceHref(workspaceId, "/app/agents", thread.scope), thread.agentId, thread.conversationId, thread.scope);
     if (replace) router.replace(href);
-    else router.push(href);
-  }, [buildWorkspaceHref, router, workspaceId]);
+    else leave(href);
+  }, [buildWorkspaceHref, leave, router, workspaceId]);
   // Both ways out of setup lead here, as does a task that started before the last page could finish.
   const finishedFlow = result?.completed ? result.session?.flowVersion : undefined;
   useEffect(() => {
