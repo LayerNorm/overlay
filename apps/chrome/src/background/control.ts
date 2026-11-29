@@ -1,5 +1,5 @@
 import type { BrowserToolRequest, ChromeBrowserAction, LocalToolOutcome } from '../protocol'
-import type { PendingAsk } from '../messages'
+import type { ActiveControl, PendingAsk } from '../messages'
 import { runPageAction, type PageCommand, type PageResult } from '../page/actions'
 import { drawPageUi, type PageUi } from '../page/ui'
 import { refusedPage, siteAccess, siteOf, type SiteDecision } from './sites'
@@ -36,10 +36,14 @@ async function draw(tabId: number, ui: PageUi): Promise<void> {
   await chrome.scripting.executeScript({ target: { tabId }, func: drawPageUi, args: [ui] }).catch(() => undefined)
 }
 
-/** Shows who is in control in the tab, the side panel (which watches this state) and the toolbar button. */
-async function show(active: { runId: string; agentName: string; tabId: number | null } | null, ask: PendingAsk | null): Promise<void> {
+/**
+ * Shows who is in control in the tab, the side panel (which watches this state) and the toolbar button. With `call`,
+ * does nothing once that call has ended, so one that is finishing cannot bring the controls back after Stop.
+ */
+async function show(active: ActiveControl | null, ask: PendingAsk | null, call?: Call): Promise<void> {
   const before = (await readSession()).active
-  await updateSession(() => ({ active, ask }))
+  await updateSession(() => call?.ended ? {} : { active, ask })
+  if (call?.ended) return
   await chrome.action.setBadgeBackgroundColor({ color: '#188038' })
   await chrome.action.setBadgeText({ text: ask ? '!' : active ? '●' : '' })
   if (before?.tabId && before.tabId !== active?.tabId) await draw(before.tabId, null)
@@ -123,7 +127,7 @@ async function requireSite(request: Call, tab: { id: number; url?: string }, url
   // Another site is never asked about on top of a page, which could disguise the question.
   if (!inPage) await chrome.tabs.update(tab.id, { url: AGENT_TAB() })
   const decision = new Promise<SiteDecision | 'ended'>((resolve) => { answerAsk = { id: ask.id, resolve } })
-  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, ask)
+  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, ask, request)
   const { windowId } = await chrome.tabs.get(tab.id)
   await chrome.windows.update(windowId, { drawAttention: true }).catch(() => undefined)
   try {
@@ -148,7 +152,7 @@ async function inPage(request: Call, tab: chrome.tabs.Tab & { id: number }, comm
   const url = tab.url ?? ''
   await requireSite(request, tab, url)
   alive(request)
-  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null)
+  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
   alive(request)
   lastAction = { tabId: tab.id, sessionId: request.sessionId, agentName: request.agentName, at: Date.now() }
   let outcome: PageResult | undefined
@@ -178,7 +182,7 @@ async function goTo(request: Call, tab: chrome.tabs.Tab & { id: number }, url: s
   await chrome.tabs.update(tab.id, { url })
   const done = await loaded(tab.id)
   alive(request)
-  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null)
+  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
   return await place(request, done)
 }
 
@@ -214,7 +218,7 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
   switch (input.action) {
     case 'switch_tab':
       await chrome.tabs.update(tab.id, { active: true })
-      await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null)
+      await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
       return await place(request, tab)
     case 'navigate': return await goTo(request, tab, input.url)
     case 'back':
@@ -255,6 +259,7 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
 export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: number): Promise<LocalToolOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const call: Call = { ...request, ended: false }
+  let halted = false
   try {
     if ((await readSession()).stopped.includes(request.runId)) throw STOPPED()
     clearTimeout(idleTimer)
@@ -267,6 +272,7 @@ export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: nu
     return { ok: true, result: await Promise.race([perform(call), ended]) }
   } catch (error) {
     const known = error instanceof ActionError ? error : new ActionError('browser_failed', 'Chrome could not do that.')
+    halted = known.code === 'stopped_by_user' || known.code === 'browser_off'
     return { ok: false, error: { code: known.code, message: known.message.slice(0, 2_000) } }
   } finally {
     call.ended = true
@@ -275,9 +281,11 @@ export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: nu
     // Nothing may stay answerable after its call has ended. This also lets a waiting call clean up its tab.
     answerAsk?.resolve('ended')
     answerAsk = null
-    const { active } = await readSession()
-    await show(active, null)
-    idleTimer = setTimeout(() => { void clearControl() }, IDLE_MS)
+    if (halted) await clearControl()
+    else {
+      await show((await readSession()).active, null)
+      idleTimer = setTimeout(() => { void clearControl() }, IDLE_MS)
+    }
   }
 }
 

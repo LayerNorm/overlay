@@ -2,7 +2,7 @@ import {
   canonicalEnrollmentProof,
   canonicalHostRequestProof,
   enrollmentResponseSchema,
-  localToolPollResponseSchema,
+  localToolCallSchema,
   type BrowserCapabilities,
   type LocalToolCall,
   type LocalToolOutcome,
@@ -136,7 +136,20 @@ export class DeviceClient {
 
   async poll(waitMs: number, signal: AbortSignal): Promise<LocalToolCall[]> {
     await this.fresh()
-    return localToolPollResponseSchema.parse(await this.send('GET', `local-tool-calls?waitMs=${waitMs}`, '', signal)).calls
+    const { calls } = await this.send('GET', `local-tool-calls?waitMs=${waitMs}`, '', signal)
+    if (!Array.isArray(calls)) throw new DeviceRequestError(502, 'poll_response_invalid')
+    // Each is checked on its own: the server hands a call out once, so one bad call must not lose the others.
+    const valid: LocalToolCall[] = []
+    for (const call of calls as unknown[]) {
+      const parsed = localToolCallSchema.safeParse(call)
+      if (parsed.success) { valid.push(parsed.data); continue }
+      const callId = (call as { callId?: unknown } | null)?.callId
+      if (typeof callId === 'string') {
+        await this.answer(callId, { ok: false, error: { code: 'invalid_request', message: 'This browser does not understand that request. Ask the person to update the Overlay extension.' } })
+          .catch(() => undefined)
+      }
+    }
+    return valid
   }
 
   async answer(callId: string, outcome: LocalToolOutcome) {

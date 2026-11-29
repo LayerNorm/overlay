@@ -1,6 +1,6 @@
 # Chrome extension: full parity, and a browser agents can use
 
-Status: Approved 2026-11-28 (web-in-panel). Phase 1 implemented on `codex/chrome-extension-parity`, in review, not merged; Phases 2–5 not started.
+Status: Approved 2026-11-28 (web-in-panel). Phase 1 is in review (PR 706), not merged. Phase 2 and the core of Phase 3 are implemented on `codex/chrome-browser-control`, not merged or deployed. The rest of Phase 3, and Phases 4–5, are not done.
 
 Mockup: `internal/plans/mockups/chrome-extension.html` (Chrome window, page consent bar, controlled-tab
 pill, and the real app at side-panel width from `chrome-extension-app.html`, feature `chrome-extension`).
@@ -204,12 +204,23 @@ which no server setting can skip.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1. Web app in the side panel | Cookie/framing spike; fixed extension id; side panel frames `overlay.works/app`; `frame-ancestors` for that origin; chrome bridge package with `page.context`; signed-out home `/auth/chrome`; external flows in a new tab; delete the old side panel, local conversation store, planner loop, token handoff, `extension-plan` and `generate-tab-group-label` routes; workflow widened to the bridge package and `bun.lock` (the extension imports no chat package any more); required check green (closes Monorepo Phase 3) | Implemented, in review; not merged |
-| 2. Browser channel | `browser` environment kind and `browserTools` capability; `browser` request kind; `LocalComputerService` by kind; enrollment from Settings → Browser and first run; extension key, poller, heartbeat, revoke; Settings → Browser (switch, Sites, Remove) | Not started |
-| 3. Tool and consent | `chrome_browser` tool, group, approvals, tool rows, exposure; executor actions restored from the old content-script actions (deleted in Phase 1, see above); agent tab groups and window; site approval bar; control pill and Stop; credential and payment refusal; downloads confirmation; console and network | Not started |
-| 4. End-to-end QA and docs | Preview QA with the unpacked extension in Chrome: an agent run started on web and on desktop drives a real tab (consent, Stop, refusal, download); Playwright extension e2e in CI; docs below | Not started |
+| 2. Browser channel | `browser` environment kind and `browserTools` capability; `browser` request kind; `LocalComputerService` by kind; enrollment from Settings → Browser and first run; extension key, poller, heartbeat, revoke; Settings → Browser (switch, Sites, Remove) | Implemented, not merged. Connects from Settings → Browser; the first-run card is not built |
+| 3. Tool and consent | `chrome_browser` tool, group, approvals, tool rows, exposure; executor actions restored from the old content-script actions (deleted in Phase 1, see above); agent tab groups and window; site approval bar; control pill and Stop; credential and payment refusal; downloads confirmation; console and network | Core implemented, not merged. Not built: `screenshot`, `fill_form`, `download` and its confirmation, `console`, `network`, sharing a tab |
+| 4. End-to-end QA and docs | Preview QA with the unpacked extension in Chrome: an agent run started on web and on desktop drives a real tab (consent, Stop, refusal, download); Playwright extension e2e in CI; docs below | Local Chromium test written (`apps/chrome/e2e/browser-control.mjs`, 41 checks), not in CI. Preview QA from web and desktop not done |
 | 5. Distribution | Chrome Web Store listing and review, store id in `frame-ancestors`, update channel | Not started |
 
-Each phase lands as its own PR to main with preview QA.
+Phase 2 and the core of Phase 3 share one PR, because neither can be used without the other.
+
+Changes made while building (reasons in `internal/develop/chrome-extension.md`):
+
+- A site is one exact host, not a registrable domain.
+- Every site except the page's own is asked about on the extension's page or in the side panel, not on a web page.
+- Overlay's own pages are always refused.
+- Only the person who started connecting a browser can approve it.
+- Browsers and Macs never replace each other at the computer limit.
+- Personal chat offers the tool whenever the person's browser is online, as it does for computers.
+- Agent tabs belong to the conversation; Stop and "Allow once" belong to the run.
+- The bar and pill show the agent's name without its creature.
 
 ## Docs kept current
 

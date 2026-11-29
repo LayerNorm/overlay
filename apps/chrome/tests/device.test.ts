@@ -51,6 +51,16 @@ describe('DeviceClient', () => {
     expect(sent.every((entry) => entry.init.credentials === 'omit')).toBe(true)
   })
 
+  it('answers a call it does not understand, and still runs the others', async () => {
+    const call = (callId: string, input: unknown) => ({ protocolVersion: 1, callId, environmentId: 'env-1', workspaceId: 'ws-1',
+      issuedAt: NOW, deadlineAt: NOW + 1_000, request: { kind: 'browser', input, agentName: 'Atlas', runId: 'r', sessionId: 's' } })
+    const { device, sent } = await client(({ url }) => reply(url.includes('waitMs')
+      ? { protocolVersion: 1, calls: [call('bad', { action: 'click' }), call('good', { action: 'tabs' })] } : {}))
+    expect((await device.poll(0, new AbortController().signal)).map((item) => item.callId)).toEqual(['good'])
+    expect(sent.at(-1)!.url).toContain('/bad/result')
+    expect(JSON.parse(String(sent.at(-1)!.init.body))).toMatchObject({ callId: 'bad', outcome: { ok: false, error: { code: 'invalid_request' } } })
+  })
+
   it('renews once before the credential runs out, and saves the new one before using it', async () => {
     const fresh = { environmentId: 'env-1', workspaceId: 'ws-1', token: 'n'.repeat(40), expiresAt: NOW + 900_000 }
     const { device, sent, saved } = await client(({ url }) => reply(url.endsWith('/refresh') ? fresh : {}), { ...connection, expiresAt: NOW + 1_000 })

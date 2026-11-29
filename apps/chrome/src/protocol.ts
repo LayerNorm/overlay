@@ -4,7 +4,7 @@ export {
   canonicalHostRequestProof,
   enrollmentResponseSchema,
 } from '../../../packages/overlay-agent-bridge-protocol/src/index'
-export { localToolPollResponseSchema, MAX_LOCAL_TOOL_RESULT_BYTES } from '../../../packages/overlay-agent-bridge-protocol/src/local-tools'
+export { localToolCallSchema, MAX_LOCAL_TOOL_RESULT_BYTES } from '../../../packages/overlay-agent-bridge-protocol/src/local-tools'
 export type { LocalToolCall, LocalToolOutcome } from '../../../packages/overlay-agent-bridge-protocol/src/local-tools'
 export type {
   BrowserCapabilities,

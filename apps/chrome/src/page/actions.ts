@@ -26,7 +26,8 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
 
   type Refs = { prefix: string; next: number; byRef: Map<string, WeakRef<Element>>; byElement: WeakMap<Element, string> }
   const world = globalThis as typeof globalThis & { __overlayRefs?: Refs }
-  const refs = world.__overlayRefs ??= { prefix: crypto.randomUUID().slice(0, 8), next: 1, byRef: new Map(), byElement: new WeakMap() }
+  // Not `randomUUID`, which plain http pages do not have.
+  const refs = world.__overlayRefs ??= { prefix: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36), next: 1, byRef: new Map(), byElement: new WeakMap() }
 
   const clean = (value: string | null | undefined, max = 300) => (value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   const labelsOf = (element: Element) => 'labels' in element
