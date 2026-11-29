@@ -25,13 +25,30 @@ export type ChromePage = { url: string; title: string }
 /** What "Add this page" attaches: the page, the person's selection, and its visible text. */
 export type ChromePageContext = ChromePage & { selection: string; text: string; truncated: boolean }
 
+/** Whether agents may use this browser. `phrase` is what the app matches to the pending enrollment before approving it. */
+export type ChromeBrowserState =
+  | { state: 'off'; error?: string }
+  | { state: 'connecting'; phrase: string; environmentId: string }
+  | { state: 'on'; workspaceId: string; environmentId: string; online: boolean }
+
+/** A site the person always allows or blocked. "Allow once" is never listed. */
+export type ChromeSite = { site: string; access: 'allow' | 'block' }
+
+export type ChromeBrowserStatus = { browser: ChromeBrowserState; sites: ChromeSite[] }
+
 export type ChromeAppRequest =
   | { type: 'page.current'; id: string }
   | { type: 'page.context'; id: string }
+  | { type: 'browser.status'; id: string }
+  | { type: 'browser.enable'; id: string; code: string }
+  | { type: 'browser.disable'; id: string }
+  | { type: 'browser.remove-site'; id: string; site: string }
 
 export type ChromeExtensionReply =
   | { type: 'page.current'; id: string; page: ChromePage | null }
   | { type: 'page.context'; id: string; context: ChromePageContext | null; error?: string }
+  /** Answers every `browser.*` request with the state after it. The app can never allow a site, only remove one. */
+  | { type: 'browser.status'; id: string; status: ChromeBrowserStatus }
 
 type Envelope<T> = T & { channel: typeof CHANNEL; v: typeof VERSION }
 
@@ -62,6 +79,28 @@ function pageContext(value: unknown): ChromePageContext | null {
   return { ...base, selection: item.selection, text: item.text, truncated: item.truncated }
 }
 
+function browserState(value: unknown): ChromeBrowserState | null {
+  const item = record(value)
+  if (item?.state === 'off') return { state: 'off', ...(str(item.error, 500) ? { error: item.error } : {}) }
+  if (!item || !str(item.environmentId, 200)) return null
+  if (item.state === 'connecting' && str(item.phrase, 200)) return { state: 'connecting', phrase: item.phrase, environmentId: item.environmentId }
+  if (item.state === 'on' && str(item.workspaceId, 200) && typeof item.online === 'boolean') {
+    return { state: 'on', workspaceId: item.workspaceId, environmentId: item.environmentId, online: item.online }
+  }
+  return null
+}
+
+function browserStatus(value: unknown): ChromeBrowserStatus | null {
+  const item = record(value)
+  const browser = browserState(item?.browser)
+  if (!browser || !Array.isArray(item?.sites)) return null
+  const sites = item.sites.flatMap((entry): ChromeSite[] => {
+    const site = record(entry)
+    return site && str(site.site, 300) && (site.access === 'allow' || site.access === 'block') ? [{ site: site.site, access: site.access }] : []
+  })
+  return { browser, sites }
+}
+
 /** Parses a request from the framed app. Run only on messages whose origin is the configured app origin. */
 export function parseAppRequest(data: unknown): ChromeAppRequest | null {
   const message = framed(data)
@@ -69,6 +108,10 @@ export function parseAppRequest(data: unknown): ChromeAppRequest | null {
   if ((message.type === 'page.current' || message.type === 'page.context') && str(message.id, 64)) {
     return { type: message.type, id: message.id }
   }
+  if (!str(message.id, 64)) return null
+  if (message.type === 'browser.status' || message.type === 'browser.disable') return { type: message.type, id: message.id }
+  if (message.type === 'browser.enable' && str(message.code, 512)) return { type: message.type, id: message.id, code: message.code }
+  if (message.type === 'browser.remove-site' && str(message.site, 300)) return { type: message.type, id: message.id, site: message.site }
   return null
 }
 
@@ -83,6 +126,10 @@ export function parseExtensionReply(data: unknown): ChromeExtensionReply | null 
   if (message.type === 'page.context') {
     const context = message.context === null ? null : pageContext(message.context)
     return { type: 'page.context', id: message.id, context, ...(str(message.error, 500) ? { error: message.error } : {}) }
+  }
+  if (message.type === 'browser.status') {
+    const status = browserStatus(message.status)
+    return status ? { type: 'browser.status', id: message.id, status } : null
   }
   return null
 }

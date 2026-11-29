@@ -5,6 +5,7 @@ import {
   type ChromeExtensionReply,
   type ChromePage,
 } from '@overlay/chrome-bridge'
+import type { BrowserStatus, ExtensionPageMessage } from '../messages'
 
 /** What the injected script reads from a page. Runs in the page, so it must stay self-contained. */
 export function readPageInTab(): { url: string; title: string; selection: string; text: string } {
@@ -21,6 +22,8 @@ export type BridgeHost = {
   activeTab(): Promise<{ id?: number; url?: string; title?: string } | undefined>
   /** Runs `readPageInTab` in the tab and returns its result. */
   readTab(tabId: number): Promise<ReturnType<typeof readPageInTab> | undefined>
+  /** Asks the service worker, which owns this browser's connection. */
+  browser(message: ExtensionPageMessage): Promise<BrowserStatus>
 }
 
 function tabPage(tab: { url?: string; title?: string } | undefined): ChromePage | null {
@@ -29,6 +32,14 @@ function tabPage(tab: { url?: string; title?: string } | undefined): ChromePage 
 
 /** Answers one request from the framed app. Only reads the tab the person is looking at, and only when asked. */
 export async function answerAppRequest(request: ChromeAppRequest, host: BridgeHost): Promise<ChromeExtensionReply> {
+  if (request.type !== 'page.current' && request.type !== 'page.context') {
+    const { id, ...message } = request
+    const { browser, sites } = await host.browser(message)
+    return {
+      type: 'browser.status', id,
+      status: { browser, sites: Object.entries(sites).map(([site, access]) => ({ site, access })).sort((a, b) => a.site.localeCompare(b.site)) },
+    }
+  }
   const tab = await host.activeTab()
   const page = tabPage(tab)
   if (request.type === 'page.current') return { type: 'page.current', id: request.id, page }

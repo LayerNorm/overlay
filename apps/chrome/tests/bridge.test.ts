@@ -8,6 +8,7 @@ function host(overrides: Partial<BridgeHost> = {}): BridgeHost {
   return {
     activeTab: async () => tab,
     readTab: async () => ({ url: tab.url, title: tab.title, selection: '  Late: #1042 ', text: 'All\n\n\n\norders' }),
+    browser: async () => ({ browser: { state: 'off' }, sites: { 'b.example': 'block', 'a.example': 'allow' } }),
     ...overrides,
   }
 }
@@ -44,5 +45,17 @@ describe('answerAppRequest', () => {
   it('reports a page it cannot script', async () => {
     const blocked = host({ readTab: async () => { throw new Error('Cannot access contents of the page') } })
     expect(await answerAppRequest({ type: 'page.context', id: '5' }, blocked)).toMatchObject({ context: null })
+  })
+
+  it('passes browser requests on without their id, and lists sites in order', async () => {
+    const sent: unknown[] = []
+    const base = host()
+    const reply = await answerAppRequest({ type: 'browser.remove-site', id: '6', site: 'c.example' }, {
+      ...base, browser: async (message) => { sent.push(message); return base.browser(message) },
+    })
+    expect(sent).toEqual([{ type: 'browser.remove-site', site: 'c.example' }])
+    expect(reply).toEqual({ type: 'browser.status', id: '6', status: {
+      browser: { state: 'off' }, sites: [{ site: 'a.example', access: 'allow' }, { site: 'b.example', access: 'block' }],
+    } })
   })
 })

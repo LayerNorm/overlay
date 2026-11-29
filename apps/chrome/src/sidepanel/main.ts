@@ -1,5 +1,6 @@
 import { envelope, parseAppRequest } from '@overlay/chrome-bridge'
 import { APP_ORIGIN } from '../config'
+import { mountControlBar } from '../control-bar'
 import { answerAppRequest, readPageInTab, type BridgeHost } from './bridge'
 
 // The side panel is the web app, framed full-bleed. Sign-in, chats, agents, files and settings are the app's own.
@@ -7,6 +8,7 @@ const frame = document.createElement('iframe')
 frame.src = `${APP_ORIGIN}/app`
 frame.title = 'Overlay'
 frame.allow = 'clipboard-read; clipboard-write; microphone'
+mountControlBar(document.body)
 document.body.append(frame)
 
 const host: BridgeHost = {
@@ -18,6 +20,7 @@ const host: BridgeHost = {
     const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageInTab })
     return result?.result
   },
+  browser: (message) => chrome.runtime.sendMessage(message),
 }
 
 window.addEventListener('message', (event) => {
