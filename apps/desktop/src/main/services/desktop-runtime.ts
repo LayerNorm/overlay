@@ -395,7 +395,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'localComputer' || process.platform === 'darwin') &&
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'localSetup' || process.platform === 'darwin') &&
-        (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp()))
+        (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
+        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported()))
     )
   }),
   'window.openDataFolder': async () => {
@@ -588,10 +589,6 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localThreads.keys': async () => { await authenticated(); return privateThreadsService.keys() },
   'localThreads.setKey': async (input) => { await authenticated(); return privateThreadsService.setKey(input) },
   'localThreads.models': async (input) => { await authenticated(); return privateThreadsService.models(input) },
-  'localThreads.plans': async () => { await authenticated(); return privateThreadsService.plans() },
-  'localThreads.signIn': async (input) => { await authenticated(); return privateThreadsService.signIn(input) },
-  'localThreads.cancelSignIn': () => privateThreadsService.cancelSignIn(),
-  'localThreads.signOut': async (input) => { await authenticated(); return privateThreadsService.signOut(input) },
   'localSetup.scan': async (input) => { await authenticated(); return localSetupService.scan(input) },
   'localSetup.import': async (input) => { await authenticated(); return localSetupService.import(input) },
   'localSetup.useShellKey': async (input) => { await authenticated(); return localSetupService.useShellKey(input) },

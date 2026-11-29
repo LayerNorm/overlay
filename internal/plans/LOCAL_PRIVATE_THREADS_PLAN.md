@@ -5,9 +5,10 @@ Host 0.6.0 published to npm, and shipped in Overlay Desktop 0.4.0 (2026-11-21).
 Free tier approved (Decision 4, 2026-11-24) and the paid-first plan amended.
 Phase 1–2 gaps closed and Phase 3 merged (PR 618, 2026-11-25): live on web, Convex
 production deployed, Agent Host 0.7.0 published to npm, and shipped in Overlay Desktop 0.5.0
-(2026-11-26). Phase 4 (plans and Overlay-billed models) merged (PR 705) and its web side live on overlay.works
-(2026-11-28); Agent Host 0.8.0 is on npm and the desktop pins it (2026-11-28), but no signed desktop release has it
-yet; not accepted: real Claude and ChatGPT sign-in is untested. Phase 5 not started. Living doc:
+(2026-11-26). Phase 4 (Overlay-billed models and plan sign-in on the computer) merged (PR 705) and its web side live on
+overlay.works (2026-11-28). On 2026-11-29 the owner replaced plan sign-in on the computer with the cloud's provider
+connections; that change ships in Desktop 0.7.1 with Agent Host 0.8.0. Not released or accepted yet. Desktop 0.7.0
+was published only in `LayerNorm/overlay`, where no customer's app looks. Phase 5 not started. Living doc:
 `internal/develop/private-threads.md`.
 
 Repository: `LayerNorm/overlay` (`apps/desktop`, `packages/overlay-agent-host`, web UI).
@@ -80,13 +81,13 @@ Non-goals: replacing the cloud harness, durable or scheduled local runs
    - **Own API keys** (Anthropic, OpenAI, Google, OpenRouter…), stored in the
      macOS Keychain through Electron `safeStorage`, called directly from the
      computer. Free to Overlay.
-   - **Subscriptions through a local CLIProxyAPI.** The desktop runs its own
-     CLIProxyAPI on localhost; the person signs in to ChatGPT (Codex) and Claude
-     on the computer and the refresh tokens stay in the Keychain, never in
-     Vault. Free to Overlay. CLIProxyAPI (a Go binary) is bundled, signed and
-     notarized with the app like Node.js. The owner waived the terms review on
-     2026-11-27: using a person's Claude and ChatGPT plans is allowed and ships
-     fully, not behind a flag.
+   - **Provider connections from the cloud** (owner decision, 2026-11-29):
+     private threads use the subscriptions and API keys already connected in
+     Settings → Providers. The loop stays on the computer, credentials stay in
+     Vault, and each model call passes through Overlay's servers without being
+     stored. Paid workspaces only; the workspace isn't charged for the calls.
+     This replaces a second sign-in on the computer through a bundled
+     CLIProxyAPI, which was built but never reached customers.
    - **Overlay-billed models**, yes. The loop still runs locally; each model call
      goes to Overlay's metered inference endpoint and is charged to the
      workspace. Those calls pass through Overlay's servers in transit but are
@@ -105,12 +106,12 @@ Non-goals: replacing the cloud harness, durable or scheduled local runs
    | Item | Free tier |
    | --- | --- |
    | Local agent loop and computer tools | Unlimited |
-   | Own API keys and local subscriptions | Unlimited |
+   | Own API keys saved on the computer | Unlimited |
    | Notes, tasks, memory and knowledge reads and search | Unlimited within the storage cap; search matches words only, since embeddings are a paid resource |
    | Saving a memory when the agent explicitly does so | Unlimited; nothing is extracted from private conversations automatically |
    | Overlay Files storage | 100 MB |
    | Web search | 50 a month |
-   | Overlay Cloud computers, image and video generation, transcription, automations, browser tasks, Overlay-billed models, synced threads | Paid only |
+   | Overlay Cloud computers, image and video generation, transcription, automations, browser tasks, Overlay-billed models, provider connections, synced threads | Paid only |
 
    - Limits are counted per person, not per workspace, on the server in
      `/api/mcp`; the desktop is never trusted for them.
@@ -118,8 +119,8 @@ Non-goals: replacing the cloud harness, durable or scheduled local runs
      free web searches. Upgrade the workspace to keep searching."), so the agent
      carries on without that tool.
    - `PAID_FIRST_EXECUTION_PLAN.md` is amended: no free execution in Overlay's
-     cloud stays the rule. The only exception is private threads, where Overlay
-     runs no inference, plus this capped tool allowance. BYO keys remain no
+     cloud stays the rule. The only exception is private threads on keys saved on the computer, where
+     Overlay carries no model calls, plus this capped tool allowance. BYO keys remain no
      payment bypass for hosted execution.
 
 5. **Sync is chosen when the thread is created and locked.** Later, a one-way
@@ -165,7 +166,7 @@ The approved mockup shipped and is in git history.
 | 1: Private runtime in the Agent Host | Merged; Agent Host 0.6.0 published; shipped in desktop 0.4.0 |
 | 2: Bridge and UI | Merged and live on web; desktop 0.4.0 released; tested end to end in a desktop dev build against the PR preview, not yet in the released app |
 | 3: Overlay tools and free tier | Merged (PR 618) and live on web; Convex production deployed; Agent Host 0.7.0 published; shipped in desktop 0.5.0 (signed, notarized, published 2026-11-26). QA'd end to end in a desktop dev build against the PR preview (15/15); the released 0.5.0 app has not been run against production yet. Not built: analytics, the allowance usage display and the export diagnostics action |
-| 4: Local subscriptions and Overlay-billed models | Built in a draft PR (2026-11-27); not merged, released or accepted. Needs Agent Host 0.8.0 published and the desktop's host pin and web enrollment bumped to it, then a signed, notarized desktop release. Real sign-in against Claude and ChatGPT and a paid Overlay-models turn are untested |
+| 4: Provider connections and Overlay-billed models | Overlay's models merged (PR 705) and live on web. Connections through the relay replace plan sign-in on the computer (2026-11-29), with unit tests. Not yet tested with a real subscription or API key, and needs the Desktop 0.7.1 release |
 | 5: Sync to cloud | Not started |
 
 ### Phase 0: Decisions and mockup
@@ -236,26 +237,15 @@ Acceptance: a private thread on a free account uses memory and web search within
 its allowances, is refused cleanly past them, and a network capture shows
 Overlay received tool calls and token requests but no transcript.
 
-### Phase 4: Local subscriptions and Overlay-billed models
+### Phase 4: Provider connections and Overlay-billed models
 
-- Bundle, sign and notarize CLIProxyAPI in the desktop; run it on localhost
-  for the host only. Per provider: local sign-in and Keychain token storage in
-  Settings → Desktop (terms review waived by the owner, 2026-11-27).
-- Overlay-billed models through the metered inference endpoint, charged to the
-  workspace, with the same budget checks as cloud runs.
-
-Built (draft PR, 2026-11-27): CLIProxyAPI 8.1.7 pinned by archive and binary
-checksum (arm64 and x64) in `build-agent-host-bundle.mjs` and
-`native-artifacts.json`, packaged beside Node.js so electron-builder signs and
-notarizes it; the desktop's plan proxy (loopback, random port, per-launch keys,
-Keychain tokens, sign-in with a loopback callback listener, sign-out);
-`localThreads.plans`, `signIn`, `cancelSignIn`, `signOut`; Settings → Desktop →
-Plans and onboarding step 4; Agent Host 0.8.0 turn models for plans and
-Overlay's models; `POST /api/v1/private-threads/model-access` and the metered
-relay `POST /api/private-threads/model` (paid only, 2% check before, usage
-charged after, nothing stored). The model source is chosen automatically:
-plan, key, then Overlay's models. Not done: publishing Agent Host 0.8.0,
-bumping the desktop pin, a desktop release, and QA with real accounts.
+- `POST /api/v1/private-threads/model-access` and the relay
+  `POST /api/private-threads/model` (paid only, nothing stored).
+- Overlay's models: 2% budget check before, usage charged after.
+- Provider connections: only the agent's own saved model, with the cloud's
+  connection checks, no budget check or charge, and no fallback.
+- The first build used plan sign-in on the computer with a bundled CLIProxyAPI
+  (PR 705). It was removed on 2026-11-29, so people connect a subscription once.
 
 ### Phase 5: Sync to cloud
 
@@ -266,8 +256,8 @@ cloud thread, then removal of the local copy after the upload is confirmed.
 
 - **Two runtimes drift.** Mitigated by sharing instructions, tool schemas and
   approval policy, and by an acceptance suite run against both.
-- **Credentials on the laptop.** API keys and subscription tokens live in the
-  Keychain; the host gets them per run in memory.
+- **Credentials on the laptop.** API keys live in the Keychain (subscriptions
+  stay in Vault); the host gets them per run in memory.
 - **"Private" misread.** Tool calls still send data to Overlay and third
   parties. The switch is named Cloud sync, not Private mode, and its help text
   says what stays on the computer.

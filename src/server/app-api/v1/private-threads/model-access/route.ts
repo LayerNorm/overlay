@@ -14,9 +14,10 @@ const bodySchema = z.object({
 }).strict()
 
 /**
- * Overlay Desktop asks for this before a private thread turn that runs on Overlay's models
+ * Overlay Desktop asks for this before a private thread turn that runs on Overlay's models or the
+ * agent's provider connection
  * (internal/develop/private-threads.md): a one-hour token for `/api/private-threads/model` naming this person,
- * workspace and agent. Paid workspaces only; the free tier uses the person's own keys and plans. Nothing about the
+ * workspace and agent. Paid workspaces only; the free tier uses keys saved on the computer. Nothing about the
  * conversation is sent.
  */
 export async function POST(_request: NextRequest, context: AppApiRouteContext) {
@@ -30,7 +31,7 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
     if (await privateThreadTier({ userId, workspaceId }) !== 'paid') {
       return NextResponse.json({
-        error: 'Overlay’s models in private threads need a paid workspace. Use your own key or plan instead.',
+        error: 'Overlay’s models and connected providers in private threads need a paid workspace. Use an API key saved on this computer instead.',
         code: 'paid_plan_required',
       }, { status: 402, headers: NO_STORE })
     }

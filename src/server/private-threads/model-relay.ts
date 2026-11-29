@@ -14,14 +14,17 @@ import {
   PRIVATE_MODEL_RELAY_VERSION,
   type PrivateModelRelayRequest,
 } from '@layernorm/overlay-agent-bridge-protocol'
+import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import { openMcpValue, PRIVATE_MODEL_TOKEN_TTL_MS, sealMcpValue } from '@/server/mcp/mcp-tokens'
 
 /**
- * Overlay-billed models in private threads (internal/develop/private-threads.md). The agent loop runs on the person's
- * computer; the Agent Host sends each model call here with a short-lived token Overlay Desktop asked for with its own
- * session. The call runs with Overlay's model provider exactly like a cloud agent's, is checked against the workspace
- * budget before it starts (under 2% left refuses it; nothing is estimated or held) and charged to the workspace from
- * the reported usage after it ends. Nothing about the call is stored or logged: no prompt, no reply, no thread.
+ * Overlay's models and provider connections in private threads (internal/develop/private-threads.md). The agent loop
+ * runs on the person's computer; the Agent Host sends each model call here with a short-lived token Overlay Desktop
+ * asked for with its own session. Both need a paid workspace. Overlay's models run like a cloud agent's: checked
+ * against the workspace budget before they start (under 2% left refuses them; nothing is estimated or held) and charged
+ * to the workspace from the reported usage. A provider connection (subscription or API key) is the agent's own saved
+ * model; the person's provider bills it, so the workspace is neither checked for budget nor charged. Nothing about a
+ * call is stored or logged: no prompt, no reply, no thread.
  */
 
 export type PrivateModelClaims = { userId: string; workspaceId: string; agentId: string }
@@ -44,14 +47,25 @@ export type PrivateModelUsage = { inputTokens: number; cacheReadTokens: number; 
 export type PrivateModelRelayDependencies = {
   /** The person may have left the workspace since the desktop asked for the token. */
   isMember(userId: string, workspaceId: string): Promise<boolean>
-  /** A known Overlay chat model, as cloud agents use it; null for anything else. */
-  resolveModel(modelId: string): Promise<LanguageModelV4 | null>
-  /** The same check as every paid call: a paid workspace with at least 2% of its budget left. */
+  /** A known Overlay chat model, or the agent's own provider connection when this person may use it; null otherwise. */
+  resolveModel(claims: PrivateModelClaims, modelId: string): Promise<LanguageModelV4 | null>
+  /** A paid workspace and, for Overlay's models, at least 2% of its budget left. */
   admit(claims: PrivateModelClaims, modelId: string): Promise<{ ok: true } | { ok: false; status: number; message: string; code: string }>
   /** Charges the call's reported usage to the workspace, under the agent like its cloud turns. */
   charge(claims: PrivateModelClaims, modelId: string, usage: PrivateModelUsage, providerCostUsd: number | null): Promise<void>
   /** Failures only, without content. */
   log?(message: string, details: Record<string, unknown>): void
+}
+
+/**
+ * A token may call only its agent's own saved connection model, never another connection the person can use. Returns
+ * null when the agent is gone or uses another model; otherwise whether only the workspace's connections are allowed.
+ */
+export function agentConnectionScope(
+  agent: { modelId: string; visibility?: 'workspace' | 'creator' } | null,
+  modelId: string,
+): { workspaceOnly: boolean } | null {
+  return agent && agent.modelId === modelId ? { workspaceOnly: agent.visibility !== 'creator' } : null
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -113,13 +127,21 @@ export async function handlePrivateModelRelay(request: Request, dependencies: Pr
   if (!await dependencies.isMember(claims.userId, claims.workspaceId).catch((_error) => false)) {
     return refusal(403, 'You no longer have access to this workspace.', 'forbidden')
   }
-  const model = await dependencies.resolveModel(body.modelId).catch((_error) => null)
-  if (!model) return refusal(404, 'This model isn’t available from Overlay.', 'model_not_found')
+  const connection = isByokModelId(body.modelId)
+  // Paid access comes first, so an unpaid workspace never opens a saved credential.
   const admission = await dependencies.admit(claims, body.modelId)
   if (!admission.ok) return refusal(admission.status, admission.message, admission.code)
+  const model = await dependencies.resolveModel(claims, body.modelId).catch((_error) => null)
+  if (!model) {
+    return connection
+      ? refusal(404, 'This agent’s provider isn’t available. Check it in Settings → Providers, then send the message again.', 'provider_not_available')
+      : refusal(404, 'This model isn’t available from Overlay.', 'model_not_found')
+  }
 
   const options = { ...body.options, abortSignal: request.signal } as unknown as LanguageModelV4CallOptions
   const settle = async (usage: LanguageModelV4Usage | undefined, providerMetadata: unknown) => {
+    // The person's own provider bills its calls.
+    if (connection) return
     const measured = relayUsage(usage)
     // A call that reported no usage charges nothing, like any harness call.
     if (!measured) return

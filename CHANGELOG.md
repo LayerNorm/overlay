@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Let private threads in paid workspaces use the subscriptions and API keys already connected in Settings → Providers, instead of a second Claude or ChatGPT sign-in on the computer. Model calls pass through Overlay's servers without being stored or charged to the workspace. Desktop 0.7.1 (not released yet) removes the bundled CLIProxyAPI; keys saved on the computer still go straight to their provider.
 - Turn the pre-push hook on again with `bun install`, or with `bun run hooks:install` after an install that skips scripts. Both steps had been dropped from `package.json`, so the checks before each push had stopped running on new clones. Docker builds skip the step because they install before copying `scripts/`.
 - Block build caches (`.next*`, `.turbo*`) and HTML files over 1 MB in every new commit, even if a later commit deletes them. The required Secret Scan and the pre-push hook both run the check, so large mockups and leaked build caches stay out of git history.
 - Fix private threads with agents that use a model from your own provider connection. They skipped your Claude and ChatGPT plans and keys, and in paid workspaces failed with "This model isn't available from Overlay". They now use the same model from a plan or key on your computer, or say what to add.

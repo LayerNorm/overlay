@@ -8,7 +8,7 @@ vi.mock('./private-threads-service', () => ({ privateThreadsService: { setKey: v
 vi.mock('./web-shell', () => ({ getWebShellOrigin: () => 'https://overlay.example', WEB_SHELL_PARTITION: 'test' }))
 
 import { instructionFacts, mcpAuth, parseCodexMcpServers, resolveLocalSetupItem, scanLocalSetup } from './local-setup'
-import { importDigest, importItem, markImported, shellKeysFrom, subscriptionSignIns } from './local-setup-service'
+import { importDigest, importItem, markImported, shellKeysFrom } from './local-setup-service'
 
 let home: string
 const write = (path: string, text: string) => { mkdirSync(dirname(join(home, path)), { recursive: true }); writeFileSync(join(home, path), text) }
@@ -51,7 +51,6 @@ describe('local setup scan', () => {
     expect(scanLocalSetup(home, 'darwin', { localMcp: true })[0]!.items.at(-1)!.importable).toBe(true)
     expect(JSON.stringify(apps)).not.toContain('operations at a small company')
     expect(apps[1]!.items.map((item) => item.kind)).toEqual(['instructions', 'mcp_remote', 'mcp_local'])
-    expect(subscriptionSignIns(home)).toEqual({ claude: true, chatgpt: true })
   })
 
   it('reads an item again with its contents only when it is imported', () => {

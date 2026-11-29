@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -42,16 +42,6 @@ export function shellKeysFrom(environment: Record<string, string>): Array<{ prov
     const variable = variables.find((name) => (environment[name] ?? '').trim().length >= 8)
     return variable ? [{ provider, variable, value: environment[variable]!.trim() }] : []
   })
-}
-
-/** Whether Claude Code and Codex are signed in with a plan (not an API key): a hint to sign in to that plan for private threads. */
-export function subscriptionSignIns(home: string): LocalSetupScan['subscriptions'] {
-  const json = (path: string): Record<string, unknown> | null => {
-    try { return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown> : null } catch { return null }
-  }
-  const claude = json(join(home, '.claude.json'))
-  const codex = json(join(home, '.codex/auth.json'))
-  return { claude: Boolean(claude?.oauthAccount), chatgpt: Boolean(codex?.tokens) }
 }
 
 type Post = (path: string, workspaceId: string, idempotencyKey: string, body: unknown) => Promise<void>
@@ -188,8 +178,7 @@ class LocalSetupService {
       : found
     return {
       apps,
-      shellKeys: keys.map(({ provider, variable, value }) => ({ provider, variable, hint: value.slice(-4) })),
-      subscriptions: subscriptionSignIns(home)
+      shellKeys: keys.map(({ provider, variable, value }) => ({ provider, variable, hint: value.slice(-4) }))
     }
   }
 

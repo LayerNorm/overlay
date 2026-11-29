@@ -6,6 +6,7 @@ import type { LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4Stream
 import { decodeRelayJson, encodeRelayJson } from '@layernorm/overlay-agent-bridge-protocol'
 import { openMcpValue, sealMcpValue } from '@/server/mcp/mcp-tokens'
 import {
+  agentConnectionScope,
   handlePrivateModelRelay,
   issuePrivateModelToken,
   openPrivateModelToken,
@@ -45,7 +46,7 @@ function dependencies(overrides: Partial<PrivateModelRelayDependencies> = {}) {
   const charges: Array<{ modelId: string; usage: PrivateModelUsage; reported: number | null }> = []
   const deps: PrivateModelRelayDependencies = {
     isMember: async () => true,
-    resolveModel: async (modelId) => modelId === 'anthropic/claude-sonnet-4.6' ? fakeModel(seen) : null,
+    resolveModel: async (_claims, modelId) => modelId === 'anthropic/claude-sonnet-4.6' ? fakeModel(seen) : null,
     admit: async () => ({ ok: true }),
     charge: async (_claims, modelId, measured, reported) => { charges.push({ modelId, usage: measured, reported }) },
     ...overrides,
@@ -120,4 +121,53 @@ test('usage counts cached input with the total and ignores empty reports', () =>
   assert.deepEqual(relayUsage(usage), { inputTokens: 1_000, cacheReadTokens: 400, cacheWriteTokens: 0, outputTokens: 50 })
   assert.equal(relayUsage(undefined), null)
   assert.equal(relayUsage({ inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 0, text: 0, reasoning: 0 } }), null)
+})
+
+test('a provider connection streams and summarizes without charging the workspace', async () => {
+  const modelId = 'byok/rs7connection/claude-opus-5-5'
+  for (const mode of ['stream', 'generate']) {
+    const seen: LanguageModelV4CallOptions[] = []
+    const resolved: unknown[] = []
+    const { deps, charges } = dependencies({
+      resolveModel: async (caller, id) => { resolved.push([caller, id]); return fakeModel(seen) },
+    })
+    const response = await handlePrivateModelRelay(relayRequest({ modelId, mode }), deps)
+    assert.equal(response.status, 200)
+    assert.ok((await response.text()).length > 0)
+    assert.equal(seen.length, 1)
+    assert.deepEqual(resolved, [[claims, modelId]])
+    assert.equal(charges.length, 0, mode)
+  }
+})
+
+test('an unavailable connection is refused, with no other model tried and nothing charged', async () => {
+  const tried: string[] = []
+  const { deps, charges } = dependencies({
+    resolveModel: async (_claims, id) => { tried.push(id); throw new Error('BYOK connection not found.') },
+  })
+  const response = await handlePrivateModelRelay(relayRequest({ modelId: 'byok/rs7connection/claude-opus-5-5' }), deps)
+  assert.equal(response.status, 404)
+  assert.equal((await response.json() as { code: string }).code, 'provider_not_available')
+  assert.deepEqual(tried, ['byok/rs7connection/claude-opus-5-5'])
+  assert.equal(charges.length, 0)
+})
+
+test('an unpaid workspace never reaches a connection’s saved credential', async () => {
+  let opened = false
+  const { deps } = dependencies({
+    admit: async () => ({ ok: false, status: 402, code: 'paid_plan_required', message: 'Paid only.' }),
+    resolveModel: async () => { opened = true; return null },
+  })
+  const response = await handlePrivateModelRelay(relayRequest({ modelId: 'byok/rs7connection/claude-opus-5-5' }), deps)
+  assert.equal(response.status, 402)
+  assert.equal(opened, false)
+})
+
+test('a token reaches only its agent’s own connection, and workspace agents only workspace connections', () => {
+  const modelId = 'byok/rs7connection/claude-opus-5-5'
+  assert.deepEqual(agentConnectionScope({ modelId, visibility: 'creator' }, modelId), { workspaceOnly: false })
+  assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace' }, modelId), { workspaceOnly: true })
+  assert.deepEqual(agentConnectionScope({ modelId }, modelId), { workspaceOnly: true })
+  assert.equal(agentConnectionScope({ modelId, visibility: 'creator' }, 'byok/other/claude-opus-5-5'), null)
+  assert.equal(agentConnectionScope(null, modelId), null)
 })
