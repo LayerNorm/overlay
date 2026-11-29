@@ -61,6 +61,14 @@ export function roomTabScopeFor(room: {
   return harness && harness !== 'mcp' ? roomTabScope(room.conversationId) : undefined
 }
 
+/** Makes sure the person lets Overlay read tabs, asking if not. Agreeing then also turns on tab sharing, as it says. */
+export async function ensureTabConsent(consent: { status(): Promise<boolean>; request(): Promise<boolean> }): Promise<boolean> {
+  if (await consent.status()) return true
+  const agreed = await consent.request()
+  if (agreed) setCurrentTabSharing(true)
+  return agreed
+}
+
 /** Called by the chip with what it is showing, and with null when it goes away. */
 export function setShownTab(scope: string, tab: CurrentTab | null): void {
   if (tab) shown = { scope, tab }

@@ -1,4 +1,5 @@
 import { APP_ORIGIN } from '../config'
+import { CONSENT_VERSION, hasConsent } from '../consent'
 import type { BrowserState } from '../messages'
 import { MAX_LOCAL_TOOL_RESULT_BYTES, type BrowserCapabilities, type LocalToolCall, type LocalToolOutcome } from '../protocol'
 import { endAll, runBrowserCall } from './control'
@@ -44,6 +45,11 @@ export async function browserState(): Promise<BrowserState> {
 export async function enableBrowser(code: string): Promise<BrowserState> {
   await disableBrowser()
   const mine = ++attempt
+  // Checked after taking `attempt`: taking consent back changes it, which ends this.
+  if (!(await hasConsent())) {
+    lastError = 'Agree to let Overlay read your tabs first.'
+    return await browserState()
+  }
   try {
     const { key, publicKey } = await createDeviceKey()
     const { name, capabilities } = await describeBrowser()
@@ -88,6 +94,13 @@ export async function disableBrowser(): Promise<void> {
   await endAll()
 }
 
+/** Saves the person's answer. Anything but agreeing also turns browser control off, so it never comes back by itself. */
+export async function setConsent(agreed: boolean): Promise<void> {
+  await writeLocal({ consent: { version: CONSENT_VERSION, agreed } })
+  if (agreed) startLoop()
+  else await disableBrowser()
+}
+
 /** One at a time: every call uses the same tabs and the same Stop. */
 let queue: Promise<void> = Promise.resolve()
 
@@ -96,6 +109,8 @@ async function runCall(client: DeviceClient, call: LocalToolCall, signal: AbortS
   let outcome: LocalToolOutcome
   if (call.request.kind !== 'browser') {
     outcome = { ok: false, error: { code: 'unsupported', message: 'This is a browser. It cannot run anything else.' } }
+  } else if (!(await hasConsent())) {
+    outcome = { ok: false, error: { code: 'browser_off', message: 'The person has not agreed to let Overlay read their tabs. Do not retry. Tell them.' } }
   } else if (Date.now() >= call.deadlineAt) {
     outcome = { ok: false, error: { code: 'expired', message: 'The request was too old to start.' } }
   } else {
@@ -120,7 +135,7 @@ export function startLoop(): void {
 async function run(signal: AbortSignal): Promise<void> {
   const [{ connection }, key] = await Promise.all([readLocal(), readKey()])
   // A build for another server (a preview, say) never uses this one's credential.
-  if (!connection || !key || connection.origin !== APP_ORIGIN || signal.aborted) return
+  if (!connection || !key || connection.origin !== APP_ORIGIN || signal.aborted || !(await hasConsent())) return
   const client = new DeviceClient({
     connection, key, fetch: http,
     onRenewed: async (renewed) => { if (!signal.aborted) await writeLocal({ connection: renewed }) },

@@ -13,6 +13,7 @@ export type BrowserState =
 
 /** Only the extension's own pages may send these. */
 export type ExtensionPageMessage =
+  | { type: 'consent.set'; agreed: boolean }
   | { type: 'browser.status' }
   | { type: 'browser.enable'; code: string }
   | { type: 'browser.disable' }

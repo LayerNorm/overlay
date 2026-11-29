@@ -42,7 +42,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Let agents use your own Chrome through the Overlay extension once you turn it on in Settings → Browser (not released yet). They work in their own tabs, ask before using each new site and can be stopped at any time; password, code and payment fields are refused. Only a request you send yourself while signed in can use it, never shared rooms, automations, agents asked by other agents, tasks, Slack or other AI apps. Settings switches also keep their color when you point at them.
 - Make the Chrome extension's side panel the Overlay web app, so it has every web feature, uses the current logo and can attach the page you are on. The old panel and its two API routes are gone, and its CI check passes again.
 - Let agents know which tab is open beside the Chrome side panel. A chip you can remove shows the title and address that go with your message, only in your own chats and one-to-one agent threads, and Settings → Browser can turn it off.
-- Add a mockup of a screen that explains what the Chrome extension can see and asks people to agree before it reads a tab, to prepare for the Chrome Web Store. The app doesn't change.
+- Ask people to agree before the Chrome extension reads any tab or lets an agent use Chrome. The screen says what is read and who receives it, the extension enforces the answer, and Settings → Browser can take it back. Session recording and similar analytics are also off in the side panel, and a draft Chrome Web Store submission is in `internal/plans`.
 
 ## Earlier changes
 

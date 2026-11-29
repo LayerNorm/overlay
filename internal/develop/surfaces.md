@@ -143,7 +143,7 @@ open in a new tab there.
 | Voice input | Desktop dictation | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
-| Share the current tab's title and address with an agent | No | No | Yes (chip in the message box; own chats and one-to-one agent threads) |
+| Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes (Settings → Browser); no screenshots, downloads, tab sharing, console or network yet |
 | This Mac (local computer), private threads, first-run setup | Desktop only | No | No |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
