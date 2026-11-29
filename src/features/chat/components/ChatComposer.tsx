@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { isChromeExtensionFrame } from '@/components/chrome/chrome-extension'
+import { CurrentTabChip } from '@/components/chrome/CurrentTabChip'
 import { AttachMenuButton, ChromePageAttachItem } from './ChatComposerAttachMenuItems'
 import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { DelayedTooltip } from './DelayedTooltip'
@@ -181,6 +182,7 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
     <PromptInput>
       {props.replyContext && <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} />}
       <PromptInputBody>
+        {props.currentTabScope ? <CurrentTabChip scope={props.currentTabScope} /> : null}
         <AttachmentPreviewTray {...props} />
         {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
         <input ref={props.fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => event.target.files && props.onAddImages(event.target.files)} />

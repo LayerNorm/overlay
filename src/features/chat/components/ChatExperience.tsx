@@ -200,7 +200,7 @@ export default function ChatExperience(props: ChatExperienceProps) {
     const composerProps = viewProps.composerProps
     viewProps.composerProps = {
       ...composerProps,
-      surface: { ...composerProps.surface, placeholder: newAutomation.placeholder, composerControls: newAutomation.composerControls },
+      surface: { ...composerProps.surface, placeholder: newAutomation.placeholder, composerControls: newAutomation.composerControls, currentTabScope: undefined },
       actions: { ...composerProps.actions, onSend: newAutomation.onSend },
     }
   }

@@ -11,7 +11,7 @@ backend.
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
 | Desktop | `apps/desktop` | Electron | Mac app that loads the web app and adds OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |
-| Chrome extension | `apps/chrome` | Vite, MV3 side panel | Side panel that frames the web app, as desktop loads it, and adds "Add this page" and browser control for agents; see `chrome-extension.md` |
+| Chrome extension | `apps/chrome` | Vite, MV3 side panel | Side panel that frames the web app, as desktop loads it, and adds "Add this page", current-tab sharing and browser control for agents; see `chrome-extension.md` |
 
 ## Rules
 
@@ -143,6 +143,7 @@ open in a new tab there.
 | Voice input | Desktop dictation | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
+| Share the current tab's title and address with an agent | No | No | Yes (chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes (Settings → Browser); no screenshots, downloads, tab sharing, console or network yet |
 | This Mac (local computer), private threads, first-run setup | Desktop only | No | No |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |

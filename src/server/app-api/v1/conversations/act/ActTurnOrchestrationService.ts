@@ -50,6 +50,7 @@ import {
   asConversationId,
 } from '@/server/conversations/ActConversationRepository'
 import { messagesRequireVision, resolveActAbortTimeoutMs, resolveActTurnId, resolveEffectiveActModelId } from './route-helpers'
+import { parseCurrentTab, withCurrentTab } from '@/shared/chat/current-tab'
 import { buildActAgentInstructions } from './instructions'
 import {
   authorizeActRequest,
@@ -152,6 +153,7 @@ export async function executeActTurn(
       indexedAttachments: rawIndexedAttachments,
       attachmentNames,
       replyContextForModel,
+      currentTab: rawCurrentTab,
       historyBaseModelId,
       mode,
       automationMode,
@@ -507,6 +509,12 @@ export async function executeActTurn(
     messagesForModel = cloneMessagesWithIndexedFileHint(messagesForModel, indexedAttachmentList, hasPreloadedDocContext)
     messagesForModel = sanitizeUiMessagesForModelApi(
       mergeReplyContextIntoMessagesForModel(messagesForModel, replyContextForModel),
+    )
+    // A message of its own, added after reading the text that decides the tools and goal. Never in an automation.
+    messagesForModel = withCurrentTab(
+      messagesForModel,
+      automationRun || automationExecution || automationMode ? null : parseCurrentTab(rawCurrentTab),
+      (text): UIMessage => ({ id: `current-tab:${tid}`, role: 'user', parts: [{ type: 'text', text }] }),
     )
     recordActPhase('history', requestId, historyStartedAt)
     const userSystemPromptExtension = buildSecondarySystemPromptExtension(systemPrompt)

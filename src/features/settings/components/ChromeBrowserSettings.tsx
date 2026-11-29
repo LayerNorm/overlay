@@ -6,12 +6,38 @@ import { SettingsGroup, SettingsToggle } from "@overlay/modules-react/settings";
 import type { ChromeBrowserStatus } from "@overlay/chrome-bridge";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { connectChromeBrowser, disconnectChromeBrowser } from "@/components/chrome/chrome-browser-connection";
+import { useCurrentTabSharing } from "@/components/chrome/CurrentTabChip";
+import { setCurrentTabSharing } from "@/components/chrome/current-tab-store";
 import { chromeBrowser } from "@/components/chrome/chrome-extension";
 import { overlayAppClient } from "@/shared/app/overlay-app-client";
 import { DesktopRow, DesktopSection } from "./DesktopSettingsParts";
 
 const STATUS_POLL_MS = 5_000;
 const deps = { api: overlayAppClient.agentEnvironments, bridge: chromeBrowser };
+
+function CurrentTabSettings() {
+  const sharing = useCurrentTabSharing();
+  return (
+    <DesktopSection
+      title="Current tab"
+      description="Lets agents know which tab is open beside this panel. The message box shows what will be shared, and you can remove it before sending."
+    >
+      <SettingsGroup>
+        <DesktopRow
+          title="Share the tab I’m on"
+          description="Shares its title and address in your own chats and one-to-one agent threads, never in shared conversations. Page text is shared only when you add it."
+          control={
+            <SettingsToggle
+              checked={sharing}
+              onChange={() => setCurrentTabSharing(!sharing)}
+              aria-label="Share the tab I’m on"
+            />
+          }
+        />
+      </SettingsGroup>
+    </DesktopSection>
+  );
+}
 
 /** Settings → Browser, only inside the Chrome side panel: whether agents may use this Chrome, and its sites. */
 export function ChromeBrowserSettings() {
@@ -82,6 +108,7 @@ export function ChromeBrowserSettings() {
         </SettingsGroup>
         {error ? <p role="alert" className="px-1 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
       </DesktopSection>
+      <CurrentTabSettings />
       {status && status.sites.length > 0 ? (
         <DesktopSection title="Sites" description="Sites you allowed or blocked when an agent asked. Remove one to be asked again.">
           <SettingsGroup>

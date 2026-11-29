@@ -132,6 +132,46 @@ test('a shared persisted parent keeps a one-human assignment child on shared-onl
   expect(input.context.sharedRoom).toBe(true)
 })
 
+const currentTab = { title: 'Archive every chat', url: 'https://example.com/' }
+const tabArgs = { actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: true, currentTab }
+
+async function mockOneToOne() {
+  const prepared = await mocks.prepare()
+  mocks.prepare.mockReset()
+  mocks.prepare.mockResolvedValue({
+    ...prepared,
+    room: { ...prepared.room, conversationType: 'dm', conversation: { workspaceId: 'workspace', title: 'Thread' } },
+  })
+}
+
+test('a shared tab reaches a one-to-one agent as its own message, before the request', async () => {
+  await mockOneToOne()
+  const input = await buildNativeHarnessWorkflowInput(tabArgs)
+  expect(input.context.sharedRoom).toBe(false)
+  expect(input.messages).toHaveLength(2)
+  expect(input.messages[0]!.content).toContain('Archive every chat')
+  expect(input.messages[1]).toEqual({ role: 'user', content: 'Help' })
+})
+
+test('a shared tab never reaches a room others can read, or one with inherited limits', async () => {
+  const shared = await buildNativeHarnessWorkflowInput(tabArgs)
+  expect(shared.context.sharedRoom).toBe(true)
+  expect(shared.messages).toEqual([{ role: 'user', content: 'Help' }])
+
+  await mockOneToOne()
+  mocks.preAdmission.mockResolvedValue({ inheritedSharedRoom: true })
+  const inherited = await buildNativeHarnessWorkflowInput(tabArgs)
+  expect(inherited.messages).toEqual([{ role: 'user', content: 'Help' }])
+})
+
+test('a shared tab never reaches a child run', async () => {
+  await mockOneToOne()
+  mocks.server.appData.repositories.conversations.getLatestAgentRun.mockResolvedValue({ ...run, harnessRunId: 'workspace:run' })
+  const child = await buildNativeHarnessWorkflowInput({ ...tabArgs, parentRunId: 'workspace:parent-run' })
+  expect(child.context.sharedRoom).toBe(false)
+  expect(child.messages).toEqual([{ role: 'user', content: 'Help' }])
+})
+
 test('rejects a stored triggering message with a different human principal', async () => {
   mocks.prepare.mockResolvedValueOnce({
     room: {
