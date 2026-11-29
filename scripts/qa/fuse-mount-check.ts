@@ -1,5 +1,5 @@
 /**
- * Phase 0 of internal/plans/FILES_ON_COMPUTERS_PLAN.md: can a Boat computer mount Overlay Files with rclone over
+ * For the /overlay mount (todos.md): can a Boat computer mount Overlay Files with rclone over
  * FUSE? Starts a short-lived Boat computer, serves a stand-in for the Overlay WebDAV endpoint on loopback
  * (`rclone serve webdav`), mounts it at /overlay with `--vfs-cache-mode full`, and measures listing, search, saves,
  * a large file, many small files, a crashed mount and a stop/resume. The computer is always deleted at the end.

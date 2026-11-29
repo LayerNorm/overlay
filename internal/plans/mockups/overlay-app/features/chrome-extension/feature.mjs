@@ -52,7 +52,7 @@ export default {
       replace: [
         ["if (section === 'desktop') return <DesktopSettings />", "if (section === 'desktop') return <DesktopSettings />\n  if (section === 'browser') return <ChromeBrowserSettings />"],
         [
-          "const sections = useMemo(() => desktop ? [...appShell.settingsSections, { id: 'desktop', label: 'Desktop', icon: 'laptop' }] : appShell.settingsSections, [appShell.settingsSections, desktop])",
+          "const sections = useMemo(() => [...appShell.settingsSections, ...desktopSettingsSections(desktop?.info.capabilities)], [appShell.settingsSections, desktop])",
           "const sections = useMemo(() => [...appShell.settingsSections, { id: 'browser', label: 'Browser', icon: 'chrome' }], [appShell.settingsSections, desktop])",
         ],
       ],
@@ -60,7 +60,7 @@ export default {
     {
       file: 'src/components/layout/sidebar/useAppSidebarState.ts',
       replace: [[
-        "[...appShell.settingsSections, ...(desktop ? [{ id: 'desktop', label: 'Desktop', icon: 'laptop' as const, order: 100 }] : [])]",
+        "[...appShell.settingsSections, ...desktopSettingsSections(desktop?.info.capabilities)]",
         "[...appShell.settingsSections, { id: 'browser', label: 'Browser', icon: 'chrome' as const, order: 100 }]",
       ]],
     },

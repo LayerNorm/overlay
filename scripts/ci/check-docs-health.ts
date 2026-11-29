@@ -31,10 +31,7 @@ const configExamplesDir = path.join(docsDir, 'config')
 const openApiFile = path.join(docsDir, 'openapi/overlay-web.openapi.json')
 const packageJsonFile = path.join(root, 'package.json')
 const appApiDir = path.join(root, 'src/app/api')
-const apiRouteCatalogFiles = [
-  path.join(root, 'internal/develop/api-route-catalog.md'),
-  path.join(root, 'internal/develop/compact-api-route-catalog.md'),
-] as const
+const apiRouteCatalogFile = path.join(root, 'internal/develop/api-route-catalog.md')
 const publicRepositoryUrl = 'https://github.com/LayerNorm/overlay'
 const exportedHttpMethods = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT'] as const
 
@@ -107,7 +104,7 @@ async function main() {
   await checkDocumentedCommands(failures)
   await checkConfigExamples(failures)
   await checkOpenApiOutput(failures)
-  await checkApiRouteCatalogs(failures)
+  await checkApiRouteCatalog(failures)
   await checkProviderDocs(failures)
 
   if (failures.length > 0) {
@@ -428,7 +425,7 @@ async function checkOpenApiOutput(failures: string[]) {
   }
 }
 
-async function checkApiRouteCatalogs(failures: string[]) {
+async function checkApiRouteCatalog(failures: string[]) {
   const routeFiles = (await listFiles(appApiDir)).filter((file) => path.basename(file) === 'route.ts')
   const actualRoutes = new Map<string, string[]>()
 
@@ -444,37 +441,33 @@ async function checkApiRouteCatalogs(failures: string[]) {
     actualRoutes.set(route, [...methods].sort())
   }
 
-  for (const catalogFile of apiRouteCatalogFiles) {
-    if (!(await fileExists(catalogFile))) {
-      failures.push(`${relative(catalogFile)} is missing`)
+  if (!(await fileExists(apiRouteCatalogFile))) {
+    failures.push(`${relative(apiRouteCatalogFile)} is missing`)
+    return
+  }
+
+  const catalogText = await readFile(apiRouteCatalogFile, 'utf8')
+  const catalogRoutes = parseApiRouteCatalog(catalogText, apiRouteCatalogFile, failures)
+  for (const [route, methods] of actualRoutes) {
+    const documentedMethods = catalogRoutes.get(route)
+    if (!documentedMethods) {
+      failures.push(`${relative(apiRouteCatalogFile)} is missing ${methods.join(', ')} ${route}`)
       continue
     }
-
-    const catalogText = await readFile(catalogFile, 'utf8')
-    const catalogRoutes = parseApiRouteCatalog(catalogText, catalogFile, failures)
-    for (const [route, methods] of actualRoutes) {
-      const documentedMethods = catalogRoutes.get(route)
-      if (!documentedMethods) {
-        failures.push(`${relative(catalogFile)} is missing ${methods.join(', ')} ${route}`)
-        continue
-      }
-      if (documentedMethods.join(',') !== methods.join(',')) {
-        failures.push(
-          `${relative(catalogFile)} documents ${documentedMethods.join(', ')} ${route}; route exports ${methods.join(', ')}`,
-        )
-      }
-    }
-
-    for (const route of catalogRoutes.keys()) {
-      if (!actualRoutes.has(route)) {
-        failures.push(`${relative(catalogFile)} contains stale route ${route}`)
-      }
-    }
-
-    if (catalogFile === apiRouteCatalogFiles[0]) {
-      await checkApiRouteCatalogFileReferences(catalogText, catalogFile, failures)
+    if (documentedMethods.join(',') !== methods.join(',')) {
+      failures.push(
+        `${relative(apiRouteCatalogFile)} documents ${documentedMethods.join(', ')} ${route}; route exports ${methods.join(', ')}`,
+      )
     }
   }
+
+  for (const route of catalogRoutes.keys()) {
+    if (!actualRoutes.has(route)) {
+      failures.push(`${relative(apiRouteCatalogFile)} contains stale route ${route}`)
+    }
+  }
+
+  await checkApiRouteCatalogFileReferences(catalogText, apiRouteCatalogFile, failures)
 }
 
 async function checkApiRouteCatalogFileReferences(text: string, catalogFile: string, failures: string[]) {

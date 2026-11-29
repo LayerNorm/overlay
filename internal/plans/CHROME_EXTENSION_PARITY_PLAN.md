@@ -3,7 +3,7 @@
 Status: Approved 2026-11-28 (web-in-panel). Phase 1 implemented on `codex/chrome-extension-parity`, in review, not merged; Phases 2–5 not started.
 
 Mockup: `internal/plans/mockups/chrome-extension.html` (Chrome window, page consent bar, controlled-tab
-pill, and the real app at side-panel width from `chrome-extension-app.html`, feature `chrome-extension`).
+pill, and the real app at side-panel width from `built/chrome-extension-app.html`, feature `chrome-extension`; built pages are not committed).
 
 ## Goal
 

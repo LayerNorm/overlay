@@ -1,5 +1,5 @@
 /* The clickable app preview on the home page (LandingAppPreview). Layout and tokens follow the production shell,
-   measured from internal/plans/mockups/overlay-app.html. */
+   measured from internal/plans/mockups/built/overlay-app.html. */
 .sl .lapp {
   --a-page: #f5f5f5; --a-panel: #fafafa; --a-line: #e4e4e7; --a-active: #f0f0f0; --a-seg: #f0f0f0; --a-seg-on: #ffffff;
   --a-text: #0a0a0a; --a-muted: #71717a; --a-faint: #a1a1aa; --a-av: #ececec; --a-comp: #f5f5f5; --a-bubble: #efefef; --a-ok: #15803d;

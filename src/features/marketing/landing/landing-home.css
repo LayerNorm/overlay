@@ -1,4 +1,4 @@
-/* Home page sections (mockup: internal/plans/mockups/landing-chief-of-staff.html). Scoped under .sl like landing.css,
+/* Home page sections. Scoped under .sl like landing.css,
    which StaticMarketingShell loads first. */
 /* Hero: the team, then the product */
 .sl .team { margin: 56px auto 0; display: flex; justify-content: center; align-items: flex-end; gap: 22px; }
