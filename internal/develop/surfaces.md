@@ -91,10 +91,13 @@ releases install without a restored cache.
   the `mac-release` environment (Apple signing and notarization secrets, `SENTRY_DSN`) and the
   `release-publish` environment. The updater follows the release marked latest and does not
   parse its tag, so `desktop-v<version>` works.
-- **First desktop release from here (0.7.0) goes out in both repositories.** Apps up to 0.6.0
+- **First desktop release for customers from here (0.7.1) goes out in both repositories.** 0.7.0
+  was published only here, where no customer's app looks, and is replaced by 0.7.1 (no plan
+  sign-in on the computer). Apps up to 0.6.0
   and the website's download page (`src/shared/web/latest-release.ts`) still read the archived
   `LayerNorm/overlay-desktop`, and nothing reads releases here yet, so:
-  1. Run `Desktop release (macOS)`. Install the result from here; test it, including plan sign-in.
+  1. Run `Desktop release (macOS)`. Install the result from here; test it, including a
+     private thread on a connected subscription and one on a connected API key.
   2. Unarchive `overlay-desktop`. Create `v<version>` there, marked latest, with the same files
      downloaded from the release here (never rebuilt). This is the step that reaches people.
   3. Update a real 0.6.0 app and check it then looks for updates here. If it fails, mark

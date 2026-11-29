@@ -89,20 +89,18 @@ local-tools host from its `config.json` at launch once the session is verified; 
 the host. Unpackaged builds may set `OVERLAY_DESKTOP_DEV_HOST_PACKAGE` to a packed host tarball for QA; packaged
 builds always use the pin.
 Private threads (bridge capability `localThreads`, macOS only for now) run a thread's agent on this computer with
-the person's own model keys, a Claude or ChatGPT plan signed in through the bundled CLIProxyAPI (`plan-proxy*.ts`,
-loopback only, tokens in the keychain), or Overlay's metered models in a paid workspace. The app starts the bundled
-host as `overlay-agent-host private` over Node.js IPC, keeps keys and plan sign-ins in the keychain, hands the host
-only what one run needs, and relays the reply stream as `localThreads.chunk` events. Settings → Desktop gains Plans
-and Model keys sections. CLIProxyAPI is pinned and checksum-verified by `scripts/build-agent-host-bundle.mjs`
-(`native-artifacts.json`, license in `third_party/licenses/CLIProxyAPI-LICENSE`) and packaged beside Node.js in
-`Resources/agent-host`, so electron-builder signs and notarizes it with the app; `verify-macos-artifact.mjs` checks it. `internal/develop/private-threads.md` has the contract and rules.
+the person's own model keys or, in a paid workspace (bridge capability `modelRelay`), through Overlay's servers on the
+agent's provider connection or Overlay's metered models. The app starts the bundled host as
+`overlay-agent-host private` over Node.js IPC, keeps keys in the keychain, hands the host only what one run needs, and
+relays the reply stream as `localThreads.chunk` events. Settings → Desktop has a Model keys section; subscriptions are
+connected once, in Settings → Providers. `internal/develop/private-threads.md` has the contract and rules.
 First-run setup (bridge capability `localSetup`, macOS only for now) runs before the onboarding conversation for a
 new account: the server sets `desktopSetup` on `GET /api/v1/onboarding/session` when setup has not started and the
 person's only workspace is their own personal one. `DesktopOnboarding` (`src/app/_components/onboarding/desktop/`)
 shows who the workspace is for, about you, what other AI tools bring, model keys, this computer and a plan, keeps its
 progress in this computer's local storage, and starts the conversation with `{ action: 'start', prefill }`.
 `localSetup.scan` lists Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI instructions, skills, subagents and
-MCP servers by name, plus model keys in the login shell (variable and last four characters) and plan sign-ins.
+MCP servers by name, plus model keys in the login shell (variable and last four characters).
 `localSetup.import` reads the ticked items again in the main process and adds them through Overlay's own API with the
 app's session (memories, personal skills, creator-only agents, personal MCP servers); contents, header tokens and keys
 never reach the page. `localSetup.useShellKey` checks a shell key and keeps it in the keychain. Local (command) MCP

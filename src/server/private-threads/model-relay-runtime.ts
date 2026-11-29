@@ -1,18 +1,69 @@
 import 'server-only'
 
 import type { LanguageModelV4 } from '@ai-sdk/provider'
+import { after } from 'next/server'
+import { extractReasoningMiddleware, wrapLanguageModel } from 'ai'
 import { getGatewayLanguageModel } from '@/server/ai/gateway/ai-gateway'
+import { getGatewayCatalogModel } from '@/server/ai/gateway/gateway-catalog'
 import { getGatewayModelId } from '@/server/ai/gateway/gateway-runtime'
 import { calculateLanguageModelTokenCostOrNull } from '@/server/ai/gateway/live-model-pricing'
 import { chargeProviderUsage, ensureProviderBudgetNotLow, getPayerEntitlements } from '@/server/billing/billing-runtime'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { privateThreadTier } from '@/server/mcp/private-thread-tools'
+import { resolveAuthorizedModelIds } from '@/server/ai/model-policy-authority'
+import { ActConversationServiceError } from '@/server/conversations/ActEntitlementService'
+import { actEntitlementService } from '@/server/conversations/http'
+import { WorkspaceExecutionError, workspaceExecutionPolicy } from '@/server/billing/WorkspaceExecutionPolicy'
+import { EXECUTION_ACCESS_MESSAGES } from '@/shared/billing/execution-access'
 import { logger } from '@/server/observability/logger'
-import { getModel } from '@/shared/ai/gateway/model-data'
-import { newPrivateModelOperationId, type PrivateModelRelayDependencies } from './model-relay'
+import { assertUserCanUseByokModel, getLanguageModel } from '@/server/ai/model-runtime'
+import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
+import { getModel, modelSupportsZeroDataRetention } from '@/shared/ai/gateway/model-data'
+import { agentConnectionScope, newPrivateModelOperationId, type PrivateModelClaims, type PrivateModelRelayDependencies } from './model-relay'
 
 const subject = (agentId: string) => `agent:${agentId}`
-const PAID_ONLY = { ok: false, status: 402, code: 'paid_plan_required', message: 'Overlay’s models in private threads need a paid workspace. Use your own key or plan instead.' } as const
+/** Why a workspace can't use Overlay's servers here: no plan (use a key on the computer), or a billing problem to fix. */
+export async function privateModelAccessRefusal(claims: Pick<PrivateModelClaims, 'userId' | 'workspaceId'>) {
+  const { access } = await (await workspaceExecutionPolicy()).inspect({ ...claims, checkBudget: false })
+  if (access.canExecute) return null
+  if (access.state === 'subscription_required') return PAID_ONLY
+  return { ok: false, status: 402, code: access.state, message: EXECUTION_ACCESS_MESSAGES[access.state] } as const
+}
+
+const PAID_ONLY = { ok: false, status: 402, code: 'paid_plan_required', message: 'Overlay’s models and connected providers in private threads need a paid workspace. Use an API key saved on this computer instead.' } as const
+
+const NO_PERMISSION = { ok: false, status: 403, code: 'model_not_allowed', message: 'You don’t have permission to use this agent’s model.' } as const
+
+/** The workspace has under 2% of its budget left, the data retention setting refuses the model, and so on. */
+function refusalFrom(error: unknown) {
+  if (!(error instanceof ActConversationServiceError || error instanceof WorkspaceExecutionError)) throw error
+  const { error: code, message } = error.payload
+  return {
+    ok: false as const,
+    status: error.statusCode,
+    code: typeof code === 'string' ? code : 'not_allowed',
+    message: typeof message === 'string' ? message : 'This model can’t run right now.',
+  }
+}
+
+async function mayUseModel(userId: string, modelId: string): Promise<boolean> {
+  const authorization = getOverlayServerContext().authorizationService
+  const subject = await authorization.resolveSubject(userId)
+  return (await authorization.checkResolvedCatalogResourceAccess({
+    capability: 'models.use', resourceId: modelId, resourceType: 'model', subject,
+  })).allowed
+}
+
+/**
+ * A provider connection runs with the same checks as the agent's cloud turns: the connection must still be usable by
+ * this person, and a workspace agent may use only the workspace's connections.
+ */
+async function connectionModel(claims: PrivateModelClaims, modelId: string, scope: { workspaceOnly: boolean }): Promise<LanguageModelV4> {
+  await assertUserCanUseByokModel(modelId, claims.userId, claims.workspaceId, scope)
+  const model = await getLanguageModel(modelId, undefined, claims.userId, { workspaceId: claims.workspaceId })
+  return wrapLanguageModel({
+    model: model as LanguageModelV4, middleware: extractReasoningMiddleware({ tagName: 'think' }),
+  }) as LanguageModelV4
+}
 
 /** The relay as production runs it: Overlay's model gateway, workspace billing and the agent's spend subject. */
 export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
@@ -20,18 +71,47 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
     return await getOverlayServerContext().workspaceService.resolveActiveWorkspace(userId, workspaceId).then(() => true, (_error) => false)
   },
 
-  async resolveModel(modelId) {
+  async resolveModel(claims, modelId) {
+    const agent = await getOverlayServerContext().workspaceAgentService.get({
+      actorUserId: claims.userId, workspaceId: claims.workspaceId, agentId: claims.agentId,
+    })
+    const scope = agentConnectionScope(agent, modelId)
+    if (!scope) return null
+    if (isByokModelId(modelId)) {
+      return { model: await connectionModel(claims, modelId, scope), limits: { maxOutputTokens: null, zeroDataRetention: false } }
+    }
     // Only Overlay's own chat models, never an arbitrary gateway id.
     if (!getModel(modelId)) return null
-    return await getGatewayLanguageModel(modelId) as unknown as LanguageModelV4
+    const catalog = await getGatewayCatalogModel(modelId)
+    const limit = catalog?.type === 'language' ? catalog.maxTokens : undefined
+    return {
+      model: await getGatewayLanguageModel(modelId) as unknown as LanguageModelV4,
+      limits: {
+        maxOutputTokens: Number.isSafeInteger(limit) && limit! > 0 ? limit! : null,
+        zeroDataRetention: modelSupportsZeroDataRetention(modelId),
+      },
+    }
   },
 
   async admit(claims, modelId) {
-    // Paid workspaces only: the free tier runs private threads on the person's own keys and plans.
-    if (await privateThreadTier(claims).catch((_error) => 'none' as const) !== 'paid') return PAID_ONLY
+    // Paid workspaces only: the free tier runs private threads on keys saved on the computer.
+    const refused = await privateModelAccessRefusal({ userId: claims.userId, workspaceId: claims.workspaceId })
+    if (refused) return refused
+    if (!await mayUseModel(claims.userId, modelId)) return NO_PERMISSION
     const programmaticSubjectId = subject(claims.agentId)
+    const gate = { effectiveModelId: modelId, userId: claims.userId, workspaceId: claims.workspaceId, programmaticSubjectId }
+    try {
+      if (isByokModelId(modelId)) {
+        // The provider bills the call, but like cloud turns it needs at least 2% of the workspace's budget.
+        await actEntitlementService.gateModelAccess(gate)
+        return { ok: true }
+      }
+      const { runtimeEntitlements } = await actEntitlementService.gateModelPolicy(gate)
+      if (!(await resolveAuthorizedModelIds({ entitlements: runtimeEntitlements })).chat.has(modelId)) return NO_PERMISSION
+    } catch (error) {
+      return refusalFrom(error)
+    }
     const entitlements = await getPayerEntitlements({ userId: claims.userId, workspaceId: claims.workspaceId, programmaticSubjectId })
-      .catch((_error) => null)
     if (!entitlements) return PAID_ONLY
     const check = await ensureProviderBudgetNotLow({
       userId: claims.userId,
@@ -41,8 +121,9 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
       operationId: 'private-thread-model',
       workspaceId: claims.workspaceId,
       programmaticSubjectId,
-    })
+    }).catch(refusalFrom)
     if (check.ok) return { ok: true }
+    if ('message' in check) return check
     const message = typeof check.payload.message === 'string' ? check.payload.message : 'Less than 2% of the workspace budget is left.'
     return { ok: false, status: check.status, code: check.code, message }
   },
@@ -70,6 +151,10 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
         cachedTokens: usage.cacheReadTokens,
       },
     })
+  },
+
+  keepAlive(settled) {
+    after(() => settled)
   },
 
   log(message, details) {

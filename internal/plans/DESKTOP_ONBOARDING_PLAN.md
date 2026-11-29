@@ -1,7 +1,7 @@
 # Desktop onboarding: setting Overlay up on this computer
 
 Status: Phases 1–3 merged (PR 638) and live on overlay.works since 2026-11-27 (`434a46f`); the desktop side shipped in
-Overlay Desktop 0.6.0. Phase 4 and Settings → Import (local MCP servers, Claude and ChatGPT plans, Overlay's models)
+Overlay Desktop 0.6.0. Phase 4 and Settings → Import (local MCP servers, Overlay's models, and plan sign-in on the computer, which was removed on 2026-11-29)
 merged in PR 705 and their web side is live on overlay.works (2026-11-28). Agent Host
 0.8.0 is on npm and the desktop pins it (2026-11-28). Not released: they reach the app only with a signed desktop release. Not yet accepted in the released app by a real new account.
 Mockup: `internal/plans/mockups/desktop-onboarding.html`.
@@ -21,8 +21,8 @@ on. The desktop app can do three things the website cannot:
   and Gemini CLI keep instructions, skills, subagents and MCP servers in known files. Most
   people we want already use at least one of them.
 - **Set up this computer.** Connect it, pick folders, grant screen permissions, and choose
-  how private threads call a model (the person's own key now, their Claude or ChatGPT plan
-  later).
+  how private threads call a model (the person's own key; subscriptions are connected once, in
+  Settings → Providers).
 - **Run for free.** Private threads on this computer are the free tier. The web flow only
   offers the paid plan.
 
@@ -66,10 +66,6 @@ same screen (the onboarding session only exists once the conversation starts).
      checked with the provider, then kept in the system keychain, the same way as in Settings →
      Model keys.
    - Otherwise the person can add a key, or use Overlay's models with a plan.
-   - *Use a plan you already pay for*: Claude and ChatGPT, each with *Sign in* (the provider's page opens in the
-     browser; the sign-in stays in the keychain). A plan Claude Code or Codex already uses on this computer is pointed
-     out. Shown when this copy of Overlay can run plans (private threads plan, Phase 4; terms review waived by the
-     owner on 2026-11-27).
 5. **This computer.**
    - Connect it (the existing enrollment; the free tier allows one computer).
    - Choose folders: `~/Overlay Files` is always included, and more can be added with the system
@@ -139,7 +135,7 @@ person did not tick. Settings → Import (desktop only) runs the same scan again
 | 1: Gate and core screens | `desktopSetup` status, screens 1, 2 and 6, handoff to the conversation at `daily` | Released (web 2026-11-27, Desktop 0.6.0); not accepted |
 | 2: This computer and models | Screens 4 and 5 with existing enrollment and key storage; environment keys | Released (Desktop 0.6.0); not accepted |
 | 3: Bring your setup | Scanners, `localSetup` bridge, import of instructions, skills, subagents and remote MCP servers; Settings → Import | Released (Desktop 0.6.0) except Settings → Import, which is built in a draft PR (`codex/desktop-local-mcp-import`) with a per-workspace import record so importing again adds nothing twice; not merged, not accepted |
-| 4: Local servers and subscriptions | Local (command) MCP servers in private threads through the Agent Host; Claude and ChatGPT plans (private threads Phase 4) | Local MCP servers built in the same draft PR: the `localMcp` bridge capability, Settings → Desktop → MCP servers on this computer, import from setup and Settings → Import, and the host's stdio pool (unit-tested with a fixture server). Not merged; needs an Agent Host release and desktop pin bump to reach the app; not tested in a running desktop app. Plans (Claude and ChatGPT sign-in in step 4): built in `codex/private-threads-subscriptions`, not merged, released or accepted |
+| 4: Local servers and subscriptions | Local (command) MCP servers in private threads through the Agent Host; subscriptions through provider connections (private threads Phase 4) | Local MCP servers built in the same draft PR: the `localMcp` bridge capability, Settings → Desktop → MCP servers on this computer, import from setup and Settings → Import, and the host's stdio pool (unit-tested with a fixture server). Not merged; needs an Agent Host release and desktop pin bump to reach the app; not tested in a running desktop app. Plan sign-in in step 4 was removed on 2026-11-29: private threads use the cloud's provider connections |
 
 ## Acceptance
 

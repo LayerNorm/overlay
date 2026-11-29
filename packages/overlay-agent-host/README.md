@@ -182,8 +182,8 @@ enrollment remains rejected.
 
 `overlay-agent-host private --state-dir <dir>` runs threads whose Cloud sync is off. Overlay Desktop starts it with a
 Node.js IPC channel; it opens no port, runs one AI SDK `ToolLoopAgent` per turn with this computer's tools, and calls
-the model the desktop names for that turn: a provider with the person's own key, a Claude or ChatGPT plan through the
-desktop's local CLIProxyAPI, or Overlay's metered model relay with a short-lived token. It keeps transcripts in
+the model the desktop names for that turn: a provider with the person's own key, or Overlay's model relay (Overlay's models or
+the agent's provider connection) with a short-lived token. It keeps transcripts in
 `<dir>/private-threads.sqlite`. It
 also starts the person's local (stdio) MCP servers when a turn's agent may use them, and stops them when idle or on
 exit. It is not meant to be started by hand. See `internal/develop/private-threads.md` in the Overlay repository.

@@ -3,7 +3,7 @@ import { z } from 'zod/v3'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { issuePrivateModelToken } from '@/server/private-threads/model-relay'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { privateThreadTier } from '@/server/mcp/private-thread-tools'
+import { privateModelAccessRefusal } from '@/server/private-threads/model-relay-runtime'
 import { logger } from '@/server/observability/logger'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -14,9 +14,10 @@ const bodySchema = z.object({
 }).strict()
 
 /**
- * Overlay Desktop asks for this before a private thread turn that runs on Overlay's models
+ * Overlay Desktop asks for this before a private thread turn that runs on Overlay's models or the
+ * agent's provider connection
  * (internal/develop/private-threads.md): a one-hour token for `/api/private-threads/model` naming this person,
- * workspace and agent. Paid workspaces only; the free tier uses the person's own keys and plans. Nothing about the
+ * workspace and agent. Paid workspaces only; the free tier uses keys saved on the computer. Nothing about the
  * conversation is sent.
  */
 export async function POST(_request: NextRequest, context: AppApiRouteContext) {
@@ -28,12 +29,8 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     const server = getOverlayServerContext()
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
-    if (await privateThreadTier({ userId, workspaceId }) !== 'paid') {
-      return NextResponse.json({
-        error: 'Overlay’s models in private threads need a paid workspace. Use your own key or plan instead.',
-        code: 'paid_plan_required',
-      }, { status: 402, headers: NO_STORE })
-    }
+    const refused = await privateModelAccessRefusal({ userId, workspaceId })
+    if (refused) return NextResponse.json({ error: refused.message, code: refused.code }, { status: refused.status, headers: NO_STORE })
     const issued = issuePrivateModelToken({ userId, workspaceId, agentId: agent.id })
     if (!issued) return NextResponse.json({ error: 'Overlay’s models are not configured on this server.', code: 'unavailable' }, { status: 503, headers: NO_STORE })
     return NextResponse.json(issued, { headers: NO_STORE })

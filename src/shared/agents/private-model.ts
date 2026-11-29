@@ -1,24 +1,20 @@
 import { isByokModelId, parseByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
-import {
-  PRIVATE_PLAN_CATALOG_PROVIDER,
-  PRIVATE_PLAN_PROVIDERS,
-  type PrivateModelProvider,
-  type PrivateModelSource,
-  type PrivatePlanProvider,
-} from './private-threads'
+import type { PrivateModelProvider, PrivateModelSource } from './private-threads'
 
 /**
- * A private thread runs the agent's own model (internal/develop/private-threads.md), from the first source that has
- * it: a plan the person signed in to on this computer (Claude runs Anthropic models, ChatGPT OpenAI's), the provider's
- * key, an OpenRouter key, and finally Overlay's metered models when the workspace pays for them. Ids differ between
- * Overlay's catalog and providers ("anthropic/claude-sonnet-4.5" is "claude-sonnet-4-5-20250929" at Anthropic), so
- * matching ignores the catalog prefix, treats "." and "-" alike and accepts dated releases.
+ * A private thread runs the agent's own model (internal/develop/private-threads.md). Where it runs depends on the model:
  *
- * An agent on one of the person's provider connections ("byok/<connection>/claude-opus-5-5") uses the connection's own
- * model id. The connection's key stays on the server, so the same model runs from a plan or key on this computer. It
- * never runs on Overlay's metered models, which cannot use the connection and would charge the workspace instead.
+ * - A provider connection ("byok/<connection>/claude-opus-5-5", a subscription or API key from Settings → Providers)
+ *   runs through Overlay's servers in a paid workspace, like the agent's cloud turns. It never falls back to a key on
+ *   this computer or to Overlay's metered models. Where connections can't be used at all (an unpaid workspace or an
+ *   older app), a key on this computer that has the same model runs it.
+ * - Any other model runs from the provider's key on this computer, then an OpenRouter key, then Overlay's metered
+ *   models when the workspace pays for them.
+ *
+ * Ids differ between Overlay's catalog and providers ("anthropic/claude-sonnet-4.5" is "claude-sonnet-4-5-20250929" at
+ * Anthropic), so key matching ignores the catalog prefix, treats "." and "-" alike and accepts dated releases.
  */
-export type ProviderModelList = { provider: PrivateModelProvider | PrivatePlanProvider; models: { id: string; name: string }[] }
+export type ProviderModelList = { provider: PrivateModelProvider; models: { id: string; name: string }[] }
 export type ResolvedPrivateModel = { provider: PrivateModelSource; modelId: string }
 
 const DIRECT = ['anthropic', 'openai', 'google'] as const satisfies readonly PrivateModelProvider[]
@@ -47,7 +43,7 @@ export function privateModelIdentity(agentModelId: string, catalogProvider: stri
     name: slash > 0 ? id.slice(slash + 1) : id,
     // A connection may be named anything ("Work proxy"), so a maker in the model id itself comes first.
     provider: connection ? prefix ?? catalogProvider : catalogProvider ?? prefix,
-    /** Only the id can say who makes it: any plan or provider that lists exactly this id has the model. */
+    /** Only the id can say who makes it: any provider that lists exactly this id has the model. */
     anyProvider: connection && !prefix,
   }
 }
@@ -56,18 +52,12 @@ export function resolvePrivateModel(
   agentModelId: string,
   catalogProvider: string | undefined,
   lists: readonly ProviderModelList[],
-  /** The agent's model is in Overlay's catalog and the workspace pays for Overlay's models. */
-  overlay: { available: boolean } = { available: false },
+  /** What can run through Overlay's servers: connections, and (for a model in Overlay's catalog) Overlay's models. */
+  overlay: { connections: boolean; models: boolean } = { connections: false, models: false },
 ): ResolvedPrivateModel | null {
   const { connection, name, provider, anyProvider } = privateModelIdentity(agentModelId, catalogProvider)
   if (!name) return null
-  // A plan the person already pays for comes first.
-  for (const plan of PRIVATE_PLAN_PROVIDERS) {
-    if (!anyProvider && PRIVATE_PLAN_CATALOG_PROVIDER[plan] !== provider) continue
-    const list = lists.find((entry) => entry.provider === plan)
-    const id = list ? pick(list.models, name) : null
-    if (id) return { provider: plan, modelId: id }
-  }
+  if (connection && overlay.connections) return { provider: 'overlay', modelId: agentModelId }
   for (const direct of DIRECT) {
     if (!anyProvider && direct !== provider) continue
     const list = lists.find((entry) => entry.provider === direct)
@@ -79,5 +69,5 @@ export function resolvePrivateModel(
     const id = pick(openrouter.models, `${provider}/${name}`)
     if (id) return { provider: 'openrouter', modelId: id }
   }
-  return overlay.available && !connection ? { provider: 'overlay', modelId: agentModelId } : null
+  return overlay.models && !connection ? { provider: 'overlay', modelId: agentModelId } : null
 }
