@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { convexTest } from 'convex-test'
 import { makeFunctionReference } from 'convex/server'
-import { WORKSPACE_TRIAL_DURATION_MS } from '../src/shared/billing/execution-access'
 import schema from './schema'
 
 const modules = import.meta.glob('./**/*.ts')
@@ -66,16 +65,17 @@ test('a workspace gets one trial, whoever asks, and none without an account reco
   expect(await start(t, 'ws-2', 'user-b')).toEqual({ started: true })
 })
 
-test('trial credit pays for usage, stops at $1 and stops after three days', async () => {
+test('trial credit pays for usage, has no end date and stops at $1', async () => {
   const t = await fixture()
   await start(t, 'ws-1')
   await spend(t, 40, 'op-1')
   expect((await state(t)).balance).toMatchObject({ usedMicros: 400_000 })
   const check = () => t.query(gate, { userId: 'user-a', workspaceId: 'ws-1' })
   expect(await check()).toMatchObject({ allowed: true })
-  vi.useFakeTimers({ now: Date.now() + WORKSPACE_TRIAL_DURATION_MS + 1_000, toFake: ['Date'] })
-  expect(await check()).toMatchObject({ allowed: false })
-  vi.useRealTimers()
+  expect((await state(t)).subscription?.currentPeriodEnd).toBeUndefined()
+  // Still usable, and still charged, long after it started.
+  vi.useFakeTimers({ now: Date.now() + 365 * 24 * 60 * 60 * 1000, toFake: ['Date'] })
+  expect(await check()).toMatchObject({ allowed: true })
   // A last call that costs more than what is left takes only the rest.
   await spend(t, 90, 'op-2')
   expect((await state(t)).balance).toMatchObject({ usedMicros: 1_000_000 })

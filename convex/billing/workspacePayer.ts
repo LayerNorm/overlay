@@ -1,5 +1,5 @@
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { workspaceTrialActive } from '../../src/shared/billing/execution-access'
+import { isWorkspaceTrial } from '../../src/shared/billing/execution-access'
 
 export type PaidWorkspaceAccount = { billingAccountId: string; workspaceId: string; planAmountCents: number }
 
@@ -31,7 +31,7 @@ export async function paidWorkspaceAccountFor(
 }
 
 /**
- * Like `paidWorkspaceAccountFor`, but a workspace in its free trial also pays for usage, from the trial credit.
+ * Like `paidWorkspaceAccountFor`, but a workspace on its free trial also pays for usage, from the trial credit.
  * Only usage charging and the provider budget gate use this: paid features (automations, storage) still need a plan.
  */
 export async function fundedWorkspaceAccountFor(
@@ -50,6 +50,6 @@ export async function fundedWorkspaceAccountFor(
   if (!account || account.status !== 'active') return null
   const plan = await ctx.db.query('billingAccountSubscriptions')
     .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', account.billingAccountId)).first()
-  if (!plan || !workspaceTrialActive(plan, Date.now())) return null
+  if (!isWorkspaceTrial(plan)) return null
   return { billingAccountId: account.billingAccountId, workspaceId: target, planAmountCents: 0 }
 }

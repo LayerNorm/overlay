@@ -8,7 +8,6 @@ import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contrac
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import { DESKTOP_DOWNLOAD_PATH } from '@/shared/web/latest-release'
-import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { useLiveWorkTask, useLiveWorkThread } from '@/features/work/lib/use-live-work'
 import { navigateToOnboardingCheckout } from './checkout-navigation'
 import { trackOnboarding } from './onboarding-analytics'
@@ -17,7 +16,7 @@ import { planChoiceReason, type PlanChoiceReason, type PlanChoiceSeen } from './
 const FREE = ['Private threads on your Mac', 'Your own model API keys', 'Memory, notes, tasks and files up to 100 MB']
 const USAGE = ['$8 of usage credit every month', 'Overlay’s models, or your own subscriptions and keys', 'Synced threads, cloud computers and automations', 'Connected apps, Slack and your team']
 
-/** Free or paid: shown when a trial's first task is done and when the trial ends (`planChoiceReason`). */
+/** Free or paid: shown when a trial's first task is done and when its credit is spent (`planChoiceReason`). */
 export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClose }: {
   open: boolean
   workspaceId: string
@@ -54,7 +53,7 @@ export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClo
   }
   return (
     <DialogFrame open={open} onOpenChange={(next) => { if (!next) onClose() }} className="max-h-[calc(100dvh-2rem)] w-[min(600px,92vw)] overflow-y-auto"
-      title={reason === 'first_task' ? 'Your first task is done' : 'Your free trial has ended'}
+      title={reason === 'first_task' ? 'Your first task is done' : 'You’ve used your first dollar'}
       description={reason === 'first_task' ? 'Keep Overlay working for you. Choose how you want to run it.' : 'Choose how you want to run Overlay from here.'}>
       <div className="grid gap-3 sm:grid-cols-2">
         <section className="flex flex-col rounded-xl border border-(--border) p-4">
@@ -84,8 +83,8 @@ const SEEN_KEY = (workspaceId: string) => `overlay:onboarding-plan-seen:${worksp
 function readSeen(workspaceId: string): PlanChoiceSeen {
   try {
     const raw = JSON.parse(window.localStorage.getItem(SEEN_KEY(workspaceId)) ?? '{}') as Record<string, unknown>
-    return { firstTask: raw.firstTask === true, trialEnded: raw.trialEnded === true }
-  } catch { return { firstTask: false, trialEnded: false } }
+    return { firstTask: raw.firstTask === true, creditUsed: raw.creditUsed === true }
+  } catch { return { firstTask: false, creditUsed: false } }
 }
 
 /** Watches the onboarding task and the workspace's trial, and shows the plan choice once for each reason. */
@@ -99,18 +98,11 @@ export function OnboardingPlanGate({ workspaceId, taskId, summary }: {
   const task = useLiveWorkTask(taskId)
   const thread = useLiveWorkThread(taskId, true)
   const taskFinished = (thread?.visible === true && thread.state === 'finished') || task?.status === 'review' || task?.status === 'done'
-  const endsAt = summary && isWorkspaceTrial(summary.subscription) ? summary.subscription.currentPeriodEnd : undefined
-  const [expiredAt, setExpiredAt] = useState<number | null>(null)
-  useEffect(() => {
-    if (endsAt === undefined) return
-    const timer = window.setTimeout(() => setExpiredAt(endsAt), Math.max(0, endsAt - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [endsAt])
-  const reason = planChoiceReason({ taskFinished, summary, seen, expired: endsAt !== undefined && expiredAt === endsAt })
+  const reason = planChoiceReason({ taskFinished, summary, seen })
   useEffect(() => { if (reason === 'first_task') trackOnboarding('onboarding_task_completed', {}) }, [reason])
   if (!reason || !summary) return null
   const close = () => {
-    const next = { ...seen, [reason === 'first_task' ? 'firstTask' : 'trialEnded']: true }
+    const next = { ...seen, [reason === 'first_task' ? 'firstTask' : 'creditUsed']: true }
     try { window.localStorage.setItem(SEEN_KEY(workspaceId), JSON.stringify(next)) } catch { /* Storage is optional. */ }
     setSeen(next)
   }

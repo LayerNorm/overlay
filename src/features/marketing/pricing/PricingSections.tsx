@@ -23,7 +23,7 @@ const TRUST = [
 ] as const
 
 const FAQ = [
-  ['When do I pay?', 'Your first workspace comes with a 3-day trial and $1 of usage, no card needed. When either runs out, plans start at $8 a month, converted into usage credit.'],
+  ['When do I pay?', 'The first dollar of usage in your first workspace is on us, no card needed. It covers chats, agents and tasks. After that, plans start at $8 a month, converted into usage credit.'],
   ['Is billing per person or workspace?', 'Each workspace has its own subscription and shared usage budget. Joining a funded workspace does not require a separate personal subscription.'],
   ['Can I bring my own subscription or API key?', 'Yes, supported connections are optional. A funded workspace is still required, and Overlay-hosted computers and tools use its budget.'],
   ['What uses my credit?', 'Hosted model inference, Overlay Cloud computers, web search, browser tasks, image and video generation, and metered storage.'],
@@ -37,7 +37,7 @@ export function PricingHero({ appHref }: { appHref: string }) {
     <MarketingPageHead
       label="Pricing"
       title={<>Pay for what your workspace <span className="k" style={{ '--k': '#ea580c' } as CSSProperties}>actually uses</span></>}
-      lead="Plans start at $8 a month, converted into usage credit. Your first workspace comes with a 3-day trial and $1 of usage, no card needed."
+      lead="Plans start at $8 a month, converted into usage credit. Your first dollar of usage is on us, no card needed."
     >
       <div className="actions">
         <Link className="btn primary" href={appHref}>Get started <ArrowRight className="i go" /></Link>
@@ -80,7 +80,7 @@ export function PricingKinds() {
           </div>
         </div>
         <p className={s.note}>
-          <b>After the trial, payment comes before execution.</b> Bringing your own supported subscription or API key is optional. It does not replace workspace funding.
+          <b>After your first dollar, payment comes before execution.</b> Bringing your own supported subscription or API key is optional. It does not replace workspace funding.
         </p>
       </div>
     </section>

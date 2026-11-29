@@ -12,7 +12,6 @@ export type WorkspaceModelEntitlements = {
   tier: 'free' | 'pro' | 'max'
   planKind?: 'free' | 'paid'
   status?: string
-  billingPeriodEnd?: string
   creditsUsed: number
   creditsTotal: number
   budgetUsedCents?: number
@@ -50,8 +49,8 @@ export function resolveEntitlementDerived(
   const budgetUsedCents = entitlements ? budgetUsedCentsFor(entitlements) : 0
   const budgetRemainingCents = entitlements ? budgetRemainingCentsFor(entitlements) : 0
   const isBudgetExhaustedPaid = billingEnabled && Boolean(entitlements) && isPaidSubscription && budgetRemainingCents <= 0
-  // A trial's credit pays for models too, until its last day; paid features still need `isPaidSubscription`.
-  const onTrial = entitlements !== null && isWorkspaceTrial(entitlements) && Date.parse(entitlements.billingPeriodEnd ?? '') > Date.now()
+  // A trial's credit pays for models too, until it's spent; paid features still need `isPaidSubscription`.
+  const onTrial = entitlements !== null && isWorkspaceTrial(entitlements)
   const isModelAccessRestricted = billingEnabled && (!entitlements || !(isPaidSubscription || onTrial) || budgetRemainingCents <= 0)
   const effectiveOnlyAllowZdrModels = onlyAllowZdrModels
   return {

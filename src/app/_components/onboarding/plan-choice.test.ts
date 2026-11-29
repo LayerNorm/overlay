@@ -4,7 +4,7 @@ import { planChoiceReason } from './plan-choice'
 
 const summary = (subscription: Record<string, unknown>, state: string) => ({ subscription, executionAccess: { state, canExecute: state === 'ready' } }) as never
 const trial = { planKind: 'free', status: 'trialing' }
-const unseen = { firstTask: false, trialEnded: false }
+const unseen = { firstTask: false, creditUsed: false }
 
 test('a trial shows the plan choice once when the first task is done', () => {
   assert.equal(planChoiceReason({ taskFinished: false, summary: summary(trial, 'ready'), seen: unseen }), null)
@@ -12,11 +12,9 @@ test('a trial shows the plan choice once when the first task is done', () => {
   assert.equal(planChoiceReason({ taskFinished: true, summary: summary(trial, 'ready'), seen: { ...unseen, firstTask: true } }), null)
 })
 
-test('a trial shows the plan choice once when its time or credit ends, even after the first one', () => {
-  for (const [state, expired] of [['subscription_required', false], ['ready', true]] as const) {
-    assert.equal(planChoiceReason({ taskFinished: true, summary: summary(trial, state), seen: { firstTask: true, trialEnded: false }, expired }), 'trial_ended')
-    assert.equal(planChoiceReason({ taskFinished: true, summary: summary(trial, state), seen: { firstTask: false, trialEnded: true }, expired }), null)
-  }
+test('a trial shows the plan choice once when its credit is spent, even after the first one', () => {
+  assert.equal(planChoiceReason({ taskFinished: true, summary: summary(trial, 'subscription_required'), seen: { firstTask: true, creditUsed: false } }), 'credit_used')
+  assert.equal(planChoiceReason({ taskFinished: true, summary: summary(trial, 'subscription_required'), seen: { firstTask: false, creditUsed: true } }), null)
 })
 
 test('only trials are asked, never paid workspaces or ones that never had a trial', () => {

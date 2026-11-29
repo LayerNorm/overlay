@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { WORKSPACE_TRIAL_CREDIT_CENTS, WORKSPACE_TRIAL_DURATION_MS, isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
+import { WORKSPACE_TRIAL_CREDIT_CENTS, isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { canceledPlanCreditPatch, ensureEmptyBalance, ensureWorkspaceBillingAccount, requireCanonicalBalanceAccount } from './accountModel'
@@ -928,7 +928,7 @@ export const workspaceAccountByProviderReferenceInternal = internalQuery({
 })
 
 /**
- * Starts a new workspace's free trial: Overlay funds WORKSPACE_TRIAL_CREDIT_CENTS of usage for WORKSPACE_TRIAL_DAYS.
+ * Starts a new workspace's free trial: Overlay funds its first WORKSPACE_TRIAL_CREDIT_CENTS of usage, with no end date.
  * A person gets one trial, however many workspaces they create, and a workspace gets one only before it has ever had a
  * plan (any subscription row ends eligibility). Replays and second onboarding runs never add credit. Paid features (automations, computers, storage) stay locked.
  */
@@ -952,7 +952,7 @@ export const startWorkspaceTrialByServer = mutation({
       billingAccountId: account.billingAccountId, provider: 'overlay', planKind: 'free', planVersion: 'variable_v2',
       planAmountCents: 0, markupBasisPoints: account.markupBasisPoints, status: 'trialing',
       autoTopUpEnabled: false, autoTopUpAmountCents: 0,
-      currentPeriodStart: now, currentPeriodEnd: now + WORKSPACE_TRIAL_DURATION_MS,
+      currentPeriodStart: now,
       trialGrantMicros: grantMicros, trialStartedAt: now, createdAt: now, updatedAt: now,
     })
     await ctx.db.patch(balance._id, {

@@ -13,6 +13,7 @@ import {
   TOP_UP_MAX_AMOUNT_CENTS,
   TOP_UP_MIN_AMOUNT_CENTS,
 } from '@/shared/billing/billing-pricing'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { publicEnv } from '@/shared/env/public-env'
 import { PREVIEW_ORIGIN_PATTERN } from '@/shared/web/preview-origin'
@@ -403,7 +404,7 @@ function WalletSubscriptionCard({ summary }: { summary: WorkspaceBillingSummaryR
     <div className="rounded-xl border border-(--border) p-4">
       <p className="text-sm font-medium text-(--foreground)">{summary.subscription.planKind === 'paid' ? `$${summary.subscription.planAmountCents / 100}/month` : 'No subscription'}</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">One plan for the whole workspace. Unlimited members. Owners and admins control funding.</p>
-      {summary.subscription.status ? <span className="mt-3 inline-flex rounded-full bg-(--surface-subtle) px-2 py-1 text-[10px] font-medium capitalize text-(--muted)">{summary.subscription.status}</span> : null}
+      {summary.subscription.status ? <span className="mt-3 inline-flex rounded-full bg-(--surface-subtle) px-2 py-1 text-[10px] font-medium first-letter:uppercase text-(--muted)">{isWorkspaceTrial(summary.subscription) ? 'First dollar on us' : summary.subscription.status}</span> : null}
     </div>
   )
 }

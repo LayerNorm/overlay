@@ -13,27 +13,16 @@ export type WorkspaceExecutionAccess = {
 export type ExecutionSubscription = {
   planKind?: string
   status?: string
-  currentPeriodStart?: number
-  currentPeriodEnd?: number
   paidPeriodStart?: number
   paidPeriodEnd?: number
 }
 
-/** A new workspace's free trial: Overlay funds this much usage for this long, then the $8 Usage plan is needed. */
+/** A new workspace's first dollar of usage is on Overlay. It has no end date; once it's spent, a plan is needed. */
 export const WORKSPACE_TRIAL_CREDIT_CENTS = 100
-export const WORKSPACE_TRIAL_DAYS = 3
-export const WORKSPACE_TRIAL_DURATION_MS = WORKSPACE_TRIAL_DAYS * 24 * 60 * 60 * 1000
 
 /** A trial is the free plan in the `trialing` state, started by Overlay (never by Stripe, whose plans are paid). */
 export function isWorkspaceTrial(subscription: Pick<ExecutionSubscription, 'planKind' | 'status'> | null | undefined): boolean {
   return subscription?.planKind === 'free' && subscription.status === 'trialing'
-}
-
-export function workspaceTrialActive(subscription: ExecutionSubscription, now: number): boolean {
-  const start = subscription.currentPeriodStart
-  const end = subscription.currentPeriodEnd
-  return isWorkspaceTrial(subscription) && Number.isFinite(start) && Number.isFinite(end)
-    && start! <= now && now < end! && end! - start! <= WORKSPACE_TRIAL_DURATION_MS
 }
 
 /** Work stops once less than this fraction of the workspace budget is left. */
@@ -69,18 +58,16 @@ export function workspaceExecutionAccess(input: {
   if (!input.billingEnabled) return access('ready')
   if (input.accountStatus && input.accountStatus !== 'active') return access('billing_suspended')
   const subscription = input.subscription
-  const now = input.now ?? Date.now()
   if (input.accountStatus && subscription && isWorkspaceTrial(subscription)) {
     // A trial always checks its balance: Overlay pays for it, so it stops at the credit, not at an existing hold.
-    // Out of time or credit, it's a workspace without a plan: what comes next is subscribing, not adding usage.
-    if (!workspaceTrialActive(subscription, now)) return access('subscription_required')
-    if (workspaceBudgetLow(input)) return access('subscription_required')
-    return access('ready')
+    // Out of credit, it's a workspace without a plan: what comes next is subscribing, not adding usage.
+    return access(workspaceBudgetLow(input) ? 'subscription_required' : 'ready')
   }
   if (!input.accountStatus || !subscription || subscription.planKind !== 'paid') return access('subscription_required')
   if (subscription.status === 'past_due' || subscription.status === 'canceled' || subscription.status === 'unpaid' || subscription.status === 'paused') {
     return access('billing_suspended')
   }
+  const now = input.now ?? Date.now()
   if (subscription.status !== 'active'
     || !Number.isFinite(subscription.paidPeriodStart)
     || !Number.isFinite(subscription.paidPeriodEnd)
