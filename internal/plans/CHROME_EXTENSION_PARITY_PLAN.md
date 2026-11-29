@@ -218,7 +218,8 @@ Changes made while building (reasons in `internal/develop/chrome-extension.md`):
 - Overlay's own pages are always refused.
 - Only the person who started connecting a browser can approve it.
 - Browsers and Macs never replace each other at the computer limit.
-- Personal chat offers the tool whenever the person's browser is online, as it does for computers.
+- Personal chat offers the tool whenever the person's browser is online, as it does for computers, and when they
+  ask for "my browser" or Chrome, so the agent can explain how to connect it.
 - Agent tabs belong to the conversation; Stop and "Allow once" belong to the run.
 - The bar and pill show the agent's name without its creature.
 

@@ -4,7 +4,9 @@ import {
   chromeBrowserVariants, enrollmentRequestSchema, filesystemGrantSchema, localToolRequestSchema,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import type { AgentEnvironment } from '@overlay/workspace-contracts'
+import { allowedOverlayToolIdsForTurn } from '@overlay/tools-core/exposure-policy'
 import { toolRequiresApproval } from '@overlay/tools-core/policy'
+import { chromeBrowserNote } from '@/server/agent/shared-agent-instructions'
 import { withoutSharedRoomWithheldTools } from '@/server/tools/shared-room-policy'
 import { HARNESS_WITHHELD_TOOL_IDS } from '@/server/mcp/mcp-tool-adapter'
 import { MCP_ACCESS_LEVELS, MCP_EXTERNAL_WITHHELD_TOOL_IDS, mcpToolGrantFor } from '@/shared/mcp/access'
@@ -77,6 +79,21 @@ test('rooms and outside apps are never offered the browser', () => {
   assert.ok(HARNESS_WITHHELD_TOOL_IDS.has('chrome_browser'))
   assert.ok(MCP_EXTERNAL_WITHHELD_TOOL_IDS.includes('chrome_browser'))
   for (const level of MCP_ACCESS_LEVELS) assert.equal(mcpToolGrantFor(level).includes('chrome_browser'), false)
+})
+
+test('asking for "my browser" or Chrome offers the tool even when none is connected, but never in an automation', () => {
+  const offered = (latestUserText: string, rest = {}) => allowedOverlayToolIdsForTurn({ latestUserText, ...rest }).includes('chrome_browser')
+  for (const text of ['Open YouTube on my browser and play November Rain.', 'Check my orders in Chrome', 'use Chrome for this']) {
+    assert.equal(offered(text), true, text)
+    assert.equal(offered(text, { automationExecution: true }), false, text)
+    assert.equal(offered(text, { automationMode: true }), false, text)
+  }
+  for (const text of ['Which browser is fastest?', 'What is chrome plating?', 'Write a note about my day']) assert.equal(offered(text), false, text)
+})
+
+test('agents are told to use the person’s browser, not another, only when they have the tool', () => {
+  assert.equal(chromeBrowserNote(new Set(['computer_browser'])), '')
+  assert.match(chromeBrowserNote(new Set(['chrome_browser'])), /never use a Computer, a connected app or a cloud browser service instead/)
 })
 
 test('typing, choosing, keys and confirmed clicks ask first; reading and opening do not', () => {

@@ -43,7 +43,7 @@ automations never use the Mac, and only the person who approved the Mac can use
 it. See `local-computer.md`.
 
 `chrome_browser` uses the person's own Chrome through the Overlay extension (`chrome-extension.md`). It is offered in
-personal chat while their browser is online, and to agents holding the Your browser group (new agents by default;
+personal chat while their browser is online or when they ask for "my browser" or Chrome, and to agents holding the Your browser group (new agents by default;
 saved full-toolbox agents gain it through `LATER_GROUP_MEMBERS`). Only the person who connected the browser can use
 it. It is never available in rooms others can read, automations, MCP or private threads: the tool is left out there,
 and the room and automation checks run again when it is called. Typing, choosing, keys and clicks with

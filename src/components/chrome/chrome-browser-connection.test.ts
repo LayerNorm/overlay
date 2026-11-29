@@ -31,6 +31,15 @@ test('connecting approves the browser this extension reported, with no folders',
   assert.deepEqual(log, ['code:browser', 'approve:env-1:none'])
 })
 
+test('connecting waits until the browser has checked in', async () => {
+  const { deps } = setup(pending)
+  let asked = 0
+  deps.bridge.status = async () => status({ state: 'on', workspaceId: 'ws-1', environmentId: 'env-1', online: ++asked > 2 })
+  const connected = (await connectChromeBrowser(deps)).browser
+  assert.equal(connected.state === 'on' && connected.online, true)
+  assert.equal(asked, 3)
+})
+
 test('anything that does not match exactly is never approved, and the extension is turned off again', async () => {
   for (const change of [{ id: 'env-2' }, { verificationPhrase: 'other-words-here' }, { kind: 'local' }, { status: 'online' }]) {
     const { deps, log } = setup({ ...pending, ...change })

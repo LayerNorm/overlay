@@ -15,7 +15,7 @@ const deps = { api: overlayAppClient.agentEnvironments, bridge: chromeBrowser };
 
 /** Settings → Browser, only inside the Chrome side panel: whether agents may use this Chrome, and its sites. */
 export function ChromeBrowserSettings() {
-  const { activeWorkspaceId } = useWorkspace();
+  const { activeWorkspaceId, workspaces } = useWorkspace();
   const [status, setStatus] = useState<ChromeBrowserStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,14 +50,15 @@ export function ChromeBrowserSettings() {
   const browser = status?.browser;
   const enabled = browser?.state === "on";
   const elsewhere = enabled && activeWorkspaceId !== null && browser.workspaceId !== activeWorkspaceId;
+  const workspaceName = workspaces.find((workspace) => workspace.id === (enabled ? browser.workspaceId : activeWorkspaceId))?.name;
   const toggle = () => {
     if (browser?.state === "on") return void run(() => disconnectChromeBrowser(deps, browser));
     if (activeWorkspaceId) void run(() => connectChromeBrowser({ ...deps, workspaceId: activeWorkspaceId }));
   };
   const description = busy || browser?.state === "connecting" ? (enabled ? "Turning off…" : "Connecting…")
-    : elsewhere ? "Connected to another workspace. Turn it off, then on again, to use it here."
-    : enabled ? (browser.online ? "Connected" : "Reconnecting…")
-    : browser?.state === "off" && browser.error ? browser.error : "Off";
+    : elsewhere ? `Connected to ${workspaceName ?? "another workspace"}, not this workspace. Turn it off, then on again, to use it here.`
+    : enabled ? (browser.online ? `Connected to ${workspaceName ?? "this workspace"}` : "Reconnecting…")
+    : browser?.state === "off" && browser.error ? browser.error : workspaceName ? `Off. Turning it on connects it to ${workspaceName}.` : "Off";
 
   return (
     <div className="flex flex-col gap-6">

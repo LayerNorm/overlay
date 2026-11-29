@@ -37,10 +37,12 @@ export async function connectChromeBrowser(deps: ChromeBrowserDeps): Promise<Chr
   await deps.api.approve(deps.workspaceId, match.id, { mode: 'none' })
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     status = await deps.bridge.status()
-    if (status.browser.state === 'on') return status
+    if (status.browser.state === 'on' && status.browser.online) return status
     if (status.browser.state === 'off') throw new Error(status.browser.error ?? 'Could not connect this browser.')
     await wait(1_000)
   }
+  // Approved but not checked in yet: the extension keeps trying, and Settings shows that.
+  if (status.browser.state === 'on') return status
   throw new Error('This browser did not finish connecting. Try again.')
 }
 

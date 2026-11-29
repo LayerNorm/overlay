@@ -64,6 +64,11 @@ and the extension runs it. The extension enforces these rules itself, whatever t
 - **Connecting.** Settings → Browser creates a single-use code and hands it to the extension, which makes
   a key that cannot be exported. The app approves only the pending browser whose id and phrase that
   extension reported. Turning it off stops the extension first, then removes the browser on the server.
+- **One workspace at a time.** The browser connects to the workspace Settings is open in, and Settings names
+  it. Elsewhere it is not connected. When someone asks for "my browser" or Chrome in personal chat,
+  `chrome_browser` is offered anyway (never in automations), so its result can say what to turn on.
+  `chromeBrowserNote` tells agents not to use a Computer, a connected app or a cloud browser instead:
+  without it, a preview QA agent asked the person to connect a cloud browser.
 - **Agent tabs only.** An agent can use only tabs it opened, or that its own click opened. They sit in
   its tab group, in a separate window that does not take focus. Tabs belong to the conversation
   (`sessionId`), so "pause it" in the next message still works. Stop and "Allow once" belong to the

@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { notifyDesktopSignedOut } from '@/components/desktop/desktop-bridge-loader'
 import {
+  Chrome,
   Archive,
   Bot,
   Brain,
@@ -69,6 +70,7 @@ export const SETTINGS_SECTION_ICONS: Record<string, LucideIcon> = {
   workspace: UsersRound,
   archived: Archive,
   desktop: Laptop,
+  browser: Chrome,
 }
 
 /** Sidebar navigation chords stay inert while typing and ignore key repeat. */
