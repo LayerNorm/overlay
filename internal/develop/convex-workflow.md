@@ -82,7 +82,7 @@ a private key-only env file; never pass .env.local or use convex:push:all.
 Sensitive changes use expanded acceptance on their isolated PR preview. The staging lane is retired.
 There is no custom production deployment
 workflow or Vercel deployment token requirement. See
-[Preview and Production QA](./worktree-staging-qa.md) for recovery.
+[Development Workflow](<./Development Workflow.md>) for recovery.
 
 ## Development backend
 
@@ -421,7 +421,7 @@ Use the production script only from the clean canonical `main` worktree after th
 bun run convex:push:prod
 ```
 
-For Preview and Production checks, see [Preview and Production QA](./worktree-staging-qa.md).
+For Preview and Production checks, see [Development Workflow](<./Development Workflow.md>).
 
 ## Runtime inventory during release changes
 

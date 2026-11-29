@@ -6,8 +6,7 @@ Thank you for helping improve Overlay. Small, focused pull requests with clear t
 
 - Use Node.js 22 or newer and Bun 1.4.5 (`packageManager` in `package.json`). Bun installs packages and runs scripts; the apps still run on Node.js.
 - Read the relevant guide under `internal/develop/` before changing an architectural area.
-- Follow `internal/develop/agentic-development.md` for worktrees, branch ownership, pull requests, commit history, and integration.
-- Use [`BUILDER_AGENT_PROMPT.md`](internal/develop/BUILDER_AGENT_PROMPT.md) when assigning implementation work and [`INTEGRATION_AGENT_PROMPT.md`](internal/develop/INTEGRATION_AGENT_PROMPT.md) when assigning review, staging QA, and promotion.
+- Follow [Development Workflow](<internal/develop/Development Workflow.md>) for worktrees, pull requests, QA, integration and releases.
 - Never include production credentials, customer data, or copied authentication state.
 - Report security issues privately through the process in `SECURITY.md`.
 
@@ -19,7 +18,7 @@ cp .env.example .env.local
 bun run dev
 ```
 
-Use placeholders for local secrets. Feature worktrees use personal dev backends; hosted PR builds deploy only their isolated preview backend. Only clean canonical main may deploy customer production Convex after matching production web is live. See `internal/develop/worktree-staging-qa.md`.
+Use placeholders for local secrets. Feature worktrees use personal dev backends; hosted PR builds deploy only their isolated preview backend. Only clean canonical main may deploy customer production Convex after matching production web is live. See `internal/develop/convex-workflow.md`.
 
 ## Pull Requests
 

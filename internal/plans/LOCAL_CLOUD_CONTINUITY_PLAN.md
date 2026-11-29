@@ -1,7 +1,9 @@
 # Local and cloud continuity: one Overlay harness on your Mac and in the cloud
 
-Status: Approved by the owner (2026-11-14); implementation in progress. See the
-progress table for what is merged, deployed and accepted.
+Status: Phase 1 merged in PR #521 (2026-11-16). Thread folders replaced Phases 2
+and 3 (PRs #542 and #548; `internal/develop/thread-folders.md`). Phases 4 and 5 have
+not started. Whether the connected-agent data purge has run in production isn't
+recorded here; see `internal/develop/local-computer.md`.
 
 Repos: `LayerNorm/overlay-web` (this repo) and `LayerNorm/overlay-desktop`.
 
@@ -67,9 +69,9 @@ the laptop (local dictation models are unaffected).
 
 | Phase | State |
 | --- | --- |
-| 1: Mac as a Computer | Local tools implemented on the feature branch (web, Convex, Agent Host 0.5.0, desktop branch); unit, Convex and server end-to-end tests pass. ACP connected-agent removal implemented on the same branches (desktop, Agent Host, web, Convex tables and purge); the purge has not run anywhere and the shared-table remote fields remain until a follow-up deploy. Not merged, not deployed; Agent Host 0.5.0 is not published. Hosted preview QA pending. |
-| 2: Projects and context packages | Not started |
-| 3: Continue in cloud / bring back | Not started |
+| 1: Mac as a Computer | Merged in PR #521. Production acceptance isn't recorded here |
+| 2: Projects and context packages | Replaced by thread folders |
+| 3: Continue in cloud / bring back | Replaced by thread folders; a thread's place is fixed once it starts |
 | 4: Delegating from local threads | Not started |
 | 5: Subscription coverage | Not started |
 
@@ -130,7 +132,7 @@ on a real Mac (edits files, runs tests, drives the browser), with approvals,
 human takeover, tool rows and billing matching a cloud Computer run. Sign-out,
 sleep/wake and host restart settle in-flight tool calls.
 
-Proposed design for Phases 2–4: `internal/plans/mockups/local-cloud-continuity.html` (not yet approved). A thread
+Proposed design for Phases 2–4: mockup feature `local-cloud-continuity` (never approved; only its Phase 4 parts still apply). A thread
 bound to a project shows where it runs, its folder and branch under the composer, with one "Continue in cloud" or
 "Bring back to Mac" action. Handoffs appear as dividers in the transcript, delegated cloud tasks as one compact group
 with Review, and the agent's project and context package as a Details row.

@@ -140,3 +140,6 @@ benchmarks/memory/sweep-*.ts
 
 # Incremental CI lint results
 /.cache/eslint
+
+# Built app mockups, about 16 MB each (internal/plans/mockups/overlay-app/build.mjs)
+/internal/plans/mockups/built/

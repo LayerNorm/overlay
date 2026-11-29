@@ -3,12 +3,8 @@
 Status: Phases 1 and 2 merged, deployed and verified in production on 2026-11-17. Phases 3 and 4 not started.
 
 How a visitor learns that Overlay has a Mac app, and how they go from that to a
-signed-in app on their computer. Mockup:
-[mockups/desktop-discovery.html](mockups/desktop-discovery.html) (rebuild with
-`node internal/plans/mockups/build-desktop-discovery.mjs`). It is the live
-marketing page with the proposed changes applied; the bar at the bottom switches
-page and visitor and can outline everything that is new, and the page's own
-theme button switches light and dark.
+signed-in app on their computer. Phases 1 and 2 were built as mocked up; the mockup
+is in git history.
 
 ## Where things stand
 

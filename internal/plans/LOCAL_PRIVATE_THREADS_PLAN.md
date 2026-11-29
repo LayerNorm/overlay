@@ -128,7 +128,7 @@ Non-goals: replacing the cloud harness, durable or scheduled local runs
 
 ## What the user sees
 
-Mockup: `internal/plans/mockups/private-threads.html` (feature `private-threads`).
+The approved mockup shipped and is in git history.
 
 - Under the composer, desktop app only: **This computer**, folder, and a third
   control, **Cloud sync**, with two choices: *Synced* ("Saved to your
