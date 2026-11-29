@@ -102,7 +102,8 @@ behind a GitHub runner backlog when this was written).
 - Decided (2026-11-28): the first desktop release for customers goes out in both repositories, because 0.6.0 and older look
   for updates in the archived `LayerNorm/overlay-desktop`. Steps: `internal/develop/surfaces.md`.
   It is now 0.7.1, which uses the cloud's provider connections instead of plan sign-in on the
-  computer (2026-11-29). Not released or tested yet.
+  computer. Released in both repositories on 2026-11-29 with the same files. A real 0.6.0 app
+  updated to it, and the download page now reads this repository.
 
 ## Phase 4 record
 

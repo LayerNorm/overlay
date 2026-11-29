@@ -91,19 +91,16 @@ releases install without a restored cache.
   the `mac-release` environment (Apple signing and notarization secrets, `SENTRY_DSN`) and the
   `release-publish` environment. The updater follows the release marked latest and does not
   parse its tag, so `desktop-v<version>` works.
-- **First desktop release for customers from here (0.7.1) goes out in both repositories.** 0.7.0
-  was published only here, where no customer's app looks, and is replaced by 0.7.1 (no plan
-  sign-in on the computer). Apps up to 0.6.0
-  and the website's download page (`src/shared/web/latest-release.ts`) still read the archived
-  `LayerNorm/overlay-desktop`, and nothing reads releases here yet, so:
-  1. Run `Desktop release (macOS)`. Install the result from here; test it, including a
-     private thread on a connected subscription and one on a connected API key.
-  2. Unarchive `overlay-desktop`. Create `v<version>` there, marked latest, with the same files
-     downloaded from the release here (never rebuilt). This is the step that reaches people.
-  3. Update a real 0.6.0 app and check it then looks for updates here. If it fails, mark
-     `v0.6.0` latest there again; that stops new updates but does not undo installed ones.
-  4. Archive `overlay-desktop` again. Keep its releases: older apps need them.
-  5. Move the download page and its release link here (its version text must drop `desktop-v`).
+- **Moving updates here (done 2026-11-29).** Desktop 0.7.1 went out in both repositories with the
+  same files: `desktop-v0.7.1` here and `v0.7.1` in the archived `LayerNorm/overlay-desktop`, where
+  apps up to 0.6.0 look. A real 0.6.0 app updated to 0.7.1, which then looks for updates here. Keep
+  `overlay-desktop` archived, with its releases and `v0.7.1` marked latest: older apps update
+  through it. Later releases go out only here. The download page reads this repository too and
+  drops `desktop-` from the version. 0.7.0 was published only here, before customers' apps looked
+  here.
+- **Test a desktop release before approving `release-publish`.** Publishing reaches customers at
+  once. Install the build's signed app and send a private thread message on a connected
+  subscription and on a connected API key.
 - **Mobile EAS builds** upload the repository from the root and build `apps/mobile`. Mobile's
   `scripts/prepare-eas-workspace.cjs` refuses to run outside the monorepo, so a mobile build
   always uses the same shared code as web at that commit.

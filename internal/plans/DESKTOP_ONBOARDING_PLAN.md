@@ -3,7 +3,7 @@
 Status: Phases 1–3 merged (PR 638) and live on overlay.works since 2026-11-27 (`434a46f`); the desktop side shipped in
 Overlay Desktop 0.6.0. Phase 4 and Settings → Import (local MCP servers, Overlay's models, and plan sign-in on the computer, which was removed on 2026-11-29)
 merged in PR 705 and their web side is live on overlay.works (2026-11-28). Agent Host
-0.8.0 is on npm and the desktop pins it (2026-11-28). Not released: they reach the app only with a signed desktop release. Not yet accepted in the released app by a real new account.
+0.8.0 is on npm and the desktop pins it (2026-11-28). Both shipped in Overlay Desktop 0.7.1 (2026-11-29), but local MCP servers and Import weren't tested in the released app. Not yet accepted in the released app by a real new account.
 Mockup: `internal/plans/mockups/desktop-onboarding.html`.
 
 Related: `internal/plans/LOCAL_PRIVATE_THREADS_PLAN.md` (private threads, model keys, free tier),
@@ -134,8 +134,8 @@ person did not tick. Settings → Import (desktop only) runs the same scan again
 | 0: Mockup and decisions | This plan and `mockups/desktop-onboarding.html` | Done: mockup approved 2026-11-26 |
 | 1: Gate and core screens | `desktopSetup` status, screens 1, 2 and 6, handoff to the conversation at `daily` | Released (web 2026-11-27, Desktop 0.6.0); not accepted |
 | 2: This computer and models | Screens 4 and 5 with existing enrollment and key storage; environment keys | Released (Desktop 0.6.0); not accepted |
-| 3: Bring your setup | Scanners, `localSetup` bridge, import of instructions, skills, subagents and remote MCP servers; Settings → Import | Released (Desktop 0.6.0) except Settings → Import, which is built in a draft PR (`codex/desktop-local-mcp-import`) with a per-workspace import record so importing again adds nothing twice; not merged, not accepted |
-| 4: Local servers and subscriptions | Local (command) MCP servers in private threads through the Agent Host; subscriptions through provider connections (private threads Phase 4) | Local MCP servers built in the same draft PR: the `localMcp` bridge capability, Settings → Desktop → MCP servers on this computer, import from setup and Settings → Import, and the host's stdio pool (unit-tested with a fixture server). Not merged; needs an Agent Host release and desktop pin bump to reach the app; not tested in a running desktop app. Plan sign-in in step 4 was removed on 2026-11-29: private threads use the cloud's provider connections |
+| 3: Bring your setup | Scanners, `localSetup` bridge, import of instructions, skills, subagents and remote MCP servers; Settings → Import | Released (Desktop 0.6.0); Settings → Import, with a per-workspace import record so importing again adds nothing twice, shipped in Desktop 0.7.1 (untested there). Not accepted |
+| 4: Local servers and subscriptions | Local (command) MCP servers in private threads through the Agent Host; subscriptions through provider connections (private threads Phase 4) | Local MCP servers shipped in Desktop 0.7.1: the `localMcp` bridge capability, Settings → Desktop → MCP servers on this computer, import from setup and Settings → Import, and the host's stdio pool (unit-tested with a fixture server). Not tested in a running desktop app. Plan sign-in in step 4 was removed on 2026-11-29: private threads use the cloud's provider connections |
 
 ## Acceptance
 

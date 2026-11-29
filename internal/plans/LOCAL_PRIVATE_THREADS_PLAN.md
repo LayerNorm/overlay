@@ -7,7 +7,9 @@ Phase 1–2 gaps closed and Phase 3 merged (PR 618, 2026-11-25): live on web, Co
 production deployed, Agent Host 0.7.0 published to npm, and shipped in Overlay Desktop 0.5.0
 (2026-11-26). Phase 4 (Overlay-billed models and plan sign-in on the computer) merged (PR 705) and its web side live on
 overlay.works (2026-11-28). On 2026-11-29 the owner replaced plan sign-in on the computer with the cloud's provider
-connections; that change ships in Desktop 0.7.1 with Agent Host 0.8.0. Not released or accepted yet. Desktop 0.7.0
+connections (PR 742, live on overlay.works). Shipped in Desktop 0.7.1 with Agent Host 0.8.0 (2026-11-29). Before
+release, the signed app ran real multi-step turns on Claude and ChatGPT subscriptions and an API key, without charging
+the workspace. Not yet accepted by the owner. Desktop 0.7.0
 was published only in `LayerNorm/overlay`, where no customer's app looks. Phase 5 not started. Living doc:
 `internal/develop/private-threads.md`.
 
@@ -166,7 +168,7 @@ The approved mockup shipped and is in git history.
 | 1: Private runtime in the Agent Host | Merged; Agent Host 0.6.0 published; shipped in desktop 0.4.0 |
 | 2: Bridge and UI | Merged and live on web; desktop 0.4.0 released; tested end to end in a desktop dev build against the PR preview, not yet in the released app |
 | 3: Overlay tools and free tier | Merged (PR 618) and live on web; Convex production deployed; Agent Host 0.7.0 published; shipped in desktop 0.5.0 (signed, notarized, published 2026-11-26). QA'd end to end in a desktop dev build against the PR preview (15/15); the released 0.5.0 app has not been run against production yet. Not built: analytics, the allowance usage display and the export diagnostics action |
-| 4: Provider connections and Overlay-billed models | Overlay's models merged (PR 705) and live on web. Connections through the relay replace plan sign-in on the computer (2026-11-29), with unit tests. Not yet tested with a real subscription or API key, and needs the Desktop 0.7.1 release |
+| 4: Provider connections and Overlay-billed models | Merged (PRs 705 and 742), live on web and shipped in desktop 0.7.1 (2026-11-29). The signed app was tested with Claude and ChatGPT subscriptions and an OpenCode Go API key, and the relay with an Overlay model on the PR preview (12/12). Untested: Overlay's models and screenshots in the released app, other providers, Anthropic, Google and OpenRouter keys saved on the computer in 0.7.1, and the new wording in light mode, at the smallest window size and in desktop setup. Not yet accepted by the owner |
 | 5: Sync to cloud | Not started |
 
 ### Phase 0: Decisions and mockup
