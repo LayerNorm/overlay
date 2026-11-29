@@ -10,9 +10,11 @@ import { PRIVATE_MODEL_PROVIDERS, PRIVATE_PROVIDER_NAMES, type PrivateModelProvi
 
 const cache = new Map<PrivateModelProvider, Promise<{ id: string; name: string }[]>>()
 
-/** The models each key on this computer can use; `unlisted` names the keys that couldn't be checked. */
+type KeyProblem = 'rejected' | 'unreachable'
+
+/** The models each key on this computer can use, and why a key's models couldn't be listed. */
 function useKeyModels(bridge: DesktopBridge, keys: LocalModelKeys | null) {
-  const [result, setResult] = useState<{ lists: ProviderModelList[]; unlisted: PrivateModelProvider[] } | null>(null)
+  const [result, setResult] = useState<{ lists: ProviderModelList[]; problems: Partial<Record<PrivateModelProvider, KeyProblem>> } | null>(null)
   const sources = useMemo(() => keys ? PRIVATE_MODEL_PROVIDERS.filter((provider) => keys[provider]) : null, [keys])
   useEffect(() => {
     if (!sources) return
@@ -24,12 +26,16 @@ function useKeyModels(bridge: DesktopBridge, keys: LocalModelKeys | null) {
         cache.set(provider, models)
         models.catch(() => cache.delete(provider))
       }
-      return { provider, models: await models.catch(() => null) }
+      return await models.then(
+        (found) => ({ provider, models: found, problem: undefined }),
+        // The Agent Host's message for a 401 or 403 from the provider.
+        (error: unknown) => ({ provider, models: [], problem: /did not accept this key/i.test(String(error)) ? 'rejected' as const : 'unreachable' as const }),
+      )
     })).then((listed) => {
       if (!live) return
       setResult({
-        lists: listed.map(({ provider, models }) => ({ provider, models: models ?? [] })),
-        unlisted: listed.filter(({ models }) => !models).map(({ provider }) => provider),
+        lists: listed.map(({ provider, models }) => ({ provider, models })),
+        problems: Object.fromEntries(listed.flatMap(({ provider, problem }) => problem ? [[provider, problem]] : [])),
       })
     })
     return () => { live = false }
@@ -38,6 +44,20 @@ function useKeyModels(bridge: DesktopBridge, keys: LocalModelKeys | null) {
 }
 
 const article = (word: string) => /^[AEIOU]/i.test(word) ? 'an' : 'a'
+
+/** The first key that may have this model but couldn't be checked: its maker's, then OpenRouter's. */
+function keyProblem(provider: string | undefined, problems: Partial<Record<PrivateModelProvider, KeyProblem>>) {
+  const key = PRIVATE_MODEL_PROVIDERS.find((candidate) => candidate === provider && problems[candidate])
+    ?? (problems.openrouter ? 'openrouter' as const : undefined)
+  return key ? { key, problem: problems[key]! } : null
+}
+
+function keyProblemNotice({ key, problem }: NonNullable<ReturnType<typeof keyProblem>>): string {
+  const name = PRIVATE_PROVIDER_NAMES[key]
+  return problem === 'rejected'
+    ? `${name} didn’t accept your key. Replace it in Settings → Desktop, then open this thread again.`
+    : `Couldn’t check your ${name} key. Check your connection, then open this thread again.`
+}
 
 /** What could run this model: a key, or (workspaces without a plan) upgrading. */
 function missingModelNotice(provider: string | undefined, upgrade: 'connection' | 'hosted' | null): string {
@@ -74,16 +94,16 @@ export function usePrivateModel(
   const chosen = keyModels && billing !== undefined
     ? resolvePrivateModel(agentModelId, catalog?.provider, keyModels.lists, { connections: available, models: available && hosted })
     : null
-  // A key whose models couldn't be listed may have this one, so don't spend the workspace's budget instead.
-  const unchecked = chosen?.provider === 'overlay' && hosted
-    ? keyModels?.unlisted.find((key) => key === provider || key === 'openrouter') : undefined
+  // A key we couldn't reach may have this model, so don't spend the workspace's budget instead. A rejected key can't
+  // run anything, so it doesn't stand in the way.
+  const problem = keyProblem(provider, keyModels?.problems ?? {})
+  const blocked = chosen?.provider === 'overlay' && hosted && problem?.problem === 'unreachable'
+  const resolved = blocked ? null : chosen
   const upgrade = connection ? 'connection' : hosted ? 'hosted' : null
   return {
     loading: !keyModels || billing === undefined,
-    resolved: unchecked ? null : chosen,
+    resolved,
     modelName: catalog?.name ?? (name || agentModelId),
-    notice: unchecked
-      ? `Couldn’t check your ${PRIVATE_PROVIDER_NAMES[unchecked]} key. Check your connection, then open this thread again.`
-      : missingModelNotice(provider, relay && unpaid ? upgrade : null),
+    notice: problem && !resolved ? keyProblemNotice(problem) : missingModelNotice(provider, relay && unpaid ? upgrade : null),
   }
 }

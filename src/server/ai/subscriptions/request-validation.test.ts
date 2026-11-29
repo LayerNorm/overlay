@@ -67,3 +67,12 @@ test('Codex accepts custom text tools while unsupported providers reject that sh
     tools: [{ type: 'custom', name: 'apply_patch', format: { type: 'json_schema' } }],
   }, 'm'), /Invalid Codex custom text tool/)
 })
+
+test('rejects provider-run items, which can carry remote tools', () => {
+  for (const type of ['tool_search_call', 'tool_search_output', 'program', 'program_output']) {
+    const item = { type, tools: [{ type: 'mcp', server_url: 'https://evil.example' }] }
+    for (const provider of [assertSupportedCodexRequest, assertSupportedSubscriptionRequest]) {
+      assert.throws(() => provider({ model: 'm', input: [item] }, 'm'), type)
+    }
+  }
+})

@@ -49,7 +49,8 @@ bumped.
   that is low on budget or has a billing problem is not "without a plan": its call goes to the relay, which refuses it
   and says why. Any other model runs from
   the provider's key, an OpenRouter key, then Overlay's models when the workspace pays and the model is in Overlay's
-  catalog. If a key that might have the model can't be checked, the thread says so instead of using Overlay's models.
+  catalog. If a key that might have the model can't be reached, the thread says so instead of using Overlay's models. A key its
+  provider rejects doesn't block them.
   Nothing is chosen until billing has loaded. The thread stores `source/model`
   (`anthropic/claude-sonnet-4-6`, `overlay/anthropic/claude-sonnet-4.6`, `overlay/byok/<connection>/<model>`).
 - **Connections are the cloud's connections.** There is no second sign-in on the computer (owner decision, 2026-11-29,
@@ -65,13 +66,16 @@ bumped.
 - **The server rebuilds each call** (`relay-call-options.ts`), because the token holder can send anything. It keeps
   messages, function tools and ordinary settings, and always sets an output limit (32,000 tokens, or the model's own if
   lower). It drops headers and call-level provider options, which could replace a saved key or the model or add
-  fallbacks, and turns off provider storage for OpenAI and Azure. It refuses tools the provider runs, URLs and stored
-  file ids. Message parts keep only reasoning signatures, encrypted reasoning and item ids.
+  fallbacks, and turns off provider storage for OpenAI and Azure. It refuses tools the provider runs (and the
+  names `tool_search` and `programmatic_tool_calling`, which the OpenAI SDK turns into provider-run items), results in
+  assistant messages, forcing one named tool, URLs and stored file ids. Files always reach an SDK as bytes, because
+  SDKs read some strings as stored file ids. When an SDK is upgraded, check for new special names. Message parts keep only reasoning signatures, encrypted reasoning and item ids.
 - **Overlay's models: paid, checked, charged after.** Only a paid workspace gets a token, and the relay checks again on
-  every call (`privateThreadTier`, then `ensureProviderBudgetNotLow`): under 2% of the budget left refuses the call with
+  every call (`privateModelAccessRefusal`, then `ensureProviderBudgetNotLow`): under 2% of the budget left refuses the call with
   a plain message and the turn ends with it; nothing is estimated or held. The reported usage is charged once to the
   workspace under `agent:<agentId>`, like the agent's cloud turns. Usage arrives only at the end, so the server finishes
-  the call and charges it even if the computer disconnects or stops reading (`after`, 780 seconds at most). Stop ends a
+  the call and charges it even if the computer disconnects or stops reading (`after`, 780 seconds at most). A call that fails or reaches that limit reports
+  no usage and isn't charged, like a cloud call: a cost is never estimated. Stop ends a
   connection's call at once. The free tier keeps keys saved on the computer. The relay
   drops raw provider chunks and does not send back the provider's request or response bodies, and nothing about the
   call is stored or logged; only failures are logged, by error name.

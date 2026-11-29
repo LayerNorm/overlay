@@ -3,7 +3,7 @@ import { z } from 'zod/v3'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { issuePrivateModelToken } from '@/server/private-threads/model-relay'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { privateThreadTier } from '@/server/mcp/private-thread-tools'
+import { privateModelAccessRefusal } from '@/server/private-threads/model-relay-runtime'
 import { logger } from '@/server/observability/logger'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -29,12 +29,8 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     const server = getOverlayServerContext()
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
-    if (await privateThreadTier({ userId, workspaceId }) !== 'paid') {
-      return NextResponse.json({
-        error: 'Overlay’s models and connected providers in private threads need a paid workspace. Use an API key saved on this computer instead.',
-        code: 'paid_plan_required',
-      }, { status: 402, headers: NO_STORE })
-    }
+    const refused = await privateModelAccessRefusal({ userId, workspaceId })
+    if (refused) return NextResponse.json({ error: refused.message, code: refused.code }, { status: refused.status, headers: NO_STORE })
     const issued = issuePrivateModelToken({ userId, workspaceId, agentId: agent.id })
     if (!issued) return NextResponse.json({ error: 'Overlay’s models are not configured on this server.', code: 'unavailable' }, { status: 503, headers: NO_STORE })
     return NextResponse.json(issued, { headers: NO_STORE })

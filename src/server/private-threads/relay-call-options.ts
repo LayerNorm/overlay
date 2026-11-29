@@ -42,6 +42,25 @@ function list(value: unknown, what: string): unknown[] {
   return Array.isArray(value) ? value : invalid(what)
 }
 
+/**
+ * The OpenAI SDK turns calls and results with these names into provider-run items, even without such a tool: a
+ * `tool_search` result can carry a remote MCP server. No tool on the computer has these names.
+ */
+const RESERVED_TOOL_NAMES = new Set(['tool_search', 'programmatic_tool_calling'])
+
+function toolName(value: unknown): string {
+  const name = text(value, 'a tool has no name')
+  return RESERVED_TOOL_NAMES.has(name) ? invalid('a tool has a reserved name') : name
+}
+
+/** File contents as bytes: SDKs read some strings, such as "file-abc", as ids of stored files. */
+function bytes(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return value
+  const encoded = text(value, 'files must be sent with the call')
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 !== 0) return invalid('a file is not valid base64')
+  return new Uint8Array(Buffer.from(encoded, 'base64'))
+}
+
 /** Reasoning signatures, encrypted reasoning and item ids; nothing that changes how a provider runs the call. */
 function continuation(part: Fields): { providerOptions?: ProviderOptions } {
   if (!part.providerOptions || typeof part.providerOptions !== 'object') return {}
@@ -67,10 +86,7 @@ function file(part: Fields) {
     ...(typeof part.filename === 'string' ? { filename: part.filename } : {}),
   }
   if (data.type === 'text') return { ...common, data: { type: 'text' as const, text: text(data.text, 'a file has no text') } }
-  if (data.type === 'data' && (data.data instanceof Uint8Array
-    || (typeof data.data === 'string' && /^[A-Za-z0-9+/_=-]*$/.test(data.data)))) {
-    return { ...common, data: { type: 'data' as const, data: data.data } }
-  }
+  if (data.type === 'data') return { ...common, data: { type: 'data' as const, data: bytes(data.data) } }
   return invalid('files must be sent with the call')
 }
 
@@ -101,7 +117,8 @@ function toolOutput(value: unknown) {
 
 const PARTS_BY_ROLE: Record<string, readonly string[]> = {
   user: ['text', 'file'],
-  assistant: ['text', 'file', 'reasoning', 'tool-call', 'tool-result'],
+  // No tool results here: those are results from tools the provider ran.
+  assistant: ['text', 'file', 'reasoning', 'tool-call'],
   tool: ['tool-result'],
 }
 
@@ -119,12 +136,12 @@ function part(value: unknown, role: string) {
     case 'tool-call':
       return {
         type: entry.type, toolCallId: text(entry.toolCallId, 'a tool call has no id'),
-        toolName: text(entry.toolName, 'a tool call has no name'), input: entry.input ?? {}, ...kept,
+        toolName: toolName(entry.toolName), input: entry.input ?? {}, ...kept,
       }
     default:
       return {
         type: 'tool-result' as const, toolCallId: text(entry.toolCallId, 'a tool result has no id'),
-        toolName: text(entry.toolName, 'a tool result has no name'), output: toolOutput(entry.output), ...kept,
+        toolName: toolName(entry.toolName), output: toolOutput(entry.output), ...kept,
       }
   }
 }
@@ -150,7 +167,7 @@ function tools(value: unknown): LanguageModelV4FunctionTool[] {
     if (tool.type !== 'function') return invalid('tools the provider runs are not supported')
     return {
       type: 'function',
-      name: text(tool.name, 'a tool has no name'),
+      name: toolName(tool.name),
       ...(typeof tool.description === 'string' ? { description: tool.description } : {}),
       inputSchema: fields(tool.inputSchema, 'a tool has no input schema') as LanguageModelV4FunctionTool['inputSchema'],
       ...(typeof tool.strict === 'boolean' ? { strict: tool.strict } : {}),
@@ -160,7 +177,7 @@ function tools(value: unknown): LanguageModelV4FunctionTool[] {
 
 function toolChoice(value: unknown): NonNullable<LanguageModelV4CallOptions['toolChoice']> {
   const choice = fields(value, 'the tool choice is not valid')
-  if (choice.type === 'tool') return { type: 'tool', toolName: text(choice.toolName, 'the tool choice has no name') }
+  // Not one tool by name: the OpenAI SDK reads names such as "web_search" and "mcp" as its own hosted tools.
   return choice.type === 'auto' || choice.type === 'none' || choice.type === 'required'
     ? { type: choice.type } : invalid('the tool choice is not valid')
 }

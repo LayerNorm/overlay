@@ -64,7 +64,10 @@ export type PrivateModelRelayDependencies = {
   log?(message: string, details: Record<string, unknown>): void
 }
 
-/** Ends a call before the route's own limit (800 seconds), so its usage can still be charged. */
+/**
+ * Ends a call just before the route's own limit (800 seconds), so it ends cleanly and is logged. Like a call the
+ * provider fails, it reports no usage, so it isn't charged: a cost is never estimated.
+ */
 const CALL_TIMEOUT_MS = 780_000
 
 /**
@@ -124,6 +127,16 @@ function parseRequest(text: string): PrivateModelRelayRequest | null {
 }
 
 export async function handlePrivateModelRelay(request: Request, dependencies: PrivateModelRelayDependencies): Promise<Response> {
+  try {
+    return await relay(request, dependencies)
+  } catch (error) {
+    // A check that couldn't finish refuses the call; its details stay out of the reply.
+    dependencies.log?.('[private-thread-model] checks failed', { error: error instanceof Error ? error.name : 'unknown' })
+    return refusal(503, 'Overlay couldn’t check this call. Try again in a moment.', 'unavailable')
+  }
+}
+
+async function relay(request: Request, dependencies: PrivateModelRelayDependencies): Promise<Response> {
   const claims = openPrivateModelToken(bearerFrom(request))
   if (!claims) return refusal(401, 'This private thread’s access to Overlay’s models expired. Send the message again.', 'unauthorized')
 
