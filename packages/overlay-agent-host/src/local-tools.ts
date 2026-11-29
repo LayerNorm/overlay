@@ -100,6 +100,8 @@ export class LocalToolExecutor {
       case 'write_file': return await writeLocalFile(grant, request)
       case 'list_files': return await listLocalFiles(grant, request)
       case 'driver': return await this.driver(request.command, request.args, grant)
+      // Only the Chrome extension serves these; the server never sends one to a machine.
+      case 'browser': throw new LocalToolFailure('unsupported', 'This computer does not serve browser requests.')
     }
   }
 

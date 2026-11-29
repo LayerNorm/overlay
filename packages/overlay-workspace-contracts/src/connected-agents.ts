@@ -1,4 +1,4 @@
-export const AGENT_ENVIRONMENT_KINDS = ['local', 'vps', 'overlay_cloud', 'external'] as const
+export const AGENT_ENVIRONMENT_KINDS = ['local', 'vps', 'overlay_cloud', 'external', 'browser'] as const
 export type AgentEnvironmentKind = (typeof AGENT_ENVIRONMENT_KINDS)[number]
 
 export const AGENT_ENVIRONMENT_STATUSES = ['pending', 'online', 'offline', 'revoked'] as const
@@ -7,6 +7,8 @@ export type AgentEnvironmentStatus = (typeof AGENT_ENVIRONMENT_STATUSES)[number]
 export type AgentFilesystemGrant =
   | { mode: 'selected_roots'; roots: string[] }
   | { mode: 'all_user_files' }
+  /** A browser: it has no folders. Never valid for a machine. */
+  | { mode: 'none' }
 
 export type AgentEnvironment = {
   id: string

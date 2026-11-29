@@ -1,0 +1,55 @@
+import 'server-only'
+
+import type { ChromeBrowserAction } from '@layernorm/overlay-agent-bridge-protocol'
+import { getOverlayServerContext } from '@/server/bootstrap'
+import { LocalComputerError } from '@/server/computers/local/LocalComputerService'
+import type { BrowserUnavailableReason } from '@/server/computers/local/BrowserService'
+import { executeComputerActionWithApproval, timeAgo } from './overlay-executes'
+import type { OverlayToolsOptions } from './types'
+
+const TURN_ON = 'open Overlay from its button in Chrome\'s toolbar, then Settings → Browser, and turn on "Let agents use this browser".'
+
+/** The agent-facing reason no browser can take this call, with the one thing the person should change. */
+export function browserUnavailableMessage(reason: BrowserUnavailableReason, now = Date.now()): string {
+  if (reason.kind === 'offline') {
+    return `The user's browser "${reason.name}" is offline: it last checked in ${reason.lastSeenAt ? timeAgo(reason.lastSeenAt, now) : 'never'}. `
+      + `Do not retry. Tell the user to open Chrome. If that does not help: ${TURN_ON}`
+  }
+  return `The user has not let agents use their browser in this workspace. Do not retry. Tell the user to install the Overlay Chrome extension if they have not, ${TURN_ON}`
+}
+
+/** Why this turn may never use a person's browser, whatever its tool list says. */
+export function browserRefusal(options: Pick<OverlayToolsOptions, 'workspaceId' | 'sharedRoom' | 'automationId' | 'computerApprovalContext'>): string | null {
+  if (!options.workspaceId) return 'The browser needs a workspace context.'
+  if (options.sharedRoom) return "In a room others can read, agents can never use a person's own browser. Do not retry. Ask the person to do this from a personal chat."
+  if (options.automationId || options.computerApprovalContext === 'automation') {
+    return "Automations cannot use a person's browser, because nobody is there to allow it. Do not retry."
+  }
+  return null
+}
+
+export async function executeChromeBrowser(options: OverlayToolsOptions, action: ChromeBrowserAction) {
+  const refusal = browserRefusal(options)
+  if (refusal) return { success: false as const, error: refusal }
+  // Stop ends one run, so a call that belongs to no run cannot be allowed.
+  const runId = options.turnId ?? options.conversationId
+  if (!runId) return { success: false as const, error: 'The browser can only be used from a chat or an agent thread.' }
+  return await executeComputerActionWithApproval(options, 'chrome_browser', action, async () => {
+    const workspaceId = options.workspaceId!
+    const service = getOverlayServerContext().browserService
+    try {
+      const browser = await service.findForUser({ workspaceId, userId: options.userId })
+      if (!browser) {
+        const reason = await service.unavailableReason({ workspaceId, userId: options.userId })
+        return { success: false as const, error: browserUnavailableMessage(reason) }
+      }
+      const { result, text } = await service.execute({
+        browser, userId: options.userId, runId, sessionId: options.conversationId ?? runId, action, ...(options.agentId ? { agentId: options.agentId } : {}),
+      })
+      return { success: true as const, action: action.action, result, text }
+    } catch (error) {
+      if (error instanceof LocalComputerError) return { success: false as const, error: error.message, code: error.code }
+      return { success: false as const, error: error instanceof Error ? error.message : 'Browser action failed' }
+    }
+  })
+}

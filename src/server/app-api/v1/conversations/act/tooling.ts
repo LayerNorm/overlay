@@ -145,6 +145,7 @@ export async function prepareActTooling(params: {
   localEnvironmentId?: string
   approvalMode?: 'ask' | 'auto'
   findPersonalComputer?: (workspaceId: string, userId: string) => Promise<unknown | null>
+  findPersonalBrowser?: (workspaceId: string, userId: string) => Promise<unknown | null>
   baseUrl: string
   conversationId?: string
   entitlements: Entitlements
@@ -226,6 +227,8 @@ export async function prepareActTooling(params: {
         return await context.appData.repositories.computers.findByOwner(workspaceId, 'user', userId)
           ?? await context.localComputerService.findForUser({ workspaceId, userId })
       }),
+      findPersonalBrowser: params.findPersonalBrowser ?? ((workspaceId, userId) =>
+        getOverlayServerContext().browserService.findForUser({ workspaceId, userId })),
     },
   )
   const policyToolIds = applyAccountToolPolicy(withoutUnavailableApiTools(applyRuntimeToolGates(
@@ -528,6 +531,8 @@ export function applyRuntimeToolGates(
   }
   if (!capabilities.computers) {
     for (const toolId of COMPUTER_TOOL_IDS) allowed.delete(toolId)
+    // Connecting a browser follows the same feature (assertEnabled in the control plane).
+    allowed.delete('chrome_browser')
   }
   if (!capabilities.automations) {
     allowed.delete('schedule_automation')

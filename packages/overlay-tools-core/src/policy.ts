@@ -1,5 +1,6 @@
 // The source file, not the package: Convex's bundler and the admin app resolve workspace packages through their
 // entry points, and the protocol's entry point is its build output, which exists only when the package is published.
+import { chromeBrowserRequiresApproval } from '../../overlay-agent-bridge-protocol/src/browser-tools'
 import { computerActionRequiresApproval, computerToolRequiresApproval } from '../../overlay-agent-bridge-protocol/src/computer-tools'
 
 /** Max model tool rounds - ToolLoopAgent (act) uses this. */
@@ -35,6 +36,9 @@ export const COMPUTER_TOOL_IDS = [
   'computer_publish_file',
   'computer_recording',
 ] as const
+
+/** The person's own Chrome, through the Overlay extension. Personal, like their Mac. */
+export const CHROME_BROWSER_TOOL_ID = 'chrome_browser' as const
 
 export const OVERLAY_TOOL_IDS = [
   'search_knowledge',
@@ -90,6 +94,7 @@ export const OVERLAY_TOOL_IDS = [
   'resolve_assignment',
   'post_message',
   ...COMPUTER_TOOL_IDS,
+  CHROME_BROWSER_TOOL_ID,
   ...GENERATION_TOOL_IDS,
   ...API_TOOL_IDS,
 ] as const
@@ -109,6 +114,7 @@ export function toolRequiresApproval(
   if (options.approvalMode === 'auto') return false
   // Computer tool rules are shared with private threads in the Agent Host.
   if (computerToolRequiresApproval(toolName, input)) return true
+  if (toolName === CHROME_BROWSER_TOOL_ID) return chromeBrowserRequiresApproval(input)
   if (toolName === 'EXECUTOR_EXECUTE_TOOL') return options.executorRequiresApproval !== false
   return false
 }

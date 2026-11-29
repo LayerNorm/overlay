@@ -14,8 +14,8 @@ export const computerBrowserUrlSchema = z.string().url().refine(
   'URL must use HTTP or HTTPS.',
 )
 
-const scrollDirection = z.enum(['up', 'down', 'left', 'right'])
-const scrollAmount = z.number().int().min(1).max(25)
+export const scrollDirection = z.enum(['up', 'down', 'left', 'right'])
+export const scrollAmount = z.number().int().min(1).max(25)
 
 export const computerInputVariants = z.discriminatedUnion('action', [
   z.object({
@@ -60,8 +60,8 @@ export const computerInputFields = {
   ms: z.number().int().min(0).max(10000).optional(),
 }
 
-const BROWSER_KEYS = ['Enter', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageDown'] as const
-const browserRef = z.string().min(1).max(64)
+export const BROWSER_KEYS = ['Enter', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageDown'] as const
+export const browserRef = z.string().min(1).max(64)
 
 export const computerBrowserVariants = z.discriminatedUnion('action', [
   z.object({ action: z.literal('navigate'), url: computerBrowserUrlSchema }).strict(),

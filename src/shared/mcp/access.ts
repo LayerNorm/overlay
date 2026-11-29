@@ -38,6 +38,8 @@ const WRITE_GROUP_IDS = ['memory', 'files', 'skills', 'web_search', 'tasks'] as 
 /** Never offered to an outside app: it has its own machine, and these need an Overlay conversation to act on. */
 export const MCP_EXTERNAL_WITHHELD_TOOL_IDS: readonly string[] = [
   'present_generated_ui',
+  // The person's own browser is used only from Overlay.
+  'chrome_browser',
   'draft_skill_from_chat',
   'draft_automation_from_chat',
   // Changing agents would let an outside app rewrite what Overlay's own agents may do.
@@ -74,6 +76,7 @@ export const MCP_GROUP_COVERAGE: {
     automations: { exposed: true }, media: { exposed: true }, agents: { exposed: true }, tasks: { exposed: true },
     apis: { exposed: true },
     computer: { exposed: false, reason: 'The agent already runs on a machine of its own; a second computer would only duplicate it.' },
+    browser: { exposed: false, reason: 'A person\'s own browser, with their sign-ins, is used only from their own Overlay chats and threads.' },
     local_computer: { exposed: false, reason: 'A person\'s own computer is used only by a thread they run on it in Overlay, never by an agent on another machine.' },
   },
   externalApps: {
@@ -85,6 +88,7 @@ export const MCP_GROUP_COVERAGE: {
     tasks: { exposed: true },
     apis: { exposed: true },
     computer: { exposed: false, reason: 'A paid desktop that belongs to the person\'s agents, not something an outside app should start.' },
+    browser: { exposed: false, reason: 'A person\'s own browser, with their sign-ins, is used only from their own Overlay chats and threads.' },
     local_computer: { exposed: false, reason: 'A person\'s own computer is used only by a thread they run on it in Overlay, which an outside app does not have.' },
   },
 }
@@ -115,6 +119,6 @@ export function mcpToolGrantFor(access: McpAccessLevel): string[] {
   // Every level contains the one below it, including read tools whose group is not otherwise granted.
   if (access === 'write') return [...new Set([...READ_TOOL_IDS, ...toolIdsForEnabledGroups(new Set(WRITE_GROUP_IDS))])]
   // Asking agents is part of Everything; creating or editing them never is.
-  return toolIdsForEnabledGroups(new Set(AGENT_TOOL_GROUPS.map((group) => group.id).filter((id) => id !== 'computer' && id !== 'local_computer')))
+  return toolIdsForEnabledGroups(new Set(AGENT_TOOL_GROUPS.map((group) => group.id).filter((id) => id !== 'computer' && id !== 'local_computer' && id !== 'browser')))
     .filter((id) => id !== 'create_agent' && id !== 'update_agent')
 }
