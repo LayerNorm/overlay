@@ -1,9 +1,10 @@
 import type { ActiveControl, PendingAsk } from '../messages'
 import type { Connection } from './device'
+import type { Consent } from '../consent'
 import type { SiteAccess } from './sites'
 
 /** Kept until the person changes it. */
-export type LocalState = { connection: Connection | null; sites: Record<string, SiteAccess> }
+export type LocalState = { connection: Connection | null; sites: Record<string, SiteAccess>; consent: Consent | null }
 
 /** Kept while Chrome is open, so it survives Chrome stopping and restarting the service worker. */
 export type SessionState = {
@@ -21,7 +22,7 @@ export type SessionState = {
   active: ActiveControl | null
 }
 
-const LOCAL: LocalState = { connection: null, sites: {} }
+const LOCAL: LocalState = { connection: null, sites: {}, consent: null }
 const SESSION: SessionState = { tabs: {}, current: {}, groups: {}, windowId: null, stopped: [], once: {}, ask: null, active: null }
 
 export const readLocal = async () => await chrome.storage.local.get(LOCAL) as LocalState

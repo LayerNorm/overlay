@@ -18,10 +18,14 @@ export function isChromeExtensionFrame(): boolean {
 }
 
 const REPLY_TIMEOUT_MS = 8_000
+/** The person may take a while to read what they are agreeing to. */
+const CONSENT_TIMEOUT_MS = 10 * 60_000
 
 type AppRequestBody = ChromeAppRequest extends infer R ? R extends ChromeAppRequest ? Omit<R, 'id'> : never : never
 
-function ask<T extends ChromeExtensionReply['type']>(type: T, body: AppRequestBody): Promise<Extract<ChromeExtensionReply, { type: T }>> {
+function ask<T extends ChromeExtensionReply['type']>(
+  type: T, body: AppRequestBody, timeoutMs = REPLY_TIMEOUT_MS,
+): Promise<Extract<ChromeExtensionReply, { type: T }>> {
   if (!isChromeExtensionFrame()) return Promise.reject(new Error('Not in the Chrome side panel.'))
   const id = crypto.randomUUID()
   return new Promise((resolve, reject) => {
@@ -32,7 +36,7 @@ function ask<T extends ChromeExtensionReply['type']>(type: T, body: AppRequestBo
     const timer = window.setTimeout(() => {
       done()
       reject(new Error('The Chrome extension did not answer.'))
-    }, REPLY_TIMEOUT_MS)
+    }, timeoutMs)
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== CHROME_EXTENSION_ORIGIN || event.source !== window.parent) return
       const reply = parseExtensionReply(event.data)
@@ -46,9 +50,18 @@ function ask<T extends ChromeExtensionReply['type']>(type: T, body: AppRequestBo
   })
 }
 
-/** The tab next to the side panel, or null on pages the extension cannot read (Chrome's own pages). */
-export async function readCurrentChromePage(): Promise<ChromePage | null> {
-  return (await ask('page.current', { type: 'page.current' })).page
+/** The tab next to the side panel: null on pages the extension cannot read (Chrome's own) and without consent. */
+export async function readCurrentChromePage(): Promise<{ page: ChromePage | null; needsConsent: boolean }> {
+  const { page, needsConsent } = await ask('page.current', { type: 'page.current' })
+  return { page, needsConsent }
+}
+
+/** Whether the person lets Overlay read tabs. The extension asks, saves and enforces this; the app cannot answer it. */
+export const chromeConsent = {
+  status: async () => (await ask('consent', { type: 'consent.status' })).agreed,
+  request: async () => (await ask('consent', { type: 'consent.request' }, CONSENT_TIMEOUT_MS)).agreed,
+  /** Also turns off browser control in the extension. */
+  revoke: async () => (await ask('consent', { type: 'consent.revoke' })).agreed,
 }
 
 /** The current tab's address, title, selection and visible text. */

@@ -1,6 +1,6 @@
 import type { BrowserStatus, ExtensionPageMessage, InPageMessage } from '../messages'
 import { answer, clearControl, stopActive, watchTabs } from './control'
-import { browserState, disableBrowser, enableBrowser, startLoop } from './service'
+import { browserState, disableBrowser, enableBrowser, setConsent, startLoop } from './service'
 import { siteOf } from './sites'
 import { readLocal, readSession, updateSites } from './store'
 
@@ -29,7 +29,8 @@ async function status(): Promise<BrowserStatus> {
 }
 
 async function fromExtensionPage(message: ExtensionPageMessage): Promise<BrowserStatus> {
-  if (message.type === 'browser.enable') await enableBrowser(message.code)
+  if (message.type === 'consent.set') await setConsent(message.agreed === true)
+  else if (message.type === 'browser.enable') await enableBrowser(message.code)
   else if (message.type === 'browser.disable') await disableBrowser()
   else if (message.type === 'browser.remove-site') {
     await updateSites(({ [message.site]: _removed, ...sites }) => sites)

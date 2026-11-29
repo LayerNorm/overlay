@@ -18,6 +18,9 @@ export function readPageInTab(): { url: string; title: string; selection: string
 }
 
 export type BridgeHost = {
+  hasConsent(): Promise<boolean>
+  /** Asks the person on the extension's own screen, unless they already agreed. */
+  requestConsent(): Promise<boolean>
   /** The tab next to this side panel. */
   activeTab(): Promise<{ id?: number; url?: string; title?: string } | undefined>
   /** Runs `readPageInTab` in the tab and returns its result. */
@@ -32,11 +35,19 @@ function tabPage(tab: { url?: string; title?: string } | undefined): ChromePage 
   return tab?.url && /^https?:\/\//.test(tab.url) ? { url: tab.url, title: tab.title ?? '' } : null
 }
 
-/** Answers one request from the framed app. Only reads the tab the person is looking at, and only when asked. */
+/**
+ * Answers one request from the framed app. Only reads the tab the person is looking at, only when asked, and only with
+ * their consent, which is checked again after reading in case they took it back meanwhile.
+ */
 export async function answerAppRequest(request: ChromeAppRequest, host: BridgeHost): Promise<ChromeExtensionReply> {
   if (request.type === 'tab.open') {
     const opened = await host.openTab(request.url).then(() => true, () => false)
     return { type: 'tab.open', id: request.id, opened }
+  }
+  if (request.type === 'consent.status' || request.type === 'consent.request' || request.type === 'consent.revoke') {
+    if (request.type === 'consent.revoke') await host.browser({ type: 'consent.set', agreed: false })
+    const agreed = await (request.type === 'consent.request' ? host.requestConsent() : host.hasConsent())
+    return { type: 'consent', id: request.id, agreed }
   }
   if (request.type !== 'page.current' && request.type !== 'page.context') {
     const { id, ...message } = request
@@ -46,15 +57,22 @@ export async function answerAppRequest(request: ChromeAppRequest, host: BridgeHo
       status: { browser, sites: Object.entries(sites).map(([site, access]) => ({ site, access })).sort((a, b) => a.site.localeCompare(b.site)) },
     }
   }
+  const refused: ChromeExtensionReply = request.type === 'page.current'
+    ? { type: 'page.current', id: request.id, page: null, needsConsent: true }
+    : { type: 'page.context', id: request.id, context: null, error: 'Agree to let Overlay read your tabs first.' }
+  if (!(await host.hasConsent())) return refused
   const tab = await host.activeTab()
   const page = tabPage(tab)
-  if (request.type === 'page.current') return { type: 'page.current', id: request.id, page }
+  if (request.type === 'page.current') {
+    return await host.hasConsent() ? { type: 'page.current', id: request.id, page, needsConsent: false } : refused
+  }
   if (!page || tab?.id === undefined) {
     return { type: 'page.context', id: request.id, context: null, error: 'Overlay can only read web pages.' }
   }
   try {
     const read = await host.readTab(tab.id)
     if (!read) throw new Error('empty')
+    if (!(await host.hasConsent())) return refused
     const { text, truncated } = clipPageText(read.text)
     return {
       type: 'page.context',

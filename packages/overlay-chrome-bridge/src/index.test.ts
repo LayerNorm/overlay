@@ -30,16 +30,28 @@ test('app requests round-trip and anything else is dropped', () => {
 
 test('replies keep only http pages and well-formed context', () => {
   const page = { url: 'https://example.com/a', title: 'A' }
-  assert.deepEqual(parseExtensionReply(envelope({ type: 'page.current', id: '1', page })), { type: 'page.current', id: '1', page })
+  assert.deepEqual(parseExtensionReply(envelope({ type: 'page.current', id: '1', page, needsConsent: false })), { type: 'page.current', id: '1', page, needsConsent: false })
   assert.deepEqual(
-    parseExtensionReply(envelope({ type: 'page.current', id: '1', page: { url: 'chrome://settings', title: 'S' } })),
-    { type: 'page.current', id: '1', page: null },
+    parseExtensionReply(envelope({ type: 'page.current', id: '1', page: { url: 'chrome://settings', title: 'S' }, needsConsent: false })),
+    { type: 'page.current', id: '1', page: null, needsConsent: false },
   )
   const context = { ...page, selection: '', text: 'Body', truncated: false }
   assert.deepEqual(parseExtensionReply(envelope({ type: 'page.context', id: '2', context })), { type: 'page.context', id: '2', context })
   assert.deepEqual(
     parseExtensionReply(envelope({ type: 'page.context', id: '2', context: { ...context, text: 'x'.repeat(PAGE_TEXT_LIMIT + 1) } })),
     { type: 'page.context', id: '2', context: null },
+  )
+})
+
+test('consent: the app can ask or take it back, never give it, and a page never comes without it', () => {
+  for (const type of ['consent.status', 'consent.request', 'consent.revoke'] as const) {
+    assert.deepEqual(parseAppRequest(envelope({ type, id: 'a' })), { type, id: 'a' })
+  }
+  assert.equal(parseAppRequest(envelope({ type: 'consent.set', id: 'a', agreed: true } as never)), null)
+  assert.deepEqual(parseExtensionReply(envelope({ type: 'consent', id: 'a', agreed: 'yes' } as never)), { type: 'consent', id: 'a', agreed: false })
+  assert.deepEqual(
+    parseExtensionReply(envelope({ type: 'page.current', id: 'a', page: { url: 'https://example.com/', title: 'A' }, needsConsent: true })),
+    { type: 'page.current', id: 'a', page: null, needsConsent: true },
   )
 })
 

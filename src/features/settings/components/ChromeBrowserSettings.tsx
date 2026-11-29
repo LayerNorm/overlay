@@ -7,16 +7,22 @@ import type { ChromeBrowserStatus } from "@overlay/chrome-bridge";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { connectChromeBrowser, disconnectChromeBrowser } from "@/components/chrome/chrome-browser-connection";
 import { useCurrentTabSharing } from "@/components/chrome/CurrentTabChip";
-import { setCurrentTabSharing } from "@/components/chrome/current-tab-store";
-import { chromeBrowser } from "@/components/chrome/chrome-extension";
+import { ensureTabConsent, setCurrentTabSharing } from "@/components/chrome/current-tab-store";
+import { chromeBrowser, chromeConsent } from "@/components/chrome/chrome-extension";
 import { overlayAppClient } from "@/shared/app/overlay-app-client";
 import { DesktopRow, DesktopSection } from "./DesktopSettingsParts";
 
 const STATUS_POLL_MS = 5_000;
 const deps = { api: overlayAppClient.agentEnvironments, bridge: chromeBrowser };
 
-function CurrentTabSettings() {
-  const sharing = useCurrentTabSharing();
+function CurrentTabSettings({ consented, onConsent }: { consented: boolean; onConsent: (agreed: boolean) => void }) {
+  const sharing = useCurrentTabSharing() && consented;
+  const toggle = async () => {
+    if (sharing) return setCurrentTabSharing(false);
+    const agreed = await ensureTabConsent(chromeConsent);
+    onConsent(agreed);
+    if (agreed) setCurrentTabSharing(true);
+  };
   return (
     <DesktopSection
       title="Current tab"
@@ -29,7 +35,7 @@ function CurrentTabSettings() {
           control={
             <SettingsToggle
               checked={sharing}
-              onChange={() => setCurrentTabSharing(!sharing)}
+              onChange={() => void toggle().catch(() => undefined)}
               aria-label="Share the tab I’m on"
             />
           }
@@ -43,13 +49,18 @@ function CurrentTabSettings() {
 export function ChromeBrowserSettings() {
   const { activeWorkspaceId, workspaces } = useWorkspace();
   const [status, setStatus] = useState<ChromeBrowserStatus | null>(null);
+  const [consented, setConsented] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    const refresh = () => chromeBrowser.status().then(
-      (next) => { if (live) setStatus(next); },
+    const refresh = () => Promise.all([chromeBrowser.status(), chromeConsent.status()]).then(
+      ([next, agreed]) => {
+        if (!live) return;
+        setStatus(next);
+        setConsented(agreed);
+      },
       () => { if (live) setError((current) => current || "The Overlay extension did not answer. Update it, then reopen this panel."); },
     );
     void refresh();
@@ -79,8 +90,22 @@ export function ChromeBrowserSettings() {
   const workspaceName = workspaces.find((workspace) => workspace.id === (enabled ? browser.workspaceId : activeWorkspaceId))?.name;
   const toggle = () => {
     if (browser?.state === "on") return void run(() => disconnectChromeBrowser(deps, browser));
-    if (activeWorkspaceId) void run(() => connectChromeBrowser({ ...deps, workspaceId: activeWorkspaceId }));
+    if (!activeWorkspaceId) return;
+    void run(async () => {
+      const agreed = await ensureTabConsent(chromeConsent);
+      setConsented(agreed);
+      return agreed ? await connectChromeBrowser({ ...deps, workspaceId: activeWorkspaceId }) : await chromeBrowser.status();
+    });
   };
+  const toggleReading = () => void run(async () => {
+    if (!consented) {
+      setConsented(await ensureTabConsent(chromeConsent));
+      return await chromeBrowser.status();
+    }
+    // The extension stops at once, then the browser is removed on the server.
+    setConsented(await chromeConsent.revoke());
+    return browser?.state === "on" ? await disconnectChromeBrowser(deps, browser) : await chromeBrowser.status();
+  });
   const description = busy || browser?.state === "connecting" ? (enabled ? "Turning off…" : "Connecting…")
     : elsewhere ? `Connected to ${workspaceName ?? "another workspace"}, not this workspace. Turn it off, then on again, to use it here.`
     : enabled ? (browser.online ? `Connected to ${workspaceName ?? "this workspace"}` : "Reconnecting…")
@@ -89,8 +114,27 @@ export function ChromeBrowserSettings() {
   return (
     <div className="flex flex-col gap-6">
       <DesktopSection
+        title="Privacy"
+        description="Controls everything Overlay can read in Chrome. Turning it on shows what can be shared and asks you to agree."
+      >
+        <SettingsGroup>
+          <DesktopRow
+            title="Let Overlay read your tabs"
+            description="Off stops tab sharing, Add this page and agents using this browser."
+            control={
+              <SettingsToggle
+                checked={consented === true}
+                disabled={busy || consented === null}
+                onChange={toggleReading}
+                aria-label="Let Overlay read your tabs"
+              />
+            }
+          />
+        </SettingsGroup>
+      </DesktopSection>
+      <DesktopSection
         title="This browser"
-        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, ask before each new site, and never type passwords or payment details. Only you can use it."
+        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, ask before each new site, and can’t type in fields Overlay recognizes as password, code or payment fields. Only you can use it."
       >
         <SettingsGroup>
           <DesktopRow
@@ -108,7 +152,7 @@ export function ChromeBrowserSettings() {
         </SettingsGroup>
         {error ? <p role="alert" className="px-1 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
       </DesktopSection>
-      <CurrentTabSettings />
+      <CurrentTabSettings consented={consented === true} onConsent={setConsented} />
       {status && status.sites.length > 0 ? (
         <DesktopSection title="Sites" description="Sites you allowed or blocked when an agent asked. Remove one to be asked again.">
           <SettingsGroup>
