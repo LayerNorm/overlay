@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Globe, X } from 'lucide-react'
-import { Button } from '@overlay/ui/primitives'
+import { Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@overlay/ui/primitives'
 import type { CurrentTab } from '@/shared/chat/current-tab'
 import { readCurrentChromePage } from './chrome-extension'
 import {
@@ -55,13 +55,27 @@ export function CurrentTabChip({ scope }: { scope: string }) {
   if (!tab) return null
   return (
     <div className="mb-2 flex min-w-0">
-      <div
-        title={`Shared with your message:\n${tab.title}\n${tab.url}`}
-        className="flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-(--surface-subtle) pl-2.5 pr-1 text-xs text-(--foreground)"
-      >
-        <Globe size={12} strokeWidth={1.75} className="shrink-0 text-(--muted)" aria-hidden />
-        <span className="min-w-0 truncate font-medium">{tab.title}</span>
-        <span className="max-w-[45%] shrink-0 truncate text-(--muted-light)">{new URL(tab.url).host.replace(/^www\./, '')}</span>
+      <div className="flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-(--surface-subtle) pl-2.5 pr-1 text-xs text-(--foreground)">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* Focusable, so the full address can be checked without a mouse. */}
+              <span tabIndex={0} data-current-tab className="flex min-w-0 items-center gap-1.5 rounded-sm">
+                <Globe size={12} strokeWidth={1.75} className="shrink-0 text-(--muted)" aria-hidden />
+                <span className="min-w-0 truncate font-medium">{tab.title}</span>
+                <span className="max-w-[45%] shrink-0 truncate text-(--muted-light)">{new URL(tab.url).host.replace(/^www\./, '')}</span>
+              </span>
+            </TooltipTrigger>
+            {/* Not a `title`: that tooltip can run off a narrow panel and cannot break a long address. */}
+            <TooltipContent side="top" align="start" collisionPadding={8} className="text-left">
+              <div className="max-h-[min(50vh,20rem)] overflow-y-auto [overflow-wrap:anywhere]">
+                <p>Shared with your message:</p>
+                <p className="text-(--foreground)">{tab.title}</p>
+                <p>{tab.url}</p>
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         <Button
           variant="ghost"
           size="icon"
