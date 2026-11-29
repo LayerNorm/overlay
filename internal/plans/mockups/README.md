@@ -77,9 +77,6 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
   extension design for `CHROME_EXTENSION_PARITY_PLAN.md`. Build the feature first;
   the page frames the result. Downloads are still to be built. Delete both when
   the plan completes.
-- `chrome-current-tab.html` and `overlay-app/features/chrome-current-tab`: three ways
-  to share the tab beside the Chrome side panel. Build the feature first; the page
-  frames the result. Not chosen yet. Delete both when one ships or all are dropped.
 - `landing-self-driving-companies.html`: an earlier landing page, kept as the
   base for new landing page mockups.
 - Brand source: `build-aligned-brand.py` generates `aligned-brand.*`,

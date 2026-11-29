@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
@@ -449,6 +450,7 @@ export function DirectMessageExperience({
                 footer: threadWorkFooter,
                 attachMenuExtra: threadFolderMenuItems,
                 queue: room.composerQueue,
+                currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),
               }}
             />
             )}

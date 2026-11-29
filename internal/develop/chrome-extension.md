@@ -21,6 +21,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 | Bridge contract | `packages/overlay-chrome-bridge` (`@overlay/chrome-bridge`) | Extension id and origin, message types and parsers, page-text limit, the attached file's format |
 | Web side | `src/components/chrome/chrome-extension.ts` | `isChromeExtensionFrame`, bridge requests, `navigateToExternalFlow`, `CHROME_HOME_PATH` |
 | Signed-out home | `src/app/auth/chrome/` | Sign-in opens in a normal tab; the panel polls the session and opens the app. The website's sign-in pages redirect here inside the panel |
+| Current tab | `src/components/chrome/{CurrentTabChip.tsx,current-tab-store.ts}`, `src/shared/chat/current-tab.ts` | The message box chip, what it may share and where, and how the agent gets it |
 | Add this page | `ChromePageAttachItem` in `src/features/chat/components/ChatComposerAttachMenuItems.tsx` | + menu row that attaches the current tab as a Markdown file |
 
 ## Decisions
@@ -47,8 +48,10 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
   slow request outlasts the click) and navigates normally elsewhere. Use it for any new full-page redirect to another
   site.
 - **The app asks; the extension never pushes.** The bridge only answers `page.*`, `browser.*` and
-  `tab.open` requests from the framed app's exact origin and window, so the app never sees the
-  person's browsing unless they open the + menu or choose "Add this page". Page text is capped
+  `tab.open` requests from the framed app's exact origin and window, and the app asks
+  only while the panel is visible: once a second for the tab's title and address while the current-tab
+  chip can show, and when the person opens the + menu. With **Share the tab I’m on** off, only the + menu
+  asks. Page text is read only when they choose "Add this page". It is capped
   at `PAGE_TEXT_LIMIT` (60,000 characters); Chrome's own pages are never read.
 - **Icons.** `public/icons/` is scaled from the web app's `src/app/icon.png`, so the logo matches
   every other surface. Only the 16px size enlarges the mark on its tile; at the normal scale its
@@ -56,6 +59,27 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 - **Minimal permissions.** `sidePanel`, `scripting`, `storage`, `alarms`, `tabGroups` and host
   access. No content scripts, `externally_connectable`, `web_accessible_resources`, `tabs` or
   `debugger`. Chrome 137 or later, for Ed25519 keys.
+
+## Current tab
+
+A chip in the message box shows the tab beside the panel. Its title and address go with the message, so
+"what's on this page?" has an answer. It never lets an agent read, click or type in that tab.
+
+- **Only what is on screen is sent.** A message can take only the tab its own conversation's chip shows
+  when it is sent. App and server clean it with the same `parseCurrentTab`, so both agree: http and https only, no
+  username, password or anything after `#`. The rest of the address is kept, including the query, which can
+  hold private details, so the chip's tooltip shows it in full. Overlay's own pages are never offered.
+- **Where.** Personal chats, and threads with one person and one agent that Overlay runs. Never shared
+  rooms, temporary chats, image or video requests, automations, guided setup, or messages to outside
+  agents, which would not receive it. It is hidden while a reply is running, so queued messages never
+  carry a tab. The server also drops it for shared rooms, child runs and automations.
+- **× lasts until a message is accepted,** even if the person switches tabs or a send fails.
+- **The switch** (Settings → Browser) is on by default and saved on this device. If browser storage is
+  blocked, the choice lasts until the app reloads.
+- **A website chooses its own title.** The tab is marked untrusted and kept out of the message: that text
+  decides which tools are offered, who is mentioned, and the run's goal. `withCurrentTab` adds it as a
+  separate message just before. It is not saved with the message and needs no Convex change, but the run's
+  input holds it, and an agent's reply can repeat it. Retries do not send it again.
 
 ## Browser control
 

@@ -70,6 +70,8 @@ export type ChatComposerSurface = {
   /** Model and video sub-mode controls rendered before the send button. */
   modelControl?: ReactNode
   contextUsage?: { usedTokens: number; contextWindow: number } | null
+  /** The conversation whose messages may carry the tab beside the Chrome side panel. Unset where others could read it. */
+  currentTabScope?: string
 }
 export type ChatComposerProps = {
   mode: 'chat' | 'automate'; emptyState: ChatComposerEmptyState; attachments: ChatComposerAttachmentState

@@ -2405,6 +2405,9 @@
                   "replyContextForModel": {
                     "type": "string"
                   },
+                  "currentTab": {
+                    "description": "The browser tab the person shared with this message, as `{ title, url }`. Web pages only. The agent gets it as untrusted data, and it is not saved with the message."
+                  },
                   "historyBaseModelId": {
                     "type": "string"
                   },
@@ -4424,6 +4427,13 @@
                   },
                   "temporaryChat": {
                     "type": "boolean"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
                   }
                 },
                 "additionalProperties": true
@@ -4533,6 +4543,13 @@
                   },
                   "temporaryChat": {
                     "type": "boolean"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "personal",
+                      "workspace"
+                    ]
                   },
                   "duration": {
                     "type": "number",

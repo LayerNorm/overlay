@@ -1,4 +1,5 @@
 import type { UIMessage } from '@/shared/chat/ai-ui-message'
+import type { CurrentTab } from '@/shared/chat/current-tab'
 import type { MentionItem } from '@/shared/knowledge/mention-types'
 import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import { normalizeChatModelSelection } from '@/shared/chat/chat-model-prefs'
@@ -62,6 +63,8 @@ export type SubmittedComposerSnapshot = {
   selectedToolIdsSnapshot: ChatToolRequestId[]
   memoryEnabledSnapshot: boolean
   hasReadyDocs: boolean
+  /** The tab whose chip was showing when this was sent. */
+  currentTabSnapshot?: CurrentTab | null
 }
 
 export function buildSubmittedComposerSnapshot({
@@ -268,6 +271,7 @@ export function buildCommonActBody({
   indexedAttachments,
   replyContext,
   userMeta,
+  currentTab,
   textHistoryBaseModelId,
   selectedToolIdsSnapshot,
   memoryEnabledSnapshot,
@@ -285,6 +289,7 @@ export function buildCommonActBody({
   indexedAttachments: { name: string; fileIds: string[] }[]
   replyContext: ReplyContext
   userMeta: ChatMessageMetadata
+  currentTab?: CurrentTab | null
   textHistoryBaseModelId?: string
   selectedToolIdsSnapshot: ChatToolRequestId[]
   memoryEnabledSnapshot: boolean
@@ -306,6 +311,7 @@ export function buildCommonActBody({
     ...(indexedFileNames.length > 0 ? { indexedFileNames, indexedAttachments } : {}),
     ...(replyContext?.bodyForModel ? { replyContextForModel: replyContext.bodyForModel } : {}),
     ...(userMeta.mentions && userMeta.mentions.length > 0 ? { mentions: userMeta.mentions } : {}),
+    ...(currentTab ? { currentTab } : {}),
     ...(textHistoryBaseModelId ? { historyBaseModelId: textHistoryBaseModelId } : {}),
     requestedToolIds: selectedToolIdsSnapshot,
     memoryEnabled: memoryEnabledSnapshot,

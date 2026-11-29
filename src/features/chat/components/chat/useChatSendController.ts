@@ -1,4 +1,5 @@
 'use client'
+import { chatTabScopeFor, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
 import { useAsyncSessions } from '@/components/providers/async-sessions-store'
 import { useConvex } from 'convex/react'
 import { waitForNativePersonalTurn } from './native-personal-lifecycle'
@@ -398,7 +399,10 @@ export function useChatSendController({
     const replyCtxSnapshot = draft.replyContext
     const submittedInput = draft.text
     const submittedComposerState = latestComposerStateRef.current
-    const snapshot = buildSubmittedComposerSnapshot({
+    const tabScope = chatTabScopeFor({
+      chatId: activeChatId, temporary: isTemporaryChat, generating: Boolean(effectiveGenType), blocked: Boolean(queued) || mode !== 'chat',
+    })
+    const snapshot = { currentTabSnapshot: shownTab(tabScope), ...buildSubmittedComposerSnapshot({
       selectedModels,
       selectedActModel,
       activeChatTitle,
@@ -412,7 +416,7 @@ export function useChatSendController({
       selectedToolIds,
       memoryEnabled,
       text: submittedInput.trim(),
-    })
+    }) }
     const clearSubmittedComposer = () => {
       if (queued) return
       textareaRef.current?.clear()
@@ -596,6 +600,7 @@ export function useChatSendController({
       restoreFailedSubmission()
       return false
     }
+    tabMessageSent(tabScope)
     return true
   }, [
     addAssistantNote,
