@@ -82,10 +82,10 @@ test('shared route parser distinguishes legacy immutable ids from readable handl
   assert.equal(readWorkspaceRouteTarget('/w/acme%252flabs'), null)
 })
 
-test('scoped handle paths default roots to Work and canonicalize legacy routes without losing safe URL state', () => {
-  assert.equal(parseWorkspaceHandleRoute('/w/layernorm')?.canonicalPath, '/w/layernorm/workspace/work')
+test('scoped handle paths default roots to Agents and canonicalize legacy routes without losing safe URL state', () => {
+  assert.equal(parseWorkspaceHandleRoute('/w/layernorm')?.canonicalPath, '/w/layernorm/workspace/agents')
   assert.equal(parseWorkspaceHandleRoute('/w/layernorm/files')?.canonicalPath, '/w/layernorm/workspace/files')
-  assert.equal(parseWorkspaceHandleRoute('/w/layernorm/workspace')?.canonicalPath, '/w/layernorm/workspace/work')
+  assert.equal(parseWorkspaceHandleRoute('/w/layernorm/workspace')?.canonicalPath, '/w/layernorm/workspace/agents')
   assert.equal(
     buildCanonicalWorkspaceRedirectLocation('/w/old-name/agents/agent-1', '?view=workspace&scope=personal&tab=threads', 'new-name'),
     '/w/new-name/personal/agents/agent-1?tab=threads',

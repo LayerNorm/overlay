@@ -39,12 +39,12 @@ test('resolveOverlayAppShellConfig merges registry overrides by id', () => {
   assert.equal(shell.sidebarActions.find((item) => item.id === 'admin.invite')?.routePatterns[0], '/app/admin')
 })
 
-test('Work is the default home and first primary navigation item, followed by Agents', () => {
+test('Agents is the default home and first primary navigation item', () => {
   const shell = resolveOverlayAppShellConfig()
 
   assert.equal(shell.brand.name, 'Overlay')
   assert.equal(shell.brand.shortName, 'Overlay')
-  assert.equal(shell.brand.homeHref, '/app/work')
+  assert.equal(shell.brand.homeHref, '/app/agents')
   assert.equal(DEFAULT_OVERLAY_NAVIGATION[0]?.id, 'agents')
   assert.equal(DEFAULT_OVERLAY_NAVIGATION[1]?.id, 'chat')
   assert.equal(DEFAULT_OVERLAY_NAVIGATION[2]?.id, 'work')

@@ -1,6 +1,6 @@
 # Desktop web shell
 
-The macOS desktop loads the current server's `/app/work` in an Electron window.
+The macOS desktop loads the current server's `/app` in an Electron window, which opens the first page in the person's sidebar, or Agents (apps up to 0.7.1 open `/app/work`).
 Web owns routes, chat/agent execution, uploads, billing and authentication. Native
 code owns only OS integrations. There is no desktop chat pipeline or provider SDK.
 

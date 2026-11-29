@@ -180,8 +180,8 @@ test('onboarding checkout returns to the initiating workspace without starting a
   const calls: CheckoutArgs[] = []
   const service = fixture({ role: 'owner', provider: provider({ async createCheckoutSession(args) { calls.push(args); return { url: 'https://stripe.test/checkout' } } }) })
   await service.createSubscriptionCheckout({ actorUserId: 'owner', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800, returnTo: 'onboarding' })
-  assert.equal(calls[0]?.successUrl, 'https://overlay.test/app/w/workspace_1/work?onboarding_billing=success&onboarding_session_id={CHECKOUT_SESSION_ID}')
-  assert.equal(calls[0]?.cancelUrl, 'https://overlay.test/app/w/workspace_1/work?onboarding_billing=canceled')
+  assert.equal(calls[0]?.successUrl, 'https://overlay.test/app/w/workspace_1/agents?onboarding_billing=success&onboarding_session_id={CHECKOUT_SESSION_ID}')
+  assert.equal(calls[0]?.cancelUrl, 'https://overlay.test/app/w/workspace_1/agents?onboarding_billing=canceled')
 })
 
 test('any workspace, including a first one, can be set up for a plan; until then it reads as free', async () => {

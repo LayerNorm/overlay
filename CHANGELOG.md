@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Open Agents by default instead of Work. Signing in, opening or creating a workspace, skipping setup and returning from onboarding checkout now land there, unless someone has put another page first in their sidebar. Desktop and mobile use the same default from their next releases.
 - Release Desktop 0.7.1 and move the download page to this repository's releases. The same signed files are in the archived desktop repository, so apps up to 0.6.0 can update; a real 0.6.0 app did, and its later updates come from here.
 - Let private threads in paid workspaces use the subscriptions and API keys already connected in Settings → Providers, instead of a second Claude or ChatGPT sign-in on the computer. Model calls pass through Overlay's servers without being stored or charged to the workspace. Desktop 0.7.1 removes the bundled CLIProxyAPI; keys saved on the computer still go straight to their provider.
 - Tighten model calls from private threads. The server now rebuilds each call from known fields, runs only the agent's own model with the cloud's permission, data retention and budget checks, and charges Overlay's models even if the computer disconnects early.

@@ -13,5 +13,5 @@ export const MARKETING_MCP_DOCS_URL = `${MARKETING_DOCS_URL}/help/connect-other-
 export const MARKETING_DEPLOY_URL = MARKETING_SALES_URL;
 
 export function getMarketingAppHref(isAuthenticated: boolean) {
-  return isAuthenticated ? "/app/work" : "/auth/sign-in?redirect=%2Fapp%2Fwork";
+  return isAuthenticated ? "/app" : "/auth/sign-in?redirect=%2Fapp";
 }

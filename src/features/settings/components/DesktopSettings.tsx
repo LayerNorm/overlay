@@ -227,7 +227,7 @@ export function DesktopSettings() {
                       bridge.call("notifications.show", {
                         title: "Overlay",
                         body: "Desktop notifications are working.",
-                        route: "/app/work",
+                        route: "/app",
                       }),
                     )
                   }

@@ -58,7 +58,7 @@ export async function openExternally(url: string): Promise<void> {
     throw new Error('unsupported_external_protocol')
   await shell.openExternal(target.href)
 }
-export function loadWebShell(window: BrowserWindow, route = '/app/work'): void {
+export function loadWebShell(window: BrowserWindow, route = '/app'): void {
   if (!route.includes('surface=panel')) mainWindow = window
   const contents = window.webContents
   remoteWindows.add(contents)
