@@ -46,6 +46,9 @@ bumped.
   (`src/shared/agents/private-model.ts`): a signed-in plan (Claude runs Anthropic models, ChatGPT OpenAI's), the
   provider's key, an OpenRouter key, then Overlay's models when the workspace pays and the agent's model is in Overlay's
   catalog. The thread stores `source/model` (`claude/claude-sonnet-4-6`, `overlay/anthropic/claude-sonnet-4.6`).
+  An agent on a provider connection (`byok/<connection>/<model>`) matches on the connection's model id, because the
+  connection's key stays on the server. It never falls back to Overlay's models, which can't use the connection and
+  would charge the workspace instead.
 - **Plans sign in on this computer.** `signIn` asks CLIProxyAPI's management API for the provider's sign-in page, opens it
   in the browser and listens on `127.0.0.1` (and `::1`) on the provider's fixed callback port (Claude 54545, ChatGPT 1455)
   for the one redirect that carries this sign-in's state, which it hands to the proxy; it then waits until the proxy
