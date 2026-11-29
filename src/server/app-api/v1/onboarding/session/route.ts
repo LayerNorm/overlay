@@ -9,6 +9,7 @@ import { ONBOARDING_SEEN_COOKIE } from '@/features/auth/lib/onboarding-cookie'
 import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { workspaceBillingService } from '@/server/billing/http'
 import { onboardingFirstTaskMessage, onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
+import { logger } from '@/server/observability/logger'
 import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 
 function service() {
@@ -24,7 +25,7 @@ function service() {
       await lazyConvex.mutation('billing/accountSubscriptions:startWorkspaceTrialByServer', {
         serverSecret: getInternalApiSecret(), workspaceId, userId,
       }, { throwOnError: true }).catch((error) => {
-        console.error('[onboarding] Could not start the workspace trial:', error instanceof Error ? error.message : 'unknown error')
+        logger.error('[onboarding] Could not start the workspace trial', { error: error instanceof Error ? error.message : 'unknown error' })
       })
     },
     taskReply: async ({ userId, workspaceId, workspaceName, flowVersion }) => {

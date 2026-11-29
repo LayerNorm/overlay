@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { useAuth } from '@/contexts/AuthContext'

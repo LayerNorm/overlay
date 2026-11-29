@@ -48,11 +48,11 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
   const done = new Set<ChecklistItemId>([...state.done, ...(subscribed ? ['subscription' as const] : [])])
   const progress = done.size / CHECKLIST_ITEMS.length
   const showTooltip = !state.tooltipSeen && !open
-  const openItem = (id: ChecklistItemId, href: string | null) => {
+  const openItem = (id: ChecklistItemId, href: string) => {
     trackOnboarding('onboarding_checklist_item_clicked', { item: id })
     update((current) => ({ ...current, done: [...new Set<ChecklistItemId>([...current.done, id])] }))
     setOpen(false)
-    if (href) navigate(href === '/download' ? href : buildHref(href))
+    navigate(href === '/download' ? href : buildHref(href))
   }
   return (
     <div className="relative px-2 pb-1">
@@ -74,8 +74,8 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
           </div>
           <ul>
             {CHECKLIST_ITEMS.map((item) => <li key={item.id}>
-              <Button variant="ghost" size="sm" disabled={!item.href && done.has(item.id)} onClick={() => openItem(item.id, item.href)}
-                className="h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] font-normal disabled:opacity-100">
+              <Button variant="ghost" size="sm" onClick={() => openItem(item.id, item.href)}
+                className="h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] font-normal">
                 <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${done.has(item.id) ? 'border-transparent bg-(--foreground) text-(--background)' : 'border-(--border)'}`}>
                   {done.has(item.id) ? <Check size={10} strokeWidth={3} /> : null}
                 </span>
