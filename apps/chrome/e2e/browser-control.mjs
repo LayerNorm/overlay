@@ -140,13 +140,13 @@ try {
   const notNow = panel.getByRole('button', { name: 'Not now' })
   const appFrame = () => panel.frames().find((frame) => frame.url().startsWith(`http://localhost:${APP_PORT}`))
   /** Asks the extension something as the framed app does. */
-  const ask = (type) => appFrame().evaluate((type) => new Promise((resolve) => {
+  const ask = (type) => appFrame().evaluate(({ type, extensionOrigin }) => new Promise((resolve) => {
     const id = String(Math.random())
-    addEventListener('message', function reply({ data }) {
-      if (data?.id === id) { removeEventListener('message', reply); resolve(data) }
+    addEventListener('message', function reply({ data, origin }) {
+      if (origin === extensionOrigin && data?.id === id) { removeEventListener('message', reply); resolve(data) }
     })
-    parent.postMessage({ channel: 'overlay-chrome', v: 1, type, id }, '*')
-  }), type)
+    parent.postMessage({ channel: 'overlay-chrome', v: 1, type, id }, extensionOrigin)
+  }), { type, extensionOrigin: `chrome-extension://${id}` })
   await agree.waitFor({ timeout: 10_000 })
   check('the first time, it asks before the app opens', !appFrame())
   check('the notice names what is read and who gets it', await panel.evaluate(() =>
