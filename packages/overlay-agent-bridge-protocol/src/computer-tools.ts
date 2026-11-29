@@ -168,6 +168,15 @@ export function computerToolRequiresApproval(toolName: string, input: unknown): 
   return false
 }
 
+// Here rather than in browser-tools.ts: tools-core, and through it the admin app, imports this source file, and the
+// admin build cannot follow another file's `./x.js` import.
+/** Typing, choosing, keys and clicks marked consequential wait for the person when permissions are "Ask". */
+export function chromeBrowserRequiresApproval(input: unknown): boolean {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false
+  const { action, confirm } = input as { action?: unknown; confirm?: unknown }
+  return action === 'type' || action === 'select' || action === 'press' || (action === 'click' && confirm === true)
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

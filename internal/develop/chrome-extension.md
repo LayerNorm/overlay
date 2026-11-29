@@ -93,6 +93,10 @@ where the person often plays media (not tested). Snapshots report whether media 
 the tool tells the agent to ask the person to press Play. When testing this, do not use Playwright's
 `evaluate`: it counts as a click and unlocks sound. Screenshots, downloads, sharing a tab, form fill, console and network are not built.
 
+- **Approval rule.** `chromeBrowserRequiresApproval` is in `computer-tools.ts`, not `browser-tools.ts`. The admin
+  app builds that source file through tools-core, and its build cannot follow another file's `./x.js` import.
+  After changing what tools-core imports, run `bun run admin:build`; the typecheck does not catch this.
+
 ## Building and testing
 
 - `bun run check` in `apps/chrome` (typecheck, Vitest, Vite build to `dist/`), plus
