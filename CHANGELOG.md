@@ -41,6 +41,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Add `internal/plans/NEVER_STOP_RUNS_PLAN.md`: how runs stop ending on timeouts, dropped connections, provider errors, deploys and crashes, so they end only when finished or cancelled and pause only for budget or the person's input. It takes ideas from Vercel's eve and from opencomputer and orders the work in seven phases with a fault-injection suite and a production alarm as proof. Long commands on a computer run as jobs that call back to the run when they finish or need input, with a heartbeat as the backstop, instead of being polled.
 - Let agents use your own Chrome through the Overlay extension once you turn it on in Settings → Browser (not released yet). They work in their own tabs, ask before using each new site and can be stopped at any time; password, code and payment fields are refused. Only a request you send yourself while signed in can use it, never shared rooms, automations, agents asked by other agents, tasks, Slack or other AI apps. Settings switches also keep their color when you point at them.
 - Make the Chrome extension's side panel the Overlay web app, so it has every web feature, uses the current logo and can attach the page you are on. The old panel and its two API routes are gone, and its CI check passes again.
+- Add a mockup comparing three ways to let agents see the tab beside the Chrome side panel, so the owner can choose one before it is built. The app doesn't change.
 
 ## Earlier changes
 
