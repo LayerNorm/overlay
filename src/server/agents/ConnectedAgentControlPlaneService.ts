@@ -209,7 +209,7 @@ export class ConnectedAgentControlPlaneService {
     await this.assertEnabled(args.workspaceId)
     await this.requireManager(args.actorUserId, args.workspaceId)
     const grant = validateFilesystemGrant(args.filesystemGrant)
-    const pending = await this.dependencies.repository.getEnvironment(args)
+    const pending = await this.dependencies.repository.getEnvironment({ workspaceId: args.workspaceId, environmentId: args.environmentId })
     if (pending?.kind === 'browser') await this.requireBrowserRules()
     const environment = await this.dependencies.repository.approveEnvironment({
       workspaceId: args.workspaceId,

@@ -46,6 +46,8 @@ function fixture(overrides: Partial<AgentEnvironment> = {}, credentialOverrides:
       return tokenHash === credential.tokenHash ? credential : null
     },
     async getEnvironment(args: { workspaceId: string; environmentId: string }) {
+      // Convex refuses any argument its validator does not name.
+      assert.deepEqual(Object.keys(args).sort(), ['environmentId', 'workspaceId'])
       return args.workspaceId === environment.workspaceId && args.environmentId === environment.id
         ? environment
         : null
