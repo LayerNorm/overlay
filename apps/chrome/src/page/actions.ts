@@ -156,8 +156,10 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const init = { key, code: command.keys, bubbles: true, cancelable: true, composed: true }
     const proceed = target.dispatchEvent(new KeyboardEvent('keydown', init))
     target.dispatchEvent(new KeyboardEvent('keyup', init))
-    if (proceed && key === 'Enter' && target instanceof HTMLInputElement) target.form?.requestSubmit()
-    return { ok: true, result: page() }
+    const submits = proceed && key === 'Enter' && target instanceof HTMLInputElement && target.form !== null
+    if (submits) target.form!.requestSubmit()
+    // Chrome does nothing itself for a simulated key, so unless the page took it, only the page's own code heard it.
+    return { ok: true, result: { ...page(), ...(proceed && !submits ? { keyOnly: true } : {}) } }
   }
 
   const element = find(command.ref)
@@ -185,8 +187,20 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     element.focus()
     element.dispatchEvent(new PointerEvent('pointerup', point))
     element.dispatchEvent(new MouseEvent('mouseup', point))
-    element.click()
-    return { ok: true, result: { ...page(), label } }
+    // A link to a new tab: let the page handle the click, then have the extension open the tab, so it is certain whose
+    // tab it is. The listener hears only this click, since `click()` runs to its end before returning.
+    let opens: string | undefined
+    const link = element.closest<HTMLAnchorElement | HTMLAreaElement>('a[href], area[href]')
+    const target = (link?.getAttribute('target') ?? document.querySelector('base[target]')?.getAttribute('target') ?? '').toLowerCase()
+    const onClick = (event: Event) => {
+      if (event.isTrusted || event.defaultPrevented || !link || !/^https?:$/.test(link.protocol)) return
+      event.preventDefault()
+      opens = link.href
+    }
+    const newTab = link !== null && !['', '_self', '_top', '_parent'].includes(target)
+    if (newTab) window.addEventListener('click', onClick)
+    try { element.click() } finally { window.removeEventListener('click', onClick) }
+    return { ok: true, result: { ...page(), label, ...(opens ? { opens } : {}) } }
   }
 
   if (sensitive(element)) return refuseSensitive()
@@ -214,11 +228,14 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   } else {
     return fail('not_a_text_field', 'That element does not take text.')
   }
+  let keyOnly = false
   if (command.submit) {
     const init = { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true, composed: true }
     const proceed = element.dispatchEvent(new KeyboardEvent('keydown', init))
     element.dispatchEvent(new KeyboardEvent('keyup', init))
-    if (proceed && element instanceof HTMLInputElement) element.form?.requestSubmit()
+    const form = element instanceof HTMLInputElement ? element.form : null
+    if (proceed && form) form.requestSubmit()
+    keyOnly = proceed && !form
   }
-  return { ok: true, result: { ...page(), label } }
+  return { ok: true, result: { ...page(), label, ...(keyOnly ? { keyOnly } : {}) } }
 }

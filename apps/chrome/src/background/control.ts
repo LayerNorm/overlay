@@ -30,8 +30,6 @@ let answerAsk: { id: string; resolve: (decision: SiteDecision | 'ended' | 'moved
 /** Goes up every time control is taken away, so nothing that started before can bring it back. */
 let cleared = 0
 let idleTimer: ReturnType<typeof setTimeout> | undefined
-/** Which tab an agent just acted in, so a tab that action opens joins the agent's. */
-let lastAction: { tabId: number; sessionId: string; agentName: string; at: number } | null = null
 
 async function draw(tabId: number, ui: PageUi): Promise<void> {
   // Pages Chrome will not let an extension draw on (its own pages, errors) have nothing to show it on.
@@ -72,10 +70,10 @@ async function getTab(tabId: number): Promise<chrome.tabs.Tab | null> {
 }
 
 /** Adds a tab to the agent's own group. Only tabs recorded here can be used by an agent. */
-async function adopt(tabId: number, request: Pick<BrowserToolRequest, 'sessionId' | 'agentName'>, makeCurrent: boolean): Promise<void> {
+async function adopt(tabId: number, request: Call): Promise<void> {
   await updateSession((state) => ({
     tabs: { ...state.tabs, [tabId]: request.sessionId },
-    ...(makeCurrent ? { current: { ...state.current, [request.sessionId]: tabId } } : {}),
+    current: { ...state.current, [request.sessionId]: tabId },
   }))
   const tab = await getTab(tabId)
   if (!tab) return
@@ -101,7 +99,7 @@ async function openTab(request: Call): Promise<number> {
     await updateSession(() => ({ windowId: created?.id ?? null }))
   }
   if (tabId === undefined) throw new ActionError('browser_failed', 'Chrome could not open a tab.')
-  await adopt(tabId, request, true)
+  await adopt(tabId, request)
   return tabId
 }
 
@@ -175,7 +173,6 @@ async function inPage(request: Call, tab: chrome.tabs.Tab & { id: number }, comm
   alive(request)
   await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
   alive(request)
-  lastAction = { tabId: tab.id, sessionId: request.sessionId, agentName: request.agentName, at: Date.now() }
   let outcome: PageResult | undefined
   try {
     const [injected] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: runPageAction, args: [new URL(url).origin, command] })
@@ -207,6 +204,29 @@ async function goTo(request: Call, tab: chrome.tabs.Tab & { id: number }, url: s
   return await place(request, done)
 }
 
+/**
+ * Opens an address in a new agent tab. The only way an agent gets a tab: Chrome cannot say whether the person or a page
+ * opened one, so the extension never takes over a tab it did not open itself.
+ */
+async function openAt(request: Call, url: string): Promise<Record<string, unknown>> {
+  // Refused before a tab opens, so a refusal leaves nothing behind.
+  const refused = refusedPage(url)
+  if (refused) throw new ActionError('page_refused', refused)
+  alive(request)
+  const before = (await readSession()).current[request.sessionId]
+  const tabId = await openTab(request)
+  try {
+    return await goTo(request, { ...(await chrome.tabs.get(tabId)), id: tabId }, url)
+  } catch (error) {
+    await chrome.tabs.remove(tabId).catch(() => undefined)
+    // Back to the tab it was using, unless that one has gone too.
+    if (before !== undefined) {
+      await updateSession((state) => state.tabs[before] === request.sessionId ? { current: { ...state.current, [request.sessionId]: before } } : {})
+    }
+    throw error
+  }
+}
+
 async function perform(request: Call): Promise<Record<string, unknown>> {
   const input: ChromeBrowserAction = request.input
   if (input.action === 'tabs') {
@@ -217,16 +237,7 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
     }))) }
   }
   if (input.action === 'new_tab') {
-    // Refused before a tab opens, so a refusal leaves nothing behind.
-    const refused = refusedPage(input.url)
-    if (refused) throw new ActionError('page_refused', refused)
-    const tabId = await openTab(request)
-    try {
-      return await goTo(request, { ...(await chrome.tabs.get(tabId)), id: tabId }, input.url)
-    } catch (error) {
-      await chrome.tabs.remove(tabId).catch(() => undefined)
-      throw error
-    }
+    return await openAt(request, input.url)
   }
 
   const tab = await ownTab(request, input.tabId)
@@ -268,7 +279,9 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
     }
     default: {
       const { tabId: _tabId, ...command } = input
-      const result = await inPage(request, tab, command)
+      const { opens, ...result } = await inPage(request, tab, command)
+      // A link that opens a new tab: the page heard the click, and the extension opens the tab.
+      if (typeof opens === 'string') return { ...result, ...await openAt(request, opens) }
       if (input.action === 'snapshot' || input.action === 'read_text') return result
       // Report where the action led, which may be a site the person has not allowed yet.
       return { ...result, ...await place(request, await loaded(tab.id)) }
@@ -352,12 +365,6 @@ export function watchTabs(): void {
       const { [tabId]: _removed, ...tabs } = state.tabs
       return { tabs, current: Object.fromEntries(Object.entries(state.current).filter(([, id]) => id !== tabId)) }
     })
-  })
-  // A tab opened by the agent's own click belongs to it. One the person opens from the same page later does not.
-  chrome.tabs.onCreated.addListener((tab) => {
-    const from = lastAction
-    if (tab.id === undefined || !from || tab.openerTabId !== from.tabId || Date.now() - from.at > 2_000) return
-    void adopt(tab.id, from, true).catch(() => undefined)
   })
   // A new page in the tab has none of the extension's UI yet.
   chrome.tabs.onUpdated.addListener((tabId, change, tab) => {

@@ -171,3 +171,12 @@ test('a browser cannot enroll as a machine, a machine cannot enroll as a browser
   assert.equal(enrollment('browser', localTools), false)
   assert.equal(filesystemGrantSchema.safeParse({ mode: 'none' }).success, false)
 })
+
+test('a key that only reached the page is never reported as done', () => {
+  for (const input of [{ action: 'press', keys: 'Space' }, { action: 'type', ref: 'r', text: 'x', submit: true }] as const) {
+    const text = chromeBrowserText(input, { keyOnly: true, url: 'https://example.com/', tabId: 7 })
+    assert.match(text, /may have ignored it/)
+    assert.doesNotMatch(text, /done\./)
+    assert.match(chromeBrowserText(input, { url: 'https://example.com/', tabId: 7 }), /done\./)
+  }
+})

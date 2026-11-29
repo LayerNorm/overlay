@@ -89,7 +89,10 @@ and the extension runs it. The extension enforces these rules itself, whatever t
   `chrome_browser` is offered anyway (never in automations), so its result can say what to turn on.
   `chromeBrowserNote` tells agents not to use a Computer, a connected app or a cloud browser instead:
   without it, a preview QA agent asked the person to connect a cloud browser.
-- **Agent tabs only.** An agent can use only tabs it opened, or that its own click opened. They sit in
+- **Agent tabs only.** An agent can use only tabs the extension opened for it. When it clicks a link that
+  opens a new tab, the page hears the click but the extension opens the tab, with the usual site question
+  and no opener. Chrome can't say whether the person or a page opened any other new tab, so agents never
+  get one, including those a page's script opens. They sit in
   its tab group, in a separate window that does not take focus. Tabs belong to the conversation
   (`sessionId`), so "pause it" in the next message still works. Stop and "Allow once" belong to the
   run (`runId`).
@@ -124,7 +127,8 @@ and the extension runs it. The extension enforces these rules itself, whatever t
   clicked in. Without the `tabs` permission it also hides the address of the extension's own page.
 - **Works on plain http too.** Page code cannot use secure-context APIs such as `crypto.randomUUID`.
 
-Known limits: events are synthetic, so some sites ignore them; sites in frames are not read; and Chrome
+Known limits: events are synthetic, so some sites ignore them; a key only reaches the page's own code (except
+Enter, which submits a form from an input), and the agent is told so; tabs a page's script opens can't be used; sites in frames are not read; and Chrome
 can block sound that starts without the person's own click. On YouTube in a new Chromium profile, the
 video opened but stayed paused, even after a synthetic click on Play. Chrome may allow it on sites
 where the person often plays media (not tested). Snapshots report whether media is really playing, and

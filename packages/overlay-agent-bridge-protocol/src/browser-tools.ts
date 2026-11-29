@@ -110,7 +110,12 @@ export function chromeBrowserText(input: ChromeBrowserAction, result: Record<str
       `${String(item.tabId)}${item.current === true ? ' (current)' : ''}: ${String(item.title ?? '')} ${String(item.url ?? '')}`)].join('\n')
   }
   if (input.action === 'wait_for') return result.found === true ? 'The text is on the page.' : 'The text did not appear in time.'
-  const done = `${input.action.replaceAll('_', ' ')} done.`
+  // A simulated key has no effect of its own: Space ticks nothing and Tab moves nowhere unless the page's code does it.
+  const done = result.keyOnly === true
+    ? `${input.action === 'type' ? 'Typed the text, and sent the key' : 'Sent the key'} to the page, which may have ignored it. `
+      + 'Chrome does nothing itself for this key: it ticks no box, presses no button, moves no focus and scrolls nothing. '
+      + 'Take a snapshot to see whether anything changed. If not, use click, select or scroll instead.'
+    : `${input.action.replaceAll('_', ' ')} done.`
   // An address is the site's to choose, like a title.
   return result.url ? `${done} ${untrusted}\nNow at ${String(result.url)} (tab ${String(result.tabId ?? '')}).` : done
 }

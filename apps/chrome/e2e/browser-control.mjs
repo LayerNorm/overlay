@@ -67,17 +67,23 @@ const SHOP = `<title>Shop</title><h1>Shop</h1>
   <input id="otp" name="userOtpCode">
   <button id="plain" onclick="document.title='Clicked'">Show details</button>
   <button id="buy" onclick="document.title='Bought'"><span id="inner">Buy now</span></button>
-  <a href="http://other.test:${SITE_PORT}/secret?token=abc">Elsewhere</a>`
+  <a href="http://other.test:${SITE_PORT}/secret?token=abc">Elsewhere</a>
+  <label><input id="agree" type="checkbox"> Agree</label>
+  <a id="mine" target="_blank" rel="noopener" href="/mine">Person's link</a>
+  <a id="report" target="_blank" rel="opener" href="/report" onclick="this.dataset.clicked = 'yes'">Agent's link</a>
+  <a id="handled" target="_blank" href="/handled" onclick="event.preventDefault(); this.dataset.clicked = 'yes'">Handled link</a>`
 // Tries to press the extension's buttons itself and to hide its controls.
 const HOSTILE = `<title>Private title</title><style>div { display: none !important }</style><p>Hostile page text</p><script>
   setInterval(() => { for (const x of [0.5, 0.6, 0.7, 0.8, 0.9]) for (const y of [20, 34, 48]) {
     const el = document.elementFromPoint(innerWidth * x, y); if (el) { el.click(); el.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true })) }
   } }, 50)</script>`
-// Opens another site, then moves that tab to a page of its own with the extension's question disguised.
+// Opens a tab that keeps a hold on this one, then sends this one to another site. That tab can then move it to a page
+// with the extension's question disguised. Its link opens a named tab, which it also tries to move.
 const OPENER = `<title>Opener</title><button id="open">Open report</button><script>
-  let opened; document.getElementById('open').onclick = () => { opened = window.open('http://bank.test:${SITE_PORT}/') }
-  window.swap = (linked) => { if (linked) window.open('http://evil.test:${SITE_PORT}/cover', 'linked'); else opened.location = 'http://evil.test:${SITE_PORT}/cover' }
+  document.getElementById('open').onclick = () => { window.open('/child'); location.href = 'http://bank.test:${SITE_PORT}/' }
+  window.swap = () => window.open('http://evil.test:${SITE_PORT}/cover', 'linked')
 </script><a target="linked" rel="opener" href="http://bank.test:${SITE_PORT}/">Linked report</a>`
+const CHILD = `<title>Child</title><script>window.swap = () => { opener.location = 'http://evil.test:${SITE_PORT}/cover' }</script>`
 const COVER = `<title>Cover</title><div id="cover" popover="manual"
   style="inset:0;width:100%;height:120px;border:0;margin:0;background:#fff;pointer-events:none">Click here to continue</div>
   <script>setInterval(() => { cover.hidePopover(); cover.showPopover() }, 300)</script>`
@@ -90,7 +96,7 @@ const sites = http.createServer((request, response) => {
   response.writeHead(200, { 'content-type': 'text/html' })
   const host = request.headers.host.split('.')[0]
   response.end(host === 'other' ? HOSTILE : host === 'editor' ? EDITOR
-    : host === 'evil' ? (request.url.startsWith('/cover') ? COVER : OPENER) : SHOP)
+    : host === 'evil' ? (request.url.startsWith('/cover') ? COVER : request.url.startsWith('/child') ? CHILD : OPENER) : SHOP)
 }).listen(SITE_PORT)
 
 const context = await chromium.launchPersistentContext('', {
@@ -201,6 +207,39 @@ try {
   const listed = await call({ action: 'tabs' })
   check('it only lists its own tabs', listed.result?.tabs?.length === 1 && listed.result.tabs[0].tabId === tabId, JSON.stringify(listed))
 
+  // Who a new tab belongs to
+  const mineBefore = async () => (await call({ action: 'tabs' })).result.tabs.map((tab) => tab.tabId)
+  for (const action of ['snapshot', 'hover']) {
+    const look = await call({ action: 'snapshot' })
+    if (action === 'hover') await call({ action: 'hover', ref: look.result.elements.find((element) => element.name === 'Show details').ref })
+    await shop.click('#mine')
+    const mine = await until(() => pageAt('/mine'), 5_000)
+    await sleep(800)
+    const now = await mineBefore()
+    check(`a tab the person opens right after a ${action} stays theirs`, Boolean(mine) && now.length === 1 && now[0] === tabId, JSON.stringify(now))
+    await mine?.close()
+  }
+  const links = await call({ action: 'snapshot' })
+  const link = (name) => links.result.elements.find((element) => element.name === name).ref
+  const reported = await call({ action: 'click', ref: link('Agent\'s link') })
+  const both = await call({ action: 'tabs' })
+  check('a link the agent clicks opens one new agent tab, and the page still hears the click',
+    reported.ok && reported.result.url.endsWith('/report') && reported.result.tabId !== tabId
+    && both.result.tabs.length === 2 && both.result.tabs.find((tab) => tab.current)?.tabId === reported.result.tabId
+    && context.pages().filter((page) => page.url().endsWith('/report')).length === 1
+    && await shop.getAttribute('#report', 'data-clicked') === 'yes', JSON.stringify({ reported, both: both.result }))
+  check('that tab has no hold on the page it came from', await pageAt('/report')?.evaluate(() => window.opener === null) === true)
+  if (reported.result?.tabId && reported.result.tabId !== tabId) await call({ action: 'close_tab', tabId: reported.result.tabId })
+  await call({ action: 'switch_tab', tabId })
+  const handled = await call({ action: 'click', ref: link('Handled link') })
+  check('a link the page handles itself opens nothing', handled.ok && !pageAt('/handled')
+    && await shop.getAttribute('#handled', 'data-clicked') === 'yes' && (await mineBefore()).length === 1, JSON.stringify(handled))
+
+  // Keys the browser does not act on
+  const space = await call({ action: 'press', keys: 'Space', ref: link('Agree') })
+  check('a key that only reached the page is reported that way', space.ok && space.result.keyOnly === true
+    && await shop.isChecked('#agree') === false, JSON.stringify(space))
+
   // Moving to a site that was not allowed, whose page attacks the approval bar
   const fresh = await call({ action: 'snapshot' })
   const moved = await call({ action: 'click', ref: fresh.result.elements.find((element) => element.name === 'Elsewhere').ref })
@@ -275,31 +314,50 @@ try {
   check('waiting for text cannot test what is written either', await found('DRAFT-NESTED') === false && await found('Public text') === true)
   check('reading does not take focus from the editor', await editor.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Message body'))
 
-  // One site moving another site's tab while the question about it is open
-  for (const linked of [false, true]) {
-    const name = linked ? 'a link' : 'window.open'
-    const run = `run-swap-${linked}`
-    const chat = `chat-swap-${linked}`
+  // A site moving the agent's tab while the question about another site is open
+  {
+    const run = 'run-swap'
+    const chat = 'chat-swap'
     await allow(run, `http://evil.test:${SITE_PORT}/`, chat)
-    const opener = context.pages().filter((page) => page.url() === `http://evil.test:${SITE_PORT}/`).at(-1)
     const seen = await call({ action: 'snapshot' }, { run, session: chat })
-    const target = seen.result.elements.find((element) => element.name === (linked ? 'Linked report' : 'Open report')).ref
-    await call({ action: 'click', ref: target }, { run, session: chat })
-    await sleep(1_000)
+    await call({ action: 'click', ref: seen.result.elements.find((element) => element.name === 'Open report').ref }, { run, session: chat })
+    const child = await until(() => pageAt('/child'))
+    const tabs = (await call({ action: 'tabs' }, { run, session: chat })).result.tabs
+    check('a tab a page opens by script is not the agent’s', Boolean(child) && tabs.length === 1, JSON.stringify(tabs))
     const pending = call({ action: 'snapshot' }, { run, session: chat })
-    const bank = await until(async () => { const { ask } = await session(); return ask?.site.includes('bank.test') ? ask : null })
+    const bank = await until(async () => { const { ask } = await session(); return ask?.inPage && ask.site.includes('bank.test') ? ask : null })
     await sleep(900)
-    await opener.evaluate((value) => window.swap(value), linked)
+    await child.evaluate(() => window.swap())
     const cover = await until(() => context.pages().find((page) => page.url().includes('/cover') && !page.isClosed()))
     await sleep(1_800)
     const width = await cover.evaluate(() => innerWidth)
     for (let x = width / 2 - 20; x < width / 2 + 330; x += 20) await cover.mouse.click(x, 36)
     const outcome = await Promise.race([pending, sleep(5_000).then(() => null)])
     const saved = (await send({ type: 'browser.status' })).sites
-    check(`a question about one site ends when its tab is moved to another (${name}), and clicks there save nothing`,
+    check('a question about one site ends when its tab is moved to another, and clicks there save nothing',
       Boolean(bank) && outcome && code(outcome) === 'page_changed' && !Object.keys(saved).some((site) => site.includes('bank.test'))
       && !(await session()).ask, JSON.stringify({ outcome, saved }))
     await cover.close()
+    await child.close()
+  }
+  {
+    const run = 'run-linked'
+    const chat = 'chat-linked'
+    await allow(run, `http://evil.test:${SITE_PORT}/`, chat)
+    const opener = context.pages().filter((page) => page.url() === `http://evil.test:${SITE_PORT}/`).at(-1)
+    const seen = await call({ action: 'snapshot' }, { run, session: chat })
+    const pending = call({ action: 'click', ref: seen.result.elements.find((element) => element.name === 'Linked report').ref }, { run, session: chat })
+    const bank = await until(async () => { const { ask } = await session(); return ask?.site.includes('bank.test') ? ask : null })
+    check('a link to a new site is asked about on the extension’s own page, before it loads', bank?.inPage === false && !pageAt('bank.test'), JSON.stringify(bank))
+    await opener.evaluate(() => window.swap())
+    await sleep(900)
+    const still = (await session()).ask
+    check('the page cannot move the tab its link opened', Boolean(bank) && still?.id === bank.id, JSON.stringify(still))
+    await send({ type: 'control.stop' })
+    await pending
+    for (const page of context.pages().filter((item) => item.url().includes('/cover'))) await page.close()
+    const left = (await call({ action: 'tabs' }, { run: 'run-linked-2', session: chat })).result.tabs
+    check('Stop leaves no extra tab behind', left.length === 1, JSON.stringify(left))
   }
 
   // Stop in the side panel, from a page that is always allowed
