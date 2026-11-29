@@ -1653,6 +1653,8 @@ export default defineSchema({
     conversationId: v.id('conversations'),
     userId: v.string(),
     nativeSubmittedAt: v.optional(v.number()),
+    /** The person sent this themselves, signed in to Overlay (`markSentDirectly`). Anything else leaves it unset. */
+    sentDirectly: v.optional(v.boolean()),
     nativeRunId: v.optional(v.id('conversationAgentRuns')),
     nativeProgressSequence: v.optional(v.number()),
     publicStreamCheckpoint: v.optional(v.object({

@@ -67,6 +67,25 @@ describe('Convex agent-environment control plane', () => {
     }
   })
 
+  test('a browser is approved only by the person who started connecting it, with no folders; a machine never is', async () => {
+    const pending = async (kind: string) => {
+      const convex = convexTest(schema, modules)
+      const call = (operation: string, args: Record<string, unknown>) =>
+        convex.mutation(controlMutation(operation), { ...args, serverSecret: secret })
+      await call('createEnrollmentSessionByServer', enrollmentInput({ createdByUserId: 'owner-user' }))
+      await call('redeemEnrollmentSessionByServer', { codeHash, now, environment: environmentInput({ kind }), proofChallenge: proofChallengeInput() })
+      return (approvedByUserId: string, filesystemGrant: Record<string, unknown>) => call('approveEnvironmentByServer', {
+        workspaceId, environmentId, approvedByUserId, filesystemGrant, now: now + 1 })
+    }
+    const approveBrowser = await pending('browser')
+    // Another admin of the same workspace cannot make a colleague's browser their own.
+    expect(await approveBrowser('other-admin', { mode: 'none' })).toBeNull()
+    await expect(approveBrowser('owner-user', { mode: 'all_user_files' })).rejects.toThrow(/AGENT_FILESYSTEM_GRANT_KIND_INVALID/)
+    expect(await approveBrowser('owner-user', { mode: 'none' })).toMatchObject({ approvedByUserId: 'owner-user', filesystemGrant: { mode: 'none' } })
+    const approveMac = await pending('local')
+    await expect(approveMac('owner-user', { mode: 'none' })).rejects.toThrow(/AGENT_FILESYSTEM_GRANT_KIND_INVALID/)
+  })
+
   test('rejects invalid service authority and expired enrollment codes', async () => {
     const convex = convexTest(schema, modules)
     await expect(convex.mutation(controlMutation('createEnrollmentSessionByServer'), {

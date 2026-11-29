@@ -90,9 +90,12 @@ export type ConversationListRow = {
 
 export type ConversationMessageRow = {
   _id: string
+  userId?: string
   turnId: string
   role: 'user' | 'assistant'
   mode: 'ask' | 'act'
+  /** The person sent this themselves, signed in to Overlay. */
+  sentDirectly?: boolean
   content: string
   contentType: 'text' | 'image' | 'video'
   parts?: Array<Record<string, unknown>>

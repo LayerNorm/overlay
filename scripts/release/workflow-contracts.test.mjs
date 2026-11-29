@@ -299,3 +299,16 @@ test('scanner findings stay blocking and publish diagnostics; dependency updates
   const dependabot = parse(readFileSync(new URL('../../.github/dependabot.yml', import.meta.url), 'utf8'))
   for (const update of dependabot.updates) assert.equal(update.cooldown['default-days'], 7)
 })
+
+test('the required secret scan checks every new commit for build caches and large HTML', () => {
+  const job = workflow('security').jobs['secret-scan']
+  const step = job.steps.find(s => s.run?.includes('check-repo-bloat.mjs "$BASE_SHA" "$HEAD_SHA"'))
+  assert.ok(step)
+  assert.equal(step.if, undefined)
+  assert.equal(step['continue-on-error'], undefined)
+  for (const source of ['merge_group.base_sha', 'pull_request.base.sha', 'event.before']) assert.ok(step.env.BASE_SHA.includes(source))
+  for (const source of ['merge_group.head_sha', 'pull_request.head.sha', 'github.sha']) assert.ok(step.env.HEAD_SHA.includes(source))
+  assert.match(step.run, /set -euo pipefail/)
+  assert.match(step.run, /--unshallow --filter=blob:none/)
+  assert.ok(!step.run.includes('${{'), 'event values reach the shell only through env')
+})

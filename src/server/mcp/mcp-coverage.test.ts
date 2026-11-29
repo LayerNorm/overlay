@@ -46,11 +46,11 @@ test('connected agents: the only tools withheld are the computer group, the UI t
   // resolve_assignment only works inside the Chief's native Harness run, so a connected agent would only ever see it refuse.
   assert.ok(HARNESS_WITHHELD_TOOL_IDS.has('resolve_assignment'))
   const otherWithheld = [...HARNESS_WITHHELD_TOOL_IDS].filter((id) => !computer.toolIds.includes(id)
-    && id !== 'present_generated_ui' && id !== 'resolve_assignment')
+    && id !== 'present_generated_ui' && id !== 'resolve_assignment' && id !== 'chrome_browser')
   assert.deepEqual(otherWithheld, [], 'a new withheld tool needs a reason in MCP_GROUP_COVERAGE')
   for (const [group, entry] of Object.entries(MCP_GROUP_COVERAGE.connectedAgents)) {
-    // Both computer groups stay with Overlay's own threads: the cloud machine, and the person's own computer.
-    if (group !== 'computer' && group !== 'local_computer') assert.equal(entry.exposed, true, `${group} should reach connected agents`)
+    // These stay with Overlay's own threads: the cloud machine, and the person's own computer and browser.
+    if (group !== 'computer' && group !== 'local_computer' && group !== 'browser') assert.equal(entry.exposed, true, `${group} should reach connected agents`)
   }
 })
 

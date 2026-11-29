@@ -388,6 +388,7 @@ export async function sendTextTurn({
     indexedAttachments: payload.indexedAttachments,
     replyContext,
     userMeta: payload.userMeta,
+    currentTab: snapshot.currentTabSnapshot,
     selectedToolIdsSnapshot: snapshot.selectedToolIdsSnapshot,
     memoryEnabledSnapshot: snapshot.memoryEnabledSnapshot,
     reasoning,

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# Lint changed files and typecheck affected complete projects before pushing.
+# Block build caches and large HTML files, lint changed files and typecheck
+# affected complete projects before pushing.
 #
 # Catch lint errors and project-level type errors before remote CI starts.
 # Typechecking keeps tsconfig context, generates current routes, and runs the
 # existing boundary checks. Documentation-only pushes skip typechecking.
 #
-# Installed by `bun run hooks:install` (also run automatically by `bun install`),
+# Installed by `bun run hooks:install` (also run by `bun install`
+# without --ignore-scripts),
 # which points core.hooksPath at .githooks so the hook is shared and reviewed
 # rather than living untracked in each clone's .git/hooks.
 #
@@ -24,7 +26,7 @@ zero="0000000000000000000000000000000000000000"
 status=0
 
 # Git feeds one line per ref being pushed: <local ref> <local sha> <remote ref> <remote sha>
-while read -r _local_ref local_sha _remote_ref remote_sha; do
+while read -r _local_ref local_sha remote_ref remote_sha; do
   # Deleting a remote branch pushes no content to lint.
   [ "$local_sha" = "$zero" ] && continue
 
@@ -38,6 +40,13 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     base="$remote_sha"
   fi
 
+  # A feature branch is compared with main, so merging main into it is fine.
+  bloat_base="origin/main"
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "$remote_sha" != "$zero" ]; then
+    bloat_base="$remote_sha"
+  fi
+  node scripts/ci/check-repo-bloat.mjs "$bloat_base" "$local_sha" || status=1
+
   if [ -z "${OVERLAY_SKIP_PRE_PUSH_LINT:-}" ]; then
     node scripts/ci/lint-changed.mjs --range "${base}..${local_sha}" || status=1
   fi
@@ -50,7 +59,7 @@ done
 
 if [ "$status" -ne 0 ]; then
   echo ""
-  echo "pre-push: lint or project typecheck failed."
+  echo "pre-push: the file check, lint or project typecheck failed."
   echo "pre-push: fix the errors, or push with --no-verify if that is deliberate."
 fi
 

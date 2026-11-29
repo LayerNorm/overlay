@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { getOverlayServerContext } from '@/server/bootstrap'
+import type { CurrentTab } from '@/shared/chat/current-tab'
 import { logger } from '@/server/observability/logger'
 import { startNativeHarnessTurn } from '@/server/harness/native-turn-start'
 import { agentStartFailureMessage, agentStartFailureReason } from '@/server/app-api/v1/conversations/message/agent-start-failure'
@@ -19,6 +20,8 @@ type WorkspaceAgentTurnsArgs = {
   initiatorPrincipalId: string
   prompt: string
   memoryEnabled: boolean
+  /** The browser tab the person shared with this message; the run drops it in a room others can read. */
+  currentTab?: CurrentTab | null
   turnId: string
   threadRootMessageId?: string
   workspaceId: string
@@ -128,6 +131,7 @@ export async function startWorkspaceAgentTurns(
         conversationId: args.conversationId,
         runId: turn.runId,
         memoryEnabled: args.memoryEnabled,
+        ...(args.currentTab ? { currentTab: args.currentTab } : {}),
         ...(args.threadRootMessageId ? { threadRootMessageId: args.threadRootMessageId } : {}),
       })
     } catch (error) {

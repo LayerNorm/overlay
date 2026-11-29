@@ -44,7 +44,7 @@ agent admission, billing, approval/input authority or streaming with a local
 run cache. Native ownership is unconditional; an unavailable native query stays
 unavailable rather than falling back to HTTP.
 
-Use the isolated current-head PR Preview. Follow [Preview QA](./worktree-staging-qa.md)
+Use the isolated current-head PR Preview. Follow [Development Workflow](<./Development Workflow.md>)
 to verify the READY deployment SHA and its exact PR-scoped Convex backend before
 running. The SHA argument records that independently verified revision; the
 harness does not verify the hosting control plane. Never use production or shared

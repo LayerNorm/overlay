@@ -134,7 +134,7 @@ export class LocalComputerService {
 
   /** Sends one tool call to the machine and waits for its answer. */
   async execute(input: {
-    computer: LocalComputer
+    computer: Pick<LocalComputer, 'environmentId' | 'workspaceId' | 'name'>
     userId: string
     agentId?: string
     toolName: string

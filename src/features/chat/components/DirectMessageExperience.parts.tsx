@@ -747,6 +747,7 @@ export function RoomComposer({
   footer,
   attachMenuExtra,
   queue,
+  currentTabScope,
 }: {
   composer: ReturnType<typeof useRoomComposer>
   mentionCategories: MentionCategory[]
@@ -763,6 +764,8 @@ export function RoomComposer({
   /** Rows for the + menu: an agent thread's folder on the web. */
   attachMenuExtra?: (close: () => void) => ReactNode
   queue?: ReturnType<typeof useRoomComposerQueue>
+  /** Set only in a thread with one person and one agent, where nobody else can read what the agent says. */
+  currentTabScope?: string
 }) {
   recordRender('RoomComposer')
   const activeQueue = guided ? undefined : queue
@@ -780,6 +783,7 @@ export function RoomComposer({
         placeholder: guided?.placeholder ?? 'What do you want to get done?',
         mentionCategories: guided ? [] : mentionCategories,
         textOnly: Boolean(guided),
+        currentTabScope: guided || activeQueue?.running ? undefined : currentTabScope,
       }}
       emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
       queue={activeQueue?.controls}

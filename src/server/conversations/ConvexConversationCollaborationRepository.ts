@@ -95,6 +95,15 @@ implements ConversationCollaborationRepository {
     return id
   }
 
+  async markSentDirectly(args: { actorUserId: string; conversationId: string; messageId: string; turnId: string }) {
+    return await convex.mutation<boolean>('collaboration/directMessages:markSentDirectly', {
+      ...args,
+      conversationId: args.conversationId as Id<'conversations'>,
+      messageId: args.messageId as Id<'conversationMessages'>,
+      serverSecret: this.serverSecret,
+    }, { throwOnError: true }) === true
+  }
+
   async addAgentMessage(args: {
     messagePurpose: 'greeting' | 'prepared_onboarding' | 'agent_request'
     actorUserId: string

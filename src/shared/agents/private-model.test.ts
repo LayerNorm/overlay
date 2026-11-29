@@ -44,3 +44,28 @@ test('no key that can run the agent model resolves to nothing', () => {
   assert.equal(resolvePrivateModel('openai/gpt-6-astra', 'openai', [anthropic]), null)
   assert.equal(resolvePrivateModel('anthropic/claude-opus-9', 'anthropic', [anthropic, openrouter]), null)
 })
+
+test('an agent on a provider connection runs its model from a plan or key on this computer', () => {
+  const id = 'byok/rs7connection/claude-opus-5-5'
+  const opus = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }]
+  const claude: ProviderModelList = { provider: 'claude', models: opus }
+  const chatgpt: ProviderModelList = { provider: 'chatgpt', models: [{ id: 'gpt-5.5', name: 'GPT-5.5' }] }
+  const key: ProviderModelList = { provider: 'anthropic', models: opus }
+  assert.deepEqual(resolvePrivateModel(id, 'anthropic', [key, chatgpt, claude], { available: true }), { provider: 'claude', modelId: 'claude-opus-5-5' })
+  assert.deepEqual(resolvePrivateModel(id, 'anthropic', [key, chatgpt]), { provider: 'anthropic', modelId: 'claude-opus-5-5' })
+  assert.deepEqual(resolvePrivateModel('byok/rs7connection/gpt-5.5', 'openai', [claude, chatgpt]), { provider: 'chatgpt', modelId: 'gpt-5.5' })
+  // The connection list may not have loaded yet, or the connection may have its own name.
+  assert.deepEqual(resolvePrivateModel(id, undefined, [claude]), { provider: 'claude', modelId: 'claude-opus-5-5' })
+  assert.deepEqual(resolvePrivateModel(id, 'Work proxy', [claude]), { provider: 'claude', modelId: 'claude-opus-5-5' })
+  // Connections such as OpenRouter name the maker in the model id.
+  assert.deepEqual(resolvePrivateModel('byok/rs7connection/anthropic/claude-opus-5.5', 'openrouter', [claude]), { provider: 'claude', modelId: 'claude-opus-5-5' })
+  assert.deepEqual(
+    resolvePrivateModel('byok/rs7connection/deepseek/deepseek-v4-pro', 'openrouter', [claude, openrouter]),
+    { provider: 'openrouter', modelId: 'deepseek/deepseek-v4-pro' },
+  )
+})
+
+test('Overlay’s models never run a provider connection’s model', () => {
+  assert.equal(resolvePrivateModel('byok/rs7connection/claude-opus-5-5', 'anthropic', [], { available: true }), null)
+  assert.equal(resolvePrivateModel('byok/', undefined, [anthropic], { available: true }), null)
+})

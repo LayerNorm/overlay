@@ -28,6 +28,13 @@ status and non-sensitive test behavior only.
 
 The complete feature PR is **not** the additive preparation release and must not be merged as that release. Its enforcement would immediately stop unpaid work. Keep enforcement integration blocked until the pre-merge gates are satisfied; post-deployment drain and deletion follow the ordering above.
 
+Before synchronizing customer Convex, confirm that the production Stripe endpoint
+receives `invoice.paid` and `checkout.session.async_payment_succeeded` and that
+both deliver reliably. New periods are funded only by verified paid invoices;
+subscription lifecycle events update metadata only. A renewal with live
+reservations fails and can be retried, so keep its webhook receipt and retry after
+the holds settle.
+
 ## Existing-paid-workspace backfill
 
 The internal action `billing/paidFirstMigrationNode:backfill` is manually invoked by an operator. It has no public endpoint and no scheduler. It reads Stripe; it never creates charges, subscriptions, or refunds. By default it makes no database writes.
@@ -77,5 +84,11 @@ Prorated, discounted, partial, multi-line, unknown-price, stale, trialing, or un
 Focused local checks: `bun run test:billing`, changed billing/onboarding/server tests through `tsx --test`, affected Convex tests through `npx vitest run --config vitest.config.mts`, targeted ESLint, owner-funded/shared-isomorphic boundary checks, and repository typecheck. Unit fixtures do not replace hosted checkout, provider, or migration acceptance.
 
 ## Incident response
+
+Before enforcement, pause new checkout if payment verification is unhealthy, and
+reconcile with Stripe. Keep the proof fields and financial records. Never reset
+balances, invent paid invoices or repeat funding blindly. Before deploying an older
+version that funds on lifecycle events, reconcile periods and receipts so it can't
+reset used credit.
 
 Stop new execution or temporarily disable checkout while investigating. Do not roll back into free authorization or silently switch BYO customers onto platform-funded inference. Keep settlement, history/export, and billing recovery available. Retain migration reports and ledger evidence for reconciliation.

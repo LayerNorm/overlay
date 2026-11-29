@@ -73,6 +73,20 @@ test('keeps the Notebook note on refreshed tool contexts so its note tools are r
   expect(await refreshPersonalHarnessAccess(access, context, 'read_file')).not.toHaveProperty('notebookNoteId')
 })
 
+test('only a run started from a signed-in session says the person made the request', async () => {
+  mocks.agentRun.mockResolvedValue({ ...agentRun(), createdAt: 42 })
+  expect((await refreshPersonalHarnessAccess(access, context, 'read_file')).directRequestAt).toBe(42)
+  mocks.keys.mockResolvedValue([{ id: 'key', userId: 'user', scopes: ['chat:write'], expiresAt: Date.now() + 60_000 }])
+  for (const authentication of [{ type: 'access-token' as const }, { type: 'api-key' as const, apiKeyId: 'key' }]) {
+    const refreshed = await refreshPersonalHarnessAccess({ ...access, authentication }, { ...context, directRequestAt: 7 }, 'read_file')
+    expect(refreshed).not.toHaveProperty('directRequestAt')
+  }
+  const automation = { type: 'automation' as const, automationId: 'automation', automationRunId: 'run', originWorkflowRunId: 'origin' }
+  const refreshed = await refreshPersonalHarnessAccess({ ...access, authentication: automation }, { ...context, directRequestAt: 7,
+    automationExecution: true, automationId: 'automation', automationRunId: 'run', billingProgrammaticSubjectId: 'automation:automation' })
+  expect(refreshed).not.toHaveProperty('directRequestAt')
+})
+
 test('rejects stale execution, cancelled delivery, changed principals and out-of-run tools', async () => {
   for (const state of [null, { ...snapshot(), workflowRunId: 'other' }, { ...snapshot(), status: 'cancelled' },
     { ...snapshot(), policy: { ...snapshot().policy, deadlineAt: 1 } }]) {

@@ -16,6 +16,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
 | Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
+| Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
 
@@ -40,6 +41,16 @@ Computer is used and the Mac is the fallback. A connected Mac also makes the
 computer tools available in personal chat. Approvals are the same on both;
 automations never use the Mac, and only the person who approved the Mac can use
 it. See `local-computer.md`.
+
+`chrome_browser` uses the person's own Chrome through the Overlay extension (`chrome-extension.md`). It is offered in
+personal chat while their browser is online or when they ask for "my browser" or Chrome, and to agents holding the Your browser group (new agents by default;
+older full-toolbox agents that still list the retired browser tool gain it through `LATER_GROUP_MEMBERS`; for others, turn the group on). Only the person who connected the browser can use
+it, and only for a request they sent themselves from a signed-in session. Rooms others can read, automations
+(agent-owned too), agents asked by other agents, Work tasks, Slack, API keys and outside apps cannot use it. Rooms,
+automations in chat, MCP and private threads are not offered the tool. Every call is checked again from the saved
+message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys and clicks with
+`confirm: true` need approval when permissions are Ask. Separately, Chrome asks before each new site, and no server
+setting skips that.
 
 When `local` can't be used, the tool result says why so the agent can tell the
 user what to change: the Mac is offline (with when it last checked in; the

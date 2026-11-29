@@ -11,11 +11,12 @@
     "packages/*",
     "apps/admin",
     "apps/chrome",
-    "apps/chrome/packages/*",
     "apps/desktop",
     "apps/mobile"
   ],
   "scripts": {
+    "hooks:install": "node scripts/ci/install-git-hooks.mjs",
+    "prepare": "[ ! -f scripts/ci/install-git-hooks.mjs ] || node scripts/ci/install-git-hooks.mjs",
     "convex:push:prod": "CONVEX_DEPLOYMENT=prod:colorful-chickadee-419 convex deploy -y",
     "convex:push:dev": "convex deploy --env-file .env.development.local -y",
     "convex:push:all": "bun run convex:push:prod && bun run convex:push:dev",
@@ -212,6 +213,7 @@
     "@overlay/billing": "workspace:*",
     "@overlay/chat-core": "workspace:*",
     "@overlay/chat-react": "workspace:*",
+    "@overlay/chrome-bridge": "workspace:*",
     "@overlay/desktop-bridge": "workspace:*",
     "@overlay/extension-sdk": "workspace:*",
     "@overlay/llm-gateway": "workspace:*",

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys, LocalPlans } from '@overlay/desktop-bridge'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { getModel } from '@/shared/ai/gateway/model-data'
-import { resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
+import { privateModelIdentity, resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
 import {
   PRIVATE_MODEL_PROVIDERS,
   PRIVATE_PLAN_CATALOG_PROVIDER,
@@ -51,9 +51,11 @@ export function usePrivateModel(
   }, [bridge, sources])
 
   const catalog = getModel(agentModelId)
-  const provider = catalog?.provider ?? (agentModelId.includes('/') ? agentModelId.split('/')[0] : undefined)
-  // Overlay's models need a paid workspace and a desktop app that can call them.
-  const overlay = { available: Boolean(plans?.overlayModels && catalog && billing?.executionAccess?.canExecute) }
+  const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
+  // Overlay's models need a paid workspace, a desktop app that can call them and a model Overlay hosts: the catalog
+  // also holds the person's own connections, which Overlay's models can't run.
+  const hosted = Boolean(catalog) && !connection
+  const overlay = { available: Boolean(plans?.overlayModels && hosted && billing?.executionAccess?.canExecute) }
   const plan = PRIVATE_PLAN_PROVIDERS.find((candidate) => PRIVATE_PLAN_CATALOG_PROVIDER[candidate] === provider)
   const direct = provider && provider in PRIVATE_PROVIDER_NAMES && provider !== 'openrouter'
     ? PRIVATE_PROVIDER_NAMES[provider as PrivateModelProvider] : null
@@ -62,12 +64,12 @@ export function usePrivateModel(
     resolved: lists || sources?.length === 0
       ? resolvePrivateModel(agentModelId, catalog?.provider, lists ?? [], overlay)
       : null,
-    modelName: catalog?.name ?? agentModelId,
+    modelName: catalog?.name ?? (name || agentModelId),
     /** What could run this model, for the notice: a plan, a key, or (unpaid workspaces) upgrading for Overlay's. */
     notice: [
       `To run it on this computer, ${plan && plans?.available ? `sign in to ${PRIVATE_PLAN_NAMES[plan]} or ` : ''}` +
         `add ${direct ? `${article(direct)} ${direct} or OpenRouter` : 'an OpenRouter'} key.`,
-      plans?.overlayModels && catalog && billing?.executionAccess?.canExecute === false
+      plans?.overlayModels && hosted && billing?.executionAccess?.canExecute === false
         ? 'A paid workspace can also use Overlay’s models.' : '',
     ].filter(Boolean).join(' '),
   }

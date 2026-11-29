@@ -52,7 +52,7 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   deleted after an hour.
 - **Who can use it.** Only the person who approved the machine, while it is
   online and they remain an active workspace member. Automations never use a
-  local machine.
+  local machine, with one gap: see "Who may start it" below.
 - **Tools.** `LocalHostSandboxInstance` presents the machine through the sandbox
   interface, so every `computer_*` tool runs unchanged; desktop and terminal
   commands go to the host's native driver instead of the cloud Python driver.
@@ -87,6 +87,22 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   Mac's reason is returned rather than the cloud's.
 - **Folders are a scope, not a sandbox.** Use a restricted account, container or
   VM when strict isolation is needed.
+
+## Browsers on the same channel
+
+The Chrome extension connects over these routes as an environment of kind `browser` (`chrome-extension.md`):
+
+- **Never mixed.** A browser advertises `browserTools` and takes only `browser` requests; a Mac takes everything
+  else. Enrollment, capability updates and `enqueueByServer` all check this, and Mac lookups only consider `local`.
+- **No folders.** Its grant is `{ mode: 'none' }`, which only a browser may have. The Agent Host's own schema refuses it.
+- **Its owner approves it.** Approving makes someone the only user of an environment, and a browser holds its
+  owner's sign-ins. So only the person who created the code can approve a browser, whatever their role.
+- **Computer limit.** Browsers count toward it. At the limit, connecting replaces only the person's own offline
+  environments of the same kind, so turning on a browser never removes a sleeping Mac. First it removes browsers
+  nobody approved whose code has expired. Pending Macs are unchanged.
+- **Who may start it.** A browser needs proof that the person sent the request themselves (`chrome-extension.md`).
+  This Mac does not have that rule yet: an automation owned by an agent runs as an ordinary agent turn, so the
+  "Automations never use a Mac" rule above covers only automations in personal chats and workspace automations.
 
 ## Who sees which Computer
 

@@ -67,6 +67,11 @@ export interface OverlayToolsOptions {
    */
   sharedRoom?: boolean
   /**
+   * When the person sent the request behind this turn themselves, from a signed-in session. Unset for anything that
+   * cannot prove it, and `chrome_browser` refuses to run without it.
+   */
+  directRequestAt?: number
+  /**
    * Personal items the person included on purpose by @-mentioning them in the message that started this turn. In a
    * shared room, by-id reads and edits may reach these (and only these) Personal items (`refusesRoomItem`).
    */

@@ -1,6 +1,7 @@
 'use client'
 
 
+import { composerTabScope } from './composer-tab-scope'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
 import { latestContextUsage, UsageExhaustedNotice } from '@overlay/chat-react'
 import type React from 'react'
@@ -278,6 +279,7 @@ export function buildChatExperienceViewProps(
             surface: {
               mentionCategories: c.mentionCategories,
               contextUsage: latestContextUsage(c.actChat.messages),
+              currentTabScope: composerTabScope(c),
             },
             queue: c.composerQueueControls,
             actions: {

@@ -11,11 +11,10 @@ COPY packages ./packages
 # bun.lock covers every workspace; their manifests must be present to install from it.
 COPY apps/admin/package.json ./apps/admin/
 COPY apps/chrome/package.json ./apps/chrome/
-COPY apps/chrome/packages ./apps/chrome/packages
 COPY apps/desktop/package.json ./apps/desktop/
 COPY apps/mobile/package.json ./apps/mobile/
-# Only the web app and the workspace packages it uses.
-RUN bun install --frozen-lockfile --filter getoverlay-landing
+# The web app and every shared package: `next build` type-checks all of packages/, used by web or not.
+RUN bun install --frozen-lockfile --filter getoverlay-landing --filter './packages/*'
 
 FROM node:22-bookworm AS builder
 WORKDIR /app

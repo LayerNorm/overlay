@@ -1,4 +1,5 @@
 import 'server-only'
+import { withCurrentTab, type CurrentTab } from '@/shared/chat/current-tab'
 import { includedItemsOfMessage, includedItemsPrompt } from '@/shared/agents/included-items'
 
 import type { NativeHarnessWorkflowInput } from './native-workflow-input'
@@ -27,6 +28,8 @@ type NativeInputArgs = {
   conversationId: string
   runId: string
   memoryEnabled: boolean
+  /** The browser tab shared with the message this run answers. */
+  currentTab?: CurrentTab
   parentRunId?: string
   threadRootMessageId?: string
 }
@@ -134,7 +137,9 @@ function buildNativeWorkflowInput(
       instructions: prepared.agent.instructions,
       isDefaultMaster: Boolean(prepared.agent.isDefault),
     }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : ''),
-    messages: prepared.turnContext.messages,
+    // Never in a room others can read, where the agent's reply could reveal what the person is browsing.
+    messages: withCurrentTab(prepared.turnContext.messages, sharedRoom || args.parentRunId ? null : args.currentTab,
+      (content): (typeof prepared.turnContext.messages)[number] => ({ role: 'user', content })),
     ...(settings ? { settings } : {}),
   }
 }

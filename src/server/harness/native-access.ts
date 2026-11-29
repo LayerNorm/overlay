@@ -11,6 +11,7 @@ import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { assertUserCanUseByokModel } from '@/server/ai/model-runtime'
 import { resolveAuthorizedModelIds } from '@/server/ai/model-policy-authority'
+import { directRequestAt } from '@/server/agents/direct-request'
 import { loadRoomTurnContext } from '@/server/agents/workspace-agent-invocation'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { actEntitlementService } from '@/server/conversations/http'
@@ -329,7 +330,10 @@ export async function refreshNativeHarnessAccess(
       throw new FatalError('Native harness execution ownership changed during lease renewal.')
     }
   }
-  return { agent, sharedRoom, latestUserText: room.latestUserText, includedItemIds: room.includedItems.map(item => item.id),
+  // A child asked by another agent is started by that agent's message, and its principal is the agent's.
+  const requestedAt = access.principalId === humanPrincipalId
+    ? directRequestAt(room.triggeringMessage, { userId: access.actorUserId, principalId: humanPrincipalId }) : undefined
+  return { agent, sharedRoom, ...(requestedAt === undefined ? {} : { directRequestAt: requestedAt }), latestUserText: room.latestUserText, includedItemIds: room.includedItems.map(item => item.id),
     entitlements: gate.runtimeEntitlements, paid: gate.paid,
     billingProgrammaticSubjectId,
     runStatus: state.status,

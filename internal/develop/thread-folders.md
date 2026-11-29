@@ -3,7 +3,7 @@
 An agent thread runs in one of two places: on the computer the desktop app is open on ("local", shown as **This
 computer**) or in the **Cloud**. It works in one folder or in none. Both are chosen before the thread's first message
 and fixed after it. Overlay copies only a chosen Overlay Files folder onto the computer when a run starts and saves
-changes back to Files when the run ends. Design: `internal/plans/mockups/local-and-cloud.html`. Plan: `internal/plans/FILES_ON_COMPUTERS_PLAN.md`. Later work (an `/overlay` mount, Google Drive folders,
+changes back to Files when the run ends. Mockup for visual QA: feature `local-and-cloud` (`internal/plans/mockups/README.md`). Later work (an `/overlay` mount, Google Drive folders,
 workspace computers) is in `todos.md`.
 
 ## Pieces

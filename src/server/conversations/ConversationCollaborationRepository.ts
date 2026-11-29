@@ -44,6 +44,8 @@ export interface ConversationCollaborationRepository {
     threadRootMessageId?: string
     workspaceId: string
   }): Promise<ConversationMessageRow[]>
+  /** Records that the person sent this message themselves; false when it is not theirs or is not new. */
+  markSentDirectly(args: { actorUserId: string; conversationId: string; messageId: string; turnId: string }): Promise<boolean>
   addMessage(args: {
     actorUserId: string
     clientNonce?: string

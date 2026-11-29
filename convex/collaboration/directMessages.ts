@@ -7,7 +7,7 @@ import { mutation, query } from '../_generated/server'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { requireAccessToken, validateServerSecret } from '../lib/auth'
+import { requireAccessToken, requireServerSecret, validateServerSecret } from '../lib/auth'
 import { projectAgentThreadPullRequests } from '../lib/threadPullRequests'
 import { recordConversationEvent } from './events'
 import { resolveConversationActivityState } from '../../src/shared/chat/conversation-activity-state'
@@ -540,6 +540,31 @@ export const addMessage = mutation({
   },
   handler: async (ctx, args) => {
     return await insertCollaborationMessage(ctx, args)
+  },
+})
+
+/**
+ * Marks a message the person just sent from a signed-in Overlay session. Automations, tasks, Slack, outside apps and
+ * API keys save messages as the person too, so only this mark proves they sent one, and only such a message may lead an
+ * agent to their browser (internal/develop/chrome-extension.md). Its own mutation, so sending never depends on it.
+ */
+export const markSentDirectly = mutation({
+  args: {
+    actorUserId: v.string(),
+    conversationId: v.id('conversations'),
+    messageId: v.id('conversationMessages'),
+    turnId: v.string(),
+    serverSecret: v.string(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    requireServerSecret(args.serverSecret)
+    const message = await ctx.db.get(args.messageId)
+    if (!message || message.conversationId !== args.conversationId || message.userId !== args.actorUserId
+      || message.authorKind !== 'human' || message.turnId !== args.turnId || message.deletedAt !== undefined
+      || Date.now() - message.createdAt > 60_000) return false
+    await ctx.db.patch(message._id, { sentDirectly: true })
+    return true
   },
 })
 

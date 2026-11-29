@@ -21,6 +21,16 @@ function localToolsAdvertised(capabilities: unknown): boolean {
   return localTools?.version === 1
 }
 
+/** A browser takes only browser calls and needs `browserTools`; a Mac takes everything else and needs `localTools`. */
+function requireMatchingRequest(environment: { kind: string; capabilities: unknown }, request: unknown) {
+  const browserRequest = (request as { kind?: unknown } | null)?.kind === 'browser'
+  if (environment.kind !== (browserRequest ? 'browser' : 'local')) throw new ConvexError('LOCAL_TOOLS_FORBIDDEN')
+  const browserTools = (environment.capabilities as { browserTools?: { version?: unknown } } | null)?.browserTools
+  if (browserRequest ? browserTools?.version !== 1 : !localToolsAdvertised(environment.capabilities)) {
+    throw new ConvexError('LOCAL_TOOLS_UNSUPPORTED')
+  }
+}
+
 async function requireLocalEnvironment(ctx: MutationCtx, workspaceId: string, environmentId: string) {
   const environment = await ctx.db.query('agentEnvironments').withIndex('by_environmentId', q => q.eq('environmentId', environmentId)).unique()
   if (!environment || environment.workspaceId !== workspaceId || !environment.approvedAt
@@ -50,8 +60,8 @@ export const enqueueByServer = mutation({
     if (!bounded(args.callId) || !bounded(args.toolName, 100) || bytes(args.request) > MAX_REQUEST_BYTES) throw new ConvexError('LOCAL_TOOLS_REQUEST_INVALID')
     if (args.deadlineAt <= args.now || args.deadlineAt > args.now + MAX_DEADLINE_MS) throw new ConvexError('LOCAL_TOOLS_DEADLINE_INVALID')
     const environment = await requireLocalEnvironment(ctx, args.workspaceId, args.environmentId)
-    if (environment.kind !== 'local' || environment.approvedByUserId !== args.requestedByUserId) throw new ConvexError('LOCAL_TOOLS_FORBIDDEN')
-    if (!localToolsAdvertised(environment.capabilities)) throw new ConvexError('LOCAL_TOOLS_UNSUPPORTED')
+    if (environment.approvedByUserId !== args.requestedByUserId) throw new ConvexError('LOCAL_TOOLS_FORBIDDEN')
+    requireMatchingRequest(environment, args.request)
     await requireActiveMember(ctx, args.workspaceId, args.requestedByUserId)
     if (await ctx.db.query('agentLocalToolCalls').withIndex('by_callId', q => q.eq('callId', args.callId)).unique()) throw new ConvexError('LOCAL_TOOLS_DUPLICATE_CALL')
     await ctx.db.insert('agentLocalToolCalls', {

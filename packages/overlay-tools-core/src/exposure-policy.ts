@@ -1,4 +1,4 @@
-import { API_TOOL_IDS } from './policy'
+import { API_TOOL_IDS, CHROME_BROWSER_TOOL_ID } from './policy'
 
 const DEFAULT_BASE_TOOL_IDS = [
   'search_knowledge',
@@ -110,6 +110,11 @@ function isExplicitBrowserRequest(text: string): boolean {
   ])
 }
 
+/** "My browser" or "Chrome" means the person's own. Offered even when none is connected, so it can say how to connect one. */
+function isOwnBrowserRequest(text: string): boolean {
+  return /\bmy (own )?(web )?browser\b|\b(in|on|using|use|with|my) (google )?chrome\b/i.test(text)
+}
+
 function isExplicitSkillDraftRequest(text: string): boolean {
   return matchesAny(text, [
     /\b(skill|skills|template|reusable workflow|standard procedure|standardize)\b/i,
@@ -168,6 +173,8 @@ export function allowedOverlayToolIdsForTurn(params: {
   if (isExplicitBrowserRequest(text) && !isExtensionClient) {
     addAll(allowed, BROWSER_TOOL_IDS)
   }
+  // Never in an automation: nobody is there to allow it.
+  if (!params.automationExecution && !params.automationMode && isOwnBrowserRequest(text)) allowed.add(CHROME_BROWSER_TOOL_ID)
   if (params.mediaToolIntent === 'image') {
     addAll(allowed, IMAGE_TOOL_IDS)
   }

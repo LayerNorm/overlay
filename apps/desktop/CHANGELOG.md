@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - Not yet released
+
+- Private threads can use a Claude or ChatGPT plan the person already pays for, or Overlay's models in a paid workspace, besides their own keys. Plans run through a bundled CLIProxyAPI 8.1.7 that only listens on this computer; sign-ins stay in the system keychain.
+- Private threads can use MCP servers that run on this computer, added in Settings or imported. Environment values stay in the system keychain.
+- Settings → Import runs the first-run scan again and leaves out what is already imported with the same contents. A local MCP server whose configuration changed is offered again.
+- The bundled Agent Host is now 0.8.0.
+- Updates now come from `LayerNorm/overlay`. 0.6.0 and earlier look in `LayerNorm/overlay-desktop`, so this version is published there too.
+
 ## [0.6.0] - 2026-11-27
 
 - First-run setup for new accounts (with overlay-web's desktop onboarding). A new `localSetup` bridge capability lists what Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI keep on this computer (instructions, skills, subagents and MCP servers) by name only, and imports the ones the person ticks through Overlay's own API with the app's session, so file contents and header tokens never reach the page. It also finds model keys in the login shell (shown by name and last four characters) and, on *Use this key*, checks one with the provider and keeps it in the keychain, and it notices Claude Code and Codex plan sign-ins for later. Local (command) MCP servers are listed but not imported.
