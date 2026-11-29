@@ -53,7 +53,8 @@ patch whose text no longer appears exactly once stops the build.
 MOCKUP_FEATURE=<name> node internal/plans/mockups/overlay-app/build.mjs
 ```
 
-Commit the feature's source, never its built page. To share a mockup, send the
+Commit the feature's source, never its built page. CI rejects HTML over 1 MB in any
+commit. To share a mockup, send the
 built file or publish it.
 
 ## What else lives here

@@ -362,7 +362,14 @@ merging, including for direct pushes.
   file isolation unless Linux measurements and leak tests prove a change safe.
 - **Checkout:** lint, type, build and test lanes skip `internal/plans/**/*.html`.
   Secret and public-env scans read everything.
+- **Build caches and large HTML:** Secret Scan also runs
+  `scripts/ci/check-repo-bloat.mjs` on every new commit. It blocks `.next*` and
+  `.turbo*` folders and HTML files over 1 MB, even if a later commit deletes them.
+  To fix a PR, move its work to a new branch without those commits; squash-merging
+  doesn't pass the check. Replace any secrets in a cache that was pushed. The
+  pre-push hook runs the same check, which matters most for direct pushes to
+  `main`, where CI runs too late to block them.
 - **Action updates:** CodeQL init, analyze and SARIF upload must share one commit pin.
-- **Pre-push hook:** it lints the pushed range, then checks web or admin types when
+- **Pre-push hook:** it checks for build caches and large HTML, lints the pushed range, then checks web or admin types when
   their inputs change, never single files. It needs a clean pushed HEAD. Docs and
   test-only pushes skip types. An emergency local skip never skips CI.
