@@ -73,6 +73,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 - `desktop-onboarding.*`, `desktop-signed-out-home.html` and
   `build-desktop-onboarding.mjs`: `DESKTOP_ONBOARDING_PLAN.md`. Delete them once
   it is accepted in a released desktop app. The builder reads the signed-out page.
+- `chrome-extension.html` and `overlay-app/features/chrome-extension`: the Chrome
+  extension design for `CHROME_EXTENSION_PARITY_PLAN.md`. Build the feature first;
+  the page frames the result. Delete both when the plan completes.
 - `landing-self-driving-companies.html`: an earlier landing page, kept as the
   base for new landing page mockups.
 - Brand source: `build-aligned-brand.py` generates `aligned-brand.*`,
