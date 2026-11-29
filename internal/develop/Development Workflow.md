@@ -370,6 +370,8 @@ merging, including for direct pushes.
   pre-push hook runs the same check, which matters most for direct pushes to
   `main`, where CI runs too late to block them.
 - **Action updates:** CodeQL init, analyze and SARIF upload must share one commit pin.
-- **Pre-push hook:** it checks for build caches and large HTML, lints the pushed range, then checks web or admin types when
-  their inputs change, never single files. It needs a clean pushed HEAD. Docs and
-  test-only pushes skip types. An emergency local skip never skips CI.
+- **Pre-push hook:** `bun install` turns it on; after `--ignore-scripts`, run
+  `bun run hooks:install`. Each worktree uses its own copy of the hook. It checks for
+  build caches and large HTML, lints the pushed range, then checks web or admin types
+  when their inputs change, never single files. It needs a clean pushed HEAD. Docs
+  and test-only pushes skip types. An emergency local skip never skips CI.

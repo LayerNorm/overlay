@@ -14,6 +14,7 @@ Thank you for helping improve Overlay. Small, focused pull requests with clear t
 
 ```bash
 bun install --frozen-lockfile --ignore-scripts
+bun run hooks:install
 cp .env.example .env.local
 bun run dev
 ```
