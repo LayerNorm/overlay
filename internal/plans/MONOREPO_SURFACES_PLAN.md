@@ -1,6 +1,6 @@
 # One repository for every Overlay surface
 
-Status: Phase 1 merged and deployed (2026-11-27); Phases 2–5 not started.
+Status: Phases 1, 2 and 4 merged (2026-11-27); Phase 3 replaced by Chrome parity Phase 1 (in review, not merged); Phase 5 not started.
 
 ## Goal
 
@@ -25,9 +25,9 @@ overlay/              ← this repository (GitHub LayerNorm/overlay, local folde
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1. Import | Bring desktop, mobile and Chrome into `apps/` with history; remove submodules; one bridge copy; per-app CI; desktop releases from this repo; web deploy skips app-only commits | Merged to main and deployed; web production verified |
-| 2. Mobile green | Fix the 20 node and 18 DOM transcript test failures against current web; widen the mobile workflow to `packages/**`, `src/shared/**`, `convex/**` | Not started |
-| 3. Chrome port | Port the side panel from the removed `MessageList` to the current `@overlay/chat-react` transcript; align React types; widen its workflow to the shared chat packages | Not started |
-| 4. One install | Make desktop, mobile and Chrome root npm workspaces with one lockfile; replace path imports with package imports | Not started |
+| 2. Mobile green | Fix the 20 node and 18 DOM transcript test failures against current web; widen the mobile workflow to `packages/**`, `src/shared/**`, `convex/**`; turn on server push | Merged to main; mobile suites green locally (node 282/282, transcript 96 + 55); server push on; device push QA pending (see Phase 2 record) |
+| 3. Chrome port | Port the side panel from the removed `MessageList` to the current `@overlay/chat-react` transcript; align React types; widen its workflow to the shared chat packages | Replaced by Chrome parity Phase 1 (`CHROME_EXTENSION_PARITY_PLAN.md`): the side panel frames the web app instead of porting it; implemented, in review, not merged |
+| 4. One install | Make desktop, mobile and Chrome workspaces of one root install with one lockfile; replace path imports with package imports. Done with Bun as the package manager (see Phase 4 record) | Merged to main (#689) and deployed: web and admin production builds install with Bun; EAS cloud build and a signed desktop release not yet run |
 | 5. Web in apps/web | Move the web app into `apps/web` (Vercel root directory, CI, docs) | Not started |
 
 ## Phase 1 record
@@ -60,6 +60,31 @@ Not yet verified: an EAS cloud build, a signed desktop release, the Vercel ignor
 skipping an apps-only production commit, and Security Checks on the final commits (queued
 behind a GitHub runner backlog when this was written).
 
+## Phase 2 record
+
+- Node tests (13 failing on main, 282 total) were stale mocks: the Workspace | Personal
+  `modeState` module, new imports in the agent details sheet, the Chat route moved to
+  `app/chat/index.tsx`, the agent composer renamed to `MessageCapsule`, and integrations
+  reading the mode. Mocks now supply the mode, and tests assert that new chats, notes,
+  automations and personal turns send it. Push tests passed once the service imported the
+  typed `api.notifications.tokens` references instead of `makeFunctionReference`.
+- 15 of 17 transcript failures were real: mobile had dropped the never-merged
+  `@overlay/ui/platform-actions` hook and patched `navigator.clipboard` instead, which lost
+  the copied message and ignored Download. The hook now lives in `packages/overlay-ui`
+  (ported from the unmerged `devin/1794417267-mobile-transcript-web-dependency` branch) and
+  the generated-UI card, draft review and code blocks use it.
+- The last two were test races with the web's word-by-word stream pacing: pointer targets
+  and scroll baselines were read while the transcript was still moving. The tests now wait
+  for a settled viewport; their assertions are unchanged.
+- Server push registration is on (`SERVER_PUSH_TOKENS_AVAILABLE` removed rather than set to
+  true). Verified: `push.test.cjs` and `convex/mobilePush.convex.test.ts`. Not verified: a
+  real device registering and receiving a mention push. The owner's iPhone and iPad were not
+  connected, and the simulator gets no Expo token (`Device.isDevice`), so this needs one run
+  of the `PUSH_QA.md` device checklist on a dev or EAS build.
+- Verified locally: mobile `npm run check`, lint, iOS and Android exports with asset,
+  reachability and bundle inspection; node 282/282; transcript 96/96 and 55/55 (twice);
+  shared package tests 16/16. The widened workflow first runs on this push.
+
 ## Operations after merge
 
 - Done: GitHub repository renamed to `LayerNorm/overlay`. Vercel still reports the old name
@@ -70,6 +95,38 @@ behind a GitHub runner backlog when this was written).
 - Done: canonical local checkout is `~/Downloads/overlay`; new worktrees go in
   `~/Downloads/overlay-worktrees/`. The old `~/Downloads/overlay-mono` stays only until its
   open sessions and older worktrees finish.
-- Owner action: create the `mac-release` and `release-publish` environments in this repository
-  and re-enter the Apple signing, notarization and `SENTRY_DSN` secrets before the next desktop
-  release.
+- Done (2026-11-28): the `mac-release` and `release-publish` environments exist here, with the old
+  repository's protection (`DevelopedByDev` approves, protected branches only).
+- Done (2026-11-28): the Apple signing, notarization and `SENTRY_DSN` secrets are in `mac-release`,
+  and Desktop 0.7.0 was built, signed, notarized and published here only.
+- Decided (2026-11-28): the first desktop release for customers goes out in both repositories, because 0.6.0 and older look
+  for updates in the archived `LayerNorm/overlay-desktop`. Steps: `internal/develop/surfaces.md`.
+  It is now 0.7.1, which uses the cloud's provider connections instead of plan sign-in on the
+  computer. Released in both repositories on 2026-11-29 with the same files. A real 0.6.0 app
+  updated to it, and the download page now reads this repository.
+
+## Phase 4 record
+
+- Bun 1.4.5 is the package manager and script runner for the whole repository; apps keep
+  their runtimes. One `bun.lock` replaces the root, desktop, mobile, Chrome and
+  `packages/overlay-llm-gateway` npm lockfiles; `apps/desktop/agent-host-bundle` keeps its
+  npm lockfile for the published Agent Host it ships.
+- The lockfile was migrated, not re-resolved: the four old lockfiles were merged into one
+  npm v3 workspace lockfile (apps' entries nested under `apps/<app>/node_modules`) and Bun
+  migrated it. A fresh resolve had moved hundreds of packages (for example
+  `@ai-sdk/anthropic` 4.0.22 → 4.0.107) and broke the AI SDK override. After migration web
+  differs from the old root lockfile only in the intended pins; desktop differs in 16
+  transitive packages and mobile in 21, mostly where root security pins now apply to them.
+- Isolated layout exposed undeclared imports (root `tsx`, `sharp`, `esbuild`,
+  `e2b`, `@ai-sdk/gateway`, Workflow packages, unified/remark, hast/mdast types; mobile React
+  Navigation and Babel; desktop `playwright`) and a real bug: mobile's DOM transcript
+  lazy-loaded Shiki 3 hoisted from Mintlify while `@overlay/ui` uses Shiki 4.
+- Paths that only worked because npm hoisted a package to the root now point at the
+  workspace that declares it: Tailwind's `@source` for `streamdown` in web
+  (`src/app/globals.css`) and mobile (`shared-markdown.input.css`) — left as is, both CSS
+  builds would have silently dropped those classes — and the Mintlify CLI in
+  `scripts/ci/run-mint.mjs`.
+- Bun has no nested or range-keyed overrides. Dropped nested pins were checked against the
+  new production audit; the ones still needed became direct pins.
+- Verification is recorded in the pull request. After merge, `overlay-admin` failed on its dashboard install command (`npm ci`); `apps/admin/vercel.json` now sets a Bun install, and web and admin production are live on it.
+

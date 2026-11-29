@@ -1,9 +1,10 @@
 # Computers: persistent cloud desktops for agents and members
 
-Status: in progress — provider adapter, domain service, and the entity/storage
-parity layer (wiring Phase 1) landed and verified; API routes, capability gate,
-and Settings UI remain (wiring phases 2–4). Decisions marked **[decided]**
-are settled; the rest are implementation defaults open to revision.
+Status: the provider, `/api/v1/computers` routes, capability gate, Settings and
+agent editor have landed. Production acceptance isn't recorded here. References
+below to Postgres repositories and migrations are historical: Convex is the only
+backend. Still open: waking an agent's computer when an automation starts. Decisions
+marked **[decided]** are settled.
 
 ## Context
 

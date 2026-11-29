@@ -302,10 +302,6 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     methods: { POST: resource('conversation', 'edit', { optional: true }, 'conversations.edit', 'models.use') },
   },
   {
-    path: '/api/v1/conversations/act/extension-plan',
-    methods: { POST: capability('conversations.edit', 'models.use') },
-  },
-  {
     path: '/api/v1/conversations/message',
     methods: {
       POST: resource('conversation', 'edit', {}, 'conversations.edit'),
@@ -396,7 +392,6 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   { path: '/api/v1/model-catalog', methods: { GET: capability('models.use') } },
   { path: '/api/v1/generate-title', methods: { POST: capability('models.use') } },
   { path: '/api/v1/link-preview', methods: { GET: capability('conversations.read') } },
-  { path: '/api/v1/generate-tab-group-label', methods: { POST: capability('models.use') } },
   { path: '/api/v1/generate-image', methods: { POST: capability('models.use') } },
   { path: '/api/v1/generate-video', methods: { POST: capability('models.use') } },
   // BYOK provider connections are scoped to the caller's own user id.
@@ -422,6 +417,8 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   { path: '/api/v1/mcp/connections', methods: { GET: authenticated(), POST: authenticated(), DELETE: authenticated() } },
   // A private thread's tools token: the agent lookup checks the caller can see the agent in that workspace.
   { path: '/api/v1/mcp/private-thread', methods: { POST: authenticated() } },
+  // A private thread's Overlay-billed model token: the agent lookup checks access, and the route requires a paid workspace.
+  { path: '/api/v1/private-threads/model-access', methods: { POST: authenticated() } },
   { path: '/api/v1/transcribe', methods: { POST: capability('tools.use') } },
   { path: '/api/v1/extensions/:extensionId/*', methods: { ALL: capability('tools.use') } },
   {

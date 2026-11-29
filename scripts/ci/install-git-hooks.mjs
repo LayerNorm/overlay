@@ -6,8 +6,10 @@
  * hooks stay in the repository, get reviewed like any other file, and apply to
  * every worktree because the setting lives in the shared config.
  *
- * Wired to the `prepare` lifecycle so `npm install` installs the hooks. It never
- * fails the install: a missing hook is an inconvenience, a failed `npm install`
+ * Wired to the `prepare` lifecycle so `bun install` installs the hooks, except
+ * with --ignore-scripts; run `bun run hooks:install` then. Docker images install
+ * before copying scripts/, so `prepare` skips this file when it is missing. It never
+ * fails the install: a missing hook is an inconvenience, a failed `bun install`
  * is a blocked developer or a broken deployment.
  */
 import { spawnSync } from 'node:child_process'
@@ -19,7 +21,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const HOOKS_PATH = '.githooks'
 
 function skip(reason) {
-  // Quiet by default: this runs on every `npm install`, including on build
+  // Quiet by default: this runs on every `bun install`, including on build
   // machines where hooks are meaningless.
   if (process.env.OVERLAY_HOOKS_VERBOSE) console.log(`install-git-hooks: skipped — ${reason}`)
   process.exit(0)
@@ -47,4 +49,4 @@ const set = spawnSync('git', ['config', 'core.hooksPath', HOOKS_PATH], {
 })
 if (set.status !== 0) skip(`git config failed: ${set.stderr.trim()}`)
 
-console.log(`install-git-hooks: core.hooksPath -> ${HOOKS_PATH} (pre-push lints the commits being pushed)`)
+console.log(`install-git-hooks: core.hooksPath -> ${HOOKS_PATH} (pre-push checks the commits being pushed)`)

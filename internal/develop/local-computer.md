@@ -52,7 +52,7 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   deleted after an hour.
 - **Who can use it.** Only the person who approved the machine, while it is
   online and they remain an active workspace member. Automations never use a
-  local machine.
+  local machine, with one gap: see "Who may start it" below.
 - **Tools.** `LocalHostSandboxInstance` presents the machine through the sandbox
   interface, so every `computer_*` tool runs unchanged; desktop and terminal
   commands go to the host's native driver instead of the cloud Python driver.
@@ -88,6 +88,22 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
 - **Folders are a scope, not a sandbox.** Use a restricted account, container or
   VM when strict isolation is needed.
 
+## Browsers on the same channel
+
+The Chrome extension connects over these routes as an environment of kind `browser` (`chrome-extension.md`):
+
+- **Never mixed.** A browser advertises `browserTools` and takes only `browser` requests; a Mac takes everything
+  else. Enrollment, capability updates and `enqueueByServer` all check this, and Mac lookups only consider `local`.
+- **No folders.** Its grant is `{ mode: 'none' }`, which only a browser may have. The Agent Host's own schema refuses it.
+- **Its owner approves it.** Approving makes someone the only user of an environment, and a browser holds its
+  owner's sign-ins. So only the person who created the code can approve a browser, whatever their role.
+- **Computer limit.** Browsers count toward it. At the limit, connecting replaces only the person's own offline
+  environments of the same kind, so turning on a browser never removes a sleeping Mac. First it removes browsers
+  nobody approved whose code has expired. Pending Macs are unchanged.
+- **Who may start it.** A browser needs proof that the person sent the request themselves (`chrome-extension.md`).
+  This Mac does not have that rule yet: an automation owned by an agent runs as an ordinary agent turn, so the
+  "Automations never use a Mac" rule above covers only automations in personal chats and workspace automations.
+
 ## Who sees which Computer
 
 The same rule holds for every Computer row, in `ComputerService.canAccess` and the live `computers/browse:list`: a
@@ -103,9 +119,17 @@ install|uninstall|status --config` (macOS launchd) restart and inspect it.
 `config.json` must say `"localTools": true`; a configuration written for a
 third-party agent is refused with a reconnect message. Host and protocol
 versions are released together; the web enrollment command, desktop pin and host
-CLI must name the same version (`npm run verify:agent-host-release`, and
+CLI must name the same version (`bun run verify:agent-host-release`, and
 `scripts/ci/desktop-web-shell-boundary.mjs` checks the desktop pin). Publish with
-the `publish-agent-host` workflow after `npm run check:local-computer:release`.
+the `publish-agent-host` workflow after `bun run check:local-computer:release`.
+
+The same package's `private` command, started by Overlay Desktop over IPC, runs
+private threads and the person's local (stdio) MCP servers for them
+(`private-threads.md`). Synced threads on This Mac don't get local MCP servers:
+their agent loop runs in Overlay, and the local tool channel carries only the
+computer tools. Overlay Desktop offers local servers only when its bundled host
+names the `overlay-private-local-mcp-servers` feature, so a desktop pin bump to a
+host release that has it is what turns them on.
 
 ## Removed third-party agent data
 
@@ -122,7 +146,7 @@ production reports nothing left, delete that migration, the script,
 
 ## QA
 
-`npm run check:local-computer` covers Convex, server, protocol and host. A
+`bun run check:local-computer` covers Convex, server, protocol and host. A
 protected Preview needs `--hosting-auth-file` (a private, one-shot file holding
 the exact Preview origin and the project bypass secret; see
 `browser-testing-with-agent-browser.md`). Real screen and input control needs a

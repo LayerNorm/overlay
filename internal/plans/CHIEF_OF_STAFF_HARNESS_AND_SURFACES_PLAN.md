@@ -1,6 +1,6 @@
 # Chief of Staff Harness and Surface Implementation Plan
 
-Status: Phases 1–3 (assignment contracts, native Chief orchestration, web experience) are implemented in [PR #409](https://github.com/LayerNorm/overlay-web/pull/409) and not yet merged, deployed or accepted on its current head. Phase 4 (Chief-only Slack) was dropped on 2026-11-19 when the owner removed the Slack bot and external history import (PR #582); its Slack code was removed from #409 and chat-platform delivery will return later through Vercel's Chat SDK. The Slack sections below are kept only as history. Phases 5–6 remain not started. See [Progress](#progress).
+Status: Phases 1–3 (assignment contracts, native Chief orchestration, web experience) merged in [PR #409](https://github.com/LayerNorm/overlay-web/pull/409) on 2026-11-20; hosted acceptance is limited to the scenarios under [Progress](#progress). Phase 4 (Chief-only Slack) was dropped on 2026-11-19 when the owner removed the Slack bot and external history import (PR #582); its Slack code was removed from #409 and Slack has since returned as a first-class integration (`internal/develop/slack-integration.md`). The Slack sections below are kept only as history. Phases 5–6 remain not started. See [Progress](#progress).
 
 ## Progress
 
@@ -82,12 +82,10 @@ Equivalent behavior does not require identical model wording.
 
 ### Design references
 
-- [Approved-direction mockup](mockups/chief-of-staff-surfaces.html)
-- [Mockup source](mockups/chief-of-staff-surfaces.tsx)
 - [PR 405 sidebar UI/UX](https://github.com/LayerNorm/overlay-web/pull/405)
 - [Existing Harness reliability plan](LONG_RUNNING_HARNESS_RELIABILITY_PLAN.md)
 - [Existing decision to remove Harness verification](REMOVE_HARNESS_VERIFIER_PLAN.md)
-- [Slack integration setup](../develop/surfaces-slack-app.md)
+- [Slack integration setup](../develop/slack-integration.md)
 
 Use PR 405's single-line thread titles, curved indentation, activity icons, collapsed-agent summaries, actions and narrow-screen drawer. Integrate against its actual landing state when implementation begins; do not independently replace the sidebar.
 

@@ -31,10 +31,14 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-          cache: npm
+          package-manager-cache: false
+      # npm publishes (trusted publishing with provenance); Bun installs the workspace.
       - run: npm install --global npm@11.11.0
-      - run: npm ci
-      - run: npm run check:local-computer:release
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check:local-computer:release
       - name: Verify requested version
         env:
           REQUESTED_VERSION: ${{ inputs.version }}
@@ -53,10 +57,11 @@ jobs:
         # Trusted publishing: npm exchanges the workflow's OIDC token against
         # the Trusted Publisher registered on the package. No NODE_AUTH_TOKEN
         # here — setting it would force npm down the legacy token path.
-        run: npm publish --workspace=@layernorm/overlay-agent-bridge-protocol --access public --provenance
+        # npm reports a refused OIDC exchange only at the verbose level; without it every cause looks like a 404.
+        run: npm publish --workspace=@layernorm/overlay-agent-bridge-protocol --access public --provenance --loglevel verbose
       - name: Publish Agent Host
         if: steps.releases.outputs.host_exists != 'true'
-        run: npm publish --workspace=@layernorm/overlay-agent-host --access public --provenance
+        run: npm publish --workspace=@layernorm/overlay-agent-host --access public --provenance --loglevel verbose
       - name: Deprecate legacy package names
         if: inputs.version == '0.3.0'
         run: |

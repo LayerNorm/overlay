@@ -8,6 +8,8 @@ import {
   sanitizeMessagePartsForPersistence,
 } from '@/server/chat/chat-message-persistence'
 import { normalizeGeneratedUiData } from '@overlay/chat-core/generated-ui'
+import { parseCurrentTab } from '@/shared/chat/current-tab'
+import { markDirectRequest } from '@/server/agents/direct-request'
 import { startWorkspaceAgentTurns } from '@/server/agents/start-agent-turns'
 import { mirrorWebMessageToSlack } from '@/server/integrations/slack/slack-outbound'
 import type { Id } from '../../../../../../convex/_generated/dataModel'
@@ -36,6 +38,8 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
       /** Personal items @-mentioned to include on purpose (rooms only). */
       includedItems?: unknown
       memoryEnabled?: boolean
+      /** The browser tab shared with this message. Passed to the agent, never saved with the message. */
+      currentTab?: unknown
       threadRootMessageId?: string
       clientNonce?: string
     }
@@ -172,6 +176,13 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     }
 
     if (isCollaborationConversation && messageId) {
+      const direct = { actorUserId: auth.userId, conversationId: body.conversationId, messageId: String(messageId), turnId }
+      const marked = markDirectRequest({
+        authType: auth.authType,
+        role: body.role,
+        mark: () => server.appData.repositories.conversationCollaboration.markSentDirectly(direct),
+        onError: (error) => logger.warn('[conversations/message POST] could not mark a message as sent directly', { error }),
+      })
       const invocations = await startWorkspaceAgentTurns({
         actorUserId: auth.userId,
         conversationId: body.conversationId,
@@ -180,6 +191,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         messageId: String(messageId),
         prompt: normalizedContent,
         memoryEnabled: body.memoryEnabled !== false,
+        currentTab: body.role === 'user' ? parseCurrentTab(body.currentTab) : null,
         turnId,
         ...(body.threadRootMessageId?.trim() ? { threadRootMessageId: body.threadRootMessageId.trim() } : {}),
         workspaceId,
@@ -191,6 +203,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         logger.debug('[conversations/message POST] No agent turn started', { error })
         return []
       })
+      await marked
       // A reply in a thread that started in Slack is posted there too, followed by Overlay's answer.
       const mirroredConversationId = body.conversationId
       if (invocations.length > 0) {

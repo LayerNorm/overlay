@@ -3,8 +3,6 @@ import { withPosthog } from '@/components/providers/posthog-client'
 export type OnboardingEvent =
   | 'onboarding_started'
   | 'onboarding_question_answered'
-  | 'onboarding_subscription_connected'
-  | 'onboarding_subscription_skipped'
   | 'onboarding_task_started'
   | 'onboarding_task_completed'
   | 'onboarding_plan_shown'

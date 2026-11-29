@@ -1,40 +1,114 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys } from '@overlay/desktop-bridge'
+import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { getModel } from '@/shared/ai/gateway/model-data'
-import { resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
+import { privateModelIdentity, resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
 import { PRIVATE_MODEL_PROVIDERS, PRIVATE_PROVIDER_NAMES, type PrivateModelProvider } from '@/shared/agents/private-threads'
 
 const cache = new Map<PrivateModelProvider, Promise<{ id: string; name: string }[]>>()
 
-/** The agent's own model, run with a key on this computer; `resolved` is null when no key can run it. */
-export function usePrivateModel(bridge: DesktopBridge, keys: LocalModelKeys | null, agentModelId: string) {
-  const [lists, setLists] = useState<ProviderModelList[] | null>(null)
+type KeyProblem = 'rejected' | 'unreachable'
+
+/** The models each key on this computer can use, and why a key's models couldn't be listed. */
+function useKeyModels(bridge: DesktopBridge, keys: LocalModelKeys | null) {
+  const [result, setResult] = useState<{ lists: ProviderModelList[]; problems: Partial<Record<PrivateModelProvider, KeyProblem>> } | null>(null)
+  const sources = useMemo(() => keys ? PRIVATE_MODEL_PROVIDERS.filter((provider) => keys[provider]) : null, [keys])
   useEffect(() => {
-    if (!keys) return
+    if (!sources) return
     let live = true
-    const providers = PRIVATE_MODEL_PROVIDERS.filter((provider) => keys[provider])
-    void Promise.all(providers.map(async (provider) => {
+    void Promise.all(sources.map(async (provider) => {
       let models = cache.get(provider)
       if (!models) {
-        models = bridge.call('localThreads.models', { provider }).then((result) => result.models)
+        models = bridge.call('localThreads.models', { provider }).then((response) => response.models)
         cache.set(provider, models)
         models.catch(() => cache.delete(provider))
       }
-      return { provider, models: await models.catch(() => []) }
-    })).then((result) => { if (live) setLists(result) })
+      return await models.then(
+        (found) => ({ provider, models: found, problem: undefined }),
+        // The Agent Host's message for a 401 or 403 from the provider.
+        (error: unknown) => ({ provider, models: [], problem: /did not accept this key/i.test(String(error)) ? 'rejected' as const : 'unreachable' as const }),
+      )
+    })).then((listed) => {
+      if (!live) return
+      setResult({
+        lists: listed.map(({ provider, models }) => ({ provider, models })),
+        problems: Object.fromEntries(listed.flatMap(({ provider, problem }) => problem ? [[provider, problem]] : [])),
+      })
+    })
     return () => { live = false }
-  }, [bridge, keys])
+  }, [bridge, sources])
+  return result
+}
 
+const article = (word: string) => /^[AEIOU]/i.test(word) ? 'an' : 'a'
+
+/**
+ * A key that may have this model (its maker's or OpenRouter's) but couldn't be checked. One we couldn't reach comes
+ * first, because it may still work.
+ */
+function keyProblem(provider: string | undefined, problems: Partial<Record<PrivateModelProvider, KeyProblem>>) {
+  const found = PRIVATE_MODEL_PROVIDERS.flatMap((key) => {
+    const problem = key === provider || key === 'openrouter' ? problems[key] : undefined
+    return problem ? [{ key, problem }] : []
+  })
+  return found.find(({ problem }) => problem === 'unreachable') ?? found[0] ?? null
+}
+
+function keyProblemNotice({ key, problem }: NonNullable<ReturnType<typeof keyProblem>>): string {
+  const name = PRIVATE_PROVIDER_NAMES[key]
+  return problem === 'rejected'
+    ? `${name} didn’t accept your key. Replace it in Settings → Desktop, then open this thread again.`
+    : `Couldn’t check your ${name} key. Check your connection, then open this thread again.`
+}
+
+/** What could run this model: a key, or (workspaces without a plan) upgrading. */
+function missingModelNotice(provider: string | undefined, upgrade: 'connection' | 'hosted' | null): string {
+  const direct = provider && provider in PRIVATE_PROVIDER_NAMES && provider !== 'openrouter'
+    ? PRIVATE_PROVIDER_NAMES[provider as PrivateModelProvider] : null
+  const addKey = `To run it on this computer, add ${direct ? `${article(direct)} ${direct} or OpenRouter` : 'an OpenRouter'} key.`
+  if (!upgrade) return addKey
+  return `${addKey} ${upgrade === 'connection'
+    ? 'A paid workspace can use your connected provider.' : 'A paid workspace can also use Overlay’s models.'}`
+}
+
+/**
+ * Where the agent's own model runs (src/shared/agents/private-model.ts): its provider connection, a key on this
+ * computer, or Overlay's models. `resolved` is null when none can run it.
+ */
+export function usePrivateModel(
+  bridge: DesktopBridge,
+  keys: LocalModelKeys | null,
+  agentModelId: string,
+  workspaceId: string,
+) {
+  const keyModels = useKeyModels(bridge, keys)
+  const billing = useLiveWorkspaceBilling(workspaceId)
+  const relay = useDesktopBridge()?.info.capabilities.includes('modelRelay') ?? false
   const catalog = getModel(agentModelId)
-  const provider = catalog?.provider ?? (agentModelId.includes('/') ? agentModelId.split('/')[0] : undefined)
-  const direct = provider && provider in PRIVATE_PROVIDER_NAMES ? PRIVATE_PROVIDER_NAMES[provider as PrivateModelProvider] : null
+  const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
+  // The catalog also holds the person's own connections, which Overlay's models can't run.
+  const hosted = Boolean(catalog) && !connection
+  // Only a workspace without a plan counts as unpaid. One that is paid but low on budget, or has a billing problem,
+  // still goes through Overlay's servers, which say what to do: it never moves to a key here instead.
+  const unpaid = billing?.executionAccess?.state === 'subscription_required'
+  const available = relay && !unpaid
+  // Nothing is chosen until billing is known, so a connection's thread never starts on a key by accident.
+  const chosen = keyModels && billing !== undefined
+    ? resolvePrivateModel(agentModelId, catalog?.provider, keyModels.lists, { connections: available, models: available && hosted })
+    : null
+  // A key we couldn't reach may have this model, so don't spend the workspace's budget instead. A rejected key can't
+  // run anything, so it doesn't stand in the way.
+  const problem = keyProblem(provider, keyModels?.problems ?? {})
+  const blocked = chosen?.provider === 'overlay' && hosted && problem?.problem === 'unreachable'
+  const resolved = blocked ? null : chosen
+  const upgrade = connection ? 'connection' : hosted ? 'hosted' : null
   return {
-    loading: !keys || (Object.values(keys).some(Boolean) && lists === null),
-    resolved: lists ? resolvePrivateModel(agentModelId, catalog?.provider, lists) : null,
-    modelName: catalog?.name ?? agentModelId,
-    /** The keys that could run this model, for the notice: its own provider and OpenRouter. */
-    keyNames: direct && direct !== 'OpenRouter' ? `${direct} or OpenRouter` : 'OpenRouter',
+    loading: !keyModels || billing === undefined,
+    resolved,
+    modelName: catalog?.name ?? (name || agentModelId),
+    notice: problem && !resolved ? keyProblemNotice(problem) : missingModelNotice(provider, relay && unpaid ? upgrade : null),
   }
 }

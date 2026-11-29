@@ -21,10 +21,12 @@ import {
 } from '@overlay/workspace-contracts'
 import {
   MAX_HOST_REQUEST_BYTES,
+  browserFilesystemGrantSchema,
   canonicalEnrollmentProof,
   canonicalHostRequestProof,
   filesystemGrantSchema,
   hostRequestProofHeadersSchema,
+  type BrowserCapabilities,
   type EnvironmentCredentialResponse,
   type EnrollmentRequest,
   type HostCapabilities,
@@ -62,6 +64,9 @@ export class ConnectedAgentControlPlaneError extends Error {
   }
 }
 
+/** What a device receives. Only a browser's grant is `none`, which an Agent Host's own schema refuses. */
+type IssuedEnvironmentCredential = Omit<EnvironmentCredentialResponse, 'filesystemGrant'> & { filesystemGrant: AgentFilesystemGrant }
+
 export type HostAuthentication = {
   credential: AgentEnvironmentCredential
   environment: AgentEnvironment
@@ -78,8 +83,9 @@ export class ConnectedAgentControlPlaneService {
     policyLimits?: (input: { userId: string; workspaceId: string; entitlements?: ConnectedAgentPolicyEntitlements }) => Promise<ConnectedAgentPolicyLimits>
   }) {}
 
-  async createEnrollmentSession(args: { actorUserId: string; workspaceId: string }) {
+  async createEnrollmentSession(args: { actorUserId: string; workspaceId: string; kind?: 'local' | 'browser' }) {
     await this.assertEnabled(args.workspaceId)
+    if (args.kind === 'browser') await this.requireBrowserRules()
     const access = await this.requireManager(args.actorUserId, args.workspaceId)
     let maxEnvironments: number | undefined
     if (this.dependencies.policyLimits) {
@@ -88,7 +94,8 @@ export class ConnectedAgentControlPlaneService {
         this.dependencies.repository.getWorkspacePolicyUsage({ workspaceId: args.workspaceId }),
       ])
       if (usage.environments >= limits.maxEnvironments) {
-        await this.replaceOwnOfflineComputers(args, usage.environments - limits.maxEnvironments + 1)
+        const needed = usage.environments - limits.maxEnvironments + 1 - await this.revokeAbandonedBrowsers(args)
+        if (needed > 0) await this.replaceOwnOfflineComputers(args, needed)
       }
       maxEnvironments = limits.maxEnvironments
     }
@@ -116,6 +123,7 @@ export class ConnectedAgentControlPlaneService {
 
   async redeemEnrollment(input: EnrollmentRequest) {
     await this.assertEnabled()
+    if (input.kind === 'browser') await this.requireBrowserRules()
     assertEd25519PublicKey(input.publicKey)
     const now = this.now()
     const proofChallenge = randomSecret()
@@ -201,6 +209,8 @@ export class ConnectedAgentControlPlaneService {
     await this.assertEnabled(args.workspaceId)
     await this.requireManager(args.actorUserId, args.workspaceId)
     const grant = validateFilesystemGrant(args.filesystemGrant)
+    const pending = await this.dependencies.repository.getEnvironment({ workspaceId: args.workspaceId, environmentId: args.environmentId })
+    if (pending?.kind === 'browser') await this.requireBrowserRules()
     const environment = await this.dependencies.repository.approveEnvironment({
       workspaceId: args.workspaceId,
       environmentId: args.environmentId,
@@ -265,7 +275,7 @@ export class ConnectedAgentControlPlaneService {
     environmentId: string
     proofChallenge: string
     signature: string
-  }): Promise<EnvironmentCredentialResponse> {
+  }): Promise<IssuedEnvironmentCredential> {
     const now = this.now()
     const pending = await this.dependencies.repository.getEnvironmentProofChallenge({
       environmentId: args.environmentId,
@@ -368,7 +378,7 @@ export class ConnectedAgentControlPlaneService {
     return { credential, environment }
   }
 
-  async refreshCredential(auth: HostAuthentication): Promise<EnvironmentCredentialResponse> {
+  async refreshCredential(auth: HostAuthentication): Promise<IssuedEnvironmentCredential> {
     if (auth.environment.kind === 'overlay_cloud') {
       throw controlPlaneError('Hosted Overlay Cloud credential refresh is retired', 410, 'hosted_runtime_retired')
     }
@@ -393,7 +403,10 @@ export class ConnectedAgentControlPlaneService {
     return publicEnvironment(environment)
   }
 
-  async updateCapabilities(auth: HostAuthentication, capabilities: HostCapabilities) {
+  async updateCapabilities(auth: HostAuthentication, capabilities: HostCapabilities | BrowserCapabilities) {
+    if ((auth.environment.kind === 'browser') !== ('browserTools' in capabilities)) {
+      throw controlPlaneError('Capabilities do not match this environment', 400, 'capabilities_invalid')
+    }
     const environment = await this.dependencies.repository.updateEnvironmentCapabilities({
       workspaceId: auth.credential.workspaceId,
       environmentId: auth.credential.environmentId,
@@ -407,13 +420,14 @@ export class ConnectedAgentControlPlaneService {
   /**
    * At the computer limit, connecting replaces this person's own offline computers (longest unseen first), so
    * reinstalling the app or moving to a new laptop never strands them; there is no other place to remove one.
-   * Online computers and other members' computers are never touched.
+   * Online computers and other members' computers are never touched. Only the kind being connected is replaced, so
+   * connecting a browser never removes a sleeping Mac.
    */
-  private async replaceOwnOfflineComputers(args: { actorUserId: string; workspaceId: string }, needed: number) {
+  private async replaceOwnOfflineComputers(args: { actorUserId: string; workspaceId: string; kind?: 'local' | 'browser' }, needed: number) {
     const now = this.now()
     // The stored status stays `online` when a host just disappears; what counts is when it was last heard from.
     const replaceable = (await this.dependencies.repository.listEnvironments({ workspaceId: args.workspaceId }))
-      .filter((environment) => environment.kind === 'local' && effectiveAgentEnvironmentStatus(environment, now) === 'offline'
+      .filter((environment) => environment.kind === (args.kind ?? 'local') && effectiveAgentEnvironmentStatus(environment, now) === 'offline'
         && environment.approvedByUserId === args.actorUserId)
       .sort((a, b) => (a.lastSeenAt ?? a.createdAt) - (b.lastSeenAt ?? b.createdAt))
     if (replaceable.length < needed) {
@@ -436,6 +450,34 @@ export class ConnectedAgentControlPlaneService {
           reason: 'replaced_at_limit',
         }, environment.id)
       }
+    }
+  }
+
+  /**
+   * A browser that was never approved can't be once its code has expired, but it still counts toward the limit.
+   * Returns how many were removed.
+   */
+  private async revokeAbandonedBrowsers(args: { actorUserId: string; workspaceId: string }): Promise<number> {
+    const now = this.now()
+    const abandoned = (await this.dependencies.repository.listEnvironments({ workspaceId: args.workspaceId }))
+      .filter((environment) => environment.kind === 'browser' && environment.status === 'pending'
+        && environment.approvedAt === undefined && environment.revokedAt === undefined
+        && environment.createdAt + ENROLLMENT_TTL_MS <= now)
+    let removed = 0
+    for (const environment of abandoned) {
+      if (!await this.dependencies.repository.revokeEnvironment({ workspaceId: args.workspaceId, environmentId: environment.id, now })) continue
+      removed++
+      await this.audit('agent_environment.revoked', 'user', args.actorUserId, {
+        workspaceId: args.workspaceId, environmentId: environment.id, reason: 'never_approved',
+      }, environment.id)
+    }
+    return removed
+  }
+
+  /** Any failure, including a Convex deployment without the function, means no browser can be connected. */
+  private async requireBrowserRules() {
+    if (await this.dependencies.repository.browserRulesReady().catch((_error: unknown) => false) !== true) {
+      throw controlPlaneError('Connecting a browser is not available yet. Try again later.', 503, 'browser_unavailable')
     }
   }
 
@@ -518,7 +560,7 @@ function credentialResponse(
   credential: AgentEnvironmentCredential,
   token: string,
   filesystemGrant: AgentFilesystemGrant,
-): EnvironmentCredentialResponse {
+): IssuedEnvironmentCredential {
   return {
     protocolVersion: 1,
     workspaceId: credential.workspaceId,
@@ -537,6 +579,8 @@ function publicEnvironment(environment: AgentEnvironment) {
 }
 
 function validateFilesystemGrant(input: AgentFilesystemGrant): AgentFilesystemGrant {
+  // The database refuses `none` for anything but a browser, and anything else for one.
+  if (browserFilesystemGrantSchema.safeParse(input).success) return { mode: 'none' }
   const parsed = filesystemGrantSchema.safeParse(input)
   if (!parsed.success) throw controlPlaneError('A valid explicit filesystem grant is required', 400, 'filesystem_grant_invalid')
   if (parsed.data.mode === 'all_user_files') return parsed.data

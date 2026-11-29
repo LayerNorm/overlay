@@ -82,7 +82,7 @@ a private key-only env file; never pass .env.local or use convex:push:all.
 Sensitive changes use expanded acceptance on their isolated PR preview. The staging lane is retired.
 There is no custom production deployment
 workflow or Vercel deployment token requirement. See
-[Preview and Production QA](./worktree-staging-qa.md) for recovery.
+[Development Workflow](<./Development Workflow.md>) for recovery.
 
 ## Development backend
 
@@ -116,10 +116,10 @@ and server APIs are unchanged until each consumer migrates.
 For ordinary local web work against the development Convex backend, run Next.js without deploying Convex from a feature worktree:
 
 ```bash
-npm run dev
+bun run dev
 ```
 
-`npm run dev:with-convex` pushes the selected dev backend before starting Next.js. Use it only for an explicitly selected engineer-owned deployment. Native Vercel production deployment does not push Convex.
+`bun run dev:with-convex` pushes the selected dev backend before starting Next.js. Use it only for an explicitly selected engineer-owned deployment. Native Vercel production deployment does not push Convex.
 
 ## Source imports and typechecks
 
@@ -418,10 +418,10 @@ batch rather than running one unbounded mutation.
 Use the production script only from the clean canonical `main` worktree after the matching main web deployment is live:
 
 ```bash
-npm run convex:push:prod
+bun run convex:push:prod
 ```
 
-For Preview and Production checks, see [Preview and Production QA](./worktree-staging-qa.md).
+For Preview and Production checks, see [Development Workflow](<./Development Workflow.md>).
 
 ## Runtime inventory during release changes
 

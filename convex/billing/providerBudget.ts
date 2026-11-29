@@ -42,7 +42,6 @@ export const providerBudgetGate = internalQuery({
         ? Number.MAX_SAFE_INTEGER
         : Math.max(0, totalMicros - balance.usedMicros - balance.reservedMicros) / 10_000,
       totalCents: balance.mode === 'unlimited' ? undefined : totalMicros / 10_000,
-      usedCents: balance.usedMicros / 10_000,
       now,
     })
     if (!access.canExecute) return { allowed: false, alreadyCharged }

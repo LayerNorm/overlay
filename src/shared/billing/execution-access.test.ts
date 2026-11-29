@@ -55,7 +55,6 @@ test('a free trial runs until its window ends or its credit is spent', () => {
   assert.equal(workspaceExecutionAccess({ ...trial, now: 499 }).state, 'subscription_required')
   assert.equal(workspaceExecutionAccess({ ...trial, remainingCents: 1 }).state, 'budget_exhausted')
   assert.equal(workspaceExecutionAccess({ ...trial, remainingCents: 1, checkBudget: false }).state, 'budget_exhausted')
-  assert.equal(workspaceExecutionAccess({ ...trial, usedCents: 200 }).state, 'budget_exhausted')
   assert.equal(workspaceExecutionAccess({ ...trial, subscription: { ...trial.subscription, currentPeriodEnd: 500 + 30 * 24 * 60 * 60 * 1000 } }).state, 'subscription_required')
   assert.equal(workspaceExecutionAccess({ ...trial, subscription: { ...trial.subscription, planKind: 'paid' } }).canExecute, false)
 })

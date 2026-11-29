@@ -1,4 +1,4 @@
-import { API_TOOL_IDS, COMPUTER_TOOL_IDS } from './policy'
+import { API_TOOL_IDS, CHROME_BROWSER_TOOL_ID, COMPUTER_TOOL_IDS } from './policy'
 
 export type ToolCostBucket = 'perplexity' | 'image' | 'video' | 'browser' | 'composio' | 'internal'
 
@@ -6,6 +6,7 @@ export type ToolBucket = ToolCostBucket
 
 export const INTERNAL_TOOL_IDS = new Set<string>([
   ...COMPUTER_TOOL_IDS,
+  CHROME_BROWSER_TOOL_ID,
   // run_api is metered as workspace usage when it settles, so it needs no invocation row.
   ...API_TOOL_IDS,
   'search_knowledge',

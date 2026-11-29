@@ -74,6 +74,8 @@ export interface ConversationMessageRequest {
   /** Personal items @-mentioned in a room message to include on purpose (at most 10). */
   includedItems?: Array<{ type: 'file' | 'automation'; id: string; name: string }>
   memoryEnabled?: boolean
+  /** The browser tab shared with this message. The server drops it where anyone else can read the conversation. */
+  currentTab?: { title: string; url: string }
 }
 
 export type ActConversationRequest = Record<string, unknown>

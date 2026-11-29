@@ -1,6 +1,13 @@
 import type { PostHog } from 'posthog-js'
+import { isChromeExtensionFrame } from '@/components/chrome/chrome-extension'
 
 let client: Promise<PostHog | null> | null = null
+
+/**
+ * The Chrome side panel can show the title and address of any site the person is on. PostHog's own settings can turn
+ * these on remotely unless the code turns them off.
+ */
+const SIDE_PANEL_PRIVACY = { disable_session_recording: true, capture_heatmaps: false, capture_dead_clicks: false }
 
 function envFeatureEnabled(name: string): boolean {
   const value = process.env[`NEXT_PUBLIC_${name}`] ?? process.env[name]
@@ -52,6 +59,7 @@ export function loadPosthog(): Promise<PostHog | null> {
         capture_pageview: false,
         capture_pageleave: true,
         persistence: resolvePersistence(),
+        ...(isChromeExtensionFrame() ? SIDE_PANEL_PRIVACY : {}),
       })
       posthog.register(clientObservabilityContext())
       return posthog

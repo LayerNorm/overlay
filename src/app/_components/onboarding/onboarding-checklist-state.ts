@@ -1,5 +1,5 @@
 export const CHECKLIST_ITEMS = [
-  { id: 'first-task', label: 'Start your first task', href: null },
+  { id: 'first-task', label: 'Start your first task', href: '/app/agents' },
   { id: 'invite', label: 'Invite a teammate', href: '/app/settings?section=workspace' },
   { id: 'memories', label: 'Import memories from ChatGPT or Claude', href: '/app/settings?section=memories' },
   { id: 'subscription', label: 'Connect your AI subscription', href: '/app/settings?section=providers' },
@@ -34,10 +34,12 @@ export function writeChecklist(workspaceId: string, state: ChecklistState) {
   window.dispatchEvent(new Event('overlay:onboarding-checklist'))
 }
 
-/** Called when onboarding v2 finishes: the checklist appears with the first task already done. */
-export function enableChecklist(workspaceId: string) {
+/** Called when setup finishes or is skipped: shows the checklist, with the first task done once it has started. */
+export function enableChecklist(workspaceId: string, firstTaskStarted: boolean) {
   const current = readChecklist(workspaceId)
-  writeChecklist(workspaceId, { ...current, enabled: true, done: [...new Set<ChecklistItemId>([...current.done, 'first-task'])] })
+  if (current.enabled && (!firstTaskStarted || current.done.includes('first-task'))) return
+  writeChecklist(workspaceId, { ...current, enabled: true,
+    done: firstTaskStarted ? [...new Set<ChecklistItemId>([...current.done, 'first-task'])] : current.done })
 }
 
 export function checklistVisible(state: ChecklistState): boolean {

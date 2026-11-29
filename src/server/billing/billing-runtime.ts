@@ -11,10 +11,9 @@ import { configuredUsageMarkupBasisPoints } from '@/server/env/usage-markup'
 import { ensureWorkspaceBudgetAvailable } from '@/server/billing/workspace-budget'
 import { logSecurityEvent } from '@/server/observability/security-events'
 import { hashOperationalIdentifier } from '@/server/security/operational-key-hash'
-import { workspaceBudgetLow, workspaceBudgetStopLineCents } from '@/shared/billing/execution-access'
+import { isWorkspaceTrial, workspaceBudgetLow, workspaceBudgetStopLineCents } from '@/shared/billing/execution-access'
 import type { BillingAccountSpendLimitRecord } from '@/shared/billing/billing-payer'
 import { requireWorkspaceExecution } from './WorkspaceExecutionPolicy'
-import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import type { BillingRepository } from './BillingRepository'
 import {
   buildInsufficientCreditsPayload,

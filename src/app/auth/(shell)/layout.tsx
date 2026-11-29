@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
+import { ChromeExtensionSignInRedirect } from '@/components/chrome/ChromeExtensionSignInRedirect'
 
 export const metadata: Metadata = {
   robots: {
@@ -20,6 +21,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   await connection()
   return (
     <div className="min-h-screen bg-(--background) text-(--foreground)">
+      <ChromeExtensionSignInRedirect />
       {children}
     </div>
   )

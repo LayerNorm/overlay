@@ -3,27 +3,28 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Check, Download } from 'lucide-react'
-import { Button, DialogFrame } from '@overlay/ui/primitives'
+import { Button, Checkbox, DialogFrame } from '@overlay/ui/primitives'
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import { DESKTOP_DOWNLOAD_PATH } from '@/shared/web/latest-release'
 import { navigateToOnboardingCheckout } from './checkout-navigation'
 import { trackOnboarding } from './onboarding-analytics'
-import { planChoiceReason } from './plan-choice'
+import { planChoiceReason, type PlanChoiceReason, type PlanChoiceSeen } from './plan-choice'
 
-const FREE = ['Overlay Desktop on your Mac', 'Runs on your own AI subscription', 'Personal chief and local tasks']
-const USAGE = ['$8 of usage credit every month', 'Cloud computers and team threads', 'Connectors, Slack and automations']
+const FREE = ['Private threads on your Mac', 'Your own model API keys', 'Memory, notes, tasks and files up to 100 MB']
+const USAGE = ['$8 of usage credit every month', 'Overlay’s models, or your own subscriptions and keys', 'Synced threads, cloud computers and automations', 'Connected apps, Slack and your team']
 
-/** Free or paid, shown once the first task is done and whenever a workspace without a plan reaches a paid feature. */
+/** Free or paid: shown when a trial's first task is done and when the trial ends (`planChoiceReason`). */
 export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClose }: {
   open: boolean
   workspaceId: string
   summary: WorkspaceBillingSummaryResponse
-  reason: 'first_task' | 'paid_feature'
+  reason: PlanChoiceReason
   onClose(): void
 }) {
   const router = useRouter()
+  const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => { if (open) trackOnboarding('onboarding_plan_shown', { reason }) }, [open, reason])
@@ -33,7 +34,7 @@ export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClo
     onClose()
   }
   const choosePaid = async () => {
-    if (busy) return
+    if (busy || (summary.canManage && !accepted)) return
     trackOnboarding('onboarding_plan_chosen', { plan: 'usage', reason })
     if (!summary.canManage) { onClose(); router.push(`/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing`); return }
     setBusy(true); setError(null)
@@ -51,8 +52,8 @@ export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClo
   }
   return (
     <DialogFrame open={open} onOpenChange={(next) => { if (!next) onClose() }} className="max-w-2xl"
-      title={reason === 'first_task' ? 'Your first task is done' : 'Pick a plan to keep going'}
-      description={reason === 'first_task' ? 'Keep Overlay working for you. Choose how you want to run it.' : 'This needs a plan. Choose how you want to run Overlay.'}>
+      title={reason === 'first_task' ? 'Your first task is done' : 'Your free trial has ended'}
+      description={reason === 'first_task' ? 'Keep Overlay working for you. Choose how you want to run it.' : 'Choose how you want to run Overlay from here.'}>
       <div className="grid gap-3 sm:grid-cols-2">
         <section className="flex flex-col rounded-xl border border-(--border) p-4">
           <p className="text-sm font-medium">Free</p>
@@ -61,40 +62,43 @@ export function OnboardingPlanChoice({ open, workspaceId, summary, reason, onClo
           <Button className="mt-4" variant="secondary" size="sm" onClick={chooseFree}><Download size={14} />Download for Mac</Button>
         </section>
         <section className="flex flex-col rounded-xl border border-(--foreground)/30 p-4">
-          <p className="text-sm font-medium">Usage</p>
-          <p className="mt-1"><strong className="text-2xl font-semibold">$8</strong><span className="text-sm text-muted-foreground"> / month, then pay as you go</span></p>
+          <p className="text-sm font-medium">Overlay</p>
+          <p className="mt-1"><strong className="text-2xl font-semibold">$8</strong><span className="text-sm text-muted-foreground"> / month</span></p>
           <ul className="mt-3 flex-1 space-y-1.5 text-[13px] text-muted-foreground">{USAGE.map((item) => <li key={item} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0" />{item}</li>)}</ul>
-          <Button className="mt-4" variant="primary" size="sm" disabled={busy} onClick={() => void choosePaid()}>{summary.canManage ? 'Subscribe' : 'Ask an admin'}<ArrowRight size={14} /></Button>
+          <Button className="mt-4" variant="primary" size="sm" disabled={busy || (summary.canManage && !accepted)} onClick={() => void choosePaid()}>{summary.canManage ? 'Subscribe' : 'See billing'}<ArrowRight size={14} /></Button>
         </section>
       </div>
       {error ? <p role="alert" className="mt-3 text-xs text-destructive">{error}</p> : null}
-      <p className="mt-3 text-xs text-muted-foreground">By subscribing you agree to the <a className="underline" href={LEGAL_DOCUMENTS.terms.href} target="_blank" rel="noreferrer">Terms</a> and <a className="underline" href={LEGAL_DOCUMENTS.privacy.href} target="_blank" rel="noreferrer">Privacy Policy</a>. Cancel anytime in billing settings.</p>
+      {summary.canManage ? <label className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+        <Checkbox checked={accepted} disabled={busy} onCheckedChange={(value) => setAccepted(value === true)} aria-label="Accept terms and privacy policy" />
+        <span>I agree to the <a className="underline" href={LEGAL_DOCUMENTS.terms.href} target="_blank" rel="noreferrer">Terms of Service</a> and <a className="underline" href={LEGAL_DOCUMENTS.privacy.href} target="_blank" rel="noreferrer">Privacy Policy</a>. Renews monthly. Cancel in billing settings.</span>
+      </label> : <p className="mt-3 text-xs text-muted-foreground">Only workspace owners and admins can subscribe.</p>}
     </DialogFrame>
   )
 }
 
 const SEEN_KEY = (workspaceId: string) => `overlay:onboarding-plan-seen:${workspaceId}`
 
-function readSeen(workspaceId: string): { firstTask: boolean; paidFeature: boolean } {
+function readSeen(workspaceId: string): PlanChoiceSeen {
   try {
     const raw = JSON.parse(window.localStorage.getItem(SEEN_KEY(workspaceId)) ?? '{}') as Record<string, unknown>
-    return { firstTask: raw.firstTask === true, paidFeature: raw.paidFeature === true }
-  } catch { return { firstTask: false, paidFeature: false } }
+    return { firstTask: raw.firstTask === true, trialEnded: raw.trialEnded === true }
+  } catch { return { firstTask: false, trialEnded: false } }
 }
 
-/** Watches the onboarding task and the workspace's plan, and shows the plan choice once for each reason. */
+/** Watches the onboarding task and the workspace's trial, and shows the plan choice once for each reason. */
 export function OnboardingPlanGate({ workspaceId, taskStatus, summary }: {
   workspaceId: string
   taskStatus?: string
   summary: WorkspaceBillingSummaryResponse | null | undefined
 }) {
-  const [seen, setSeen] = useState(() => (typeof window === 'undefined' ? { firstTask: true, paidFeature: true } : readSeen(workspaceId)))
+  const [seen, setSeen] = useState(() => readSeen(workspaceId))
   const reason = planChoiceReason({ taskStatus, summary, seen })
   useEffect(() => { if (reason === 'first_task') trackOnboarding('onboarding_task_completed', {}) }, [reason])
   if (!reason || !summary) return null
   const close = () => {
-    const next = { ...seen, [reason === 'first_task' ? 'firstTask' : 'paidFeature']: true }
-    try { window.localStorage.setItem(SEEN_KEY(workspaceId), JSON.stringify(next)) } catch { /* private mode */ }
+    const next = { ...seen, [reason === 'first_task' ? 'firstTask' : 'trialEnded']: true }
+    try { window.localStorage.setItem(SEEN_KEY(workspaceId), JSON.stringify(next)) } catch { /* Storage is optional. */ }
     setSeen(next)
   }
   return <OnboardingPlanChoice open workspaceId={workspaceId} summary={summary} reason={reason} onClose={close} />

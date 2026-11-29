@@ -1,8 +1,10 @@
 # Private threads (Cloud sync off)
 
 A thread on **This computer** can be set to **Not synced** before its first message. Its agent loop runs on the
-computer the desktop app is open on, its transcript is stored only there, and it calls models with the person's
-own keys. Plan and open phases: `internal/plans/LOCAL_PRIVATE_THREADS_PLAN.md`.
+computer the desktop app is open on, and its transcript is stored only there. It calls the agent's own model from a key
+saved on the computer or, in a paid workspace, through Overlay's servers: the agent's provider connection (a
+subscription or API key from Settings → Providers) or Overlay's metered models. Plan and open phases:
+`internal/plans/LOCAL_PRIVATE_THREADS_PLAN.md`.
 
 ## What runs where
 
@@ -13,8 +15,10 @@ own keys. Plan and open phases: `internal/plans/LOCAL_PRIVATE_THREADS_PLAN.md`.
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
 | Context | Before each step, `compactHarnessPrompt` (bridge protocol `agent-context.ts`, shared with the cloud harness) folds older history into a summary written by the thread's model once the prompt passes 80% of the model's context window; the summary and the last message it covers are saved on the thread, so later turns send only what follows it | `private-threads-context.ts` |
 | Overlay tools | Overlay's MCP server `/api/mcp`, called from the host with `@ai-sdk/mcp` for the length of one turn | host `private-threads-overlay-tools.ts`; server `src/server/mcp/private-thread-tools.ts` |
+| Local MCP servers | stdio servers the person runs on this computer: the list in `private-threads/local-mcp-servers.json` (name, command, arguments, folder, names of environment values), the values in one keychain entry per server (`local-mcp-env-<id>.enc`). The host starts them with the official MCP SDK's `StdioClientTransport` and `@ai-sdk/mcp`, shares a running server between turns, stops it after 10 idle minutes, when it is removed or changed, and on quit | desktop `local-mcp-servers.ts`, `private-threads-service.ts`; host `private-threads-local-mcp.ts` |
 | Overlay tools token | `POST /api/v1/mcp/private-thread` `{workspaceId, agentId}`, asked for by the desktop main process with its own signed-in session before each turn; sealed `ovmcu_t_` value naming person, workspace and agent, valid one hour, no grant row | desktop `overlayToolsAccess`; `McpAccessService.issuePrivateThreadToken` |
 | Model keys | System keychain through Electron `safeStorage` (`secure-storage/private-model-key-<provider>.enc`); passed to the host per run, in memory | desktop `src/main/services/private-threads-service.ts` |
+| Through Overlay's servers | `POST /api/v1/private-threads/model-access` gives the desktop a one-hour `ovmcu_m_` token (paid workspaces only); the host sends each model call to `POST /api/private-threads/model`, which runs it on Overlay's model gateway or on the agent's provider connection, like a cloud agent call, and streams the parts back. Overlay Desktop says it can do this with the bridge capability `modelRelay` (0.7.1) | host `private-threads-overlay-model.ts`; bridge protocol `private-model-relay.ts`; server `src/server/private-threads/model-relay*.ts` |
 | Bridge | Capability `localThreads` (macOS only for now): `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
 | UI | The agent page renders `private_…` ids with `PrivateThreadExperience` (AI SDK `useChat` over `DesktopChatTransport`), never querying Convex with them | `src/features/chat/components/private-threads/` |
 
@@ -38,6 +42,44 @@ bumped.
   cloud computer tools so tool rows look the same.
 - **Keys are checked, never read back.** `setKey` lists the provider's models with the key before storing it; the page
   only learns which providers have a key. Keys are per computer, not per Overlay account.
+- **Which source runs the model.** The agent's own model (`src/shared/agents/private-model.ts`). An agent on a provider
+  connection (`byok/<connection>/<model>`) uses that connection in a paid workspace. If the connection fails, the turn
+  fails: it never moves to a key on the computer or to Overlay's models. Where connections can't be used at all (a
+  workspace without a plan, or an older app), a key on the computer that has the same model runs it. A paid workspace
+  that is low on budget or has a billing problem is not "without a plan": its call goes to the relay, which refuses it
+  and says why. Any other model runs from
+  the provider's key, an OpenRouter key, then Overlay's models when the workspace pays and the model is in Overlay's
+  catalog. If a key that might have the model can't be reached, the thread says so instead of using Overlay's models. A key its
+  provider rejects doesn't block them.
+  Nothing is chosen until billing has loaded. The thread stores `source/model`
+  (`anthropic/claude-sonnet-4-6`, `overlay/anthropic/claude-sonnet-4.6`, `overlay/byok/<connection>/<model>`).
+- **Connections are the cloud's connections.** There is no second sign-in on the computer (owner decision, 2026-11-29,
+  replacing the bundled CLIProxyAPI, which never reached customers). Credentials stay in Overlay Vault. Each call checks
+  paid access first, then that the model is the agent's own saved model and the person can still see the agent, then the
+  same connection rules as cloud turns: a workspace agent may use only the workspace's connections. The provider bills
+  the call, so the workspace isn't charged, but like cloud turns it must have at least 2% of its budget left. Paid only,
+  because Overlay's servers carry the call and provider connections are no way around payment for hosted work.
+- **Every relay call passes the cloud's checks** (Overlay's models and connections): the `models.use` permission and
+  model grants, the "only zero data retention models" setting (which refuses connections, as in the cloud), a paid
+  workspace with at least 2% left, and the agent's own saved model. Overlay models that support zero data retention use
+  it.
+- **The server rebuilds each call** (`relay-call-options.ts`), because the token holder can send anything. It keeps
+  messages, function tools and ordinary settings, and always sets an output limit (32,000 tokens, or the model's own if
+  lower). It drops headers and call-level provider options, which could replace a saved key or the model or add
+  fallbacks, and turns off provider storage for OpenAI and Azure. It refuses tools the provider runs (and tools
+  named `tool_search` or `programmatic_tool_calling`, which the OpenAI SDK turns into provider-run items; a past call a
+  model made up with such a name becomes `unavailable_tool`, so the thread keeps working), results in
+  assistant messages, forcing one named tool, URLs and stored file ids. Files always reach an SDK as standard
+  base64: SDKs read some other strings as stored file ids, and one writes bytes out as a long list of numbers. When an SDK is upgraded, check for new special names. Message parts keep only reasoning signatures, encrypted reasoning and item ids.
+- **Overlay's models: paid, checked, charged after.** Only a paid workspace gets a token, and the relay checks again on
+  every call (`privateModelAccessRefusal`, then `ensureProviderBudgetNotLow`): under 2% of the budget left refuses the call with
+  a plain message and the turn ends with it; nothing is estimated or held. The reported usage is charged once to the
+  workspace under `agent:<agentId>`, like the agent's cloud turns. Usage arrives only at the end, so the server finishes
+  the call and charges it even if the computer disconnects or stops reading (`after`, 780 seconds at most). A call that fails or reaches that limit reports
+  no usage and isn't charged, like a cloud call: a cost is never estimated. Stop ends a
+  connection's call at once. The free tier keeps keys saved on the computer. The relay
+  drops raw provider chunks and does not send back the provider's request or response bodies, and nothing about the
+  call is stored or logged; only failures are logged, by error name.
 - **Keys from the shell are offered, not taken.** Desktop setup lists model keys set in the login shell (`localSetup`,
   `internal/develop/desktop-web-shell.md`) by variable name and last four characters; *Use this key* checks one with
   the provider and stores it exactly like `setKey`.
@@ -45,7 +87,10 @@ bumped.
   later turns send; the tool row stays and the model is told to take a new one.
 - **Stop and quit.** Stop aborts the turn; quitting or signing out stops runs, and the transcript keeps everything up to
   the last finished step. Signing out keeps threads on disk.
-- **The conversation never reaches Overlay.** A private turn sends its transcript only to the chosen model provider.
+- **The conversation is never stored by Overlay.** With a key on the computer, a private turn sends its transcript only
+  to the chosen model provider. With a provider connection or Overlay's models, each call (messages and any file
+  contents the agent sends) passes through Overlay's servers to the provider and is not stored. The Cloud sync menu,
+  Settings → Desktop → Model keys and desktop setup say so.
   Overlay tools are called over `/api/mcp` with the arguments of each call; the page never holds the token, and the
   desktop sends it only to its own server's `/api/mcp`. Without a token (signed out, offline) the turn runs with this
   computer's tools only.
@@ -57,19 +102,39 @@ bumped.
   (`FREE_PLAN_STORAGE_BYTES`, 100 MB); web searches (each query of a batch, each deep search or page fetch) count
   against 50 a month per person in `privateThreadAllowances`, counted before they run, and the tool says so plainly
   at the limit. Unpaid workspace with other people: no Overlay tools.
+- **Local MCP servers.** Added by hand in Settings → Desktop → MCP servers on this computer (a command line split
+  without a shell, plus `NAME=value` lines) or imported from Claude Code, Codex, Claude Desktop, Cursor or Gemini CLI
+  (desktop setup and Settings → Import). They belong to the computer, like model keys. A turn gets them only when the
+  agent's grant includes MCP servers (`capability:mcp`): the page sends `agent.localMcp: true` and the desktop app adds
+  every server, with its environment values from the keychain and the login shell's `PATH` (where `npx` and `uvx`
+  live) unless the server sets its own. Servers start with only the basic environment (home, user, `PATH`…) plus their
+  own values, in their folder or the home folder. Tools are named `<server>__<tool>`, static tools so the page shows
+  the same row and approval card; in Ask mode every call asks first, since a local server can do anything its command
+  can. A server that fails to start is left out of the turn and named in the model's instructions, with the end of its
+  error output and its environment values hidden. The page never receives environment values; `check` starts a server
+  and returns its tool names. Importing again updates the same server (by scan item, or by identical command,
+  arguments and folder) and adds the imported environment values to the ones it has.
 - **Memory is the person's.** Tool saves from a private thread go through the outside-app path, which saves to the
   person, not the workspace; nothing is extracted from a private conversation automatically.
 
 ## Testing
 
-- Host: `npm --prefix packages/overlay-agent-host test` (Node 24) runs `private-threads.test.ts` with a mock model:
+- Host: `bun run test:agent-host` (Node 24 or newer on `PATH`) runs `private-threads.test.ts` with a mock model:
   tool call and saved transcript, approval then run, Stop, owner isolation, request validation, Overlay tools joining
   a turn and closing, a turn without them, compaction and the saved summary, quitting mid-turn and reopening,
-  screenshot images dropped, and the tool list and approval rules per platform.
+  screenshot images dropped, and the tool list and approval rules per platform. `private-threads-local-mcp.test.ts`
+  runs the fixture stdio server `src/fixtures/local-mcp-server.mjs`: start and tool list, approval in Ask mode, one
+  process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
+  `private-threads-model-sources.test.ts`
+  covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
+- Relay: `src/server/private-threads/model-relay.test.ts` (token kind, streamed and generated calls, one charge,
+  refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
+  its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
 - Server: `McpAccessService.test.ts` (the token), `private-thread-allowance.test.ts` (the free grant) and
   `convex/privateThreadAllowances.convex.test.ts` (the monthly counter).
 - Free tier on This computer: a workspace that never set up billing gets the free connected-computer limits (one
   computer) instead of failing (`bootstrap.ts` `policyLimits`).
-- Desktop: `npm run typecheck` and the contract tests. For a dev build with an unpublished host, bundle the host
+- Desktop: `bun run typecheck` and the contract tests; `local-mcp-servers.test.ts` (values only in the keychain,
+  importing again updates) and `local-setup.test.ts`. For a dev build with an unpublished host, bundle the host
   (`esbuild packages/overlay-agent-host/dist/cli.js --bundle --platform=node --format=esm --outfile=<dir>/cli.mjs`)
   and start Electron with `OVERLAY_DESKTOP_DEV_HOST_CLI=<dir>/cli.mjs`.

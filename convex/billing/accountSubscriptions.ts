@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import { WORKSPACE_TRIAL_CREDIT_CENTS, WORKSPACE_TRIAL_DURATION_MS, WORKSPACE_TRIAL_HARD_CAP_CENTS, workspaceExecutionAccess } from '@/shared/billing/execution-access'
+import { WORKSPACE_TRIAL_CREDIT_CENTS, WORKSPACE_TRIAL_DURATION_MS, workspaceExecutionAccess } from '@/shared/billing/execution-access'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { canceledPlanCreditPatch, ensureEmptyBalance, ensureWorkspaceBillingAccount, requireCanonicalBalanceAccount } from './accountModel'
@@ -271,7 +271,8 @@ export const upsertByServer = mutation({
     const planAmountCents = Math.max(0, args.planAmountCents ?? existing?.planAmountCents ?? 0)
     const value = {
       billingAccountId,
-      provider: args.provider ?? existing?.provider ?? 'stripe',
+      // A trial's row says 'overlay'; the subscription that replaces it is Stripe's.
+      provider: args.provider ?? (args.stripeSubscriptionId && existing?.provider === 'overlay' ? 'stripe' : existing?.provider) ?? 'stripe',
       ...(args.stripeSubscriptionId && args.stripeSubscriptionId !== existing?.providerSubscriptionId
         ? { paidPeriodStart: undefined, paidPeriodEnd: undefined, paidInvoiceId: undefined } : {}),
       ...(args.stripeCustomerId ?? existing?.providerCustomerId
@@ -792,11 +793,9 @@ export const upsertFromStripeInternal = internalMutation({
     if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) return { applied: false }
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
-    const replacingTrial = existing?.status === 'trialing' && existing.planKind === 'free' && existing.provider === 'overlay'
     const value = {
       billingAccountId: args.billingAccountId,
       provider: 'stripe',
-      ...(replacingTrial ? { currentPeriodStart: undefined, currentPeriodEnd: undefined } : {}),
       ...(args.stripeSubscriptionId && args.stripeSubscriptionId !== existing?.providerSubscriptionId
         ? { paidPeriodStart: undefined, paidPeriodEnd: undefined, paidInvoiceId: undefined } : {}),
       ...(args.stripeCustomerId ?? existing?.providerCustomerId
@@ -927,15 +926,16 @@ export const workspaceAccountByProviderReferenceInternal = internalQuery({
 
 /**
  * Starts a new workspace's free trial: Overlay funds WORKSPACE_TRIAL_CREDIT_CENTS of usage for WORKSPACE_TRIAL_DAYS.
- * A workspace gets one trial, and only before it has ever had a plan (any subscription row ends eligibility), so
- * replays and second onboarding runs never add credit. Paid features (automations, computers, storage) stay locked.
+ * A person gets one trial, however many workspaces they create, and a workspace gets one only before it has ever had a
+ * plan (any subscription row ends eligibility). Replays and second onboarding runs never add credit. Paid features (automations, computers, storage) stay locked.
  */
 export const startWorkspaceTrialByServer = mutation({
   args: { serverSecret: v.string(), workspaceId: v.string(), userId: v.string() },
   returns: v.object({ started: v.boolean() }),
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
-    if (WORKSPACE_TRIAL_CREDIT_CENTS > WORKSPACE_TRIAL_HARD_CAP_CENTS) throw new Error('trial_credit_exceeds_cap')
+    const person = await ctx.db.query('subscriptions').withIndex('by_userId', (q) => q.eq('userId', args.userId)).first()
+    if (!person || person.workspaceTrialStartedAt !== undefined) return { started: false }
     const account = await ensureWorkspaceBillingAccount(ctx, { workspaceId: args.workspaceId, primaryBillingContactUserId: args.userId })
     if (account.status !== 'active') return { started: false }
     const existing = await ctx.db.query('billingAccountSubscriptions')
@@ -956,6 +956,7 @@ export const startWorkspaceTrialByServer = mutation({
       institutionalGrantMicros: balance.institutionalGrantMicros + grantMicros, mode: 'budgeted',
       version: balance.version + 1, updatedAt: now,
     })
+    await ctx.db.patch(person._id, { workspaceTrialStartedAt: now })
     return { started: true }
   },
 })

@@ -1,4 +1,6 @@
 'use client'
+import { roomTabScope, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
+import type { CurrentTab } from '@/shared/chat/current-tab'
 import { parseIncludedItems, type IncludedItem } from '@/shared/agents/included-items'
 
 import { useAgentDirectory as useLiveAgentDirectory } from '@/hooks/use-agent-directory'
@@ -618,6 +620,7 @@ type AgentDirectoryEntry = {
   name: string
   avatarColor?: string
   avatarShape?: string
+  harness?: string
 }
 
 export function useAgentDirectory({
@@ -635,6 +638,7 @@ export function useAgentDirectory({
           avatarColor: agent.avatarColor,
           avatarShape: agent.avatarShape,
           isDefault: agent.isDefault,
+          harness: agent.harness,
         }])
       : [],
   ), [activeWorkspaceId, live.agents, live.workspaceId])
@@ -653,6 +657,7 @@ export function useAgentDirectory({
       merged.set(principalId, {
         id: existing?.id,
         isDefault: existing?.isDefault,
+        harness: existing?.harness,
         name: draft.name,
         avatarColor: draft.avatarColor ?? existing?.avatarColor,
         avatarShape: draft.avatarShape ?? existing?.avatarShape,
@@ -1241,6 +1246,7 @@ export function useSendMessage({
         memoryEnabled,
         threadRootMessageId,
         ...(options?.includedItems?.length ? { includedItems: options.includedItems } : {}),
+        ...(options?.currentTab ? { currentTab: options.currentTab } : {}),
         ...(parts?.length ? { parts: parts as Array<Record<string, unknown>> } : {}),
         ...(options?.attachmentNames?.length ? { attachmentNames: options.attachmentNames } : {}),
         ...(options?.reply?.replyToTurnId
@@ -1496,15 +1502,18 @@ export function useRoomComposer({
       cleared.current = { state, text: '', version: inputVersionRef.current }
       clearDraft({ workspaceId: activeWorkspaceId, conversationId })
     }
+    const tabScope = roomTabScope(conversationId)
     const result = await sendMessage(`${text}${documentMarker}`, {
       existing: { turnId, clientNonce: crypto.randomUUID(), createdAt: Date.now(), parts: payload.partsForModel },
       parts: payload.partsForModel,
       attachmentNames: payload.indexedFileNames,
       includedItems: parseIncludedItems(mentions),
+      currentTab: shownTab(tabScope),
       onSubmitted: clearSubmittedDraft,
       ...(replyContext ? { reply: { replyToTurnId: replyContext.replyToTurnId, snippet: replySnippet ?? '' } } : {}),
     })
     if (result.accepted) {
+      tabMessageSent(tabScope)
       // Also supports send implementations that do not emit the optimistic callback.
       clearSubmittedDraft()
       return
@@ -2176,6 +2185,8 @@ export type SendMessage = (content: string, options?: {
   reply?: { replyToTurnId?: string; snippet: string } | null
   /** Notes, files and automations @-mentioned in the message, which the agent may open even in a shared room. */
   includedItems?: IncludedItem[]
+  /** The tab whose chip was showing, in a thread with only this person and one agent. */
+  currentTab?: CurrentTab | null
 }) => Promise<RoomSendResult>
 
 export function buildRoomMessageContext({

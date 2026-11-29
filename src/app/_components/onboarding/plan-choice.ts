@@ -1,12 +1,18 @@
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 
-/** When the plan choice should show: the onboarding task finished, or the trial ran out with no plan. */
-export function planChoiceReason(args: { taskStatus?: string; summary: WorkspaceBillingSummaryResponse | null | undefined; seen: { firstTask: boolean; paidFeature: boolean } }): 'first_task' | 'paid_feature' | null {
-  const summary = args.summary
-  if (!summary || (summary.subscription.planKind === 'paid' && summary.subscription.status !== 'canceled')) return null
-  if (!args.seen.firstTask && (args.taskStatus === 'review' || args.taskStatus === 'done')) return 'first_task'
-  const state = summary.executionAccess?.state
-  if (!args.seen.paidFeature && summary.subscription.status !== 'trialing' && state === 'subscription_required') return 'paid_feature'
-  if (!args.seen.paidFeature && summary.subscription.status === 'trialing' && state === 'budget_exhausted') return 'paid_feature'
-  return null
+export type PlanChoiceReason = 'first_task' | 'trial_ended'
+export type PlanChoiceSeen = { firstTask: boolean; trialEnded: boolean }
+
+/** When the plan choice shows: once when a trial's first task is done, and once when the trial's time or credit ends. */
+export function planChoiceReason(args: {
+  taskStatus?: string
+  summary: WorkspaceBillingSummaryResponse | null | undefined
+  seen: PlanChoiceSeen
+}): PlanChoiceReason | null {
+  const { summary, seen, taskStatus } = args
+  if (!summary || !isWorkspaceTrial(summary.subscription)) return null
+  const ended = summary.executionAccess?.state === 'subscription_required' || summary.executionAccess?.state === 'budget_exhausted'
+  if (ended) return seen.trialEnded ? null : 'trial_ended'
+  return !seen.firstTask && (taskStatus === 'review' || taskStatus === 'done') ? 'first_task' : null
 }

@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import {
   ONBOARDING_INTRO,
   ONBOARDING_INTRO_V4,
-  ONBOARDING_SUBSCRIPTION_PROMPT,
   ONBOARDING_TOOL_LABELS,
   onboardingProfileKey,
   onboardingSolo,
@@ -49,7 +48,8 @@ export type OnboardingEffects = {
   workspaces: Pick<WorkspaceService, 'listInvitations' | 'getOnboardingContext'>
 }
 export type OnboardingServiceDependencies = {
-  taskReply?: (userId: string, workspaceId: string, workspaceName: string) => Promise<string>
+  /** Overlay's reply to the first task, and whether the workspace can run it now. */
+  taskReply?: (args: { userId: string; workspaceId: string; workspaceName: string; flowVersion: OnboardingSession['flowVersion'] }) => Promise<{ message: string; ready: boolean }>
   requireExecution?: typeof requireWorkspaceExecution
   repository: OnboardingStateRepository
   effects: OnboardingEffects
@@ -117,7 +117,8 @@ export class ConversationalOnboardingService {
       return { completed: false, session: existing.session }
     }
     const list = await this.deps.effects.agents.list({ actorUserId: userId, workspaceId })
-    const overlay = list.agents.find((agent) => agent.isDefault || agent.name.trim().toLowerCase() === 'overlay')
+    const overlay = list.agents.find((agent) => agent.agentRole === 'workspace_chief')
+      ?? list.agents.find((agent) => agent.isDefault || agent.name.trim().toLowerCase() === 'overlay')
     if (!overlay) throw new OnboardingServiceError('Overlay agent is unavailable', 409, 'overlay_agent_unavailable')
     const thread = await this.deps.effects.agents.resolveMainThread({ actorUserId: userId, workspaceId, agentId: overlay.id })
     const workspaceContext = await this.deps.effects.workspaces.getOnboardingContext({ actorUserId: userId, workspaceId })
@@ -189,11 +190,12 @@ export class ConversationalOnboardingService {
       const revision = current.revision + 1
       const chief = current.flowVersion === 4 ? await this.taskChief(current, userId) : null
       if (current.flowVersion === 4 && !current.member) await this.deps.startTrial?.(userId, current.workspaceId)
-      const message = current.flowVersion === 4 ? ONBOARDING_SUBSCRIPTION_PROMPT
-        : await this.deps.taskReply?.(userId, current.workspaceId, current.workspaceContext?.workspaceName ?? 'Your workspace')
-        ?? "I've saved your first task. We'll check your workspace budget before we start."
-      const reply = { ...current.reply, message }
-      return { completed: false, state: { ...state, session: { ...current, revision, taskDraft: action.value, reply, ...(chief ? { taskAgentId: chief.id, taskAgentPrincipalId: chief.principalId } : {}) }, outbox: [
+      const answer = await this.deps.taskReply?.({
+        userId, workspaceId: current.workspaceId, flowVersion: current.flowVersion,
+        workspaceName: current.workspaceContext?.workspaceName ?? 'Your workspace',
+      })
+      const reply = { ...current.reply, message: answer?.message ?? "I've saved your first task. We'll check your workspace budget before we start." }
+      return { completed: false, state: { ...state, session: { ...current, revision, taskDraft: action.value, reply, ...(chief ? { taskAgentId: chief.id, taskAgentPrincipalId: chief.principalId, taskReady: answer?.ready ?? false } : {}) }, outbox: [
         { clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: action.value, kind: 'user' as const },
         { clientNonce: this.nonce(userId, current.runId, revision, 'assistant'), content: reply.message, kind: 'assistant' as const },
       ] } }
@@ -226,7 +228,11 @@ export class ConversationalOnboardingService {
     }
     const steps = onboardingProfileSteps(current)
     let nextIndex = steps.indexOf(current.step) + 1
-    while ((steps[nextIndex] === 'team' && profile.team) || (steps[nextIndex] === 'website' && profile.website)) nextIndex++
+    // Overlay Desktop's setup may already have answered later questions; flow 4 asks only what's missing.
+    const answered = (next: OnboardingStep) => current.flowVersion === 4
+      ? Boolean(profile[onboardingProfileKey(next)])
+      : (next === 'team' && Boolean(profile.team)) || (next === 'website' && Boolean(profile.website))
+    while (steps[nextIndex] && answered(steps[nextIndex]!)) nextIndex++
     const step: OnboardingStep = steps[nextIndex] ?? (current.flowVersion === 4 ? 'task' : current.member ? 'connections' : 'employees')
     const reply = await this.makeReply(step, profile, current.aiEnabled, { flowVersion: current.flowVersion })
     const revision = current.revision + 1
@@ -452,12 +458,13 @@ function isValidOnboardingSession(value: unknown): value is OnboardingSession {
   if (!isObjectRecord(value)) return false
   const session = value as Record<string, unknown>
   const sessionKeys = ['version', 'runId', 'revision', 'workspaceId', 'conversationId', 'agentId', 'agentPrincipalId', 'step', 'profile', 'aiEnabled', 'reply', 'employees', 'suggestions', 'createdAgentIds']
-  const optionalKeys = ['flowVersion', 'member', 'taskId', 'taskDraft', 'workspaceContext', 'taskAgentId', 'taskAgentPrincipalId', 'taskConversationId'].filter((key) => Object.hasOwn(session, key))
+  const optionalKeys = ['flowVersion', 'member', 'taskId', 'taskDraft', 'workspaceContext', 'taskAgentId', 'taskAgentPrincipalId', 'taskConversationId', 'taskReady'].filter((key) => Object.hasOwn(session, key))
   if (!isExactKeys(value, [...sessionKeys, ...optionalKeys])) return false
   if (session.flowVersion !== undefined && ![2, 3, 4].includes(session.flowVersion as number)) return false
   for (const key of ['taskAgentId', 'taskAgentPrincipalId', 'taskConversationId']) {
     if (session[key] !== undefined && !boundedString(session[key], 1, 200)) return false
   }
+  if (session.taskReady !== undefined && typeof session.taskReady !== 'boolean') return false
   if (session.member !== undefined && typeof session.member !== 'boolean') return false
   if (session.workspaceContext !== undefined && !OnboardingWorkspaceContextSchema.safeParse(session.workspaceContext).success) return false
   if (session.version !== 1

@@ -52,6 +52,17 @@ describe('local tool calls', () => {
     expect(await convex.query(queryRef('getByServer'), { serverSecret: secret, workspaceId, callId: 'call-1' })).toEqual({ status: 'completed', outcome })
   })
 
+  test('a browser takes only browser calls from its owner, and a Mac never takes one', async () => {
+    const browserRequest = { kind: 'browser', input: { action: 'tabs' }, agentName: 'Atlas', runId: 'turn-1' }
+    const browser = { kind: 'browser', filesystemGrant: { mode: 'none' }, capabilities: { browserTools: { version: 1, browser: 'chrome', os: 'mac' } } }
+    const convex = await setup(browser)
+    await expect(enqueue(convex)).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
+    await expect(enqueue(convex, { request: browserRequest, requestedByUserId: 'other-user' })).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
+    expect(await enqueue(convex, { request: browserRequest })).toEqual({ callId: 'call-1' })
+    await expect(enqueue(await setup(), { request: browserRequest })).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
+    await expect(enqueue(await setup({ ...browser, capabilities: {} }), { request: browserRequest })).rejects.toThrow(/LOCAL_TOOLS_UNSUPPORTED/)
+  })
+
   test('only the person who approved the machine can send it calls, and only while it advertises local tools', async () => {
     const convex = await setup()
     await expect(enqueue(convex, { requestedByUserId: 'other-user' })).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)

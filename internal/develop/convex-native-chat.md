@@ -44,7 +44,7 @@ agent admission, billing, approval/input authority or streaming with a local
 run cache. Native ownership is unconditional; an unavailable native query stays
 unavailable rather than falling back to HTTP.
 
-Use the isolated current-head PR Preview. Follow [Preview QA](./worktree-staging-qa.md)
+Use the isolated current-head PR Preview. Follow [Development Workflow](<./Development Workflow.md>)
 to verify the READY deployment SHA and its exact PR-scoped Convex backend before
 running. The SHA argument records that independently verified revision; the
 harness does not verify the hosting control plane. Never use production or shared
@@ -152,7 +152,7 @@ timings. This complements, rather than replaces, the query-ready measurement.
 Before any endpoint deletion, search every call site again, including desktop,
 mobile, agents, scheduled execution and public SDK consumers.
 
-`npm run check:native-architecture` (CI) enforces this inventory from the browser side. Every browser
+`bun run check:native-architecture` (CI) enforces this inventory from the browser side. Every browser
 `overlayAppClient.<resource>.<method>` call is listed in `scripts/baselines/browser-http-calls.json`. A new
 browser HTTP call fails until it is native or added on purpose with its server reason in the PR (model runs,
 stop/approval/input, billing, OAuth, email, validated or audited writes, provider calls, file bytes), and a
@@ -223,6 +223,9 @@ Only chat deliveries share one turn id between the person's message and the repl
 agent threads (room and work) give the person's message its own turn id, so the
 projection matches only the reply's turn there. Requiring both once skipped every
 agent-thread reply, which then showed tool rows and only the latest sentence.
+An agent thread's trigger may also be another agent's reply (admission accepts
+any message in the conversation), so only chat, automation and other non-agent
+deliveries require the trigger to be a person's message.
 The browser places live stream text before the trailing tool rows that native tool
 progress stores for the running call (they have no part `id`; settled transcript
 parts do), so a sentence stays ahead of the tool it starts.
@@ -425,7 +428,7 @@ workspace chats and rooms, and it unmounts the chat surface until it finishes.
 ```bash
 node --test scripts/qa/realtime-baseline.test.mjs
 npx eslint scripts/qa/realtime-baseline.mjs scripts/qa/realtime-baseline.test.mjs scripts/qa/personal-chat-realtime.mjs src/features/chat/lib/realtime-baseline.ts src/features/chat/components/chat/useLiveConversationSync.ts
-npm run typecheck
+bun run typecheck
 ```
 
 Unit tests validate timing semantics, privacy-safe failures, origin guards and

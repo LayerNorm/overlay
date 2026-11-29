@@ -80,15 +80,26 @@ The workspace balance is the only automatic spending limit, plus an optional fix
 
 Explicit BYO inference still requires a workspace that is not under 2%, and charges no Overlay model usage. Computers and managed sandboxes follow the same rule: they start only with at least 2% left (after a top-up), hold nothing, are charged observed usage by the lease meter, and stop when a charge leaves the workspace under 2% or uses up a spend limit (see `billing-holds-and-machine-metering.md`).
 
-The launch coverage gate lives in `src/server/billing/billable-feature-coverage.ts`. Shared conversations/agents, embeddings/search, browser/sandbox, hosted media/transcription, and automation/API provider calls are metered. Each automation run is also charged a flat 20 Workflow Steps at Vercel's rate ($2.50 per 100,000 steps) with the configured usage markup, after the run. Functions, integrations, and MCP tools have no per-turn step limit: the workspace budget stops the work. An MCP tool result is shortened only past 400,000 characters, and agent runs keep large results as private artifacts the agent can page. File ingestion is bounded by an abuse rate limit (500 requests per hour per user, 1,000 per IP) and the account storage cap. Keep `npm run check:owner-funded-boundary` and the coverage test passing for every hosted-cost entry point.
+The launch coverage gate lives in `src/server/billing/billable-feature-coverage.ts`. Shared conversations/agents, embeddings/search, browser/sandbox, hosted media/transcription, and automation/API provider calls are metered. Each automation run is also charged a flat 20 Workflow Steps at Vercel's rate ($2.50 per 100,000 steps) with the configured usage markup, after the run. Functions, integrations, and MCP tools have no per-turn step limit: the workspace budget stops the work. An MCP tool result is shortened only past 400,000 characters, and agent runs keep large results as private artifacts the agent can page. File ingestion is bounded by an abuse rate limit (500 requests per hour per user, 1,000 per IP) and the account storage cap. Keep `bun run check:owner-funded-boundary` and the coverage test passing for every hosted-cost entry point.
 
 The workspace billing contract runs against Convex:
 
 ```bash
-npm run test:workspace-billing-contract:convex
+bun run test:workspace-billing-contract:convex
 ```
 
 The contract covers removed-member payer denial. The 2% check, direct charges, spend limits and the hold release are covered by unit and Convex tests (`billing-runtime.test.ts`, `provider-budget-check.test.ts`, `convex/retireHolds.convex.test.ts`). The Stripe webhook suite separately proves duplicate event no-ops and stale-event ordering.
+
+## Free trial
+
+Onboarding flow 4 starts a trial when an owner or admin saves their first task (`billing/accountSubscriptions:startWorkspaceTrialByServer`): $1 of Overlay-funded usage for three days, with no card. The values are in `src/shared/billing/execution-access.ts`.
+
+- **Who gets one:** one per person (`subscriptions.workspaceTrialStartedAt`), however many workspaces they create, and one per workspace, only if it has never had a subscription row. Invited members never start one. There is no check for one human with several accounts.
+- **What it is:** a subscription row with `planKind: 'free'`, `status: 'trialing'` and provider `overlay`, plus the credit in `institutionalGrantMicros`. Only this pair counts as a trial (`isWorkspaceTrial`), so Stripe's own states can't grant one.
+- **What it pays for:** metered usage (`fundedWorkspaceAccountFor`). Automations, computers, storage and other paid-plan checks still use `paidWorkspaceAccountFor` or `isPaidPlan`.
+- **When it stops:** at under 2% of the credit or after three days, whichever is first. Charges never exceed the credit, but Overlay pays any provider cost above it: calls check the balance first and are charged afterwards, so a large last call, or several at once, can cost more than what was left. There is no separate hard cap.
+- **What replaces it:** the first paid invoice removes the trial credit and its usage in the same write that funds the plan, so the plan starts with its full credit.
+- **If it can't start:** the draft is saved and setup offers the plan, or for members asks an admin. So the web app can be live before its Convex release; trials start once both are.
 
 ## Release verification
 

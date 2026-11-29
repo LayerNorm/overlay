@@ -23,8 +23,6 @@ export type ExecutionSubscription = {
 export const WORKSPACE_TRIAL_CREDIT_CENTS = 100
 export const WORKSPACE_TRIAL_DAYS = 3
 export const WORKSPACE_TRIAL_DURATION_MS = WORKSPACE_TRIAL_DAYS * 24 * 60 * 60 * 1000
-/** The most Overlay pays for one workspace's trial, whatever the last call costs. */
-export const WORKSPACE_TRIAL_HARD_CAP_CENTS = 200
 
 /** A trial is the free plan in the `trialing` state, started by Overlay (never by Stripe, whose plans are paid). */
 export function isWorkspaceTrial(subscription: Pick<ExecutionSubscription, 'planKind' | 'status'> | null | undefined): boolean {
@@ -64,8 +62,6 @@ export function workspaceExecutionAccess(input: {
   subscription?: ExecutionSubscription | null
   remainingCents: number
   totalCents?: number
-  /** Spent this period; only a trial reads it, for its hard cap. */
-  usedCents?: number
   checkBudget?: boolean
   now?: number
 }): WorkspaceExecutionAccess {
@@ -77,7 +73,7 @@ export function workspaceExecutionAccess(input: {
   if (input.accountStatus && subscription && isWorkspaceTrial(subscription)) {
     // A trial always checks its balance: Overlay pays for it, so it stops at the credit, not at an existing hold.
     if (!workspaceTrialActive(subscription, now)) return access('subscription_required')
-    if ((input.usedCents ?? 0) >= WORKSPACE_TRIAL_HARD_CAP_CENTS || workspaceBudgetLow(input)) return access('budget_exhausted')
+    if (workspaceBudgetLow(input)) return access('budget_exhausted')
     return access('ready')
   }
   if (!input.accountStatus || !subscription || subscription.planKind !== 'paid') return access('subscription_required')

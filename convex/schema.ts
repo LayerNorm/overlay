@@ -18,6 +18,14 @@ const runPlanStepValidator = v.object({
 })
 
 export default defineSchema({
+  pushTokens: defineTable({
+    userId: v.string(),
+    expoToken: v.string(),
+    platform: v.union(v.literal('ios'), v.literal('android')),
+    deviceId: v.string(),
+    updatedAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  }).index('by_user', ['userId']).index('by_token', ['expoToken']),
   nativeDeploymentPolicies: defineTable({
     key: v.literal('web'),
     sequence: v.number(),
@@ -402,6 +410,8 @@ export default defineSchema({
     displayNameOverride: v.optional(v.string()),
     photoObjectKey: v.optional(v.string()),
     lastLoginAt: v.optional(v.number()),
+    /** When this person started their one Overlay-funded workspace trial; more workspaces never add another. */
+    workspaceTrialStartedAt: v.optional(v.number()),
     /** Personalized empty-state prompts; refreshed daily (UTC) via /api/v1/chat-suggestions. */
     chatStarterPrompts: v.optional(v.array(v.string())),
     chatStarterDay: v.optional(v.string()),
@@ -1648,6 +1658,8 @@ export default defineSchema({
     conversationId: v.id('conversations'),
     userId: v.string(),
     nativeSubmittedAt: v.optional(v.number()),
+    /** The person sent this themselves, signed in to Overlay (`markSentDirectly`). Anything else leaves it unset. */
+    sentDirectly: v.optional(v.boolean()),
     nativeRunId: v.optional(v.id('conversationAgentRuns')),
     nativeProgressSequence: v.optional(v.number()),
     publicStreamCheckpoint: v.optional(v.object({

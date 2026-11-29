@@ -22,8 +22,8 @@ export function SettingsToggle({ checked, disabled, onChange, 'aria-label': aria
       onClick={onChange}
       className={unstyledButton(`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
         checked
-          ? 'border-(--muted) bg-(--muted)'
-          : 'border-(--border) bg-(--surface-subtle)'
+          ? 'border-(--muted) bg-(--muted) hover:bg-(--muted)'
+          : 'border-(--border) bg-(--surface-subtle) hover:bg-(--surface-subtle)'
       } ${disabled ? 'cursor-wait opacity-70' : ''}`)}
     >
       <span

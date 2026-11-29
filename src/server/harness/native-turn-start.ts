@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { start } from 'workflow/api'
+import type { CurrentTab } from '@/shared/chat/current-tab'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import { ActEntitlementService } from '@/server/conversations/ActEntitlementService'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
@@ -18,6 +19,7 @@ type NativeTurnStartInput = {
   conversationId: string
   runId: string
   memoryEnabled: boolean
+  currentTab?: CurrentTab
   threadRootMessageId?: string
 }
 

@@ -6,7 +6,7 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { logger } from '@/server/observability/logger'
 import type { ConversationCollaborationRepository } from '@/server/conversations/ConversationCollaborationRepository'
 import { resolveMentionFirstInvocations, resolveInvocableAgents } from './mention-policy'
-import { agentFormattingNote, apiToolsNote, computerCapabilityNote, generatedUiNote, knowledgeNote } from '@/server/agent/shared-agent-instructions'
+import { agentFormattingNote, apiToolsNote, chromeBrowserNote, computerCapabilityNote, generatedUiNote, knowledgeNote } from '@/server/agent/shared-agent-instructions'
 import { SHARED_AGENT_BEHAVIOR_CONSTANTS } from '@/server/agent/shared-agent-instruction-constants'
 import { chiefOrchestrationInstructions } from './chief-orchestration'
 
@@ -163,6 +163,7 @@ export async function loadRoomTurnContext(args: {
     latestUserText,
     participants,
     server,
+    triggeringMessage,
   }
 }
 
@@ -336,6 +337,7 @@ export function buildAgentSystemPrompt(args: {
     args.hasTools ? AGENT_CLOSING_SUMMARY_INSTRUCTION : '',
     computerCapabilityNote(new Set(args.exposedToolIds)),
     generatedUiNote(new Set(args.exposedToolIds)),
+    chromeBrowserNote(new Set(args.exposedToolIds)),
     apiToolsNote(new Set(args.exposedToolIds)),
     knowledgeNote({ constants: SHARED_AGENT_BEHAVIOR_CONSTANTS, memoryEnabled: args.memoryEnabled }, new Set(args.exposedToolIds)),
     args.contextBlock,

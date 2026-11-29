@@ -9,7 +9,8 @@ import { ConnectProviderDialog } from '@/features/settings/components/ConnectPro
 import { subscriptionLogo } from '@/features/settings/components/subscription-connection-client'
 import { isApiKeySubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
 
-export function OnboardingSubscriptions({ disabled }: { disabled: boolean }) {
+/** `scope` follows the agent that runs the work: workspace agents use workspace connections, personal agents personal ones. */
+export function OnboardingSubscriptions({ disabled, scope = 'workspace' }: { disabled: boolean; scope?: 'personal' | 'workspace' }) {
   const [open, setOpen] = useState(false)
   const { connections, refresh } = useByokModels()
   const subscriptions = connections.filter((connection) => (connection.providerId.startsWith('subscription:') || isApiKeySubscriptionConnection(connection)) && connection.status === 'active')
@@ -23,12 +24,11 @@ export function OnboardingSubscriptions({ disabled }: { disabled: boolean }) {
       </div>)}
       <Button variant="ghost" className="h-auto w-full justify-start gap-3 rounded-none px-3.5 py-3" disabled={disabled} onClick={() => setOpen(true)}>
         <Link2 size={18} />
-        <span className="flex-1 text-left"><span className="block text-[13px]">Connect a provider</span><span className="block text-xs font-normal text-muted-foreground">Shared with the workspace, so Overlay and your teammates can use it.</span></span>
+        <span className="flex-1 text-left"><span className="block text-[13px]">Connect a provider</span><span className="block text-xs font-normal text-muted-foreground">{scope === 'personal' ? 'Only you and your personal agents can use it.' : 'Shared with the workspace, so Overlay and your teammates can use it.'}</span></span>
         <Plus size={15} />
       </Button>
     </div>
     <p className="mt-2 text-xs text-muted-foreground">Optional. You can use Overlay models instead.</p>
-    {/* Overlay is a workspace agent, so the provider it runs on is the workspace's. */}
-    {open ? <ConnectProviderDialog scope="workspace" onClose={() => setOpen(false)} onConnected={refresh} /> : null}
+    {open ? <ConnectProviderDialog scope={scope} onClose={() => setOpen(false)} onConnected={refresh} /> : null}
   </div>
 }

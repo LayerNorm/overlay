@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { useAuth } from '@/contexts/AuthContext'
@@ -33,12 +32,14 @@ const PLACEHOLDERS: Partial<Record<OnboardingSession['step'], string>> = {
   task: 'Or describe a task',
 }
 
-type Props = { session: OnboardingSession; billingSummary: WorkspaceBillingSummaryResponse; workspaceName: string; personal: boolean; onChange(result: OnboardingSessionResponse): void; onShowWork(): void; onSkip(): void }
+type Props = { session: OnboardingSession; billingSummary: WorkspaceBillingSummaryResponse; workspaceName: string; personal: boolean; onChange(result: OnboardingSessionResponse): void; onSkip(): void }
 
-export function OnboardingConversation({ session, billingSummary, workspaceName, personal, onChange, onShowWork, onSkip }: Props) {
+export function OnboardingConversation({ session, billingSummary, workspaceName, personal, onChange, onSkip }: Props) {
   const { user } = useAuth()
   const [input, setInput] = useState(() => readOnboardingDraft(session))
   const [inputRevision, setInputRevision] = useState(0)
+  // The server's answer to a draft just saved here; the live billing summary can take a moment to show a new trial.
+  const [justReady, setJustReady] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [previousStep, setPreviousStep] = useState(session.step)
   const [taskDraft, setTaskDraft] = useState<string | null>(session.taskDraft ?? null)
@@ -72,6 +73,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
     try {
       await operation()
     } catch (value) {
+      setJustReady(false)
       setError(value instanceof Error ? value.message : 'Something went wrong. Your progress is saved. Try again.')
       // A lost response or another device may already have advanced the session.
       try { onChange(await requestOnboarding(session.workspaceId)) } catch { /* Keep the last durable state available for retry. */ }
@@ -93,7 +95,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       void perform(async () => {
         const next = await act({ action: 'draft_task', runId: session.runId, revision: session.revision, value: text })
         if (next.session?.taskDraft !== text) throw new Error('Your setup changed in another tab. Please review the saved draft and retry.')
-        setTaskDraft(text); replaceInput('')
+        setTaskDraft(text); setJustReady(next.session.taskReady === true); replaceInput('')
       })
       return
     }
@@ -159,10 +161,6 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
     await act({ action: 'finish', runId: prepared.runId, revision: prepared.revision, taskId: prepared.taskId! })
     trackOnboarding('onboarding_task_started', { flow: prepared.flowVersion ?? 0, solo: prepared.taskAgentPrincipalId !== undefined && prepared.taskAgentPrincipalId !== prepared.agentPrincipalId })
   })
-  const startFirstTask = (connected: boolean) => {
-    trackOnboarding(connected ? 'onboarding_subscription_connected' : 'onboarding_subscription_skipped', {})
-    void startTask()
-  }
 
   const openDraft = () => perform(async () => {
     const prepared = await prepareTask()
@@ -188,12 +186,11 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       case 'external': return <OnboardingTools session={session} disabled={busy} onContinue={({ agentIds }) => { void perform(() => advance({ agentIds })) }} />
       case 'memories': return <OnboardingContext disabled={busy} onSave={saveMemories} onSkip={skip} />
       case 'teammates': return <OnboardingInvites disabled={busy} onInvite={invite} onSkip={skip} />
-      case 'task': return taskDraft && session.flowVersion === 4
+      case 'task': return taskDraft && session.flowVersion === 4 && (justReady || billingSummary.executionAccess?.canExecute)
         ? <div>
-          <OnboardingSubscriptions disabled={busy} />
+          <OnboardingSubscriptions disabled={busy} scope={session.taskAgentId && session.taskAgentId !== session.agentId ? 'personal' : 'workspace'} />
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" size="sm" disabled={busy} onClick={() => startFirstTask(true)}>Start my task<ArrowRight className="size-3.5" /></Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => startFirstTask(false)}>Skip</Button>
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => void startTask()}>Start my task<ArrowRight className="size-3.5" /></Button>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => { replaceInput(taskDraft); setTaskDraft(null) }}>Edit task</Button>
           </div>
         </div>
@@ -208,7 +205,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
           showReply={false}
           requested={billingRequestSent}
           onRequestedChange={(requested) => setBillingRequestFor(requested ? requestKey : null)}
-          onOpenWork={openDraft}
+          onFinishSetup={openDraft}
           title={taskDraft}
           disabled={busy}
           onPrepare={prepareTask}
@@ -216,7 +213,6 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
           onEdit={() => { replaceInput(taskDraft); setTaskDraft(null) }}
         />
         : <SingleChoices choices={labels} disabled={busy} onPick={answer} />
-      case 'complete': return <Button variant="primary" size="sm" onClick={onShowWork}>Open Work<ArrowRight className="size-3.5" /></Button>
       default: return null
     }
   }

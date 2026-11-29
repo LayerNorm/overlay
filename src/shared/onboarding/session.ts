@@ -22,7 +22,7 @@ export type OnboardingWorkspaceContext = z.infer<typeof OnboardingWorkspaceConte
 export type OnboardingSession = {
   workspaceContext?: OnboardingWorkspaceContext
   version: 1
-  /** 4: five questions, an optional subscription, then the first task starts on its own (see ONBOARDING_V4_PLAN). */
+  /** 4: five questions, an optional subscription, then the first task starts on its own (see workspace-billing.md for the trial). */
   flowVersion?: 2 | 3 | 4
   member?: boolean
   runId: string
@@ -44,6 +44,8 @@ export type OnboardingSession = {
   taskAgentId?: string
   taskAgentPrincipalId?: string
   taskConversationId?: string
+  /** Flow 4: the workspace could run tasks when the draft was saved (its plan or the trial just started). */
+  taskReady?: boolean
 }
 export type OnboardingSessionResponse = {
   completed: boolean
@@ -78,10 +80,16 @@ export const ONBOARDING_INTRO = "Hi, I'm Overlay, your chief of staff. I'll run 
 export const ONBOARDING_INTRO_V4 = "Hi, I'm Overlay, your AI chief of staff. A few quick questions, then I'll get to work on something for you."
 export const ONBOARDING_HEARD_FROM = ['X', 'LinkedIn', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else'] as const
 export const ONBOARDING_TEAM_CHOICES = ['Just me', 'With a team'] as const
-export const ONBOARDING_SUBSCRIPTION_PROMPT = "Got it. Want me to run on your own AI subscription, like ChatGPT or Claude? It's optional. I can use Overlay models instead."
 /** The profile field each flow 4 question fills. */
 export function onboardingProfileKey(step: OnboardingStep): keyof OnboardingProfile {
   return step === 'heard' ? 'heardFrom' : step as keyof OnboardingProfile
+}
+
+/** The thread onboarding opens when it ends: the first task's once it has started, else the one setup ran in. */
+export function onboardingThread(session: OnboardingSession): { agentId: string; conversationId: string; scope: 'personal' | 'workspace' } {
+  if (!session.taskConversationId) return { agentId: session.agentId, conversationId: session.conversationId, scope: 'workspace' }
+  const agentId = session.taskAgentId ?? session.agentId
+  return { agentId, conversationId: session.taskConversationId, scope: agentId === session.agentId ? 'workspace' : 'personal' }
 }
 
 /** Solo people run their first task with their personal chief; teams (and invited members) with Overlay. */
@@ -159,7 +167,7 @@ export function preparedOnboardingReply(step: OnboardingStep, profile: Onboardin
     memories: 'Do you use another AI assistant? I can pick up what it already knows about your work.',
     teammates: "Want to bring in anyone you work with? They'll join this workspace and can bring their own agents.",
     task: "Last thing. What's one task we can start on?",
-    complete: "Your first task is now in Work. I'll keep you updated there.",
+    complete: "Your first task is running. You can follow it in Work, and ask me anything here.",
   }
   return {
     message: messages[step], mode: 'prepared',
@@ -174,7 +182,7 @@ function preparedOnboardingReplyV4(step: OnboardingStep, profile: OnboardingProf
     name: 'Thanks. What should I call you?',
     about: `Nice to meet you, ${profile.name}.\n\nWhat kind of work do you do?`,
     team: 'Will you use Overlay on your own or with a team?',
-    task: "What's one task I can take off your plate? Your first task is on us.",
+    task: "What's one task I can take off your plate?",
     complete: "I'm on it. I'll work on this in our thread and ask there if I need access to anything.",
   }
   return {

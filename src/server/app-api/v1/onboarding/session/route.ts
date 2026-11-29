@@ -8,7 +8,7 @@ import { ConvexOnboardingStateRepository, ConversationalOnboardingService, Onboa
 import { ONBOARDING_SEEN_COOKIE } from '@/features/auth/lib/onboarding-cookie'
 import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { workspaceBillingService } from '@/server/billing/http'
-import { onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
+import { onboardingFirstTaskMessage, onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
 import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 
 function service() {
@@ -20,11 +20,18 @@ function service() {
         import('@/server/capabilities'), import('@/server/database/lazy-convex'), import('@/server/shared/internal-api-secret'),
       ])
       if (!(await getOverlayCapabilities()).billing) return
+      // Without a trial, onboarding offers the plan instead; a failed start must never block the first task's draft.
       await lazyConvex.mutation('billing/accountSubscriptions:startWorkspaceTrialByServer', {
         serverSecret: getInternalApiSecret(), workspaceId, userId,
-      }, { throwOnError: true })
+      }, { throwOnError: true }).catch((error) => {
+        console.error('[onboarding] Could not start the workspace trial:', error instanceof Error ? error.message : 'unknown error')
+      })
     },
-    taskReply: async (actorUserId, workspaceId, workspaceName) => onboardingTaskMessage(await workspaceBillingService.summary({ actorUserId, workspaceId }), workspaceName),
+    taskReply: async ({ userId, workspaceId, workspaceName, flowVersion }) => {
+      const summary = await workspaceBillingService.summary({ actorUserId: userId, workspaceId })
+      const message = flowVersion === 4 ? onboardingFirstTaskMessage(summary, workspaceName) : onboardingTaskMessage(summary, workspaceName)
+      return { message, ready: summary.executionAccess?.canExecute === true }
+    },
     effects: {
       agents: server.workspaceAgentService,
       collaboration: server.appData.repositories.conversationCollaboration,

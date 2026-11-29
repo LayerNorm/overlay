@@ -26,10 +26,10 @@ export class AgentEnvironmentsClient {
     )
   }
 
-  createEnrollment(workspaceId: string, init?: RequestInit) {
+  createEnrollment(workspaceId: string, init?: RequestInit, kind?: 'browser') {
     return this.http.json<{ enrollmentSessionId: string; code: string; command: string; expiresAt: number }>(
       '/api/v1/agent-environments/enrollment-sessions',
-      this.http.jsonRequest({}, { ...workspaceInit(workspaceId, init), method: 'POST' }),
+      this.http.jsonRequest(kind ? { kind } : {}, { ...workspaceInit(workspaceId, init), method: 'POST' }),
     )
   }
 

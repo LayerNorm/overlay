@@ -1109,7 +1109,7 @@ const TURN_ON_THIS_COMPUTER = 'In the Overlay desktop app on that Mac, open Sett
 const CLOUD_PANEL_NOTE = "The Computer panel in Overlay shows the cloud Computer, a separate machine; it is not the user's Mac "
   + "and does not have the user's own browser profile."
 
-function timeAgo(then: number, now: number): string {
+export function timeAgo(then: number, now: number): string {
   const minutes = Math.max(1, Math.round((now - then) / 60_000))
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
   const hours = Math.round(minutes / 60)
@@ -1698,7 +1698,7 @@ function isComputerUserInControlResult(
 
 export async function executeComputerActionWithApproval<T>(
   options: Pick<OverlayToolsOptions, 'approvalMode' | 'computerApprovalContext'>,
-  toolName: 'computer_input' | 'computer_browser' | 'computer_exec' | 'computer_terminal' | 'computer_recording',
+  toolName: 'computer_input' | 'computer_browser' | 'computer_exec' | 'computer_terminal' | 'computer_recording' | 'chrome_browser',
   input: unknown,
   operate: () => Promise<T>,
 ): Promise<T | { success: false; error: 'approval_required'; message: string }> {

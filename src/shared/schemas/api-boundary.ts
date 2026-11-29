@@ -1,6 +1,7 @@
 import { z, type ZodTypeAny } from 'zod/v3'
 import {
   enrollmentRequestSchema,
+  browserFilesystemGrantSchema,
   filesystemGrantSchema,
   hostCapabilitiesSchema,
   initialCredentialRequestSchema,
@@ -43,7 +44,6 @@ import {
   FileContentQuery,
   FileListQuery,
   GenerateImageRequest,
-  GenerateTabGroupLabelRequest,
   GenerateTitleRequest,
   LinkPreviewQuery,
   GenerateVideoRequest,
@@ -287,7 +287,8 @@ export const webApiBoundaryDefinitions = [
     publicReference: false,
   },
   {
-    method: 'POST', path: '/api/v1/agent-environments/enrollment-sessions', schema: { json: EmptyRequest, response: UnknownResponse },
+    method: 'POST', path: '/api/v1/agent-environments/enrollment-sessions',
+    schema: { json: z.object({ kind: z.literal('browser').optional() }).strict(), response: UnknownResponse },
     summary: 'Create a short-lived single-use environment enrollment code', tag: 'Agent environments',
     publicReference: false,
   },
@@ -299,7 +300,7 @@ export const webApiBoundaryDefinitions = [
   {
     method: 'POST', path: '/api/v1/agent-environments/{environmentId}/approve', routePath: '/api/v1/agent-environments/[environmentId]/approve',
     pattern: /^\/api\/v1\/agent-environments\/[^/]+\/approve$/,
-    schema: { json: z.object({ filesystemGrant: filesystemGrantSchema }).strict(), response: UnknownResponse },
+    schema: { json: z.object({ filesystemGrant: filesystemGrantSchema.or(browserFilesystemGrantSchema) }).strict(), response: UnknownResponse },
     summary: 'Approve a pending environment with explicit filesystem roots', tag: 'Agent environments',
     publicReference: false,
   },
@@ -540,14 +541,6 @@ export const webApiBoundaryDefinitions = [
   },
   {
     method: 'POST',
-    path: '/api/v1/conversations/act/extension-plan',
-    schema: { json: ActConversationRequest },
-    summary: 'Plan extension actions for an Act turn',
-    tag: 'Conversations',
-    publicReference: false,
-  },
-  {
-    method: 'POST',
     path: '/api/v1/conversations/agent-greeting',
     schema: { json: AgentGreetingRequest },
     summary: 'Post the new-agent greeting as the agent itself',
@@ -682,14 +675,6 @@ export const webApiBoundaryDefinitions = [
     tag: 'Media',
   },
   {
-    method: 'POST',
-    path: '/api/v1/generate-tab-group-label',
-    schema: { json: GenerateTabGroupLabelRequest },
-    summary: 'Generate a tab group label',
-    tag: 'Tools',
-    publicReference: false,
-  },
-  {
     method: 'GET',
     path: '/api/v1/link-preview',
     schema: { query: LinkPreviewQuery, response: UnknownResponse },
@@ -805,6 +790,12 @@ export const webApiBoundaryDefinitions = [
     method: 'POST', path: '/api/v1/mcp/private-thread',
     schema: { json: z.object({ workspaceId: z.string().min(1).max(256), agentId: z.string().min(1).max(256) }).strict(), response: UnknownResponse },
     summary: 'Get a short-lived MCP token for one private thread turn on Overlay Desktop', tag: 'MCP access',
+    publicReference: false,
+  },
+  {
+    method: 'POST', path: '/api/v1/private-threads/model-access',
+    schema: { json: z.object({ workspaceId: z.string().min(1).max(256), agentId: z.string().min(1).max(256) }).strict(), response: UnknownResponse },
+    summary: 'Get a short-lived token for Overlay-billed model calls in one private thread turn on Overlay Desktop', tag: 'MCP access',
     publicReference: false,
   },
   { method: 'POST', path: '/api/v1/providers/connections/test', schema: { json: ProviderConnectionTestRequest }, summary: 'Test a model provider connection and discover models', tag: 'Model Providers' },

@@ -13,7 +13,8 @@ import { useVisitorPlatform } from '@/features/marketing/lib/visitor-platform'
 import { getMarketingAppHref } from '@/shared/marketing/marketing'
 import { DESKTOP_DOWNLOAD_PATH, LATEST_RELEASE_DOWNLOAD_PATH, type LatestReleaseInfo } from '@/shared/web/latest-release'
 
-const DESKTOP_REPO_URL = 'https://github.com/LayerNorm/overlay-desktop'
+const RELEASES_URL = 'https://github.com/LayerNorm/overlay/releases'
+const DESKTOP_SOURCE_URL = 'https://github.com/LayerNorm/overlay/tree/main/apps/desktop'
 const REQUIREMENT = 'Apple silicon (M1 or later)'
 
 export type DesktopDownloadPageProps = {
@@ -64,7 +65,7 @@ function ExternalButton({ href, primary = false, children }: { href: string; pri
 }
 
 const ReleaseNotes = () => (
-  <ExternalButton href={`${DESKTOP_REPO_URL}/releases/latest`}>Release notes <ArrowUpRight className="i" /></ExternalButton>
+  <ExternalButton href={`${RELEASES_URL}/latest`}>Release notes <ArrowUpRight className="i" /></ExternalButton>
 )
 
 function CopyLinkButton() {
@@ -143,8 +144,8 @@ function UnavailableHead({ downloadsEnabled, releaseError, loading }: { download
         <>
           <p className="body">This site doesn’t offer a signed build. The source is public, and you can build the app yourself.</p>
           <div className="actions">
-            <ExternalButton href={DESKTOP_REPO_URL} primary><GithubMark /> View source</ExternalButton>
-            <ExternalButton href={`${DESKTOP_REPO_URL}#readme`}><BookOpen className="i" /> Read me</ExternalButton>
+            <ExternalButton href={DESKTOP_SOURCE_URL} primary><GithubMark /> View source</ExternalButton>
+            <ExternalButton href={`${DESKTOP_SOURCE_URL}#readme`}><BookOpen className="i" /> Read me</ExternalButton>
           </div>
         </>
       ) : (
@@ -153,8 +154,8 @@ function UnavailableHead({ downloadsEnabled, releaseError, loading }: { download
             A signed build could not be loaded right now{releaseError ? ` (${releaseError})` : ''}. Try again later, or install from source.
           </p>
           <div className="actions">
-            <ExternalButton href={`${DESKTOP_REPO_URL}/releases`} primary>GitHub Releases <ArrowUpRight className="i" /></ExternalButton>
-            <ExternalButton href={DESKTOP_REPO_URL}><GithubMark /> Build from source</ExternalButton>
+            <ExternalButton href={RELEASES_URL} primary>GitHub Releases <ArrowUpRight className="i" /></ExternalButton>
+            <ExternalButton href={DESKTOP_SOURCE_URL}><GithubMark /> Build from source</ExternalButton>
           </div>
         </>
       )}
@@ -216,11 +217,11 @@ export function DesktopDownloadPage({ downloadsEnabled, release, releaseError, l
               <p className="lead">Check the requirements, read how your data is handled, or build it yourself.</p>
             </div>
             <div className="pcol">
-              <DetailRow href={`${DESKTOP_REPO_URL}#readme`} icon={<Cpu className="i" />} label="System requirements" />
+              <DetailRow href={`${DESKTOP_SOURCE_URL}#readme`} icon={<Cpu className="i" />} label="System requirements" />
               <DetailRow href="/privacy" icon={<Shield className="i" />} label="Privacy policy" />
-              <DetailRow href={DESKTOP_REPO_URL} icon={<GithubMark />} label="Source repository" />
+              <DetailRow href={DESKTOP_SOURCE_URL} icon={<GithubMark />} label="Source repository" />
               {offered ? (
-                <DetailRow href={`${DESKTOP_REPO_URL}/releases/latest`} icon={<FileCheck className="i" />} label="Checksums and provenance" />
+                <DetailRow href={`${RELEASES_URL}/latest`} icon={<FileCheck className="i" />} label="Checksums and provenance" />
               ) : null}
             </div>
           </div>

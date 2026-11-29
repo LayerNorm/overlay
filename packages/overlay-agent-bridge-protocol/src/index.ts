@@ -1,8 +1,11 @@
 import { z } from 'zod/v3'
+import { browserCapabilitiesSchema } from './browser-tools.js'
 import { localToolsCapabilitySchema } from './local-tools.js'
+export * from './browser-tools.js'
 export * from './local-tools.js'
 export * from './computer-tools.js'
 export * from './agent-context.js'
+export * from './private-model-relay.js'
 
 /**
  * Contract between Overlay and an Agent Host: enrollment, device-signed host
@@ -40,9 +43,13 @@ export const enrollmentRequestSchema = z.object({
   publicKey: z.string().trim().min(64).max(8_192),
   hostVersion: z.string().trim().min(1).max(100),
   platform: z.string().trim().min(1).max(200),
-  capabilities: hostCapabilitiesSchema,
-  kind: z.enum(['local', 'vps', 'external']).default('local'),
-}).strict()
+  capabilities: z.union([hostCapabilitiesSchema, browserCapabilitiesSchema]),
+  kind: z.enum(['local', 'vps', 'external', 'browser']).default('local'),
+}).strict().refine(
+  // A browser advertises only browser tools, and nothing else may advertise them.
+  (value) => (value.kind === 'browser') === ('browserTools' in value.capabilities),
+  { message: 'Capabilities do not match the environment kind', path: ['capabilities'] },
+)
 export type EnrollmentRequest = z.infer<typeof enrollmentRequestSchema>
 
 export const enrollmentResponseSchema = z.object({

@@ -16,6 +16,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
 | Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
+| Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
 
@@ -40,6 +41,16 @@ Computer is used and the Mac is the fallback. A connected Mac also makes the
 computer tools available in personal chat. Approvals are the same on both;
 automations never use the Mac, and only the person who approved the Mac can use
 it. See `local-computer.md`.
+
+`chrome_browser` uses the person's own Chrome through the Overlay extension (`chrome-extension.md`). It is offered in
+personal chat while their browser is online or when they ask for "my browser" or Chrome, and to agents holding the Your browser group (new agents by default;
+older full-toolbox agents that still list the retired browser tool gain it through `LATER_GROUP_MEMBERS`; for others, turn the group on). Only the person who connected the browser can use
+it, and only for a request they sent themselves from a signed-in session. Rooms others can read, automations
+(agent-owned too), agents asked by other agents, Work tasks, Slack, API keys and outside apps cannot use it. Rooms,
+automations in chat, MCP and private threads are not offered the tool. Every call is checked again from the saved
+message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys and clicks with
+`confirm: true` need approval when permissions are Ask. Separately, Chrome asks before each new site, and no server
+setting skips that.
 
 When `local` can't be used, the tool result says why so the agent can tell the
 user what to change: the Mac is offline (with when it last checked in; the
@@ -166,7 +177,7 @@ Outside apps at Read and write get them with the Files group.
 | --- | --- |
 | **Personal chat** | The same pipeline, narrowed by what you ask: a base set (knowledge, memory, notes read, skills, and Data and APIs on paid plans when Overlay has a Monid key) is always there; writes, files, browser, video, and automations appear when the request calls for them (`exposure-policy.ts`), plus web and connected apps by plan. Free plan: paid tools are stubs. |
 | **Overlay (native) agent** | Its grant (groups it was given, `allowedToolIds`) intersected with deployment, account, and project policy. A grant only narrows. New agents get every group except Cloud computer. The Local computer group (`capability:local_computer`) holds no tool ids of its own: it gives the computer tools to a thread its owner set to run on their own computer (`localThreadComputerToolIds`, `internal/develop/thread-folders.md`). It is never exposed over MCP. |
-| **Private threads** (Overlay Desktop, Cloud sync off) | The Agent Host runs this computer's tools itself (`internal/develop/private-threads.md`). It gets Overlay tools over `/api/mcp` with a one-hour private-thread token (`internal/develop/mcp-access.md`). Paid workspace: the agent's grant, charged like any agent turn. Unpaid workspace with just this person: the free tier, narrowed to memory, files, notes, tasks, skills and web tools, with `web_search` queries, `deep_search` runs and `web_fetch` pages counted against 50 a month per person (`privateThreadAllowances`). Paid-only tools are absent there, not stubs. Unpaid team workspace: no Overlay tools. |
+| **Private threads** (Overlay Desktop, Cloud sync off) | The Agent Host runs this computer's tools itself (`internal/develop/private-threads.md`). It gets Overlay tools over `/api/mcp` with a one-hour private-thread token (`internal/develop/mcp-access.md`). Paid workspace: the agent's grant, charged like any agent turn. Unpaid workspace with just this person: the free tier, narrowed to memory, files, notes, tasks, skills and web tools, with `web_search` queries, `deep_search` runs and `web_fetch` pages counted against 50 a month per person (`privateThreadAllowances`). Paid-only tools are absent there, not stubs. Unpaid team workspace: no Overlay tools. When the grant includes MCP servers, the person's local (stdio) MCP servers on that computer join too, as `<server>__<tool>` tools that ask before each call in Ask mode. The model itself is the person's key or plan, or Overlay's metered models in a paid workspace; none of that changes which tools the thread gets. |
 | **Outside AI apps** (ChatGPT, Claude, Cursor…) | The same tools through `/api/mcp` at the access level the person chose (below), minus agent editing, the `draft_*_from_chat` tools, `present_generated_ui`, the move/archive/restore tools, computer tools, `post_message`, and `resolve_assignment`. |
 
 ## Native agent permissions
