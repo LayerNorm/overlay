@@ -41,6 +41,9 @@ const VERBS = {
   savedNote: tense('Saving note', 'Saved note'),
   generated: tense('Generating', 'Generated'),
   saved: tense('Saving', 'Saved'),
+  clicked: tense('Clicking', 'Clicked'),
+  typed: tense('Typing', 'Typed'),
+  chose: tense('Choosing', 'Chose'),
 } as const
 
 function verbFor(word: Tense, phase: ToolLabelPhase): string {
@@ -256,6 +259,24 @@ function describeApiRun(call: CallContext): ToolCallDescription | null {
   })
 }
 
+/** The person's own Chrome. The extension reports the element's label, so a finished row names what was used. */
+function describeChromeBrowser(call: CallContext): ToolCallDescription | null {
+  const action = inputString(call, 'action')
+  const url = inputString(call, 'url')
+  const result = record(call.output?.result)
+  const label = typeof result?.label === 'string' && result.label ? `“${clip(result.label, 48)}”` : undefined
+  if ((action === 'new_tab' || action === 'navigate') && url) {
+    return call.make(VERBS.opened, { target: target(url.replace(/^https?:\/\//, '').replace(/\/$/, '')), title: url })
+  }
+  if (action === 'click') return call.make(VERBS.clicked, { target: label ?? 'on the page' })
+  if (action === 'type') return call.make(VERBS.typed, { target: label ? `in ${label}` : 'on the page' })
+  if (action === 'select') return call.make(VERBS.chose, { target: clip(inputString(call, 'value') ?? 'an option', 48), ...(label ? { detail: `in ${label}` } : {}) })
+  if (action === 'snapshot' || action === 'read_text') {
+    return call.make(VERBS.read, { target: typeof result?.title === 'string' && result.title ? clip(result.title, 60) : 'the page' })
+  }
+  return null
+}
+
 const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription | null> = {
   search_apis: (call) => {
     const query = inputString(call, 'query')
@@ -286,6 +307,7 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
     return url ? call.make(VERBS.opened, { target: target(url.replace(/^https?:\/\//, '').replace(/\/$/, '')), title: url }) : null
   },
   computer_screenshot: call => call.make(VERBS.screenshot),
+  chrome_browser: describeChromeBrowser,
   computer_recording: (call) => {
     const action = inputString(call, 'action')
     if (action === 'annotate') {

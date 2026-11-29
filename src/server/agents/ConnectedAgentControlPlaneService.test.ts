@@ -268,6 +268,17 @@ test('at the computer limit, connecting replaces the person’s own offline comp
   assert.ok(f.audits.some((entry) => entry.action === 'agent_environment.revoked'))
 })
 
+test('at the computer limit, connecting a browser never replaces a Mac, nor the other way round', async () => {
+  const mac = atComputerLimit({ status: 'offline', approvedByUserId: 'user-1' })
+  await assertControlPlaneError(() => mac.service.createEnrollmentSession({ actorUserId: 'user-1', workspaceId: 'workspace-1', kind: 'browser' }), 'environment_limit_reached')
+  assert.deepEqual(mac.revoked, [])
+  const browser = atComputerLimit({ kind: 'browser', status: 'offline', approvedByUserId: 'user-1' })
+  await assertControlPlaneError(() => browser.service.createEnrollmentSession({ actorUserId: 'user-1', workspaceId: 'workspace-1' }), 'environment_limit_reached')
+  assert.deepEqual(browser.revoked, [])
+  await browser.service.createEnrollmentSession({ actorUserId: 'user-1', workspaceId: 'workspace-1', kind: 'browser' })
+  assert.deepEqual(browser.revoked, ['environment-1'])
+})
+
 test('at the computer limit, an online or another member’s computer is never replaced', async () => {
   for (const overrides of [{ status: 'online' as const, lastSeenAt: NOW - 1_000, approvedByUserId: 'user-1' }, { status: 'offline' as const, approvedByUserId: 'user-2' }]) {
     const f = atComputerLimit(overrides)

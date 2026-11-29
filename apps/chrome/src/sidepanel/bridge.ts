@@ -5,6 +5,7 @@ import {
   type ChromeExtensionReply,
   type ChromePage,
 } from '@overlay/chrome-bridge'
+import type { BrowserStatus, ExtensionPageMessage } from '../messages'
 
 /** What the injected script reads from a page. Runs in the page, so it must stay self-contained. */
 export function readPageInTab(): { url: string; title: string; selection: string; text: string } {
@@ -23,6 +24,8 @@ export type BridgeHost = {
   readTab(tabId: number): Promise<ReturnType<typeof readPageInTab> | undefined>
   /** Opens a new tab and switches to it. */
   openTab(url: string): Promise<unknown>
+  /** Asks the service worker, which owns this browser's connection. */
+  browser(message: ExtensionPageMessage): Promise<BrowserStatus>
 }
 
 function tabPage(tab: { url?: string; title?: string } | undefined): ChromePage | null {
@@ -34,6 +37,14 @@ export async function answerAppRequest(request: ChromeAppRequest, host: BridgeHo
   if (request.type === 'tab.open') {
     const opened = await host.openTab(request.url).then(() => true, () => false)
     return { type: 'tab.open', id: request.id, opened }
+  }
+  if (request.type !== 'page.current' && request.type !== 'page.context') {
+    const { id, ...message } = request
+    const { browser, sites } = await host.browser(message)
+    return {
+      type: 'browser.status', id,
+      status: { browser, sites: Object.entries(sites).map(([site, access]) => ({ site, access })).sort((a, b) => a.site.localeCompare(b.site)) },
+    }
   }
   const tab = await host.activeTab()
   const page = tabPage(tab)

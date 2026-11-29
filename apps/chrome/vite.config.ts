@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         sidepanel: resolve(rootDir, 'sidepanel.html'),
+        'agent-tab': resolve(rootDir, 'agent-tab.html'),
         background: resolve(rootDir, 'src/background/index.ts'),
       },
       output: {

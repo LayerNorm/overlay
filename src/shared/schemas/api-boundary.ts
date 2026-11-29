@@ -1,6 +1,7 @@
 import { z, type ZodTypeAny } from 'zod/v3'
 import {
   enrollmentRequestSchema,
+  browserFilesystemGrantSchema,
   filesystemGrantSchema,
   hostCapabilitiesSchema,
   initialCredentialRequestSchema,
@@ -286,7 +287,8 @@ export const webApiBoundaryDefinitions = [
     publicReference: false,
   },
   {
-    method: 'POST', path: '/api/v1/agent-environments/enrollment-sessions', schema: { json: EmptyRequest, response: UnknownResponse },
+    method: 'POST', path: '/api/v1/agent-environments/enrollment-sessions',
+    schema: { json: z.object({ kind: z.literal('browser').optional() }).strict(), response: UnknownResponse },
     summary: 'Create a short-lived single-use environment enrollment code', tag: 'Agent environments',
     publicReference: false,
   },
@@ -298,7 +300,7 @@ export const webApiBoundaryDefinitions = [
   {
     method: 'POST', path: '/api/v1/agent-environments/{environmentId}/approve', routePath: '/api/v1/agent-environments/[environmentId]/approve',
     pattern: /^\/api\/v1\/agent-environments\/[^/]+\/approve$/,
-    schema: { json: z.object({ filesystemGrant: filesystemGrantSchema }).strict(), response: UnknownResponse },
+    schema: { json: z.object({ filesystemGrant: filesystemGrantSchema.or(browserFilesystemGrantSchema) }).strict(), response: UnknownResponse },
     summary: 'Approve a pending environment with explicit filesystem roots', tag: 'Agent environments',
     publicReference: false,
   },

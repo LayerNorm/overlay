@@ -88,6 +88,18 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
 - **Folders are a scope, not a sandbox.** Use a restricted account, container or
   VM when strict isolation is needed.
 
+## Browsers on the same channel
+
+The Chrome extension connects over these routes as an environment of kind `browser` (`chrome-extension.md`):
+
+- **Never mixed.** A browser advertises `browserTools` and takes only `browser` requests; a Mac takes everything
+  else. Enrollment, capability updates and `enqueueByServer` all check this, and Mac lookups only consider `local`.
+- **No folders.** Its grant is `{ mode: 'none' }`, which only a browser may have. The Agent Host's own schema refuses it.
+- **Its owner approves it.** Approving makes someone the only user of an environment, and a browser holds its
+  owner's sign-ins. So only the person who created the code can approve a browser, whatever their role.
+- **Computer limit.** Browsers count toward it. At the limit, connecting replaces only the person's own offline
+  environments of the same kind, so turning on a browser never removes a sleeping Mac.
+
 ## Who sees which Computer
 
 The same rule holds for every Computer row, in `ComputerService.canAccess` and the live `computers/browse:list`: a

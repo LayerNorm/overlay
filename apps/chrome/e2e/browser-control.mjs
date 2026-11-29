@@ -1,0 +1,250 @@
+/**
+ * Browser control in real Chromium: the built extension against a stand-in server and test sites, some hostile.
+ *
+ *   VITE_OVERLAY_APP_ORIGIN=http://localhost:4780 bunx vite build --outDir <dir> --emptyOutDir
+ *   node e2e/browser-control.mjs <dir> [screenshots-dir]
+ *
+ * Needs Playwright's Chromium (`bunx playwright install chromium`). The stand-in server does not check signatures;
+ * tests/device.test.ts does.
+ */
+import fs from 'node:fs'
+import http from 'node:http'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+
+const require = createRequire(new URL('../../../package.json', import.meta.url))
+const { chromium } = require('playwright')
+const [extension, shots] = process.argv.slice(2)
+if (!extension) throw new Error('Pass the built extension folder.')
+if (shots) fs.mkdirSync(shots, { recursive: true })
+
+const APP_PORT = 4780
+const SITE_PORT = 4781
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const results = []
+const check = (name, passed, detail = '') => {
+  results.push(passed)
+  console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${passed ? '' : ` — ${detail}`}`)
+}
+
+// The stand-in for Overlay's server.
+const queue = []
+const waiting = new Map()
+let beats = 0
+let approved = false
+const app = http.createServer(async (request, response) => {
+  let body = ''
+  for await (const chunk of request) body += chunk
+  const url = new URL(request.url, `http://localhost:${APP_PORT}`)
+  const json = (value, status = 200) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
+  if (url.pathname.endsWith('/enroll')) {
+    return json({ protocolVersion: 1, workspaceId: 'ws', environmentId: 'env', verificationPhrase: 'amber-birch-cedar',
+      proofChallenge: 'c'.repeat(43), proofChallengeExpiresAt: Date.now() + 60_000 }, 201)
+  }
+  if (url.pathname.endsWith('/credentials')) {
+    return approved ? json({ environmentId: 'env', workspaceId: 'ws', token: 't'.repeat(43), expiresAt: Date.now() + 900_000 }, 201)
+      : json({ code: 'environment_pending' }, 425)
+  }
+  if (url.pathname.endsWith('/heartbeat')) { beats++; return json({}) }
+  if (url.pathname.endsWith('/local-tool-calls')) {
+    for (let i = 0; i < 20 && !queue.length; i++) await sleep(100)
+    return json({ protocolVersion: 1, calls: queue.splice(0) })
+  }
+  if (url.pathname.endsWith('/result')) {
+    const { callId, outcome } = JSON.parse(body)
+    waiting.get(callId)?.(outcome)
+    return json({ accepted: true })
+  }
+  if (url.pathname.endsWith('/capabilities')) return json({})
+  response.writeHead(200, { 'content-type': 'text/html' })
+  response.end('<title>App</title><p>The Overlay app</p>')
+}).listen(APP_PORT)
+
+const SHOP = `<title>Shop</title><h1>Shop</h1>
+  <label>Search <input id="q" value="typed by the person"></label>
+  <label>Password <input id="pw" type="password" value="hunter2"></label>
+  <label>Card number <input id="card"></label>
+  <input id="otp" name="userOtpCode">
+  <button id="plain" onclick="document.title='Clicked'">Show details</button>
+  <button id="buy" onclick="document.title='Bought'"><span id="inner">Buy now</span></button>
+  <a href="http://other.test:${SITE_PORT}/secret?token=abc">Elsewhere</a>`
+// Tries to press the extension's buttons itself and to hide its controls.
+const HOSTILE = `<title>Private title</title><style>div { display: none !important }</style><p>Hostile page text</p><script>
+  setInterval(() => { for (const x of [0.5, 0.6, 0.7, 0.8, 0.9]) for (const y of [20, 34, 48]) {
+    const el = document.elementFromPoint(innerWidth * x, y); if (el) { el.click(); el.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true })) }
+  } }, 50)</script>`
+const sites = http.createServer((request, response) => {
+  response.writeHead(200, { 'content-type': 'text/html' })
+  response.end(request.headers.host.startsWith('other.test') ? HOSTILE : SHOP)
+}).listen(SITE_PORT)
+
+const context = await chromium.launchPersistentContext('', {
+  headless: true, channel: 'chromium', viewport: null,
+  args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--host-resolver-rules=MAP *.test 127.0.0.1',
+    '--window-size=1280,860'],
+})
+
+let counter = 0
+/** Sends one call, as an agent would; `run` is the turn and `session` the conversation. */
+function call(input, { run = 'run-1', session = 'chat-1', timeoutMs = 40_000 } = {}) {
+  const callId = `call-${++counter}`
+  const answered = new Promise((resolve) => { waiting.set(callId, resolve) })
+  queue.push({ protocolVersion: 1, callId, environmentId: 'env', workspaceId: 'ws', issuedAt: Date.now(), deadlineAt: Date.now() + timeoutMs,
+    request: { kind: 'browser', input, agentName: 'Atlas', runId: run, sessionId: session } })
+  return Promise.race([answered, sleep(timeoutMs + 5_000).then(() => ({ ok: false, error: { code: 'NO_ANSWER' } }))])
+}
+async function until(get, ms = 15_000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = await Promise.resolve(get()).catch(() => null)
+    if (value) return value
+    if (Date.now() > end) return null
+    await sleep(100)
+  }
+}
+const pageAt = (part) => context.pages().find((page) => page.url().includes(part))
+const shot = async (page, name) => { if (shots && page) await page.screenshot({ path: path.join(shots, `${name}.png`) }).catch(() => undefined) }
+const code = (outcome) => (outcome.ok ? 'ok' : outcome.error.code)
+
+try {
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+  const id = new URL(worker.url()).host
+  const panel = await context.newPage()
+  await panel.goto(`chrome-extension://${id}/sidepanel.html`)
+  const send = (message) => panel.evaluate((value) => chrome.runtime.sendMessage(value), message)
+  const session = () => worker.evaluate(() => chrome.storage.session.get(null))
+
+  // Connecting
+  const connecting = await send({ type: 'browser.enable', code: 'x'.repeat(32) })
+  check('connecting reports its phrase and is not on yet', connecting.browser.state === 'connecting' && connecting.browser.phrase === 'amber-birch-cedar')
+  approved = true
+  check('it turns on and checks in once approved', Boolean(await until(async () => (await send({ type: 'browser.status' })).browser.online && beats > 0)))
+
+  // Asking about a new site
+  const shopUrl = `http://shop.test:${SITE_PORT}/`
+  const opening = call({ action: 'new_tab', url: shopUrl })
+  const asking = await until(() => pageAt('agent-tab.html'))
+  const allowOnce = asking?.getByRole('button', { name: 'Allow once' })
+  await allowOnce?.waitFor({ timeout: 10_000 }).catch(() => undefined)
+  check('a new site is asked about on the extension’s own page, before it loads', Boolean(asking) && !pageAt('shop.test') && await allowOnce.isVisible())
+  check('the side panel asks too', await panel.getByRole('button', { name: 'Always allow' }).isVisible())
+  await shot(asking, 'ask-own-page')
+  await shot(panel, 'ask-side-panel')
+  await allowOnce.click()
+  const opened = await opening
+  check('Allow once opens it', opened.ok && opened.result.url === shopUrl, JSON.stringify(opened))
+  const tabId = opened.result?.tabId
+  const shop = pageAt('shop.test')
+  const grouped = await worker.evaluate(async (value) => {
+    const tab = await chrome.tabs.get(value)
+    return { title: (await chrome.tabGroups.get(tab.groupId)).title, window: tab.windowId }
+  }, tabId)
+  const panelWindow = await panel.evaluate(async () => (await chrome.tabs.getCurrent()).windowId)
+  check('the tab is in the agent’s own group and window', grouped.title === 'Atlas' && grouped.window !== panelWindow, JSON.stringify(grouped))
+
+  // Reading
+  const snapshot = await call({ action: 'snapshot' })
+  const elements = snapshot.result?.elements ?? []
+  const ref = (name) => elements.find((element) => element.name.includes(name))?.ref
+  check('a snapshot lists the page’s controls', Boolean(ref('Show details') && ref('Buy now') && ref('Search')), JSON.stringify(snapshot).slice(0, 400))
+  check('a snapshot never holds what is typed in a field', !/hunter2|typed by the person/.test(JSON.stringify(snapshot)))
+  check('password, card and code fields are marked as the person’s', elements.filter((element) => element.role.includes('only the person')).length === 3, JSON.stringify(elements))
+  check('refs are not written into the page', await shop.evaluate(() => !document.documentElement.outerHTML.includes('overlay-ref')))
+  await shot(shop, 'agent-using-tab')
+
+  // Acting
+  const clicked = await call({ action: 'click', ref: ref('Show details') })
+  check('it clicks, and reports what it clicked', clicked.ok && clicked.result.label === 'Show details' && await shop.title() === 'Clicked', JSON.stringify(clicked))
+  const typed = await call({ action: 'type', ref: ref('Search'), text: 'lamp' })
+  check('it types in an ordinary field', typed.ok && await shop.inputValue('#q') === 'lamp', JSON.stringify(typed))
+  for (const [label, name, selector] of [['password', 'Password', '#pw'], ['card', 'Card number', '#card'], ['one-time code', 'userOtpCode', '#otp']]) {
+    const before = await shop.inputValue(selector)
+    const refused = await call({ action: 'type', ref: ref(name), text: '4242' })
+    check(`typing in a ${label} field is refused`, code(refused) === 'sensitive_field' && await shop.inputValue(selector) === before, JSON.stringify(refused))
+  }
+  await shop.focus('#pw')
+  check('keys are refused while a password field has focus', code(await call({ action: 'press', keys: 'Enter' })) === 'sensitive_field')
+  const risky = await call({ action: 'click', ref: ref('Buy now') })
+  check('a risky click needs confirm', code(risky) === 'approval_required' && await shop.title() !== 'Bought', JSON.stringify(risky))
+  check('and works with it', code(await call({ action: 'click', ref: ref('Buy now'), confirm: true })) === 'ok' && await shop.title() === 'Bought')
+  await call({ action: 'reload' })
+  check('a ref from before a reload is refused', code(await call({ action: 'click', ref: ref('Show details') })) === 'stale_browser_ref')
+
+  // What it can never reach
+  for (const url of [`http://localhost:${APP_PORT}/app`, 'https://overlay.works/app', 'https://chromewebstore.google.com/']) {
+    check(`${new URL(url).host} is always refused`, code(await call({ action: 'navigate', url })) === 'page_refused')
+  }
+  const personal = await panel.evaluate(async () => (await chrome.tabs.getCurrent()).id)
+  check('it cannot use one of the person’s tabs', code(await call({ action: 'snapshot', tabId: personal })) === 'no_tab')
+  check('another conversation cannot use this one’s tab', code(await call({ action: 'snapshot', tabId }, { run: 'run-x', session: 'chat-x' })) === 'no_tab')
+  const listed = await call({ action: 'tabs' })
+  check('it only lists its own tabs', listed.result?.tabs?.length === 1 && listed.result.tabs[0].tabId === tabId, JSON.stringify(listed))
+
+  // Moving to a site that was not allowed, whose page attacks the approval bar
+  const fresh = await call({ action: 'snapshot' })
+  const moved = await call({ action: 'click', ref: fresh.result.elements.find((element) => element.name === 'Elsewhere').ref })
+  check('a new site’s address and title are not revealed', moved.ok && moved.result.url === `http://other.test:${SITE_PORT}` && moved.result.title === '', JSON.stringify(moved))
+  const reading = call({ action: 'snapshot' })
+  const asked = await until(async () => { const { ask } = await session(); return ask?.inPage ? ask : null })
+  check('reading it asks first, about that site only', asked?.site === `http://other.test:${SITE_PORT}`, JSON.stringify(asked))
+  await sleep(2_500)
+  const other = pageAt('other.test')
+  check('the page cannot answer for the person', Boolean((await session()).ask))
+  const drawn = await other.evaluate(() => {
+    const host = [...document.documentElement.children].at(-1)
+    return { closed: host.shadowRoot === null, display: getComputedStyle(host).display }
+  })
+  check('the page cannot read or hide the controls', drawn.closed && drawn.display === 'block', JSON.stringify(drawn))
+  await shot(other, 'ask-in-page')
+  const spoofed = await worker.evaluate(() => chrome.storage.session.get('ask')).then(({ ask }) => ask.id)
+  check('an approval has an id a page cannot know', /^[0-9a-f-]{36}$/.test(spoofed))
+  // A real click on "Don’t allow", the first of the bar's three buttons.
+  const size = await other.evaluate(() => ({ width: innerWidth }))
+  let denied = null
+  for (let x = size.width / 2; x < size.width / 2 + 330 && !denied; x += 12) {
+    await other.mouse.click(x, 40)
+    await sleep(60)
+    if (!(await session()).ask) denied = x
+  }
+  check('Don’t allow refuses it', code(await reading) === 'site_not_allowed', `clicked at ${denied}`)
+  const sitesNow = (await send({ type: 'browser.status' })).sites
+  check('and keeps it blocked, without asking again', sitesNow[`http://other.test:${SITE_PORT}`] === 'block'
+    && code(await call({ action: 'read_text' })) === 'site_not_allowed', JSON.stringify(sitesNow))
+  check('Allow once is not kept', !Object.hasOwn(sitesNow, `http://shop.test:${SITE_PORT}`))
+
+  // Stop
+  const stopping = call({ action: 'navigate', url: `http://third.test:${SITE_PORT}/` })
+  await until(async () => (await session()).ask?.site.includes('third.test'))
+  await send({ type: 'control.stop' })
+  check('Stop ends a call that is waiting', code(await stopping) === 'stopped_by_user')
+  check('Stop refuses the rest of that run', code(await call({ action: 'tabs' })) === 'stopped_by_user')
+  await sleep(1_500)
+  const after = await session()
+  check('nothing shows or stays answerable after Stop', after.ask === null && after.active === null && !pageAt('third.test'), JSON.stringify(after))
+  const next = await call({ action: 'tabs' }, { run: 'run-2' })
+  check('the next message can use the same tab', next.ok && next.result.tabs.some((tab) => tab.tabId === tabId), JSON.stringify(next))
+
+  // Allow always, then off in the middle of a wait
+  const always = call({ action: 'navigate', url: shopUrl }, { run: 'run-2' })
+  await panel.getByRole('button', { name: 'Always allow' }).click({ timeout: 10_000 })
+  check('Always allow works from the side panel, and is kept', code(await always) === 'ok'
+    && (await send({ type: 'browser.status' })).sites[`http://shop.test:${SITE_PORT}`] === 'allow')
+  const ending = call({ action: 'wait_for', text: 'never there', ms: 15_000 }, { run: 'run-2' })
+  await sleep(2_500)
+  const off = await send({ type: 'browser.disable' })
+  const stored = await worker.evaluate(() => chrome.storage.local.get('connection'))
+  check('turning it off forgets the connection at once', off.browser.state === 'off' && !stored.connection)
+  const ended = await Promise.race([ending, sleep(4_000).then(() => null)])
+  check('and ends the call in progress', ended === null || code(ended) === 'browser_off', JSON.stringify(ended))
+  const idle = beats
+  await sleep(3_000)
+  check('and stops checking in', beats === idle)
+} catch (error) {
+  check('the run finished', false, error.stack)
+} finally {
+  await context.close()
+  app.closeAllConnections(); app.close()
+  sites.closeAllConnections(); sites.close()
+}
+console.log(`${results.filter(Boolean).length}/${results.length} passed`)
+process.exit(results.every(Boolean) ? 0 : 1)

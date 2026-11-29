@@ -95,6 +95,13 @@ test('personal Computers enable Computer tools only in eligible Work chats', asy
   })
   assert.deepEqual(noComputerToolIds, baseToolIds)
 
+  const browserToolIds = await withPersonalComputerToolIds(baseToolIds, {
+    ...workParams, findPersonalComputer: async () => null, findPersonalBrowser: async () => ({ environmentId: 'env-chrome' }),
+  })
+  assert.deepEqual(browserToolIds, [...baseToolIds, 'chrome_browser'])
+  assert.equal(workToolIds.includes('chrome_browser'), false)
+  assert.equal(applyRuntimeToolGates(browserToolIds, { ...DEFAULT_OVERLAY_CAPABILITIES, computers: false }).includes('chrome_browser'), false)
+
   const capabilityOffToolIds = applyRuntimeToolGates(
     workToolIds,
     { ...DEFAULT_OVERLAY_CAPABILITIES, computers: false },

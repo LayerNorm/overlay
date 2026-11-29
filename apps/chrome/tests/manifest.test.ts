@@ -13,8 +13,12 @@ describe('manifest', () => {
     expect(id).toBe(CHROME_EXTENSION_ID)
   })
 
-  it('asks only for what the side panel uses', () => {
-    expect(manifest.permissions).toEqual(['sidePanel', 'scripting'])
+  it('asks only for what the side panel and browser control use', () => {
+    expect(manifest.permissions).toEqual(['sidePanel', 'scripting', 'storage', 'alarms', 'tabGroups'])
+    // A page that could load the approval page could trick the person into allowing a site.
+    expect(manifest.web_accessible_resources).toBeUndefined()
+    // Ed25519 in WebCrypto, for the device key.
+    expect(Number(manifest.minimum_chrome_version)).toBeGreaterThanOrEqual(137)
     // Host access is what lets the framed app keep its overlay.works sign-in, and lets "Add this page" read the tab.
     expect(manifest.host_permissions).toEqual(['https://*/*', 'http://*/*'])
     expect(manifest.externally_connectable).toBeUndefined()

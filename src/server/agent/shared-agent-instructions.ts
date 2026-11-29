@@ -24,6 +24,14 @@ export function computerCapabilityNote(availableTools: ReadonlySet<string>): str
   ].filter(Boolean).join('\n')
 }
 
+/** The person's own Chrome, which is neither a Computer nor a connected app. */
+export function chromeBrowserNote(availableTools: ReadonlySet<string>): string {
+  if (!availableTools.has('chrome_browser')) return ''
+  return '\n\nThe user\'s own browser: when they ask for something in "my browser" or Chrome, or on a site they are signed in to, call chrome_browser. ' +
+    'It is their real browser, so never use a Computer, a connected app or a cloud browser service instead, and never ask them to connect one. ' +
+    'If it is unavailable, tell them what its result says to turn on.'
+}
+
 /** How to use Data and APIs (search_apis, inspect_api, run_api) when they are offered. */
 export function apiToolsNote(availableTools: ReadonlySet<string>): string {
   if (!availableTools.has('search_apis')) return ''

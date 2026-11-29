@@ -1,0 +1,341 @@
+import type { BrowserToolRequest, ChromeBrowserAction, LocalToolOutcome } from '../protocol'
+import type { ActiveControl, PendingAsk } from '../messages'
+import { runPageAction, type PageCommand, type PageResult } from '../page/actions'
+import { drawPageUi, type PageUi } from '../page/ui'
+import { refusedPage, siteAccess, siteOf, type SiteDecision } from './sites'
+import { readLocal, readSession, updateSession, updateSites } from './store'
+
+export class ActionError extends Error {
+  constructor(readonly code: string, message: string) { super(message) }
+}
+
+const STOPPED = () => new ActionError('stopped_by_user', 'The person pressed Stop. Do not retry or continue in the browser. Tell them you stopped.')
+const AGENT_TAB = () => chrome.runtime.getURL('agent-tab.html')
+const IDLE_MS = 20_000
+const LOAD_MS = 15_000
+
+/** One call. `ended` is set the moment it is answered, so nothing it started can still act afterwards. */
+type Call = BrowserToolRequest & { ended: boolean }
+
+function alive(call: Call): void {
+  if (call.ended) throw STOPPED()
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Ends the call in progress: set while one runs. */
+let interrupt: ((error: ActionError) => void) | null = null
+/** Answers the approval being shown. */
+let answerAsk: { id: string; resolve: (decision: SiteDecision | 'ended') => void } | null = null
+let idleTimer: ReturnType<typeof setTimeout> | undefined
+/** Which tab an agent just acted in, so a tab that action opens joins the agent's. */
+let lastAction: { tabId: number; sessionId: string; agentName: string; at: number } | null = null
+
+async function draw(tabId: number, ui: PageUi): Promise<void> {
+  // Pages Chrome will not let an extension draw on (its own pages, errors) have nothing to show it on.
+  await chrome.scripting.executeScript({ target: { tabId }, func: drawPageUi, args: [ui] }).catch(() => undefined)
+}
+
+/**
+ * Shows who is in control in the tab, the side panel (which watches this state) and the toolbar button. With `call`,
+ * does nothing once that call has ended, so one that is finishing cannot bring the controls back after Stop.
+ */
+async function show(active: ActiveControl | null, ask: PendingAsk | null, call?: Call): Promise<void> {
+  const before = (await readSession()).active
+  await updateSession(() => call?.ended ? {} : { active, ask })
+  if (call?.ended) return
+  await chrome.action.setBadgeBackgroundColor({ color: '#188038' })
+  await chrome.action.setBadgeText({ text: ask ? '!' : active ? '●' : '' })
+  if (before?.tabId && before.tabId !== active?.tabId) await draw(before.tabId, null)
+  if (active?.tabId) {
+    await draw(active.tabId, { agentName: active.agentName, ask: ask?.inPage ? { id: ask.id, site: ask.site } : null })
+  }
+}
+
+async function getTab(tabId: number): Promise<chrome.tabs.Tab | null> {
+  return await chrome.tabs.get(tabId).catch(() => null)
+}
+
+/** Adds a tab to the agent's own group. Only tabs recorded here can be used by an agent. */
+async function adopt(tabId: number, request: Pick<BrowserToolRequest, 'sessionId' | 'agentName'>, makeCurrent: boolean): Promise<void> {
+  await updateSession((state) => ({
+    tabs: { ...state.tabs, [tabId]: request.sessionId },
+    ...(makeCurrent ? { current: { ...state.current, [request.sessionId]: tabId } } : {}),
+  }))
+  const tab = await getTab(tabId)
+  if (!tab) return
+  const known = (await readSession()).groups[request.sessionId]
+  const group = known === undefined ? null : await chrome.tabGroups.get(known).catch(() => null)
+  const groupId = group && group.windowId === tab.windowId
+    ? await chrome.tabs.group({ tabIds: [tabId], groupId: group.id })
+    : await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } })
+  await chrome.tabGroups.update(groupId, { title: request.agentName, color: 'green' })
+  await updateSession((state) => ({ groups: { ...state.groups, [request.sessionId]: groupId } }))
+}
+
+/** A new tab in the agents' own window, which never takes focus from the person. */
+async function openTab(request: Call): Promise<number> {
+  const { windowId } = await readSession()
+  const existing = windowId === null ? null : await chrome.windows.get(windowId).catch(() => null)
+  let tabId: number | undefined
+  if (existing?.id !== undefined) {
+    tabId = (await chrome.tabs.create({ windowId: existing.id, url: AGENT_TAB(), active: true })).id
+  } else {
+    const created = await chrome.windows.create({ url: AGENT_TAB(), focused: false, type: 'normal' })
+    tabId = created?.tabs?.[0]?.id
+    await updateSession(() => ({ windowId: created?.id ?? null }))
+  }
+  if (tabId === undefined) throw new ActionError('browser_failed', 'Chrome could not open a tab.')
+  await adopt(tabId, request, true)
+  return tabId
+}
+
+async function ownTab(request: Call, requested: number | undefined): Promise<chrome.tabs.Tab & { id: number }> {
+  const state = await readSession()
+  const tabId = requested ?? state.current[request.sessionId]
+  // Checked on every call: an agent can never name one of the person's tabs, or another conversation's.
+  const tab = tabId !== undefined && state.tabs[tabId] === request.sessionId ? await getTab(tabId) : null
+  if (!tab || tab.id === undefined) throw new ActionError('no_tab', 'You have no such tab. Use tabs to list yours, or new_tab to open one.')
+  return tab as chrome.tabs.Tab & { id: number }
+}
+
+async function loaded(tabId: number): Promise<chrome.tabs.Tab> {
+  // Gives a navigation that was just asked for time to start.
+  await sleep(300)
+  const until = Date.now() + LOAD_MS
+  for (;;) {
+    const tab = await getTab(tabId)
+    if (!tab) throw new ActionError('no_tab', 'The tab was closed.')
+    if (tab.status === 'complete' || Date.now() >= until) return tab
+    await sleep(200)
+  }
+}
+
+/** Requires the person's permission for a site, asking when they have not decided. Throws unless it is allowed. */
+async function requireSite(request: Call, tab: { id: number; url?: string }, url: string): Promise<void> {
+  const refused = refusedPage(url)
+  if (refused) throw new ActionError('page_refused', refused)
+  const site = siteOf(url)!
+  const denied = () => new ActionError('site_not_allowed', `The person did not allow ${site}. Do not retry or look for another way in. Tell them.`)
+  const access = siteAccess(site, (await readLocal()).sites, (await readSession()).once[request.runId] ?? [])
+  if (access === 'allow') return
+  if (access === 'block') throw denied()
+
+  const inPage = siteOf(tab.url ?? '') === site
+  const ask: PendingAsk = { id: crypto.randomUUID(), site, agentName: request.agentName, tabId: tab.id, inPage }
+  alive(request)
+  // Another site is never asked about on top of a page, which could disguise the question.
+  if (!inPage) await chrome.tabs.update(tab.id, { url: AGENT_TAB() })
+  const decision = new Promise<SiteDecision | 'ended'>((resolve) => { answerAsk = { id: ask.id, resolve } })
+  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, ask, request)
+  const { windowId } = await chrome.tabs.get(tab.id)
+  await chrome.windows.update(windowId, { drawAttention: true }).catch(() => undefined)
+  try {
+    const answer = await decision
+    if (answer === 'always') await updateSites((sites) => ({ ...sites, [site]: 'allow' }))
+    if (answer === 'deny') await updateSites((sites) => ({ ...sites, [site]: 'block' }))
+    if (answer === 'once') {
+      await updateSession((state) => ({ once: { ...state.once, [request.runId]: [...(state.once[request.runId] ?? []), site] } }))
+    }
+    if (answer === 'deny' || answer === 'ended') {
+      if (!inPage) await chrome.tabs.goBack(tab.id).catch(() => undefined)
+      throw answer === 'deny' ? denied() : STOPPED()
+    }
+  } finally {
+    if (answerAsk?.id === ask.id) answerAsk = null
+    await updateSession((state) => state.ask?.id === ask.id ? { ask: null } : {})
+  }
+}
+
+/** Runs an action in the tab's page, which must be on a site the person allowed. */
+async function inPage(request: Call, tab: chrome.tabs.Tab & { id: number }, command: PageCommand): Promise<Record<string, unknown>> {
+  const url = tab.url ?? ''
+  await requireSite(request, tab, url)
+  alive(request)
+  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
+  alive(request)
+  lastAction = { tabId: tab.id, sessionId: request.sessionId, agentName: request.agentName, at: Date.now() }
+  let outcome: PageResult | undefined
+  try {
+    const [injected] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: runPageAction, args: [new URL(url).origin, command] })
+    outcome = injected?.result as PageResult | undefined
+  } catch {
+    throw new ActionError('page_unavailable', 'This page cannot be read, or it changed during the action. Take a new snapshot.')
+  }
+  if (!outcome) throw new ActionError('page_unavailable', 'The page changed during the action. Take a new snapshot.')
+  if (!outcome.ok) throw new ActionError(outcome.code, outcome.message)
+  return { tabId: tab.id, ...outcome.result }
+}
+
+/** Where a tab is. An address the person has not allowed is cut to its site, since the rest can hold private data. */
+async function place(request: Call, tab: chrome.tabs.Tab): Promise<Record<string, unknown>> {
+  const url = tab.url ?? ''
+  const site = siteOf(url)
+  if (!site) return { tabId: tab.id, url: '', title: '' }
+  const allowed = !refusedPage(url) && siteAccess(site, (await readLocal()).sites, (await readSession()).once[request.runId] ?? []) === 'allow'
+  return allowed ? { tabId: tab.id, url, title: tab.title ?? '' } : { tabId: tab.id, url: new URL(url).origin, title: '' }
+}
+
+async function goTo(request: Call, tab: chrome.tabs.Tab & { id: number }, url: string): Promise<Record<string, unknown>> {
+  await requireSite(request, tab, url)
+  alive(request)
+  await chrome.tabs.update(tab.id, { url })
+  const done = await loaded(tab.id)
+  alive(request)
+  await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
+  return await place(request, done)
+}
+
+async function perform(request: Call): Promise<Record<string, unknown>> {
+  const input: ChromeBrowserAction = request.input
+  if (input.action === 'tabs') {
+    const state = await readSession()
+    const mine = await Promise.all(Object.entries(state.tabs).filter(([, owner]) => owner === request.sessionId).map(([id]) => getTab(Number(id))))
+    return { tabs: await Promise.all(mine.filter((tab) => tab !== null).map(async (tab) => ({
+      ...await place(request, tab), current: tab.id === state.current[request.sessionId],
+    }))) }
+  }
+  if (input.action === 'new_tab') {
+    // Refused before a tab opens, so a refusal leaves nothing behind.
+    const refused = refusedPage(input.url)
+    if (refused) throw new ActionError('page_refused', refused)
+    const tabId = await openTab(request)
+    try {
+      return await goTo(request, { ...(await chrome.tabs.get(tabId)), id: tabId }, input.url)
+    } catch (error) {
+      await chrome.tabs.remove(tabId).catch(() => undefined)
+      throw error
+    }
+  }
+
+  const tab = await ownTab(request, input.tabId)
+  alive(request)
+  if (input.action === 'close_tab') {
+    await chrome.tabs.remove(tab.id)
+    return {}
+  }
+  await updateSession((state) => ({ current: { ...state.current, [request.sessionId]: tab.id } }))
+  switch (input.action) {
+    case 'switch_tab':
+      await chrome.tabs.update(tab.id, { active: true })
+      await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
+      return await place(request, tab)
+    case 'navigate': return await goTo(request, tab, input.url)
+    case 'back':
+    case 'forward':
+    case 'reload': {
+      if (input.action === 'reload') await chrome.tabs.reload(tab.id)
+      else {
+        const move = async () => {
+          alive(request)
+          await (input.action === 'back' ? chrome.tabs.goBack(tab.id) : chrome.tabs.goForward(tab.id))
+            .catch(() => { throw new ActionError('no_history', `There is no page to go ${input.action} to.`) })
+        }
+        await move()
+        // Skip the page where the extension asked about a site.
+        if ((await loaded(tab.id)).url?.startsWith(AGENT_TAB())) await move()
+      }
+      return await place(request, await loaded(tab.id))
+    }
+    case 'wait_for': {
+      const until = Date.now() + (input.ms ?? 10_000)
+      for (;;) {
+        const { found } = await inPage(request, await ownTab(request, tab.id), { action: 'has_text', text: input.text })
+        if (found === true || Date.now() >= until) return { tabId: tab.id, found: found === true }
+        await sleep(500)
+      }
+    }
+    default: {
+      const { tabId: _tabId, ...command } = input
+      const result = await inPage(request, tab, command)
+      if (input.action === 'snapshot' || input.action === 'read_text') return result
+      // Report where the action led, which may be a site the person has not allowed yet.
+      return { ...result, ...await place(request, await loaded(tab.id)) }
+    }
+  }
+}
+
+/** Runs one call. Stop, turning the browser off and the deadline all end it at once. */
+export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: number): Promise<LocalToolOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const call: Call = { ...request, ended: false }
+  let halted = false
+  try {
+    if ((await readSession()).stopped.includes(request.runId)) throw STOPPED()
+    clearTimeout(idleTimer)
+    const ended = new Promise<never>((_, reject) => {
+      interrupt = reject
+      timer = setTimeout(() => reject(new ActionError('timed_out',
+        'The person did not answer, or the page took too long. Do not retry. Ask them to look at Chrome.')), Math.max(0, deadlineAt - Date.now() - 5_000))
+    })
+    await updateSession(() => ({ active: { runId: request.runId, agentName: request.agentName, tabId: null } }))
+    return { ok: true, result: await Promise.race([perform(call), ended]) }
+  } catch (error) {
+    const known = error instanceof ActionError ? error : new ActionError('browser_failed', 'Chrome could not do that.')
+    halted = known.code === 'stopped_by_user' || known.code === 'browser_off'
+    return { ok: false, error: { code: known.code, message: known.message.slice(0, 2_000) } }
+  } finally {
+    call.ended = true
+    clearTimeout(timer)
+    interrupt = null
+    // Nothing may stay answerable after its call has ended. This also lets a waiting call clean up its tab.
+    answerAsk?.resolve('ended')
+    answerAsk = null
+    if (halted) await clearControl()
+    else {
+      await show((await readSession()).active, null)
+      idleTimer = setTimeout(() => { void clearControl() }, IDLE_MS)
+    }
+  }
+}
+
+/** Removes every sign of control. Also run when the service worker starts, after Chrome may have stopped it mid-call. */
+export async function clearControl(): Promise<void> {
+  clearTimeout(idleTimer)
+  await show(null, null)
+}
+
+/** Answers the approval being shown; false when it is not the one on screen. */
+export function answer(id: string, decision: SiteDecision): boolean {
+  if (answerAsk?.id !== id) return false
+  answerAsk.resolve(decision)
+  return true
+}
+
+/** Stops the run that is using the browser, and refuses the rest of it. */
+export async function stopActive(): Promise<void> {
+  const { active } = await readSession()
+  if (active) await updateSession((state) => ({ stopped: [...state.stopped.filter((id) => id !== active.runId), active.runId].slice(-200) }))
+  interrupt?.(STOPPED())
+  await clearControl()
+}
+
+/** The browser was turned off: end the call in progress and forget what agents were using. Their tabs stay open. */
+export async function endAll(): Promise<void> {
+  interrupt?.(new ActionError('browser_off', 'The person turned off "Let agents use this browser". Do not retry. Tell them.'))
+  await clearControl()
+  await updateSession(() => ({ tabs: {}, current: {}, groups: {}, windowId: null, once: {} }))
+}
+
+export function watchTabs(): void {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void updateSession((state) => {
+      const { [tabId]: _removed, ...tabs } = state.tabs
+      return { tabs, current: Object.fromEntries(Object.entries(state.current).filter(([, id]) => id !== tabId)) }
+    })
+  })
+  // A tab opened by the agent's own click belongs to it. One the person opens from the same page later does not.
+  chrome.tabs.onCreated.addListener((tab) => {
+    const from = lastAction
+    if (tab.id === undefined || !from || tab.openerTabId !== from.tabId || Date.now() - from.at > 2_000) return
+    void adopt(tab.id, from, true).catch(() => undefined)
+  })
+  // A new page in the tab has none of the extension's UI yet.
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.status !== 'complete') return
+    void readSession().then(({ active, ask }) => {
+      if (active?.tabId !== tabId) return
+      return draw(tabId, { agentName: active.agentName, ask: ask?.inPage && ask.tabId === tabId ? { id: ask.id, site: ask.site } : null })
+    })
+  })
+}

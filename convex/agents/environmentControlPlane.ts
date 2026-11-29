@@ -11,6 +11,7 @@ const anyObject = v.any()
 const filesystemGrant = v.union(
   v.object({ mode: v.literal('selected_roots'), roots: v.array(v.string()) }),
   v.object({ mode: v.literal('all_user_files') }),
+  v.object({ mode: v.literal('none') }),
 )
 const environmentInput = v.object({
   id: v.string(), workspaceId: v.string(), kind: v.string(), name: v.string(), status: v.string(),
@@ -53,8 +54,12 @@ function assertExpiry(expiresAt: number, now: number, maxLifetimeMs: number, cod
 function assertCapabilities(capabilities: unknown) {
   if (new TextEncoder().encode(JSON.stringify(capabilities)).byteLength > MAX_CAPABILITY_BYTES) throw new Error('AGENT_CAPABILITIES_TOO_LARGE')
 }
-function assertFilesystemGrant(grant: { mode: 'selected_roots'; roots: string[] } | { mode: 'all_user_files' }) {
-  if (grant.mode === 'all_user_files') return
+/** `none` is a browser's grant: a browser gets no other, and a machine never gets it. */
+function assertGrantFitsKind(kind: string, grant: { mode: string }) {
+  if ((kind === 'browser') !== (grant.mode === 'none')) throw new Error('AGENT_FILESYSTEM_GRANT_KIND_INVALID')
+}
+function assertFilesystemGrant(grant: { mode: 'selected_roots'; roots: string[] } | { mode: 'all_user_files' } | { mode: 'none' }) {
+  if (grant.mode !== 'selected_roots') return
   if (grant.roots.length === 0 || grant.roots.length > 100) throw new Error('AGENT_FILESYSTEM_ROOTS_INVALID')
   const seen = new Set<string>()
   for (const root of grant.roots) {
@@ -183,6 +188,10 @@ export const approveEnvironmentByServer = mutation({
     if (!environment || environment.workspaceId !== args.workspaceId || environment.status !== 'pending') return null
     const enrollment = await ctx.db.query('agentEnrollmentSessions').withIndex('by_environmentId', q => q.eq('environmentId', args.environmentId)).unique()
     if (!enrollment || enrollment.status !== 'redeemed' || enrollment.expiresAt <= args.now) return null
+    assertGrantFitsKind(environment.kind, args.filesystemGrant)
+    // Whoever approves an environment becomes the only person who can use it. A browser holds its owner's sign-ins, so
+    // only the person who started connecting it may approve it, whatever their role.
+    if (environment.kind === 'browser' && enrollment.createdByUserId !== args.approvedByUserId) return null
     const updates = { status: 'offline', filesystemGrant: args.filesystemGrant, approvedByUserId: args.approvedByUserId, approvedAt: args.now, updatedAt: args.now }
     await ctx.db.patch(environment._id, updates)
     await ctx.db.patch(enrollment._id, { status: 'approved', approvedAt: args.now, updatedAt: args.now })
@@ -196,6 +205,7 @@ export const updateEnvironmentFilesystemGrantByServer = mutation({
     assertFilesystemGrant(args.filesystemGrant)
     const environment = await ctx.db.query('agentEnvironments').withIndex('by_environmentId', q => q.eq('environmentId', args.environmentId)).unique()
     if (!environment || environment.workspaceId !== args.workspaceId || !environment.approvedAt || environment.status === 'pending' || environment.status === 'revoked') return null
+    assertGrantFitsKind(environment.kind, args.filesystemGrant)
     await ctx.db.patch(environment._id, { filesystemGrant: args.filesystemGrant, updatedAt: args.now })
     return { ...toEnvironment(environment), filesystemGrant: args.filesystemGrant, updatedAt: args.now }
   },

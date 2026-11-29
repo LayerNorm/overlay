@@ -162,6 +162,12 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
     capability: 'local_computer',
   },
   {
+    id: 'browser',
+    label: 'Your browser',
+    description: 'Use your own Chrome, with your sign-ins, when you allow it.',
+    toolIds: ['chrome_browser'],
+  },
+  {
     id: 'agents',
     label: 'Agents',
     description: 'Ask other agents in the workspace for help, read their answers and post into conversations they share, and create or update agents. Agents act for the same person, under a limit on how far a question can be passed on.',
@@ -225,6 +231,7 @@ const LATER_GROUP_MEMBERS: ReadonlyArray<{ grantedBy: readonly string[]; adds: r
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_agents', 'ask_agent', 'read_agent_reply', 'resolve_assignment', 'post_message'] },
   { grantedBy: ['ask_agent'], adds: ['resolve_assignment', 'read_agent_reply'] },
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_tasks', 'get_task', 'create_task', 'update_task', 'comment_on_task', 'archive_task', 'restore_task'] },
+  { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['chrome_browser'] },
 ]
 
 export function normalizeAgentToolGrant(allowedToolIds: readonly string[]): string[] {
