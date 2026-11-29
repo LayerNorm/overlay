@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Chrome extension mockup (internal/plans/CHROME_EXTENSION_PARITY_PLAN.md).
-  The side panel is the production app from chrome-extension-app.html
+  The side panel is the production app from built/chrome-extension-app.html, which is not committed
   (MOCKUP_FEATURE=chrome-extension node internal/plans/mockups/overlay-app/build.mjs).
   The Chrome window and the sample site are stand-ins; the bar at the top, the pill and the
   download bar are the proposed in-page UI the extension draws over a page.
@@ -209,7 +209,7 @@
     </aside>
   </div>
 </div>
-<div class="note">Mockup. The side panel is the production app (<code>chrome-extension-app.html</code>) at side-panel width. The page, tab strip and toolbar are stand-ins for Chrome; the bar at the top of the page, the download bar and the pill at the bottom are what the extension adds.</div>
+<div class="note">Mockup. The side panel is the production app (<code>built/chrome-extension-app.html</code>) at side-panel width. The page, tab strip and toolbar are stand-ins for Chrome; the bar at the top of the page, the download bar and the pill at the bottom are what the extension adds.</div>
 
 <script>
   const PANELS = {
@@ -236,7 +236,7 @@
     $('badge').style.display = active ? '' : 'none'
     $('group').style.opacity = active ? '1' : '.55'
     $('pill-text').textContent = state === 'ask' ? 'Atlas is waiting for you' : state === 'download' ? 'Atlas is waiting for you' : 'Atlas is using this tab'
-    const src = 'chrome-extension-app.html' + (theme === 'dark' ? '?theme=dark' : '') + PANELS[panel]
+    const src = 'built/chrome-extension-app.html' + (theme === 'dark' ? '?theme=dark' : '') + PANELS[panel]
     if ($('app').getAttribute('src') !== src) $('app').setAttribute('src', src)
     const query = new URLSearchParams({ ...(theme === 'dark' ? { theme } : {}), ...(panel !== 'thread' ? { panel } : {}), ...(state !== 'working' ? { state } : {}) })
     history.replaceState(null, '', query.toString() ? '?' + query : location.pathname)

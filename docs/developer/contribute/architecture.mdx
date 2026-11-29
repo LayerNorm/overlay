@@ -301,14 +301,11 @@ analytics.
 ## Convex
 
 Development commonly uses a separate dev deployment from production. Follow
-[Worktree Staging QA](https://github.com/LayerNorm/overlay/blob/main/internal/develop/worktree-staging-qa.md) and
-[Convex Workflow](https://github.com/LayerNorm/overlay/blob/main/internal/develop/convex-workflow.md) for the deployment lane that matches
-the current revision. Deploy Convex only from the matching release worktree:
+[Convex Workflow](https://github.com/LayerNorm/overlay/blob/main/internal/develop/convex-workflow.md).
+Pull request builds deploy only their own preview backend. Customer production
+deploys only for backend changes, from clean, current canonical main:
 
 ```bash
-# Dedicated staging worktree, for a staging release candidate
-bun run convex:push:dev
-
 # Clean canonical main worktree, after the main web deployment is live
 bun run convex:push:prod
 ```

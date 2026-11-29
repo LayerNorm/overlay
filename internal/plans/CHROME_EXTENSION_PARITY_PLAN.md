@@ -3,7 +3,7 @@
 Status: Approved 2026-11-28 (web-in-panel). Phase 1 is in review (PR 706), not merged. Phase 2 and the core of Phase 3 are implemented on `codex/chrome-browser-control`, not merged or deployed. The rest of Phase 3, and Phases 4–5, are not done.
 
 Mockup: `internal/plans/mockups/chrome-extension.html` (Chrome window, page consent bar, controlled-tab
-pill, and the real app at side-panel width from `chrome-extension-app.html`, feature `chrome-extension`).
+pill, and the real app at side-panel width from `built/chrome-extension-app.html`, feature `chrome-extension`; built pages are not committed).
 
 ## Goal
 

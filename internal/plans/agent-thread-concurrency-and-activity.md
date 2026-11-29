@@ -14,7 +14,7 @@ Sections 2 and beyond remain design proposals.
 
 ## Mockup
 
-The original standalone prototype for this plan has been replaced by `mockups/overlay-app.html`, which renders the shipped agent threads, activity lines and right panel from production components (Git history keeps the old prototype).
+The original standalone prototype for this plan has been replaced by `mockups/built/overlay-app.html`, which renders the shipped agent threads, activity lines and right panel from production components (Git history keeps the old prototype).
 
 - The initial view has two working threads, one unseen completed result, and an already-read result.
 - **Simulate completion** finishes a background task first, changes its sidebar status, moves it to the top, and shows a completion toast.

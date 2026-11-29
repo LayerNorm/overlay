@@ -11,16 +11,10 @@ Plan: `internal/plans/SLACK_WORKSPACE_OVERLAY_PLAN.md`. Setup and status: `inter
   - Interactivity request URL: the same `…/api/v1/integrations/slack/events` (Phase 2 approval and private-handoff buttons).
   - App Home: Messages tab on.
   - Preview environment on `overlay-landing`: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` and `SLACK_ENCRYPTION_KEY` (`openssl rand -base64 32`). Then tell the agent so it can run the Slack QA end to end.
-- [x] **Production Slack app** (added 2026-11-23, done 2026-11-24). The "Overlay" app points at overlay.works, the four `SLACK_*` values are in Production, and Public Distribution is on, so any Slack workspace can install it from Settings. Not listed on the Slack Marketplace; that is a separate review if wanted.
 - [ ] **Confirm web-reply attribution** (added 2026-11-23). Phase 2 posts a member's web reply into Slack as the Overlay bot, with their name on the message. Posting as the person would need Slack user tokens, or `chat:write.customize`, which the plan rules out. Change this if you want it to look different.
 - [ ] **Confirm what Slack users without an Overlay account get** (added 2026-11-23). Phase 1 only offers *Ask them to link*. *Channel access only* (answers without workspace data) is Phase 3.
 
 - [ ] **Decide who pays for Slack answers to people without an Overlay account** (added 2026-11-23). *Channel access only* would let anyone in the Slack workspace ask Overlay, without workspace data or actions. They have no Overlay user, so the model cost has to land on the workspace, on whoever installed the app, or the option stays off. Phase 3 ships without it.
-
-## Workspace and Personal
-
-Rules and where they're enforced: `internal/develop/workspace-and-personal.md`. The plan shipped in full (P1–P7, PRs 616, 617, 620, 621).
-
 
 ## Chief of Staff harness
 
@@ -45,7 +39,7 @@ Plan: the "Overlay web: UI snappiness plan (v2)" note. Baseline tooling: `intern
 
 ## Files on every computer (later)
 
-Plan: `internal/plans/FILES_ON_COMPUTERS_PLAN.md`. The first version copies only a thread's chosen folders; these come after it.
+Rules: `internal/develop/thread-folders.md`. Mount design: `internal/plans/mockups/files-on-computers-architecture.html`. The first version copies only a thread's chosen folders; these come after it.
 
 - [ ] **Mount Overlay Files at `/overlay` on cloud computers** (added 2026-11-15). Lets an agent see the whole workspace and edits made in the app during a run, without copying anything in first. Build a WebDAV endpoint over FileService (list, read, save, create, move, delete; a save based on an older version becomes a copy; large files through short-lived links) and mount it with `rclone mount --vfs-cache-mode full`. Each computer gets its own short-lived credential, limited to workspace files and revoked when the computer stops. Phase 0 results (`scripts/qa/fuse-mount-check.ts`, `scripts/qa/boat-stop-control.ts`):
   - Boat computers support FUSE without extra privileges. List, search, reads, saves, rename, delete, a remount and a crash all work. Saves reach the server in about 6 s, and server changes show within about 5 s.
@@ -55,9 +49,13 @@ Plan: `internal/plans/FILES_ON_COMPUTERS_PLAN.md`. The first version copies only
 - [ ] **Personal and workspace computers** (added 2026-11-15). Today a Mac is a personal computer: only its owner's threads can run on it, and a workspace agent can't use a teammate's Mac. Give every computer a scope instead, personal or workspace, so a workspace can attach its own machines (a shared Mac mini, a VPS) that any member's workspace threads can run on. Needs: a scope on the computer record chosen when it is added, who may add and remove workspace computers, enrollment for headless machines without the desktop app, and the "Runs on" picker listing workspace computers to every member.
 - [ ] **Google Drive folders** (added 2026-11-15). Drive folders in Files that agents can work in, saved back to Drive with Drive's own version history, and Google Docs converted to and from Markdown. Use our own Google sign-in and Google's file picker; keep Composio for the agent's ordinary Drive tools. First check whether the non-sensitive `drive.file` permission covers the files inside a folder picked in the file picker; Google's docs don't say. This needs a test OAuth client and a Google account. If it doesn't, full Drive access needs Google's review and a yearly security assessment.
 
+- [ ] **Finish checking thread folders** (from the files plan, 2026-11-28). Its last update left these untested: two Macs at once, adding a Mac folder from the dialog, and the GitHub App end to end (the App had not been registered). Check current production settings first.
+- [ ] **Show GitHub and Mac folders as rows in Files** (from the files plan, 2026-11-28).
+- [ ] **File version history** (from the files plan, 2026-11-28). Files keeps only the newest version, so a bad agent save is hard to undo.
+
 ## Computers and remote control
 
-Design: `internal/plans/mockups/local-and-cloud.html`; rules: `internal/develop/thread-folders.md`. The first version is only Local and Cloud: a thread runs on the computer the desktop app is open on, or on the cloud computer. A local thread works in a folder on that computer, an Overlay Files folder or none; a cloud thread works in an Overlay Files folder, a GitHub repository or none, chosen from the + menu on the web. Both choices are made before a thread's first message and can't be changed after it. Local threads are saved to the cloud, so they can be read anywhere, but continue only on their computer. These come after it.
+Mockup feature: `local-and-cloud`; rules: `internal/develop/thread-folders.md`. The first version is only Local and Cloud: a thread runs on the computer the desktop app is open on, or on the cloud computer. A local thread works in a folder on that computer, an Overlay Files folder or none; a cloud thread works in an Overlay Files folder, a GitHub repository or none, chosen from the + menu on the web. Both choices are made before a thread's first message and can't be changed after it. Local threads are saved to the cloud, so they can be read anywhere, but continue only on their computer. These come after it.
 
 - [ ] **Remote control** (added 2026-11-16). Start or continue a thread on your computer from the web or your phone, and let automations use it. Needs a setting on the computer ("Use from my other devices", off by default), a permission structure for what may be done remotely, and the message box on local threads opened elsewhere (today they are read-only there).
 - [ ] **Several computers** (added 2026-11-16). List each of a person's computers by name in "Runs on", with online and offline states, and let a thread be moved between them. Wait for remote control: without it only the computer you are on can run a thread.
@@ -72,11 +70,6 @@ Design: `internal/plans/mockups/local-and-cloud.html`; rules: `internal/develop/
   renders "Agent not found" (not a re-auth prompt) when the WorkOS token
   lapses mid-session: `agents.get` 401s → `loadFailed` → not-found copy.
   Consider distinguishing auth failure from genuinely missing agents.
-
-## Harness implementation (archived)
-
-The managed harness agents rollout (Vercel Sandbox) was completed and then the
-feature was removed; the rollout history lives in git history.
 
 ## Self-hosting roadmap
 
@@ -105,14 +98,6 @@ touch it if a customer explicitly requires a Postgres app-data backend.
   only matter if Overlay hosts many tenants itself. Re-read the FSL before
   any managed-hosting shape; this version is closest to the license line.
 
-## Overlay Cloud agents (Phase 6)
-
-- [x] Hosted third-party Overlay Cloud image provisioning retired. Do not rebuild or publish
-  `infra/agent-image`; retain shared sandbox metering and provider cleanup infrastructure.
-- [x] **Hermes on Overlay Cloud — dropped (2026-10-03).** Boat's lazy Hermes install fails, and pre-installing with `UV_PYTHON_INSTALL_DIR` / `UV_CACHE_DIR` on the real disk did not help: the base layer's filesystem drops files while uv unpacks (`EXTERNALLY-MANAGED`, `_sysconfigdata_`, wheel `.dist-info` errors). Hermes stays hidden from the pickers (`SELECTABLE_AGENT_PROVIDER_IDS`); retry only if Boat's base layer changes.
-- [ ] **Cursor agent live test** — needs a `CURSOR_API_KEY`.
-- [ ] **Codex live test** — needs an approved ChatGPT device code; then two Codex agents on one account.
-
 ## Workspace billing (deferred)
 
 - [ ] **Per-agent spend caps** (deferred 2026-10-06). A workspace with a plan draws every run from one shared pool; per-member limits already exist (`configureSpendLimit`). A cap per agent or automation would stop one runaway resource from draining the pool. Not in the first version of workspace billing: build it when a pool is actually shared by several people. Needs: a limit keyed by resource id beside the member limit, checked in the same reservation path as `reserveWorkspace`, and a row on the workspace billing tab.
@@ -126,3 +111,44 @@ touch it if a customer explicitly requires a Postgres app-data backend.
 
 - [ ] **MCP approval gate (Overlay tools called by Claude Code / Codex over MCP) still lets the agent move on.** `mcp-approval-gate.ts` waits 25 s for the answer, then returns "waiting for approval, call again" and the agent keeps responding meanwhile (hosts time MCP calls out in about a minute). The permission cards for the agent's own shell/file/tool requests now stop the transcript at the card (`partsUntilPendingRequest`); this path needs a real pause (progress notifications to extend the host's timeout, or holding the call until answered). Cards stay; improve, do not remove (owner, 2026-10-07).
 - [ ] **Hold the agent's own output while a card is pending, on the host.** Today only the view stops at the card; sibling tool calls the agent started in parallel still run and appear after the answer.
+
+## Carried over from finished plans (2026-11-28)
+
+These plans' main work merged and the plans were deleted. Git history has the full plans. This is what they listed as unfinished; check current code before starting an item.
+
+### Automations and connectors
+
+- [ ] **Remove the old automation runner.** `automation-run.ts`, `automation-agent-turn.ts`, `automation-harness-steps.ts`, the automation branch of `automation-turn-runner.ts`, the approve, stream and events routes, and the graph and run-visualization fields. The plan says runs no longer reach them, but tests and other harness code still refer to them, so trace the callers first. Update `internal/develop/tool-catalog.md` and the API route catalog.
+- [ ] **Keep the user's words in chat-drafted automations.** `draft_automation_from_chat` rewrote requests into generic steps and defaulted to 14:00 UTC.
+- [ ] **Mark scheduled messages.** Show "Scheduled · 9:00 AM" on the message, and tell agent threads, not only chats, that it was scheduled.
+- [ ] **Create the default role before API-only accounts run automations.** Without it, every run failed with `authorization_denied models.use`. The role is created when the app shell loads.
+- [ ] **Check in production:** scheduled runs, runs waiting for an answer or approval, and connector sign-in returning to the original tab (Gmail and Slack, in Chrome and Safari, from Connectors and onboarding).
+
+### Queue and steer
+
+- [ ] **Server-side queue** that drains with the tab closed, plus *Steered* and *From queue* labels in the transcript.
+- [ ] **SDK steering inside a run** once `WorkflowAgent` supports durable steering (vercel/ai#24448).
+- [ ] **Check the gaps:** steering while a chat tool call is visibly running, and Stop pausing the queue in an agent thread.
+
+### Prompt caching
+
+- [ ] **Keep tool choice constant** for progress updates and final answers. Changing it misses the cache.
+- [ ] **Use the 1-hour cache lifetime** only for automations and children that wait.
+- [ ] **Store the cache hit rate per run** and show it in the operator console. Check that cache reads and writes are billed at their own rates, and confirm in a multi-step run that most input tokens after the first step are cache reads.
+
+### CI speed
+
+Measure with `node scripts/ci/ci-timing-audit.mjs` before and after each change. Never drop required checks.
+
+- [ ] **Measure the cache changes** from PR 628: whether main fills the caches, and the PR hit rate.
+- [ ] **Speed up compilation**, the slowest job: measure a larger paid runner, and separately Turbopack for CI and Vercel together.
+- [ ] **Combine the three small checks** (secret scan, public env guard, dependency review) into one job. Needs a branch protection change.
+- [ ] **Prebuilt runner image.** Needs GitHub larger runners, so decide after measuring compilation.
+- [ ] **Balance test shards** using recorded file times.
+- [ ] **Run only affected tests on PRs**, after proving that a hidden breaking change still fails. The merge queue keeps running everything.
+- [ ] **Extend the local hooks** with staged-file lint and static guards, then fail jobs that go over a time budget once targets are met.
+- [ ] **Decide on the GitHub Team plan** (owner), which raises the limit from 20 to 60 jobs at once.
+
+### Brand
+
+- [ ] **Check the O mark on desktop and mobile**: app icons, the desktop tray and onboarding, and the mobile adaptive icon and splash. Both were deferred from the web rollout, and some of this has changed since.
