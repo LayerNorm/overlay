@@ -1217,6 +1217,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           'Passwords, one-time codes and payment details are always refused: ask the person to enter those themselves. ' +
           'For a click that may send, buy, post or delete something, pass confirm: true. ' +
           'Check the result before reporting it: the Media lines in a snapshot say whether video or audio is really playing. ' +
+          'If it is still paused after one click on Play, Chrome is waiting for a real click: ask the person to press Play in your tab, and never say it is playing. ' +
           'new_tab and navigate need url; click and hover need ref; type needs ref and text; select needs ref and value; press needs keys; scroll needs direction and amount; wait_for needs text; switch_tab and close_tab need tabId.',
         inputSchema: computerToolInputSchema(chromeBrowserFields, chromeBrowserVariants),
         ...(options.computerApprovalContext !== undefined

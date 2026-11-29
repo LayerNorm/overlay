@@ -87,8 +87,11 @@ and the extension runs it. The extension enforces these rules itself, whatever t
 - **Works on plain http too.** Page code cannot use secure-context APIs such as `crypto.randomUUID`.
 
 Known limits: events are synthetic, so some sites ignore them; sites in frames are not read; and Chrome
-can block sound or video that starts without the person's own click. Snapshots therefore report whether
-media is really playing. Screenshots, downloads, sharing a tab, form fill, console and network are not built.
+can block sound that starts without the person's own click. On YouTube in a new Chromium profile, the
+video opened but stayed paused, even after a synthetic click on Play. Chrome may allow it on sites
+where the person often plays media (not tested). Snapshots report whether media is really playing, and
+the tool tells the agent to ask the person to press Play. When testing this, do not use Playwright's
+`evaluate`: it counts as a click and unlocks sound. Screenshots, downloads, sharing a tab, form fill, console and network are not built.
 
 ## Building and testing
 
