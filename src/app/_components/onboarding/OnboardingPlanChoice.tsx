@@ -9,6 +9,7 @@ import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import { DESKTOP_DOWNLOAD_PATH } from '@/shared/web/latest-release'
 import { isWorkspaceTrial } from '@/shared/billing/execution-access'
+import { useLiveWorkTask, useLiveWorkThread } from '@/features/work/lib/use-live-work'
 import { navigateToOnboardingCheckout } from './checkout-navigation'
 import { trackOnboarding } from './onboarding-analytics'
 import { planChoiceReason, type PlanChoiceReason, type PlanChoiceSeen } from './plan-choice'
@@ -88,12 +89,16 @@ function readSeen(workspaceId: string): PlanChoiceSeen {
 }
 
 /** Watches the onboarding task and the workspace's trial, and shows the plan choice once for each reason. */
-export function OnboardingPlanGate({ workspaceId, taskStatus, summary }: {
+export function OnboardingPlanGate({ workspaceId, taskId, summary }: {
   workspaceId: string
-  taskStatus?: string
+  taskId: string
   summary: WorkspaceBillingSummaryResponse | null | undefined
 }) {
   const [seen, setSeen] = useState(() => readSeen(workspaceId))
+  // An agent's reply finishes its turn but leaves the task's status alone, so both count.
+  const task = useLiveWorkTask(taskId)
+  const thread = useLiveWorkThread(taskId, true)
+  const taskFinished = (thread?.visible === true && thread.state === 'finished') || task?.status === 'review' || task?.status === 'done'
   const endsAt = summary && isWorkspaceTrial(summary.subscription) ? summary.subscription.currentPeriodEnd : undefined
   const [expiredAt, setExpiredAt] = useState<number | null>(null)
   useEffect(() => {
@@ -101,7 +106,7 @@ export function OnboardingPlanGate({ workspaceId, taskStatus, summary }: {
     const timer = window.setTimeout(() => setExpiredAt(endsAt), Math.max(0, endsAt - Date.now()))
     return () => window.clearTimeout(timer)
   }, [endsAt])
-  const reason = planChoiceReason({ taskStatus, summary, seen, expired: endsAt !== undefined && expiredAt === endsAt })
+  const reason = planChoiceReason({ taskFinished, summary, seen, expired: endsAt !== undefined && expiredAt === endsAt })
   useEffect(() => { if (reason === 'first_task') trackOnboarding('onboarding_task_completed', {}) }, [reason])
   if (!reason || !summary) return null
   const close = () => {

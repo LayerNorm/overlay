@@ -27,7 +27,6 @@ import styles from "./onboarding.module.css";
 import { trackOnboarding } from "./onboarding-analytics";
 import { OnboardingPlanGate } from "./OnboardingPlanChoice";
 import { enableChecklist } from "./onboarding-checklist-state";
-import { useLiveWorkTask } from "@/features/work/lib/use-live-work";
 
 const OnboardingConversation = dynamic(
   () => import("./OnboardingConversation").then((mod) => ({ default: mod.OnboardingConversation })),
@@ -168,7 +167,6 @@ function AuthenticatedOnboardingShell({
   };
   const billingRecovery = pathname?.endsWith('/settings') && result?.session?.step === 'task';
   const firstTaskId = result?.completed && result.session?.flowVersion === 4 ? result.session.taskId ?? null : null;
-  const firstTask = useLiveWorkTask(firstTaskId);
   const locked = !bypass && !billingRecovery && (!result || desktopSetup || (active && !result.completed) || Boolean(handoff));
   const visibleSession = handoff?.view ?? result?.session;
   const showConversation =
@@ -244,7 +242,7 @@ function AuthenticatedOnboardingShell({
           {children}
         </OnboardingHandoff> : null}
         {intro && !billingRecovery && billingSummary ? <OnboardingIntro onDone={dismissIntro} /> : null}
-        {!locked && firstTaskId ? <OnboardingPlanGate workspaceId={workspaceId} taskStatus={firstTask?.status} summary={billingSummary} /> : null}
+        {!locked && firstTaskId ? <OnboardingPlanGate workspaceId={workspaceId} taskId={firstTaskId} summary={billingSummary} /> : null}
       </main>
     </>
   );
