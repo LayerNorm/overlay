@@ -36,7 +36,6 @@ async function readOwnedRun(ctx: MutationCtx, identity: ContinuationIdentity) {
     authorizationPause?: unknown
     policy: {
       actorUserId: string
-      executionPolicyVersion?: number
       workspaceId?: string
       taskDeadlineAt?: number
     }
@@ -63,8 +62,7 @@ export const generateUploadUrl = mutation({
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
     const { metadata } = await readOwnedRun(ctx, args)
-    if (metadata.policy.executionPolicyVersion !== 2
-      || !activeContinuationStatuses.includes(metadata.status)
+    if (!activeContinuationStatuses.includes(metadata.status)
       || metadata.authorizationPause
       || (metadata.policy.taskDeadlineAt !== undefined && metadata.policy.taskDeadlineAt <= Date.now())
       || metadata.modelReservation || metadata.resourceRequestToken) {
@@ -97,8 +95,7 @@ export const handoff = mutation({
     requireServerSecret(args.serverSecret)
     const { run, metadata: current } = await readOwnedRun(ctx, args)
     if (current.revision !== args.expectedRevision) throw new Error('HARNESS_CONTINUATION_CAS_CONFLICT')
-    if (current.policy.executionPolicyVersion !== 2
-      || !activeContinuationStatuses.includes(current.status)
+    if (!activeContinuationStatuses.includes(current.status)
       || current.authorizationPause
       || (current.policy.taskDeadlineAt !== undefined && current.policy.taskDeadlineAt <= Date.now())
       || current.modelReservation || current.resourceRequestToken) {

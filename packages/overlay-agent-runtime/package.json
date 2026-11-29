@@ -9,23 +9,13 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./adapters": "./src/adapters.ts",
-    "./agent-runtime": "./src/agent-runtime.ts",
-    "./context-builder": "./src/context-builder.ts",
     "./harness-state": "./src/harness-state.ts",
     "./harness-diagnostic": "./src/harness-diagnostic.ts",
-    "./harness-store": "./src/harness-store.ts",
-    "./persist-turn": "./src/persist-turn.ts",
-    "./tool-registry": "./src/tool-registry.ts",
-    "./types": "./src/types.ts"
+    "./harness-store": "./src/harness-store.ts"
   },
   "scripts": {
     "test": "tsx --test src/*.test.ts",
     "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@overlay/llm-gateway": "workspace:*",
-    "@overlay/tools-core": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.8.1",

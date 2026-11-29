@@ -32,7 +32,7 @@ export type NativeTurnStartDependencies = {
   buildInput?: typeof buildNativeHarnessWorkflowInput
   getAgentRun?: (args: { actorUserId: string; conversationId: string; runId: string }) => Promise<AgentRun | null>
   getPaid?: (run: AgentRun, workflowInput: NativeHarnessWorkflowInput) => Promise<boolean>
-  repository?: Pick<ConvexHarnessRepository, 'admit' | 'get'>
+  repository?: Pick<ConvexHarnessRepository, 'admit'>
   acquireTurn?: ConvexHarnessRepository['acquireNativeTurn']
   startWorkflow?: (workflow: typeof nativeHarnessWorkflow, args: [NativeHarnessWorkflowInput]) => Promise<unknown>
 }
@@ -110,9 +110,6 @@ export async function prepareNativeHarnessTurn(
   if (!await (dependencies.acquireTurn ?? repository.acquireNativeTurn.bind(repository))({ actorUserId: input.actorUserId, deliveryAgentRunId: input.runId, memoryEnabled: input.memoryEnabled })) return
   const paid = await isNativeDeliveryPaid(run, workflowInput, dependencies, server)
   const admissionRepository = dependencies.repository ?? repository
-  const existing = admissionRepository.get
-    ? await admissionRepository.get({ actorUserId: workflowInput.access.actorUserId, runId: workflowInput.access.runId })
-    : null
   const admitted = await admissionRepository.admit({
     runId: workflowInput.access.runId,
     goal: admissionGoal(workflowInput),
@@ -124,7 +121,6 @@ export async function prepareNativeHarnessTurn(
       modelId: workflowInput.context.modelId,
       paid,
       createdAt: run.createdAt,
-      existingPolicy: existing?.policy,
     }),
     source: { conversationId: workflowInput.access.conversationId },
     deliveryAgentRunId: workflowInput.access.agentRunId,

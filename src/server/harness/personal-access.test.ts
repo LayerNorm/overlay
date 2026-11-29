@@ -33,7 +33,7 @@ const context: PersonalChatWorkToolingContext = {
 }
 const snapshot = () => ({ ...createHarnessSnapshot({ runId: 'harness', goal: 'Read a document', constraints: [], policy: {
   actorUserId: 'user', workspaceId: 'original-workspace', allowedToolIds: ['read_file', 'call_mcp_tool'], requiresPlan: false,
-  maxCostMicros: 1_000_000, deadlineAt: Date.now() + 60_000,
+  executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0, deadlineAt: Date.now() + 60_000,
 } }, Date.now()), workflowRunId: 'workflow' })
 const agentRun = () => ({ id: 'agent-run', conversationId: 'conversation', userId: 'user', harnessRunId: 'harness', workflowRunId: 'workflow',
   runner: 'workflow', executionEngine: 'overlay_harness', mode: 'work', status: 'running' })

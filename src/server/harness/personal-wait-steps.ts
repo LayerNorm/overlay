@@ -74,15 +74,13 @@ export async function notifyHarnessAncestors(reference: HarnessExecutionReferenc
     seen.add(state.parentRunId)
     state = await repository.get({ actorUserId: reference.actorUserId, runId: state.parentRunId })
     if (!state || state.rootRunId !== rootRunId) throw new FatalError('Missing wake parent.')
-    if (!state.workflowRunId && state.policy.executionPolicyVersion === 2) continue
-    if (!state.workflowRunId) throw new FatalError('Missing wake parent.')
+    if (!state.workflowRunId) continue
     if (['completed', 'cancelled', 'failed'].includes(state.status)) continue
     try {
       await resumeHook(harnessWakeToken(state.workflowRunId), { childRunId: reference.runId })
     } catch (error) {
       const latest = await repository.get({ actorUserId: reference.actorUserId, runId: state.runId })
-      if (latest?.policy.executionPolicyVersion === 2) continue
-      if (!latest || !['completed', 'cancelled', 'failed'].includes(latest.status)) throw error
+      if (!latest) throw error
     }
   }
 }

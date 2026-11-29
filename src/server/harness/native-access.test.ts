@@ -39,7 +39,7 @@ const context: NativeHarnessContext = { modelId: 'fixture/model', memoryEnabled:
 const snapshot = () => ({ ...createHarnessSnapshot({
   runId: access.runId, goal: 'Answer the question', constraints: [], policy: {
     actorUserId: access.actorUserId, workspaceId: access.workspaceId, allowedToolIds: ['read_file', 'call_mcp_tool'],
-    requiresPlan: false, maxCostMicros: 1_000_000, deadlineAt: Date.now() + 60_000,
+    requiresPlan: false, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0, deadlineAt: Date.now() + 60_000,
   },
 }, Date.now()), workflowRunId: access.workflowRunId })
 const delivery = () => ({
