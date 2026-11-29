@@ -10,6 +10,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Side panel page | `apps/chrome/sidepanel.html`, `src/sidepanel/main.ts` | Frames `<APP_ORIGIN>/app` full-bleed and answers bridge requests from that frame only |
+| Consent | `apps/chrome/src/consent.ts`, `src/sidepanel/consent-screen.ts` | What Overlay can read, asked before it reads anything, and the saved answer |
 | Bridge answers | `apps/chrome/src/sidepanel/bridge.ts` | Reads the tab next to the panel, only when the app asks |
 | Service worker | `apps/chrome/src/background/index.ts` | Opens the panel, restarts the connection, and checks who sent each message |
 | Connection | `src/background/{device,service,store}.ts` in `apps/chrome` | Device key, signed requests, heartbeat and long-poll; what is stored |
@@ -17,7 +18,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 | In the page | `src/page/{actions,ui}.ts` in `apps/chrome` | The action itself, and the edge, pill and approval bar |
 | Approval page | `apps/chrome/agent-tab.html`, `src/control-bar.ts` | The extension's own place to ask about a site; the side panel shows the same bar |
 | Server | `src/server/computers/local/BrowserService.ts`, `src/server/tools/tools/browser-executes.ts`, `packages/overlay-agent-bridge-protocol/src/browser-tools.ts` | Finds the person's browser, runs `chrome_browser`, and defines the requests both sides check |
-| Settings → Browser | `ChromeBrowserSettings.tsx`, `src/components/chrome/chrome-browser-connection.ts` | Turns it on and off, lists sites; only in the side panel |
+| Settings → Browser | `ChromeBrowserSettings.tsx`, `src/components/chrome/chrome-browser-connection.ts` | Turns tab reading, tab sharing and browser control on and off, and lists sites; only in the side panel |
 | Bridge contract | `packages/overlay-chrome-bridge` (`@overlay/chrome-bridge`) | Extension id and origin, message types and parsers, page-text limit, the attached file's format |
 | Web side | `src/components/chrome/chrome-extension.ts` | `isChromeExtensionFrame`, bridge requests, `navigateToExternalFlow`, `CHROME_HOME_PATH` |
 | Signed-out home | `src/app/auth/chrome/` | Sign-in opens in a normal tab; the panel polls the session and opens the app. The website's sign-in pages redirect here inside the panel |
@@ -47,7 +48,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
   new tab inside the panel (`tab.open`, web addresses only; `window.open` is blocked once a
   slow request outlasts the click) and navigates normally elsewhere. Use it for any new full-page redirect to another
   site.
-- **The app asks; the extension never pushes.** The bridge only answers `page.*`, `browser.*` and
+- **The app asks; the extension never pushes.** The bridge only answers `consent.*`, `page.*`, `browser.*` and
   `tab.open` requests from the framed app's exact origin and window, and the app asks
   only while the panel is visible: once a second for the tab's title and address while the current-tab
   chip can show, and when the person opens the + menu. With **Share the tab I’m on** off, only the + menu
@@ -59,6 +60,29 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 - **Minimal permissions.** `sidePanel`, `scripting`, `storage`, `alarms`, `tabGroups` and host
   access. No content scripts, `externally_connectable`, `web_accessible_resources`, `tabs` or
   `debugger`. Chrome 137 or later, for Ed25519 keys.
+
+## Consent
+
+The Chrome Web Store counts addresses as browsing activity and requires clear consent inside the product
+(`internal/plans/CHROME_WEB_STORE_SUBMISSION.md`). The screen shows once, before the app opens, and "Not now" still
+opens the app.
+
+- **The extension enforces it, not the app.** It owns the screen, and its service worker saves the answer in
+  `chrome.storage.local`. The app can ask (`consent.request`) or take consent back (`consent.revoke`), never give it.
+- **Checked each time, from storage.** The bridge checks before it looks at a tab and again before it replies. The
+  service worker checks before it connects, checks in or runs an agent's call.
+- **Not now, or turning it off, stops everything.** Any agent call in progress ends, and the extension forgets its
+  connection, so agreeing later never turns browser control back on. Settings also removes the browser on the server.
+  The screen can't do that, so after "Not now" a browser that was connected stays listed there, offline.
+- **Anything that needs it asks again:** turning on tab sharing or browser control, or choosing "Add this page". Agreeing
+  then also turns on tab sharing, as the button says.
+- **Everything is above the buttons.** They scroll with the text instead of staying over it, so nobody can agree without
+  passing the notice. A new screen ignores answers for 700 ms, and the app behind it is inert.
+- **A changed notice asks again.** Raise `CONSENT_VERSION` when what is read, or who gets it, changes. Until the person
+  answers, nothing is read and browser control is paused. Agreeing resumes a connection they had already turned on.
+- **Nothing is recorded first.** In the side panel, the code turns off PostHog's session recording, heatmaps and dead
+  click capture, which PostHog's settings could otherwise turn on remotely. The chip's title stays out of labels, which
+  error reports can record.
 
 ## Current tab
 
@@ -74,7 +98,7 @@ A chip in the message box shows the tab beside the panel. Its title and address 
   agents, which would not receive it. It is hidden while a reply is running, so queued messages never
   carry a tab. The server also drops it for shared rooms, child runs and automations.
 - **× lasts until a message is accepted,** even if the person switches tabs or a send fails.
-- **The switch** (Settings → Browser) is on by default and saved on this device. If browser storage is
+- **The switch** (Settings → Browser) is saved on this device. It is on once the person agrees, unless they turned it off before. If browser storage is
   blocked, the choice lasts until the app reloads.
 - **A website chooses its own title.** The tab is marked untrusted and kept out of the message: that text
   decides which tools are offered, who is mentioned, and the run's goal. `withCurrentTab` adds it as a

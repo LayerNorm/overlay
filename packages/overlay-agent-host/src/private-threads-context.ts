@@ -27,9 +27,9 @@ export type ThreadSummary = {
 
 /** Context windows of the model families people bring keys for; anything else gets the cloud's safe default. */
 export function contextWindowFor(provider: PrivateModelSource, modelId: string): number {
-  const prefix = provider === 'claude' ? 'anthropic' : provider === 'chatgpt' ? 'openai' : provider
-  // OpenRouter and Overlay ids already carry their provider (`anthropic/claude-sonnet-4.6`).
-  const id = provider === 'openrouter' || provider === 'overlay' ? modelId : `${prefix}/${modelId}`
+  // OpenRouter and Overlay ids already carry their provider (`anthropic/claude-sonnet-4.6`). A connection's id
+  // (`byok/<connection>/<model>`) matches nothing here and gets the safe default: its provider may allow less.
+  const id = provider === 'openrouter' || provider === 'overlay' ? modelId : `${provider}/${modelId}`
   if (/^anthropic\/claude/.test(id)) return 200_000
   if (/^google\/gemini/.test(id)) return 1_000_000
   if (/^openai\/gpt-4\.1/.test(id)) return 1_000_000

@@ -16,7 +16,7 @@ import { buildAssistantVisualSequence } from '@overlay/chat-core'
 import type { LocalThread, WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
-import { useLocalModelKeys, useLocalPlans, useLocalThreadOwner, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
+import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
@@ -89,8 +89,7 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
   const localMcp = useDesktopBridge()?.info.capabilities.includes('localMcp') ?? false
-  const { plans } = useLocalPlans()
-  const model = usePrivateModel(bridge, keys, plans, agent.modelId, owner.workspaceId)
+  const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const turnSettings = useMemo<PrivateTurnSettings | null>(() => resolvedModel ? {
     model: resolvedModel,

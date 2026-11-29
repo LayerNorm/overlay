@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import {
-  chatTabScopeFor, isCurrentTabSharingOn, isTabRemoved, removeTab, roomTabScopeFor, setCurrentTabSharing, setShownTab,
+  chatTabScopeFor, ensureTabConsent, isCurrentTabSharingOn, isTabRemoved, removeTab, roomTabScopeFor, setCurrentTabSharing, setShownTab,
   shareableTab, shownTab, tabMessageSent,
 } from './current-tab-store'
 
@@ -94,4 +94,20 @@ test("Overlay's own pages and Chrome's are never offered", () => {
   assert.equal(shareableTab({ title: 'Chat', url: 'https://overlay.works/app' }, 'https://overlay.works'), null)
   assert.equal(shareableTab({ title: 'Extensions', url: 'chrome://extensions' }, 'https://overlay.works'), null)
   assert.equal(shareableTab(null, 'https://overlay.works'), null)
+})
+
+test('agreeing turns tab sharing on; declining, or having already agreed, leaves the switch alone', async () => {
+  const consent = (status: boolean, answer: boolean) => {
+    const calls: string[] = []
+    return { calls, status: async () => status, request: async () => { calls.push('asked'); return answer } }
+  }
+  setCurrentTabSharing(false)
+  const already = consent(true, true)
+  assert.equal(await ensureTabConsent(already), true)
+  assert.deepEqual(already.calls, [])
+  assert.equal(isCurrentTabSharingOn(), false)
+  assert.equal(await ensureTabConsent(consent(false, false)), false)
+  assert.equal(isCurrentTabSharingOn(), false)
+  assert.equal(await ensureTabConsent(consent(false, true)), true)
+  assert.equal(isCurrentTabSharingOn(), true)
 })

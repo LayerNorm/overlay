@@ -6,6 +6,8 @@ const tab = { id: 7, url: 'https://example.com/orders', title: 'Orders' }
 
 function host(overrides: Partial<BridgeHost> = {}): BridgeHost {
   return {
+    hasConsent: async () => true,
+    requestConsent: async () => true,
     activeTab: async () => tab,
     readTab: async () => ({ url: tab.url, title: tab.title, selection: '  Late: #1042 ', text: 'All\n\n\n\norders' }),
     openTab: async () => undefined,
@@ -20,7 +22,48 @@ describe('answerAppRequest', () => {
       type: 'page.current',
       id: '1',
       page: { url: tab.url, title: tab.title },
+      needsConsent: false,
     })
+  })
+
+  it('never looks at a tab without consent', async () => {
+    const refused = host({
+      hasConsent: async () => false,
+      activeTab: async () => { throw new Error('must not look at the tab') },
+      readTab: async () => { throw new Error('must not read the tab') },
+    })
+    expect(await answerAppRequest({ type: 'page.current', id: '1' }, refused))
+      .toEqual({ type: 'page.current', id: '1', page: null, needsConsent: true })
+    const context = await answerAppRequest({ type: 'page.context', id: '2' }, refused)
+    expect(context).toMatchObject({ context: null })
+    expect(JSON.stringify(context)).not.toContain(tab.url)
+  })
+
+  it('drops what it read when consent is taken back while reading', async () => {
+    for (const type of ['page.current', 'page.context'] as const) {
+      let consent = true
+      const taken = host({
+        hasConsent: async () => consent,
+        activeTab: async () => { if (type === 'page.current') consent = false; return tab },
+        readTab: async () => { consent = false; return { url: tab.url, title: tab.title, selection: '', text: 'Secret' } },
+      })
+      expect(JSON.stringify(await answerAppRequest({ type, id: '1' }, taken))).not.toMatch(/Secret|example\.com/)
+    }
+  })
+
+  it('asks on its own screen, and taking consent back goes to the service worker', async () => {
+    const asked = host({ hasConsent: async () => false, requestConsent: async () => true })
+    expect(await answerAppRequest({ type: 'consent.status', id: '1' }, asked)).toEqual({ type: 'consent', id: '1', agreed: false })
+    expect(await answerAppRequest({ type: 'consent.request', id: '2' }, asked)).toEqual({ type: 'consent', id: '2', agreed: true })
+    const sent: unknown[] = []
+    let consent = true
+    const base = host()
+    const revokes = host({
+      hasConsent: async () => consent,
+      browser: async (message) => { sent.push(message); consent = false; return base.browser(message) },
+    })
+    expect(await answerAppRequest({ type: 'consent.revoke', id: '3' }, revokes)).toEqual({ type: 'consent', id: '3', agreed: false })
+    expect(sent).toEqual([{ type: 'consent.set', agreed: false }])
   })
 
   it("does not offer Chrome's own pages", async () => {

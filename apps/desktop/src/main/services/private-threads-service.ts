@@ -6,13 +6,10 @@ import { join, resolve, sep } from 'node:path'
 import { app, session } from 'electron'
 import {
   localModelProviders,
-  localPlanProviders,
   type Events,
   type Input,
   type LocalModelKeys,
   type LocalModelProvider,
-  type LocalPlanProvider,
-  type LocalPlans,
   type Results
 } from '@overlay/desktop-bridge'
 import { emitDesktopEvent } from './desktop-events'
@@ -22,23 +19,19 @@ import { safeStorageService } from './security/safe-storage-service'
 import { ensureLocalComputerWorkFolder } from './local-computer'
 import { LocalMcpStore, type LocalMcpInput, type LocalMcpLaunch } from './local-mcp-servers'
 import { loginShellPath } from './login-shell'
-import { planProxyService } from './plan-proxy-service'
 import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
 
 /**
  * Private threads ("Cloud sync" off) run in the bundled Agent Host, started as
  * `overlay-agent-host private` with a Node.js IPC channel and no network port.
- * This process keeps the person's model keys and plan sign-ins in the system
- * keychain and hands the host only what the run that needs it uses: a key, the
- * local plan proxy's address and secret, or a short-lived token for Overlay's
- * metered models. Transcripts stay in the host's SQLite file under the app's
+ * This process keeps the person's model keys in the system keychain and hands
+ * the host only what the run that needs it uses: a key, or a short-lived token
+ * for Overlay's model relay. Transcripts stay in the host's SQLite file under the app's
  * data folder.
  */
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void }
-/** Model sources an Agent Host reports when it starts (0.8.0 and later); older hosts run keys only. */
-type ModelSource = 'key' | 'plan' | 'overlay'
 type HostMessage =
-  | { type: 'ready'; modelSources?: ModelSource[] }
+  | { type: 'ready'; modelSources?: string[] }
   | { type: 'response'; id: number; ok: true; result: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   | { type: 'event'; event: HostEvent }
@@ -52,13 +45,13 @@ const KEY_PREFIX = 'private-model-key-'
 const LOCAL_MCP_FEATURE = 'overlay-private-local-mcp-servers'
 const START_TIMEOUT_MS = 15_000
 const OVERLAY_TOOLS_TIMEOUT_MS = 15_000
-const isPlan = (provider: string): provider is LocalPlanProvider => (localPlanProviders as readonly string[]).includes(provider)
 
 class PrivateThreadsService {
   private supported: boolean | null = null
   private localMcpSupported: boolean | null = null
   private mcpStore: LocalMcpStore | null = null
-  private modelSources: ModelSource[] = ['key']
+  /** What the Agent Host says it can call when it starts (0.8.0 and later); older hosts run keys only. */
+  private modelSources: string[] = ['key']
   private child: ChildProcess | null = null
   private ready: Promise<void> | null = null
   private nextId = 1
@@ -233,22 +226,17 @@ class PrivateThreadsService {
   private async turnModel(model: Input<'localThreads.send'>['model'], workspaceId: string, agentId: string): Promise<Record<string, unknown>> {
     const { provider, modelId } = model
     if (provider === 'overlay') {
-      await this.requireSource('overlay')
+      await this.requireModelRelay()
       return { provider, modelId, relay: await overlayModelAccess(workspaceId, agentId) }
-    }
-    if (isPlan(provider)) {
-      await this.requireSource('plan')
-      if (!planProxyService.signedIn(provider)) throw new Error(`Sign in to ${provider === 'claude' ? 'Claude' : 'ChatGPT'} in Settings → Desktop first.`)
-      return { provider, modelId, proxy: await planProxyService.access() }
     }
     const apiKey = readKey(provider)
     if (!apiKey) throw new Error('Add a key for this model provider in Settings → Desktop first.')
     return { provider, modelId, apiKey }
   }
 
-  private async requireSource(source: ModelSource): Promise<void> {
+  private async requireModelRelay(): Promise<void> {
     await this.start()
-    if (!this.modelSources.includes(source)) throw new Error('Update Overlay to use this model in threads on this computer.')
+    if (!this.modelSources.includes('overlay')) throw new Error('Update Overlay to use this model in threads on this computer.')
   }
 
   stop(input: Input<'localThreads.stop'>) {
@@ -288,36 +276,9 @@ class PrivateThreadsService {
 
   async models(input: Input<'localThreads.models'>): Promise<Results['localThreads.models']> {
     const { provider } = input
-    if (isPlan(provider)) {
-      if (!planProxyService.signedIn(provider) || !(await this.plans()).available) return { models: [] }
-      return await this.request<Results['localThreads.models']>({ method: 'models', provider, proxy: await planProxyService.access() })
-    }
     const apiKey = readKey(provider)
     if (!apiKey) return { models: [] }
     return await this.request<Results['localThreads.models']>({ method: 'models', provider, apiKey })
-  }
-
-  /** Plans need the bundled proxy and an Agent Host that can call them. */
-  async plans(): Promise<LocalPlans> {
-    let started = true
-    try { await this.start() } catch { started = false }
-    const available = started && planProxyService.bundled() && this.modelSources.includes('plan')
-    return planProxyService.status(available, started && this.modelSources.includes('overlay'))
-  }
-
-  async signIn(input: Input<'localThreads.signIn'>): Promise<LocalPlans> {
-    if (!(await this.plans()).available) throw new Error('Update Overlay to use your plan in threads on this computer.')
-    await planProxyService.signInTo(input.provider)
-    return await this.plans()
-  }
-
-  cancelSignIn(): void {
-    planProxyService.cancelSignIn()
-  }
-
-  async signOut(input: Input<'localThreads.signOut'>): Promise<LocalPlans> {
-    await planProxyService.signOut(input.provider)
-    return await this.plans()
   }
 
   mcpImportedItemIds(): string[] {
@@ -354,7 +315,6 @@ class PrivateThreadsService {
 
   /** Signing out or quitting stops private runs; their transcripts are kept up to the last step. */
   stopAll(): void {
-    planProxyService.stop()
     const child = this.child
     if (!child) return
     this.child = null
@@ -423,8 +383,9 @@ function folderAllowed(folder: string): boolean {
 export const privateThreadsService = new PrivateThreadsService()
 
 /**
- * Overlay's metered models for one turn (paid workspaces): a short-lived token for Overlay's model relay, asked for
- * with this app's own signed-in session. The relay runs each call, charges the workspace and keeps nothing of it.
+ * Overlay's models or the agent's provider connection for one turn (paid workspaces): a short-lived token for
+ * Overlay's model relay, asked for with this app's own signed-in session. The relay keeps nothing of a call and
+ * charges the workspace only for Overlay's models.
  */
 async function overlayModelAccess(workspaceId: string, agentId: string): Promise<{ url: string; token: string }> {
   const origin = getWebShellOrigin()
@@ -438,11 +399,11 @@ async function overlayModelAccess(workspaceId: string, agentId: string): Promise
       signal: AbortSignal.timeout(OVERLAY_TOOLS_TIMEOUT_MS)
     })
   } catch {
-    throw new Error('Couldn’t reach Overlay to use its models. Check your connection.')
+    throw new Error('Couldn’t reach Overlay to use this model. Check your connection.')
   }
   const body = (await response.json().catch(() => ({}))) as { token?: unknown; error?: unknown }
   if (!response.ok || typeof body.token !== 'string') {
-    throw new Error(typeof body.error === 'string' && body.error ? body.error : 'Couldn’t use Overlay’s models for this thread.')
+    throw new Error(typeof body.error === 'string' && body.error ? body.error : 'Couldn’t use this model for this thread.')
   }
   // The token only ever goes to this app's own Overlay server.
   return { url: `${origin}/api/private-threads/model`, token: body.token }

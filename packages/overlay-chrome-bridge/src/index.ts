@@ -37,6 +37,10 @@ export type ChromeSite = { site: string; access: 'allow' | 'block' }
 export type ChromeBrowserStatus = { browser: ChromeBrowserState; sites: ChromeSite[] }
 
 export type ChromeAppRequest =
+  /** Whether the person agreed to let Overlay read tabs. `request` asks them if not; `revoke` takes it back. */
+  | { type: 'consent.status'; id: string }
+  | { type: 'consent.request'; id: string }
+  | { type: 'consent.revoke'; id: string }
   | { type: 'page.current'; id: string }
   | { type: 'page.context'; id: string }
   | { type: 'tab.open'; id: string; url: string }
@@ -46,7 +50,9 @@ export type ChromeAppRequest =
   | { type: 'browser.remove-site'; id: string; site: string }
 
 export type ChromeExtensionReply =
-  | { type: 'page.current'; id: string; page: ChromePage | null }
+  | { type: 'consent'; id: string; agreed: boolean }
+  /** Without the person's consent there is never a page, and `needsConsent` says why. */
+  | { type: 'page.current'; id: string; page: ChromePage | null; needsConsent: boolean }
   | { type: 'page.context'; id: string; context: ChromePageContext | null; error?: string }
   | { type: 'tab.open'; id: string; opened: boolean }
   /** Answers every `browser.*` request with the state after it. The app can never allow a site, only remove one. */
@@ -114,6 +120,9 @@ export function parseAppRequest(data: unknown): ChromeAppRequest | null {
     return { type: 'tab.open', id: message.id, url: message.url }
   }
   if (!str(message.id, 64)) return null
+  if (message.type === 'consent.status' || message.type === 'consent.request' || message.type === 'consent.revoke') {
+    return { type: message.type, id: message.id }
+  }
   if (message.type === 'browser.status' || message.type === 'browser.disable') return { type: message.type, id: message.id }
   if (message.type === 'browser.enable' && str(message.code, 512)) return { type: message.type, id: message.id, code: message.code }
   if (message.type === 'browser.remove-site' && str(message.site, 300)) return { type: message.type, id: message.id, site: message.site }
@@ -126,8 +135,10 @@ export function parseExtensionReply(data: unknown): ChromeExtensionReply | null 
   if (!message) return null
   if (!str(message.id, 64)) return null
   if (message.type === 'page.current') {
-    return { type: 'page.current', id: message.id, page: message.page === null ? null : page(message.page) }
+    const needsConsent = message.needsConsent === true
+    return { type: 'page.current', id: message.id, page: needsConsent || message.page === null ? null : page(message.page), needsConsent }
   }
+  if (message.type === 'consent') return { type: 'consent', id: message.id, agreed: message.agreed === true }
   if (message.type === 'tab.open') return { type: 'tab.open', id: message.id, opened: message.opened === true }
   if (message.type === 'page.context') {
     const context = message.context === null ? null : pageContext(message.context)

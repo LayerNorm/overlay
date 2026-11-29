@@ -21,7 +21,7 @@ const APP_LOGOS: Record<string, string> = {
   codex: '/assets/svg/landing/openai.svg', cursor: '/assets/svg/landing/cursor.svg',
 }
 const KIND_TARGET = { instructions: 'Memories', skill: 'Skills', agent: 'Agents', mcp_remote: 'MCP server', mcp_local: 'This computer' } as const
-const EMPTY_SCAN: LocalSetupScan = { apps: [], shellKeys: [], subscriptions: { claude: false, chatgpt: false } }
+const EMPTY_SCAN: LocalSetupScan = { apps: [], shellKeys: [] }
 
 function AppLogo({ id }: { id: string }) {
   if (id === 'gemini_cli') return <ProviderLogo provider="google" size={18} />

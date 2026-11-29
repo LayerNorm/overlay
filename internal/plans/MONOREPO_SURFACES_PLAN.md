@@ -97,11 +97,13 @@ behind a GitHub runner backlog when this was written).
   open sessions and older worktrees finish.
 - Done (2026-11-28): the `mac-release` and `release-publish` environments exist here, with the old
   repository's protection (`DevelopedByDev` approves, protected branches only).
-- Owner action: re-enter the Apple signing, notarization and `SENTRY_DSN` secrets in `mac-release`
-  before the next desktop release.
-- Decided (2026-11-28): Desktop 0.7.0 goes out in both repositories, because 0.6.0 and older look
+- Done (2026-11-28): the Apple signing, notarization and `SENTRY_DSN` secrets are in `mac-release`,
+  and Desktop 0.7.0 was built, signed, notarized and published here only.
+- Decided (2026-11-28): the first desktop release for customers goes out in both repositories, because 0.6.0 and older look
   for updates in the archived `LayerNorm/overlay-desktop`. Steps: `internal/develop/surfaces.md`.
-  Version prepared; not built, released or tested (waits for the signing secrets).
+  It is now 0.7.1, which uses the cloud's provider connections instead of plan sign-in on the
+  computer. Released in both repositories on 2026-11-29 with the same files. A real 0.6.0 app
+  updated to it, and the download page now reads this repository.
 
 ## Phase 4 record
 

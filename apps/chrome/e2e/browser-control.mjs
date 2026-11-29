@@ -135,6 +135,58 @@ try {
   const send = (message) => panel.evaluate((value) => chrome.runtime.sendMessage(value), message)
   const session = () => worker.evaluate(() => chrome.storage.session.get(null))
 
+  // Consent: nothing is read, and no agent can connect, before the person agrees on the extension's own screen.
+  const agree = panel.getByRole('button', { name: 'Agree and share my tab' })
+  const notNow = panel.getByRole('button', { name: 'Not now' })
+  const appFrame = () => panel.frames().find((frame) => frame.url().startsWith(`http://localhost:${APP_PORT}`))
+  /** Asks the extension something as the framed app does. */
+  const ask = (type) => appFrame().evaluate(({ type, extensionOrigin }) => new Promise((resolve) => {
+    const id = String(Math.random())
+    addEventListener('message', function reply({ data, origin }) {
+      if (origin === extensionOrigin && data?.id === id) { removeEventListener('message', reply); resolve(data) }
+    })
+    parent.postMessage({ channel: 'overlay-chrome', v: 1, type, id }, extensionOrigin)
+  }), { type, extensionOrigin: `chrome-extension://${id}` })
+  await agree.waitFor({ timeout: 10_000 })
+  check('the first time, it asks before the app opens', !appFrame())
+  check('the notice names what is read and who gets it', await panel.evaluate(() =>
+    ['title and address', 'uploaded as soon as you choose Add this page', 'only on sites you allow', 'AI and tool providers'].every((text) => document.body.innerText.includes(text))))
+  check('the buttons come after the whole notice', await panel.evaluate(() =>
+    document.querySelector('.overlay-consent ul').getBoundingClientRect().bottom <= document.querySelector('.overlay-consent button').getBoundingClientRect().top))
+  await shot(panel, 'consent')
+  const tooSoon = await send({ type: 'browser.enable', code: 'x'.repeat(32) })
+  check('browser control cannot be turned on before agreeing', tooSoon.browser.state === 'off' && Boolean(tooSoon.browser.error), JSON.stringify(tooSoon))
+  await sleep(800)
+  await notNow.click()
+  check('Not now still opens the app', Boolean(await until(appFrame)))
+  await sleep(500)
+  const site = await context.newPage()
+  await site.goto(`http://shop.test:${SITE_PORT}/`)
+  await site.bringToFront()
+  const declined = [await ask('page.current'), await ask('page.context')]
+  check('after Not now, the app gets nothing about the tab', declined[0].needsConsent === true && !/shop\.test|Shop/.test(JSON.stringify(declined)), JSON.stringify(declined))
+  check('after Not now, browser control cannot be turned on', (await send({ type: 'browser.enable', code: 'x'.repeat(32) })).browser.state === 'off')
+  await panel.reload()
+  check('it does not ask again', Boolean(await until(appFrame)) && !(await agree.isVisible()))
+  await sleep(500)
+
+  await panel.bringToFront()
+  const answered = ask('consent.request')
+  await agree.waitFor({ timeout: 5_000 })
+  check('the app cannot be used behind the question', await panel.evaluate(() => document.querySelector('iframe').inert))
+  await agree.click()
+  await sleep(150)
+  check('a new question ignores an instant answer', await agree.isVisible() && (await ask('consent.status')).agreed === false)
+  await sleep(800)
+  await agree.click()
+  check('the app learns that the person agreed, and can be used again', (await answered).agreed === true
+    && await panel.evaluate(() => !document.querySelector('iframe').inert) && !(await agree.isVisible()))
+  check('asking again after that shows nothing', (await ask('consent.request')).agreed === true && !(await agree.isVisible()))
+  await site.bringToFront()
+  check('now the app can see the tab', (await ask('page.current')).page?.url === `http://shop.test:${SITE_PORT}/`)
+  await site.close()
+  await panel.bringToFront()
+
   // Connecting
   const connecting = await send({ type: 'browser.enable', code: 'x'.repeat(32) })
   check('connecting reports its phrase and is not on yet', connecting.browser.state === 'connecting' && connecting.browser.phrase === 'amber-birch-cedar')
@@ -412,6 +464,34 @@ try {
   const idle = beats
   await sleep(3_000)
   check('and stops checking in', beats === idle)
+
+  // Taking consent back
+  await send({ type: 'browser.enable', code: 'x'.repeat(32) })
+  await until(async () => (await send({ type: 'browser.status' })).browser.online)
+  const reopening = call({ action: 'new_tab', url: shopUrl }, { run: 'run-3', session: 'chat-3' })
+  // Asked again unless an earlier check always allowed this site.
+  if (await until(async () => (await session()).ask, 4_000)) {
+    await sleep(900)
+    await panel.getByRole('button', { name: 'Allow once' }).click()
+  }
+  const reopened = await reopening
+  check('browser control works again after being turned back on', reopened.ok, JSON.stringify(reopened))
+  const during = call({ action: 'wait_for', text: 'never there', ms: 15_000 }, { run: 'run-3', session: 'chat-3' })
+  await until(async () => (await session()).active?.runId === 'run-3')
+  await sleep(800)
+  check('the app can take consent back', (await ask('consent.revoke')).agreed === false)
+  const cut = await Promise.race([during, sleep(4_000).then(() => null)])
+  check('that ends the call in progress', cut === null || code(cut) === 'browser_off', JSON.stringify(cut))
+  const revoked = await send({ type: 'browser.status' })
+  const kept = await worker.evaluate(() => chrome.storage.local.get(['connection', 'consent']))
+  check('and forgets the connection', revoked.browser.state === 'off' && !kept.connection && kept.consent.agreed === false, JSON.stringify(kept))
+  check('and the app sees no tab', (await ask('page.current')).needsConsent === true)
+  const quiet = beats
+  await worker.evaluate(() => chrome.storage.local.set({ consent: { version: 0, agreed: true } }))
+  check('agreeing to an older notice does not count', (await ask('consent.status')).agreed === false
+    && (await send({ type: 'browser.enable', code: 'x'.repeat(32) })).browser.state === 'off')
+  await sleep(3_000)
+  check('and it never checks in', beats === quiet)
 } catch (error) {
   check('the run finished', false, error.stack)
 } finally {

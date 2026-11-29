@@ -14,7 +14,7 @@ import {
   type UIMessageChunk,
 } from 'ai'
 import { LocalToolExecutor } from './local-tools.js'
-import { listPlanModels, listProviderModels } from './private-threads-models.js'
+import { listProviderModels } from './private-threads-models.js'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import {
   contextWindowFor,
@@ -48,10 +48,9 @@ export type PrivateThreadServiceOptions = {
   /** Holds terminal sessions and the browser profile of private runs. */
   stateDirectory: string
   emit: (event: PrivateEvent) => void
-  /** Tests replace the model; production builds it from the person's key, plan or Overlay's relay. */
+  /** Tests replace the model; production builds it from the person's key or Overlay's relay. */
   createModel?: (model: PrivateTurnModel) => LanguageModel
   listModels?: typeof listProviderModels
-  listPlanModels?: typeof listPlanModels
   /** Tests replace the connection to Overlay's MCP server. */
   connectOverlayTools?: typeof connectOverlayTools
   /** Tests shrink the context window to exercise compaction. */
@@ -77,14 +76,6 @@ export class PrivateThreadService {
   async handle<M extends PrivateRequest['method']>(input: PrivateRequest & { method: M }): Promise<PrivateResults[M]> {
     const request = privateRequestSchema.parse(input)
     return await this.dispatch(request) as PrivateResults[M]
-  }
-
-  /** A signed-in plan is listed through the local proxy; a provider with the person's key. */
-  private async listModels(request: Extract<ParsedPrivateRequest, { method: 'models' }>) {
-    if (request.provider === 'claude' || request.provider === 'chatgpt') {
-      return await (this.options.listPlanModels ?? listPlanModels)(request.provider, request.proxy!)
-    }
-    return await (this.options.listModels ?? listProviderModels)(request.provider, request.apiKey!)
   }
 
   private async dispatch(request: ParsedPrivateRequest): Promise<PrivateResults[keyof PrivateResults]> {
@@ -136,7 +127,7 @@ export class PrivateThreadService {
         return { deleted }
       }
       case 'models':
-        return { models: await this.listModels(request) }
+        return { models: await (this.options.listModels ?? listProviderModels)(request.provider, request.apiKey) }
       case 'mcpCheck':
         return await this.localMcp.check(request.server)
       case 'mcpStop':
@@ -270,10 +261,6 @@ export function createModel(model: PrivateTurnModel): LanguageModel {
     case 'openai': return createOpenAI({ apiKey: model.apiKey })(model.modelId)
     case 'google': return createGoogleGenerativeAI({ apiKey: model.apiKey })(model.modelId)
     case 'openrouter': return createOpenRouter({ apiKey: model.apiKey })(model.modelId)
-    // A signed-in plan, through Overlay Desktop's CLIProxyAPI on this computer: Claude speaks Anthropic's Messages API
-    // and ChatGPT (Codex) OpenAI's Responses API there.
-    case 'claude': return createAnthropic({ baseURL: `${model.proxy.url}/v1`, apiKey: model.proxy.key })(model.modelId)
-    case 'chatgpt': return createOpenAI({ baseURL: `${model.proxy.url}/v1`, apiKey: model.proxy.key }).responses(model.modelId)
     case 'overlay': return createOverlayRelayModel(model.modelId, model.relay)
   }
 }

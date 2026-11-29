@@ -5,13 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.7.0] - Not yet released
+## [0.7.1] - 2026-11-29
+
+- Private threads can use the subscriptions and API keys already connected in Settings → Providers, in a paid workspace. Model calls go through Overlay's servers, which don't store them, and the workspace isn't charged for them. There is no second sign-in on this computer.
+- Remove Claude and ChatGPT plan sign-in on this computer and the bundled CLIProxyAPI, added in 0.7.0.
+
+## [0.7.0] - 2026-11-29
+
+Published only in `LayerNorm/overlay`, where no customer's app looked for updates. Replaced by 0.7.1.
 
 - Private threads can use a Claude or ChatGPT plan the person already pays for, or Overlay's models in a paid workspace, besides their own keys. Plans run through a bundled CLIProxyAPI 8.1.7 that only listens on this computer; sign-ins stay in the system keychain.
 - Private threads can use MCP servers that run on this computer, added in Settings or imported. Environment values stay in the system keychain.
 - Settings → Import runs the first-run scan again and leaves out what is already imported with the same contents. A local MCP server whose configuration changed is offered again.
 - The bundled Agent Host is now 0.8.0.
-- Updates now come from `LayerNorm/overlay`. 0.6.0 and earlier look in `LayerNorm/overlay-desktop`, so this version is published there too.
+- Updates now come from `LayerNorm/overlay`. 0.6.0 and earlier look in `LayerNorm/overlay-desktop`, so 0.7.1, the first version for customers, was published there too.
 
 ## [0.6.0] - 2026-11-27
 

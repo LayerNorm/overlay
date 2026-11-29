@@ -4,23 +4,27 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AppWindow, Check } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
 import { pageContextFile, type ChromePage } from '@overlay/chrome-bridge'
-import { readChromePageContext, readCurrentChromePage } from '@/components/chrome/chrome-extension'
+import { chromeConsent, readChromePageContext, readCurrentChromePage } from '@/components/chrome/chrome-extension'
+import { ensureTabConsent } from '@/components/chrome/current-tab-store'
 
 export /** In the Chrome side panel: attaches the tab next to the panel as a Markdown file (address, selection, page text). */
 function ChromePageAttachItem({ onAdd, close }: { onAdd: (files: File[]) => void; close: () => void }) {
-  const [page, setPage] = useState<ChromePage | null>(null)
+  const [current, setCurrent] = useState<{ page: ChromePage | null; needsConsent: boolean } | null>(null)
   useEffect(() => {
     let live = true
-    void readCurrentChromePage().then((current) => { if (live) setPage(current) }).catch(() => {})
+    void readCurrentChromePage().then((next) => { if (live) setCurrent(next) }).catch(() => {})
     return () => { live = false }
   }, [])
-  if (!page) return null
+  // Without consent there is no tab to name yet; choosing this asks first.
+  if (!current?.page && !current?.needsConsent) return null
   return (
     <AttachMenuButton
       onClick={() => {
         close()
-        void readChromePageContext()
+        void ensureTabConsent(chromeConsent)
+          .then((agreed) => agreed ? readChromePageContext() : null)
           .then((context) => {
+            if (!context) return
             const file = pageContextFile(context)
             onAdd([new File([file.content], file.name, { type: 'text/markdown' })])
           })
@@ -28,7 +32,7 @@ function ChromePageAttachItem({ onAdd, close }: { onAdd: (files: File[]) => void
       }}
       icon={<AppWindow size={13} strokeWidth={1.75} />}
       label="Add this page"
-      suffix={new URL(page.url).hostname.replace(/^www\./, '')}
+      suffix={current.page ? new URL(current.page.url).hostname.replace(/^www\./, '') : undefined}
     />
   )
 }
