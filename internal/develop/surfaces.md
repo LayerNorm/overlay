@@ -60,7 +60,11 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   npmjs.com must name `LayerNorm` / `overlay` / `publish-agent-host.yml` / `Production` exactly
   and allow `npm publish` (new ones allow only `npm stage publish`). npm can't edit one: delete
   and recreate it, then publish within 2 days or it expires. A refused sign-in shows as a 404
-  on the upload; the reason is the `oidc` line in the publish step's verbose log.
+  on the upload; the reason is the `oidc` line in the publish step's verbose log. npm reviews an
+  upload before it is public, so wait for it before rerunning the workflow or moving the desktop pin.
+- **Desktop host lockfile:** `apps/desktop/agent-host-bundle/package-lock.json` is npm's, so Bun's
+  7-day rule does not cover it. After a relock, check publish dates and lock anything younger
+  (except our own packages) to an older allowed version.
 
 ## Building, testing and releasing
 
@@ -85,7 +89,18 @@ releases install without a restored cache.
   `latest-mac.yml`. Desktop releases are therefore the only releases marked latest here; any
   other release must be created as a prerelease or with `--latest=false`. The workflow needs
   the `mac-release` environment (Apple signing and notarization secrets, `SENTRY_DSN`) and the
-  `release-publish` environment.
+  `release-publish` environment. The updater follows the release marked latest and does not
+  parse its tag, so `desktop-v<version>` works.
+- **First desktop release from here (0.7.0) goes out in both repositories.** Apps up to 0.6.0
+  and the website's download page (`src/shared/web/latest-release.ts`) still read the archived
+  `LayerNorm/overlay-desktop`, and nothing reads releases here yet, so:
+  1. Run `Desktop release (macOS)`. Install the result from here; test it, including plan sign-in.
+  2. Unarchive `overlay-desktop`. Create `v<version>` there, marked latest, with the same files
+     downloaded from the release here (never rebuilt). This is the step that reaches people.
+  3. Update a real 0.6.0 app and check it then looks for updates here. If it fails, mark
+     `v0.6.0` latest there again; that stops new updates but does not undo installed ones.
+  4. Archive `overlay-desktop` again. Keep its releases: older apps need them.
+  5. Move the download page and its release link here (its version text must drop `desktop-v`).
 - **Mobile EAS builds** upload the repository from the root and build `apps/mobile`. Mobile's
   `scripts/prepare-eas-workspace.cjs` refuses to run outside the monorepo, so a mobile build
   always uses the same shared code as web at that commit.
