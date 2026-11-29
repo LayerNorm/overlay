@@ -45,11 +45,16 @@ function useKeyModels(bridge: DesktopBridge, keys: LocalModelKeys | null) {
 
 const article = (word: string) => /^[AEIOU]/i.test(word) ? 'an' : 'a'
 
-/** The first key that may have this model but couldn't be checked: its maker's, then OpenRouter's. */
+/**
+ * A key that may have this model (its maker's or OpenRouter's) but couldn't be checked. One we couldn't reach comes
+ * first, because it may still work.
+ */
 function keyProblem(provider: string | undefined, problems: Partial<Record<PrivateModelProvider, KeyProblem>>) {
-  const key = PRIVATE_MODEL_PROVIDERS.find((candidate) => candidate === provider && problems[candidate])
-    ?? (problems.openrouter ? 'openrouter' as const : undefined)
-  return key ? { key, problem: problems[key]! } : null
+  const found = PRIVATE_MODEL_PROVIDERS.flatMap((key) => {
+    const problem = key === provider || key === 'openrouter' ? problems[key] : undefined
+    return problem ? [{ key, problem }] : []
+  })
+  return found.find(({ problem }) => problem === 'unreachable') ?? found[0] ?? null
 }
 
 function keyProblemNotice({ key, problem }: NonNullable<ReturnType<typeof keyProblem>>): string {

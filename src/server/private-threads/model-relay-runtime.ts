@@ -112,7 +112,6 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
       return refusalFrom(error)
     }
     const entitlements = await getPayerEntitlements({ userId: claims.userId, workspaceId: claims.workspaceId, programmaticSubjectId })
-      .catch((_error) => null)
     if (!entitlements) return PAID_ONLY
     const check = await ensureProviderBudgetNotLow({
       userId: claims.userId,

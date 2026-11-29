@@ -53,12 +53,24 @@ function toolName(value: unknown): string {
   return RESERVED_TOOL_NAMES.has(name) ? invalid('a tool has a reserved name') : name
 }
 
-/** File contents as bytes: SDKs read some strings, such as "file-abc", as ids of stored files. */
-function bytes(value: unknown): Uint8Array {
-  if (value instanceof Uint8Array) return value
+/**
+ * A model can make up a reserved name; the AI SDK then saves that call with an error result. Refusing the history
+ * would break the thread for good, so the call and its result both get a harmless name.
+ */
+function pastToolName(value: unknown): string {
+  const name = text(value, 'a tool call has no name')
+  return RESERVED_TOOL_NAMES.has(name) ? 'unavailable_tool' : name
+}
+
+/**
+ * File contents as standard base64. SDKs read some strings, such as "file-abc", as ids of stored files, but standard
+ * base64 has no "-". Bytes won't do: the OpenAI-compatible SDK writes them out as a list of numbers in tool results.
+ */
+function base64(value: unknown): string {
+  if (value instanceof Uint8Array) return Buffer.from(value).toString('base64')
   const encoded = text(value, 'files must be sent with the call')
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || encoded.length % 4 !== 0) return invalid('a file is not valid base64')
-  return new Uint8Array(Buffer.from(encoded, 'base64'))
+  return encoded
 }
 
 /** Reasoning signatures, encrypted reasoning and item ids; nothing that changes how a provider runs the call. */
@@ -86,7 +98,7 @@ function file(part: Fields) {
     ...(typeof part.filename === 'string' ? { filename: part.filename } : {}),
   }
   if (data.type === 'text') return { ...common, data: { type: 'text' as const, text: text(data.text, 'a file has no text') } }
-  if (data.type === 'data') return { ...common, data: { type: 'data' as const, data: bytes(data.data) } }
+  if (data.type === 'data') return { ...common, data: { type: 'data' as const, data: base64(data.data) } }
   return invalid('files must be sent with the call')
 }
 
@@ -136,12 +148,12 @@ function part(value: unknown, role: string) {
     case 'tool-call':
       return {
         type: entry.type, toolCallId: text(entry.toolCallId, 'a tool call has no id'),
-        toolName: toolName(entry.toolName), input: entry.input ?? {}, ...kept,
+        toolName: pastToolName(entry.toolName), input: entry.input ?? {}, ...kept,
       }
     default:
       return {
         type: 'tool-result' as const, toolCallId: text(entry.toolCallId, 'a tool result has no id'),
-        toolName: toolName(entry.toolName), output: toolOutput(entry.output), ...kept,
+        toolName: pastToolName(entry.toolName), output: toolOutput(entry.output), ...kept,
       }
   }
 }

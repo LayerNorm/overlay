@@ -273,12 +273,8 @@ test('calls that ask a provider to run tools or read stored files are refused be
     // Strings the OpenAI SDK would send as ids of stored files.
     ...['file-abc123', 'file-abcdefg', 'assistant-abc', 'file_abcdef'].map((data) => (
       { prompt: user({ type: 'file', mediaType: 'image/png', data: { type: 'data', data } }) })),
-    // Results the SDK would send as provider-run tools, with a remote MCP server inside.
-    ...['tool_search', 'programmatic_tool_calling'].flatMap((toolName) => [
-      { prompt: [{ role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName, output: hostedTools }] }] },
-      { prompt: [{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName, input: {} }] }] },
-      { prompt: [], tools: [{ type: 'function', name: toolName, inputSchema: { type: 'object' } }] },
-    ]),
+    ...['tool_search', 'programmatic_tool_calling'].map((name) => (
+      { prompt: [], tools: [{ type: 'function', name, inputSchema: { type: 'object' } }] })),
     { prompt: [{ role: 'assistant', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'web_fetch', output: hostedTools }] }] },
     { prompt: [], toolChoice: { type: 'tool', toolName: 'mcp' } },
   ]
@@ -330,22 +326,65 @@ test('callers can’t set headers, the model, fallbacks, stored state or remote 
   assert.deepEqual(assistant[1]!.providerOptions, { google: { thoughtSignature: 'ts' }, openai: { itemId: 'fc_1' } })
 })
 
-test('files reach the SDK as bytes, so no string can name a stored file', async () => {
+/** What a provider SDK would actually send for these call options. */
+async function sentBody(create: (fetchImpl: typeof fetch) => LanguageModelV4, options: LanguageModelV4CallOptions): Promise<string> {
+  let sent = ''
+  const model = create((async (_url: unknown, init?: RequestInit) => {
+    sent = String(init?.body)
+    return new Response('{}', { status: 500 })
+  }) as typeof fetch)
+  await assert.rejects(async () => { await model.doGenerate(options) })
+  return sent
+}
+const responses = (f: typeof fetch) => createOpenAI({ apiKey: 'saved', fetch: f }).responses('gpt-5.5') as LanguageModelV4
+const compatible = (f: typeof fetch) => createOpenAICompatible({ name: 'openrouter', baseURL: 'https://provider.example/v1', apiKey: 'saved', fetch: f })('m') as LanguageModelV4
+
+test('files reach the SDK as standard base64, so no string can name a stored file', async () => {
   const image = { type: 'file', mediaType: 'image/png' }
   const options = relayCallOptions({ prompt: [{ role: 'user', content: [
-    // Valid base64 that also starts like a file id once decoded or re-encoded by an SDK.
     { ...image, data: { type: 'data', data: 'fileAAAA' } }, { ...image, data: { type: 'data', data: new Uint8Array([1, 2, 3]) } },
   ] }] }, limits)
   const content = options.prompt[0]!.content as Array<{ data: { data: unknown } }>
-  assert.ok(content.every((item) => item.data.data instanceof Uint8Array))
-  let sent = ''
-  const model = createOpenAI({ apiKey: 'saved', fetch: (async (_url: unknown, init?: RequestInit) => {
-    sent = String(init?.body)
-    return new Response('{}', { status: 500 })
-  }) as typeof fetch }).responses('gpt-5.5') as LanguageModelV4
-  await assert.rejects(async () => { await model.doGenerate(options) })
+  assert.deepEqual(content.map((item) => item.data.data), ['fileAAAA', 'AQID'])
+  const sent = await sentBody(responses, options)
   assert.doesNotMatch(sent, /file_id/)
   assert.match(sent, /data:image\/png;base64,fileAAAA/)
+})
+
+test('a screenshot in a tool result stays about its base64 size on every provider SDK', async () => {
+  const screenshot = new Uint8Array(30_000).fill(137)
+  const encoded = Buffer.from(screenshot).toString('base64')
+  for (const data of [screenshot, encoded]) {
+    const options = relayCallOptions({ prompt: [
+      { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'computer_screenshot', input: {} }] },
+      { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'computer_screenshot', output: { type: 'content', value: [
+        { type: 'file', mediaType: 'image/png', data: { type: 'data', data } },
+      ] } }] },
+    ] }, limits)
+    for (const create of [compatible, responses]) {
+      const sent = await sentBody(create, options)
+      assert.ok(sent.includes(encoded))
+      assert.ok(sent.length < encoded.length + 2_000, `${sent.length} characters`)
+    }
+  }
+})
+
+test('a made-up tool call with a reserved name keeps the thread working and never becomes a provider-run tool', async () => {
+  const declared = { type: 'function', name: 'lookup', inputSchema: { type: 'object' } }
+  for (const name of ['tool_search', 'programmatic_tool_calling']) {
+    for (const output of [hostedTools, { type: 'error-text', value: 'No such tool' }]) {
+      const options = relayCallOptions({ tools: [declared], prompt: [
+        { role: 'user', content: [{ type: 'text', text: 'Hi' }] },
+        { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'call_1', toolName: name, input: {} }] },
+        { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'call_1', toolName: name, output }] },
+      ] }, limits)
+      const history = options.prompt.slice(1).flatMap((message) => message.content as Array<{ toolName: string }>)
+      assert.deepEqual(history.map((item) => item.toolName), ['unavailable_tool', 'unavailable_tool'])
+      const input = (JSON.parse(await sentBody(responses, options)) as { input: Array<{ type?: string; output?: unknown }> }).input
+      assert.deepEqual(input.slice(1).map((item) => item.type), ['function_call', 'function_call_output'], name)
+      assert.equal(typeof input.at(-1)!.output, 'string', 'a result stays plain text')
+    }
+  }
 })
 
 test('an ordinary multi-step turn with Overlay, MCP and computer tools is kept', () => {

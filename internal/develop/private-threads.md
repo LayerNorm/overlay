@@ -66,10 +66,11 @@ bumped.
 - **The server rebuilds each call** (`relay-call-options.ts`), because the token holder can send anything. It keeps
   messages, function tools and ordinary settings, and always sets an output limit (32,000 tokens, or the model's own if
   lower). It drops headers and call-level provider options, which could replace a saved key or the model or add
-  fallbacks, and turns off provider storage for OpenAI and Azure. It refuses tools the provider runs (and the
-  names `tool_search` and `programmatic_tool_calling`, which the OpenAI SDK turns into provider-run items), results in
-  assistant messages, forcing one named tool, URLs and stored file ids. Files always reach an SDK as bytes, because
-  SDKs read some strings as stored file ids. When an SDK is upgraded, check for new special names. Message parts keep only reasoning signatures, encrypted reasoning and item ids.
+  fallbacks, and turns off provider storage for OpenAI and Azure. It refuses tools the provider runs (and tools
+  named `tool_search` or `programmatic_tool_calling`, which the OpenAI SDK turns into provider-run items; a past call a
+  model made up with such a name becomes `unavailable_tool`, so the thread keeps working), results in
+  assistant messages, forcing one named tool, URLs and stored file ids. Files always reach an SDK as standard
+  base64: SDKs read some other strings as stored file ids, and one writes bytes out as a long list of numbers. When an SDK is upgraded, check for new special names. Message parts keep only reasoning signatures, encrypted reasoning and item ids.
 - **Overlay's models: paid, checked, charged after.** Only a paid workspace gets a token, and the relay checks again on
   every call (`privateModelAccessRefusal`, then `ensureProviderBudgetNotLow`): under 2% of the budget left refuses the call with
   a plain message and the turn ends with it; nothing is estimated or held. The reported usage is charged once to the
