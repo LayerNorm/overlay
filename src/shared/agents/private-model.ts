@@ -1,3 +1,4 @@
+import { isByokModelId, parseByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import {
   PRIVATE_PLAN_CATALOG_PROVIDER,
   PRIVATE_PLAN_PROVIDERS,
@@ -12,11 +13,15 @@ import {
  * key, an OpenRouter key, and finally Overlay's metered models when the workspace pays for them. Ids differ between
  * Overlay's catalog and providers ("anthropic/claude-sonnet-4.5" is "claude-sonnet-4-5-20250929" at Anthropic), so
  * matching ignores the catalog prefix, treats "." and "-" alike and accepts dated releases.
+ *
+ * An agent on one of the person's provider connections ("byok/<connection>/claude-opus-5-5") uses the connection's own
+ * model id. The connection's key stays on the server, so the same model runs from a plan or key on this computer. It
+ * never runs on Overlay's metered models, which cannot use the connection and would charge the workspace instead.
  */
 export type ProviderModelList = { provider: PrivateModelProvider | PrivatePlanProvider; models: { id: string; name: string }[] }
 export type ResolvedPrivateModel = { provider: PrivateModelSource; modelId: string }
 
-const DIRECT: ReadonlySet<string> = new Set(['anthropic', 'openai', 'google'])
+const DIRECT = ['anthropic', 'openai', 'google'] as const satisfies readonly PrivateModelProvider[]
 const normalize = (id: string) => id.toLowerCase().replace(/\./g, '-')
 
 function pick(models: { id: string }[], wanted: string): string | null {
@@ -31,6 +36,22 @@ function pick(models: { id: string }[], wanted: string): string | null {
   return dated.at(-1) ?? null
 }
 
+/** The model behind an agent's model id, without the catalog or connection prefix, and who makes it when known. */
+export function privateModelIdentity(agentModelId: string, catalogProvider: string | undefined) {
+  const connection = isByokModelId(agentModelId)
+  const id = connection ? parseByokModelId(agentModelId)?.rawModelId ?? '' : agentModelId
+  const slash = id.indexOf('/')
+  const prefix = slash > 0 ? id.slice(0, slash) : undefined
+  return {
+    connection,
+    name: slash > 0 ? id.slice(slash + 1) : id,
+    // A connection may be named anything ("Work proxy"), so a maker in the model id itself comes first.
+    provider: connection ? prefix ?? catalogProvider : catalogProvider ?? prefix,
+    /** Only the id can say who makes it: any plan or provider that lists exactly this id has the model. */
+    anyProvider: connection && !prefix,
+  }
+}
+
 export function resolvePrivateModel(
   agentModelId: string,
   catalogProvider: string | undefined,
@@ -38,26 +59,25 @@ export function resolvePrivateModel(
   /** The agent's model is in Overlay's catalog and the workspace pays for Overlay's models. */
   overlay: { available: boolean } = { available: false },
 ): ResolvedPrivateModel | null {
-  const slash = agentModelId.indexOf('/')
-  const prefix = slash > 0 ? agentModelId.slice(0, slash) : undefined
-  const name = slash > 0 ? agentModelId.slice(slash + 1) : agentModelId
-  const provider = catalogProvider ?? prefix
+  const { connection, name, provider, anyProvider } = privateModelIdentity(agentModelId, catalogProvider)
+  if (!name) return null
   // A plan the person already pays for comes first.
   for (const plan of PRIVATE_PLAN_PROVIDERS) {
-    if (PRIVATE_PLAN_CATALOG_PROVIDER[plan] !== provider) continue
+    if (!anyProvider && PRIVATE_PLAN_CATALOG_PROVIDER[plan] !== provider) continue
     const list = lists.find((entry) => entry.provider === plan)
     const id = list ? pick(list.models, name) : null
     if (id) return { provider: plan, modelId: id }
   }
-  if (provider && DIRECT.has(provider)) {
-    const list = lists.find((entry) => entry.provider === provider)
+  for (const direct of DIRECT) {
+    if (!anyProvider && direct !== provider) continue
+    const list = lists.find((entry) => entry.provider === direct)
     const id = list ? pick(list.models, name) : null
-    if (id) return { provider: provider as PrivateModelProvider, modelId: id }
+    if (id) return { provider: direct, modelId: id }
   }
   const openrouter = lists.find((entry) => entry.provider === 'openrouter')
   if (openrouter && provider) {
     const id = pick(openrouter.models, `${provider}/${name}`)
     if (id) return { provider: 'openrouter', modelId: id }
   }
-  return overlay.available ? { provider: 'overlay', modelId: agentModelId } : null
+  return overlay.available && !connection ? { provider: 'overlay', modelId: agentModelId } : null
 }
