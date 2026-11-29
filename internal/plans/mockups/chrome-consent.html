@@ -1,0 +1,135 @@
+<!doctype html>
+<!--
+  The Chrome extension asks before it reads anything from a tab, as the Chrome Web Store requires.
+  The side panel is the production app from built/chrome-consent-app.html, which is not committed. Build it first:
+    MOCKUP_FEATURE=chrome-consent node internal/plans/mockups/overlay-app/build.mjs
+  The Chrome window and its pages are stand-ins with sample content.
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay | Chrome consent mockup</title>
+<style>
+  :root { --bg:#eceef1; --frame:#dfe1e5; --tab:#fff; --omni:#f1f3f4; --text:#1f1f1f; --muted:#5f6368; --line:#e1e3e6; --card:#fff; --pick:#1f1f1f; --on:#fff; --accent:#188038;
+    --ui:#fff; --hover:#f4f4f4; font:13px/1.45 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif }
+  :root[data-theme="dark"] { --bg:#161616; --frame:#202124; --tab:#35363a; --omni:#282828; --text:#e8eaed; --muted:#9aa0a6; --line:#3c3c3c; --card:#232323; --pick:#e8eaed; --on:#161616; --accent:#81c995;
+    --ui:#262626; --hover:#303030 }
+  * { box-sizing:border-box }
+  html, body { margin:0; height:100% }
+  body { background:var(--bg); color:var(--text); display:flex; flex-direction:column; gap:12px; padding:14px 16px 16px }
+  button { font:inherit; color:inherit; cursor:pointer } button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px }
+  .controls b { font-weight:500; margin-right:4px } .controls .gap { flex:1 }
+  .controls button { border:1px solid var(--line); background:transparent; border-radius:999px; padding:4px 11px; font-size:12px }
+  .controls button[aria-pressed="true"] { background:var(--pick); color:var(--on); border-color:var(--pick) }
+  .stage { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:12px }
+  .window { min-width:0; min-height:0; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; background:var(--frame); box-shadow:0 0 0 1px var(--line),0 12px 40px rgba(0,0,0,.14) }
+  .tabs { height:40px; display:flex; align-items:flex-end; gap:2px; padding:0 10px }
+  .tabs button { height:32px; min-width:0; flex:0 1 190px; border:0; background:transparent; color:var(--muted); font-size:12px; border-radius:8px 8px 0 0; padding:0 12px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .tabs button[aria-selected="true"] { background:var(--tab); color:var(--text) }
+  .address { padding:6px 10px; background:var(--tab); border-bottom:1px solid var(--line) }
+  .address div { background:var(--omni); border-radius:15px; padding:5px 14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .body { flex:1; min-height:0; display:flex; background:var(--tab) }
+  .page { flex:1; min-width:0; overflow:auto; background:#fff; color:#1d1d1f; padding:24px 28px }
+  .page h1 { font-size:19px; font-weight:600; margin:0 0 14px } .page p { margin:0; padding:11px 0; border-bottom:1px solid #ececee }
+  .page p span { color:#6b6b70 }
+  .panel { width:420px; flex:none; display:flex; flex-direction:column; border-left:1px solid var(--line) }
+  .panel iframe { flex:1; min-height:0; width:100%; border:0 }
+  .sent { min-width:0; overflow:auto; background:var(--card); border-radius:10px; padding:16px }
+  .sent h2 { font-size:13px; font-weight:600; margin:0 0 8px } .sent h2:not(:first-child) { margin-top:20px }
+  .sent p { margin:0 0 8px; color:var(--muted) } .sent dl { margin:0 } .sent dt { color:var(--muted); font-size:12px } .sent dd { margin:0 0 9px; overflow-wrap:anywhere }
+  @media (max-width:1000px) { .stage { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto } .sent { max-height:190px } }
+  @media (max-width:760px) { .page { display:none } .panel { width:100% !important; border-left:0 } }
+</style>
+</head>
+<body>
+<div class="controls">
+  <b>Panel width</b>
+  <button data-width="320">Narrow</button>
+  <button data-width="420">Normal</button>
+  <span class="gap"></span>
+  <button id="reset">Show the question again</button>
+  <button id="theme">Light</button>
+</div>
+<div class="stage">
+  <div class="window">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="address"><div id="address"></div></div>
+    <div class="body">
+      <div class="page" id="page"></div>
+      <div class="panel" id="panel">
+        <iframe id="app" title="Overlay side panel"></iframe>
+      </div>
+    </div>
+  </div>
+  <aside class="sent">
+    <h2 id="sent-title"></h2>
+    <div id="sent"></div>
+    <h2>How it works</h2>
+    <p>It shows once, before the app opens, including before you sign in. The extension saves the answer and reads nothing without it.</p>
+    <p>After Not now, turning on tab sharing or browser control, or choosing Add this page, shows this screen again. Settings → Browser can turn everything off.</p>
+  </aside>
+</div>
+<script>
+  const TABS = [
+    { title: 'Inbox (3)', url: 'https://mail.northwind.example/inbox', heading: 'Inbox',
+      rows: [['Harbor Coffee', 'Can we move our delivery to Friday?'], ['Lumen Studio', 'Invoice question'], ['Dana Reyes', 'Notes from Monday']] },
+    { title: 'Q4 launch plan', url: 'https://docs.northwind.example/d/q4-launch', heading: 'Q4 launch plan',
+      rows: [['Goal', 'Launch in three new cities by December'], ['Owner', 'Dana Reyes'], ['Next step', 'Confirm the venue']] },
+    { title: 'Settings', url: 'chrome://settings', heading: 'Settings', rows: [['You and Google', ''], ['Privacy and security', '']] },
+  ]
+  const params = new URLSearchParams(location.search)
+  let theme = params.get('theme') === 'light' ? 'light' : 'dark'
+  let width = params.get('width') === '320' ? 320 : 420
+  let answer = params.get('answer') === 'yes' ? true : params.get('answer') === 'no' ? false : null
+  let current = 0
+  const $ = (id) => document.getElementById(id)
+  const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text })
+
+  function send() {
+    const { title, url } = TABS[current]
+    const tab = answer && url.startsWith('https://') ? { title, url } : null
+    $('app').contentWindow?.postMessage({ mockup: 'consent', open: answer === null, tab }, '*')
+  }
+
+  function render() {
+    const tab = TABS[current]
+    document.documentElement.dataset.theme = theme
+    $('theme').textContent = theme === 'dark' ? 'Light' : 'Dark'
+    document.querySelectorAll('[data-width]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.width) === width)))
+    $('panel').style.width = `${width}px`
+    $('tabs').replaceChildren(...TABS.map((item, index) => {
+      const button = el('button', item.title)
+      button.setAttribute('role', 'tab')
+      button.setAttribute('aria-selected', String(index === current))
+      button.onclick = () => { current = index; render() }
+      return button
+    }))
+    $('address').textContent = tab.url.replace('https://', '')
+    $('page').replaceChildren(el('h1', tab.heading), ...tab.rows.map(([name, detail]) => {
+      const row = el('p', name)
+      if (detail) row.append(' ', el('span', detail))
+      return row
+    }))
+    $('sent-title').textContent = answer === null ? 'Before you answer' : answer ? 'After you agree' : 'After Not now'
+    $('sent').replaceChildren(el('p', answer === null ? 'Nothing is read from any tab, and the rest of Overlay waits behind this screen.'
+      : answer ? 'The chip shows the current tab. Agents can’t use any site until you turn that on and allow the site.'
+        : 'Nothing is read from any tab. The rest of Overlay works normally.'))
+    const src = `built/chrome-consent-app.html${theme === 'dark' ? '?theme=dark' : ''}#/w/northwind/personal/chat`
+    if ($('app').getAttribute('src') !== src) $('app').setAttribute('src', src)
+    history.replaceState(null, '', `?theme=${theme}&width=${width}${answer === null ? '' : `&answer=${answer ? 'yes' : 'no'}`}`)
+    send()
+  }
+  window.addEventListener('message', (event) => {
+    if (event.source !== $('app').contentWindow) return
+    if (event.data?.mockup === 'consent-ready') send()
+    if (event.data?.mockup === 'consent-answer') { answer = event.data.agreed === true; render() }
+  })
+  document.querySelectorAll('[data-width]').forEach((b) => { b.onclick = () => { width = Number(b.dataset.width); render() } })
+  $('reset').onclick = () => { answer = null; render() }
+  $('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; render() }
+  render()
+</script>
+</body>
+</html>

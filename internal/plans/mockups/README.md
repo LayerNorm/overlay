@@ -77,6 +77,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
   extension design for `CHROME_EXTENSION_PARITY_PLAN.md`. Build the feature first;
   the page frames the result. Downloads are still to be built. Delete both when
   the plan completes.
+- `chrome-consent.html` and `overlay-app/features/chrome-consent`: the question the
+  Chrome extension asks before it reads a tab. Build the feature first; the page
+  frames the result. Not approved yet. Delete both when it ships.
 - `landing-self-driving-companies.html`: an earlier landing page, kept as the
   base for new landing page mockups.
 - Brand source: `build-aligned-brand.py` generates `aligned-brand.*`,
