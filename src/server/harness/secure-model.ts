@@ -8,7 +8,7 @@ export type HarnessModelReference = {
   modelId: string
   credentialOwnerId: string
   sessionId?: string
-  purpose?: 'response' | 'summary' | 'verification'
+  purpose?: 'response' | 'summary'
   publicStreamVersion?: 1
   personal?: PersonalHarnessModelDispatch
   native?: NativeHarnessModelDispatch

@@ -59,7 +59,7 @@ function runningState() {
         allowedToolIds: [],
         requiresPlan: false,
         deadlineAt: Date.now() + 60_000,
-        maxCostMicros: 0,
+        executionPolicyVersion: 2, spendingMode: 'none', maxCostMicros: 0,
       },
     }, Date.now()),
     status: 'running' as const,
@@ -102,7 +102,7 @@ test('historical free-router rejection receipts do not recover or dispatch anoth
         allowedToolIds: [],
         requiresPlan: false,
         deadlineAt: Date.now() + 60_000,
-        maxCostMicros: 0,
+        executionPolicyVersion: 2, spendingMode: 'none', maxCostMicros: 0,
       },
     }, Date.now()),
     status: 'running' as const,
@@ -140,7 +140,7 @@ test('model preparation reuses the boundary state and reads catalog limits once 
   const state = { ...createHarnessSnapshot({
     runId: 'run', goal: 'Use the selected paid model.', constraints: [], policy: {
       actorUserId: 'user', allowedToolIds: [], requiresPlan: false,
-      deadlineAt: Date.now() + 60_000, maxCostMicros: 100,
+      deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, Date.now()), status: 'running' as const }
   const prepare = vi.fn(async ({ modelId }: { modelId: string }) => ({
@@ -256,7 +256,7 @@ test('an aborted zero-cost summary retains its hold without invented settlement 
   const prepare = vi.fn(async (request: {
     modelId: string
     receiptId: string
-    purpose: 'response' | 'summary' | 'verification'
+    purpose: 'response' | 'summary'
     options: import('@ai-sdk/provider').LanguageModelV4CallOptions
   }): Promise<PreparedHarnessModel> => {
     if (request.purpose === 'summary') {
@@ -322,7 +322,7 @@ test('an unsettled billed summary hold survives pause and resumes only after its
   const prepare = vi.fn(async (request: {
     modelId: string
     receiptId: string
-    purpose: 'response' | 'summary' | 'verification'
+    purpose: 'response' | 'summary'
     options: import('@ai-sdk/provider').LanguageModelV4CallOptions
   }): Promise<PreparedHarnessModel> => {
     if (request.purpose === 'summary') {
@@ -425,7 +425,7 @@ test('an interrupted summary resumes through prepareModel with its canonical cyc
   const prepare = vi.fn(async (request: {
     modelId: string
     receiptId: string
-    purpose: 'response' | 'summary' | 'verification'
+    purpose: 'response' | 'summary'
     options: import('@ai-sdk/provider').LanguageModelV4CallOptions
   }): Promise<PreparedHarnessModel> => {
     if (request.purpose === 'summary') {
@@ -510,7 +510,7 @@ test('settled summary failures cannot dispatch beyond the two total attempts', a
   const prepare = vi.fn<(request: {
     modelId: string
     receiptId: string
-    purpose: 'response' | 'summary' | 'verification'
+    purpose: 'response' | 'summary'
     options: import('@ai-sdk/provider').LanguageModelV4CallOptions
   }) => Promise<PreparedHarnessModel>>(async () => ({
     model: {} as HarnessModelReference,
@@ -622,7 +622,7 @@ test('response preparation failures escape without an artifact-unavailable block
   mocks.read.mockResolvedValue(state)
   const sentinel = new Error('response preparation sentinel')
   const prepare = vi.fn(async (request: {
-    purpose: 'response' | 'summary' | 'verification'
+    purpose: 'response' | 'summary'
   }): Promise<PreparedHarnessModel> => {
     if (request.purpose === 'response') throw sentinel
     return {
@@ -652,7 +652,7 @@ test('a response call after one cut off at its output cap is prepared as a conti
   const state = { ...createHarnessSnapshot({
     runId: 'run', goal: 'Write the long list.', constraints: [], policy: {
       actorUserId: 'user', allowedToolIds: [], requiresPlan: false,
-      deadlineAt: Date.now() + 60_000, maxCostMicros: 100,
+      deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, Date.now()), status: 'running' as const }
   const prepare = vi.fn(async ({ modelId }: { modelId: string }) => ({
@@ -688,7 +688,7 @@ function dispatchedState(billingReservationId: string | null = null, modelRecove
   const state = createHarnessSnapshot({
     runId: 'run', goal: 'Write the page.', constraints: [], policy: {
       actorUserId: 'user', allowedToolIds: [], requiresPlan: false,
-      deadlineAt: Date.now() + 60_000, maxCostMicros: 0,
+      deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, Date.now())
   return {

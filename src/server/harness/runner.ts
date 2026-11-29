@@ -91,7 +91,7 @@ async function processHarnessWait(input: {
     }
     return await handleHarnessWaitingState(input.state, input.messages, input.ports, input.invocation)
   } catch (error) {
-    if (error instanceof HarnessWaitRollover && input.state.policy.executionPolicyVersion === 2) return { kind: 'handoff' }
+    if (error instanceof HarnessWaitRollover) return { kind: 'handoff' }
     throw error
   }
 }
@@ -102,7 +102,7 @@ function segmentLimitReached(
   segmentModelCallStart: number,
   segmentStartedAt: number,
 ): boolean {
-  return state.policy.executionPolicyVersion === 2 && state.status !== 'waiting_for_authorization'
+  return state.status !== 'waiting_for_authorization'
     && (modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60_000)
 }
 
@@ -356,12 +356,7 @@ async function authorizeModelBoundary(
   state: HarnessSnapshot,
   ports: HarnessExecutionPorts,
   operationId: string,
-  renew = true,
 ): Promise<HarnessSnapshot> {
-  if (renew && state.policy.executionPolicyVersion === 2) {
-    await ports.renewLease()
-    state = await ports.read()
-  }
   // Only an explicit deadline stops a run here. Spending is checked against the
   // real workspace balance at dispatch, never against an estimate of the call.
   if (state.status === 'running') {
@@ -394,7 +389,6 @@ async function authorizeModelBoundary(
 export async function runOverlayHarness(input: HarnessExecutionInput, ports: HarnessExecutionPorts): Promise<HarnessExecutionResult> {
   if (input.messages.some(message => message.role === 'system')) throw new Error('Supply trusted system content through harness instructions, not conversation messages.')
   let messages = input.continuation?.messages ?? input.messages
-  const steps: StepResult<ToolSet>[] = []
   const stepReceiptIds: Array<string | undefined> = input.continuation?.stepReceiptIds ?? Array(input.continuation?.deliverySteps?.length ?? 0).fill(undefined)
   const receiptIdsByStep = new WeakMap<StepResult<ToolSet>, string>()
   const deliverySteps: StepResult<ToolSet>[] = [...(input.continuation?.deliverySteps ?? [])]
@@ -527,8 +521,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         previous = progress
         return commentaryInvocation || (publicProgressEnabled && publicProgressDue)
           || observedState.status !== 'running' || onlyChildrenRemain(observedState) || stagnantCalls >= 3 || joinRolledOver
-          || (observedState.policy.executionPolicyVersion === 2
-            && (modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60 * 1000))
+          || modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60 * 1000
       }],
       prepareStep: async ({ messages: prompt }) => {
         // This boundary includes completed tools, but none of the next call's partial output.
@@ -536,8 +529,9 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         recoverySteps = [...settledSteps]
         toolsStartedSinceBoundary = 0
         toolNamesStartedSinceBoundary = []
-        // Authority and the lease are renewed once, just before the call is reserved.
-        let current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`, false)
+        // Preparing the call refreshes authority and renews the lease, and dispatch does both again right before the
+        // provider request. These boundaries only re-read the run's status and deadline.
+        let current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`)
         const assignmentIssues = await ports.readAssignmentIssues?.() ?? []
         const instructionContext = {
           instructions,
@@ -656,7 +650,6 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       messages = withRecoveryNotes(recoveryMessages, interruptionNote, (await ports.read()).modelRecovery?.attempt ?? 0)
       interruptionNote = undefined
       stepReceiptIds.push(...recoverySteps.map(step => receiptIdsByStep.get(step)))
-      steps.push(...recoverySteps)
       deliverySteps.push(...recoverySteps)
       continue
     }
@@ -664,7 +657,6 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     // from trusted instructions and current durable state on every invocation.
     messages = withCutOffResponse(withoutHarnessStateMessages(invocationMessages.filter(message => message.role !== 'system')), invocationSteps.at(-1))
     stepReceiptIds.push(...invocationSteps.map(step => receiptByStepNumber.get(step.stepNumber)))
-    steps.push(...invocationSteps)
     deliverySteps.push(...invocationSteps)
     const updatedState = await ports.read()
     const finishReason = invocationSteps.at(-1)?.finishReason

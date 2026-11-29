@@ -214,7 +214,6 @@ async function admitAutomationHarnessStep(input: {
   'use step'
   const repository = new ConvexHarnessRepository()
   const runId = `personal:${input.deliveryAgentRunId}`
-  const existing = await repository.get({ actorUserId: input.actorUserId, runId })
   const admitted = await repository.admit({
     runId,
     goal: input.goal.slice(0, 32_000) || 'Respond to the automation instructions.',
@@ -226,7 +225,6 @@ async function admitAutomationHarnessStep(input: {
       modelId: input.modelId,
       paid: input.paid,
       createdAt: input.createdAt,
-      existingPolicy: existing?.policy,
     }),
     source: { conversationId: input.conversationId },
     deliveryAgentRunId: input.deliveryAgentRunId,

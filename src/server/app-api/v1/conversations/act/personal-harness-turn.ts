@@ -1,16 +1,13 @@
 import 'server-only'
 
 import { createHash } from 'node:crypto'
-import { createModelCallToUIChunkTransform } from '@ai-sdk/workflow'
 import type { ToolSet } from 'ai'
-import { after, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import type { SourceCitationMap } from '@/shared/knowledge/ask-knowledge-types'
 import type { AuthenticatedAppUser } from '@/server/auth/app-api-auth'
 import { convertToModelMessages, createUIMessageStreamResponse, type UIMessage, type UIMessageChunk } from '@/server/ai/sdk'
 import { uploadFilePartsForModel } from '@/server/ai/file-upload'
-import { createUiMessageMetadataTransform } from '@/server/chat/ui-message-metadata-transform'
-import { drainWorkProgress } from '@/server/chat/work-progress-drain'
 import { describePersonalChatWorkTools } from '@/server/conversations/personal-chat-work-tools'
 import type { PersonalHarnessBudget } from '@/server/harness/personal-admission-policy'
 import { ConvexHarnessRepository } from '@/server/harness/ConvexHarnessRepository'
@@ -241,7 +238,6 @@ export async function startPersonalHarnessTurn(input: {
   rawReasoning?: string
   requestId: string
   releaseConcurrency: () => void
-  recordProgress: (content: string) => Promise<void>
   sourceCitations: SourceCitationMap
   signal?: AbortSignal
   tools: ToolSet
@@ -302,84 +298,60 @@ export async function startPersonalHarnessTurn(input: {
       onAdmitted: releaseConcurrency,
     })
     releaseConcurrency()
-    if ('accepted' in workflowRun) {
-      const repository = new ConvexHarnessRepository()
-      let stopped = false
-      let stop = () => { stopped = true }
-      const stream = new ReadableStream<UIMessageChunk>({
-        start(controller) {
-          stop = () => {
-            stopped = true
-            try { controller.close() } catch (_error) { /* already closed */ }
-          }
-          if (input.signal?.aborted) {
-            stop()
-            return
-          }
-          input.signal?.addEventListener('abort', stop, { once: true })
-          controller.enqueue({ type: 'start', messageId: input.agentRun.assistantMessageId })
-          const messageMetadata = {
-            harnessAccepted: {
-              runId: workflowRun.runId,
-              executionGeneration: workflowRun.executionGeneration,
-              status: 'running',
-              ...(input.liveTransport === 'convex' ? { liveTransport: 'convex' as const } : {}),
-            },
-            ...(Object.keys(input.sourceCitations).length > 0 ? { sourceCitations: input.sourceCitations } : {}),
-          }
-          controller.enqueue({ type: 'message-metadata', messageMetadata })
-          if (input.liveTransport === 'convex') {
-            controller.enqueue({ type: 'finish', finishReason: 'stop', messageMetadata })
-            input.signal?.removeEventListener('abort', stop)
-            stop()
-            return
-          }
-          void pollPersistedPublicStream({
-            controller,
-            repository,
-            actorUserId: input.auth.userId,
-            runId: workflowRun.runId,
-            sourceCitations: input.sourceCitations,
-            signal: input.signal,
-            isStopped: () => stopped,
-          }).catch((_error) => {
-            if (!stopped) {
-              emitUnavailableStream(controller)
-            }
-          }).finally(() => input.signal?.removeEventListener('abort', stop))
-        },
-        cancel() {
+    const repository = new ConvexHarnessRepository()
+    let stopped = false
+    let stop = () => { stopped = true }
+    const stream = new ReadableStream<UIMessageChunk>({
+      start(controller) {
+        stop = () => {
           stopped = true
+          try { controller.close() } catch (_error) { /* already closed */ }
+        }
+        if (input.signal?.aborted) {
+          stop()
+          return
+        }
+        input.signal?.addEventListener('abort', stop, { once: true })
+        controller.enqueue({ type: 'start', messageId: input.agentRun.assistantMessageId })
+        const messageMetadata = {
+          harnessAccepted: {
+            runId: workflowRun.runId,
+            executionGeneration: workflowRun.executionGeneration,
+            status: 'running',
+            ...(input.liveTransport === 'convex' ? { liveTransport: 'convex' as const } : {}),
+          },
+          ...(Object.keys(input.sourceCitations).length > 0 ? { sourceCitations: input.sourceCitations } : {}),
+        }
+        controller.enqueue({ type: 'message-metadata', messageMetadata })
+        if (input.liveTransport === 'convex') {
+          controller.enqueue({ type: 'finish', finishReason: 'stop', messageMetadata })
           input.signal?.removeEventListener('abort', stop)
-        },
-      })
-      const response = createUIMessageStreamResponse({ stream })
-      const headers = responseHeaders()
-      headers.set('x-overlay-harness-run-id', workflowRun.runId)
-      response.headers.forEach((value, name) => headers.set(name, value))
-      return new Response(response.body, {
-        headers,
-        status: response.status,
-        statusText: response.statusText,
-      })
-    }
-    const stream = workflowRun.getReadable()
-      .pipeThrough(createModelCallToUIChunkTransform())
-      .pipeThrough(createUiMessageMetadataTransform(
-        Object.keys(input.sourceCitations).length > 0
-          ? { sourceCitations: input.sourceCitations }
-          : undefined,
-      ))
-    const [clientChunks, progressChunks] = stream.tee()
-    const response = createUIMessageStreamResponse({ stream: clientChunks })
-    after(async () => {
-      await drainWorkProgress(progressChunks, {
-        publish: input.recordProgress,
-        runId: input.agentRun.id,
-      })
+          stop()
+          return
+        }
+        void pollPersistedPublicStream({
+          controller,
+          repository,
+          actorUserId: input.auth.userId,
+          runId: workflowRun.runId,
+          sourceCitations: input.sourceCitations,
+          signal: input.signal,
+          isStopped: () => stopped,
+        }).catch((_error) => {
+          if (!stopped) {
+            emitUnavailableStream(controller)
+          }
+        }).finally(() => input.signal?.removeEventListener('abort', stop))
+      },
+      cancel() {
+        stopped = true
+        input.signal?.removeEventListener('abort', stop)
+      },
     })
-    const headers = new Headers(response.headers)
-    responseHeaders().forEach((value, name) => headers.set(name, value))
+    const response = createUIMessageStreamResponse({ stream })
+    const headers = responseHeaders()
+    headers.set('x-overlay-harness-run-id', workflowRun.runId)
+    response.headers.forEach((value, name) => headers.set(name, value))
     return new Response(response.body, {
       headers,
       status: response.status,

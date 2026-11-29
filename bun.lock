@@ -387,10 +387,6 @@
     "packages/overlay-agent-runtime": {
       "name": "@overlay/agent-runtime",
       "version": "0.0.1",
-      "dependencies": {
-        "@overlay/llm-gateway": "workspace:*",
-        "@overlay/tools-core": "workspace:*",
-      },
       "devDependencies": {
         "tsx": "^4.8.1",
         "typescript": "^5",

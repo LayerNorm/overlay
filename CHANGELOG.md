@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Simplify the agent harness: each model call runs one fewer full access check, and the old version 1 run paths, the `OVERLAY_UNIFIED_STREAMING` off switch with its older response stream, and unused code are gone. Access is still checked when a call is prepared and right before it is sent, and every Overlay-funded call is checked against the workspace budget.
 - Fix setup ending on Work, or never closing, when it opened over Work. Showing the page underneath rewrote its old address and cancelled the move to Agents; setup now keeps going until Agents opens.
 - Open Agents by default instead of Work. Signing in, opening or creating a workspace, skipping setup and returning from onboarding checkout now land there, unless someone has put another page first in their sidebar. Desktop and mobile use the same default from their next releases.
 - Release Desktop 0.7.1 and move the download page to this repository's releases. The same signed files are in the archived desktop repository, so apps up to 0.6.0 can update; a real 0.6.0 app did, and its later updates come from here.

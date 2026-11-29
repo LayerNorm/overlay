@@ -191,22 +191,17 @@ policy suppresses file metadata without suppressing text history.
 
 ### Unified durable public streaming
 
-Every new root Harness run carries immutable `publicStreamVersion: 1`, in every
-workspace including ones created later. The server-only
-`OVERLAY_UNIFIED_STREAMING` variable is the kill switch: unset, empty or `on`
-enrolls new roots; `off` (or any other value, so a typo fails toward the legacy
-path) admits new roots on the legacy message-row path. Personal chat,
+Every root Harness run carries `publicStreamVersion: 1`. Personal chat,
 workspace-scope chat, workspace agents (rooms and work) and automations all
-admit through `personalHarnessPolicy`. Child runs never inherit the version:
-their policy is derived from the parent without it, and the stream writer
-accepts only roots. Existing roots keep the publishing path recorded in their
-admission policy when the environment changes, so flipping the switch never
-moves an in-flight run. Rollback is setting `OVERLAY_UNIFIED_STREAMING=off` on
-the web deployment and redeploying; Convex reads no setting.
+admit through `personalHarnessPolicy`, and there is no switch that turns the
+stream off. The app no longer reads `OVERLAY_UNIFIED_STREAMING` or
+`OVERLAY_UNIFIED_STREAMING_WORKSPACE_IDS`; delete them from deployments.
 
-The former exact-ID allowlist `OVERLAY_UNIFIED_STREAMING_WORKSPACE_IDS` is
-retired and ignored; it cannot keep specific workspaces enrolled while the
-switch is off. Delete it from deployments at any time.
+Child runs never carry the version: their policy is derived from the parent
+without it, and the stream writer accepts only roots. A named child (an agent
+asked by another agent) still answers in its own conversation, so
+`projectNativeHarnessStream` appends its text to its message row. That path is
+in use; do not remove it until named children can write the unified stream.
 
 The versioned path publishes filtered response text from the executor's secure
 model boundary. It does not publish reasoning, child/summary/verification output
@@ -356,20 +351,17 @@ sends on the note's own personal chat (client id `notebook:<noteId>`, found with
 the note conversation in its side panel through `EmbeddedPersonalTranscript`, which
 reads with `usePersonalConversationTranscript` (the route-free half of the chat
 route's read) and projects rows with chat's `personal-transcript` and
-`toChatTranscriptView`. Runs that are not admitted on the versioned path keep
-streaming over the response. Requests without the field, such as Act retry and
+`toChatTranscriptView`. Requests without the field, such as Act retry and
 public API callers, keep the SSE adapter: the request remains pending until the durable root's
 authoritative Convex state is terminal. That adapter reads the same persisted
 active stream and settled transcript steps, including source metadata and
 ordered tool-part metadata; it never forwards a losing Workflow handle or raw
 SDK output. It reads only the stream projection rather than repeatedly loading
-the full root snapshot. Runs without `publicStreamVersion` retain their
-existing transport/projector. Automation-thread replies are admitted with
-`personalHarnessPolicy`, so they carry `publicStreamVersion` 1 when unified streaming
-is on and render through `usePersonalChatTranscript` like any chat. The automation
+the full root snapshot. The Act route no longer reads a Workflow run's own
+stream. Automation-thread replies are admitted with
+`personalHarnessPolicy`, so they carry `publicStreamVersion` 1 and render through `usePersonalChatTranscript` like any chat. The automation
 run viewer (`run-viewer-hooks.ts`, `/api/v1/automations/[id]/events`) shows workflow
-step status, not reply text, so it has no live reply to move. Rollback is therefore an enrollment change, not
-a mid-run protocol switch.
+step status, not reply text, so it has no live reply to move.
 
 Stream timing fields are local monotonic measurements: provider-first-text is
 measured within the executor process and publish-ack within the publisher.

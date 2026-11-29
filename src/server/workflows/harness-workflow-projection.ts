@@ -34,7 +34,6 @@ export function projectCurrentHarnessOwner(
 }
 
 export function isHarnessTaskDeadlineExpired(state: HarnessSnapshot, now: number): boolean {
-  return state.policy.executionPolicyVersion === 2
-    && state.policy.taskDeadlineAt !== undefined
+  return state.policy.taskDeadlineAt !== undefined
     && now >= state.policy.taskDeadlineAt
 }

@@ -144,7 +144,7 @@ function harnessFixture(options: { allowedToolIds?: string[]; requiresPlan?: boo
       allowedToolIds,
       requiresPlan: options.requiresPlan ?? false,
       deadlineAt: Date.now() + 60_000,
-      maxCostMicros: 100,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, Date.now())
   const calls: Array<{ kind: 'model' | 'tool'; name?: string }> = []
@@ -190,6 +190,7 @@ function harnessFixture(options: { allowedToolIds?: string[]; requiresPlan?: boo
       return current
     },
     readEvidence: async id => current.evidence.find(item => item.id === id) ?? null,
+    renewLease: async () => undefined,
     authorizeTool: async () => undefined,
     prepareModel: async request => ({
       messages: request.messages,
@@ -523,7 +524,7 @@ it('Budget — named children carry no spending split and a third ask is admitte
       allowedToolIds: [],
       requiresPlan: false,
       deadlineAt: Date.now() + 60_000,
-      maxCostMicros: 100,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, Date.now())
   const first = runtime.admitHarnessNamedChild(parent, {
@@ -545,7 +546,7 @@ it('Stop — cancellation propagates through anonymous and cross-room descendant
     runId: 'root',
     goal: 'stop',
     constraints: [],
-    policy: { actorUserId: 'human', allowedToolIds: [], requiresPlan: false, deadlineAt: Date.now() + 60_000, maxCostMicros: 100 },
+    policy: { actorUserId: 'human', allowedToolIds: [], requiresPlan: false, deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0 },
   }, Date.now())
   const child = runtime.admitHarnessNamedChild(root, {
     id: 'anonymous', stepId: 'anonymous', allowedToolIds: [], maxCostMicros: 10, costMicros: 0, status: 'running', evidenceRefs: [],
@@ -561,7 +562,7 @@ it('Lineage — depth, cycles, and external targets are refused before dispatch'
     goal: 'deep',
     constraints: [],
     depth: 2,
-    policy: { actorUserId: 'human', allowedToolIds: [], requiresPlan: false, deadlineAt: Date.now() + 60_000, maxCostMicros: 10 },
+    policy: { actorUserId: 'human', allowedToolIds: [], requiresPlan: false, deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0 },
   }, Date.now())
   expect(() => runtime.admitHarnessChild(tooDeep, {
     id: 'grandchild', stepId: 'grandchild', allowedToolIds: [], maxCostMicros: 1, costMicros: 0, status: 'running', evidenceRefs: [],

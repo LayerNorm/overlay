@@ -28,7 +28,7 @@ const snapshot = {
   mimeType: 'video/mp4',
 }
 
-async function fixture(deadlineAt: number = Date.now() + 60_000, renewable = false) {
+async function fixture(deadlineAt: number = Date.now() + 60_000) {
   const convex = convexTest(schema, modules)
   const ids = await convex.run(async ctx => {
     await ctx.db.insert('workspacePrincipals', {
@@ -63,9 +63,9 @@ async function fixture(deadlineAt: number = Date.now() + 60_000, renewable = fal
       workspaceId,
       allowedToolIds: ['computer_publish_file', 'write_file'],
       requiresPlan: true,
-      ...(renewable ? { executionPolicyVersion: 2 as const, spendingMode: 'workspace' as const } : {}),
+      executionPolicyVersion: 2, spendingMode: 'workspace',
       deadlineAt,
-      maxCostMicros: renewable ? 0 : 100,
+      maxCostMicros: 0,
     },
     source: { conversationId: ids.conversationId },
   }
@@ -124,7 +124,7 @@ test('admitted and claimed run prepares concurrently once, then commits and repl
 
 test('renewable lease uses request-scoped upload expiry while a finite task deadline clips it', async () => {
   const requestStartedAt = Date.now()
-  const unbounded = await fixture(Date.now() + 24 * 60 * 60_000, true)
+  const unbounded = await fixture(Date.now() + 24 * 60 * 60_000)
   const upload = await unbounded.convex.mutation(publicationMutation('prepare'), publicationArgs(unbounded.reference))
   expect(upload.uploadExpiresAt).toBeGreaterThan(requestStartedAt)
   expect(upload.uploadExpiresAt).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1_000)

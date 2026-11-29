@@ -12,20 +12,15 @@ import {
 
 const mocks = vi.hoisted(() => ({
   admit: vi.fn(),
-  get: vi.fn(),
-  getRun: vi.fn(),
   start: vi.fn(),
-  delay: vi.fn(),
 }))
 
 vi.mock('server-only', () => ({}))
-vi.mock('node:timers/promises', () => ({ setTimeout: mocks.delay }))
-vi.mock('workflow/api', () => ({ getRun: mocks.getRun, start: mocks.start }))
+vi.mock('workflow/api', () => ({ start: mocks.start }))
 vi.mock('@/server/workflows/personal-harness', () => ({ personalHarnessWorkflow: vi.fn() }))
 vi.mock('./ConvexHarnessRepository', () => ({
   ConvexHarnessRepository: class {
     admit = mocks.admit
-    get = mocks.get
   },
 }))
 
@@ -82,10 +77,7 @@ const snapshot = (overrides: Partial<HarnessSnapshot> = {}) => ({
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.admit.mockResolvedValue(snapshot())
-  mocks.get.mockResolvedValue(snapshot({ workflowRunId: 'winning-workflow' }))
-  mocks.getRun.mockImplementation(async id => ({ runId: id }))
   mocks.start.mockImplementation(async () => ({ runId: 'losing-workflow' }))
-  mocks.delay.mockResolvedValue(undefined)
 })
 
 test('admits immutable identity and policy before starting the personal workflow', async () => {
@@ -116,32 +108,20 @@ test('admits immutable identity and policy before starting the personal workflow
   }))
   expect(onAdmitted).toHaveBeenCalledOnce()
   expect(mocks.start).toHaveBeenCalledOnce()
-  expect(mocks.getRun).toHaveBeenCalledWith('winning-workflow')
 })
 
-test('a claimed duplicate returns the canonical workflow without starting another', async () => {
-  mocks.admit.mockResolvedValue(snapshot({ workflowRunId: 'canonical-workflow' }))
-
-  expect(await startPersonalHarness({ workflow, agentRun: agentRun({ harnessRunId: 'personal:run_1' }), paid: true, goal: 'Read.' }))
-    .toEqual({ runId: 'canonical-workflow' })
-  expect(mocks.start).not.toHaveBeenCalled()
-  expect(mocks.getRun).toHaveBeenCalledWith('canonical-workflow')
-})
-
-test('versioned admission returns its durable root handle without exposing a workflow handle', async () => {
-  mocks.get.mockResolvedValue(snapshot())
+test('admission returns its durable root handle without exposing a workflow handle', async () => {
   mocks.admit.mockResolvedValue(snapshot({
     policy: { publicStreamVersion: 1 },
     executionGeneration: 3,
   }))
 
   await expect(startPersonalHarness({ workflow, agentRun: agentRun(), paid: true, goal: 'Read.' }))
-    .resolves.toEqual({ accepted: true, runId: 'personal:run_1', executionGeneration: 3 })
+    .resolves.toEqual({ runId: 'personal:run_1', executionGeneration: 3 })
   expect(mocks.start).toHaveBeenCalledOnce()
-  expect(mocks.getRun).not.toHaveBeenCalled()
 })
 
-test('a versioned existing winner reconnects to the root without starting another workflow', async () => {
+test('an existing winner reconnects to the root without starting another workflow', async () => {
   mocks.admit.mockResolvedValue(snapshot({
     workflowRunId: 'canonical-workflow',
     policy: { publicStreamVersion: 1 },
@@ -150,41 +130,25 @@ test('a versioned existing winner reconnects to the root without starting anothe
 
   await expect(startPersonalHarness({
     workflow, agentRun: agentRun({ harnessRunId: 'personal:run_1' }), paid: true, goal: 'Read.',
-  })).resolves.toEqual({ accepted: true, runId: 'personal:run_1', executionGeneration: 4 })
+  })).resolves.toEqual({ runId: 'personal:run_1', executionGeneration: 4 })
   expect(mocks.start).not.toHaveBeenCalled()
-  expect(mocks.getRun).not.toHaveBeenCalled()
 })
 
 test('a concurrent losing workflow returns the durable root handle rather than its own Run', async () => {
-  mocks.get.mockResolvedValue(snapshot())
   mocks.admit.mockResolvedValue(snapshot({ policy: { publicStreamVersion: 1 } }))
   mocks.start.mockResolvedValue({ runId: 'losing-workflow' })
 
   await expect(startPersonalHarness({ workflow, agentRun: agentRun(), paid: true, goal: 'Read.' }))
-    .resolves.toEqual({ accepted: true, runId: 'personal:run_1', executionGeneration: 0 })
-  expect(mocks.getRun).not.toHaveBeenCalled()
+    .resolves.toEqual({ runId: 'personal:run_1', executionGeneration: 0 })
 })
 
-test('a lost versioned start acknowledgement is retried under the durable claim fence', async () => {
-  mocks.get.mockResolvedValue(snapshot())
+test('a lost start acknowledgement is retried under the durable claim fence', async () => {
   mocks.admit.mockResolvedValue(snapshot({ policy: { publicStreamVersion: 1 }, executionGeneration: 2 }))
   mocks.start.mockRejectedValueOnce(new Error('acknowledgement lost')).mockResolvedValueOnce({ runId: 'retry' })
 
   await expect(startPersonalHarness({ workflow, agentRun: agentRun(), paid: true, goal: 'Read.' }))
-    .resolves.toEqual({ accepted: true, runId: 'personal:run_1', executionGeneration: 2 })
+    .resolves.toEqual({ runId: 'personal:run_1', executionGeneration: 2 })
   expect(mocks.start).toHaveBeenCalledTimes(2)
-  expect(mocks.getRun).not.toHaveBeenCalled()
-})
-
-test('a duplicate start acknowledgement resolves to the workflow that claimed the root', async () => {
-  mocks.start.mockImplementation(async () => {
-    mocks.get.mockResolvedValueOnce(snapshot({ workflowRunId: 'actual-winner' }))
-    return { runId: 'duplicate-loser' }
-  })
-
-  await startPersonalHarness({ workflow, agentRun: agentRun(), paid: true, goal: 'Read.' })
-
-  expect(mocks.getRun).toHaveBeenCalledWith('actual-winner')
 })
 
 test('legacy, terminal, and mismatched replay ownership is rejected without admission or mutation', async () => {
@@ -221,8 +185,8 @@ test('an ambiguous workflow start leaves the admitted root intact and reports pe
 
   expect(onAdmitted).toHaveBeenCalledOnce()
   expect(mocks.admit).toHaveBeenCalledOnce()
-  expect(mocks.start).toHaveBeenCalledOnce()
-  expect(mocks.get).toHaveBeenCalledOnce()
+  // The start is retried once; the durable claim lets only one workflow run.
+  expect(mocks.start).toHaveBeenCalledTimes(2)
 })
 
 test('workflow authentication references contain no credentials', () => {
