@@ -66,6 +66,7 @@ import { McpAccessService } from '@/server/mcp/McpAccessService'
 import { McpAgentNetworkService } from '@/server/mcp/agent-network/McpAgentNetworkService'
 import { ConvexMcpAgentNetworkRepository } from '@/server/mcp/agent-network/McpAgentNetworkRepository'
 import { ComputerService, type ComputerLimits } from '@/server/computers/ComputerService'
+import { BrowserService } from '@/server/computers/local/BrowserService'
 import { ConvexLocalToolCallRepository, LocalComputerService } from '@/server/computers/local/LocalComputerService'
 import { ComputerBilling } from '@/server/computers/ComputerBilling'
 import { ComputerLifecycleService } from '@/server/computers/ComputerLifecycleService'
@@ -128,6 +129,7 @@ export interface OverlayServerContext extends OverlayProviderContext {
   computerService: ComputerService
   /** The user's own connected machine used as a Computer through its Agent Host. */
   localComputerService: LocalComputerService
+  browserService: BrowserService
   workspaceSharingService: WorkspaceSharingService
   workspaceSearchService: WorkspaceSearchService
   authorizationService: AuthorizationService
@@ -292,6 +294,11 @@ export function createOverlayServerContext(
     repository: new ConvexLocalToolCallRepository(),
     listEnvironments: (input) => appData.repositories.connectedAgents.listEnvironments(input),
   })
+  const browserService = new BrowserService({
+    channel: localComputerService,
+    agentName: async ({ workspaceId, agentId }) => (await workspaceAgentRepository.get({ agentId, workspaceId }))?.name,
+    listEnvironments: (input) => appData.repositories.connectedAgents.listEnvironments(input),
+  })
   // Declared before the services it calls: it reads `agentAsks` lazily, and `agentAsks` reads its availability.
   const mcpAgentNetwork: McpAgentNetworkService = new McpAgentNetworkService({
     network: new ConvexMcpAgentNetworkRepository(),
@@ -421,6 +428,7 @@ export function createOverlayServerContext(
     managedAgentSandboxBilling,
     computerService,
     localComputerService,
+    browserService,
     workspaceSharingService,
     workspaceSearchService,
     authorizationService,

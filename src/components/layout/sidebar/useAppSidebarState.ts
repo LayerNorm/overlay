@@ -50,7 +50,8 @@ import {
 import { beginNavigationIntent } from '@/shared/app/navigation-intent'
 import { resolveSecondaryPanelNav } from './appSidebarPanelNav'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
-import { desktopSettingsSections } from '@/components/desktop/desktop-settings-sections'
+import { useChromeExtensionFrame } from '@/components/chrome/useChromeExtensionFrame'
+import { chromeSettingsSections, desktopSettingsSections } from '@/components/desktop/desktop-settings-sections'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import {
   useBodyScrollLock,
@@ -93,11 +94,14 @@ function useSidebarNavConfig({ appShell, capabilities, allows,  user }: SidebarN
     [allows, appShell.navigation,  user],
   )
   const desktop = useDesktopBridge()
+  const inSidePanel = useChromeExtensionFrame()
   const settingsSections = useMemo(
-    () => [...appShell.settingsSections, ...desktopSettingsSections(desktop?.info.capabilities)].filter((section) => (
+    () => [
+      ...appShell.settingsSections, ...desktopSettingsSections(desktop?.info.capabilities), ...chromeSettingsSections(inSidePanel),
+    ].filter((section) => (
       !user || allows(getSettingsSectionAuthorizationRequirement(section.id))
     )),
-    [allows, appShell.settingsSections, desktop, user],
+    [allows, appShell.settingsSections, desktop, inSidePanel, user],
   )
   return { availableToolsInlineItems, navItems, settingsSections }
 }

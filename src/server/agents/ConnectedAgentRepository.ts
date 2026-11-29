@@ -93,6 +93,8 @@ export interface ConnectedAgentRepository {
     environment: ConnectedAgentCreateEnvironment
     proofChallenge: AgentEnvironmentProofChallenge
   }): Promise<RedeemEnrollmentResult | null>
+  /** Throws while Convex does not have the browser rules yet. */
+  browserRulesReady(): Promise<boolean>
   listEnvironments(args: { workspaceId: string }): Promise<AgentEnvironment[]>
   getWorkspacePolicyUsage(args: { workspaceId: string }): Promise<{
     activeArtifactBytes: number

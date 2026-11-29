@@ -167,6 +167,33 @@ test('allows a named child initiated by an Overlay agent in the room', async () 
     .resolves.toMatchObject({ agent: { id: 'child-agent' }, paid: true })
 })
 
+test('says the person made the request only when its message proves it, read fresh each time', async () => {
+  const question = { _id: 'question', userId: 'human', role: 'user', authorKind: 'human', authorPrincipalId: 'human-principal', createdAt: 42 }
+  const requestedAt = async (triggeringMessage?: object, runAccess = access) => {
+    mocks.room.mockResolvedValueOnce({ ...room(), triggeringMessage })
+    return (await refreshNativeHarnessAccess(runAccess, context, 'read_file')).directRequestAt
+  }
+  expect(await requestedAt({ ...question, sentDirectly: true })).toBe(42)
+  // An agent-owned automation, a Work task, Slack and an outside app all save the person as author, without the mark.
+  for (const turnId of ['automation-run:run_1', 'work_assignment_1', 'slack:1', 'outside_1']) {
+    expect(await requestedAt({ ...question, turnId })).toBeUndefined()
+  }
+  expect(await requestedAt(undefined)).toBeUndefined()
+  expect(await requestedAt({ ...question, sentDirectly: true, userId: 'someone-else' })).toBeUndefined()
+  // A part of the same run that the agent hands to itself still answers the person's message.
+  mocks.state.mockImplementation(async () => snapshot())
+  expect(await requestedAt({ ...question, sentDirectly: true })).toBe(42)
+})
+
+test('an agent asked by another agent never counts as the person asking', async () => {
+  const childAccess = configureNamedChild()
+  const asked = await mocks.room()
+  mocks.room.mockResolvedValue({ ...asked, triggeringMessage: {
+    _id: 'question', userId: 'human', role: 'user', authorKind: 'human', authorPrincipalId: 'human-principal', sentDirectly: true, createdAt: 42,
+  } })
+  expect((await refreshNativeHarnessAccess(childAccess, context)).directRequestAt).toBeUndefined()
+})
+
 test('rejects a root run whose principal differs from the human workspace principal', async () => {
   await expect(refreshNativeHarnessAccess({ ...access, principalId: 'asking-agent-principal' }, context))
     .rejects.toThrow('Native workspace identity changed.')

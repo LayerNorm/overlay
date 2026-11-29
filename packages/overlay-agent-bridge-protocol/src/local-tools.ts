@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { browserToolRequestSchema } from './browser-tools.js'
 
 /**
  * Local tools: request/response tool calls Overlay sends to a host so the
@@ -49,6 +50,8 @@ export const localToolRequestSchema = z.discriminatedUnion('kind', [
     command: z.enum(LOCAL_DRIVER_COMMANDS),
     args: z.record(z.string(), z.unknown()),
   }).strict(),
+  // Only for an environment of kind `browser`, which accepts nothing else.
+  browserToolRequestSchema,
 ])
 export type LocalToolRequest = z.infer<typeof localToolRequestSchema>
 

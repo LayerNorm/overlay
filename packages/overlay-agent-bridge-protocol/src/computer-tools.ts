@@ -14,8 +14,8 @@ export const computerBrowserUrlSchema = z.string().url().refine(
   'URL must use HTTP or HTTPS.',
 )
 
-const scrollDirection = z.enum(['up', 'down', 'left', 'right'])
-const scrollAmount = z.number().int().min(1).max(25)
+export const scrollDirection = z.enum(['up', 'down', 'left', 'right'])
+export const scrollAmount = z.number().int().min(1).max(25)
 
 export const computerInputVariants = z.discriminatedUnion('action', [
   z.object({
@@ -60,8 +60,8 @@ export const computerInputFields = {
   ms: z.number().int().min(0).max(10000).optional(),
 }
 
-const BROWSER_KEYS = ['Enter', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageDown'] as const
-const browserRef = z.string().min(1).max(64)
+export const BROWSER_KEYS = ['Enter', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageDown'] as const
+export const browserRef = z.string().min(1).max(64)
 
 export const computerBrowserVariants = z.discriminatedUnion('action', [
   z.object({ action: z.literal('navigate'), url: computerBrowserUrlSchema }).strict(),
@@ -166,6 +166,15 @@ export function computerToolRequiresApproval(toolName: string, input: unknown): 
   // Recording itself is private; making it public shares the screen outside the workspace.
   if (toolName === 'computer_recording') return action === 'stop' && (input as { public?: unknown }).public === true
   return false
+}
+
+// Here rather than in browser-tools.ts: tools-core, and through it the admin app, imports this source file, and the
+// admin build cannot follow another file's `./x.js` import.
+/** Typing, choosing, keys and clicks marked consequential wait for the person when permissions are "Ask". */
+export function chromeBrowserRequiresApproval(input: unknown): boolean {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false
+  const { action, confirm } = input as { action?: unknown; confirm?: unknown }
+  return action === 'type' || action === 'select' || action === 'press' || (action === 'click' && confirm === true)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

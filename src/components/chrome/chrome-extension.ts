@@ -19,10 +19,9 @@ export function isChromeExtensionFrame(): boolean {
 
 const REPLY_TIMEOUT_MS = 8_000
 
-function ask<T extends ChromeAppRequest['type']>(
-  type: T,
-  fields: Omit<Extract<ChromeAppRequest, { type: T }>, 'type' | 'id'>,
-): Promise<Extract<ChromeExtensionReply, { type: T }>> {
+type AppRequestBody = ChromeAppRequest extends infer R ? R extends ChromeAppRequest ? Omit<R, 'id'> : never : never
+
+function ask<T extends ChromeExtensionReply['type']>(type: T, body: AppRequestBody): Promise<Extract<ChromeExtensionReply, { type: T }>> {
   if (!isChromeExtensionFrame()) return Promise.reject(new Error('Not in the Chrome side panel.'))
   const id = crypto.randomUUID()
   return new Promise((resolve, reject) => {
@@ -42,21 +41,31 @@ function ask<T extends ChromeAppRequest['type']>(
       resolve(reply as Extract<ChromeExtensionReply, { type: T }>)
     }
     window.addEventListener('message', onMessage)
-    const request = { ...fields, type, id } as ChromeAppRequest
+    const request = { ...body, id } as ChromeAppRequest
     window.parent.postMessage(envelope(request), CHROME_EXTENSION_ORIGIN)
   })
 }
 
 /** The tab next to the side panel, or null on pages the extension cannot read (Chrome's own pages). */
 export async function readCurrentChromePage(): Promise<ChromePage | null> {
-  return (await ask('page.current', {})).page
+  return (await ask('page.current', { type: 'page.current' })).page
 }
 
 /** The current tab's address, title, selection and visible text. */
 export async function readChromePageContext(): Promise<ChromePageContext> {
-  const reply = await ask('page.context', {})
+  const reply = await ask('page.context', { type: 'page.context' })
   if (!reply.context) throw new Error(reply.error ?? 'Could not read this page.')
   return reply.context
+}
+
+const browserRequest = async (body: AppRequestBody) => (await ask('browser.status', body)).status
+
+/** Whether agents may use this browser. Sites can only be removed here: allowing one takes the extension's own UI. */
+export const chromeBrowser = {
+  status: () => browserRequest({ type: 'browser.status' }),
+  enable: (code: string) => browserRequest({ type: 'browser.enable', code }),
+  disable: () => browserRequest({ type: 'browser.disable' }),
+  removeSite: (site: string) => browserRequest({ type: 'browser.remove-site', site }),
 }
 
 /**
@@ -68,7 +77,7 @@ export function navigateToExternalFlow(url: string): void {
   if (isChromeExtensionFrame()) {
     const target = new URL(url, window.location.href).href
     const fallback = () => { window.open(target, '_blank', 'noopener') }
-    void ask('tab.open', { url: target }).then((reply) => { if (!reply.opened) fallback() }, fallback)
+    void ask('tab.open', { type: 'tab.open', url: target }).then((reply) => { if (!reply.opened) fallback() }, fallback)
     return
   }
   window.location.assign(url)

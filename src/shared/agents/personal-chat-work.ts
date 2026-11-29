@@ -66,4 +66,9 @@ export type PersonalChatWorkToolingContext = {
    * workspace-scoped lists and search. Derived from the automation on every step, never taken from a supplied context.
    */
   sharedRoom?: boolean
+  /**
+   * When the person sent this turn's request themselves. Derived on every step from how the run was authenticated,
+   * never taken from a supplied context.
+   */
+  directRequestAt?: number
 }

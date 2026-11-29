@@ -102,6 +102,9 @@ function computerRunMode(name: string, input: unknown): HarnessToolRunMode | und
     case 'computer_input':
     case 'computer_browser':
       return { kind: 'resource', locks: [exclusive(DESKTOP)] }
+    // The person's own Chrome: one action at a time, apart from any computer.
+    case 'chrome_browser':
+      return { kind: 'resource', locks: [exclusive('browser')] }
     default:
       return undefined
   }
