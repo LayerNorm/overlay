@@ -44,8 +44,37 @@ test('anything that does not match exactly is never approved, and the extension 
   for (const change of [{ id: 'env-2' }, { verificationPhrase: 'other-words-here' }, { kind: 'local' }, { status: 'online' }]) {
     const { deps, log } = setup({ ...pending, ...change })
     await assert.rejects(connectChromeBrowser(deps), /Could not confirm/)
-    assert.deepEqual(log, ['code:browser', 'disable'])
+    // Never removes something that is not this browser, such as a Mac.
+    assert.deepEqual(log, ['code:browser', 'disable', ...('kind' in change ? [] : ['revoke:ws-1:env-1'])])
   }
+})
+
+test('any failure after the code is used turns the extension off, removes the browser and keeps the real error', async () => {
+  const failures: Array<[string, (deps: ChromeBrowserDeps) => void]> = [
+    ['list failed', (deps) => { deps.api.list = async () => { throw new Error('list failed') } }],
+    ['approve failed', (deps) => { deps.api.approve = async () => { throw new Error('approve failed') } }],
+    ['not approved', (deps) => { deps.bridge.status = async () => status({ state: 'off', error: 'not approved' }) }],
+    ['did not finish connecting', (deps) => {
+      deps.bridge.status = async () => status({ state: 'connecting', phrase: 'amber-birch-cedar', environmentId: 'env-1' })
+    }],
+  ]
+  for (const [message, breakIt] of failures) {
+    const { deps, log } = setup(pending)
+    breakIt(deps)
+    await assert.rejects(connectChromeBrowser(deps), new RegExp(message))
+    assert.deepEqual(log.slice(-2), ['disable', 'revoke:ws-1:env-1'], message)
+  }
+})
+
+test('a lost answer still removes what the extension registered, and a failed cleanup never hides the error', async () => {
+  const { deps, log } = setup(pending)
+  deps.bridge.enable = async () => { throw new Error('no answer') }
+  deps.bridge.status = async () => status({ state: 'connecting', phrase: 'amber-birch-cedar', environmentId: 'env-1' })
+  await assert.rejects(connectChromeBrowser(deps), /no answer/)
+  assert.deepEqual(log, ['code:browser', 'disable', 'revoke:ws-1:env-1'])
+  deps.bridge.disable = async () => { throw new Error('cleanup') }
+  deps.api.revoke = async () => { throw new Error('cleanup') }
+  await assert.rejects(connectChromeBrowser(deps), /no answer/)
 })
 
 test('turning it off stops the browser before removing it from the workspace it is connected to', async () => {

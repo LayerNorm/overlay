@@ -246,6 +246,7 @@ function buildExecutionContext(
   accountAllowedToolIds: string[],
   accountAllowedConnectorIds: string[],
   gate: Awaited<ReturnType<typeof actEntitlementService.gateModelPolicy>>,
+  requestedAt: number,
   sourceGrant?: Awaited<ReturnType<typeof refreshAutomationHarnessSource>>,
 ): PersonalHarnessExecutionContext {
   const allowedTools = (context.accountAllowedToolIds ?? [])
@@ -286,6 +287,8 @@ function buildExecutionContext(
         // identity and computer, read fresh from the automation every step.
         ...(sourceGrant?.agent ?? {}) }
       : { approvalMode: 'ask' as const }),
+    // Only a signed-in session proves the person sent this; an API key or a bare access token can be anything's.
+    ...(access.authentication.type === 'session' ? { directRequestAt: requestedAt } : {}),
   }
 }
 
@@ -373,5 +376,6 @@ export async function refreshPersonalHarnessAccess(
       throw new FatalError('Personal harness execution ownership changed during lease renewal.')
     }
   }
-  return buildExecutionContext(access, context, grants.accountAllowedToolIds, grants.accountAllowedConnectorIds, grants.gate, sourceGrant)
+  return buildExecutionContext(access, context, grants.accountAllowedToolIds, grants.accountAllowedConnectorIds, grants.gate,
+    agentRun!.createdAt, sourceGrant)
 }

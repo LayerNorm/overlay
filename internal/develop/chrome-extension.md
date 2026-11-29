@@ -65,6 +65,25 @@ and the extension runs it. The extension enforces these rules itself, whatever t
 - **Connecting.** Settings → Browser creates a single-use code and hands it to the extension, which makes
   a key that cannot be exported. The app approves only the pending browser whose id and phrase that
   extension reported. Turning it off stops the extension first, then removes the browser on the server.
+  If connecting fails after the code is used, the app turns the extension off and removes that browser; the
+  server also drops one nobody approved, once its code has expired and the workspace is at its limit.
+- **Only the person's own request.** An agent can use the browser only in a run started by a message that
+  person sent themselves from a signed-in session (web, desktop or the side panel). Automations (agent-owned
+  too), agents asked by other agents, Work tasks, Slack, API keys, outside apps, bare access tokens (the
+  mobile app), and copied or imported messages are all refused, and so is anything new, because the rule is positive:
+  - **Agent threads:** the message route marks the message with its own server-only mutation,
+    `markSentDirectly` (`sentDirectly`). Author and turn id prove nothing: automations, tasks, Slack and
+    outside apps save messages as the person, and API callers choose their turn id. Every tool step reads the mark again
+    (`directRequestAt` in `src/server/agents/direct-request.ts`), so a message queued behind a busy agent
+    keeps it. If it cannot be saved or read (the message is no longer in the conversation's latest 100),
+    the browser is refused and the message still sends.
+  - **Personal chat:** the run must have been started by a session (`PersonalHarnessAuthentication`).
+- **One browser per request.** A run uses the person's newest connection when they made the request, worked
+  out from stored times, so heartbeats, going offline, removal and later connections never move it. Tabs,
+  "Allow once" and Stop are stored per browser and would not follow. A browser connected later works from the next message.
+- **Convex first, or nothing.** Web deploys before Convex, and Convex without these rules would let
+  another admin approve a pending browser. Creating a code for a browser, using one and approving a browser all need
+  `browserRulesReadyByServer` to answer; a missing function refuses them.
 - **One workspace at a time.** The browser connects to the workspace Settings is open in, and Settings names
   it. Elsewhere it is not connected. When someone asks for "my browser" or Chrome in personal chat,
   `chrome_browser` is offered anyway (never in automations), so its result can say what to turn on.
@@ -78,18 +97,31 @@ and the extension runs it. The extension enforces these rules itself, whatever t
   one domain can belong to different people, so this is stricter than the planned whole domain.
 - **Where it asks.** A page can draw over anything the extension draws on it, so the bar on a page can
   only allow that page's own site. Every other site is asked about on `agent-tab.html`, before it loads.
-  The side panel can answer both. The bar ignores clicks a page makes and its first 700 ms.
-  "Don't allow" is kept; no answer is not.
+  The side panel can answer both. Every bar ignores its first 700 ms, and the one in a page ignores clicks
+  the page makes. "Don't allow" is kept; no answer is not.
+- **A question stays with its site.** A site that opened a tab can send it elsewhere while a question is
+  showing, then disguise the redrawn question so a real click allows the first site. So an answer from a page
+  counts only if Chrome reports that page's address (`sender.url`) is on the site asked about, the site is
+  checked again wherever the question is drawn, and a tab leaving the site ends the question (`page_changed`).
+- **Stop does not move.** In the side panel it is the same button in the same first row, with any question
+  below it, so a click meant for Stop never lands on an answer.
 - **After a click.** A click can load a new site before it is asked about. Nothing on it can be read or
   used until it is allowed, and the agent sees only its origin, not its full address or title.
 - **Always refused.** Overlay's own pages (an agent could approve its own requests there), the Chrome Web
   Store, and anything that is not http or https. Typing, choosing and keys in password, one-time-code,
   card and bank fields are also refused; names and labels identify fields that do not declare themselves,
-  so an unusual one can be missed. Snapshots never include what is typed in a field.
+  so an unusual one can be missed. Snapshots, page text, names and `wait_for` leave out what is typed in
+  fields and editors, including everything nested in an editor. They read around editors and never change
+  the page, so they cannot take focus.
+- **Page text is data.** Every result or error that quotes a page, including tab titles, addresses, labels and
+  list options, tells the model it is untrusted.
 - **Acting on the right thing.** The page code checks its origin again before acting. Refs live in the
   extension's isolated world, where a page cannot change them, and start with a value unique to that page.
-- **Stop.** Every call has an `ended` flag, checked before each step, so a stopped call cannot act or
-  bring its controls back.
+- **Stop.** Every call has an `ended` flag, checked before each step, so a stopped call cannot act.
+  `cleared` goes up whenever control is taken away. State is saved only if it has not changed, and drawing
+  is checked again afterwards, so nothing brings the controls back after Stop or turning the browser off.
+- **After a refusal** the tab reloads the page it was on. `goBack` does not work: Chrome skips pages nobody
+  clicked in. Without the `tabs` permission it also hides the address of the extension's own page.
 - **Works on plain http too.** Page code cannot use secure-context APIs such as `crypto.randomUUID`.
 
 Known limits: events are synthetic, so some sites ignore them; sites in frames are not read; and Chrome

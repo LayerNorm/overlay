@@ -15,7 +15,7 @@ const IDLE_MS = 20_000
 const LOAD_MS = 15_000
 
 /** One call. `ended` is set the moment it is answered, so nothing it started can still act afterwards. */
-type Call = BrowserToolRequest & { ended: boolean }
+type Call = BrowserToolRequest & { ended: boolean; /** `cleared` when it started. */ since: number }
 
 function alive(call: Call): void {
   if (call.ended) throw STOPPED()
@@ -25,8 +25,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** Ends the call in progress: set while one runs. */
 let interrupt: ((error: ActionError) => void) | null = null
-/** Answers the approval being shown. */
-let answerAsk: { id: string; resolve: (decision: SiteDecision | 'ended') => void } | null = null
+/** Answers the approval being shown. `moved` means its tab left the site it was drawn on. */
+let answerAsk: { id: string; resolve: (decision: SiteDecision | 'ended' | 'moved') => void } | null = null
+/** Goes up every time control is taken away, so nothing that started before can bring it back. */
+let cleared = 0
 let idleTimer: ReturnType<typeof setTimeout> | undefined
 /** Which tab an agent just acted in, so a tab that action opens joins the agent's. */
 let lastAction: { tabId: number; sessionId: string; agentName: string; at: number } | null = null
@@ -37,19 +39,32 @@ async function draw(tabId: number, ui: PageUi): Promise<void> {
 }
 
 /**
- * Shows who is in control in the tab, the side panel (which watches this state) and the toolbar button. With `call`,
- * does nothing once that call has ended, so one that is finishing cannot bring the controls back after Stop.
+ * Shows who is in control in the tab, the side panel (which watches this state) and the toolbar button. Does nothing
+ * once its call has ended, or control has been taken away since `since`, so nothing can bring the controls back after Stop.
  */
-async function show(active: ActiveControl | null, ask: PendingAsk | null, call?: Call): Promise<void> {
+async function show(active: ActiveControl | null, ask: PendingAsk | null, call?: Call, since = call?.since ?? cleared): Promise<void> {
+  const stale = () => Boolean(call?.ended) || (active !== null && cleared !== since)
   const before = (await readSession()).active
-  await updateSession(() => call?.ended ? {} : { active, ask })
-  if (call?.ended) return
+  await updateSession(() => stale() ? {} : { active, ask })
+  if (stale()) return
+  await paint(before?.tabId)
+  // Stop may have cleared the screen before the lines above finished drawing on it.
+  if (stale()) await paint(active?.tabId)
+}
+
+/** Draws what is stored now, and clears `previous` when it is no longer the tab in use. */
+async function paint(previous?: number | null): Promise<void> {
+  const { active, ask } = await readSession()
   await chrome.action.setBadgeBackgroundColor({ color: '#188038' })
   await chrome.action.setBadgeText({ text: ask ? '!' : active ? '●' : '' })
-  if (before?.tabId && before.tabId !== active?.tabId) await draw(before.tabId, null)
-  if (active?.tabId) {
-    await draw(active.tabId, { agentName: active.agentName, ask: ask?.inPage ? { id: ask.id, site: ask.site } : null })
-  }
+  if (previous && previous !== active?.tabId) await draw(previous, null)
+  if (active?.tabId) await draw(active.tabId, await pageUi(active, ask, active.tabId))
+}
+
+/** A question is drawn only in its own tab while that tab still shows its site; the page checks again when drawing. */
+async function pageUi(active: ActiveControl, ask: PendingAsk | null, tabId: number): Promise<PageUi> {
+  const asks = ask?.inPage && ask.tabId === tabId && siteOf((await getTab(tabId))?.url ?? '') === ask.site
+  return { agentName: active.agentName, ask: asks ? { id: ask.id, site: ask.site } : null }
 }
 
 async function getTab(tabId: number): Promise<chrome.tabs.Tab | null> {
@@ -126,19 +141,25 @@ async function requireSite(request: Call, tab: { id: number; url?: string }, url
   alive(request)
   // Another site is never asked about on top of a page, which could disguise the question.
   if (!inPage) await chrome.tabs.update(tab.id, { url: AGENT_TAB() })
-  const decision = new Promise<SiteDecision | 'ended'>((resolve) => { answerAsk = { id: ask.id, resolve } })
+  const decision = new Promise<SiteDecision | 'ended' | 'moved'>((resolve) => { answerAsk = { id: ask.id, resolve } })
   await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, ask, request)
-  const { windowId } = await chrome.tabs.get(tab.id)
-  await chrome.windows.update(windowId, { drawAttention: true }).catch(() => undefined)
   try {
+    const shown = await chrome.tabs.get(tab.id)
+    // It may have moved before there was a question for `onUpdated` to end.
+    if (inPage && siteOf(shown.url ?? '') !== site) movedAway(ask)
+    await chrome.windows.update(shown.windowId, { drawAttention: true }).catch(() => undefined)
     const answer = await decision
+    if (answer === 'moved') {
+      throw new ActionError('page_changed', 'The page moved to another site before the person answered, so nothing was done. Take a new snapshot.')
+    }
     if (answer === 'always') await updateSites((sites) => ({ ...sites, [site]: 'allow' }))
     if (answer === 'deny') await updateSites((sites) => ({ ...sites, [site]: 'block' }))
     if (answer === 'once') {
       await updateSession((state) => ({ once: { ...state.once, [request.runId]: [...(state.once[request.runId] ?? []), site] } }))
     }
     if (answer === 'deny' || answer === 'ended') {
-      if (!inPage) await chrome.tabs.goBack(tab.id).catch(() => undefined)
+      // Not `goBack`: Chrome skips pages nobody has clicked in. A new tab has nothing to return to and is closed instead.
+      if (!inPage && siteOf(tab.url ?? '')) await chrome.tabs.update(tab.id, { url: tab.url }).catch(() => undefined)
       throw answer === 'deny' ? denied() : STOPPED()
     }
   } finally {
@@ -232,8 +253,8 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
             .catch(() => { throw new ActionError('no_history', `There is no page to go ${input.action} to.`) })
         }
         await move()
-        // Skip the page where the extension asked about a site.
-        if ((await loaded(tab.id)).url?.startsWith(AGENT_TAB())) await move()
+        // Skip the page where the extension asked about a site. Chrome gives it no address here without the `tabs` permission.
+        if (!(await loaded(tab.id)).url) await move()
       }
       return await place(request, await loaded(tab.id))
     }
@@ -258,17 +279,19 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
 /** Runs one call. Stop, turning the browser off and the deadline all end it at once. */
 export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: number): Promise<LocalToolOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const call: Call = { ...request, ended: false }
+  clearTimeout(idleTimer)
+  const call: Call = { ...request, ended: false, since: cleared }
   let halted = false
   try {
     if ((await readSession()).stopped.includes(request.runId)) throw STOPPED()
-    clearTimeout(idleTimer)
     const ended = new Promise<never>((_, reject) => {
       interrupt = reject
       timer = setTimeout(() => reject(new ActionError('timed_out',
         'The person did not answer, or the page took too long. Do not retry. Ask them to look at Chrome.')), Math.max(0, deadlineAt - Date.now() - 5_000))
     })
-    await updateSession(() => ({ active: { runId: request.runId, agentName: request.agentName, tabId: null } }))
+    await updateSession(() => cleared === call.since ? { active: { runId: request.runId, agentName: request.agentName, tabId: null } } : {})
+    // Stopped or turned off before there was anything to interrupt.
+    if (cleared !== call.since) throw STOPPED()
     return { ok: true, result: await Promise.race([perform(call), ended]) }
   } catch (error) {
     const known = error instanceof ActionError ? error : new ActionError('browser_failed', 'Chrome could not do that.')
@@ -283,7 +306,7 @@ export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: nu
     answerAsk = null
     if (halted) await clearControl()
     else {
-      await show((await readSession()).active, null)
+      await show((await readSession()).active, null, undefined, call.since)
       idleTimer = setTimeout(() => { void clearControl() }, IDLE_MS)
     }
   }
@@ -291,8 +314,14 @@ export async function runBrowserCall(request: BrowserToolRequest, deadlineAt: nu
 
 /** Removes every sign of control. Also run when the service worker starts, after Chrome may have stopped it mid-call. */
 export async function clearControl(): Promise<void> {
+  cleared++
   clearTimeout(idleTimer)
   await show(null, null)
+}
+
+/** Ends a question drawn on a page whose tab has left that site, so it can never be answered from another one. */
+function movedAway(ask: PendingAsk): void {
+  if (answerAsk?.id === ask.id) answerAsk.resolve('moved')
 }
 
 /** Answers the approval being shown; false when it is not the one on screen. */
@@ -331,11 +360,13 @@ export function watchTabs(): void {
     void adopt(tab.id, from, true).catch(() => undefined)
   })
   // A new page in the tab has none of the extension's UI yet.
-  chrome.tabs.onUpdated.addListener((tabId, change) => {
-    if (change.status !== 'complete') return
-    void readSession().then(({ active, ask }) => {
-      if (active?.tabId !== tabId) return
-      return draw(tabId, { agentName: active.agentName, ask: ask?.inPage && ask.tabId === tabId ? { id: ask.id, site: ask.site } : null })
+  chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+    void readSession().then(async ({ active, ask }) => {
+      if (ask?.inPage && ask.tabId === tabId && siteOf(tab.url ?? '') !== ask.site) movedAway(ask)
+      if (change.status !== 'complete' || active?.tabId !== tabId) return
+      await draw(tabId, await pageUi(active, ask, tabId))
+      // As in `show`: Stop may have cleared this tab while it was being drawn on.
+      if ((await readSession()).active?.tabId !== tabId) await draw(tabId, null)
     })
   })
 }

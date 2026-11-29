@@ -44,9 +44,11 @@ it. See `local-computer.md`.
 
 `chrome_browser` uses the person's own Chrome through the Overlay extension (`chrome-extension.md`). It is offered in
 personal chat while their browser is online or when they ask for "my browser" or Chrome, and to agents holding the Your browser group (new agents by default;
-saved full-toolbox agents gain it through `LATER_GROUP_MEMBERS`). Only the person who connected the browser can use
-it. It is never available in rooms others can read, automations, MCP or private threads: the tool is left out there,
-and the room and automation checks run again when it is called. Typing, choosing, keys and clicks with
+older full-toolbox agents that still list the retired browser tool gain it through `LATER_GROUP_MEMBERS`; for others, turn the group on). Only the person who connected the browser can use
+it, and only for a request they sent themselves from a signed-in session. Rooms others can read, automations
+(agent-owned too), agents asked by other agents, Work tasks, Slack, API keys and outside apps cannot use it. Rooms,
+automations in chat, MCP and private threads are not offered the tool. Every call is checked again from the saved
+message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys and clicks with
 `confirm: true` need approval when permissions are Ask. Separately, Chrome asks before each new site, and no server
 setting skips that.
 

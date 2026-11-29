@@ -13,6 +13,9 @@ export function drawPageUi(ui: PageUi): void {
   world.__overlayUi?.remove()
   world.__overlayUi = undefined
   if (!ui) return
+  // `siteOf`, repeated because this is injected: the page may have changed since the extension checked it.
+  const pageHost = location.host.replace(/^www\./, '')
+  const ask = ui.ask?.site === (location.protocol === 'http:' ? `http://${pageHost}` : pageHost) ? ui.ask : null
 
   const host = document.createElement('div')
   // Inline `!important` beats any rule the page's own style sheets can set.
@@ -57,11 +60,11 @@ export function drawPageUi(ui: PageUi): void {
 
   root.append(style, make('div', 'edge'))
   const pill = make('div', 'box pill')
-  pill.append(make('span', 'dot'), make('span', '', ui.ask ? `${ui.agentName} is waiting for you` : `${ui.agentName} is using this tab`),
+  pill.append(make('span', 'dot'), make('span', '', ask ? `${ui.agentName} is waiting for you` : `${ui.agentName} is using this tab`),
     button('Stop', '', false, { type: 'page.control.stop' }))
   root.append(pill)
-  if (ui.ask) {
-    const { id, site } = ui.ask
+  if (ask) {
+    const { id, site } = ask
     const bar = make('div', 'box ask')
     bar.setAttribute('role', 'alertdialog')
     const message = make('div', 'message')

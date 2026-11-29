@@ -22,20 +22,32 @@ const ATTEMPTS = 60
 export async function connectChromeBrowser(deps: ChromeBrowserDeps): Promise<ChromeBrowserStatus> {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const { code } = await deps.api.createEnrollment(deps.workspaceId, undefined, 'browser')
+  const attempt: { environmentId?: string; notABrowser?: boolean } = {}
+  try {
+    return await finishConnecting(deps, code, attempt, wait)
+  } catch (error) {
+    await undoConnecting(deps, attempt)
+    throw error
+  }
+}
+
+async function finishConnecting(
+  deps: ChromeBrowserDeps, code: string, attempt: { environmentId?: string; notABrowser?: boolean }, wait: (ms: number) => Promise<void>,
+): Promise<ChromeBrowserStatus> {
   let status = await deps.bridge.enable(code)
   const pending = status.browser
   if (pending.state !== 'connecting') {
     throw new Error(pending.state === 'off' && pending.error ? pending.error : 'Could not connect this browser.')
   }
+  attempt.environmentId = pending.environmentId
   const { environments } = await deps.api.list(deps.workspaceId)
-  const match = environments.find((environment) => environment.id === pending.environmentId
-    && environment.kind === 'browser' && environment.status === 'pending' && environment.verificationPhrase === pending.phrase)
-  if (!match) {
-    await deps.bridge.disable()
+  const listed = environments.find((environment) => environment.id === pending.environmentId)
+  attempt.notABrowser = listed !== undefined && listed.kind !== 'browser'
+  if (listed?.kind !== 'browser' || listed.status !== 'pending' || listed.verificationPhrase !== pending.phrase) {
     throw new Error('Could not confirm this browser. Try again.')
   }
-  await deps.api.approve(deps.workspaceId, match.id, { mode: 'none' })
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+  await deps.api.approve(deps.workspaceId, listed.id, { mode: 'none' })
+  for (let check = 0; check < ATTEMPTS; check++) {
     status = await deps.bridge.status()
     if (status.browser.state === 'on' && status.browser.online) return status
     if (status.browser.state === 'off') throw new Error(status.browser.error ?? 'Could not connect this browser.')
@@ -44,6 +56,19 @@ export async function connectChromeBrowser(deps: ChromeBrowserDeps): Promise<Chr
   // Approved but not checked in yet: the extension keeps trying, and Settings shows that.
   if (status.browser.state === 'on') return status
   throw new Error('This browser did not finish connecting. Try again.')
+}
+
+/**
+ * Leaves nothing half connected: a browser that never finishes still counts toward the workspace's limit. The server
+ * also drops one nobody approved, in case this cannot reach it. Never throws, so the person sees what really failed.
+ */
+async function undoConnecting(deps: ChromeBrowserDeps, attempt: { environmentId?: string; notABrowser?: boolean }): Promise<void> {
+  const none = () => undefined
+  // When the extension's answer was lost, it may still have registered.
+  const environmentId = attempt.environmentId ?? await deps.bridge.status().then(({ browser }) =>
+    browser.state === 'connecting' || (browser.state === 'on' && browser.workspaceId === deps.workspaceId) ? browser.environmentId : undefined, none)
+  await deps.bridge.disable().catch(none)
+  if (environmentId && !attempt.notABrowser) await deps.api.revoke(deps.workspaceId, environmentId).catch(none)
 }
 
 /** Stops the browser first, so it is off even when removing it on the server fails. */

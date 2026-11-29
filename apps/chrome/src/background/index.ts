@@ -1,6 +1,7 @@
 import type { BrowserStatus, ExtensionPageMessage, InPageMessage } from '../messages'
 import { answer, clearControl, stopActive, watchTabs } from './control'
 import { browserState, disableBrowser, enableBrowser, startLoop } from './service'
+import { siteOf } from './sites'
 import { readLocal, readSession, updateSites } from './store'
 
 const WAKE = 'overlay-wake'
@@ -37,12 +38,16 @@ async function fromExtensionPage(message: ExtensionPageMessage): Promise<Browser
   return await status()
 }
 
-/** A page's own frame can be taken over, so it may only answer about its own site, and only stop what uses its tab. */
-async function fromPage(message: InPageMessage, tabId: number): Promise<void> {
+/**
+ * A page's own frame can be taken over, so it may only answer about its own site, and only stop what uses its tab.
+ * `url` is Chrome's record of the page that was clicked: the tab may have moved since the question was drawn.
+ */
+async function fromPage(message: InPageMessage, tabId: number, url: string): Promise<void> {
   const { ask, active } = await readSession()
   if (message.type === 'page.control.stop') {
     if (active?.tabId === tabId) await stopActive()
-  } else if (message.type === 'page.ask.answer' && ask?.inPage && ask.tabId === tabId && ask.id === message.id) {
+  } else if (message.type === 'page.ask.answer' && ask?.inPage && ask.tabId === tabId && ask.id === message.id
+    && siteOf(url) === ask.site) {
     answer(message.id, message.decision)
   }
 }
@@ -53,5 +58,5 @@ chrome.runtime.onMessage.addListener((message: ExtensionPageMessage | InPageMess
     void ready.then(() => fromExtensionPage(message as ExtensionPageMessage)).then(respond)
     return true
   }
-  if (sender.tab?.id !== undefined && sender.frameId === 0) void fromPage(message as InPageMessage, sender.tab.id)
+  if (sender.tab?.id !== undefined && sender.frameId === 0) void fromPage(message as InPageMessage, sender.tab.id, sender.url ?? '')
 })

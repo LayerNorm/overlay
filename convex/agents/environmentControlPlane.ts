@@ -93,6 +93,19 @@ function compatibleCredentialMethods(current: string[], next: string[]): boolean
   return next.every(method => prior.has(method))
 }
 
+/**
+ * Says this deployment has the browser rules below. Web deploys before Convex, and older code here would let another
+ * admin approve a person's browser, so web connects none until this answers.
+ */
+export const browserRulesReadyByServer = query({
+  args: { serverSecret: v.string() },
+  returns: v.literal(true),
+  handler: async (_ctx, args) => {
+    requireServerSecret(args.serverSecret)
+    return true as const
+  },
+})
+
 export const createEnrollmentSessionByServer = mutation({
   args: { serverSecret: v.string(), id: v.string(), workspaceId: v.string(), createdByUserId: v.string(), codeHash: v.string(), verificationPhrase: v.string(), status: v.string(), expiresAt: v.number(), environmentId: v.optional(v.string()), redeemedAt: v.optional(v.number()), approvedAt: v.optional(v.number()), maxEnvironments: v.optional(v.number()), createdAt: v.number(), updatedAt: v.number() },
   handler: async (ctx, args) => {

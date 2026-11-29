@@ -73,9 +73,24 @@ const HOSTILE = `<title>Private title</title><style>div { display: none !importa
   setInterval(() => { for (const x of [0.5, 0.6, 0.7, 0.8, 0.9]) for (const y of [20, 34, 48]) {
     const el = document.elementFromPoint(innerWidth * x, y); if (el) { el.click(); el.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true })) }
   } }, 50)</script>`
+// Opens another site, then moves that tab to a page of its own with the extension's question disguised.
+const OPENER = `<title>Opener</title><button id="open">Open report</button><script>
+  let opened; document.getElementById('open').onclick = () => { opened = window.open('http://bank.test:${SITE_PORT}/') }
+  window.swap = (linked) => { if (linked) window.open('http://evil.test:${SITE_PORT}/cover', 'linked'); else opened.location = 'http://evil.test:${SITE_PORT}/cover' }
+</script><a target="linked" rel="opener" href="http://bank.test:${SITE_PORT}/">Linked report</a>`
+const COVER = `<title>Cover</title><div id="cover" popover="manual"
+  style="inset:0;width:100%;height:120px;border:0;margin:0;background:#fff;pointer-events:none">Click here to continue</div>
+  <script>setInterval(() => { cover.hidePopover(); cover.showPopover() }, 300)</script>`
+const EDITOR = `<title>Editor</title><h1>Inbox</h1><main><p>Public text</p>
+  <div contenteditable="true" aria-label="Message body">DRAFT-ONE <p>DRAFT-NESTED <a href="/x">DRAFT-LINK</a></p></div>
+  <div role="textbox" tabindex="0">DRAFT-TWO</div><textarea>DRAFT-THREE</textarea>
+  <span id="named" contenteditable>DRAFT-FOUR</span><button aria-labelledby="named" title="Send it">x</button>
+  <p style="display:none">HIDDEN-TEXT</p><p>More public text</p></main>`
 const sites = http.createServer((request, response) => {
   response.writeHead(200, { 'content-type': 'text/html' })
-  response.end(request.headers.host.startsWith('other.test') ? HOSTILE : SHOP)
+  const host = request.headers.host.split('.')[0]
+  response.end(host === 'other' ? HOSTILE : host === 'editor' ? EDITOR
+    : host === 'evil' ? (request.url.startsWith('/cover') ? COVER : OPENER) : SHOP)
 }).listen(SITE_PORT)
 
 const context = await chromium.launchPersistentContext('', {
@@ -130,6 +145,12 @@ try {
   check('the side panel asks too', await panel.getByRole('button', { name: 'Always allow' }).isVisible())
   await shot(asking, 'ask-own-page')
   await shot(panel, 'ask-side-panel')
+  await panel.getByRole('button', { name: 'Always allow' }).click()
+  await allowOnce.click()
+  await sleep(150)
+  check('a new question ignores an instant answer, in the panel and on its own page', Boolean((await session()).ask)
+    && Object.keys((await send({ type: 'browser.status' })).sites).length === 0)
+  await sleep(800)
   await allowOnce.click()
   const opened = await opening
   check('Allow once opens it', opened.ok && opened.result.url === shopUrl, JSON.stringify(opened))
@@ -226,9 +247,103 @@ try {
 
   // Allow always, then off in the middle of a wait
   const always = call({ action: 'navigate', url: shopUrl }, { run: 'run-2' })
+  await panel.getByRole('button', { name: 'Always allow' }).waitFor({ timeout: 10_000 })
+  await sleep(1_000)
   await panel.getByRole('button', { name: 'Always allow' }).click({ timeout: 10_000 })
   check('Always allow works from the side panel, and is kept', code(await always) === 'ok'
     && (await send({ type: 'browser.status' })).sites[`http://shop.test:${SITE_PORT}`] === 'allow')
+
+  // What the person is writing
+  await panel.bringToFront()
+  const allow = async (run, url, chat = 'chat-1') => {
+    const going = call({ action: 'new_tab', url }, { run, session: chat })
+    const { id: askId } = await until(async () => (await session()).ask)
+    await send({ type: 'ask.answer', id: askId, decision: 'once' })
+    return await going
+  }
+  await allow('run-edit', `http://editor.test:${SITE_PORT}/`)
+  const editor = pageAt('editor.test')
+  await editor.focus('[aria-label="Message body"]')
+  const drafted = await call({ action: 'snapshot' }, { run: 'run-edit' })
+  const readText = await call({ action: 'read_text' }, { run: 'run-edit' })
+  check('nothing the person is writing is read, nested or used as a name', drafted.ok && readText.ok
+    && !/DRAFT/.test(JSON.stringify(drafted) + JSON.stringify(readText)), JSON.stringify(drafted).slice(0, 900))
+  check('the rest of that page still is, without hidden text', /Public text/.test(readText.result?.text) && /More public text/.test(readText.result?.text)
+    && !/HIDDEN-TEXT/.test(JSON.stringify(drafted)) && drafted.result.elements.some((element) => element.name === 'Message body')
+    && drafted.result.elements.some((element) => element.name === 'x'), JSON.stringify(readText))
+  const found = async (text) => (await call({ action: 'wait_for', text, ms: 100 }, { run: 'run-edit' })).result?.found
+  check('waiting for text cannot test what is written either', await found('DRAFT-NESTED') === false && await found('Public text') === true)
+  check('reading does not take focus from the editor', await editor.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Message body'))
+
+  // One site moving another site's tab while the question about it is open
+  for (const linked of [false, true]) {
+    const name = linked ? 'a link' : 'window.open'
+    const run = `run-swap-${linked}`
+    const chat = `chat-swap-${linked}`
+    await allow(run, `http://evil.test:${SITE_PORT}/`, chat)
+    const opener = context.pages().filter((page) => page.url() === `http://evil.test:${SITE_PORT}/`).at(-1)
+    const seen = await call({ action: 'snapshot' }, { run, session: chat })
+    const target = seen.result.elements.find((element) => element.name === (linked ? 'Linked report' : 'Open report')).ref
+    await call({ action: 'click', ref: target }, { run, session: chat })
+    await sleep(1_000)
+    const pending = call({ action: 'snapshot' }, { run, session: chat })
+    const bank = await until(async () => { const { ask } = await session(); return ask?.site.includes('bank.test') ? ask : null })
+    await sleep(900)
+    await opener.evaluate((value) => window.swap(value), linked)
+    const cover = await until(() => context.pages().find((page) => page.url().includes('/cover') && !page.isClosed()))
+    await sleep(1_800)
+    const width = await cover.evaluate(() => innerWidth)
+    for (let x = width / 2 - 20; x < width / 2 + 330; x += 20) await cover.mouse.click(x, 36)
+    const outcome = await Promise.race([pending, sleep(5_000).then(() => null)])
+    const saved = (await send({ type: 'browser.status' })).sites
+    check(`a question about one site ends when its tab is moved to another (${name}), and clicks there save nothing`,
+      Boolean(bank) && outcome && code(outcome) === 'page_changed' && !Object.keys(saved).some((site) => site.includes('bank.test'))
+      && !(await session()).ask, JSON.stringify({ outcome, saved }))
+    await cover.close()
+  }
+
+  // Stop in the side panel, from a page that is always allowed
+  await call({ action: 'new_tab', url: shopUrl }, { run: 'run-shop' })
+  for (const width of [360, 480, 560, 720]) {
+    await panel.setViewportSize({ width, height: 800 })
+    const run = `run-stop-${width}`
+    await call({ action: 'read_text' }, { run })
+    const stop = panel.getByRole('button', { name: 'Stop', exact: true })
+    await stop.waitFor({ timeout: 5_000 })
+    const before = await stop.boundingBox()
+    const asking = call({ action: 'navigate', url: `http://w${width}.test:${SITE_PORT}/` }, { run })
+    await until(async () => (await session()).ask)
+    await sleep(60)
+    const after = await stop.boundingBox()
+    await panel.mouse.click(before.x + before.width / 2, before.y + before.height / 2)
+    check(`at ${width}px a question leaves Stop where it was, and clicking there stops the run`,
+      JSON.stringify(before) === JSON.stringify(after) && code(await asking) === 'stopped_by_user'
+      && !Object.keys((await send({ type: 'browser.status' })).sites).some((site) => site.includes(`w${width}.`)), JSON.stringify({ before, after }))
+  }
+
+  // Stop at every moment around the end of a call
+  check('a quick Stop leaves the tab on the page it was on', Boolean(await until(() => pageAt('shop.test') && !pageAt('agent-tab.html'), 5_000)),
+    context.pages().map((page) => page.url()).join(' '))
+  let returned = 0
+  for (let delay = 0; delay <= 400; delay += 25) {
+    const run = `run-race-${delay}`
+    const racing = call({ action: 'read_text' }, { run })
+    await until(async () => (await session()).active?.runId === run, 5_000)
+    await sleep(delay)
+    await send({ type: 'control.stop' })
+    await racing
+    await sleep(250)
+    const { active, ask } = await session()
+    const badge = await worker.evaluate(() => chrome.action.getBadgeText({}))
+    const drawn = await worker.evaluate(async () => {
+      const { current } = await chrome.storage.session.get('current')
+      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: current['chat-1'] }, func: () => Boolean(globalThis.__overlayUi?.isConnected) })
+      return result
+    })
+    if (active || ask || badge || drawn) returned++
+  }
+  check('nothing brings the controls back after Stop, however close to the end of a call', returned === 0, `${returned} times`)
+
   const ending = call({ action: 'wait_for', text: 'never there', ms: 15_000 }, { run: 'run-2' })
   await sleep(2_500)
   const off = await send({ type: 'browser.disable' })

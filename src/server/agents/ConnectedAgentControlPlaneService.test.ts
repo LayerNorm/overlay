@@ -50,6 +50,7 @@ function fixture(overrides: Partial<AgentEnvironment> = {}, credentialOverrides:
         ? environment
         : null
     },
+    async browserRulesReady() { return true },
     async listEnvironments(args: { workspaceId: string }) {
       return args.workspaceId === environment.workspaceId ? [environment] : []
     },
@@ -277,6 +278,45 @@ test('at the computer limit, connecting a browser never replaces a Mac, nor the 
   assert.deepEqual(browser.revoked, [])
   await browser.service.createEnrollmentSession({ actorUserId: 'user-1', workspaceId: 'workspace-1', kind: 'browser' })
   assert.deepEqual(browser.revoked, ['environment-1'])
+})
+
+test('a browser nobody approved stops counting once its code has expired; newer ones, and Macs, are left alone', async () => {
+  const pending = { kind: 'browser', status: 'pending' as const, approvedAt: undefined, approvedByUserId: undefined }
+  for (const kind of [undefined, 'browser' as const]) {
+    const f = atComputerLimit({ ...pending, createdAt: NOW - 10 * 60_000 })
+    await f.service.createEnrollmentSession({ actorUserId: 'user-1', workspaceId: 'workspace-1', ...(kind ? { kind } : {}) })
+    assert.deepEqual(f.revoked, ['environment-1'])
+  }
+  for (const overrides of [{ ...pending, createdAt: NOW - 60_000 }, { ...pending, kind: 'local' as const, createdAt: 1 }]) {
+    const f = atComputerLimit(overrides as Partial<AgentEnvironment>)
+    await assertControlPlaneError(() => f.service.createEnrollmentSession({ actorUserId: 'user-1', workspaceId: 'workspace-1', kind: 'browser' }), 'environment_limit_reached')
+    assert.deepEqual(f.revoked, [])
+  }
+})
+
+test('no browser can be connected or approved until Convex has the browser rules; a Mac is unaffected', async () => {
+  const missing = async () => { throw new Error('Could not find public function for agents/environmentControlPlane:browserRulesReadyByServer') }
+  const setup = (kind: 'local' | 'browser') => {
+    const f = fixture({ kind, status: 'pending' })
+    f.repository.browserRulesReady = missing
+    f.repository.createEnrollmentSession = async (session) => session
+    let approvals = 0
+    f.repository.approveEnvironment = async () => { approvals++; return f.environment }
+    return { f, approvals: () => approvals }
+  }
+  const who = { actorUserId: 'user-1', workspaceId: 'workspace-1' }
+  const browser = setup('browser')
+  await assertControlPlaneError(() => browser.f.service.createEnrollmentSession({ ...who, kind: 'browser' }), 'browser_unavailable')
+  await assertControlPlaneError(() => browser.f.service.redeemEnrollment({ kind: 'browser' } as never), 'browser_unavailable')
+  for (const filesystemGrant of [{ mode: 'none' as const }, { mode: 'all_user_files' as const }]) {
+    await assertControlPlaneError(() => browser.f.service.approveEnvironment({ ...who, environmentId: 'environment-1', filesystemGrant }), 'browser_unavailable')
+  }
+  assert.equal(browser.approvals(), 0)
+
+  const mac = setup('local')
+  assert.ok((await mac.f.service.createEnrollmentSession(who)).code)
+  await mac.f.service.approveEnvironment({ ...who, environmentId: 'environment-1', filesystemGrant: { mode: 'all_user_files' } })
+  assert.equal(mac.approvals(), 1)
 })
 
 test('at the computer limit, an online or another member’s computer is never replaced', async () => {

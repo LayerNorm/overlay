@@ -85,6 +85,7 @@ export class ConnectedAgentControlPlaneService {
 
   async createEnrollmentSession(args: { actorUserId: string; workspaceId: string; kind?: 'local' | 'browser' }) {
     await this.assertEnabled(args.workspaceId)
+    if (args.kind === 'browser') await this.requireBrowserRules()
     const access = await this.requireManager(args.actorUserId, args.workspaceId)
     let maxEnvironments: number | undefined
     if (this.dependencies.policyLimits) {
@@ -93,7 +94,8 @@ export class ConnectedAgentControlPlaneService {
         this.dependencies.repository.getWorkspacePolicyUsage({ workspaceId: args.workspaceId }),
       ])
       if (usage.environments >= limits.maxEnvironments) {
-        await this.replaceOwnOfflineComputers(args, usage.environments - limits.maxEnvironments + 1)
+        const needed = usage.environments - limits.maxEnvironments + 1 - await this.revokeAbandonedBrowsers(args)
+        if (needed > 0) await this.replaceOwnOfflineComputers(args, needed)
       }
       maxEnvironments = limits.maxEnvironments
     }
@@ -121,6 +123,7 @@ export class ConnectedAgentControlPlaneService {
 
   async redeemEnrollment(input: EnrollmentRequest) {
     await this.assertEnabled()
+    if (input.kind === 'browser') await this.requireBrowserRules()
     assertEd25519PublicKey(input.publicKey)
     const now = this.now()
     const proofChallenge = randomSecret()
@@ -206,6 +209,8 @@ export class ConnectedAgentControlPlaneService {
     await this.assertEnabled(args.workspaceId)
     await this.requireManager(args.actorUserId, args.workspaceId)
     const grant = validateFilesystemGrant(args.filesystemGrant)
+    const pending = await this.dependencies.repository.getEnvironment(args)
+    if (pending?.kind === 'browser') await this.requireBrowserRules()
     const environment = await this.dependencies.repository.approveEnvironment({
       workspaceId: args.workspaceId,
       environmentId: args.environmentId,
@@ -445,6 +450,34 @@ export class ConnectedAgentControlPlaneService {
           reason: 'replaced_at_limit',
         }, environment.id)
       }
+    }
+  }
+
+  /**
+   * A browser that was never approved can't be once its code has expired, but it still counts toward the limit.
+   * Returns how many were removed.
+   */
+  private async revokeAbandonedBrowsers(args: { actorUserId: string; workspaceId: string }): Promise<number> {
+    const now = this.now()
+    const abandoned = (await this.dependencies.repository.listEnvironments({ workspaceId: args.workspaceId }))
+      .filter((environment) => environment.kind === 'browser' && environment.status === 'pending'
+        && environment.approvedAt === undefined && environment.revokedAt === undefined
+        && environment.createdAt + ENROLLMENT_TTL_MS <= now)
+    let removed = 0
+    for (const environment of abandoned) {
+      if (!await this.dependencies.repository.revokeEnvironment({ workspaceId: args.workspaceId, environmentId: environment.id, now })) continue
+      removed++
+      await this.audit('agent_environment.revoked', 'user', args.actorUserId, {
+        workspaceId: args.workspaceId, environmentId: environment.id, reason: 'never_approved',
+      }, environment.id)
+    }
+    return removed
+  }
+
+  /** Any failure, including a Convex deployment without the function, means no browser can be connected. */
+  private async requireBrowserRules() {
+    if (await this.dependencies.repository.browserRulesReady().catch((_error: unknown) => false) !== true) {
+      throw controlPlaneError('Connecting a browser is not available yet. Try again later.', 503, 'browser_unavailable')
     }
   }
 

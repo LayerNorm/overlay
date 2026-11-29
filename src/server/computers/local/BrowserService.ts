@@ -15,6 +15,12 @@ export type ConnectedBrowser = { environmentId: string; workspaceId: string; nam
 export type BrowserUnavailableReason =
   | { kind: 'offline'; name: string; lastSeenAt?: number }
   | { kind: 'not_set_up' }
+  | { kind: 'connected_later' }
+
+/** `requestedAt` is when the person asked; without it, what a new request would use. */
+type BrowserRequest = { workspaceId: string; userId: string; requestedAt?: number }
+
+const isRevoked = (environment: AgentEnvironment) => environment.revokedAt !== undefined || environment.status === 'revoked'
 
 /** The person may be asked to allow a site, so a call waits longer than the action itself takes. */
 export const BROWSER_ACTION_TIMEOUT_MS = 120_000
@@ -32,25 +38,38 @@ export class BrowserService {
     this.now = dependencies.now ?? Date.now
   }
 
-  /** The person's own approved browsers, most recently seen first. Nobody else's is ever considered. */
   private async mine(input: { workspaceId: string; userId: string }) {
     return (await this.dependencies.listEnvironments({ workspaceId: input.workspaceId }))
-      .filter((environment) => environment.kind === 'browser'
-        && environment.approvedByUserId === input.userId
-        && environment.revokedAt === undefined && environment.status !== 'revoked' && environment.status !== 'pending'
-        && browserToolsCapabilitySchema.safeParse(environment.capabilities.browserTools).success)
-      .sort((left, right) => (right.lastSeenAt ?? 0) - (left.lastSeenAt ?? 0))
+      .filter((environment) => environment.kind === 'browser' && environment.approvedByUserId === input.userId
+        && environment.approvedAt !== undefined)
+      .sort((left, right) => right.approvedAt! - left.approvedAt! || left.id.localeCompare(right.id))
   }
 
-  async findForUser(input: { workspaceId: string; userId: string }): Promise<ConnectedBrowser | null> {
-    const online = (await this.mine(input)).find((environment) => effectiveAgentEnvironmentStatus(environment, this.now()) === 'online')
-    return online ? { environmentId: online.id, workspaceId: online.workspaceId, name: online.name } : null
+  /**
+   * The one browser a request may use: the person's newest connection when they made it. Heartbeats never change it,
+   * and neither does going offline, being removed, or connecting another browser later, so a run never moves between
+   * browsers, where tabs, "Allow once" and Stop would not follow it.
+   */
+  private async choose(input: BrowserRequest) {
+    const requestedAt = input.requestedAt ?? this.now()
+    const mine = await this.mine(input)
+    const connectedThen = mine.filter((environment) => environment.approvedAt! <= requestedAt
+      && (isRevoked(environment) ? (environment.revokedAt ?? 0) > requestedAt : true))
+    return { chosen: connectedThen[0], later: mine.some((environment) => environment.approvedAt! > requestedAt && !isRevoked(environment)) }
   }
 
-  async unavailableReason(input: { workspaceId: string; userId: string }): Promise<BrowserUnavailableReason> {
-    const [latest] = await this.mine(input)
-    if (!latest) return { kind: 'not_set_up' }
-    return { kind: 'offline', name: latest.name, ...(latest.lastSeenAt ? { lastSeenAt: latest.lastSeenAt } : {}) }
+  async findForUser(input: BrowserRequest): Promise<ConnectedBrowser | null> {
+    const { chosen } = await this.choose(input)
+    return chosen && !isRevoked(chosen) && browserToolsCapabilitySchema.safeParse(chosen.capabilities.browserTools).success
+      && effectiveAgentEnvironmentStatus(chosen, this.now()) === 'online'
+      ? { environmentId: chosen.id, workspaceId: chosen.workspaceId, name: chosen.name } : null
+  }
+
+  async unavailableReason(input: BrowserRequest): Promise<BrowserUnavailableReason> {
+    const { chosen, later } = await this.choose(input)
+    if (later) return { kind: 'connected_later' }
+    if (!chosen || isRevoked(chosen)) return { kind: 'not_set_up' }
+    return { kind: 'offline', name: chosen.name, ...(chosen.lastSeenAt ? { lastSeenAt: chosen.lastSeenAt } : {}) }
   }
 
   async execute(input: {

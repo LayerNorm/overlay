@@ -163,6 +163,7 @@ export async function loadRoomTurnContext(args: {
     latestUserText,
     participants,
     server,
+    triggeringMessage,
   }
 }
 

@@ -170,6 +170,8 @@ export async function buildWorkspaceAgentTooling(args: {
   conversationId: string
   effectiveModelId: string
   inheritedSharedRoom?: boolean
+  /** When the person sent this run's request themselves (`directRequestAt`); read fresh for every tool step. */
+  directRequestAt?: number
   entitlements: Entitlements
   grant: WorkspaceAgentToolGrant
   /** Stable per-turn key so a retried turn does not repeat side effects. */
@@ -246,6 +248,7 @@ export async function buildWorkspaceAgentTooling(args: {
     requestFingerprint: args.requestFingerprint,
     serverSecret: getInternalApiSecret(),
     sharedRoom,
+    ...(args.directRequestAt === undefined ? {} : { directRequestAt: args.directRequestAt }),
     turnId: args.turnId,
     userId: args.actorUserId,
     workspaceId: args.workspaceId,

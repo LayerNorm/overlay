@@ -30,17 +30,51 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   const refs = world.__overlayRefs ??= { prefix: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36), next: 1, byRef: new Map(), byElement: new WeakMap() }
 
   const clean = (value: string | null | undefined, max = 300) => (value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+  const EDITABLE = '[contenteditable]:not([contenteditable="false" i]), [role="textbox"], [role="searchbox"], textarea'
+  /** In something the person writes in: what they wrote is theirs, like a field's value. */
+  const inEditable = (element: Element | null) => document.designMode === 'on'
+    || (element instanceof HTMLElement && element.isContentEditable) || Boolean(element?.closest(EDITABLE))
+  /** An element's text without anything editable in it. */
+  const textOf = (element: Element | null) => {
+    if (!element || inEditable(element)) return ''
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let text = ''
+    while (walker.nextNode()) if (!inEditable(walker.currentNode.parentElement)) text += walker.currentNode.nodeValue ?? ''
+    return text
+  }
+  /** `innerText` without anything editable. Changes nothing in the page, so it cannot take focus or be noticed. */
+  const visibleText = (element: HTMLElement | null) => {
+    if (!element || inEditable(element)) return ''
+    if (!element.querySelector(EDITABLE)) return element.innerText
+    let text = ''
+    const read = (node: Node) => {
+      if (node instanceof Text) {
+        if (node.parentElement && getComputedStyle(node.parentElement).visibility === 'visible') text += (node.nodeValue ?? '').replace(/\s+/g, ' ')
+        return
+      }
+      if (!(node instanceof Element) || node.matches('script, style, noscript, template, input, select') || inEditable(node)) return
+      if (node.tagName === 'BR') { text += '\n'; return }
+      const { display } = getComputedStyle(node)
+      if (display === 'none') return
+      const block = !display.startsWith('inline') && display !== 'contents'
+      if (block) text += '\n'
+      node.childNodes.forEach(read)
+      if (block) text += '\n'
+    }
+    read(element)
+    return text.replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  }
   const labelsOf = (element: Element) => 'labels' in element
-    ? [...((element as HTMLInputElement).labels ?? [])].map((label) => label.textContent ?? '').join(' ') : ''
+    ? [...((element as HTMLInputElement).labels ?? [])].map(textOf).join(' ') : ''
   const labelledBy = (element: Element) => (element.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
-    .map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+    .map((id) => textOf(document.getElementById(id))).join(' ')
   const isField = (element: Element): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
     element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
   const isButtonInput = (element: Element) => element instanceof HTMLInputElement && ['button', 'submit', 'reset', 'image'].includes(element.type)
   /** Never a field's value: what the person typed is theirs. A button's value is its label. */
   const nameOf = (element: Element) => clean(element.getAttribute('aria-label')) || clean(labelledBy(element)) || clean(labelsOf(element))
     || (isButtonInput(element) ? clean((element as HTMLInputElement).value) : '')
-    || (isField(element) ? '' : clean((element as HTMLElement).innerText))
+    || (isField(element) ? '' : clean(visibleText(element as HTMLElement)))
     || clean(element.getAttribute('title')) || clean(element.getAttribute('placeholder')) || clean(element.getAttribute('alt')) || clean(element.getAttribute('name'))
 
   /** Passwords, one-time codes, and card or bank details, whatever the server asked for. */
@@ -96,15 +130,15 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const media = [...document.querySelectorAll('video, audio')].filter((item) => item.tagName === 'AUDIO' || visible(item)).slice(0, 5)
       .map((item) => item as HTMLMediaElement)
       .map((item) => ({ kind: item.tagName.toLowerCase(), paused: item.paused, muted: item.muted || item.volume === 0, currentTime: Math.round(item.currentTime) }))
-    return { ok: true, result: { ...page(), text: (document.body?.innerText ?? '').slice(0, 20_000), elements, media } }
+    return { ok: true, result: { ...page(), text: visibleText(document.body).slice(0, 20_000), elements, media } }
   }
   if (command.action === 'read_text') {
     const main = document.querySelector<HTMLElement>('main, article, [role="main"]')
-    const text = (main?.innerText.trim() ? main : document.body)?.innerText ?? ''
+    const text = visibleText(main).trim() || visibleText(document.body)
     return { ok: true, result: { ...page(), text: text.slice(0, 20_000) } }
   }
   if (command.action === 'has_text') {
-    return { ok: true, result: { found: (document.body?.innerText ?? '').toLowerCase().includes(command.text.toLowerCase()) } }
+    return { ok: true, result: { found: visibleText(document.body).toLowerCase().includes(command.text.toLowerCase()) } }
   }
   if (command.action === 'scroll') {
     const step = command.amount * 100
