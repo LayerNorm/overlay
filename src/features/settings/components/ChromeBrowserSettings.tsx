@@ -115,7 +115,7 @@ export function ChromeBrowserSettings() {
     <div className="flex flex-col gap-6">
       <DesktopSection
         title="Privacy"
-        description="What you agreed to when you opened the extension. Turning it back on shows that screen again."
+        description="Controls everything Overlay can read in Chrome. Turning it on shows what can be shared and asks you to agree."
       >
         <SettingsGroup>
           <DesktopRow
@@ -134,7 +134,7 @@ export function ChromeBrowserSettings() {
       </DesktopSection>
       <DesktopSection
         title="This browser"
-        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, ask before each new site, and never type passwords or payment details. Only you can use it."
+        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, ask before each new site, and can’t type in fields Overlay recognizes as password, code or payment fields. Only you can use it."
       >
         <SettingsGroup>
           <DesktopRow
