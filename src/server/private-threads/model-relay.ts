@@ -3,7 +3,6 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import type {
   LanguageModelV4,
-  LanguageModelV4CallOptions,
   LanguageModelV4StreamPart,
   LanguageModelV4Usage,
 } from '@ai-sdk/provider'
@@ -15,15 +14,18 @@ import {
   type PrivateModelRelayRequest,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
+import { retryWithoutToolImages } from '@/server/harness/image-rejection-retry'
+import { RelayCallError, relayCallOptions, type RelayModelLimits } from './relay-call-options'
 import { openMcpValue, PRIVATE_MODEL_TOKEN_TTL_MS, sealMcpValue } from '@/server/mcp/mcp-tokens'
 
 /**
  * Overlay's models and provider connections in private threads (internal/develop/private-threads.md). The agent loop
  * runs on the person's computer; the Agent Host sends each model call here with a short-lived token Overlay Desktop
- * asked for with its own session. Both need a paid workspace. Overlay's models run like a cloud agent's: checked
- * against the workspace budget before they start (under 2% left refuses them; nothing is estimated or held) and charged
- * to the workspace from the reported usage. A provider connection (subscription or API key) is the agent's own saved
- * model; the person's provider bills it, so the workspace is neither checked for budget nor charged. Nothing about a
+ * asked for with its own session. The call is rebuilt from known fields (relay-call-options.ts) and may run only the
+ * agent's own saved model. Every call needs a paid workspace with at least 2% of its budget left, like the agent's cloud
+ * turns; nothing is estimated or held. Overlay's models are charged to the workspace from the reported usage, even when
+ * the computer disconnects first. A provider connection (subscription or API key) is billed by its provider, so the
+ * workspace isn't charged. Nothing about a
  * call is stored or logged: no prompt, no reply, no thread.
  */
 
@@ -47,18 +49,26 @@ export type PrivateModelUsage = { inputTokens: number; cacheReadTokens: number; 
 export type PrivateModelRelayDependencies = {
   /** The person may have left the workspace since the desktop asked for the token. */
   isMember(userId: string, workspaceId: string): Promise<boolean>
-  /** A known Overlay chat model, or the agent's own provider connection when this person may use it; null otherwise. */
-  resolveModel(claims: PrivateModelClaims, modelId: string): Promise<LanguageModelV4 | null>
-  /** A paid workspace and, for Overlay's models, at least 2% of its budget left. */
+  /**
+   * The agent's own saved model: an Overlay chat model, or a provider connection this person may use. Null for
+   * anything else.
+   */
+  resolveModel(claims: PrivateModelClaims, modelId: string): Promise<{ model: LanguageModelV4; limits: RelayModelLimits } | null>
+  /** The cloud's checks: model permission, data retention setting, a paid workspace and at least 2% of its budget left. */
   admit(claims: PrivateModelClaims, modelId: string): Promise<{ ok: true } | { ok: false; status: number; message: string; code: string }>
   /** Charges the call's reported usage to the workspace, under the agent like its cloud turns. */
   charge(claims: PrivateModelClaims, modelId: string, usage: PrivateModelUsage, providerCostUsd: number | null): Promise<void>
+  /** Keeps the server working until a call is settled, after the computer has gone. */
+  keepAlive?(settled: Promise<void>): void
   /** Failures only, without content. */
   log?(message: string, details: Record<string, unknown>): void
 }
 
+/** Ends a call before the route's own limit (800 seconds), so its usage can still be charged. */
+const CALL_TIMEOUT_MS = 780_000
+
 /**
- * A token may call only its agent's own saved connection model, never another connection the person can use. Returns
+ * A token may call only its agent's own saved model, never another model or connection the person can use. Returns
  * null when the agent is gone or uses another model; otherwise whether only the workspace's connections are allowed.
  */
 export function agentConnectionScope(
@@ -131,74 +141,125 @@ export async function handlePrivateModelRelay(request: Request, dependencies: Pr
   // Paid access comes first, so an unpaid workspace never opens a saved credential.
   const admission = await dependencies.admit(claims, body.modelId)
   if (!admission.ok) return refusal(admission.status, admission.message, admission.code)
-  const model = await dependencies.resolveModel(claims, body.modelId).catch((_error) => null)
-  if (!model) {
+  const resolved = await dependencies.resolveModel(claims, body.modelId).catch((_error) => null)
+  if (!resolved) {
     return connection
       ? refusal(404, 'This agent’s provider isn’t available. Check it in Settings → Providers, then send the message again.', 'provider_not_available')
-      : refusal(404, 'This model isn’t available from Overlay.', 'model_not_found')
+      : refusal(404, 'This agent’s model changed or isn’t available from Overlay. Send the message again.', 'model_not_found')
   }
+  let options: ReturnType<typeof relayCallOptions>
+  try {
+    options = relayCallOptions(body.options, resolved.limits)
+  } catch (error) {
+    return refusal(400, error instanceof RelayCallError ? error.message : 'The model call was not valid.', 'invalid_request')
+  }
+  return await runCall({ request, claims, body, connection, model: resolved.model, options, dependencies })
+}
 
-  const options = { ...body.options, abortSignal: request.signal } as unknown as LanguageModelV4CallOptions
+async function runCall({ request, claims, body, connection, model, options, dependencies }: {
+  request: Request
+  claims: PrivateModelClaims
+  body: PrivateModelRelayRequest
+  connection: boolean
+  model: LanguageModelV4
+  options: ReturnType<typeof relayCallOptions>
+  dependencies: PrivateModelRelayDependencies
+}): Promise<Response> {
+  // The person's provider bills a connection, so Stop ends its call at once. The workspace pays for an Overlay model
+  // from usage reported only at the end, so that call finishes even when the computer stops listening.
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), CALL_TIMEOUT_MS)
+  const onDisconnect = () => abort.abort()
+  if (connection) {
+    if (request.signal.aborted) abort.abort()
+    request.signal.addEventListener('abort', onDisconnect, { once: true })
+  }
+  const release = () => {
+    clearTimeout(timer)
+    request.signal.removeEventListener('abort', onDisconnect)
+  }
+  const call = { ...options, abortSignal: abort.signal }
   const settle = async (usage: LanguageModelV4Usage | undefined, providerMetadata: unknown) => {
     // The person's own provider bills its calls.
     if (connection) return
     const measured = relayUsage(usage)
-    // A call that reported no usage charges nothing, like any harness call.
-    if (!measured) return
+    if (!measured) {
+      dependencies.log?.('[private-thread-model] call reported no usage; not charged', { mode: body.mode })
+      return
+    }
     await dependencies.charge(claims, body.modelId, measured, reportedCostUsd(providerMetadata)).catch((error: unknown) => {
       dependencies.log?.('[private-thread-model] usage charge failed', { error: error instanceof Error ? error.name : 'unknown' })
     })
   }
-
-  try {
-    if (body.mode === 'generate') {
-      const result = await model.doGenerate(options)
-      await settle(result.usage, result.providerMetadata)
-      // The provider's raw request and response bodies are not sent back: the computer already has the conversation.
-      const { request: _request, response, ...rest } = result
-      void _request
-      const generated = { ...rest, ...(response ? { response: { id: response.id, modelId: response.modelId, timestamp: response.timestamp } } : {}) }
-      return new Response(encodeRelayJson(generated), { headers: { ...NO_STORE, 'Content-Type': 'application/json' } })
-    }
-
-    const { stream } = await model.doStream(options)
-    let finish: Extract<LanguageModelV4StreamPart, { type: 'finish' }> | undefined
-    let settled = false
-    const settleOnce = async () => {
-      if (settled) return
-      settled = true
-      await settle(finish?.usage, finish?.providerMetadata)
-    }
-    const encoder = new TextEncoder()
-    const lines = stream.pipeThrough(new TransformStream<LanguageModelV4StreamPart, Uint8Array>({
-      transform(part, controller) {
-        if (part.type === 'raw') return
-        if (part.type === 'finish') finish = part
-        const wire = part.type === 'error' ? { type: 'error', error: { message: publicMessage(part.error) } } : part
-        controller.enqueue(encoder.encode(`${encodeRelayJson(wire)}\n`))
-      },
-      async flush() {
-        await settleOnce()
-      },
-    }))
-    // Stop on the computer cancels the call; whatever it used before that is still charged.
-    const reader = lines.getReader()
-    const reply = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        const { done, value } = await reader.read()
-        if (done) controller.close()
-        else controller.enqueue(value)
-      },
-      async cancel(reason) {
-        await reader.cancel(reason).catch((_error) => undefined)
-        await settleOnce()
-      },
-    })
-    return new Response(reply, { headers: { ...NO_STORE, 'Content-Type': 'application/x-ndjson' } })
-  } catch (error) {
+  const failed = (error: unknown) => {
     dependencies.log?.('[private-thread-model] model call failed', { error: error instanceof Error ? error.name : 'unknown' })
     return refusal(502, publicMessage(error), 'model_error')
   }
+  const keepAlive = (work: Promise<unknown>) => dependencies.keepAlive?.(work.then(() => undefined, () => undefined))
+
+  if (body.mode === 'generate') {
+    const work = (async () => {
+      try {
+        const result = await retryWithoutToolImages(call, (next) => model.doGenerate(next))
+        await settle(result.usage, result.providerMetadata)
+        // The provider's raw request and response bodies are not sent back: the computer already has the conversation.
+        const { request: _request, response, ...rest } = result
+        void _request
+        const generated = { ...rest, ...(response ? { response: { id: response.id, modelId: response.modelId, timestamp: response.timestamp } } : {}) }
+        return new Response(encodeRelayJson(generated), { headers: { ...NO_STORE, 'Content-Type': 'application/json' } })
+      } finally {
+        release()
+      }
+    })()
+    keepAlive(work)
+    return await work.catch(failed)
+  }
+
+  const started = retryWithoutToolImages(call, (next) => model.doStream(next))
+  const client: { stream: ReadableStreamDefaultController<Uint8Array> | null } = { stream: null }
+  const encoder = new TextEncoder()
+  const send = (part: LanguageModelV4StreamPart) => {
+    if (!client.stream || part.type === 'raw') return
+    const wire = part.type === 'error' ? { type: 'error', error: { message: publicMessage(part.error) } } : part
+    client.stream.enqueue(encoder.encode(`${encodeRelayJson(wire)}\n`))
+  }
+  const reply = new ReadableStream<Uint8Array>({
+    start(controller) { client.stream = controller },
+    cancel() {
+      client.stream = null
+      if (connection) abort.abort()
+    },
+  })
+  // Reads to the end at the provider's pace, not the computer's: a computer that stops reading can't hold back the
+  // usage. A reply is bounded by its output limit, so what waits to be read stays small.
+  const work = (async () => {
+    let finish: Extract<LanguageModelV4StreamPart, { type: 'finish' }> | undefined
+    try {
+      const reader = (await started).stream.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value.type === 'finish') finish = value
+        send(value)
+      }
+    } catch (error) {
+      dependencies.log?.('[private-thread-model] stream failed', { error: error instanceof Error ? error.name : 'unknown' })
+      send({ type: 'error', error })
+    } finally {
+      release()
+      await settle(finish?.usage, finish?.providerMetadata)
+      client.stream?.close()
+      client.stream = null
+    }
+  })()
+  keepAlive(work)
+  try {
+    await started
+  } catch (error) {
+    // Logged where the stream is read.
+    return refusal(502, publicMessage(error), 'model_error')
+  }
+  return new Response(reply, { headers: { ...NO_STORE, 'Content-Type': 'application/x-ndjson' } })
 }
 
 /** Provider errors can echo request details; keep a short message only. */

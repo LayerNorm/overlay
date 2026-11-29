@@ -1,4 +1,4 @@
-export const maxDuration = 300
+export const maxDuration = 800
 
 /**
  * Model calls (Overlay's models and provider connections) from a private thread on Overlay Desktop. Auth is the short-lived private-model bearer

@@ -243,7 +243,9 @@ Overlay received tool calls and token requests but no transcript.
   `POST /api/private-threads/model` (paid only, nothing stored).
 - Overlay's models: 2% budget check before, usage charged after.
 - Provider connections: only the agent's own saved model, with the cloud's
-  connection checks, no budget check or charge, and no fallback.
+  connection checks, the same 2% check, no charge, and no fallback.
+- Every call is rebuilt from known fields on the server. Overlay's models are
+  charged even when the computer disconnects.
 - The first build used plan sign-in on the computer with a bundled CLIProxyAPI
   (PR 705). It was removed on 2026-11-29, so people connect a subscription once.
 

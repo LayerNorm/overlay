@@ -44,21 +44,35 @@ bumped.
   only learns which providers have a key. Keys are per computer, not per Overlay account.
 - **Which source runs the model.** The agent's own model (`src/shared/agents/private-model.ts`). An agent on a provider
   connection (`byok/<connection>/<model>`) uses that connection in a paid workspace. If the connection fails, the turn
-  fails: it never moves to a key on the computer or to Overlay's models. Where connections can't be used at all (an
-  unpaid workspace or an older app), a key on the computer that has the same model runs it. Any other model runs from
+  fails: it never moves to a key on the computer or to Overlay's models. Where connections can't be used at all (a
+  workspace without a plan, or an older app), a key on the computer that has the same model runs it. A paid workspace
+  that is low on budget or has a billing problem is not "without a plan": its call goes to the relay, which refuses it
+  and says why. Any other model runs from
   the provider's key, an OpenRouter key, then Overlay's models when the workspace pays and the model is in Overlay's
-  catalog. Nothing is chosen until billing has loaded. The thread stores `source/model`
+  catalog. If a key that might have the model can't be checked, the thread says so instead of using Overlay's models.
+  Nothing is chosen until billing has loaded. The thread stores `source/model`
   (`anthropic/claude-sonnet-4-6`, `overlay/anthropic/claude-sonnet-4.6`, `overlay/byok/<connection>/<model>`).
 - **Connections are the cloud's connections.** There is no second sign-in on the computer (owner decision, 2026-11-29,
   replacing the bundled CLIProxyAPI, which never reached customers). Credentials stay in Overlay Vault. Each call checks
   paid access first, then that the model is the agent's own saved model and the person can still see the agent, then the
-  same connection rules as cloud turns: a workspace agent may use only the workspace's connections. The person's
-  provider bills the call, so the workspace's budget neither limits it nor pays for it. Paid only, because Overlay's
-  servers carry the call and provider connections are no way around payment for hosted work.
+  same connection rules as cloud turns: a workspace agent may use only the workspace's connections. The provider bills
+  the call, so the workspace isn't charged, but like cloud turns it must have at least 2% of its budget left. Paid only,
+  because Overlay's servers carry the call and provider connections are no way around payment for hosted work.
+- **Every relay call passes the cloud's checks** (Overlay's models and connections): the `models.use` permission and
+  model grants, the "only zero data retention models" setting (which refuses connections, as in the cloud), a paid
+  workspace with at least 2% left, and the agent's own saved model. Overlay models that support zero data retention use
+  it.
+- **The server rebuilds each call** (`relay-call-options.ts`), because the token holder can send anything. It keeps
+  messages, function tools and ordinary settings, and always sets an output limit (32,000 tokens, or the model's own if
+  lower). It drops headers and call-level provider options, which could replace a saved key or the model or add
+  fallbacks, and turns off provider storage for OpenAI and Azure. It refuses tools the provider runs, URLs and stored
+  file ids. Message parts keep only reasoning signatures, encrypted reasoning and item ids.
 - **Overlay's models: paid, checked, charged after.** Only a paid workspace gets a token, and the relay checks again on
   every call (`privateThreadTier`, then `ensureProviderBudgetNotLow`): under 2% of the budget left refuses the call with
   a plain message and the turn ends with it; nothing is estimated or held. The reported usage is charged once to the
-  workspace under `agent:<agentId>`, like the agent's cloud turns. The free tier keeps keys saved on the computer. The relay
+  workspace under `agent:<agentId>`, like the agent's cloud turns. Usage arrives only at the end, so the server finishes
+  the call and charges it even if the computer disconnects or stops reading (`after`, 780 seconds at most). Stop ends a
+  connection's call at once. The free tier keeps keys saved on the computer. The relay
   drops raw provider chunks and does not send back the provider's request or response bodies, and nothing about the
   call is stored or logged; only failures are logged, by error name.
 - **Keys from the shell are offered, not taken.** Desktop setup lists model keys set in the login shell (`localSetup`,
@@ -110,7 +124,7 @@ bumped.
   covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
 - Relay: `src/server/private-threads/model-relay.test.ts` (token kind, streamed and generated calls, one charge,
   refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
-  its agent's own connection) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
+  its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
 - Server: `McpAccessService.test.ts` (the token), `private-thread-allowance.test.ts` (the free grant) and
   `convex/privateThreadAllowances.convex.test.ts` (the monthly counter).
 - Free tier on This computer: a workspace that never set up billing gets the free connected-computer limits (one
