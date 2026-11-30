@@ -27,7 +27,7 @@ const structuredData = {
         height: 384,
       },
       description:
-        'LayerNorm Inc builds Overlay (overlay.works), the open-source control plane for AI employees. Overlay was previously at getoverlay.io.',
+        'LayerNorm Inc builds Overlay (overlay.works), the source-available control plane for AI employees. Overlay was previously at getoverlay.io.',
       sameAs: ['https://x.com/overlayworks', 'https://discord.gg/cag4HPkU6Z'],
       founder: {
         '@type': 'Person',
@@ -54,13 +54,13 @@ const structuredData = {
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web, macOS',
       applicationSubCategory: 'AI agent platform',
-      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+      license: 'https://github.com/LayerNorm/overlay/blob/main/LICENSE',
       isAccessibleForFree: true,
       sameAs: ['https://github.com/LayerNorm/overlay'],
       keywords:
-        'AI employees, control plane for AI agents, open-source Devin alternative, multi-agent workspace, connected computers, self-hosted AI agents',
+        'AI employees, control plane for AI agents, source-available Devin alternative, multi-agent workspace, connected computers, self-hosted AI agents',
       description:
-        "Overlay is the control plane for AI employees: one workspace to create, deploy, and manage AI agents. Give Overlay agents instructions, tools, model connections and computers, and put them to work in one shared workspace on the web and desktop. Open source under AGPL-3.0, with hosted and self-hosted options.",
+        "Overlay is the control plane for AI employees: one workspace to create, deploy, and manage AI agents. Give Overlay agents instructions, tools, model connections and computers, and put them to work in one shared workspace on the web and desktop. Source-available, with hosted and self-hosted options.",
       offers: [
         { '@type': 'Offer', name: 'Free workspace', price: '0', priceCurrency: 'USD', url: 'https://overlay.works/pricing' },
         { '@type': 'Offer', name: 'Paid workspace starting price', price: '8', priceCurrency: 'USD', url: 'https://overlay.works/pricing' },

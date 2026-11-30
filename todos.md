@@ -118,7 +118,7 @@ These plans' main work merged and the plans were deleted. Git history has the fu
 
 ### Automations and connectors
 
-- [ ] **Remove the old automation runner.** `automation-run.ts`, `automation-agent-turn.ts`, `automation-harness-steps.ts`, the automation branch of `automation-turn-runner.ts`, the approve, stream and events routes, and the graph and run-visualization fields. The plan says runs no longer reach them, but tests and other harness code still refer to them, so trace the callers first. Update `internal/develop/tool-catalog.md` and the API route catalog.
+- [ ] **Remove the old automation runner.** This is now Phase 2 of `internal/plans/HARNESS_SIMPLIFICATION_PLAN.md`, which lists its callers, the code to keep, the old fee and the checks to run first.
 - [ ] **Keep the user's words in chat-drafted automations.** `draft_automation_from_chat` rewrote requests into generic steps and defaulted to 14:00 UTC.
 - [ ] **Mark scheduled messages.** Show "Scheduled · 9:00 AM" on the message, and tell agent threads, not only chats, that it was scheduled.
 - [ ] **Create the default role before API-only accounts run automations.** Without it, every run failed with `authorization_denied models.use`. The role is created when the app shell loads.

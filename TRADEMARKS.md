@@ -1,6 +1,6 @@
 # Overlay Trademark Policy
 
-The Overlay name, logos, hosted domains, product trade dress, and related brand assets identify LayerNorm Inc. products and services. Open source licenses in this repository do not grant trademark rights.
+The Overlay name, logos, hosted domains, product trade dress, and related brand assets identify LayerNorm Inc. products and services. The licenses in this repository do not grant trademark rights.
 
 ## Allowed Uses
 
@@ -28,7 +28,7 @@ For commercial trademark permission, contact divyansh@layernorm.co.
 
 ## Branding bundled with the source
 
-Logos, icons, screenshots, product trade dress, and other brand assets may be visible in the source tree so the unmodified project can be built and evaluated. Their presence does not place them under the AGPL or grant a right to use them for a modified distribution, hosted fork, marketing campaign, domain, social account, package, or app-store listing.
+Logos, icons, screenshots, product trade dress, and other brand assets may be visible in the source tree so the unmodified project can be built and evaluated. Their presence does not place them under the Business Source License or grant a right to use them for a modified distribution, hosted fork, marketing campaign, domain, social account, package, or app-store listing.
 
 ## Reporting confusion or misuse
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   admitHarnessChild, admitHarnessNamedChild, assertHarnessRunnable, blockHarness, checkpointHarness, createHarnessSnapshot,
-  currentHarnessContext, finishHarness, harnessCompletionIssues, recordHarnessEvidence, recordHarnessReceipt, recordHarnessChildReceipt,
+  finishHarness, harnessCompletionIssues, recordHarnessEvidence, recordHarnessReceipt, recordHarnessChildReceipt,
   replaceHarnessPlan, settleHarnessChild, terminateHarness, transitionHarnessStep, type HarnessChild, type HarnessEvidence,
   type HarnessPlanInput, type HarnessReceipt,
   claimHarnessExecution, hasRunnableHarnessMilestones, waitForHarnessChildren, resumeHarness, recordHarnessDiagnostic,
@@ -487,7 +487,6 @@ test('telemetry is not progress and compaction does not count as continuation st
     reasoningTokens: 0, cacheReadTokens: 100, cacheWriteTokens: 0, costMicros: 0, contextWindow: 1_000,
   }, now)
   assert.equal(state.usage.inputTokens, 400)
-  assert.equal(currentHarnessContext(state).occupancy, 0.2)
   assert.equal(state.progressRevision, 0)
   assert.equal(recordHarnessReceipt(state, state.latestReceipt!, now), state)
   state = checkpointHarness(state, 'No change', now)

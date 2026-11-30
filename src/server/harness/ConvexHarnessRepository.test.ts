@@ -32,7 +32,7 @@ afterEach(() => vi.unstubAllGlobals())
 test('journal uploads complete public data while storing only a bounded delivery snapshot', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ storageId: 'full-storage' })))
   vi.stubGlobal('fetch', fetch)
-  mocks.mutation.mockResolvedValueOnce('https://storage.test/upload').mockResolvedValueOnce({ persisted: true }).mockResolvedValueOnce(null)
+  mocks.mutation.mockResolvedValueOnce('https://storage.test/upload').mockResolvedValueOnce({ persisted: true })
   const persistence = { content: 'A public update.', parts: Array.from({ length: 96 }, (_, index) => ({
     type: 'tool-invocation', toolInvocation: { toolCallId: `call-${index}`, toolName: 'get_note', toolOutput: { value: 'result '.repeat(2_000) } },
   })) }
@@ -43,8 +43,23 @@ test('journal uploads complete public data while storing only a bounded delivery
   expect(attach[1].persistence.parts.length).toBeLessThanOrEqual(81)
   expect(attach[1].fullPersistenceStorageId).toBe('full-storage')
   expect(attach[1].fullPersistenceDigest).toMatch(/^[a-f0-9]{64}$/)
+  // The saved step now owns the upload, so there is nothing to clean up.
+  expect(mocks.mutation.mock.calls.map(([name]) => name)).toEqual([
+    'harness/runs:beginTranscriptUpload', 'harness/runs:writeTranscriptStep',
+  ])
+})
+
+test.each([
+  ['a duplicate after a replay', () => Promise.resolve({ persisted: false })],
+  ['a failed save', () => Promise.reject(new Error('network down'))],
+])('%s cleans up its own transcript upload', async (_case, save) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ storageId: 'spare-storage' }))))
+  mocks.mutation.mockResolvedValueOnce('https://storage.test/upload').mockImplementationOnce(save).mockResolvedValueOnce(null)
+  await new ConvexHarnessRepository().writeTranscriptStep({
+    ...identity, receiptId: 'model:0', stepNumber: 0, persistence: { content: 'Update.', parts: [] },
+  }).catch((_error: unknown) => undefined)
   expect(mocks.mutation).toHaveBeenLastCalledWith('harness/runs:discardTranscriptUpload', {
-    ...identity, receiptId: 'model:0', storageId: 'full-storage',
+    ...identity, receiptId: 'model:0', storageId: 'spare-storage',
   }, { throwOnError: true })
 })
 

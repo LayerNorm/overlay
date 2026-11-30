@@ -982,15 +982,3 @@ export function terminateHarness(
   next.children = next.children.map(child => child.status === 'running' ? { ...child, status: 'cancelled' } : child)
   return changed(next, now)
 }
-
-export function currentHarnessContext(state: HarnessSnapshot) {
-  const receipt = state.latestReceipt
-  return {
-    inputTokens: receipt?.inputTokens ?? null,
-    contextWindow: receipt?.contextWindow ?? null,
-    occupancy: receipt?.contextWindow ? Math.min(1, receipt.inputTokens / receipt.contextWindow) : null,
-    outputTokens: receipt?.outputTokens ?? null, reasoningTokens: receipt?.reasoningTokens ?? null,
-    cacheReadTokens: receipt?.cacheReadTokens ?? null, cacheWriteTokens: receipt?.cacheWriteTokens ?? null,
-    costMicros: receipt?.costMicros ?? null,
-  }
-}

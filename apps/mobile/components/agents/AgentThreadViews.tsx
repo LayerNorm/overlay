@@ -41,7 +41,7 @@ import { WorkMarkdown } from '../work/WorkMarkdown'
 
 export type AgentIdentity = Pick<
   AgentRecord,
-  'id' | 'name' | 'isDefault' | 'avatarColor' | 'avatarShape'
+  'id' | 'name' | 'agentRole' | 'isDefault' | 'avatarColor' | 'avatarShape'
 >
 export type AgentActions = {
   approval: (

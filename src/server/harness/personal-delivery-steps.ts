@@ -2,21 +2,13 @@ import { harnessDiagnosticForFailure, harnessDiagnosticTerminalError } from './h
 import { harnessDiagnosticMessage } from '@overlay/agent-runtime/harness-diagnostic'
 import 'server-only'
 
-import { FatalError, getWritable } from 'workflow'
-import type { ModelCallStreamPart } from '@ai-sdk/workflow'
-import type { ToolSet } from 'ai'
+import { FatalError } from 'workflow'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { agentRunService } from '@/server/conversations/http'
 import { ConvexHarnessRepository } from './ConvexHarnessRepository'
-import { attachPersonalDelivery } from './personal-delivery-attach'
 import type { PersonalHarnessAccess } from './personal-access'
 import type { buildPersonalHarnessDelivery } from './personal-delivery'
-
-export async function attachPersonalHarnessDelivery(access: PersonalHarnessAccess): Promise<void> {
-  'use step'
-  await attachPersonalDelivery(access)
-}
 
 export async function finishPersonalHarnessDelivery(
   access: PersonalHarnessAccess,
@@ -64,17 +56,5 @@ export async function finishPersonalHarnessDelivery(
     })
   } else {
     throw new FatalError('Cannot finalize an active harness delivery.')
-  }
-}
-
-export async function closePersonalHarnessStream(error?: string): Promise<void> {
-  'use step'
-  const writable = getWritable<ModelCallStreamPart<ToolSet>>()
-  const writer = writable.getWriter()
-  try {
-    if (error) await writer.write({ type: 'error', error: new Error(error) } as unknown as ModelCallStreamPart<ToolSet>)
-    await writer.close()
-  } finally {
-    writer.releaseLock()
   }
 }

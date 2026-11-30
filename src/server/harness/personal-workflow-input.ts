@@ -15,7 +15,6 @@ export type PersonalHarnessWorkflowInput = {
   delivery?: {
     emitWebhook: boolean
     sourceCitations?: SourceCitationMap
-    closeStream?: boolean
   }
   continuation?: HarnessRunnerCheckpoint
 }

@@ -16,7 +16,7 @@ export function AgentAvatar({
   working = false,
   reducedMotion,
 }: {
-  agent: { name: string; isDefault?: boolean; avatarShape?: string; avatarColor?: string }
+  agent: { name: string; agentRole?: string; isDefault?: boolean; avatarShape?: string; avatarColor?: string }
   dark: boolean
   foreground: string
   size?: number
@@ -24,7 +24,8 @@ export function AgentAvatar({
   reducedMotion?: boolean
 }) {
   const eyes = useAgentEyes(working, reducedMotion)
-  if (agent.isDefault) return <OverlayMark size={size} color={foreground} eyeX={eyes.x} eyeY={eyes.y} />
+  // A personal chief can keep the old default flag but is always a creature.
+  if (agent.isDefault && agent.agentRole !== 'personal_chief') return <OverlayMark size={size} color={foreground} eyeX={eyes.x} eyeY={eyes.y} />
   const fills = themeCreatureFills(agent.avatarColor ?? '#71717a')
   const fill = dark ? fills.dark : fills.light
   const shape = normalizeCreatureShape(agent.avatarShape)

@@ -102,7 +102,7 @@
             "pages": [
               "help/work",
               "help/agents",
-              "help/other-agents"
+              "help/outside-agents"
             ]
           },
           {
@@ -287,6 +287,10 @@
     ]
   },
   "redirects": [
+    {
+      "source": "/help/other-agents",
+      "destination": "/help/outside-agents"
+    },
     {
       "source": "/desktop",
       "destination": "/help/index"

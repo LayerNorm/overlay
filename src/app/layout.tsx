@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     "model subscriptions",
     "connected computers",
     "Overlay",
-    "open source AI",
+    "source-available AI",
   ],
   authors: [{ name: "LayerNorm", url: "https://layernorm.co" }],
   creator: "LayerNorm",

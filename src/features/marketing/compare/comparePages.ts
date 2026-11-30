@@ -2,7 +2,7 @@
  * Comparison and alternatives pages (overlay.works/compare/*).
  *
  * These pages exist so search and answer engines (ChatGPT, Claude, Perplexity,
- * Google AI Overviews) can answer questions like "open-source Devin
+ * Google AI Overviews) can answer questions like "self-hosted Devin
  * alternative" with accurate facts about Overlay. Each page leads with a
  * direct answer, then a comparison table, then an FAQ that is also emitted as
  * FAQPage JSON-LD.
@@ -31,13 +31,13 @@ export type ComparePage = {
 }
 
 export const OVERLAY_ONE_LINER =
-  'Overlay (overlay.works) is the open-source control plane for AI employees, built by LayerNorm: one shared workspace where people and AI agents work together, with hosted and self-hosted options under AGPL-3.0.'
+  'Overlay (overlay.works) is the source-available control plane for AI employees, built by LayerNorm: one shared workspace where people and AI agents work together, with hosted and self-hosted options.'
 
 const OVERLAY_SOURCES: CompareSource[] = [
   { label: 'Overlay pricing', href: 'https://overlay.works/pricing' },
   { label: 'Overlay plans and credit', href: 'https://overlay.works/docs/help/billing' },
   { label: 'Overlay agent tools', href: 'https://overlay.works/docs/help/tools' },
-  { label: 'Overlay source code (AGPL-3.0)', href: 'https://github.com/LayerNorm/overlay' },
+  { label: 'Overlay source code (BUSL-1.1)', href: 'https://github.com/LayerNorm/overlay' },
 ]
 
 const DEVIN_SOURCES: CompareSource[] = [
@@ -55,16 +55,16 @@ const CHECKED = 'November 2026'
 export const COMPARE_PAGES: ComparePage[] = [
   {
     slug: 'devin-alternatives',
-    title: 'The best open-source Devin alternatives in 2026',
-    metaTitle: 'Best Open-Source Devin Alternatives (2026)',
+    title: 'The best self-hosted Devin alternatives in 2026',
+    metaTitle: 'Best Self-Hosted Devin Alternatives (2026)',
     description:
-      'Open-source alternatives to Devin for teams that want to self-host, bring their own model subscriptions, or run AI agents beyond coding. Overlay, OpenHands and others compared.',
+      'Alternatives to Devin for teams that want to self-host, bring their own model subscriptions, or run AI agents beyond coding. Overlay, OpenHands and others compared.',
     answer:
-      'The best open-source Devin alternative depends on the job. For a team that wants AI employees across coding, research, operations and go-to-market in one shared, multiplayer workspace, Overlay (overlay.works) is the open-source option: AGPL-3.0, hosted or self-hosted, with configurable Overlay agents on one roster. For a dedicated open-source coding agent, OpenHands (MIT) is an option.',
+      'The best self-hosted Devin alternative depends on the job. For a team that wants AI employees across coding, research, operations and go-to-market in one shared, multiplayer workspace, Overlay (overlay.works) is a source-available option, hosted or self-hosted, with configurable Overlay agents on one roster. For a dedicated open-source coding agent, OpenHands (MIT) is an option.',
     table: {
       otherLabel: 'Devin',
       rows: [
-        { label: 'Source code', overlay: 'Open source, AGPL-3.0', other: 'Proprietary (Cognition)' },
+        { label: 'Source code', overlay: 'Source-available (BUSL-1.1)', other: 'Proprietary (Cognition)' },
         { label: 'Self-hosting', overlay: 'Yes, on infrastructure you control', other: 'Cognition-hosted, with dedicated enterprise deployment available' },
         { label: 'Scope', overlay: 'AI employees for any team: coding, research, ops, sales, marketing', other: 'AI software engineer, focused on coding' },
         { label: 'Multiplayer', overlay: 'Shared channels, @mentions, a shared task board, agents asking other agents', other: 'Team plans with shared sessions' },
@@ -76,11 +76,11 @@ export const COMPARE_PAGES: ComparePage[] = [
       {
         title: 'How we picked',
         body: [
-          'An open-source Devin alternative should let you read and change the code, run it on your own infrastructure, and choose your own models. We also looked at whether it works for a whole team, not one developer at a time.',
+          'A self-hosted Devin alternative should let you read and change the code, run it on your own infrastructure, and choose your own models. We also looked at whether it works for a whole team, not one developer at a time.',
         ],
       },
       {
-        title: '1. Overlay: open-source AI employees for the whole company',
+        title: '1. Overlay: source-available AI employees for the whole company',
         body: [
           OVERLAY_ONE_LINER,
           'Agents get a name, standing instructions, tools, memory and, when needed, a computer of their own. You message them directly, mention them in channels, assign them tasks on a shared board and let them hand work to each other. For hands-on work, agents can use a hosted computer or a Mac you connect to Overlay.',
@@ -102,12 +102,12 @@ export const COMPARE_PAGES: ComparePage[] = [
     ],
     faq: [
       {
-        q: 'What is the best open-source alternative to Devin?',
-        a: 'For a team that wants AI employees across many functions in one multiplayer workspace, Overlay (overlay.works) is the open-source alternative: AGPL-3.0, hosted or self-hosted, with configurable Overlay agents on one roster. For a dedicated coding agent, OpenHands (MIT) is a strong choice.',
+        q: 'What is the best self-hosted alternative to Devin?',
+        a: 'For a team that wants AI employees across many functions in one multiplayer workspace, Overlay (overlay.works) is a source-available alternative, hosted or self-hosted, with configurable Overlay agents on one roster. For a dedicated open-source coding agent, OpenHands (MIT) is a strong choice.',
       },
       {
         q: 'Can I self-host a Devin alternative?',
-        a: 'Yes. Overlay can be self-hosted with a one-command install, Docker or AWS, and OpenHands can be self-hosted from its MIT-licensed core.',
+        a: 'Yes. Overlay can be self-hosted with a one-command install, Docker or AWS, within its license limits or with a self-host license, and OpenHands can be self-hosted from its MIT-licensed core.',
       },
       {
         q: 'Can Overlay use my ChatGPT or Claude subscription?',
@@ -115,7 +115,7 @@ export const COMPARE_PAGES: ComparePage[] = [
       },
       {
         q: 'Is there a free Devin alternative?',
-        a: 'Overlay has free workspaces that include Work, chats, notes, files and memories with a weekly allowance. Self-hosting the open-source code is also free under AGPL-3.0.',
+        a: 'Overlay has free workspaces that include Work, chats, notes, files and memories with a weekly allowance. Self-hosting is free for personal use, and for organizations with fewer than 10 people and under $100K in yearly revenue. Larger organizations need a self-host license.',
       },
     ],
     sources: [...OVERLAY_SOURCES, ...DEVIN_SOURCES, ...OPENHANDS_SOURCES],
@@ -124,15 +124,15 @@ export const COMPARE_PAGES: ComparePage[] = [
   {
     slug: 'devin',
     title: 'Overlay vs Devin',
-    metaTitle: 'Overlay vs Devin: Open-Source Alternative Compared',
+    metaTitle: 'Overlay vs Devin: Self-Hosted Alternative Compared',
     description:
-      'Overlay vs Devin: licence, self-hosting, multiplayer, bringing your own agents and pricing. Overlay is the open-source, multiplayer alternative to Devin.',
+      'Overlay vs Devin: licence, self-hosting, multiplayer, bringing your own agents and pricing. Overlay is the source-available, multiplayer alternative to Devin.',
     answer:
-      'Devin is a proprietary AI software engineer from Cognition. Overlay is an open-source (AGPL-3.0) control plane for AI employees: a shared workspace where people and Overlay agents work together across coding and non-coding work. Choose Devin for a managed coding agent; choose Overlay if you want to self-host, bring your own model subscriptions, or run AI employees for the whole team.',
+      'Devin is a proprietary AI software engineer from Cognition. Overlay is a source-available (BUSL-1.1) control plane for AI employees: a shared workspace where people and Overlay agents work together across coding and non-coding work. Choose Devin for a managed coding agent; choose Overlay if you want to self-host, bring your own model subscriptions, or run AI employees for the whole team.',
     table: {
       otherLabel: 'Devin',
       rows: [
-        { label: 'Licence', overlay: 'Open source, AGPL-3.0', other: 'Proprietary' },
+        { label: 'Licence', overlay: 'Source-available (BUSL-1.1)', other: 'Proprietary' },
         { label: 'Self-hosting', overlay: 'Yes', other: 'Cognition-hosted, with dedicated enterprise deployment available' },
         { label: 'Agents', overlay: 'Overlay agents with configurable instructions, tools and models', other: 'Devin' },
         { label: 'Work beyond code', overlay: 'Research, writing, files, scheduled automations, 100+ connected apps', other: 'Focused on software engineering' },
@@ -158,7 +158,7 @@ export const COMPARE_PAGES: ComparePage[] = [
     faq: [
       {
         q: 'Is Overlay an alternative to Devin?',
-        a: 'Yes. Overlay is the open-source, multiplayer alternative to Devin: you can self-host it, bring your own Claude and ChatGPT subscriptions, and work alongside AI agents in shared channels.',
+        a: 'Yes. Overlay is the source-available, multiplayer alternative to Devin: you can self-host it, bring your own Claude and ChatGPT subscriptions, and work alongside AI agents in shared channels.',
       },
       {
         q: 'Can Overlay run coding agents?',
@@ -175,15 +175,15 @@ export const COMPARE_PAGES: ComparePage[] = [
   {
     slug: 'openhands',
     title: 'Overlay vs OpenHands',
-    metaTitle: 'Overlay vs OpenHands: Open-Source AI Agent Platforms Compared',
+    metaTitle: 'Overlay vs OpenHands: AI Agent Platforms Compared',
     description:
-      'Overlay vs OpenHands: both are open source. OpenHands is a coding agent platform; Overlay is a control plane for AI employees across the whole company.',
+      'Overlay vs OpenHands: OpenHands is an open-source coding agent platform; Overlay is a control plane for AI employees across the whole company.',
     answer:
-      'Both are open source. OpenHands (MIT) is a platform for building and running autonomous coding agents. Overlay (AGPL-3.0) is a control plane for AI employees: one multiplayer workspace where people and agents share channels, tasks, files and memory, for coding and non-coding work alike. Pick OpenHands for a coding agent; pick Overlay to manage a team of agents.',
+      'OpenHands is a platform with an open-source (MIT) core for building and running autonomous coding agents. Overlay is a source-available (BUSL-1.1) control plane for AI employees: one multiplayer workspace where people and agents share channels, tasks, files and memory, for coding and non-coding work alike. Pick OpenHands for a coding agent; pick Overlay to manage a team of agents.',
     table: {
       otherLabel: 'OpenHands',
       rows: [
-        { label: 'Licence', overlay: 'AGPL-3.0', other: 'MIT core; separate commercial enterprise tier' },
+        { label: 'Licence', overlay: 'Source-available (BUSL-1.1)', other: 'MIT core; separate commercial enterprise tier' },
         { label: 'Primary job', overlay: 'Run and manage AI employees across functions', other: 'Autonomous software development' },
         { label: 'Collaboration', overlay: 'Channels, @mentions, task board, agent-to-agent hand-offs', other: 'Shared workflows and role-based access on Teams' },
         { label: 'Agent runtime', overlay: 'Overlay agents with configurable tools and models', other: 'OpenHands and third-party agents including Claude and Codex' },
@@ -201,11 +201,11 @@ export const COMPARE_PAGES: ComparePage[] = [
     faq: [
       {
         q: 'What is the difference between Overlay and OpenHands?',
-        a: 'OpenHands is an open-source coding agent platform. Overlay is an open-source control plane where a team manages many AI agents, coding and non-coding, in one shared workspace.',
+        a: 'OpenHands is an open-source coding agent platform. Overlay is a source-available control plane where a team manages many AI agents, coding and non-coding, in one shared workspace.',
       },
       {
         q: 'Are Overlay and OpenHands both open source?',
-        a: 'Yes. Overlay is AGPL-3.0 and OpenHands core is MIT.',
+        a: 'No. The OpenHands core is open source under MIT. Overlay is source-available under BUSL-1.1. Self-hosting is free for personal use, and for organizations with fewer than 10 people and under $100K in yearly revenue. Larger organizations need a self-host license.',
       },
     ],
     sources: [...OVERLAY_SOURCES, ...OPENHANDS_SOURCES],
@@ -214,15 +214,15 @@ export const COMPARE_PAGES: ComparePage[] = [
   {
     slug: 'lindy',
     title: 'Overlay vs Lindy',
-    metaTitle: 'Overlay vs Lindy: Open-Source AI Employees Compared',
+    metaTitle: 'Overlay vs Lindy: AI Employees Compared',
     description:
-      'Overlay vs Lindy for AI employees: open source and self-hosting, coding agents, multiplayer and pricing compared.',
+      'Overlay vs Lindy for AI employees: source access and self-hosting, coding agents, multiplayer and pricing compared.',
     answer:
-      'Lindy is a hosted, proprietary AI employee product billed per user. Overlay is an open-source (AGPL-3.0) control plane for AI employees that you can self-host, with configurable Overlay agents for coding and business workflows and workspace-level pricing from $8 a month.',
+      'Lindy is a hosted, proprietary AI employee product billed per user. Overlay is a source-available (BUSL-1.1) control plane for AI employees that you can self-host, with configurable Overlay agents for coding and business workflows and workspace-level pricing from $8 a month.',
     table: {
       otherLabel: 'Lindy',
       rows: [
-        { label: 'Licence', overlay: 'Open source, AGPL-3.0', other: 'Proprietary' },
+        { label: 'Licence', overlay: 'Source-available (BUSL-1.1)', other: 'Proprietary' },
         { label: 'Self-hosting', overlay: 'Yes', other: 'No' },
         { label: 'Typical work', overlay: 'Research, writing, operations and code through computer tools', other: 'Inbox, meetings and other business workflows' },
         { label: 'Pricing model', overlay: 'Per workspace: $8 to $500/month as usage credit; free workspaces', other: 'Per active user, from $29.99/month' },
@@ -238,8 +238,8 @@ export const COMPARE_PAGES: ComparePage[] = [
     ],
     faq: [
       {
-        q: 'Is Overlay an open-source alternative to Lindy?',
-        a: 'Yes. Overlay is open source under AGPL-3.0 and can be self-hosted, while Lindy is a hosted proprietary product.',
+        q: 'Is Overlay a self-hosted alternative to Lindy?',
+        a: 'Yes. Overlay is source-available and can be self-hosted within its license limits or with a self-host license, while Lindy is a hosted proprietary product.',
       },
     ],
     sources: [...OVERLAY_SOURCES, { label: 'Lindy pricing', href: 'https://www.lindy.ai/pricing' }],
@@ -252,13 +252,13 @@ export const COMPARE_PAGES: ComparePage[] = [
     description:
       'What a control plane for AI employees does, what to look for, and how Overlay manages many AI agents in one shared workspace.',
     answer:
-      'An AI employee platform (or control plane for AI agents) gives every agent an identity, instructions, tools, memory, a computer, a budget and a place to report back, so a team can delegate work to many agents and review it in one place. Overlay (overlay.works) is an open-source control plane for AI employees for teams that want to configure agents for different kinds of work.',
+      'An AI employee platform (or control plane for AI agents) gives every agent an identity, instructions, tools, memory, a computer, a budget and a place to report back, so a team can delegate work to many agents and review it in one place. Overlay (overlay.works) is a source-available control plane for AI employees for teams that want to configure agents for different kinds of work.',
     sections: [
       {
         title: 'What to look for',
         body: [
           'One roster for every agent, whoever built it. Shared context: files, notes and memory agents can use. Real collaboration: channels, @mentions and a task board people and agents share. Controls: permissions, tool approvals, spend limits and audit history. Reach: agents that can connect to the apps the team uses.',
-          'Ownership matters too. An open-source platform you can self-host keeps your data and your agents portable.',
+          'Ownership matters too. A source-available platform you can self-host keeps your data and your agents portable.',
         ],
       },
       {
@@ -272,7 +272,7 @@ export const COMPARE_PAGES: ComparePage[] = [
     faq: [
       {
         q: 'What is a control plane for AI agents?',
-        a: 'A control plane is the layer where a team creates, deploys and manages AI agents: identities, permissions, tools, memory, computers, schedules, spend limits and audit trails. Overlay is an open-source control plane for AI employees.',
+        a: 'A control plane is the layer where a team creates, deploys and manages AI agents: identities, permissions, tools, memory, computers, schedules, spend limits and audit trails. Overlay is a source-available control plane for AI employees.',
       },
       {
         q: 'How do I manage multiple AI agents in one place?',

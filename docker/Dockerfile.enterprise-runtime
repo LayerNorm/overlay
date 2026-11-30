@@ -58,6 +58,7 @@ ENV NODE_EXTRA_CA_CERTS=/app/aws-rds-global-bundle.pem
 COPY --from=rds-ca --chmod=0444 /aws-rds-global-bundle.pem /app/aws-rds-global-bundle.pem
 RUN test -s /app/aws-rds-global-bundle.pem
 
+COPY --from=builder --chown=node:node /app/LICENSE ./LICENSE
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/.next/standalone ./
