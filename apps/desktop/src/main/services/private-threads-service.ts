@@ -208,9 +208,12 @@ class PrivateThreadsService {
 
   async send(input: Input<'localThreads.send'>) {
     const { thread } = await this.get({ owner: input.owner, threadId: input.threadId })
-    const model = await this.turnModel(input.model, input.owner.workspaceId, thread.agentId)
     const roots = [thread.folder ?? ensureLocalComputerWorkFolder()]
-    const overlay = await overlayToolsAccess(input.owner.workspaceId, thread.agentId)
+    // Neither needs the other, so the reply doesn't wait for one and then the other.
+    const [model, overlay] = await Promise.all([
+      this.turnModel(input.model, input.owner.workspaceId, thread.agentId),
+      overlayToolsAccess(input.owner.workspaceId, thread.agentId)
+    ])
     const { localMcp: mayUseLocalMcp, ...agent } = input.agent
     // Only when the agent's grant includes MCP servers; their environment values leave the keychain for this turn only.
     const localMcp = mayUseLocalMcp && this.supportsLocalMcp() ? await withLoginPath(this.localMcpStore().launches()) : []
