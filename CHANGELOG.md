@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Clean up agent threads and the sidebar. Empty conversations now show the agent's or person's avatar and name instead of a generic icon, a personal Chief shows its own avatar instead of the Overlay logo, and the Workspace and Personal switch sits directly below More. A newly sent message, including the first in a thread, now stays just below the header with the date hidden; before, the date could be cut in half.
 - Update the Agents help to match the app, including tools, computers, private threads, sharing and limits. A new Outside agents page replaces the steps for hosting Claude Code and Codex, which no longer work, and explains how to connect them through MCP; links to the old page redirect there.
 - Rewrite the README around light and dark product screenshots, where Overlay is available, and diagrams of how it works. Model lists and outdated setup details are gone, and one command retakes the screenshots so they can keep up with the product.
 - Move new versions of Overlay from AGPL-3.0 to the source-available Business Source License 1.1. Personal use stays free, as does internal use by organizations with fewer than 10 people and under $100K in yearly revenue; larger organizations need a self-host license for production, so companies that rely on Overlay help fund it.

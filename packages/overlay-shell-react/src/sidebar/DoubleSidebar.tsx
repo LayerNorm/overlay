@@ -129,10 +129,10 @@ export function DoubleSidebar({
               <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
             </SidebarMenu>
           </nav>
+          <RailModeSwitch scope={scope} onChange={changeScope} />
         </SidebarContent>
         <div className="mt-auto flex flex-col gap-1">
           <SidebarMenu className="gap-1">{footerItems.map((item) => <NavRow key={item.id} item={item} collapsed />)}</SidebarMenu>
-          <RailModeSwitch scope={scope} onChange={changeScope} />
           {account}
         </div>
       </Sidebar>
