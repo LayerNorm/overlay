@@ -1,12 +1,9 @@
 'use client'
 
-import { unstyledButton } from '@overlay/ui/control-reset'
-
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Bot, Settings } from 'lucide-react'
+import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
-import { Button } from '@overlay/ui/primitives'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
@@ -37,10 +34,10 @@ import { useAgentThreadScope } from '../lib/use-agent-thread-scope'
 import { usePanelScope } from '@/hooks/use-panel-scope'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
-import { AgentDirectoryScreen, AgentEditorPanel } from './AgentConversationWorkspace.parts'
+import { AgentDirectoryScreen, AgentEditorPanel, AgentSettingsButton } from './AgentConversationWorkspace.parts'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
-import { PrivateThreadExperience } from '@/features/chat/components/private-threads/PrivateThreadExperience'
+import { PrivateThreadExperience, type PrivateThreadPanel } from '@/features/chat/components/private-threads/PrivateThreadExperience'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import { openAgentComputerControl } from '../lib/agent-computer-control'
@@ -48,27 +45,6 @@ import { captureNavigationIntent } from '@/shared/app/navigation-intent'
 import { useOnboardingHandoffReady } from '@/components/providers/OnboardingHandoff'
 
 type EditorMode = 'new' | 'edit' | null
-
-
-function AgentSettingsButton({ hasAgent, active, onClick }: {
-  hasAgent: boolean
-  active: boolean
-  onClick(): void
-}) {
-  return (
-    <Button variant="ghost"
-      type="button"
-      aria-label={hasAgent ? 'Agent settings' : 'Create agent'}
-      title={hasAgent ? 'Agent settings' : 'Create agent'}
-      onClick={onClick}
-      className={unstyledButton(`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground) ${
-        active ? 'bg-(--surface-subtle) text-(--foreground)' : 'text-(--muted)'
-      }`)}
-    >
-      <Settings size={15} />
-    </Button>
-  )
-}
 
 /** Post-create/archive/retry navigation. Own budget, kept out of the component. */
 function useAgentWorkspaceActions(args: {
@@ -233,14 +209,28 @@ function threadIdsFrom(requestedThreadId: string | null) {
   return { requestedThreadId, privateThreadId, conversationId: privateThreadId ? null : requestedThreadId }
 }
 
+/** The private thread on screen, once its agent is known; null for any other thread. */
 function privateThreadView(args: {
   privateThreadId: string | null
-  detailState: ReturnType<typeof agentDetailRouteState>
+  ready: boolean
   agent: WorkspaceAgentDirectoryItem | null
   workspaceId: string | null
+  permissionDraft: { dirty: boolean; permissionMode: 'ask' | 'auto' }
+  headerActions: ReactNode
+  panel: PrivateThreadPanel
 }) {
-  if (!args.privateThreadId || args.detailState !== 'ready' || !args.agent || !args.workspaceId) return null
-  return <PrivateThreadExperience key={args.privateThreadId} threadId={args.privateThreadId} workspaceId={args.workspaceId} agent={args.agent} />
+  if (!args.privateThreadId || !args.ready || !args.agent || !args.workspaceId) return null
+  return (
+    <PrivateThreadExperience
+      key={args.privateThreadId}
+      threadId={args.privateThreadId}
+      workspaceId={args.workspaceId}
+      agent={args.agent}
+      permissionDraft={args.permissionDraft}
+      headerActions={args.headerActions}
+      panel={args.panel}
+    />
+  )
 }
 
 function agentDetailRouteState(args: {
@@ -283,7 +273,9 @@ function AgentConversationWorkspaceContent() {
   const { activeWorkspaceId } = useWorkspace()
   const agentId = searchParams?.get('agent') ?? searchParams?.get('agentId') ?? null
   const { requestedThreadId, privateThreadId, conversationId } = threadIdsFrom(searchParams?.get('id') ?? null)
-  const panel = useThreadPanel({ conversationId, threadOpen: Boolean(agentId && conversationId) })
+  const panel = useThreadPanel({
+    threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), hasFiles: !privateThreadId,
+  })
   const [editorMode, setEditorMode] = useState<EditorMode>(null)
   const [panelMode, setPanelModeState] = useState<'dialog' | 'side'>(() => getAgentEditorPanelMode())
   const setPanelMode = useCallback((next: 'dialog' | 'side') => {
@@ -305,7 +297,7 @@ function AgentConversationWorkspaceContent() {
   const { sidebarEditor, computerAccess, computerControl, updateComputerControl } = useAgentConversationComputer({
     activeWorkspaceId,
     agentId,
-    conversationId,
+    threadId: requestedThreadId,
     computerVisible: shownTab?.kind === 'computer',
     onClose: closeRightSidebar,
     onArchived: () => {
@@ -452,54 +444,65 @@ function AgentConversationWorkspaceContent() {
   }
   if (detailState === 'pending' || threadScope.pending) return <ConversationRouteSkeleton />
 
-  const privateThread = privateThreadView({ privateThreadId, detailState, agent: requestedAgent, workspaceId: activeWorkspaceId })
-  if (privateThread) return privateThread
+  const agentSidebar = agentId && panel.open ? (
+    <AgentRightSidebar
+      conversationId={conversationId}
+      tabs={panel.tabs}
+      onTabsChange={panel.updateTabs}
+      onOpenLauncher={() => panel.updateTabs((tabs) => openLauncher(tabs, nextLauncherId()))}
+      expanded={panel.expanded}
+      onToggleExpanded={panel.toggleExpanded}
+      onClose={closeRightSidebar}
+      pullRequests={threadScope.pullRequests}
+      assignments={<AssignmentsPanel />}
+      editor={sidebarEditor}
+      controlled={Boolean(computerControl)}
+      computerAccess={computerAccess}
+      onReleaseControl={releaseComputerControl}
+      onTakeControl={(ticketUrl, computerName) => {
+        void openAgentComputerControl({
+          computer: computerAccess.computer,
+          currentUserId: computerAccess.currentUserId,
+          ticketUrl,
+          computerName,
+          changeControl: computerAccess.changeControl,
+          onOpen: (control) => {
+            updateComputerControl(control)
+            if (!panel.expanded) widenedForControl.current = true
+            panel.showComputerExpanded()
+          },
+        })
+      }}
+    />
+  ) : null
+  const sidebarToggle = agentId ? (
+    <RightSidebarToggle
+      open={panel.open}
+      onToggle={() => panel.setOpen(!panel.open)}
+    />
+  ) : undefined
+
+  const privateThread = privateThreadView({
+    privateThreadId, ready: detailState === 'ready', agent: requestedAgent, workspaceId: activeWorkspaceId,
+    permissionDraft: sidebarEditor.form,
+    headerActions: sidebarToggle,
+    panel: {
+      rightPanel: agentSidebar,
+      rightPanelWidth: panel.width,
+      onRightPanelResize: panel.resize,
+      onRightPanelClose: closeRightSidebar,
+    },
+  })
+  if (privateThread) return <ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>
 
   if (conversationId && threadScope.allowed) {
-    const agentSidebar = agentId && panel.open ? (
-      <AgentRightSidebar
-        conversationId={conversationId}
-        tabs={panel.tabs}
-        onTabsChange={panel.updateTabs}
-        onOpenLauncher={() => panel.updateTabs((tabs) => openLauncher(tabs, nextLauncherId()))}
-        expanded={panel.expanded}
-        onToggleExpanded={panel.toggleExpanded}
-        onClose={closeRightSidebar}
-        pullRequests={threadScope.pullRequests}
-        assignments={<AssignmentsPanel />}
-
-        editor={sidebarEditor}
-        controlled={Boolean(computerControl)}
-        computerAccess={computerAccess}
-        onReleaseControl={releaseComputerControl}
-        onTakeControl={(ticketUrl, computerName) => {
-          void openAgentComputerControl({
-            computer: computerAccess.computer,
-            currentUserId: computerAccess.currentUserId,
-            ticketUrl,
-            computerName,
-            changeControl: computerAccess.changeControl,
-            onOpen: (control) => {
-              updateComputerControl(control)
-              if (!panel.expanded) widenedForControl.current = true
-              panel.showComputerExpanded()
-            },
-          })
-        }}
-      />
-    ) : null
     return (
       <>
         <ChatFilesProvider value={filesHost}>
         <DirectMessageExperience
           key={conversationId}
           conversationId={conversationId}
-          headerActions={agentId ? (
-            <RightSidebarToggle
-              open={panel.open}
-              onToggle={() => panel.setOpen(!panel.open)}
-            />
-          ) : undefined}
+          headerActions={sidebarToggle}
           externalRightPanel={agentSidebar}
           externalRightPanelLabel="Thread panel"
           externalRightPanelMode="docked"

@@ -7,7 +7,7 @@ import type { useAgentEditorController } from './AgentEditorPage'
 import { AgentComputerTabView } from './AgentComputerTab.parts'
 import { AgentSidebarDetails } from './AgentSidebarDetails'
 import { AgentLibraryTab } from './AgentRightSidebar.parts'
-import { ThreadPanel, type ThreadComputerStatus } from './ThreadPanel'
+import { PRIVATE_THREAD_PANELS, THREAD_PANELS, ThreadPanel, type ThreadComputerStatus } from './ThreadPanel'
 import { openFile, openPanel, type ThreadPanelTabs } from '../lib/thread-panel-tabs'
 import { AgentLibraryPreview } from './AgentLibraryPreview'
 import { AgentSidebarHero } from './AgentSidebarHero.parts'
@@ -32,7 +32,8 @@ export function AgentRightSidebar({
   onTakeControl,
   onReleaseControl,
 }: {
-  conversationId: string
+  /** null in a private thread, whose id must never reach a Convex query. */
+  conversationId: string | null
   tabs: ThreadPanelTabs
   onTabsChange(update: (tabs: ThreadPanelTabs) => ThreadPanelTabs): void
   onOpenLauncher(): void
@@ -66,10 +67,12 @@ export function AgentRightSidebar({
     const scheduler = createAgentAutosaveScheduler()
     schedulerRef.current = scheduler
     return () => {
-      scheduler.cancel()
+      // Closing the panel must not drop a change still waiting to save, above all one from Auto back to Ask. Flushing
+      // also clears the timer, and a save already running is followed by this one.
+      scheduler.flush(saveNow, validRef.current)
       if (schedulerRef.current === scheduler) schedulerRef.current = null
     }
-  }, [])
+  }, [saveNow])
   useEffect(() => {
     schedulerRef.current?.schedule(saveNow, editor.valid && editor.form.dirty)
   }, [editor.form.dirty, editor.form.version, editor.valid, saveNow])
@@ -88,6 +91,7 @@ export function AgentRightSidebar({
   return (
     <ThreadPanel
       agentName={agentName}
+      panels={conversationId ? THREAD_PANELS : PRIVATE_THREAD_PANELS}
       hero={hero}
       agent={
         <AgentSidebarDetails
@@ -98,7 +102,9 @@ export function AgentRightSidebar({
         />
       }
       assignments={assignments}
-      files={<AgentLibraryTab conversationId={conversationId} onOpenFile={(fileId) => onTabsChange((current) => openFile(current, fileId))} />}
+      files={conversationId
+        ? <AgentLibraryTab conversationId={conversationId} onOpenFile={(fileId) => onTabsChange((current) => openFile(current, fileId))} />
+        : null}
       computer={
         <AgentComputerTabView
           agentName={agentName}

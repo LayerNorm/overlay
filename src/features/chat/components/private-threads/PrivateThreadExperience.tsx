@@ -9,9 +9,9 @@ import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
 import { ConfirmDialog } from '@overlay/ui/overlays'
-import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
-import { MarkdownMessage, UserMessageBubble, Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationBody, ConfirmationIcon, ConfirmationRequest, ConfirmationTitle } from '@overlay/chat-react'
-import { AssistantVisualBlocks } from '@overlay/chat-react/transcript'
+import { AppScreenBody, AppScreenHeader, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
+import { MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
+import { AssistantVisualBlocks, ExchangeLoadingState, responseLoadingPresentation } from '@overlay/chat-react/transcript'
 import { buildAssistantVisualSequence } from '@overlay/chat-core'
 import type { LocalThread, WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
@@ -19,28 +19,39 @@ import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvi
 import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
+import { roomMessageDomId } from '../collaboration/room-message-view'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, type PrivateTurnSettings } from './desktop-chat-transport'
+import { pendingPrivateApprovals, privateApprovalMode, privateThreadRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { usePrivateModel } from './usePrivateModel'
 import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
 const NOOP = () => {}
 
+/** The agent's panel beside the thread, the same one synced agent threads have. */
+export type PrivateThreadPanel = Pick<AppScreenShellProps, 'rightPanel' | 'rightPanelWidth' | 'onRightPanelClose' | 'onRightPanelResize'>
+
 /**
  * A thread that runs and is stored only on this computer (internal/develop/private-threads.md). It uses the same
  * header, transcript blocks and composer as a synced agent thread; the agent loop runs in the desktop app.
  */
-export function PrivateThreadExperience({ threadId, workspaceId, agent, headerActions }: {
+export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAgent, permissionDraft, headerActions, panel }: {
   threadId: string
   workspaceId: string
   agent: WorkspaceAgentLike
+  /** The panel's Permissions, which may not be saved yet. */
+  permissionDraft: { dirty: boolean; permissionMode: 'ask' | 'auto' }
   headerActions?: ReactNode
+  panel?: PrivateThreadPanel
 }) {
+  const agent = withUnsavedAsk(savedAgent, permissionDraft)
   const bridge = useLocalThreadsBridge()
   const owner = useLocalThreadOwner(workspaceId)
   const [loaded, setLoaded] = useState<{ thread: LocalThread; messages: UIMessage[]; running: boolean } | 'missing' | null>(null)
@@ -61,7 +72,7 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent, headerAc
     return <PrivateNotice title="This thread isn’t on this computer" body="Private threads stay on the computer they were started on, for the account that started them." />
   }
   if (!loaded) return null
-  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} agent={agent} initial={loaded} headerActions={headerActions} />
+  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} agent={agent} initial={loaded} headerActions={headerActions} panel={panel} />
 }
 
 function PrivateNotice({ title, body }: { title: string; body: string }) {
@@ -76,12 +87,13 @@ function PrivateNotice({ title, body }: { title: string; body: string }) {
   )
 }
 
-function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
+function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
   agent: WorkspaceAgentLike
   initial: { thread: LocalThread; messages: UIMessage[]; running: boolean }
   headerActions?: ReactNode
+  panel?: PrivateThreadPanel
 }) {
   const router = useRouter()
   const { capabilities } = useOverlayCapabilities()
@@ -91,6 +103,7 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
   const localMcp = useDesktopBridge()?.info.capabilities.includes('localMcp') ?? false
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
+  const approvalMode = privateApprovalMode(agent)
   const turnSettings = useMemo<PrivateTurnSettings | null>(() => resolvedModel ? {
     model: resolvedModel,
     agent: {
@@ -99,8 +112,8 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
       // Only a desktop app that runs local MCP servers accepts the flag.
       ...(localMcp && agentToolCapabilities(agent.allowedToolIds ?? []).has('mcp') ? { localMcp: true } : {}),
     },
-    approvalMode: 'ask',
-  } : null, [agent.allowedToolIds, agent.instructions, agent.name, localMcp, resolvedModel])
+    approvalMode,
+  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, resolvedModel])
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
@@ -144,6 +157,8 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
     void sendMessage({ text })
   }, [input, running, sendMessage, turnSettings])
 
+  const transcript = useMemo(() => privateTranscript(messages, running), [messages, running])
+  const rows = privateThreadRows(messages, running)
   const started = messages.length > 0
   const footer = (
     <PrivateThreadFooter
@@ -161,21 +176,24 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
     />
   )
   const [deleting, setDeleting] = useState(false)
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    const node = scrollRef.current
-    if (node) node.scrollTop = node.scrollHeight
-  }, [messages])
+  const { listRef, spacerRef, hasContentBelow, onScroll, jumpToLatest } = usePrivateThreadScroll({
+    threadId, messages, sending: status === 'submitted',
+  })
 
   return (
-    <AppScreenShell contentClassName="flex min-h-0">
+    <RoomTranscriptProvider value={transcript}>
+    <AppScreenShell
+      contentClassName="flex min-h-0"
+      {...panel}
+      rightPanelOpen={Boolean(panel?.rightPanel)}
+      rightPanelOverlayLabel="Thread panel"
+    >
       <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
         <AppScreenHeader
           title={thread.title}
           breadcrumbs={[{ label: agent.name, leading: <AgentCreature agent={agent} size={22} isDefault={agent.isDefault} working={running} /> }]}
           actions={(
             <div className="flex items-center gap-1">
-              {headerActions}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon-sm" aria-label="Thread options"><MoreHorizontal size={16} /></Button>
@@ -187,20 +205,35 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {headerActions}
             </div>
           )}
         />
         <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-[896px] flex-col gap-4 px-3 py-6 lg:px-0">
-              {messages.map((message) => message.role === 'user'
-                ? <PrivateUserMessage key={message.id} message={message} />
-                : message.role === 'assistant'
-                  ? <PrivateAgentMessage key={message.id} message={message} agent={agent}
-                      streaming={running && message.id === messages.at(-1)?.id}
+          <div className="relative min-h-0 flex-1">
+            {hasContentBelow ? (
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={jumpToLatest}
+                className="absolute bottom-4 left-1/2 z-10 h-auto -translate-x-1/2 rounded-full bg-(--surface-elevated) px-3 py-1.5 text-xs font-medium text-(--foreground) shadow-lg transition-colors hover:bg-(--surface-subtle)"
+              >
+                Jump to latest ↓
+              </Button>
+            ) : null}
+            <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4">
+              <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-6">
+                {rows.map(({ key, message }, index) => message.role === 'user'
+                  ? <PrivateUserMessage key={key} message={message} />
+                  : (
+                    <PrivateAgentMessage key={key} message={message} agent={agent}
+                      streaming={running && index === rows.length - 1}
+                      latest={index === rows.length - 1}
                       onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
-                  : null)}
-              {status === 'error' && chat.error ? <p role="alert" className="text-sm text-destructive">{chat.error.message}</p> : null}
+                  ))}
+                {status === 'error' && chat.error ? <p role="alert" className="text-sm text-destructive">{chat.error.message}</p> : null}
+                <div ref={spacerRef} aria-hidden className="shrink-0" />
+              </div>
             </div>
           </div>
           {!model.loading && !model.resolved
@@ -257,6 +290,7 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
         }}
       />
     </AppScreenShell>
+    </RoomTranscriptProvider>
   )
 }
 
@@ -277,7 +311,7 @@ function PrivateUserMessage({ message }: { message: UIMessage }) {
   const text = message.parts.map((part) => part.type === 'text' ? part.text : '').join('\n').trim()
   if (!text) return null
   return (
-    <div className="flex justify-end">
+    <div id={roomMessageDomId(message.id)} className="flex justify-end">
       <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end sm:max-w-[75%]">
         <UserMessageBubble className="ml-auto max-w-full" contentClassName="whitespace-normal">
           <MarkdownMessage text={text} isStreaming={false} />
@@ -287,20 +321,23 @@ function PrivateUserMessage({ message }: { message: UIMessage }) {
   )
 }
 
-type ApprovalPart = { type: string; toolCallId: string; state: string; input?: unknown; approval?: { id: string } }
-
-function PrivateAgentMessage({ message, agent, streaming, onApprove }: {
+function PrivateAgentMessage({ message, agent, streaming, latest, onApprove }: {
   message: UIMessage
   agent: WorkspaceAgentLike
   streaming: boolean
+  /** Only the latest reply can still be waiting; an approval a newer message passed by can no longer be answered. */
+  latest: boolean
   onApprove(id: string, approved: boolean): void
 }) {
   const blocks = useMemo(() => buildAssistantVisualSequence(message.parts), [message.parts])
-  const pending = (message.parts as unknown as ApprovalPart[])
-    .filter((part) => part.type.startsWith('tool-') && part.state === 'approval-requested' && part.approval)
+  const pending = latest ? pendingPrivateApprovals(message) : []
+  // While it waits for the person, the agent isn't working.
+  const working = streaming && pending.length === 0
   return (
     <div className="flex gap-2.5">
-      <div className="mt-0.5 shrink-0"><AgentCreature agent={agent} size={24} isDefault={agent.isDefault} working={streaming} /></div>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
+        <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="mb-0.5 text-[13px] font-medium text-(--foreground)">{agent.name}</p>
         <AssistantVisualBlocks
@@ -313,23 +350,17 @@ function PrivateAgentMessage({ message, agent, streaming, onApprove }: {
           onOpenDraft={NOOP}
           onCreateAutomationDraft={NOOP}
         />
-        {pending.map((part) => (
-          <Confirmation key={part.toolCallId} className="mt-2">
-            <ConfirmationIcon running={false} />
-            <ConfirmationBody>
-              <ConfirmationTitle>Agent needs your approval</ConfirmationTitle>
-              <ConfirmationRequest>{part.type.slice('tool-'.length)}</ConfirmationRequest>
-              <details className="mt-2 text-xs text-(--muted)">
-                <summary className="cursor-pointer">Action details</summary>
-                <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(part.input, null, 2)}</pre>
-              </details>
-              <ConfirmationActions>
-                <ConfirmationAction tone="primary" onClick={() => onApprove(part.approval!.id, true)}>Approve</ConfirmationAction>
-                <ConfirmationAction onClick={() => onApprove(part.approval!.id, false)}>Deny</ConfirmationAction>
-              </ConfirmationActions>
-            </ConfirmationBody>
-          </Confirmation>
-        ))}
+        {working
+          ? <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, true, blocks).loadingPresentation} blocks={blocks} />
+          : null}
+        {pending.length ? (
+          <ToolApproval
+            className="mt-2"
+            requests={pending}
+            onDecide={onApprove}
+            onDecideAll={(approved) => { for (const request of pending) onApprove(request.id, approved) }}
+          />
+        ) : null}
       </div>
     </div>
   )

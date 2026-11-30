@@ -130,6 +130,41 @@ test('computer_exec waits for approval in ask mode and runs after the person app
   } finally { await f.cleanup() }
 })
 
+for (const approved of [true, false]) {
+  test(`an action ${approved ? 'approved' : 'denied'} after switching to Auto ${approved ? 'runs' : 'still does not run'}, and new ones no longer ask`, async () => {
+    let base = ''
+    const write = (name: string) => ({ command: `echo ok > ${JSON.stringify(join(base, name))}` })
+    const step = (id: string, name: string): LanguageModelV4StreamPart[] => [
+      { type: 'tool-call', toolCallId: id, toolName: 'computer_exec', input: JSON.stringify(write(name)) }, finish('tool-calls'),
+    ]
+    let call = 0
+    const model = new MockLanguageModelV4({
+      doStream: async () => {
+        const parts = [() => step('first', 'first.txt'), () => step('second', 'second.txt'), () => reply('Done.')][Math.min(call++, 2)]!()
+        return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
+      },
+    })
+    const f = await fixture(model)
+    base = f.base
+    const exists = (name: string) => readFile(join(base, name), 'utf8').then(() => true, () => false)
+    try {
+      await f.send([f.user('Write both files')], 'ask')
+      const { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
+      assert.equal(await exists('first.txt'), false)
+      const answered = {
+        ...messages[1]!,
+        parts: messages[1]!.parts.map(part => part.type === 'tool-computer_exec'
+          ? { ...part, state: 'approval-responded', approval: { ...(part as { approval: object }).approval, approved } } as typeof part
+          : part),
+      }
+      const ended = await f.send([messages[0]!, answered], 'auto')
+      assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+      assert.equal(await exists('first.txt'), approved)
+      assert.equal(await exists('second.txt'), true)
+    } finally { await f.cleanup() }
+  })
+}
+
 test('Stop ends a running turn and keeps the question', async () => {
   const f = await fixture(scripted([reply('never')], new Promise(() => undefined)))
   try {

@@ -37,9 +37,25 @@ bumped.
 - **Folders the page cannot invent.** `create` and `update` accept only `~/Overlay Files`, folders chosen in the system
   folder dialog (`localComputer.chooseFolder`, remembered in `private-threads/folders.json`) and folders already
   approved for this computer's host connection.
-- **Approvals as in cloud threads.** `computer_exec`, starting a `computer_terminal` session, typing and keys, and clicks
-  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues. Tool names and inputs match the
+- **Approvals as in cloud threads.** The agent's saved Permissions apply (`privateApprovalMode`): Auto runs everything
+  without asking, anything else asks. Auto applies from the next turn once saved; Ask applies from
+  the next turn as soon as it is chosen, even if it can't be saved (`withUnsavedAsk`), and closing the panel saves at
+  once. An action denied before or after it never
+  runs. Anyone who can edit a shared agent can set it to Auto, as for synced threads on this computer. In Ask,
+  `computer_exec`, starting a `computer_terminal` session, typing and keys, and clicks
+  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered. Tool names and inputs match the
   cloud computer tools so tool rows look the same.
+- **The same panel as synced threads, without its cloud conversation.** `AgentRightSidebar` gets a null
+  `conversationId`, so it shows Settings, Cloud computer, Progress and Changes, and leaves out Assignments and Files,
+  which are stored with a cloud conversation. Progress and Changes read the transcript in the page
+  (`privateTranscript`). A private thread id must never reach a Convex query. Settings saves the agent itself. Its
+  model, instructions and Permissions apply to the next turn and its tools decide which Overlay tools and local MCP
+  servers join. Turning off Local computer does not remove this computer's tools, and the reasoning level is not sent,
+  because the desktop app's `localThreads.send` has no field for either.
+- **The agent shows at once.** `privateThreadRows` adds the reply's row when a message is sent, before the desktop app
+  has connected tools or called the model, and the real reply takes over the same row. Scrolling follows synced threads
+  (`usePrivateThreadScroll`): a sent message moves to the top and a streaming reply never moves the reader. The desktop
+  app asks for model and tool access at the same time.
 - **Keys are checked, never read back.** `setKey` lists the provider's models with the key before storing it; the page
   only learns which providers have a key. Keys are per computer, not per Overlay account.
 - **Which source runs the model.** The agent's own model (`src/shared/agents/private-model.ts`). An agent on a provider

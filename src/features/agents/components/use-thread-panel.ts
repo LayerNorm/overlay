@@ -37,12 +37,17 @@ function threadPanelWidth({ width, expanded }: ThreadPanelState): number {
  * An agent thread's right panel: open state, tabs, width and expansion, remembered across visits, plus its
  * shortcuts while a thread is open (⌥T opens a launcher and ⌥F the Files panel).
  */
-export function useThreadPanel({ conversationId, threadOpen }: { conversationId: string | null; threadOpen: boolean }) {
+export function useThreadPanel({ threadId, threadOpen, hasFiles }: {
+  /** A synced or private thread. It only tells threads apart here, so it is never sent anywhere. */
+  threadId: string | null
+  threadOpen: boolean
+  hasFiles: boolean
+}) {
   const [panel, setPanel] = useState<ThreadPanelState>(initialThreadPanel)
   // Opened files belong to one thread, so switching threads closes their tabs.
-  const [panelConversationId, setPanelConversationId] = useState(conversationId)
-  if (panelConversationId !== conversationId) {
-    setPanelConversationId(conversationId)
+  const [panelThreadId, setPanelThreadId] = useState(threadId)
+  if (panelThreadId !== threadId) {
+    setPanelThreadId(threadId)
     setPanel((current) => ({ ...current, tabs: withoutFileTabs(current.tabs) }))
   }
 
@@ -59,13 +64,13 @@ export function useThreadPanel({ conversationId, threadOpen }: { conversationId:
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
       if (event.code === 'KeyT') show((tabs) => openLauncher(tabs, nextLauncherId()))
-      else if (event.code === 'KeyF') show((tabs) => openPanel(tabs, 'files'))
+      else if (event.code === 'KeyF' && hasFiles) show((tabs) => openPanel(tabs, 'files'))
       else return
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [threadOpen])
+  }, [hasFiles, threadOpen])
 
   return {
     open: panel.open,

@@ -63,6 +63,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 
 - `overlay-app/features/local-and-cloud`: the shipped Local and Cloud controls
   with sample data, kept for visual QA (`internal/develop/thread-folders.md`).
+- `overlay-app/features/private-thread`: the shipped private thread, its agent panel
+  and the approval card with sample data and a slow reply, kept for visual QA
+  (`internal/develop/private-threads.md`).
 - `overlay-app/features/local-cloud-continuity`: the original project handoff and
   delegation design. `LOCAL_CLOUD_CONTINUITY_PLAN.md` still has delegation open.
   Its composer patch no longer matches production, so update it before building.

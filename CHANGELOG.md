@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Add the agent sidebar to private (not synced) threads, so the agent's model, instructions, tools and permissions can be changed there. Auto now works in private threads, which always asked before. Assignments and Files stay out because they need a synced thread.
+- Redesign approvals as one compact card in synced threads, private threads and personal chats. It shows the whole command and every input without opening anything, and groups actions that wait together; private threads can also approve or deny each one separately.
+- Show the agent as soon as a message is sent in a private thread, instead of when its reply starts, and scroll like synced threads. The next desktop release also starts replies sooner, by asking for model and tool access at the same time.
 - Name each new branch after the agent that creates it, such as `claude/<slug>` or `codex/<slug>`. The workflow docs told every agent to use `codex/`, which hid who started the work.
 - Fix agent thread links with a missing or wrong scope showing "Could not open your agent" in workspaces without a handle. Correcting the scope added a second `?` to the link, so the agent and thread were lost.
 - Simplify the agent harness: each model call runs one fewer full access check, and the old version 1 run paths, the `OVERLAY_UNIFIED_STREAMING` off switch with its older response stream, and unused code are gone. Access is still checked when a call is prepared and right before it is sent, and every Overlay-funded call is checked against the workspace budget.
