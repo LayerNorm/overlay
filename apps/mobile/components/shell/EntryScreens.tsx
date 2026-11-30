@@ -4,12 +4,15 @@ import {
   ActivityIndicator,
   Animated,
   Linking,
+  ScrollView,
   View,
 } from 'react-native'
-import { ExternalLink, WifiOff } from 'lucide-react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { WifiOff } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import { BrandWordmark, OverlayMark } from './Brand'
-import { Button, T } from './primitives'
+import { AUTH_BASE_URL } from '../../services/appConfig'
+import { T } from './primitives'
 import { CreatureField } from '../creatures/CreatureField'
 import { PillButton } from '../creatures/PillButton'
 
@@ -118,37 +121,91 @@ export function SignInScreen({
   )
 }
 
-export function WorkspaceGate({ theme, onSignOut, onAccount }: { theme: Theme; onSignOut: () => void; onAccount?: () => void }) {
+/** For an account with no workspace. It never says where to set one up, because setup includes payment. */
+export function WorkspaceGate({
+  theme,
+  error,
+  onRetry,
+  onSignOut,
+  onDeleteAccount,
+}: {
+  theme: Theme
+  error?: string | null
+  onRetry: () => void
+  onSignOut: () => void
+  onDeleteAccount: () => void
+}) {
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: theme.sidebarSurface,
-        justifyContent: 'center',
-        padding: 28,
-        gap: 24,
-      }}
-    >
-      <OverlayMark size={36} color={theme.foreground} />
-      <T style={{ color: theme.foreground, fontSize: 24, lineHeight: 30, letterSpacing: -0.7 }}>
-        Bring your workspace{'\n'}with you.
-      </T>
-      <T style={{ color: theme.muted, lineHeight: 25 }}>
-        Set up your workspace on getoverlay.io, then come back and sign in.
-      </T>
-      <Button
-        theme={theme}
-        secondary
-        icon={ExternalLink}
-        onPress={() => void Linking.openURL('https://getoverlay.io')}
-      >
-        Open getoverlay.io
-      </Button>
-      <Button theme={theme} onPress={onSignOut}>
-        Use another account
-      </Button>
-      {onAccount ? <Button theme={theme} onPress={onAccount}>Account settings</Button> : null}
-    </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 28, gap: 18 }}>
+        <OverlayMark size={36} color={theme.foreground} />
+        <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 24, lineHeight: 30 }}>
+          No workspace yet
+        </T>
+        <T style={{ color: theme.muted, fontSize: 16, lineHeight: 24 }}>
+          This account isn’t in an Overlay workspace. If you were invited, open the link in your invitation.
+        </T>
+        {error ? <T accessibilityRole="alert" style={{ color: theme.foreground }}>{error}</T> : null}
+      </View>
+      <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 8 }}>
+        <PillButton label="Check again" variant="secondary" onPress={onRetry} />
+        <PillButton label="Use another account" variant="secondary" onPress={onSignOut} />
+        <PillButton label="Delete account" variant="plain" onPress={onDeleteAccount} />
+      </View>
+    </SafeAreaView>
+  )
+}
+
+/** Asked once per account on each device, before any content can be sent to an AI provider. */
+export function AiConsentScreen({
+  theme,
+  error,
+  onAllow,
+  onDecline,
+  onDeleteAccount,
+}: {
+  theme: Theme
+  error?: string | null
+  onAllow: () => void
+  onDecline: () => void
+  onDeleteAccount: () => void
+}) {
+  const link = { color: theme.foreground, textDecorationLine: 'underline' as const }
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 28, gap: 18 }}>
+        <OverlayMark size={36} color={theme.foreground} />
+        <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 24, lineHeight: 30 }}>
+          Share data with AI providers?
+        </T>
+        <T style={{ color: theme.muted, fontSize: 16, lineHeight: 24 }}>
+          To answer you and do tasks, Overlay sends your messages, the files, photos and recordings you add, and
+          related content from your workspace and connected apps to AI providers. This can include personal
+          information.
+        </T>
+        <T style={{ color: theme.muted, fontSize: 16, lineHeight: 24 }}>
+          These can include OpenAI, Anthropic, Google, OpenRouter, Groq and others you or your workspace choose. Only
+          the providers used for your request get its data.
+        </T>
+        <T style={{ color: theme.muted, fontSize: 14, lineHeight: 21 }}>
+          See the{' '}
+          <T accessibilityRole="link" style={link} onPress={() => void Linking.openURL(`${AUTH_BASE_URL}/subprocessors`)}>
+            provider list
+          </T>{' '}
+          and{' '}
+          <T accessibilityRole="link" style={link} onPress={() => void Linking.openURL(`${AUTH_BASE_URL}/privacy`)}>
+            Privacy Policy
+          </T>
+          . You can change this later in Settings, under Help and feedback.
+        </T>
+        {error ? <T accessibilityRole="alert" style={{ color: theme.foreground }}>{error}</T> : null}
+      </ScrollView>
+      <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 8 }}>
+        <PillButton label="Allow" variant="secondary" onPress={onAllow} />
+        <PillButton label="Don’t allow and sign out" variant="secondary" onPress={onDecline} />
+        <PillButton label="Delete account" variant="plain" onPress={onDeleteAccount} />
+      </View>
+    </SafeAreaView>
   )
 }
 

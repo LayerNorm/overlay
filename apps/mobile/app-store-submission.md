@@ -1,340 +1,143 @@
-# Overlay — App Store Submission Guide
+# App Store submission
 
-Everything App Store Connect will ask for, plus the open compliance items
-you still need to clear before you can hit "Submit for Review."
+The one guide for submitting Overlay for iOS. This repository is public, so keep the reviewer's
+contact details and the demo login in App Store Connect only.
 
----
+## Before submitting
 
-## 1. App Store Connect — App Information
+- [ ] **Decide about in-app purchases.** Overlay is sold to individuals and organizations. App Review
+  Guideline 3.1.3(b) lets people use a plan bought elsewhere only if it is also sold in the app.
+  3.1.3(c) covers apps sold only to organizations, and 3.1.3(f) covers only companions to VoIP, cloud
+  storage, email and web hosting tools. Hiding purchases and workspace creation doesn't meet these
+  rules, so Apple may reject a version without in-app purchases.
+- [ ] **Finish the legal pages.** Privacy, Terms and Subprocessors still say they are drafts for counsel.
+  Reviewers read them, and the AI data-sharing screen links to Privacy and Subprocessors. Check its
+  provider list against production.
+- [ ] **Decide how to filter messages between people.** Guideline 1.2 asks for a way to filter
+  objectionable material. People can report messages and block each other, but nothing filters messages.
+- [ ] **Decide about iPad.** The app supports it, so it needs testing and screenshots there. Otherwise
+  set `supportsTablet` to false.
+- [ ] Deploy the web and Convex changes the build needs before anyone tests it.
+- [ ] Make a new production build from this repository. Build 23 came from the old mobile repository.
+- [ ] Test on a real iPhone (see below).
+- [ ] Prepare the demo workspace, then add its login and the contact details in App Store Connect.
 
-| Field | Value |
-|---|---|
-| **App Name** | Overlay |
-| **Subtitle** (30 char max) | AI workspace for chat & notes |
-| **Bundle ID** | `com.layernorm.overlay-mobile` |
-| **SKU** | `overlay-mobile-001` |
-| **Apple ID (ASC)** | `6765998182` |
-| **Primary Category** | Productivity |
-| **Secondary Category** | Utilities |
-| **Content Rights** | Does NOT contain, show, or access third-party content |
-| **Age Rating** | 17+ (Frequent/Intense Mature/Suggestive Themes — Unrestricted Web Access; AI-generated content) |
-
-### URLs
-
-| Field | URL |
-|---|---|
-| Marketing URL | `https://www.getoverlay.io` |
-| Support URL | `https://www.getoverlay.io/support` |
-| Privacy Policy URL | `https://www.getoverlay.io/privacy` |
-
----
-
-## 2. Pricing & Availability
-
-- **Price tier:** Free
-- **In-App Purchases:** None for v1.0.0
-- **Availability:** All territories (recommended) — restrict only if you don't want to translate the description.
-- **Pre-order:** No
-
-> ⚠️ Because the app is free and contains zero purchases or paywalls in-app
-> (see §10 below), Apple's reviewer should not ask for IAP wiring. Premium
-> models are silently locked with a generic "available on a paid plan" notice
-> — no prices, no buttons that route to Stripe.
-
----
-
-## 3. App Store Listing Copy
-
-### Promotional Text (170 char, editable without re-review)
-
-> Overlay is your model-agnostic AI workspace. Chat with the best models, capture notes, and build a knowledge base — all in one fast, beautifully simple app.
-
-### Description (4000 char max)
-
-```
-Overlay is the AI workspace that finally feels like one app instead of ten.
-
-Chat with the best models — GPT, Claude, Gemini, Grok, Llama, and dozens
-more — without juggling subscriptions or copy-pasting between tabs.
-Take notes that live next to your chats. Build a personal knowledge base
-your AI can actually use. Bring your work, your context, and your taste
-into one place.
-
-WHY OVERLAY
-
-• One app, every model. Switch between frontier models mid-conversation
-  without losing context.
-• Notes that think with you. Write in a clean, fast editor; ask Overlay
-  to edit, summarize, or extend any selection.
-• Knowledge that compounds. Save memories, upload files, and let your
-  AI reference them automatically.
-• Image and document attachments. Drop a screenshot, a PDF, or a photo
-  into chat — Overlay handles the rest.
-• Built for focus. No clutter, no notifications you didn't ask for,
-  no dark patterns. Just a clean workspace that gets out of the way.
-
-DESIGNED FOR THINKING
-
-Overlay is built around how you actually use AI: short bursts of
-chat, longer-form notes, and a quiet pile of context that keeps
-growing. Everything syncs to your account so you can pick up where
-you left off on the web at getoverlay.io.
-
-PRIVACY FIRST
-
-Your chats and notes are yours. We don't train models on your data.
-You can delete your account and all associated content directly
-from the Settings screen at any time.
-
-Read our privacy policy: https://www.getoverlay.io/privacy
-Read our terms of service: https://www.getoverlay.io/terms
-
-Sign in with Apple, Google, Microsoft, or email. Free to use. Premium
-models available on paid plans managed at getoverlay.io.
-```
-
-### Keywords (100 char max, comma-separated)
-
-```
-ai,chat,gpt,claude,gemini,assistant,notes,workspace,knowledge,productivity,writing,llm,grok,llama
-```
-
-### What's New in This Version (4000 char max)
-
-```
-First public release of Overlay for iOS.
-
-• Chat with multiple frontier AI models in one place
-• Notes editor with AI-assisted writing
-• Personal knowledge base — memories, files, outputs
-• Sign in with Apple, Google, Microsoft, or email
-• Light and dark themes, iPad support
-```
-
----
-
-## 4. App Privacy (App Store Connect "App Privacy" tab)
-
-Mark the following data types as collected. The app reviewer cross-checks
-this against your privacy policy, so be honest and consistent.
-
-| Data Type | Collected? | Linked to user? | Used for tracking? | Purpose |
-|---|---|---|---|---|
-| **Email Address** | Yes | Yes | No | Account, App Functionality, Customer Support |
-| **Name** | Yes | Yes | No | Account, App Functionality |
-| **User ID** | Yes | Yes | No | Account, App Functionality, Analytics |
-| **Photos** (only when user attaches) | Yes | Yes | No | App Functionality |
-| **Audio** (only when user records) | Yes | Yes | No | App Functionality |
-| **Other User Content** (chat messages, notes, knowledge files) | Yes | Yes | No | App Functionality |
-| **Crash Data** | Yes | No | No | Analytics |
-| **Performance Data** | Yes | No | No | Analytics |
-| **Product Interaction** | Yes | No | No | Analytics |
-
-> ⚠️ **Tracking:** Mark **"No"** for "Used to track you" everywhere. The app
-> does not currently integrate any ad SDK or cross-app tracking. If you ever
-> add Facebook/Google Ads, AppsFlyer, etc., you must add ATT
-> (`expo-tracking-transparency`) before shipping.
-
----
-
-## 5. Review Information (App Store Connect "App Review" tab)
+## App information
 
 | Field | Value |
-|---|---|
-| First name | Divyansh |
-| Last name | Lalwani |
-| Email | divyansh@layernorm.co |
-| Phone | +1 (667) 770-8382 |
-| **Demo account email** | **⚠️ FILL IN BEFORE SUBMITTING** |
-| **Demo account password** | **⚠️ FILL IN BEFORE SUBMITTING** |
-| Sign-in required? | Yes |
-| Notes for reviewer | See block below |
+| --- | --- |
+| Name | Overlay |
+| Subtitle | AI agents for your work |
+| Bundle ID / SKU | `com.layernorm.overlay-mobile` / `overlay-mobile-001` |
+| App Store Connect ID | `6765998182` |
+| Categories | Productivity, Business |
+| Price | Free download, with no purchases in this version |
+| Marketing URL | `https://overlay.works` |
+| Support URL | `https://overlay.works/support` |
+| Privacy Policy URL | `https://overlay.works/privacy` |
 
-### Notes for the reviewer (paste into "Notes")
+Answer the age rating and content rights questions in App Store Connect from what the app does. It has
+AI-generated content, messages between people, and links and files people add. Don't reuse old answers.
+
+### Description
 
 ```
-Thank you for reviewing Overlay.
+Overlay brings your AI agents, conversations and work to your iPhone.
 
-DEMO ACCOUNT
-Email:    [fill in]
-Password: [fill in]
+An existing Overlay workspace is required. You can't create a workspace in this app.
 
-The demo account is pre-populated with one chat thread, two notes, one
-saved memory, and one knowledge file so reviewers can see core
-functionality without waiting on data.
+• Ask an agent to do a task, and check its progress
+• Chat with agents and teammates in direct messages and channels
+• Create tasks and keep track of them
+• Open and edit your files and notes
+• Use the apps, skills and automations in your workspace
+• Get notified when someone mentions you or an agent needs approval
 
-WHAT OVERLAY DOES
-Overlay is an AI workspace. Sign-in is required because every chat,
-note, and piece of knowledge is tied to a user account and synced to
-the user's web workspace at https://www.getoverlay.io.
+To answer you and do tasks, Overlay sends your content to AI providers. The app explains what it sends
+and asks for your permission first. You can stop sharing in Settings.
 
-PURCHASES
-The app is free. There are no in-app purchases. Premium AI models
-(e.g. GPT-4 class, Claude Opus class) are gated to paid Overlay
-accounts; the demo account is on the free tier and can use all
-free models. The free tier is fully functional.
-
-ACCOUNT DELETION
-Settings → Legal & privacy → "Delete account" initiates account
-deletion within the app, opening a confirmation flow that finishes
-on our website (this is the same path used by signed-in users).
-
-PERMISSIONS
-- Camera & Photo Library: only requested when a user taps the
-  attach button in chat and chooses Camera or Photos.
-- Microphone: only requested if the user taps the (currently
-  hidden) voice feature. The voice surface is not exposed in this
-  build's sidebar; the permission string remains in case a future
-  background-recording flow is re-enabled.
-
-DEEP LINK SCHEME
-overlay://
-
-Contact for any questions:
-Divyansh Lalwani — divyansh@layernorm.co — +1 (667) 770-8382
+You can report messages and block people. You can also delete your account in the app.
 ```
 
-### Sign-In Information toggle
+Keywords: `ai,agents,assistant,tasks,work,notes,files,automation,team,chat,workspace`
 
-Set "Sign-in required" to **Yes** and provide the demo credentials.
+What's new: `The first release of Overlay for iPhone.`
 
----
+## App privacy
 
-## 6. Build Settings (already in repo — verify before next EAS build)
+The owner must check every answer against production before submitting. Count what the backend keeps,
+not only what the app code collects. The app has no ads or tracking SDK. Start with:
 
-- `app.json` → `expo.version`: **`1.0.0`**
-- `app.json` → `expo.ios.buildNumber`: **bump on every TestFlight upload**
-  (EAS `production` profile has `autoIncrement: true`, so this auto-bumps).
-- `app.json` → `expo.ios.infoPlist.ITSAppUsesNonExemptEncryption`: `false` ✅
-- `eas.json` → `submit.production.ios.ascAppId`: `6765998182` ✅
+| Data | Linked to the person | Why |
+| --- | --- | --- |
+| Name, email and user ID | Yes | Account and app features |
+| Photos, audio, messages, files and other content | Yes | App features, including AI providers |
+| Device push token | Yes | Notifications |
+| Usage, diagnostics and purchase history | Check the backend | Check the backend |
 
-### Info.plist (post-cleanup)
+`NSPrivacyCollectedDataTypes` is empty in `app.json` and `PrivacyInfo.xcprivacy`. Fill in both to match
+the final answers.
 
-Already updated in `ios/Overlay/Info.plist`:
+## Review notes
 
-- ✅ Removed unused `UIBackgroundModes` (`fetch`, `remote-notification`).
-- ✅ Removed unused `NSFaceIDUsageDescription` (no Local Authentication).
-- ✅ Removed dev-only `NSBonjourServices` and `NSLocalNetworkUsageDescription`.
-- ✅ Specific purpose strings for camera, microphone, photo library.
+```
+Overlay is the mobile app for people with an existing Overlay workspace. You can't create a workspace or
+buy anything in the app. Please sign in with the demo account, which already has a workspace.
 
----
+AI DATA: After sign-in, the app explains what it shares with AI providers and asks for permission. To
+stop sharing, open Settings > Help and feedback.
 
-## 7. Screenshots (App Store Connect requires at least 1 size)
+REPORT AND BLOCK: Open the demo direct message, then touch and hold a message from the other person.
+Choose Report or Block person. To unblock someone, open Settings > Account > Blocked people. Reports are
+emailed to workspace owners and admins. People can also contact us at https://overlay.works/support.
 
-Minimum required:
+DELETE ACCOUNT: Open Settings > Account > Delete account, type DELETE, and sign in again. The account is
+deleted from the app. Someone with no workspace can delete their account from the first screen.
 
-| Device | Size | Count |
-|---|---|---|
-| iPhone 6.9" (Pro Max) | 1320×2868 (or 2868×1320) | 3–10 |
-| iPhone 6.5" (older Plus) | 1284×2778 | 3–10 |
-| iPad 13" (Pro M4) | 2064×2752 | 3–10 (only if `supportsTablet: true`, which we have) |
-
-Suggested screen list (use real demo content — no Lorem ipsum):
-
-1. Chat with model picker open showing Claude/GPT/Gemini side by side.
-2. A long, polished chat answer with markdown formatting.
-3. Notes editor with AI rewrite menu.
-4. Knowledge view (memories or files).
-5. Sidebar / multi-surface overview.
-6. Settings → Legal & privacy (shows account deletion is in-app).
-
-> Apple's reviewer specifically checks that screenshots match what's
-> actually shippable. Don't show the Voice tab — it's grandfathered out.
-
-### App Preview Video (optional, recommended)
-
-15–30s, no audio narration required. Simple screen capture of: open
-app → chat → notes → settings.
-
----
-
-## 8. App Icon & Marketing Asset Checklist
-
-- ✅ 1024×1024 App Store icon (`ios/Overlay/Images.xcassets/AppIcon.appiconset/App-Icon-1024x1024@1x.png`).
-- No transparency, no rounded corners (Apple rounds them).
-- Same artwork as the in-app icon — Apple flags mismatch.
-
----
-
-## 9. Compliance Audit Results
-
-The following changes were made in this pass to clear App Store rejection
-risks. Each one maps to a specific guideline.
-
-### ✅ Fixed in this PR
-
-| # | Guideline | Risk before | Fix |
-|---|---|---|---|
-| 1 | **5.1.1(v) — Account deletion** | No in-app way to delete account. Automatic rejection since 2022-06-30. | Settings → Legal & privacy → **Delete account** opens an in-app confirmation, then routes to the web flow. |
-| 2 | **3.1.1 / 3.1.3 — Out-of-app purchase** | `UpgradePrompt` showed monthly prices ($8/$24/$96) and a "See all plans" button that opened Stripe Checkout. Classic anti-steering rejection. | Modal now shows no prices and no external link. Just a generic "available on a paid plan" notice with a single "Got it" button. Auto-popup for free-tier users on chat load was also removed. |
-| 3 | **5.1.1 — Privacy policy in app** | Privacy/Terms only reachable from the auth screen. | Added Privacy policy + Terms of service rows in Settings. |
-| 4 | **5.1.1(i) — Specific purpose strings** | `Info.plist` had generic "Allow Overlay to access your camera." | Rewrote `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription` to describe the exact in-app feature that triggers the prompt. |
-| 5 | **2.5.4 — Background modes misuse** | `UIBackgroundModes` declared `fetch` and `remote-notification` but the app uses neither. | Removed both from `app.json` and `Info.plist`. |
-| 6 | **2.3 — Misleading metadata / dev artifacts** | `NSBonjourServices: _expo._tcp` and an `NSLocalNetworkUsageDescription` mentioning "Expo Dev Launcher" were shipping in production. | Removed both. |
-| 7 | **5.1.1(i) — Permission match** | `NSFaceIDUsageDescription` declared without any `LocalAuthentication` usage. Reviewer often asks "where is this used?" | Removed the key. |
-| 8 | **2.1 — App completeness** | The Voice tab depends on the `OverlayKeyboard` extension that was removed in the last commit. Shipping a tab that no-ops or crashes triggers 2.1. | Voice removed from sidebar `NAV_ITEMS` (route file kept so deep links don't crash; UI entry point hidden). |
-
-### ⚠️ Still requires action from you
-
-| # | Item | Where | Why |
-|---|---|---|---|
-| A | **Fill in demo account credentials** | `review-notes.md` and ASC review notes | Without these, automatic rejection under 2.1 / 4.2. |
-| B | ~~Build the web "Delete account" flow~~ — **DONE** | `src/components/account/DeleteAccountSection.tsx` + `src/app/api/account/delete/route.ts` + `convex/users.ts → deleteUserAccountByServer` | The web account page now auto-opens a typed-confirmation modal whenever it is loaded with `?delete=1`. The API route cancels Stripe, wipes Convex rows, purges R2 blobs, deletes the WorkOS user, and clears the session cookie. Run `bun run convex:push:all` after pulling so the new Convex mutation is deployed. |
-| C | **Verify the demo account can use the free tier** end-to-end | TestFlight with reviewer creds | Reviewer will sign in fresh on a clean device. |
-| D | **Take 6.9" iPhone screenshots** | App Store Connect | Apple requires at least one device size. |
-| E | **Bump build number** before re-uploading | EAS build | `autoIncrement: true` will handle this if you build via EAS. |
-| F | **Confirm OAuth redirects work in TestFlight build** | Manual QA | The `WebBrowser.openAuthSessionAsync` flow uses `overlay://auth/transfer` — make sure the transfer page on the production web app is live. |
-
-### 🟡 Not required for v1, but recommended before v2
-
-- Add `expo-tracking-transparency` and an ATT prompt **before** integrating
-  any analytics/ad SDK that fingerprints users (PostHog with `$device_id`
-  enabled is borderline — review their docs).
-- Replace the deep-link "Continue to delete" web hop with an in-app API call
-  to a Convex `deleteUser` mutation. Cleaner UX, removes one Apple rejection
-  surface.
-- If you want to take payments inside the iOS app later, evaluate
-  StoreKit 2 (`expo-iap`) or apply for the External Link Account Entitlement
-  (US only) and restore the original `UpgradePrompt` from git.
-
----
-
-## 10. Encryption / Export Compliance
-
-Already declared in `app.json`:
-
-```json
-"ITSAppUsesNonExemptEncryption": false
+PERMISSIONS: We ask for the camera, photos or microphone only when someone uses a feature that needs it.
 ```
 
-This is correct **only if** all of the following are true (they are today):
+The demo workspace needs enough credit for agents to reply, plus an agent chat, a few tasks, a note, and
+a direct message from a second member. Make the demo account an ordinary member and add another admin, so
+report emails have somewhere to go. Use made-up content. Sign-in must not need a code the reviewer
+can't get.
 
-- The app uses HTTPS but does not implement its own crypto.
-- The app does not call any non-exempt cryptographic APIs.
-- The app does not transmit financial data using its own encryption.
+## Screenshots
 
-If you ever add E2EE for chats or use a custom cipher, flip this to `true`
-and provide the export-compliance documents.
+Check the [current sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications)
+first. Take iPhone screenshots, plus 13-inch iPad ones if the app supports iPad. Use the demo workspace
+and show only what's in the build: an agent chat, Work, a channel, a note and Automations.
 
----
+## Test on a real iPhone
 
-## 11. Submission Day — Step-by-step
+1. Sign in with email, Google and Apple, with the app already open and fully closed.
+2. Choose Don't allow on the AI screen and check that you're signed out. Sign in again, choose Allow, and
+   send a message. Stop sharing in Settings and check that the app asks again.
+3. Sign in with a new account that has no workspace. Check that none is created, and that Check again, Use
+   another account and Delete account all work.
+4. Accept an invitation as someone with no workspace, opening its link with the app open and closed.
+5. Report a message. Check that other owners and admins get the email, and that the reporter and the
+   person reported don't.
+6. Block someone. Check that their messages are hidden in rooms, that they can't notify you, and that
+   neither of you can send a one-to-one message. Then unblock them.
+7. Delete a throwaway account that isn't the only owner of an organization workspace, then check that it
+   can't sign in to the old data. Also cancel a deletion and check that nothing is deleted. The only
+   owner of an organization workspace must transfer it first, so check that message too.
+8. Get a push notification with the app closed, and check that it opens the right conversation.
+9. Check both themes, large text, VoiceOver and poor network.
 
-1. `cd overlay-mobile && eas build --platform ios --profile production`
-2. Wait for build to finish (~10 min).
-3. `eas submit --platform ios --latest` (uploads the IPA to App Store Connect).
-4. In App Store Connect:
-   - Open the new build under TestFlight.
-   - Add a TestFlight test note ("v1.0.0 — initial release").
-   - Wait for "Ready to Submit."
-5. Open the app version page (1.0.0):
-   - Paste description, keywords, promotional text, what's-new.
-   - Upload screenshots (6.9", 6.5", iPad if you support it).
-   - Fill App Privacy answers (§4 above).
-   - Fill App Review information + demo creds (§5 above).
-   - Encryption: "No" (matches `ITSAppUsesNonExemptEncryption: false`).
-   - Content Rights: "No, it does not contain..."
-   - Age Rating: 17+.
-6. **Submit for Review.**
+## Build and upload
 
-Typical review time: 24–48 hours for the first build.
+After the checks above, run these from `apps/mobile`. The second command uploads the build to App Store
+Connect, where you can give it to internal TestFlight testers. It doesn't submit the app for review.
+
+```bash
+eas build --platform ios --profile production
+```
+
+```bash
+eas submit --platform ios --profile production --id <build-id>
+```
+
+Check the uploaded build's commit, version and build number before testing it. Submit for review only
+after the owner approves.

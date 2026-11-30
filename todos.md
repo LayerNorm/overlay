@@ -16,6 +16,15 @@ Plan: `internal/plans/SLACK_WORKSPACE_OVERLAY_PLAN.md`. Setup and status: `inter
 
 - [ ] **Decide who pays for Slack answers to people without an Overlay account** (added 2026-11-23). *Channel access only* would let anyone in the Slack workspace ask Overlay, without workspace data or actions. They have no Overlay user, so the model cost has to land on the workspace, on whoever installed the app, or the option stays off. Phase 3 ships without it.
 
+## iPhone release
+
+Steps and checks: `apps/mobile/app-store-submission.md`.
+
+- [ ] **Decide on in-app purchases** (added 2026-11-30). To protect the margin, set higher iPhone prices and keep usage rates the same everywhere: Apple's fee applies to purchases, not where credits are used. Credits bought in the app can't expire. Plan refunds, renewals and moving between web and iPhone billing before building it.
+- [ ] **Finish the legal pages with counsel**, including the list of AI providers used in production.
+- [ ] **Decide how to filter messages between people**, and whether the first release supports iPad.
+- [ ] **Add block controls to web**, and apply blocks to search, the public API and what agents can read.
+
 ## Chief of Staff harness
 
 - [ ] **Additional Slack audiences** — support DMs to Overlay, private channels and Slack Connect (shared) channels with explicit identity and audience policies. These are intentionally disabled in Phase 4.

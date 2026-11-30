@@ -59,6 +59,9 @@ foreground handler apply device-local banner categories without another payload.
 The mobile router validates local paths and switches workspace before resolving
 the existing conversation destination, which re-checks resource access.
 
+`insertPushNotification` creates no Activity row or push when the recipient has blocked the person
+responsible. Activity also hides that person's earlier notifications.
+
 ## Delivery and failures
 
 Internal actions POST batches of at most 100 to

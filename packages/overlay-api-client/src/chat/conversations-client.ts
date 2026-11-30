@@ -231,7 +231,7 @@ export class ConversationsClient {
     body: { messageId?: string; reason: string; note?: string },
     init?: MutationRequestInit,
   ) {
-    return this.http.json<{ recorded: boolean }>(
+    return this.http.json<{ recorded: boolean; adminsNotified: boolean }>(
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/reports`,
       this.http.jsonRequest(body, { ...init, method: 'POST' }),
     )

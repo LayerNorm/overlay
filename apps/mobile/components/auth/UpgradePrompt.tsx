@@ -32,7 +32,7 @@ export function UpgradePrompt({
       <Pressable style={[styles.backdrop, { backgroundColor: theme.scrim }]} onPress={onClose}>
         <Pressable style={[styles.dialog, { backgroundColor: theme.background, borderColor: theme.border }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: theme.text }]}>Premium model</Text>
+            <Text style={[styles.title, { color: theme.text }]}>Model unavailable</Text>
             <TouchableOpacity
               onPress={onClose}
               activeOpacity={0.8}
@@ -44,8 +44,7 @@ export function UpgradePrompt({
           </View>
 
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            This model is available on a paid Overlay plan. The free models
-            in the picker are unlocked for everyone — pick one to keep chatting.
+            This model isn’t available in this workspace. Choose another one to keep chatting.
           </Text>
 
           <Pressable

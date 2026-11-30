@@ -167,8 +167,11 @@ export async function setMessageSaved(conversationId: string, messageId: string,
 export async function reportRoomMessage(
   conversationId: string,
   body: { messageId?: string; reason: string; note?: string },
-): Promise<void> {
-  await mobileOverlayAppClient.conversations.reportMessage(conversationId, body)
+): Promise<{ adminsNotified: boolean }> {
+  return await mobileOverlayAppClient.conversations.reportMessage(conversationId, body)
+}
+export async function setMemberBlocked(workspaceId: string, principalId: string, blocked: boolean): Promise<void> {
+  await mutateConvex(api.collaboration.blocks.setBlocked, { workspaceId, principalId, blocked })
 }
 
 

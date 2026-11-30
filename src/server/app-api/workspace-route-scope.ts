@@ -1,11 +1,19 @@
 import type { NextRequest } from 'next/server'
 import type { WorkspaceAccess } from '@overlay/workspace-contracts'
 import type { AuthenticatedAppUser } from '@/server/auth/app-api-auth'
-import { ACTIVE_WORKSPACE_HEADER, ROUTE_WORKSPACE_HEADER } from '@/shared/workspaces/constants'
+import {
+  ACTIVE_WORKSPACE_HEADER,
+  EXISTING_WORKSPACE_ONLY_HEADER,
+  ROUTE_WORKSPACE_HEADER,
+} from '@/shared/workspaces/constants'
 import { readWorkspaceRouteTarget, type WorkspaceRouteTarget } from '@/shared/workspaces/routing'
 
 type WorkspaceScopeService = {
-  resolveActiveWorkspace(userId: string, workspaceId?: string): Promise<WorkspaceAccess>
+  resolveActiveWorkspace(
+    userId: string,
+    workspaceId?: string,
+    options?: { existingOnly?: boolean },
+  ): Promise<WorkspaceAccess>
   resolveWorkspaceHandle(args: { userId: string; handle: string }): Promise<{ workspaceId: string } | null>
 }
 
@@ -53,11 +61,17 @@ export async function resolveWorkspaceRequestScope(
 
   const requestedWorkspaceId = request.headers.get(ACTIVE_WORKSPACE_HEADER)?.trim() || undefined
   try {
-    return await service.resolveActiveWorkspace(auth.userId, requestedWorkspaceId)
+    return await service.resolveActiveWorkspace(auth.userId, requestedWorkspaceId, {
+      existingOnly: opensExistingWorkspacesOnly(request),
+    })
   } catch (error) {
     if (routeScoped || requestedWorkspaceId) throw new UnavailableWorkspaceRouteError()
     throw error
   }
+}
+
+export function opensExistingWorkspacesOnly(request: Request): boolean {
+  return request.headers.get(EXISTING_WORKSPACE_ONLY_HEADER) === '1'
 }
 
 function explicitWorkspacePathTarget(pathname: string): string | null {

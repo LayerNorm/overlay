@@ -30,6 +30,7 @@ import {
 import { parseApiBoundaryInput } from '@/server/app-api/boundary'
 import { getOverlayRuntimeConfig, isOverlayConfigError } from '@/server/config'
 import { getOverlayServerContext } from '@/server/bootstrap'
+import { WorkspaceServiceError } from '@/server/workspaces/WorkspaceService'
 import {
   getOwnerFundedOperation,
   ownerFundedOperationRequiresIdempotencyKey,
@@ -318,6 +319,11 @@ async function handleScopedBffRoute(
       }
       if (isOverlayConfigError(error)) {
         const response = runtimeConfigErrorResponse(error)
+        await emitMetric(response, auth.authType)
+        return response
+      }
+      if (error instanceof WorkspaceServiceError && error.code === 'workspace_setup_required') {
+        const response = NextResponse.json({ error: error.message, code: error.code }, { status: error.statusCode })
         await emitMetric(response, auth.authType)
         return response
       }

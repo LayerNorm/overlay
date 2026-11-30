@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native'
 import { Button, ContextMenu, Host, Menu, RNHostView } from '@expo/ui/swift-ui'
 import { useTheme } from '../../hooks/useTheme'
 
-export type RoomAction = 'reply' | 'thread' | 'pin' | 'save' | 'copy' | 'edit' | 'delete' | 'retry' | 'report'
+export type RoomAction = 'reply' | 'thread' | 'pin' | 'save' | 'copy' | 'edit' | 'delete' | 'retry' | 'report' | 'block'
 
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '✅', '👀', '🙏', '⭐'] as const
 
@@ -19,6 +19,7 @@ export function RoomMessageMenu({
   failed = false,
   pinned = false,
   saved = false,
+  canBlock = false,
   onReact,
   onAction,
 }: {
@@ -28,6 +29,8 @@ export function RoomMessageMenu({
   failed?: boolean
   pinned?: boolean
   saved?: boolean
+  /** True for messages written by another person. Agents can't be blocked. */
+  canBlock?: boolean
   onReact: (emoji: string) => void
   onAction: (action: RoomAction) => void
 }) {
@@ -62,7 +65,12 @@ export function RoomMessageMenu({
                   <Button label="Delete" systemImage="trash" role="destructive" onPress={() => onAction('delete')} />
                 </>
               ) : (
-                <Button label="Report" systemImage="flag" role="destructive" onPress={() => onAction('report')} />
+                <>
+                  <Button label="Report" systemImage="flag" role="destructive" onPress={() => onAction('report')} />
+                  {canBlock ? (
+                    <Button label="Block person" systemImage="hand.raised" role="destructive" onPress={() => onAction('block')} />
+                  ) : null}
+                </>
               )}
             </>
           )}

@@ -64,6 +64,7 @@ import {
   reportRoomMessage,
   sendRoomMessage,
   sendRoomPresence,
+  setMemberBlocked,
   setMessageSaved,
   setRoomPinned,
   setRoomReaction,
@@ -716,18 +717,43 @@ export function RoomScreen({
     (view: RoomMessageView) => {
       setConfirmation({
         title: 'Report this message?',
-        message: 'Workspace admins will review it.',
+        message: 'We’ll email the workspace’s owners and admins, but not you or the person you’re reporting. The message text won’t be included.',
         label: 'Report message',
         destructive: true,
         run: () => {
-          void reportRoomMessage(conversationId, { messageId: view.id, reason: 'inappropriate' })
-            .then(() => hapticNotify())
+          void reportRoomMessage(conversationId, { messageId: view.id, reason: 'abuse' })
+            .then(({ adminsNotified }) => {
+              hapticNotify()
+              Alert.alert(
+                'Report sent',
+                adminsNotified
+                  ? 'We’re emailing the workspace’s owners and admins. If they can’t help, email support@overlay.works.'
+                  : 'Nobody else in this workspace can act on this report. Please email support@overlay.works.',
+              )
+            })
             .catch(() => Alert.alert('Could not report the message', 'Try again in a moment.'))
         },
       })
     },
     [conversationId],
   )
+
+  const handleBlockAuthor = (view: RoomMessageView) => {
+    const principalId = state.messages.find((row) => row.id === view.id)?.authorPrincipalId
+    if (!principalId || !activeWorkspaceId) return
+    setConfirmation({
+      title: `Block ${view.authorName}?`,
+      message:
+        'You won’t see their messages in chats or get notifications from them. Neither of you can message the other one-on-one. They won’t be told. You can unblock them in Settings, under Account.',
+      label: 'Block',
+      destructive: true,
+      run: () => {
+        void setMemberBlocked(activeWorkspaceId, principalId, true)
+          .then(() => hapticNotify())
+          .catch(() => Alert.alert('Could not block this person', 'Try again in a moment.'))
+      },
+    })
+  }
 
   const handleStartEdit = useCallback(
     (view: RoomMessageView) => {
@@ -882,6 +908,7 @@ export function RoomScreen({
     else if (action === 'edit' && message.mine) handleStartEdit(message)
     else if (action === 'delete' && message.mine) handleDeleteMessage(message.id)
     else if (action === 'report' && !message.mine) handleReportMessage(message)
+    else if (action === 'block' && !message.mine) handleBlockAuthor(message)
   }
   const withMenu = (view: RoomMessageView, item: React.ReactElement) => (
     <RoomMessageMenu
@@ -890,6 +917,7 @@ export function RoomScreen({
       failed={view.delivery === 'failed'}
       pinned={state.pinnedIds.has(view.id)}
       saved={state.savedIds.has(view.id)}
+      canBlock={view.authorKind === 'human' && !view.mine}
       onReact={(emoji) => handleToggleReaction(view.id, emoji)}
       onAction={(action) => handleMessageAction(view, action)}
     >

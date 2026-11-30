@@ -3,7 +3,6 @@ import {
   Animated,
   Image,
   Keyboard,
-  Linking,
   Modal,
   PanResponder,
   Pressable,
@@ -321,10 +320,8 @@ function DrawerContent({
   const [unreadActivityCount, setUnreadActivityCount] = useState(0)
 
   useEffect(() => {
-    setUnreadByConversation({})
-    setUnreadActivityCount(0)
     if (!nativeReady || !activeWorkspaceId) return
-    return subscribeNotifications(items => {
+    const stop = subscribeNotifications(items => {
       const counts: Record<string, number> = {}
       for (const item of items) {
         if (item.readAt || !item.conversationId) continue
@@ -333,12 +330,20 @@ function DrawerContent({
       setUnreadByConversation(counts)
       setUnreadActivityCount(items.filter(item => !item.readAt).length)
     })
+    return () => {
+      stop()
+      setUnreadByConversation({})
+      setUnreadActivityCount(0)
+    }
   }, [nativeReady, activeWorkspaceId])
 
   useEffect(() => {
-    setCollabChats([])
     if (!nativeReady || !activeWorkspaceId || chatFilter === 'personal') return
-    return subscribeChats(chatFilter, setCollabChats)
+    const stop = subscribeChats(chatFilter, setCollabChats)
+    return () => {
+      stop()
+      setCollabChats([])
+    }
   }, [nativeReady, activeWorkspaceId, chatFilter])
 
   const handleChatsChanged = useCallback(
@@ -491,20 +496,6 @@ function DrawerContent({
               </View>
             )
           })}
-
-          {/* Web */}
-          <TouchableOpacity
-            style={styles.navItem}
-            activeOpacity={0.65}
-            onPress={() => {
-              closeDrawer()
-              void Linking.openURL('https://getoverlay.io')
-            }}
-          >
-            <Feather name="globe" size={18} color={theme.muted} />
-            <Text style={[styles.navLabel, { color: theme.muted }]}>Web</Text>
-            <Feather name="external-link" size={14} color={theme.mutedLight} />
-          </TouchableOpacity>
         </View>
 
         {/* Chat recents — shown only when on chat route. The view filter mirrors

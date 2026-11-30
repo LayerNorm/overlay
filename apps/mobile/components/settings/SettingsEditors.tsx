@@ -82,6 +82,7 @@ import {
   type SubscriptionAvailability,
   type SubscriptionProgress,
 } from '../../services/settingsNativeService'
+import { setMemberBlocked } from '../../services/collaborationService'
 import { ModelPicker } from '../chat/ModelPicker'
 import { ActionRow, NavRow, secondary, sentence } from './SettingsViews'
 import { AccountDeletionConfirmation } from './SettingsPrompts'
@@ -92,6 +93,7 @@ export const SETTINGS_EDITORS = [
   'invite',
   'member',
   'delete-account',
+  'blocked-people',
   'room',
   'default-model',
   'provider',
@@ -191,6 +193,8 @@ export function SettingsEditorScreen({ editor }: { editor: SettingsEditor }) {
       return <MemberEditor />
     case 'delete-account':
       return <DeleteAccountEditor />
+    case 'blocked-people':
+      return <BlockedPeopleEditor />
     case 'room':
       return <RoomNotificationsEditor />
     case 'default-model':
@@ -383,6 +387,35 @@ function DeleteAccountEditor() {
           )
         }}
       />
+    </EditorPage>
+  )
+}
+
+function BlockedPeopleEditor() {
+  const ready = useNativeDataReady()
+  const { activeWorkspaceId: workspaceId } = useWorkspace()
+  const people = useLiveResource(api.collaboration.blocks.list, ready && workspaceId ? { workspaceId } : null)
+  const { busy, error, run } = useAction()
+  if (people.data === undefined && !people.error) return <Loading title="Blocked people" />
+  return (
+    <EditorPage title="Blocked people">
+      <Section footer={<Text>Blocks apply only in this workspace. Blocked people aren’t told.</Text>}>
+        {people.data?.length ? (
+          people.data.map((person) => (
+            <Button
+              key={person.principalId}
+              label={`Unblock ${person.displayName}`}
+              onPress={() => {
+                if (!workspaceId || busy) return
+                void run(() => setMemberBlocked(workspaceId, person.principalId, false), 'Could not unblock this person.')
+              }}
+            />
+          ))
+        ) : people.data ? (
+          <Text>You haven’t blocked anyone.</Text>
+        ) : null}
+      </Section>
+      <ErrorSection error={error ?? people.error ?? null} />
     </EditorPage>
   )
 }

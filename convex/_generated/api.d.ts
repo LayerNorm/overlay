@@ -73,6 +73,7 @@ import type * as collaboration_assignmentLaunchOwnership from "../collaboration/
 import type * as collaboration_assignmentObligations from "../collaboration/assignmentObligations.js";
 import type * as collaboration_assignmentRecovery from "../collaboration/assignmentRecovery.js";
 import type * as collaboration_assignmentResults from "../collaboration/assignmentResults.js";
+import type * as collaboration_blocks from "../collaboration/blocks.js";
 import type * as collaboration_channels from "../collaboration/channels.js";
 import type * as collaboration_conversationMigration from "../collaboration/conversationMigration.js";
 import type * as collaboration_directMessages from "../collaboration/directMessages.js";
@@ -142,6 +143,7 @@ import type * as lib_growthSchema from "../lib/growthSchema.js";
 import type * as lib_harnessDiagnosticValidator from "../lib/harnessDiagnosticValidator.js";
 import type * as lib_harnessFailureTranscript from "../lib/harnessFailureTranscript.js";
 import type * as lib_logging from "../lib/logging.js";
+import type * as lib_memberBlocks from "../lib/memberBlocks.js";
 import type * as lib_memoryChunks from "../lib/memoryChunks.js";
 import type * as lib_nativeAgentErrorPart from "../lib/nativeAgentErrorPart.js";
 import type * as lib_nativeAuthConfig from "../lib/nativeAuthConfig.js";
@@ -293,6 +295,7 @@ declare const fullApi: ApiFromModules<{
   "collaboration/assignmentObligations": typeof collaboration_assignmentObligations;
   "collaboration/assignmentRecovery": typeof collaboration_assignmentRecovery;
   "collaboration/assignmentResults": typeof collaboration_assignmentResults;
+  "collaboration/blocks": typeof collaboration_blocks;
   "collaboration/channels": typeof collaboration_channels;
   "collaboration/conversationMigration": typeof collaboration_conversationMigration;
   "collaboration/directMessages": typeof collaboration_directMessages;
@@ -362,6 +365,7 @@ declare const fullApi: ApiFromModules<{
   "lib/harnessDiagnosticValidator": typeof lib_harnessDiagnosticValidator;
   "lib/harnessFailureTranscript": typeof lib_harnessFailureTranscript;
   "lib/logging": typeof lib_logging;
+  "lib/memberBlocks": typeof lib_memberBlocks;
   "lib/memoryChunks": typeof lib_memoryChunks;
   "lib/nativeAgentErrorPart": typeof lib_nativeAgentErrorPart;
   "lib/nativeAuthConfig": typeof lib_nativeAuthConfig;

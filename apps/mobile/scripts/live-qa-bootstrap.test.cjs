@@ -152,12 +152,16 @@ test('session gate hides query children while bootstrapping and retains Retry an
   const hook = hooks(), calls = []
   let initialized = false, error = null
   const api = load('components/shell/SessionGate.tsx', {
-    react: hook.react, 'react-native': { View: 'View', ActivityIndicator: 'ActivityIndicator' },
+    react: hook.react, 'react-native': { View: 'View', ActivityIndicator: 'ActivityIndicator', Alert: { alert() {} } },
+    'expo-router': { usePathname: () => '/' },
+    '../../hooks/useAiConsent': { useAiConsent: () => true },
+    '../../lib/confirmAccountDeletion': { confirmAccountDeletion: () => {} },
+    '../../services/aiConsentService': { setAiConsent: async () => {} },
     '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, signOut: async () => calls.push('sign-out') }) },
     '../../contexts/AppSessionContext': { useAppSession: () => ({ isInitialized: initialized, error, refresh: async options => calls.push(options.forceRefresh) }) },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
     './primitives': { Button: 'Button', T: 'Text' },
-    './EntryScreens': { WorkspaceGate: 'WorkspaceGate' },
+    './EntryScreens': { WorkspaceGate: 'WorkspaceGate', AiConsentScreen: 'AiConsentScreen' },
   })
   const render = () => hook.render(() => api.SessionGate({ children: 'native-queries' }))
   assert.equal(JSON.stringify(render()).includes('native-queries'), false)

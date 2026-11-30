@@ -5,6 +5,8 @@ import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
 import * as NavigationBar from 'expo-navigation-bar'
 import { Platform, View } from 'react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { ThemeProvider } from '../hooks/useTheme'
 import { ShellFixture } from './ShellFixture'
 import { WorkFixture } from './WorkFixture'
 import { AgentFixture } from './AgentFixture'
@@ -34,12 +36,16 @@ function NativeShellPreview() {
       ? ResourceFixture
     : SETTINGS_FIXTURE_SCREENS.includes(preview?.screen) ? SettingsFixture : ShellFixture
   return (
-    <View style={{ flex: 1 }}>
-      <StatusBar hidden />
-      {loaded ? (
-        <Fixture initialScreen={preview?.screen ?? 'boot'} dark={preview?.theme === 'dark'} />
-      ) : null}
-    </View>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <View style={{ flex: 1 }}>
+          <StatusBar hidden />
+          {loaded ? (
+            <Fixture initialScreen={preview?.screen ?? 'boot'} dark={preview?.theme === 'dark'} />
+          ) : null}
+        </View>
+      </ThemeProvider>
+    </SafeAreaProvider>
   )
 }
 

@@ -32,6 +32,7 @@ test('the sitemap publishes canonical marketing, comparison, docs and legal URLs
     '/docs/developer/api/guides/bootstrap',
     '/docs/developer/api/reference/bootstrap/read-web-capabilities',
     '/docs/developer/api/reference/computers/provision-a-workspace-computer-idempotent-per-owner',
+    '/support',
     '/terms',
     '/privacy',
     '/acceptable-use',

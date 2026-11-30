@@ -63,7 +63,8 @@ export class WorkspaceServiceError extends Error {
       | 'invitation_invalid'
       | 'last_owner'
       | 'not_found'
-      | 'validation',
+      | 'validation'
+      | 'workspace_setup_required',
   ) {
     super(message)
     this.name = 'WorkspaceServiceError'
@@ -162,6 +163,7 @@ export class WorkspaceService {
   async resolveActiveWorkspace(
     userId: string,
     requestedWorkspaceId?: string,
+    options: { existingOnly?: boolean } = {},
   ): Promise<WorkspaceAccess> {
     userId = required(userId, 'userId')
     if (optional(requestedWorkspaceId)) {
@@ -182,6 +184,9 @@ export class WorkspaceService {
         workspaceId: fallback.workspace.id,
         now: this.now(),
       }))
+    }
+    if (options.existingOnly) {
+      throw new WorkspaceServiceError('This account has no workspace yet', 409, 'workspace_setup_required')
     }
     const personal = await this.ensurePersonalWorkspace({ userId })
     return requireUsableAccess(await this.repository.setActiveWorkspace({

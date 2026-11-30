@@ -14,6 +14,7 @@ const MARKETING_PATHS = [
   '/manifesto',
   '/download',
   '/compare',
+  '/support',
   '/terms',
   '/privacy',
   '/acceptable-use',
