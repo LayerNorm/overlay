@@ -6,7 +6,8 @@ import { MIN, ROOMS, agentRoom, message, text, tool } from '../../fixtures/rooms
 
 /**
  * A stand-in for the desktop app's private threads. Sending waits three seconds before the reply starts, like a real
- * turn connecting its tools. Every reply asks to run a command; answering continues it.
+ * turn connecting its tools. Every reply asks to run a command; answering continues it. Nothing is saved, so opening
+ * a thread again starts it over. Workspace (Atlas) and Personal (the viewer's chief) have the same threads.
  */
 const OWNER = { userId: 'user_mercedes', workspaceId: 'ws_northwind' }
 const FOLDER = '/Users/mercedes/code/northwind-web'
@@ -37,7 +38,7 @@ const intro: Message[] = exchange('Which tests are slow?', [
   { type: 'text', text: 'Checkout is the slowest group. It takes **4 minutes**, mostly waiting for totals to load:\n\n- The cart tests each sign in again.\n- Two tests wait a fixed 10 seconds.\n- Screenshots run even when a test passes.', state: 'done' },
 ])
 
-const THREADS: Array<{ thread: LocalThread; messages: Message[] }> = [
+const SAMPLES: Array<[id: string, title: string, messages: Message[]]> = [
   ['private_one00001', 'One action', [...intro, ...exchange('Look at how checkout loads its totals.', [
     done('o1', 'git status --short'),
     waiting('o2', 'computer_exec', { command: 'rg -n "loadTotals" src/checkout | head -40', cwd: FOLDER }),
@@ -48,13 +49,28 @@ const THREADS: Array<{ thread: LocalThread; messages: Message[] }> = [
     waiting('m3', 'linear__create_issue', { title: 'Checkout tests are slow', teamId: 'WEB', labels: ['tests', 'checkout'], priority: 2 }),
   ])]],
   ['private_new00001', 'Send a message', intro],
-].map(([id, title, messages], index) => ({
+]
+
+const THREADS = (['agent_atlas', 'agent_chief'] as const).flatMap((agentId) => SAMPLES.map(([id, title, messages], index) => ({
   thread: {
-    id, ...OWNER, agentId: 'agent_atlas', title, folder: FOLDER, model: 'openrouter/anthropic/claude-opus-5.5',
+    id: agentId === 'agent_chief' ? `${id}p` : id, ...OWNER, agentId, title, folder: FOLDER, model: 'openrouter/anthropic/claude-opus-5.5',
     createdAt: Date.now() - (index + 2) * MIN, updatedAt: Date.now() - (index + 1) * MIN,
   } as unknown as LocalThread,
-  messages: messages as Message[],
-}))
+  messages,
+})))
+
+const START = '/w/northwind/workspace/agents?id=private_one00001&agent=agent_atlas'
+
+/** Opens on an approval, also when the address has no page or names a thread its agent doesn't have. */
+function openOnThread() {
+  const href = globalThis.location.hash.slice(1)
+  const params = new URLSearchParams(href.split('?')[1] ?? '')
+  const id = params.get('id')
+  const agentId = params.get('agent')
+  const known = THREADS.some(({ thread }) => thread.id === id && thread.agentId === agentId)
+    || ROOMS.some((room) => room.id === id && (!agentId || room.agentId === agentId))
+  if (!href.startsWith('/') || (id && !known)) window.history.replaceState(null, '', `#${START}`)
+}
 
 const listeners = new Map<string, Set<(event: never) => void>>()
 const emit = (name: string, event: unknown) => listeners.get(name)?.forEach((listener) => listener(event as never))
@@ -96,7 +112,11 @@ async function reply(input: { threadId: string; turnId: string; messages: Messag
 }
 
 export function installPrivateThreadFixtures() {
-  const find = (threadId: string) => THREADS.find((entry) => entry.thread.id === threadId)!
+  const find = (threadId: string) => {
+    const entry = THREADS.find(({ thread }) => thread.id === threadId)
+    if (!entry) throw new Error('This private thread is not on this computer.')
+    return entry
+  }
   const answers: Record<string, (input: never) => unknown> = {
     'localThreads.list': () => ({ threads: THREADS.map((entry) => entry.thread), running: [] }),
     'localThreads.get': ({ threadId }: { threadId: string }) => ({ ...find(threadId), running: false }),
@@ -152,4 +172,5 @@ export function installPrivateThreadFixtures() {
       },
     ], { status: 'generating' }),
   ]))
+  openOnThread()
 }

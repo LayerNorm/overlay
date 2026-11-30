@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix app mockups showing "Could not open your agent" when an agent had no sample thread, as in Personal. Opening an agent or starting a thread now works for every agent, and the private thread mockup opens on an approval.
 - Add the agent sidebar to private (not synced) threads, so the agent's model, instructions, tools and permissions can be changed there. Auto now works in private threads, which always asked before. Assignments and Files stay out because they need a synced thread.
 - Redesign approvals as one compact card in synced threads, private threads and personal chats. It shows the whole command and every input without opening anything, and groups actions that wait together; private threads can also approve or deny each one separately.
 - Show the agent as soon as a message is sent in a private thread, instead of when its reply starts, and scroll like synced threads. The next desktop release also starts replies sooner, by asking for model and tool access at the same time.
