@@ -35,6 +35,8 @@ type SummaryAttempt = {
   receiptId: string
   cycleId: string
   retryCount: number
+  /** The provider reported usage for this attempt, so its call must never be closed as zero. */
+  usageObserved?: boolean
 }
 
 function assertSummaryRunnable(reference: HarnessExecutionReference, state: HarnessSnapshot): void {
@@ -172,6 +174,7 @@ async function invokeSummary(
     model: new HarnessLanguageModel(prepared.model), instructions, tools: {}, stopWhen: isLoopFinished(), maxRetries: 0,
     maxOutputTokens, providerOptions: prepared.options.providerOptions,
     onStepEnd: async step => {
+      attempt.usageObserved = true
       unsavedStep = step
       await dependencies.settle(step, attempt.receiptId, prepared)
       unsavedStep = undefined
@@ -238,8 +241,8 @@ async function reconcileSummaryFailure(
   error: unknown,
 ): Promise<never> {
   let current = await readHarnessState(dependencies.reference)
-  if (current.status === 'running' && current.workflowRunId === dependencies.reference.workflowRunId
-    && canCloseInterruptedCall(current, attempt.receiptId)) {
+  if (!attempt.usageObserved && current.status === 'running'
+    && current.workflowRunId === dependencies.reference.workflowRunId && canCloseInterruptedCall(current, attempt.receiptId)) {
     current = await closeInterruptedCall(dependencies.reference, current, {
       receiptId: attempt.receiptId, modelId: dependencies.getCurrentModelId(), contextWindow: null,
     })

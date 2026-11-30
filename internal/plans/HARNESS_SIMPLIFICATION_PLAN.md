@@ -1,6 +1,6 @@
 # Harness simplification
 
-Status: proposed 2026-11-29, awaiting owner approval. No phase below is started. It builds on the harness cleanup from PR #743, which is on the same branch as this plan and not merged. Findings come from reading code; no production data was read. Items marked **(checked)** were read in source a second time. Confirm the rest as each phase starts.
+Status: approved by the owner on 2026-11-29, including removing the old automation fee. Phase 0's three fixes are built on `codex/product-fixes` with tests: not merged, deployed or checked on a preview. Runs already stuck on a summary still need counting, and the two Phase 0 follow-ups (the Convex finish guard and the lost transcript test) are open. It builds on the harness cleanup from PR #743, which is on the same branch and not merged. The findings came from reading code; no production data was read. Items marked **(checked)** were read in source a second time. Confirm the rest as each phase starts.
 
 ## Goal
 

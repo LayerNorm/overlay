@@ -102,6 +102,14 @@ test('a summary that fails after reporting usage saves that usage, never zero', 
   expect(current.usage).toMatchObject({ inputTokens: 1_800, costMicros: 50 })
 })
 
+test('a call that reported usage is never closed as zero, even if it stays open after a save', async () => {
+  settle.mockResolvedValue(undefined)
+  mocks.stream.mockImplementation(async ({ onStepEnd }) => { send(); await onStepEnd(finishedStep); throw new Error('terminated') })
+  await expect(summarize()).rejects.toBeInstanceOf(HarnessYield)
+  expect(current.modelReservation?.id).toBe(receiptId)
+  expect(current.latestReceipt).toBeUndefined()
+})
+
 test('a summary with a real billing hold is never closed automatically', async () => {
   mocks.stream.mockImplementation(async () => { send('billing-hold'); throw new Error('terminated') })
   await expect(summarize()).rejects.toBeInstanceOf(HarnessYield)
