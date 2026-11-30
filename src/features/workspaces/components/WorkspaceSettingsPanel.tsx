@@ -1359,7 +1359,7 @@ function WorkspaceActionDialogs({
       <ConfirmWorkspaceActionDialog
         open={action?.type === 'archive-workspace'}
         title="Archive this workspace?"
-        description="Members will immediately lose access to this workspace. Data is retained for the configured retention period; permanent erasure is a separate audited operation."
+        description="Members will immediately lose access to this workspace. Its plan or free trial ends now, and paid time isn’t refunded unless the law requires it. Data is retained for the configured retention period; permanent erasure is a separate audited operation."
         confirmLabel="Archive workspace"
         destructive
         busy={actionBusy}

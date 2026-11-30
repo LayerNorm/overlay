@@ -4,15 +4,17 @@ import { makeFunctionReference } from 'convex/server'
 import schema from './schema'
 
 const stripe = vi.hoisted(() => ({
-  subscriptions: { retrieve: vi.fn(), cancel: vi.fn() },
+  subscriptions: { retrieve: vi.fn(), cancel: vi.fn(), list: vi.fn() },
+  checkout: { sessions: { list: vi.fn(), expire: vi.fn() } },
+  customers: { retrieve: vi.fn() },
   invoices: { voidInvoice: vi.fn() },
 }))
-vi.mock('stripe', () => ({ default: class { subscriptions = stripe.subscriptions; invoices = stripe.invoices } }))
+vi.mock('stripe', () => ({ default: class { subscriptions = stripe.subscriptions; checkout = stripe.checkout; customers = stripe.customers; invoices = stripe.invoices } }))
 
 const modules = import.meta.glob('./**/*.ts')
 const secret = 'workspace-trial-test-secret'
 const activate = makeFunctionReference<'action'>('billing/cardTrialsNode:activateByServer')
-const cancelRunning = makeFunctionReference<'action'>('billing/cardTrialsNode:cancelUnpaidByServer')
+const cancelRunning = makeFunctionReference<'action'>('billing/planClosingNode:closeByServer')
 const archive = makeFunctionReference<'mutation'>('collaboration/workspaces:archiveByServer')
 const deleteAccount = makeFunctionReference<'mutation'>('auth/users:deleteUserAccountByServer')
 const available = makeFunctionReference<'query'>('billing/cardTrials:availableByServer')
@@ -34,6 +36,9 @@ beforeEach(() => {
   vi.stubEnv('DEV_STRIPE_PAID_UNIT_PRICE_ID', 'price_paid')
   for (const mock of [stripe.subscriptions.retrieve, stripe.subscriptions.cancel, stripe.invoices.voidInvoice]) mock.mockReset()
   stripe.subscriptions.cancel.mockResolvedValue({})
+  stripe.subscriptions.list.mockReturnValue([])
+  stripe.customers.retrieve.mockResolvedValue({ id: 'cus-1' })
+  stripe.checkout.sessions.list.mockReturnValue([])
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers() })
 
@@ -256,25 +261,19 @@ test('a trial is offered before any plan, even after checkout was opened, and on
 
 const cancel = (t: T, target: Record<string, string>) => t.action(cancelRunning, { serverSecret: secret, ...target })
 
-test('deleting the person or archiving the workspace cancels a trial, never a paid plan', async () => {
+test('deleting the person or archiving the workspace cancels its trial', async () => {
   for (const target of [{ userId: 'user-a' }, { workspaceId: 'ws-1' }]) {
     const t = await fixture()
-    expect(await cancel(t, target)).toEqual({ canceled: false })
+    expect(await cancel(t, target)).toEqual({ closed: 0 })
     await begin(t)
-    expect(await cancel(t, { userId: 'user-b' })).toEqual({ canceled: false })
+    expect(await cancel(t, { userId: 'user-b' })).toEqual({ closed: 0 })
     stripe.subscriptions.cancel.mockRejectedValueOnce(new Error('Stripe unavailable'))
     await expect(cancel(t, target)).rejects.toThrow('Stripe unavailable')
     expect((await rows(t)).plan).toMatchObject({ status: 'trialing' })
-    expect(await cancel(t, target)).toEqual({ canceled: true })
+    expect(await cancel(t, target)).toEqual({ closed: 1 })
     // Saved at once, so the deletion or archive that follows doesn't wait for Stripe's webhook.
     expect((await rows(t)).plan).toMatchObject({ status: 'canceled', planKind: 'free' })
   }
-  const t = await fixture()
-  await begin(t)
-  await paid(t, TRIAL_END + 3_700, TRIAL_END)
-  stripe.subscriptions.cancel.mockClear()
-  for (const target of [{ userId: 'user-a' }, { workspaceId: 'ws-1' }]) expect(await cancel(t, target)).toEqual({ canceled: false })
-  expect(stripe.subscriptions.cancel).not.toHaveBeenCalled()
 })
 
 test('a trial is still canceled while Stripe collects its first payment, and after that payment fails', async () => {
@@ -282,7 +281,7 @@ test('a trial is still canceled while Stripe collects its first payment, and aft
   await begin(waiting)
   await updated(waiting, TRIAL_END, activeFrom(TRIAL_END))
   stripe.subscriptions.retrieve.mockResolvedValue(subscription('sub-1', 1, 'user-a', {}, { ...activeFrom(TRIAL_END), latest_invoice: { id: 'in-1', status: 'draft', amount_paid: 0 } }))
-  expect(await cancel(waiting, { userId: 'user-a' })).toEqual({ canceled: true })
+  expect(await cancel(waiting, { userId: 'user-a' })).toEqual({ closed: 1 })
   expect(stripe.invoices.voidInvoice).not.toHaveBeenCalled()
 
   const declined = await fixture()
@@ -296,7 +295,7 @@ test('a trial is still canceled while Stripe collects its first payment, and aft
   stripe.invoices.voidInvoice.mockRejectedValueOnce(new Error('payment in progress'))
   await expect(cancel(declined, { userId: 'user-a' })).rejects.toThrow('payment in progress')
   expect(stripe.subscriptions.cancel).not.toHaveBeenCalled()
-  expect(await cancel(declined, { userId: 'user-a' })).toEqual({ canceled: true })
+  expect(await cancel(declined, { userId: 'user-a' })).toEqual({ closed: 1 })
   expect(stripe.invoices.voidInvoice).toHaveBeenCalledWith('in-1')
 })
 
@@ -315,8 +314,8 @@ test('an account or workspace with an unpaid trial cannot be deleted or archived
   expect(principal).toBeTruthy()
   await begin(t)
   const archiveIt = () => t.mutation(archive, { serverSecret: secret, workspaceId: 'ws-1', archivedByPrincipalId: 'p-1', now: Date.now() })
-  await expect(archiveIt()).rejects.toThrow('WORKSPACE_HAS_UNPAID_TRIAL')
-  await expect(t.mutation(deleteAccount, { serverSecret: secret, userId: 'user-a' })).rejects.toThrow('account_has_unpaid_trial')
+  await expect(archiveIt()).rejects.toThrow('WORKSPACE_HAS_LIVE_PLAN')
+  await expect(t.mutation(deleteAccount, { serverSecret: secret, userId: 'user-a' })).rejects.toThrow('account_has_live_plan')
   await cancel(t, { workspaceId: 'ws-1' })
   expect(await archiveIt()).toMatchObject({ status: 'archived' })
   await t.mutation(deleteAccount, { serverSecret: secret, userId: 'user-a' })
