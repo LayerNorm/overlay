@@ -3,7 +3,11 @@ import test from 'node:test'
 import { NextRequest } from 'next/server'
 import type { WorkspaceAccess } from '@overlay/workspace-contracts'
 import type { AuthenticatedAppUser } from '@/server/auth/app-api-auth'
-import { ACTIVE_WORKSPACE_HEADER, ROUTE_WORKSPACE_HEADER } from '@/shared/workspaces/constants'
+import {
+  ACTIVE_WORKSPACE_HEADER,
+  EXISTING_WORKSPACE_ONLY_HEADER,
+  ROUTE_WORKSPACE_HEADER,
+} from '@/shared/workspaces/constants'
 import { resolveWorkspaceRequestScope, UnavailableWorkspaceRouteError } from './workspace-route-scope'
 
 function access(id: string): WorkspaceAccess {
@@ -145,4 +149,19 @@ test('same-origin Referer is a browser-only fallback; native callers retain lega
     (await resolveWorkspaceRequestScope(nativeRequest, { ...session(), authType: 'api-key' }, state.service as never)).workspace.id,
     'workspace-b',
   )
+})
+
+test('only apps that ask for existing workspaces stop one from being created', async () => {
+  const seen: unknown[] = []
+  const service = {
+    async resolveActiveWorkspace(_userId: string, _workspaceId?: string, options?: unknown) {
+      seen.push(options)
+      return access('existing')
+    },
+  }
+  for (const headers of [{}, { [EXISTING_WORKSPACE_ONLY_HEADER]: '1' }]) {
+    const request = new NextRequest('https://app.example/api/v1/bootstrap', { headers: headers as Record<string, string> })
+    await resolveWorkspaceRequestScope(request, { ...session(), authType: 'access-token' }, service as never)
+  }
+  assert.deepEqual(seen, [{ existingOnly: false }, { existingOnly: true }])
 })

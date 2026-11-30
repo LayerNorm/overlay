@@ -14,6 +14,7 @@ import type { TranscriptionRetentionDays } from '../../services/mobilePreference
 import { api } from '../../services/convexClient'
 import { appRequest } from '../../services/appApi'
 import { AUTH_BASE_URL } from '../../services/appConfig'
+import { setAiConsent } from '../../services/aiConsentService'
 import { saveAccountName } from '../../services/settingsNativeService'
 import {
   getAccountDeletionState,
@@ -353,14 +354,21 @@ function SettingsScope() {
             if (!deletion.busy) void run(finishSignOut)
           },
           deleteAccount: () => edit('delete-account'),
+          blockedPeople: () => edit('blocked-people'),
+          withdrawAiConsent: () =>
+            void run(async () => {
+              if (user) await setAiConsent(user.id, false)
+            }),
           help: (kind) =>
             void run(() =>
               Linking.openURL(
                 kind === 'docs'
-                  ? 'https://www.getoverlay.io/docs'
+                  ? `${AUTH_BASE_URL}/docs/help`
                   : kind === 'email'
-                    ? 'mailto:support@getoverlay.io'
-                    : `${AUTH_BASE_URL}/home`,
+                    ? 'mailto:support@overlay.works'
+                    : kind === 'bug'
+                      ? `${AUTH_BASE_URL}/home`
+                      : `${AUTH_BASE_URL}/${kind}`,
               ),
             ),
           appearance: (mode) => {

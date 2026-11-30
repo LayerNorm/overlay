@@ -1,6 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { internal } from '../_generated/api'
+import { hasBlocked } from './memberBlocks'
 
 export type PushSource =
   | { kind: 'activity'; id: Id<'workspaceNotifications'> }
@@ -19,7 +20,9 @@ export async function schedulePush(
 export async function insertPushNotification(
   ctx: Pick<MutationCtx, 'db' | 'scheduler'>,
   value: Omit<Doc<'workspaceNotifications'>, '_id' | '_creationTime'>,
-): Promise<Id<'workspaceNotifications'>> {
+): Promise<Id<'workspaceNotifications'> | null> {
+  // Nothing a blocked person does may notify the person who blocked them.
+  if (await hasBlocked(ctx, value.workspaceId, value.recipientPrincipalId, value.actorPrincipalId)) return null
   const id = await ctx.db.insert('workspaceNotifications', value)
   await schedulePush(ctx, { kind: 'activity', id })
   return id

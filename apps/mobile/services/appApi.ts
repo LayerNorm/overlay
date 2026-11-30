@@ -37,6 +37,9 @@ function throwIfAborted(signal?: AbortSignal): void {
 
 export const ACTIVE_WORKSPACE_HEADER = 'x-overlay-workspace-id'
 
+/** Mobile opens existing workspaces only, so the server must never create one for it. */
+export const EXISTING_WORKSPACE_ONLY_HEADER = 'x-overlay-existing-workspace-only'
+
 let requestWorkspaceId: string | null = null
 
 /**
@@ -232,6 +235,7 @@ async function sendAppRequest(
     response = await fetchWithSessionRetry(session => {
       throwIfAborted(options.signal)
       const headers = new Headers(options.headers)
+      headers.set(EXISTING_WORKSPACE_ONLY_HEADER, '1')
       if (session?.accessToken) headers.set('Authorization', `Bearer ${session.accessToken}`)
       if (workspaceId) headers.set(ACTIVE_WORKSPACE_HEADER, workspaceId)
       let body: BodyInit | undefined = options.formData
@@ -260,6 +264,7 @@ export async function appFetch(
   init: RequestInit = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers)
+  headers.set(EXISTING_WORKSPACE_ONLY_HEADER, '1')
   // RequestInit has no workspaceId option — callers scoping to a different
   // workspace set the header themselves; otherwise the module default applies.
   if (requestWorkspaceId && !headers.has(ACTIVE_WORKSPACE_HEADER)) {
@@ -328,9 +333,9 @@ async function toOverlayApiError(response: Response): Promise<OverlayApiError> {
   } else if (response.status === 403 && (lower.includes('storage') || lower.includes('quota'))) {
     message = 'Not enough Overlay storage remaining.'
   } else if (response.status === 403 && (lower.includes('paid plan') || lower.includes('upgrade'))) {
-    message = 'This feature requires a paid Overlay plan.'
+    message = 'This isn’t available in this workspace.'
   } else if (response.status === 402 || lower.includes('budget') || lower.includes('credits')) {
-    message = 'Your Overlay budget is exhausted. Review billing on the web app.'
+    message = 'This workspace has no credits left.'
   } else if (response.status >= 500) {
     message = raw || 'Overlay backend is temporarily unavailable.'
   } else {

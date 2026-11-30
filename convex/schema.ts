@@ -2693,6 +2693,14 @@ export default defineSchema({
   })
     .index('by_workspaceId_recipientPrincipalId_createdAt', ['workspaceId', 'recipientPrincipalId', 'createdAt']),
 
+  workspaceMemberBlocks: defineTable({
+    workspaceId: v.string(),
+    blockerPrincipalId: v.string(),
+    blockedPrincipalId: v.string(),
+    createdAt: v.number(),
+  })
+    .index('by_workspaceId_blocker_blocked', ['workspaceId', 'blockerPrincipalId', 'blockedPrincipalId']),
+
   workspaceNotificationPreferences: defineTable({
     workspaceId: v.string(),
     principalId: v.string(),

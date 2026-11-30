@@ -212,6 +212,8 @@ export function SettingsFixture({
               setDeleteError(null)
               setDeleteOpen(true)
             },
+            blockedPeople: () => act('Blocked people'),
+            withdrawAiConsent: () => act('Withdraw AI consent'),
             help: (kind) => act(`Help: ${kind}`),
             appearance: () => act('Appearance'),
             permission: () => {

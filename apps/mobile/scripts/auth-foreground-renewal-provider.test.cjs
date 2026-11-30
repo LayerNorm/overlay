@@ -166,7 +166,11 @@ Module._load = function loadProviderTestDependencies(request, parent, isMain) {
         Button: props => React.createElement('Button', props),
         T: props => React.createElement('Text', props),
       },
-      './EntryScreens': { WorkspaceGate: () => React.createElement('WorkspaceGate') },
+      './EntryScreens': { WorkspaceGate: () => React.createElement('WorkspaceGate'), AiConsentScreen: () => React.createElement('AiConsentScreen') },
+      'expo-router': { usePathname: () => '/' },
+      '../../hooks/useAiConsent': { useAiConsent: () => true },
+      '../../lib/confirmAccountDeletion': { confirmAccountDeletion: () => {} },
+      '../../services/aiConsentService': { setAiConsent: async () => {} },
     }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }

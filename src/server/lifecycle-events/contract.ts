@@ -14,6 +14,7 @@ export type LifecycleEventName =
   | 'api_key.changed'
   | 'workspace.invitation_sent'
   | 'workspace.billing_requested'
+  | 'workspace.message_reported'
   | 'workspace.mention'
   | 'workspace.dm_received'
   | 'billing.auto_topup_limit_reached'
@@ -126,6 +127,15 @@ type WorkspaceBillingRequestedLifecycleEvent = LifecycleEventBase<'workspace.bil
   requesterName: string
 }>
 
+/** Sent to owners and admins, never to the reporter or the person reported. Carries no message text. */
+type WorkspaceMessageReportedLifecycleEvent = LifecycleEventBase<'workspace.message_reported', { id: string; type: 'conversation' }, {
+  workspaceId: string
+  workspaceName: string
+  conversationType: string
+  reporterName: string
+  reportedName?: string
+}>
+
 export type LifecycleEvent =
   | UserCreatedLifecycleEvent
   | SubscriptionChangedLifecycleEvent
@@ -135,6 +145,7 @@ export type LifecycleEvent =
   | ApiKeyChangedLifecycleEvent
   | WorkspaceInvitationSentLifecycleEvent
   | WorkspaceBillingRequestedLifecycleEvent
+  | WorkspaceMessageReportedLifecycleEvent
   | WorkspaceMentionLifecycleEvent
   | WorkspaceDmReceivedLifecycleEvent
   | AutoTopUpLimitReachedLifecycleEvent
@@ -148,6 +159,7 @@ export type LifecycleEventInput =
   | Omit<ApiKeyChangedLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
   | Omit<WorkspaceInvitationSentLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
   | Omit<WorkspaceBillingRequestedLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
+  | Omit<WorkspaceMessageReportedLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
   | Omit<WorkspaceMentionLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
   | Omit<WorkspaceDmReceivedLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
   | Omit<AutoTopUpLimitReachedLifecycleEvent, 'classification' | 'destinations' | 'eventId' | 'occurredAt' | 'schemaVersion'>
@@ -161,6 +173,8 @@ const lifecycleEventDestinations: Record<LifecycleEventName, readonly LifecycleE
   'api_key.changed': ['audit', 'email', 'metrics', 'notification'],
   'workspace.invitation_sent': ['analytics', 'audit', 'email', 'metrics', 'notification'],
   'workspace.billing_requested': ['audit', 'email'],
+  // The report route writes the audit event itself.
+  'workspace.message_reported': ['email'],
   'workspace.mention': ['analytics', 'audit', 'email', 'metrics', 'notification'],
   'workspace.dm_received': ['analytics', 'audit', 'email', 'metrics', 'notification'],
   'billing.auto_topup_limit_reached': ['audit', 'email', 'notification'],

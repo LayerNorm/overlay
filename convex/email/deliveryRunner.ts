@@ -216,6 +216,7 @@ function parseEvent(payloadJson: string): LifecycleEmailEvent {
     'api_key.changed',
     'workspace.invitation_sent',
     'workspace.billing_requested',
+    'workspace.message_reported',
     'workspace.mention',
     'workspace.dm_received',
     'billing.auto_topup_limit_reached',

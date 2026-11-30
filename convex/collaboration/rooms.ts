@@ -3,6 +3,7 @@ import { paginationOptsValidator } from 'convex/server'
 import { mutation, query } from '../_generated/server'
 import type { QueryCtx } from '../_generated/server'
 import type { Id } from '../_generated/dataModel'
+import { blockedPrincipalIds, hideBlockedMessage } from '../lib/memberBlocks'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
 import { nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import {
@@ -115,14 +116,17 @@ export const access = query({
 export const messages = query({
   args: { ...roomArgs, threadRootMessageId: v.optional(v.id('conversationMessages')), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
-    if (!await readableRoom(ctx, args)) return { page: [], isDone: true, continueCursor: '' }
+    const room = await readableRoom(ctx, args)
+    if (!room) return { page: [], isDone: true, continueCursor: '' }
+    const blocked = await blockedPrincipalIds(ctx, args.workspaceId, room.actor.principalId)
     const result = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId_threadRootMessageId_createdAt', q => q
         .eq('conversationId', args.conversationId)
         .eq('threadRootMessageId', args.threadRootMessageId))
       .order('desc')
       .paginate({ ...args.paginationOpts, numItems: Math.max(1, Math.min(100, args.paginationOpts.numItems)) })
-    return { ...result, page: (await hydrateRemoteMessages(ctx, result.page)).map(roomMessageView) }
+    const page = (await hydrateRemoteMessages(ctx, result.page)).map(roomMessageView)
+    return { ...result, page: page.map(row => hideBlockedMessage(row, blocked)) }
   },
 })
 
@@ -130,10 +134,12 @@ export const messages = query({
 export const message = query({
   args: { ...roomArgs, messageId: v.id('conversationMessages') },
   handler: async (ctx, args) => {
-    if (!await readableRoom(ctx, args)) return null
+    const room = await readableRoom(ctx, args)
+    if (!room) return null
     const row = await ctx.db.get(args.messageId)
     if (!row || row.conversationId !== args.conversationId) return null
-    return roomMessageView(await hydrateRemoteMessage(ctx, row))
+    const blocked = await blockedPrincipalIds(ctx, args.workspaceId, room.actor.principalId)
+    return hideBlockedMessage(roomMessageView(await hydrateRemoteMessage(ctx, row)), blocked)
   },
 })
 

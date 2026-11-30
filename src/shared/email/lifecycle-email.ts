@@ -9,6 +9,7 @@ export type LifecycleEmailEvent = {
     | 'api_key.changed'
     | 'workspace.invitation_sent'
     | 'workspace.billing_requested'
+    | 'workspace.message_reported'
     | 'workspace.mention'
     | 'workspace.dm_received'
     | 'billing.auto_topup_limit_reached'
@@ -64,6 +65,7 @@ function contentForEvent(event: LifecycleEmailEvent, appUrl: string): EmailConte
     case 'api_key.changed': return apiKeyContent(event, appUrl)
     case 'workspace.invitation_sent': return invitationContent(event, appUrl)
     case 'workspace.billing_requested': return billingRequestedContent(event, appUrl)
+    case 'workspace.message_reported': return messageReportedContent(event, appUrl)
     case 'workspace.mention': return mentionContent(event, appUrl)
     case 'workspace.dm_received': return dmContent(event, appUrl)
     case 'billing.auto_topup_limit_reached': return topUpLimitContent(event, appUrl)
@@ -247,6 +249,22 @@ function billingRequestedContent(event: LifecycleEmailEvent, appUrl: string): Em
     body: `Your teammate ${requester} has a task ready in ${workspace}. An owner or admin needs to activate a workspace plan before tasks can run. Their draft is saved and will only start when they choose.`,
     ctaLabel: 'Open billing',
     ctaUrl: new URL(`/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing`, appUrl).toString(),
+    reason: 'You received this because you are an owner or admin of this workspace.',
+  }
+}
+
+function messageReportedContent(event: LifecycleEmailEvent, appUrl: string): EmailContent {
+  const reporter = stringAttribute(event.attributes.reporterName) ?? 'A teammate'
+  const reported = stringAttribute(event.attributes.reportedName) ?? 'someone'
+  const workspace = stringAttribute(event.attributes.workspaceName) ?? 'your workspace'
+  const workspaceId = stringAttribute(event.attributes.workspaceId) ?? ''
+  const place = event.attributes.conversationType === 'channel' ? 'a channel' : 'a direct message'
+  return {
+    subject: `A message was reported in ${workspace}`,
+    heading: `${reporter} reported a message`,
+    body: `${reporter} reported a message from ${reported} in ${place} in ${workspace}. Please talk to the people involved. You can remove a member from the workspace if you need to. The message itself isn't in this email, and you can only read it if you're in that conversation. If you need help, email support@overlay.works.`,
+    ctaLabel: 'Open workspace settings',
+    ctaUrl: new URL(`/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace`, appUrl).toString(),
     reason: 'You received this because you are an owner or admin of this workspace.',
   }
 }

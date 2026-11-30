@@ -123,6 +123,18 @@ Mobile is a companion for workspaces that already exist (owner decision, 2026-11
 does not create workspaces, run the setup conversation or offer paid features: no plan
 picker, prices or checkout. A paid workspace keeps its entitlements on mobile, and people
 set up and pay on web or desktop. Accepting an invitation to an existing workspace is fine.
+The server enforces this: mobile sends `x-overlay-existing-workspace-only` with its API requests,
+and the server won't create a workspace for a request with that header. This alone doesn't meet
+Apple's in-app purchase rules; see `apps/mobile/app-store-submission.md`.
+
+Mobile asks each account on each device before sharing data with AI providers (`SessionGate`).
+If the providers or the data sent to them change, update `AiConsentScreen` and raise
+`CONSENT_VERSION` so everyone is asked again.
+
+Blocks (`convex/lib/memberBlocks.ts`) are private, one-way and per workspace. The live room
+queries hide a blocked person's messages from the person who blocked them, on web too. Blocks
+also stop that person's notifications, and one-to-one messages in both directions. Groups and
+channels keep working. Search, the public API and what agents can read don't apply blocks yet.
 
 Update this table when a feature lands on, or is removed from, any surface. "Web" means
 the desktop app too: it renders the web app, adding only the native rows marked below. The
@@ -141,6 +153,8 @@ open in a new tab there.
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
 | Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | Desktop dictation | Yes | No |
+| Block and unblock people | Blocks apply, no controls | Yes | No |
+| Ask before sharing data with AI providers | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |

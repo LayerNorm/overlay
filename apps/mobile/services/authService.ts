@@ -90,6 +90,7 @@ interface NativeAuthorizeResponse {
 interface NativeExchangeResponse {
   success: boolean
   session?: AuthSession
+  deletionProof?: string
   error?: string
 }
 
@@ -282,16 +283,18 @@ export async function buildNativeAuthRequest(args: {
   return { authorizationUrl: data.authorizationUrl, codeVerifier, state }
 }
 
-export async function exchangeNativeAuthCode(args: {
+async function requestNativeExchange(args: {
   code: string
   codeVerifier: string
-}): Promise<AuthSession> {
+  purpose?: 'account-deletion'
+}): Promise<{ session: AuthSession; deletionProof?: string }> {
   const response = await fetchWithTimeout(`${AUTH_BASE_URL}/api/auth/native/exchange`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       code: args.code,
       codeVerifier: args.codeVerifier,
+      ...(args.purpose ? { purpose: args.purpose } : {}),
     }),
   })
 
@@ -300,7 +303,24 @@ export async function exchangeNativeAuthCode(args: {
     throw new Error(typeof data.error === 'string' ? data.error : 'Unable to finish sign-in. Check access to this server and try again.')
   }
 
-  return data.session
+  return { session: data.session, deletionProof: data.deletionProof }
+}
+
+export async function exchangeNativeAuthCode(args: {
+  code: string
+  codeVerifier: string
+}): Promise<AuthSession> {
+  return (await requestNativeExchange(args)).session
+}
+
+/** Exchanges a new sign-in for the short-lived proof the server requires to delete an account. */
+export async function exchangeAccountDeletionCode(args: {
+  code: string
+  codeVerifier: string
+}): Promise<{ session: AuthSession; deletionProof: string }> {
+  const { session, deletionProof } = await requestNativeExchange({ ...args, purpose: 'account-deletion' })
+  if (!deletionProof) throw new Error('This server can’t delete accounts from the app yet. No account was deleted.')
+  return { session, deletionProof }
 }
 
 export function isNativeAuthCallbackUrl(callbackUrl: string): boolean {

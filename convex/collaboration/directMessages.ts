@@ -1,5 +1,6 @@
 import { hydrateRemoteMessages, hydrateRemoteMessage, prepareRemoteMessageText } from '../lib/remoteMessageText'
 import { insertPushNotification } from '../lib/mobilePush'
+import { assertCanContact, blockedPrincipalIds } from '../lib/memberBlocks'
 import { v } from 'convex/values'
 import type { ObjectType } from 'convex/values'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
@@ -45,7 +46,7 @@ export async function nativeRoomActor(ctx: Pick<QueryCtx, 'auth'>, workspaceId: 
   return { actorUserId: identity.subject, workspaceId, native: true as const }
 }
 
-async function requireActor(
+export async function requireActor(
   ctx: CollaborationCtx,
   args: ActorProof,
 ) {
@@ -218,7 +219,7 @@ async function participantViewById(
   return participantView(participant, principal, account)
 }
 
-async function resolvedPrincipalName(
+export async function resolvedPrincipalName(
   ctx: CollaborationCtx,
   principal: Doc<'workspacePrincipals'>,
 ): Promise<string> {
@@ -591,6 +592,17 @@ export async function insertCollaborationMessage(
   }
   if (access.conversation.externalPlatform) {
     throw new Error('SURFACE_CONVERSATION_READ_ONLY')
+  }
+  if (access.conversation.conversationType === 'dm') {
+    const people = (await ctx.db.query('conversationParticipants')
+      .withIndex('by_conversationId_status', (q) => (
+        q.eq('conversationId', args.conversationId).eq('status', 'active')
+      )).collect())
+      .filter((participant) => participant.principalType === 'human')
+    // Larger groups stay open for everyone else; the blocker just doesn't see the blocked person's messages.
+    if (people.length === 2) {
+      await assertCanContact(ctx, args.workspaceId, access.actor.principalId, people.map((person) => person.principalId))
+    }
   }
   if (args.threadRootMessageId) {
     await getMessageForThread(ctx, args.conversationId, args.threadRootMessageId)
@@ -1406,6 +1418,7 @@ export const createDirectMessage = mutation({
       return principal
     }))
     const principals = resolved
+    await assertCanContact(ctx, args.workspaceId, actor.principalId, principalIds)
     if (principals.filter((principal) => principal.type === 'human').length > 1) {
       // A group with other people is a shared room: no personal chief or creator-only agent may be in it.
       for (const principal of principals) {
@@ -1658,6 +1671,7 @@ export async function addParticipantFor(ctx: MutationCtx, args: ObjectType<typeo
     || (principal.type !== 'human' && principal.type !== 'agent')
     || membership?.status !== 'active'
   ) throw new Error('Participant is not eligible')
+  await assertCanContact(ctx, args.workspaceId, access.actor.principalId, [args.principalId])
   if (principal.type === 'agent' && principal.agentId) {
     // Shared rooms never take a personal chief or a creator-only agent: they live in their owner's Personal mode.
     const agentId = principal.agentId
@@ -2270,7 +2284,9 @@ export async function listNotificationRows(
     .withIndex('by_workspaceId_recipientPrincipalId_createdAt', (q) => (
       q.eq('workspaceId', args.workspaceId).eq('recipientPrincipalId', actor.principalId)
     )).order('desc').take(Math.max(1, Math.min(100, args.limit ?? 50)))
+  const blocked = await blockedPrincipalIds(ctx, args.workspaceId, actor.principalId)
   const notifications = rows.filter((row) => {
+    if (blocked.has(row.actorPrincipalId)) return false
     if ((args.unreadOnly || args.filter === 'unread') && row.readAt) return false
     if (args.filter === 'mentions' && row.type !== 'mention') return false
     if (args.filter === 'threads' && row.type !== 'thread') return false

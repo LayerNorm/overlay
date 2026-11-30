@@ -15,7 +15,8 @@ http
       manifest.id = randomUUID()
       const bundle = new URL(manifest.launchAsset.url)
       bundle.host = platform === 'ios' ? 'localhost:8081' : '10.0.2.2:8081'
-      bundle.pathname = '/scripts/native-shell-preview.bundle'
+      // Metro serves from the monorepo root.
+      bundle.pathname = '/apps/mobile/scripts/native-shell-preview.bundle'
       manifest.launchAsset.url = bundle.toString()
       manifest.launchAsset.key = manifest.id
       manifest.extra.expoClient.extra = {

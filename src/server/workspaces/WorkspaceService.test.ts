@@ -205,6 +205,26 @@ test('workspace management is role-gated and final-owner failures remain explici
   )
 })
 
+test('an existing-only request never creates a personal workspace', async () => {
+  let created = 0
+  const service = new WorkspaceService(repository({
+    async getActiveWorkspace() { return null },
+    async listForUser() { return [] },
+    async ensurePersonalWorkspace() {
+      created += 1
+      return access()
+    },
+    async setActiveWorkspace() { return access() },
+  }))
+  await assert.rejects(
+    () => service.resolveActiveWorkspace('user_1', undefined, { existingOnly: true }),
+    (error) => assertServiceError(error, 'workspace_setup_required'),
+  )
+  assert.equal(created, 0)
+  await service.resolveActiveWorkspace('user_1')
+  assert.equal(created, 1)
+})
+
 test('Personal supports collaborators while its canonical owner remains bound', async () => {
   const owner = access()
   const friend: WorkspacePrincipal = {

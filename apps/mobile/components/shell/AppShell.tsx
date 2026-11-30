@@ -4,8 +4,10 @@ import { useNetInfo } from '@react-native-community/netinfo'
 import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../../contexts/AuthContext'
+import { useAppSession } from '../../contexts/AppSessionContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useTheme } from '../../hooks/useTheme'
+import { confirmAccountDeletion } from '../../lib/confirmAccountDeletion'
 import { mobileEntryState } from '../../lib/mobileEntryState'
 import { BootScreen, OfflineBanner, WorkspaceGate } from './EntryScreens'
 import { Button, T } from './primitives'
@@ -16,7 +18,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { section } = useGlobalSearchParams<{ section?: string }>()
   const { theme } = useTheme()
-  const { isAuthenticated, isLoading: authLoading, signOut } = useAuth()
+  const { isAuthenticated, isLoading: authLoading, signOut, user } = useAuth()
+  const { workspaceSetupRequired } = useAppSession()
   const workspace = useWorkspace()
   const insets = useSafeAreaInsets()
   const network = useNetInfo()
@@ -49,8 +52,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     membershipCount: workspace.workspaces.length,
   })
   const accountAccess = isAuthenticated && pathname === '/settings' && section === 'account'
+  // Without a workspace, SessionGate shows the setup screen or an invitation; nothing here may cover it.
   const overlay =
-    entry === 'boot' ? (
+    workspaceSetupRequired && !boot ? null : entry === 'boot' ? (
       <BootScreen theme={theme} animate={boot} />
     ) : entry === 'error' && !accountAccess ? (
       <View
@@ -72,7 +76,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Button>
       </View>
     ) : entry === 'workspace-required' && !accountAccess ? (
-      <WorkspaceGate theme={theme} onSignOut={doSignOut} onAccount={() => router.push('/settings?section=account')} />
+      <WorkspaceGate
+        theme={theme}
+        onRetry={() => void workspace.refresh()}
+        onSignOut={doSignOut}
+        onDeleteAccount={() => {
+          if (user) confirmAccountDeletion(user.id, signOut)
+        }}
+      />
     ) : null
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>

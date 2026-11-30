@@ -94,182 +94,182 @@
           "data": [
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/work"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/agents"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/chat"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/files"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/automations"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/settings"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/activity"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/search"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/app/work"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/app/agents"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/app/chat"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/app/files"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/app/automations"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/app/settings"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "path": "/auth/native/callback"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/auth/native/callback/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/share/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/invitations/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/invitations/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/work/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/agent/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/agents/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/dm/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/chat/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/channel/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/thread/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/files/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/note/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/automations/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/settings/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/work/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/agents/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/chat/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/files/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/automations/"
             },
             {
               "scheme": "https",
-              "host": "www.getoverlay.io",
+              "host": "overlay.works",
               "pathPrefix": "/app/settings/"
             }
           ],

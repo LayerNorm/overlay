@@ -158,3 +158,19 @@ test('billing request email identifies requester and workspace and links to work
   assert.match(email.text, /\/app\/w\/team-a\/settings\?section=workspace&workspace_tab=billing/)
   assert.doesNotMatch(email.text, /[—–]/)
 })
+
+test('message report email names the people and place, escapes names and has no message text', () => {
+  const email = renderLifecycleEmail({
+    name: 'workspace.message_reported', userId: 'owner-1', idempotencyKey: 'report',
+    attributes: {
+      workspaceId: 'team-a', workspaceName: 'Acme', conversationType: 'channel',
+      reporterName: 'Ada <L>', reportedName: 'Grace', content: 'private words',
+    },
+    resource: { id: 'conversation-1' },
+  }, 'https://overlay.works')
+  assert.equal(email.subject, 'A message was reported in Acme')
+  assert.match(email.text, /Ada <L> reported a message from Grace in a channel in Acme/)
+  assert.match(email.html, /Ada &lt;L&gt;/)
+  assert.doesNotMatch(email.text + email.html, /private words/)
+  assert.match(email.text, /\/app\/w\/team-a\/settings\?section=workspace/)
+})

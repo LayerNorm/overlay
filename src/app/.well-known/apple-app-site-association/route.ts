@@ -13,7 +13,7 @@ export async function GET() {
           {
             appID: APP_ID,
             appIDs: [APP_ID],
-            paths: ['/auth/native/callback', '/auth/native/callback/*'],
+            paths: ['/auth/native/callback', '/auth/native/callback/*', '/app/invitations/*'],
             components: [
               {
                 '/': '/auth/native/callback',
@@ -22,6 +22,10 @@ export async function GET() {
               {
                 '/': '/auth/native/callback/*',
                 comment: 'Overlay mobile auth callback subpaths',
+              },
+              {
+                '/': '/app/invitations/*',
+                comment: 'Workspace invitations',
               },
             ],
           },

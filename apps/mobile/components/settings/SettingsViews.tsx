@@ -108,7 +108,9 @@ export type SettingsActions = {
   photo: () => void
   signOut: () => void
   deleteAccount: () => void
-  help: (kind: 'docs' | 'email' | 'bug') => void
+  blockedPeople: () => void
+  withdrawAiConsent: () => void
+  help: (kind: 'docs' | 'email' | 'bug' | 'privacy' | 'terms') => void
   appearance: (mode?: AppearanceMode) => void
   permission: () => void
   /** Leaves the current Settings page (used by the notification pre-prompt). */
@@ -559,6 +561,9 @@ export function SettingsView({
                 </LabeledContent>
               </Section>
               <Section>
+                <NavRow title="Blocked people" icon="hand.raised" onPress={actions.blockedPeople} />
+              </Section>
+              <Section>
                 <Button label="Sign out" onPress={actions.signOut} />
                 <Button role="destructive" label="Delete account" onPress={actions.deleteAccount} />
               </Section>
@@ -572,6 +577,14 @@ export function SettingsView({
               <Section>
                 <NavRow title="Help centre" icon="book" onPress={() => actions.help('docs')} />
                 <NavRow title="Contact support" icon="envelope" onPress={() => actions.help('email')} />
+              </Section>
+              <Section
+                title="Privacy"
+                footer={<Text>If you stop sharing, Overlay asks for permission again before you can use it on this device. This doesn’t affect your other devices or work that’s already running.</Text>}
+              >
+                <NavRow title="Privacy Policy" icon="lock" onPress={() => actions.help('privacy')} />
+                <NavRow title="Terms of Service" icon="doc.text" onPress={() => actions.help('terms')} />
+                <Button role="destructive" label="Stop sharing data with AI providers" onPress={actions.withdrawAiConsent} />
               </Section>
               <Section
                 title="Report a bug"

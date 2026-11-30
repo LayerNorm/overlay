@@ -6,17 +6,20 @@ import type {
 } from '@overlay/workspace-contracts'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { getOverlayServerContext } from '@/server/bootstrap'
+import { opensExistingWorkspacesOnly } from '@/server/app-api/workspace-route-scope'
 import { WorkspaceServiceError } from '@/server/workspaces/WorkspaceService'
 import { toWorkspaceSummaryWithRoutingHandle } from './presentation'
 
-export async function GET(_request: Request, context: AppApiRouteContext) {
+export async function GET(request: Request, context: AppApiRouteContext) {
   try {
     const service = getOverlayServerContext().workspaceService
-    await service.ensurePersonalWorkspace({
-      userId: context.auth.userId,
-      displayName: context.auth.profile?.displayName,
-      email: context.auth.profile?.email,
-    })
+    if (!opensExistingWorkspacesOnly(request)) {
+      await service.ensurePersonalWorkspace({
+        userId: context.auth.userId,
+        displayName: context.auth.profile?.displayName,
+        email: context.auth.profile?.email,
+      })
+    }
     const [accesses, active] = await Promise.all([
       service.listForUser(context.auth.userId),
       service.resolveActiveWorkspace(context.auth.userId),
@@ -38,7 +41,10 @@ export async function GET(_request: Request, context: AppApiRouteContext) {
   }
 }
 
-export async function POST(_request: Request, context: AppApiRouteContext) {
+export async function POST(request: Request, context: AppApiRouteContext) {
+  if (opensExistingWorkspacesOnly(request)) {
+    return NextResponse.json({ error: 'Workspaces can’t be created in this app' }, { status: 403 })
+  }
   try {
     const input = parseCreateInput(context.parsedJson)
     const service = getOverlayServerContext().workspaceService

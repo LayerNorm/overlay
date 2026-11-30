@@ -7,6 +7,7 @@ import {
   BootScreen,
   OfflineBanner,
   SignInScreen,
+  AiConsentScreen,
   WorkspaceGate,
 } from '../components/shell/EntryScreens'
 import { SidebarView, type SidebarAgent } from '../components/shell/SidebarView'
@@ -87,7 +88,19 @@ export function ShellFixture({
             onSignIn={() => action('Sign in')}
           />
         ) : screen === 'workspace-gate' ? (
-          <WorkspaceGate theme={theme} onSignOut={() => setScreen('sign-in')} />
+          <WorkspaceGate
+            theme={theme}
+            onRetry={() => undefined}
+            onSignOut={() => setScreen('sign-in')}
+            onDeleteAccount={() => undefined}
+          />
+        ) : screen === 'ai-consent' ? (
+          <AiConsentScreen
+            theme={theme}
+            onAllow={() => action('Allow AI data sharing')}
+            onDecline={() => setScreen('sign-in')}
+            onDeleteAccount={() => undefined}
+          />
         ) : drawer ? (
           <SidebarView
             theme={theme}

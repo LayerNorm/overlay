@@ -718,7 +718,7 @@ function BillingPage() {
       {data === undefined ? (
         <Section footer={<Text>Loading…</Text>}>{null}</Section>
       ) : !data || !data.initialized ? (
-        <Section title="Workspace wallet" footer={<Text>Shared agents, files, automations and hosted work draw on this wallet. Set it up on the web.</Text>}>
+        <Section title="Workspace wallet" footer={<Text>Shared agents, files, automations and hosted work draw on this wallet.</Text>}>
           <LabeledContent label="Status">
             <Text>Not set up</Text>
           </LabeledContent>
@@ -741,9 +741,9 @@ function BillingPage() {
             </VStack>
           </Section>
           {data.canManage && activeWorkspaceId ? <SpendPerPerson workspaceId={activeWorkspaceId} /> : null}
-          <Section title="Plan" footer={<Text>One wallet for the whole workspace, with unlimited members. Change the plan on the web.</Text>}>
+          <Section title="Plan" footer={<Text>One wallet for the whole workspace.</Text>}>
             <LabeledContent label="Plan">
-              <Text>{data.subscription.planKind === 'paid' ? `$${data.subscription.planAmountCents / 100} a month` : 'No subscription'}</Text>
+              <Text>{data.subscription.planKind === 'paid' ? 'Active' : 'None'}</Text>
             </LabeledContent>
             {data.subscription.status ? (
               <LabeledContent label="Status">

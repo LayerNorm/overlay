@@ -8,8 +8,8 @@ Settings subsections map to the current query-based screens.
 The production Apple association on `overlay.works` lists
 `562STT95YC.com.layernorm.overlay-mobile` for the native auth callback.
 Check both the signed app entitlement and the served association before testing
-a new build. The old hosts redirect, and the production association currently
-covers the auth callback only. Android keeps `com.layernorm.overlay_mobile`.
+a new build. The old hosts redirect. The association in this repository also covers
+`/app/invitations/*`; check that production serves it after the web deploy. Android keeps `com.layernorm.overlay_mobile`.
 Android link verification needs the release signing certificate fingerprints
 in the web deployment's `ANDROID_APP_LINK_SHA256_CERT_FINGERPRINTS` setting.
 
