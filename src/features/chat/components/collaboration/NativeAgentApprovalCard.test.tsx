@@ -20,7 +20,8 @@ function render(overrides: Partial<Parameters<typeof NativeAgentApprovalContent>
 test('native approval reuses the confirmation card and safely displays exact action details', () => {
   const markup = render()
   assert.match(markup, /data-slot="confirmation"/)
-  assert.match(markup, /computer_exec/)
+  assert.match(markup, /Run a command\?/)
+  assert.doesNotMatch(markup, /<details/)
   assert.match(markup, /echo &lt;script&gt;test&lt;\/script&gt;/)
   assert.ok(markup.indexOf('>Approve<') < markup.indexOf('>Deny<'))
 })

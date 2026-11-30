@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { describeToolApproval, visibleText } from './tool-approval'
+
+test('a command is shown whole and unredacted, with everything else it receives', () => {
+  const command = `API_KEY=abc ${'x'.repeat(500)}\nrm -rf build`
+  assert.deepEqual(describeToolApproval('computer_exec', { command, cwd: '/work', timeoutMs: 60_000, target: 'local', extra: { a: 1 } }), {
+    title: 'Run a command',
+    code: command,
+    details: [
+      { label: 'Folder', value: '/work' },
+      { label: 'Time limit', value: '60 seconds' },
+      { label: 'Computer', value: 'local' },
+      { label: 'Extra', value: '{"a":1}' },
+    ],
+  })
+})
+
+test('titles say the action, and only what they say is left out', () => {
+  assert.deepEqual(describeToolApproval('computer_input', { action: 'type', text: 'hello' }),
+    { title: 'Type on the computer', details: [{ label: 'Text', value: 'hello' }] })
+  assert.deepEqual(describeToolApproval('chrome_browser', { action: 'click', ref: 'e1', confirm: true }),
+    { title: 'Click in your Chrome', details: [{ label: 'Ref', value: 'e1' }] })
+  assert.equal(describeToolApproval('computer_terminal', { action: 'start', command: 'npm run dev' }).code, 'npm run dev')
+  assert.equal(describeToolApproval('computer_recording', { action: 'stop', public: true }).title, 'Make the screen recording public')
+  assert.deepEqual(describeToolApproval('computer_input', { action: 'unknown', x: 1 }),
+    { title: 'Use computer_input', details: [{ label: 'Action', value: 'unknown' }, { label: 'X', value: '1' }] })
+})
+
+test('tools without their own title name the tool and show every input', () => {
+  assert.equal(describeToolApproval('linear__create_issue', {}).title, 'Use create_issue from linear')
+  assert.deepEqual(describeToolApproval('call_mcp_tool', { toolName: 'delete', arguments: { id: 7 } }).details,
+    [{ label: 'Tool', value: 'delete' }, { label: 'Arguments', value: '{"id":7}' }])
+  // A `command` input of any other tool is an ordinary input, not a shell command.
+  assert.deepEqual(describeToolApproval('other', { command: 'x' }), { title: 'Use other', details: [{ label: 'Command', value: 'x' }] })
+  assert.deepEqual(describeToolApproval('other', 'raw').details, [{ label: 'Input', value: 'raw' }])
+  assert.deepEqual(describeToolApproval('other', { toString: 'x', '': false, constructor: null }).details.map(({ value }) => value),
+    ['x', 'false', 'null'])
+})
+
+test('characters that could disguise an action are shown as codes', () => {
+  const rightToLeft = String.fromCodePoint(0x202e)
+  const invisible = String.fromCodePoint(0x200b)
+  const tag = String.fromCodePoint(0xe0041)
+  assert.equal(visibleText(`a${rightToLeft}b${invisible}c${tag}d\r`), 'a\\u{202e}b\\u{200b}c\\u{e0041}d\\u{d}')
+  assert.equal(visibleText('one\n\ttwo é 日本'), 'one\n\ttwo é 日本')
+  assert.equal(describeToolApproval('computer_exec', { command: `ls${rightToLeft}` }).code, 'ls\\u{202e}')
+})
