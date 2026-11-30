@@ -6,6 +6,7 @@ export type { LocalThread }
 export type WorkspaceAgentLike = {
   id: string
   name: string
+  description?: string
   instructions?: string
   /** The agent's model in Overlay's catalog; a private thread runs it with the person's key. */
   modelId: string

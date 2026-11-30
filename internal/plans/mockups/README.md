@@ -33,6 +33,20 @@ Tailwind and inlines public assets. `shims/` stand in for `next/*` and
 `convex/react`. Production components and styles are the source of truth; the
 fixture data and simulated mutations are not a production contract.
 
+## README screenshots
+
+The root README's screenshots come from this mockup, so they show the production
+UI with sample data. After a visible redesign, rebuild the mockup, retake them in
+both themes and look at each one before committing:
+
+```sh
+node internal/plans/mockups/overlay-app/build.mjs
+node internal/plans/mockups/overlay-app/readme-shots.mjs
+```
+
+They are saved in `docs/assets/readme/`. Leave out screens that name a model, and
+never use real customer or workspace data.
+
 ## Making a feature mockup
 
 Start from the canonical mockup instead of drawing the shell. Either change the

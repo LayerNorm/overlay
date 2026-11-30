@@ -24,6 +24,7 @@ import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
 import { roomMessageDomId } from '../collaboration/room-message-view'
+import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, type PrivateTurnSettings } from './desktop-chat-transport'
@@ -222,7 +223,14 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
               </Button>
             ) : null}
             <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4">
-              <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-6">
+              <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6 ${started ? '' : 'justify-center'}`}>
+                {started ? null : (
+                  <ConversationEmptyHero
+                    avatar={<AgentCreature agent={agent} isDefault={agent.isDefault} size={64} animated />}
+                    title={agent.name}
+                    description={agent.description}
+                  />
+                )}
                 {rows.map(({ key, message }, index) => message.role === 'user'
                   ? <PrivateUserMessage key={key} message={message} />
                   : (

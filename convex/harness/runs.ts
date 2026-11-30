@@ -1211,7 +1211,7 @@ export async function settleResolvedAssignmentChild(ctx: MutationCtx, parent: Ru
       revision: next.revision + 1, planRevision: next.planRevision + 1, updatedAt: now }
   }
   await persistMetadata(ctx, latestParent, next)
-  await persistPlan(ctx, parent.runId, current.planRevision, current.plan, next, now)
+  await persistPlan(ctx, parent.runId, current.planRevision, current.plan, next)
   if (stableJson(current.plan) !== stableJson(next.plan)) await projectPlanToDelivery(ctx, latestParent, next.plan, now)
   await persistChildren(ctx, parent.runId, current.children, next.children)
 }
@@ -1238,7 +1238,6 @@ async function persistPlan(
   previousPlanRevision: number,
   previousPlan: HarnessSnapshot['plan'],
   snapshot: HarnessSnapshot,
-  now: number,
 ) {
   const planChanged = stableJson(previousPlan) !== stableJson(snapshot.plan)
   const planJson = stableJson(snapshot.plan)
@@ -1260,14 +1259,6 @@ async function persistPlan(
         stepJson: stableJson(step),
       })
     }
-  }
-  if (snapshot.planRevision !== previousPlanRevision) {
-    await ctx.db.insert('harnessPlanRevisions', {
-      runId,
-      planRevision: snapshot.planRevision,
-      planJson,
-      createdAt: now,
-    })
   }
 }
 
@@ -2542,7 +2533,7 @@ export const apply = mutation({
 
     if (changed) {
       await persistMetadata(ctx, run, next)
-      await persistPlan(ctx, run.runId, current.planRevision, current.plan, next, now)
+      await persistPlan(ctx, run.runId, current.planRevision, current.plan, next)
       if (stableJson(current.plan) !== stableJson(next.plan)) await projectPlanToDelivery(ctx, run, next.plan, now)
       await persistChildren(ctx, run.runId, current.children, next.children)
     }
@@ -2664,6 +2655,9 @@ export const apply = mutation({
   },
 })
 
+/** Renewals closer together than this save nothing. Keep it well under the stalled-run sweep's 20 quiet minutes. */
+const LEASE_RENEWAL_INTERVAL_MS = 5 * 60_000
+
 export const renewLease = mutation({
   args: {
     actorUserId: v.string(),
@@ -2704,6 +2698,12 @@ export const renewLease = mutation({
     }
     if (!['running', 'waiting_for_resources', 'waiting_for_input', 'waiting_for_approval', 'waiting_for_children'].includes(current.status)) {
       throw new Error('HARNESS_LEASE_RENEWAL_STATUS_CHANGED')
+    }
+    // Every check above still runs. Only the save is skipped, and only when both the lease and `updatedAt` are recent:
+    // the stalled-run sweep reads `updatedAt`, and a run with a longer deadline would otherwise never refresh it.
+    if (current.policy.deadlineAt >= args.now + args.leaseMs - LEASE_RENEWAL_INTERVAL_MS
+      && current.updatedAt >= args.now - LEASE_RENEWAL_INTERVAL_MS) {
+      return current
     }
     const next = {
       ...current,

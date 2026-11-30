@@ -2,7 +2,7 @@
   "name": "@layernorm/overlay-agent-host",
   "version": "0.8.0",
   "description": "Outbound-only host that lets Overlay's own agents use this machine's tools, and runs private threads for Overlay Desktop.",
-  "license": "AGPL-3.0-only",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/LayerNorm/overlay.git",

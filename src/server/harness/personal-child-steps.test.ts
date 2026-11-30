@@ -14,9 +14,13 @@ const input = {
 }
 const delegation = { stepId: 'read', goal: 'Read the source', constraints: ['Do not write'], allowedToolIds: ['read'], maxCostMicros: 0 }
 
+const run = (change: Record<string, unknown> = {}) => ({
+  runId: 'root', workflowRunId: 'workflow', revision: 1, policy: { actorUserId: 'user', workspaceId: 'workspace' }, ...change,
+})
+
 beforeEach(() => {
   vi.resetAllMocks()
-  mocks.get.mockResolvedValue({ runId: 'root', workflowRunId: 'workflow', revision: 1 })
+  mocks.get.mockResolvedValue(run())
   mocks.apply.mockImplementation(async ({ operation }) => ({ conflict: false, snapshot: { children: [operation.child] } }))
 })
 
@@ -35,7 +39,16 @@ test('delegation retries use one deterministic admission and stable child budget
 test('revoked personal access and a stale workflow cannot admit children', async () => {
   mocks.refresh.mockRejectedValueOnce(new Error('Revoked'))
   await expect(admitPersonalHarnessChild(input, delegation, 'call')).rejects.toThrow('Revoked')
-  mocks.get.mockResolvedValue({ runId: 'root', workflowRunId: 'other', revision: 1 })
+  mocks.get.mockResolvedValue(run({ workflowRunId: 'other' }))
+  await expect(admitPersonalHarnessChild(input, delegation, 'call')).rejects.toThrow('delegation authority')
+  expect(mocks.apply).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['another person', { actorUserId: 'someone-else', workspaceId: 'workspace' }],
+  ['another workspace', { actorUserId: 'user', workspaceId: 'other-workspace' }],
+])('a run that belongs to %s cannot admit children', async (_case, policy) => {
+  mocks.get.mockResolvedValue(run({ policy }))
   await expect(admitPersonalHarnessChild(input, delegation, 'call')).rejects.toThrow('delegation authority')
   expect(mocks.apply).not.toHaveBeenCalled()
 })

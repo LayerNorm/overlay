@@ -600,7 +600,9 @@ describe('durable harness runs', () => {
       metadata: await ctx.db.query('harnessRuns').withIndex('by_runId', q => q.eq('runId', input.runId)).unique(),
     }))
     expect(persisted.planRows).toHaveLength(1)
-    expect(persisted.revisions).toHaveLength(1)
+    // The plan's own rows are the record; a separate history is no longer written.
+    expect(persisted.revisions).toHaveLength(0)
+    expect(fresh?.planRevision).toBe(1)
     expect(JSON.parse(persisted.metadata!.metadataJson)).not.toHaveProperty('plan')
     expect(JSON.parse(persisted.metadata!.metadataJson)).not.toHaveProperty('evidence')
     expect(JSON.parse(persisted.metadata!.metadataJson)).not.toHaveProperty('children')

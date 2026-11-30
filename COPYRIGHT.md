@@ -6,6 +6,6 @@ LayerNorm Inc. claims copyright only in first-party material it owns. Unless a f
 
 Third-party material remains copyright its respective owners and is governed by its own license and notice files. Git submodules and linked repositories are separate works and are not covered by this notice merely because this repository references them.
 
-Accepted contributors retain copyright in their contributions. The contributor terms in `CLA.md` grant LayerNorm Inc. the rights needed to distribute those contributions under the repository's open-source license and under separate commercial licenses while preserving appropriate attribution.
+Accepted contributors retain copyright in their contributions. The contributor terms in `CLA.md` grant LayerNorm Inc. the rights needed to distribute those contributions under the repository's license and under separate commercial licenses while preserving appropriate attribution.
 
 To report a missing or incorrect attribution, email `divyansh@layernorm.co`.

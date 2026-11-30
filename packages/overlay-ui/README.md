@@ -23,7 +23,7 @@ import { Button } from '@overlay/ui'
 
 ## License
 
-AGPL-3.0-only
+Business Source License 1.1 (`BUSL-1.1`). See the root [`LICENSE`](../../LICENSE).
 
 ### Floating surfaces
 

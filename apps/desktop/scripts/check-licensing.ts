@@ -9,11 +9,16 @@ const readJson = (relative: string): Record<string, any> =>
   JSON.parse(fs.readFileSync(path.join(root, relative), 'utf8'))
 const failures: string[] = []
 
-for (const relative of ['LICENSE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md']) {
+for (const relative of [
+  'LICENSE',
+  'TRADEMARKS.md',
+  'THIRD_PARTY_NOTICES.md',
+  'third_party/licenses/Overlay-Agent-Host-LICENSE'
+]) {
   if (!fs.existsSync(path.join(root, relative))) failures.push(`missing ${relative}`)
 }
-if (readJson('package.json').license !== 'AGPL-3.0-or-later') {
-  failures.push('root package.json must declare AGPL-3.0-or-later')
+if (readJson('package.json').license !== 'BUSL-1.1') {
+  failures.push('package.json must declare BUSL-1.1')
 }
 
 const allowedLicenseIds = new Set([
@@ -45,7 +50,7 @@ for (const [id, entry] of productionPackages(readBunLock(repositoryRoot), ['apps
   string,
   { name: string; version: string; optional: boolean }
 >) {
-  // Overlay's own Agent Host, AGPL like this app.
+  // Overlay's own Agent Host. Its license is in THIRD_PARTY_NOTICES.md.
   if (entry.name.startsWith('@layernorm/')) continue
   const manifest = installedManifest(entry.name, entry.version, repositoryRoot)
   if (!manifest) {

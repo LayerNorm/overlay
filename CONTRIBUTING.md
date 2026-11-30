@@ -45,7 +45,7 @@ bun run security:audit
 
 ## Licensing
 
-All first-party material stored directly in this repository is `AGPL-3.0-only`. Run `bun run license:check` when dependencies or package boundaries change. See `LICENSE`, `docs/self-hosting/licensing/license.mdx`, and `NOTICE.md`.
+All first-party material stored directly in this repository is under the Business Source License 1.1 (`BUSL-1.1`). Don't change the official license terms below the line in `LICENSE`, and copy any change to the parameters above it to the other copies that `license:check` compares. Run `bun run license:check` when dependencies or package boundaries change. See `LICENSE`, `docs/self-hosting/licensing/license.mdx`, and `NOTICE.md`.
 
 LayerNorm uses a Contributor License Agreement because accepted contributions may also be distributed under paid commercial licenses. The draft is in `CLA.md`. Outside contributors must sign by commenting `I have read the CLA Document and I hereby sign the CLA` on the pull request; the `CLA Signatures` workflow records identity, CLA version, timestamp, repository, and pull request. A checkbox is not a signature. **Do not merge outside contributions until that check is green.** The CLA text is still a draft until counsel finalizes governing-law and entity-signing terms; founder commits from `DevelopedByDev` are allowlisted.
 

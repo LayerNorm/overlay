@@ -1,6 +1,6 @@
 # Remove harness verification
 
-Status: in progress, written 2026-11-03. Forced plans, Phase 1, Phase 2 and the response UI are built. Phase 3 remains and waits for runs already in progress to finish. The Phase 3 PR deletes this plan.
+Status: in progress, written 2026-11-03. Forced plans, Phase 1, Phase 2 and the response UI are built. Phase 3 remains and waits for runs already in progress to finish; it is scheduled in Phase 5 of `HARNESS_SIMPLIFICATION_PLAN.md`. The Phase 3 PR deletes this plan.
 
 ## Decision
 
@@ -93,7 +93,7 @@ Existing rows keep their old fields, so plans saved with `evidenceTools` must st
 Only after no live run holds a `verification:` reservation or a `verifying` step. Confirm this with a read-only inventory, and don't commit the results.
 
 - Remove `record_verification`, `finalVerification`, `HarnessVerification` and `recordHarnessVerification`.
-- Remove the `'verification'` model purpose from `model-port-types.ts`, `model-preparation.ts`, `secure-model.ts` and Convex.
+- Check for any remaining old verification reservations, then remove their support from Convex. The unused `'verification'` model purpose type is already gone from the web code (PR #743, merged on 2026-11-30); Convex still accepts stored verification data.
 - Remove the `verification` evidence kind and the `verifying` status.
 - Remove the `requiresPlan` policy field and `answerOnly`, along with `hasPendingHarnessAnswer` and the `answerOnlyReady` check in `harnessCompletionIssues`.
 - Convex validators must keep accepting any stored documents that still have these fields. If old rows remain, clear them with a bounded migration before narrowing the schema, or leave the fields optional.
