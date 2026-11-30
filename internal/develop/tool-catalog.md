@@ -15,7 +15,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Automations | `list_automations`, `draft_automation_from_chat`, `create_automation`, `update_automation`, `pause_automation`, `delete_automation` |
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
-| Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
+| Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_edit_file`, `computer_view_image`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
 | Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
@@ -74,6 +74,26 @@ workspace Files when asked or in a room others can read (the same rule as
 (`approval_required` where there is no approval UI) and is refused when the
 workspace turned public links off. The Computer keeps the newest five stopped
 recordings and deletes the raw capture once the MP4 is written.
+
+### Files and typed input
+
+The rules are in the bridge protocol (`computer-files.ts`, `computer-tools.ts`), shared by cloud threads and private threads.
+
+- **`computer_read_file`** returns up to 256 KB, or the lines chosen with `startLine` and `lineCount`. It returns a
+  `revision` (the SHA-256 of the whole file) only for a complete UTF-8 file of up to 256 KB.
+- **`computer_edit_file`** replaces exact text in one existing file. It needs the revision the agent read, and returns
+  the next one. Edits match the original text and save together or not at all. The computer checks the revision again
+  just before saving, so a stale or repeated edit gets `stale_revision`. It needs no approval, like `computer_write_file`,
+  and shares its per-file lock. The lock covers only these tools: another program can still save in the brief gap before the rename.
+- **`computer_view_image`** shows the model a PNG, JPEG, WebP or GIF of up to 512 KB, 8,000 pixels per side and 40
+  million pixels. It checks the file's contents and structure, not its name, and doesn't decode the pixels.
+- **`computer_terminal`** takes typed input in sessions started with `interactive: true`. Each `write` sends up to 512
+  bytes and names the session's `inputOffset`, so a repeated write gets `stale_input_offset`. In Ask, every write needs
+  approval. `read` can wait up to 10 seconds (`waitMs`).
+- **Older Agent Hosts** get `edit_unsupported` or `terminal_input_unsupported`, and nothing is sent to them. There is no
+  fallback to a whole-file write or to another computer.
+
+Searches use `rg` in `computer_exec`, so there are no grep or glob tools.
 
 ## How tool calls appear in chat
 

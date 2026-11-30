@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -97,6 +98,41 @@ test('a Computer tool call reaches the Mac through the host channel and comes ba
     assert.match(output, /terminal-ok/)
     await assert.rejects(instance.readFile('/etc/hosts'), (error: unknown) => error instanceof LocalComputerError && error.code === 'outside_approved_folders')
     assert.ok([...mac.repository.calls.values()].every((call) => call.status === 'completed'))
+  } finally { await mac.close() }
+})
+
+test('an older host refuses edits and typed input before anything is sent, and never reads part of a file as all of it', async () => {
+  const mac = await connectedMac()
+  try {
+    const computer = (await mac.service.findForUser({ workspaceId: 'ws-1', userId: 'user-1' }))!
+    const old = new LocalHostSandboxInstance(computer, mac.service, { userId: 'user-1', toolName: 'computer_edit_file' })
+    const code = (expected: string) => (error: unknown) => (error as { code?: string }).code === expected
+    const contents = new TextEncoder().encode('new')
+    const expectedRevision = createHash('sha256').update('old').digest('hex')
+    const path = join(mac.root, 'a.txt')
+    await writeFile(path, 'old')
+    await assert.rejects(old.replaceFile({ path, contents, expectedRevision }), code('edit_unsupported'))
+    for (const [command, args] of [['terminal_start', { command: 'cat', interactive: true }], ['terminal_write', { id: 't-0123456789ab', text: 'x', inputOffset: 0 }]] as const) {
+      await assert.rejects(runComputerDriverCommand(old, command, args, { requireDesktop: false }), code('terminal_input_unsupported'))
+    }
+    assert.equal(mac.repository.calls.size, 0)
+
+    const updated = new LocalHostSandboxInstance(
+      { ...computer, capability: { ...computer.capability, features: [...computer.capability.features, 'file_replace', 'terminal_input'] } },
+      mac.service, { userId: 'user-1', toolName: 'computer_edit_file' },
+    )
+    await updated.replaceFile({ path, contents, expectedRevision })
+    assert.equal(await readFile(path, 'utf8'), 'new')
+    await assert.rejects(updated.replaceFile({ path, contents, expectedRevision }), code('stale_revision'))
+    const { id } = await runComputerDriverCommand(updated, 'terminal_start', { command: 'read x; echo "got $x"', interactive: true }, { requireDesktop: false })
+    await runComputerDriverCommand(updated, 'terminal_write', { id, text: 'hi\n', inputOffset: 0 }, { requireDesktop: false })
+    const read = await runComputerDriverCommand(updated, 'terminal_read', { id, waitMs: 5_000 }, { requireDesktop: false })
+    assert.equal(read.output, 'got hi\n')
+
+    await writeFile(path, 'x'.repeat(513 * 1024))
+    const part = (await updated.readFilePart(path))!
+    assert.deepEqual([part.bytes.length, part.totalBytes], [512 * 1024, 513 * 1024])
+    await assert.rejects(updated.readFile(path), code('file_too_large'))
   } finally { await mac.close() }
 })
 

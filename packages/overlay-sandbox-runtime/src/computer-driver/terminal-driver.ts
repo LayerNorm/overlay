@@ -9,6 +9,9 @@ TERMINAL_LIMIT = 8
 TERMINAL_DEFAULT_READ_BYTES = 32 * 1024
 TERMINAL_MAX_READ_BYTES = 64 * 1024
 TERMINAL_CANCEL_WAIT_SECONDS = 1
+TERMINAL_INPUT_MAX_BYTES = 512
+TERMINAL_READ_MAX_WAIT_MS = 10000
+TERMINAL_READ_POLL_SECONDS = 0.1
 
 
 @contextlib.contextmanager
@@ -98,6 +101,9 @@ def terminal_running_count():
 def terminal_start(request):
     command = request.get("terminalCommand")
     cwd = request.get("cwd")
+    interactive = request.get("interactive", False)
+    if not isinstance(interactive, bool):
+        raise DriverError("invalid_input", "interactive must be true or false.")
     if not isinstance(command, str) or not command.strip() or len(command) > 100000 or "\x00" in command:
         raise DriverError("invalid_input", "command must contain between 1 and 100000 characters.")
     if cwd is not None and (
@@ -125,12 +131,19 @@ def terminal_start(request):
 
         wrapper = 'sh -c "$1"; status=$?; printf "%s\\n" "$status" > "$2/exit.tmp" && mv "$2/exit.tmp" "$2/exit"'
         output_path = os.path.join(directory, "out.log")
+        input_descriptor = None
         try:
+            if interactive:
+                # A named pipe, because each call runs in a new driver process. The command holds both ends, so opening
+                # it never blocks and its input never ends between writes.
+                os.mkfifo(os.path.join(directory, "stdin"), 0o600)
+                terminal_write_text(os.path.join(directory, "input_offset"), "0")
+                input_descriptor = os.open(os.path.join(directory, "stdin"), os.O_RDWR)
             with open(output_path, "ab") as output:
                 process = subprocess.Popen(
                     [setsid, shell, "-c", wrapper, "overlay-terminal", command, directory],
                     cwd=cwd,
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.DEVNULL if input_descriptor is None else input_descriptor,
                     stdout=output,
                     stderr=subprocess.STDOUT,
                     env=dict(os.environ),
@@ -139,8 +152,93 @@ def terminal_start(request):
         except (OSError, ValueError):
             shutil.rmtree(directory, ignore_errors=True)
             raise DriverError("terminal_start_failed", "The terminal command could not be started.")
+        finally:
+            if input_descriptor is not None:
+                os.close(input_descriptor)
         terminal_write_text(os.path.join(directory, "pid"), str(process.pid))
-    return {"id": session_id, "pid": process.pid}
+    result = {"id": session_id, "pid": process.pid}
+    if interactive:
+        result["inputOffset"] = 0
+    return result
+
+
+def terminal_input_offset(directory):
+    """Bytes of input this session has accepted, or None when it does not take input."""
+    try:
+        with open(os.path.join(directory, "input_offset"), "r", encoding="utf-8") as handle:
+            return required_integer(int(handle.read()), "input_offset", 0, 2**53 - 1)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise DriverError("terminal_driver_failed", "The terminal session input state is invalid.")
+
+
+def terminal_save_input_offset(directory, offset):
+    temporary = os.path.join(directory, "input_offset.tmp")
+    terminal_write_text(temporary, str(offset))
+    os.replace(temporary, os.path.join(directory, "input_offset"))
+
+
+def terminal_not_running():
+    return DriverError("terminal_not_running", "This command has ended, so nothing was sent. Read its output.")
+
+
+def terminal_input_uncertain():
+    return DriverError("input_uncertain", "Some or all of this text may have been sent. Read the output and do not send it again.")
+
+
+def terminal_write(request):
+    text = request.get("text")
+    content = text.encode("utf-8", errors="replace") if isinstance(text, str) else b""
+    if not content or len(content) > TERMINAL_INPUT_MAX_BYTES or b"\x00" in content:
+        raise DriverError("invalid_input", "text must be between 1 and 512 bytes, without NUL.")
+    expected = required_integer(request.get("inputOffset"), "inputOffset", 0, 2**53 - 1)
+    directory, pid = terminal_load_session(request.get("id"))
+    lock = os.open(os.path.join(directory, "input.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        offset = terminal_input_offset(directory)
+        if offset is None:
+            raise DriverError("terminal_not_interactive", "This session does not take input. Start a new one with interactive: true.")
+        if not terminal_running(directory, pid):
+            raise terminal_not_running()
+        if offset != expected:
+            raise DriverError(
+                "stale_input_offset",
+                "This session has already accepted other input, so nothing was sent. Read its output before deciding what to send.",
+                detail={"inputOffset": offset},
+            )
+        try:
+            pipe = os.open(os.path.join(directory, "stdin"), os.O_WRONLY | os.O_NONBLOCK)
+        except OSError as error:
+            if error.errno == errno.ENXIO:
+                raise terminal_not_running()
+            raise
+        try:
+            next_offset = offset + len(content)
+            # Saved before sending: after a crash the text may be lost, but a repeated call is refused.
+            terminal_save_input_offset(directory, next_offset)
+            try:
+                written = os.write(pipe, content)
+            except BlockingIOError:
+                terminal_save_input_offset(directory, offset)
+                raise DriverError(
+                    "input_busy",
+                    "The command is not reading its input yet, so nothing was sent. Read its output, then try again.",
+                    detail={"inputOffset": offset},
+                )
+            except BrokenPipeError:
+                terminal_save_input_offset(directory, offset)
+                raise terminal_not_running()
+            except OSError:
+                raise terminal_input_uncertain()
+            if written != len(content):
+                raise terminal_input_uncertain()
+            return {"id": request.get("id"), "acceptedBytes": written, "nextInputOffset": next_offset}
+        finally:
+            os.close(pipe)
+    finally:
+        os.close(lock)
 
 
 def terminal_read(request):
@@ -153,8 +251,16 @@ def terminal_read(request):
         2**31 - 1,
     )
     max_bytes = min(requested_max_bytes, TERMINAL_MAX_READ_BYTES)
+    wait_ms = required_integer(request.get("waitMs", 0), "waitMs", 0, TERMINAL_READ_MAX_WAIT_MS)
+    deadline = time.monotonic() + wait_ms / 1000
+    output_path = os.path.join(directory, "out.log")
     try:
-        with open(os.path.join(directory, "out.log"), "rb") as output:
+        # Checked before reading, so output written just before the command ended is not missed.
+        running = terminal_running(directory, pid)
+        while running and time.monotonic() < deadline and os.path.getsize(output_path) <= offset:
+            time.sleep(TERMINAL_READ_POLL_SECONDS)
+            running = terminal_running(directory, pid)
+        with open(output_path, "rb") as output:
             size = os.fstat(output.fileno()).st_size
             start = min(offset, size)
             output.seek(start)
@@ -162,13 +268,17 @@ def terminal_read(request):
     except OSError:
         raise DriverError("terminal_not_found", "The terminal session output was not found.")
     next_offset = start + len(content)
-    return {
+    result = {
         "output": content.decode("utf-8", errors="replace"),
         "nextOffset": next_offset,
-        "running": terminal_running(directory, pid),
+        "running": running,
         "exitCode": terminal_exit_code(directory),
         "truncated": next_offset < size,
     }
+    input_offset = terminal_input_offset(directory)
+    if input_offset is not None:
+        result["inputOffset"] = input_offset
+    return result
 
 
 def terminal_cancel(request):

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -126,7 +127,7 @@ test('screen control reports unsupported off macOS instead of guessing', async (
     const shot = await f.executor.execute(call({ kind: 'driver', command: 'screenshot', args: {} }))
     assert.equal(shot.ok ? '' : shot.error.code, 'desktop_unsupported')
     const capability = await f.executor.capability()
-    assert.deepEqual(capability.features.filter((feature) => feature !== 'browser'), ['exec', 'files', 'terminal'])
+    assert.deepEqual(capability.features.filter((feature) => feature !== 'browser'), ['exec', 'files', 'terminal', 'file_replace', 'terminal_input'])
     assert.equal(capability.os, 'linux')
   } finally { await f.cleanup() }
 })
@@ -185,4 +186,74 @@ test('a folder approved a moment ago works on the next call, without waiting for
     assert.deepEqual(refused.ok ? null : refused.error.code, 'outside_approved_folders')
     assert.equal(refreshes, 1)
   } finally { await f.cleanup() }
+})
+
+test('an edit saves only over the revision that was read and keeps the file safe', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  const replace = (path: string, text: string, expectedRevision: string) =>
+    f.executor.execute(call({ kind: 'replace_file', path, contentsBase64: Buffer.from(text).toString('base64'), expectedRevision }))
+  const code = (outcome: Awaited<ReturnType<typeof replace>>) => outcome.ok ? 'ok' : outcome.error.code
+  try {
+    const path = join(f.root, 'run.sh')
+    await writeFile(path, 'v1'); await chmod(path, 0o750)
+    // Two edits of the same revision at once: exactly one wins.
+    const both = await Promise.all([replace(path, 'v2', sha('v1')), replace(path, 'v3', sha('v1'))])
+    assert.deepEqual(both.map(code), ['ok', 'stale_revision'])
+    assert.equal(await readFile(path, 'utf8'), 'v2')
+    assert.equal((await stat(path)).mode & 0o777, 0o750)
+    assert.equal(code(await replace(path, 'v2', sha('v1'))), 'stale_revision')
+    await writeFile(path, 'x'.repeat(300 * 1024))
+    assert.equal(code(await replace(path, 'small', sha('x'.repeat(300 * 1024)))), 'stale_revision')
+
+    await symlink(path, join(f.root, 'link.sh'))
+    assert.equal(code(await replace(join(f.root, 'link.sh'), 'no', sha('v2'))), 'invalid_input')
+    assert.equal(code(await replace(join(f.root, 'none'), 'no', sha('v2'))), 'not_found')
+    assert.equal(code(await replace(f.root, 'no', sha('v2'))), 'invalid_input')
+    assert.equal(code(await replace(join(f.outside, 'secret.txt'), 'no', sha('outside'))), 'outside_approved_folders')
+    assert.equal(await readFile(join(f.outside, 'secret.txt'), 'utf8'), 'outside')
+    assert.deepEqual((await readdir(f.root)).filter(name => name.endsWith('.tmp')), [])
+    assert.ok((await f.executor.capability()).features.includes('file_replace'))
+  } finally { await f.cleanup() }
+})
+
+test('an interactive session takes each input once', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  const driver = async (command: 'terminal_start' | 'terminal_read' | 'terminal_write' | 'terminal_cancel', args: Record<string, unknown>) => {
+    const outcome = await f.executor.execute(call({ kind: 'driver', command, args }))
+    return outcome.ok ? outcome.result : { code: outcome.error.code, ...outcome.error.detail }
+  }
+  try {
+    const { id } = await driver('terminal_start', { interactive: true, command: 'while read line; do echo "got $line"; [ "$line" = end ] && exit 3; done' })
+    const typed = { id, text: 'one\n', inputOffset: 0 }
+    const both = await Promise.all([driver('terminal_write', typed), driver('terminal_write', typed)])
+    assert.deepEqual(both[0], { id, acceptedBytes: 4, nextInputOffset: 4 })
+    assert.deepEqual(both[1], { code: 'stale_input_offset', inputOffset: 4 })
+    const first = await driver('terminal_read', { id, waitMs: 5_000 })
+    assert.deepEqual([first.output, first.inputOffset, first.running], ['got one\n', 4, true])
+    await driver('terminal_write', { id, text: 'end\n', inputOffset: 4 })
+    let last = await driver('terminal_read', { id, offset: first.nextOffset, waitMs: 5_000 })
+    for (let attempt = 0; attempt < 40 && last.running; attempt++) last = await driver('terminal_read', { id, offset: last.nextOffset, waitMs: 250 })
+    assert.equal(last.exitCode, 3)
+    assert.equal((await driver('terminal_write', { id, text: 'x', inputOffset: 8 })).code, 'terminal_not_running')
+
+    // A command that never reads fills the pipe: nothing more is sent, and the offset doesn't move.
+    const full = await driver('terminal_start', { interactive: true, command: 'sleep 30' })
+    let offset = 0
+    let result: Record<string, unknown> = {}
+    for (let attempt = 0; attempt < 400 && !result.code; attempt++) {
+      result = await driver('terminal_write', { id: full.id, text: 'y'.repeat(512), inputOffset: offset })
+      if (!result.code) offset = Number(result.nextInputOffset)
+    }
+    assert.deepEqual(result, { code: 'input_busy', inputOffset: offset })
+    assert.equal((await driver('terminal_read', { id: full.id })).inputOffset, offset)
+    assert.equal((await driver('terminal_cancel', { id: full.id })).running, false)
+
+    const plain = await driver('terminal_start', { command: 'cat; sleep 30' })
+    assert.equal((await driver('terminal_write', { id: plain.id, text: 'x', inputOffset: 0 })).code, 'terminal_not_interactive')
+    const started = Date.now()
+    assert.equal((await driver('terminal_read', { id: plain.id, waitMs: 300 })).output, '')
+    assert.ok(Date.now() - started >= 250)
+    assert.equal((await driver('terminal_write', { id: plain.id, text: 'é'.repeat(300), inputOffset: 0 })).code, 'invalid_input')
+  } finally { await f.executor.shutdown(); await f.cleanup() }
 })

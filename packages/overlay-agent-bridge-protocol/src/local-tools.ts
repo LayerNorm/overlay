@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { computerFileRevisionSchema } from './computer-files.js'
 import { browserToolRequestSchema } from './browser-tools.js'
 
 /**
@@ -13,7 +14,13 @@ export const MAX_LOCAL_TOOL_RESULT_BYTES = 768 * 1024
 export const MAX_LOCAL_TOOL_REQUEST_BYTES = 640 * 1024
 export const LOCAL_TOOL_POLL_WAIT_MAX_MS = 20_000
 
-export const LOCAL_TOOL_FEATURES = ['exec', 'files', 'terminal', 'screenshot', 'input', 'browser'] as const
+/**
+ * A server rejects a host that advertises a feature it doesn't know, so a new name must reach production web before
+ * any released host sends it, and must stay accepted afterwards.
+ */
+export const LOCAL_TOOL_FEATURES = [
+  'exec', 'files', 'terminal', 'screenshot', 'input', 'browser', 'file_replace', 'terminal_input',
+] as const
 export type LocalToolFeature = (typeof LOCAL_TOOL_FEATURES)[number]
 
 export const localToolsCapabilitySchema = z.object({
@@ -31,7 +38,7 @@ const localPath = z.string().trim().min(1).max(4096).refine((value) => !value.in
 export const LOCAL_DRIVER_COMMANDS = [
   'capabilities', 'screenshot', 'wait', 'click', 'move', 'drag', 'type', 'key', 'scroll',
   'browser_ensure', 'browser', 'open_url',
-  'terminal_start', 'terminal_read', 'terminal_cancel', 'terminal_list',
+  'terminal_start', 'terminal_read', 'terminal_write', 'terminal_cancel', 'terminal_list',
 ] as const
 export type LocalDriverCommand = (typeof LOCAL_DRIVER_COMMANDS)[number]
 
@@ -44,6 +51,13 @@ export const localToolRequestSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({ kind: z.literal('read_file'), path: localPath, maxBytes: z.number().int().positive().max(512 * 1024) }).strict(),
   z.object({ kind: z.literal('write_file'), path: localPath, contentsBase64: z.string().max(MAX_LOCAL_TOOL_REQUEST_BYTES) }).strict(),
+  /** Saves only if the file still has this revision. Needs the host's `file_replace` feature. */
+  z.object({
+    kind: z.literal('replace_file'),
+    path: localPath,
+    contentsBase64: z.string().max(MAX_LOCAL_TOOL_REQUEST_BYTES),
+    expectedRevision: computerFileRevisionSchema,
+  }).strict(),
   z.object({ kind: z.literal('list_files'), path: localPath }).strict(),
   z.object({
     kind: z.literal('driver'),

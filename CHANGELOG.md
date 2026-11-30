@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Let agents edit part of a file, look at image files, and type into running commands. Edits are saved only if the file hasn't changed since the agent read it, and in Ask every typed input needs approval. On a person's own computer, edits and typing need the next Agent Host release; so do private threads' new tools.
+- Fix private threads stopping other threads' terminal sessions when a turn ended. A thread now stops only its own, and they stay open while it waits for approval.
 - Correct what the Getting started help says about Personal and Workspace: moving an item to Workspace can't be undone, and people who join later can see what's already there. The Agents and Getting started pages now also say the switch is in the sidebar, not at the top of it.
 - Save less to the database while agents work. A run's lease is saved again only after 5 minutes, though every access, ownership, stop and deadline check still happens each time, and plan history that nothing reads is no longer stored. This also means fewer conflicts when tools run at the same time.
 - Remove the old automation runner, which nothing starts any more, along with its small per-run workflow fee. Scheduled, manual and test runs already use agent threads or chats, so they work as before. Self-hosted deployments should let old automation runs and approvals finish before updating.

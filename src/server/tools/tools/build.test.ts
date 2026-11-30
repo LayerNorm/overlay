@@ -194,6 +194,47 @@ test('computer_recording fails closed for a public link where no one can approve
   })
 })
 
+test('typing into a terminal asks every time, and fails closed where no one can approve it', async () => {
+  const build = (extra: Partial<Parameters<typeof buildOverlayToolSet>[0]> = {}) => buildOverlayToolSet({
+    userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_terminal'], ...extra,
+  }).computer_terminal as unknown as {
+    execute: (input: unknown, options: unknown) => Promise<{ error?: string }>
+    needsApproval?: (input: unknown, options: unknown) => boolean | Promise<boolean>
+  }
+  const write = { action: 'write', id: 't-000000000000', text: 'y\n', inputOffset: 0 }
+  assert.equal(await build({ computerApprovalContext: 'work' }).needsApproval?.(write, {}), true)
+  assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.(write, {}), false)
+  assert.equal((await build().execute(write, {})).error, 'approval_required')
+  assert.equal((await build().execute({ action: 'read', id: write.id, waitMs: 10 }, {})).error, 'Computers need a workspace context.')
+})
+
+test('computer reads take a line range, edits need a revision, and viewed images reach the model as images', async () => {
+  const tools = buildOverlayToolSet({
+    userId: 'user-test', baseUrl: 'http://localhost:3000',
+    allowedToolIds: ['computer_read_file', 'computer_edit_file', 'computer_view_image'],
+  }) as ToolSet
+  const valid = async (name: string, input: unknown) => (await asSchema(tools[name]!.inputSchema).validate!(input)).success
+  const read = await asSchema(tools.computer_read_file!.inputSchema).validate!({ path: '/a', startLine: 2, lineCount: 5, target: 'local' })
+  assert.deepEqual(read.success && read.value, { path: '/a', startLine: 2, lineCount: 5, target: 'local' })
+  const edits = [{ oldText: 'a', newText: 'b' }]
+  assert.equal(await valid('computer_edit_file', { path: '/a', expectedRevision: 'a'.repeat(64), edits }), true)
+  assert.equal(await valid('computer_edit_file', { path: '/a', edits }), false)
+  assert.equal(await valid('computer_edit_file', { path: 'a', expectedRevision: 'a'.repeat(64), edits }), false)
+  assert.equal(tools.computer_edit_file!.needsApproval, undefined)
+
+  const image = new Uint8Array([1, 2, 3])
+  const output = { success: true, path: '/a.png', width: 4, height: 5, mediaType: 'image/png', image }
+  assert.deepEqual(await tools.computer_view_image!.toModelOutput!({ output, input: {}, toolCallId: 'v' } as never), {
+    type: 'content',
+    value: [
+      { type: 'text', text: '/a.png: 4 by 5 pixels.' },
+      { type: 'file', data: { type: 'data', data: image }, mediaType: 'image/png' },
+    ],
+  })
+  assert.deepEqual(await tools.computer_view_image!.toModelOutput!({ output: { success: false, error: 'No file' }, input: {}, toolCallId: 'v' } as never),
+    { type: 'text', value: 'No file' })
+})
+
 test('computer input fails closed before operate for typing while scroll still operates', async () => {
   const tools = buildOverlayToolSet({
     userId: 'user-test',

@@ -92,15 +92,40 @@ export const computerBrowserFields = {
   index: z.number().int().min(0).max(49).optional(),
 }
 
+/** One write is small enough for a pipe to take it whole or not at all (PIPE_BUF is at least 512 bytes). */
+export const COMPUTER_TERMINAL_INPUT_MAX_BYTES = 512
+export const COMPUTER_TERMINAL_WAIT_MAX_MS = 10_000
+const terminalText = z.string().min(1).max(COMPUTER_TERMINAL_INPUT_MAX_BYTES)
+const terminalOffset = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const terminalWait = z.number().int().min(0).max(COMPUTER_TERMINAL_WAIT_MAX_MS)
+
+/** How to type into a session, added to each runtime's description of `computer_terminal`. */
+export const COMPUTER_TERMINAL_INPUT_DESCRIPTION =
+  'To answer prompts or use a line-based REPL, start with interactive: true, then use write with the text (end it with a '
+  + 'newline to submit) and inputOffset: 0 at first, then the nextInputOffset from the last write. Read with waitMs to wait for a reply. '
+  + 'If a write fails or its result is lost, read the output and the current inputOffset before doing anything else, and never '
+  + 'resend text that may have been sent. This is a pipe, not a full terminal: full-screen apps, password prompts and end-of-file '
+  + 'do not work, so use cancel to stop. Every write may require approval. Never send passwords, tokens or other secrets.'
+
 export const computerTerminalIdSchema = z.string().regex(/^t-[0-9a-f]{12}$/)
 
 export const computerTerminalVariants = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('start'), command: z.string().min(1).max(100000), cwd: z.string().max(4096).optional() }).strict(),
+  z.object({ action: z.literal('start'), command: z.string().min(1).max(100000), cwd: z.string().max(4096).optional(), interactive: z.boolean().optional() }).strict(),
   z.object({
     action: z.literal('read'),
     id: computerTerminalIdSchema,
     offset: z.number().int().min(0).optional(),
     maxBytes: z.number().int().min(1).max(65536).optional(),
+    waitMs: terminalWait.optional(),
+  }).strict(),
+  z.object({
+    action: z.literal('write'),
+    id: computerTerminalIdSchema,
+    text: terminalText.refine(
+      (value) => new TextEncoder().encode(value).length <= COMPUTER_TERMINAL_INPUT_MAX_BYTES && !value.includes('\0'),
+      `text must be at most ${COMPUTER_TERMINAL_INPUT_MAX_BYTES} bytes, without NUL.`,
+    ),
+    inputOffset: terminalOffset,
   }).strict(),
   z.object({ action: z.literal('cancel'), id: computerTerminalIdSchema, signal: z.enum(['INT', 'TERM', 'KILL']).optional() }).strict(),
   z.object({ action: z.literal('list') }).strict(),
@@ -108,13 +133,17 @@ export const computerTerminalVariants = z.discriminatedUnion('action', [
 export type ComputerTerminalAction = z.infer<typeof computerTerminalVariants>
 
 export const computerTerminalFields = {
-  action: z.enum(['start', 'read', 'cancel', 'list']),
+  action: z.enum(['start', 'read', 'write', 'cancel', 'list']),
   command: z.string().min(1).max(100000).optional(),
   cwd: z.string().max(4096).optional(),
   id: computerTerminalIdSchema.optional(),
   offset: z.number().int().min(0).optional(),
   maxBytes: z.number().int().min(1).max(65536).optional(),
   signal: z.enum(['INT', 'TERM', 'KILL']).optional(),
+  interactive: z.boolean().optional().describe('start: keep input open so write can type into the command'),
+  text: terminalText.optional().describe('write: text to type, up to 512 bytes'),
+  inputOffset: terminalOffset.optional().describe('write: bytes of input already accepted by this session'),
+  waitMs: terminalWait.optional().describe('read: wait up to this long for new output or for the command to end'),
 }
 
 /**
@@ -162,7 +191,8 @@ export function computerToolRequiresApproval(toolName: string, input: unknown): 
   if (computerActionRequiresApproval(toolName, input)) return true
   if (toolName === 'computer_exec') return true
   const action = input && typeof input === 'object' && !Array.isArray(input) ? (input as { action?: unknown }).action : undefined
-  if (toolName === 'computer_terminal') return action === 'start'
+  // Text typed into a shell or a REPL can run anything, so every write asks, not only the start.
+  if (toolName === 'computer_terminal') return action === 'start' || action === 'write'
   // Recording itself is private; making it public shares the screen outside the workspace.
   if (toolName === 'computer_recording') return action === 'stop' && (input as { public?: unknown }).public === true
   return false

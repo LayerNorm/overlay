@@ -1,4 +1,5 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
 import { refusesRoomItem, roomCreateScope, roomListScope, ROOM_PERSONAL_ITEM_ERROR } from './room-scope'
 import {
   computerRecordingChapters,
@@ -12,7 +13,13 @@ import {
 import type { SandboxInstance } from '@overlay/sandbox-runtime'
 import {
   computerInputDriverCommand,
+  editComputerTextFile,
+  lineChanges,
+  readComputerTextFile,
+  viewComputerImageFile,
   type ComputerBrowserAction,
+  type ComputerFileAccess,
+  type ComputerFileEdit,
   type ComputerInputAction,
   type ComputerTerminalAction,
 } from '@layernorm/overlay-agent-bridge-protocol'
@@ -24,6 +31,7 @@ import {
   runBrowserAction as runComputerBrowserAction,
   runComputerDriverCommand,
   run as runComputerDesktopCommand,
+  saveCloudComputerFile,
 } from '@/server/computers/ComputerDesktopDriver'
 import {
   ComputerServiceError,
@@ -1057,7 +1065,6 @@ export async function executeDraftSkillFromChat(
  * service apply its owner/agent-creator access rules.
  */
 const COMPUTER_EXEC_MAX_OUTPUT_CHARS = 40_000
-const COMPUTER_READ_MAX_BYTES = 256 * 1024
 const COMPUTER_EXEC_TIMEOUT_DEFAULT_MS = 60_000
 const COMPUTER_EXEC_TIMEOUT_MAX_MS = 300_000
 const COMPUTER_TERMINAL_ENV_TTL_MS = 30 * 60 * 1000
@@ -1323,63 +1330,67 @@ export async function executeComputerExec(
   }
 }
 
+/** File access for the shared read, edit and image rules, on whichever computer the call resolved to. */
+function computerFileAccess(instance: SandboxInstance): ComputerFileAccess {
+  const local = isLocalHostSandboxInstance(instance) ? instance : null
+  return {
+    read: async (path) => {
+      if (local) return await local.readFilePart(path)
+      const bytes = await instance.readFile(path)
+      return bytes && { bytes, totalBytes: bytes.length }
+    },
+    replace: async (input) => local ? await local.replaceFile(input) : await saveCloudComputerFile(instance, input),
+    sha256: (bytes) => createHash('sha256').update(bytes).digest('hex'),
+  }
+}
+
 export async function executeComputerReadFile(
+  options: OverlayToolsOptions,
+  input: { path: string; startLine?: number; lineCount?: number; target?: ComputerTarget },
+) {
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_read_file' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const result = await resolved.operate((instance) => readComputerTextFile(computerFileAccess(instance), input))
+    return result.success ? { ...result, computerId: resolved.computer.id } : result
+  } catch (err) {
+    return computerErrorResult(err, 'Computer file read failed')
+  }
+}
+
+export async function executeComputerEditFile(
+  options: OverlayToolsOptions,
+  input: { path: string; expectedRevision: string; edits: ComputerFileEdit[]; target?: ComputerTarget },
+) {
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_edit_file' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const result = await resolved.operate((instance) => editComputerTextFile(computerFileAccess(instance), input), 120_000)
+    return result.success ? { ...result, computerId: resolved.computer.id } : result
+  } catch (err) {
+    return computerErrorResult(err, 'Computer file edit failed')
+  }
+}
+
+export async function executeComputerViewImage(
   options: OverlayToolsOptions,
   input: { path: string; target?: ComputerTarget },
 ) {
-  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_read_file' })
-  if (!resolved.ok) return { success: false, error: resolved.error }
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_view_image' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
   try {
-    const bytes = await resolved.operate((instance) => instance.readFile(input.path))
-    if (bytes === null) {
-      return { success: false, error: `No file at ${input.path}` }
-    }
-    const sliced = bytes.length > COMPUTER_READ_MAX_BYTES
-      ? bytes.subarray(0, COMPUTER_READ_MAX_BYTES)
-      : bytes
-    return {
-      success: true,
-      path: input.path,
-      contents: new TextDecoder().decode(sliced),
-      bytes: bytes.length,
-      truncated: bytes.length > COMPUTER_READ_MAX_BYTES,
-      computerId: resolved.computer.id,
-    }
+    const result = await resolved.operate((instance) => viewComputerImageFile(computerFileAccess(instance), input))
+    return result.success ? { ...result, computerId: resolved.computer.id } : result
   } catch (err) {
-    return computerErrorResult(err, 'Computer file read failed')
+    return computerErrorResult(err, 'Failed to view the image')
   }
 }
 
 /** Old files larger than this are rewritten without line counts. */
 const COMPUTER_DIFF_MAX_BYTES = 1024 * 1024
 
-function splitLines(text: string): string[] {
-  if (!text) return []
-  const lines = text.split('\n')
-  if (text.endsWith('\n')) lines.pop()
-  return lines
-}
-
 function countLines(text: string): number {
-  return splitLines(text).length
-}
-
-/**
- * Lines added and removed between two versions, counted as a multiset difference. It matches a diff's counts for
- * ordinary edits; moved lines count as unchanged.
- */
-export function lineChanges(before: string, after: string): { linesAdded: number; linesRemoved: number } {
-  const remaining = new Map<string, number>()
-  for (const line of splitLines(before)) remaining.set(line, (remaining.get(line) ?? 0) + 1)
-  let linesAdded = 0
-  for (const line of splitLines(after)) {
-    const left = remaining.get(line) ?? 0
-    if (left > 0) remaining.set(line, left - 1)
-    else linesAdded++
-  }
-  let linesRemoved = 0
-  for (const left of remaining.values()) linesRemoved += left
-  return { linesAdded, linesRemoved }
+  return lineChanges('', text).linesAdded
 }
 
 export async function executeComputerWriteFile(
@@ -1393,9 +1404,12 @@ export async function executeComputerWriteFile(
     const previous = await resolved.operate(async (instance) => {
       // Read the old text first so the row can say "Created" or "Edited +a −b". A failed read only drops the counts.
       const before = await instance.readFile(input.path).catch((_error) => undefined)
-      await instance.writeFiles([{ path: input.path, contents: bytes }])
+      // The Agent Host takes the same per-file lock for its own writes.
+      if (isLocalHostSandboxInstance(instance) || !input.path.startsWith('/')) {
+        await instance.writeFiles([{ path: input.path, contents: bytes }])
+      } else await saveCloudComputerFile(instance, { path: input.path, contents: bytes })
       return before
-    })
+    }, 120_000)
     const changes = previous === undefined ? {}
       : previous === null ? { created: true, linesAdded: countLines(input.contents), linesRemoved: 0 }
         : previous.length <= COMPUTER_DIFF_MAX_BYTES

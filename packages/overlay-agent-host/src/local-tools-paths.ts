@@ -33,7 +33,7 @@ async function realRoots(grant: Extract<FilesystemGrant, { mode: 'selected_roots
  * ancestor is resolved through symlinks and the missing tail is appended, so a
  * write into a new folder is checked against where it will actually land.
  */
-async function realLocation(path: string): Promise<string> {
+export async function realLocation(path: string): Promise<string> {
   let current = path
   for (;;) {
     try { return resolve(await realpath(current), relative(current, path)) } catch (error) {
@@ -44,13 +44,18 @@ async function realLocation(path: string): Promise<string> {
   }
 }
 
+/** The path as it was named, before links are followed. Not checked against the grant. */
+export function unresolvedLocalToolPath(grant: FilesystemGrant, input: string): string {
+  return resolve(localToolsBaseDirectory(grant), expandHome(input))
+}
+
 /**
  * Resolves a model-supplied path and enforces the approved roots. Symlinks are
  * followed before the check, so a link inside a root cannot reach outside it.
  * Approved roots are a scope, not an operating-system sandbox.
  */
 export async function resolveLocalToolPath(grant: FilesystemGrant, input: string, mode: 'read' | 'write'): Promise<string> {
-  const absolute = resolve(localToolsBaseDirectory(grant), expandHome(input))
+  const absolute = unresolvedLocalToolPath(grant, input)
   if (grant.mode === 'all_user_files') return absolute
   const roots = await realRoots(grant)
   void mode
