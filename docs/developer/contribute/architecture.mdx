@@ -75,8 +75,8 @@ resolution. Host routes are explicit BFF exceptions because they use outbound ma
 method-scoped opaque credentials plus Ed25519 request proofs and atomic nonces. Route handlers
 never select a provider directly; both modes use `ConnectedAgentRepository` from app data.
 
-Overlay Cloud machines are provisioned for Computers and, later, for hosted other-agents; the
-private runtime is Box. The browser sees `Overlay Cloud`, an environment, and lease state, not a
+Overlay Cloud machines are provisioned for Computers. Outside agents join through MCP and run in
+their own apps, so Overlay doesn't host them. The private runtime is Box. The browser sees `Overlay Cloud`, an environment, and lease state, not a
 provider object.
 
 Clients should not call model providers, billing providers, identity admin APIs, object storage, or Convex directly unless a route explicitly exists for that surface.
