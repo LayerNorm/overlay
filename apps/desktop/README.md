@@ -52,7 +52,9 @@ repository's GitHub Releases, which the auto-updater reads.
 
 ## License
 
-AGPL-3.0-or-later ([LICENSE](LICENSE)). Overlay branding is not licensed for
+Business Source License 1.1 (`BUSL-1.1`, see [LICENSE](LICENSE)). Anyone can use
+the official app with Overlay's hosted service. The bundled Agent Host 0.8.0 is
+still under AGPL-3.0-only. Overlay branding is not licensed for
 forks; see [TRADEMARKS.md](TRADEMARKS.md) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Report security issues as
 described in [SECURITY.md](SECURITY.md).

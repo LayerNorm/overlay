@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Button, FloatingMenu, MenuItem } from '@overlay/ui/primitives'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
+import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import { AgentCreature } from '@/components/orb/Creature'
 import { AttachmentPreviewDialog } from '@overlay/chat-react'
 import type { AttachmentPreview } from '@overlay/chat-react'
@@ -26,6 +27,7 @@ import type { ConversationParticipant } from '@overlay/workspace-contracts'
 import type { MentionCategory, MentionItem } from '@/shared/knowledge/mention-types'
 import type { CapabilityCheck } from '@overlay/app-core'
 import { ChatComposer } from './ChatComposer'
+import { ConversationEmptyHero } from './ConversationEmptyHero'
 import { RoomMessageRowsSkeleton } from './ChatSkeletons'
 import { ConversationScopeActionDialog } from './collaboration/ConversationScopeActionDialog'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
@@ -449,23 +451,43 @@ function RoomEmptyState({
   conversationType,
   title,
   channelTopic,
+  vm,
 }: {
   conversationType: 'dm' | 'channel'
   title: string
   channelTopic: string | undefined
+  vm: ReturnType<typeof useRoomViewModels>
 }) {
+  if (conversationType === 'channel') {
+    return (
+      <ConversationEmptyHero
+        avatar={<Hash size={40} strokeWidth={1.5} className="text-(--muted)" aria-hidden />}
+        title={title}
+        description={channelTopic ?? 'This is the beginning of this channel.'}
+      />
+    )
+  }
+  const { headerAgent, otherParticipants } = vm
+  if (headerAgent) {
+    return (
+      <ConversationEmptyHero
+        avatar={<AgentCreature agent={headerAgent} isDefault={headerAgent.isDefault} size={64} animated />}
+        title={headerAgent.name}
+        description={headerAgent.description}
+      />
+    )
+  }
+  // Who is here is still loading; a placeholder would flash before the real avatar.
+  if (otherParticipants.length === 0) return null
+  const [person] = otherParticipants
   return (
-    <div className="flex flex-col items-center justify-center text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-(--surface-muted) text-(--muted)">
-        {conversationType === 'channel' ? <Hash size={20} /> : <UsersRound size={20} />}
-      </span>
-      <h2 className="mt-4 text-base font-medium text-(--foreground)">{title}</h2>
-      <p className="mt-1 max-w-sm text-sm text-(--muted)">
-        {conversationType === 'channel'
-          ? channelTopic ?? 'This is the beginning of this channel.'
-          : 'This is the beginning of your conversation. Messages are visible only to its participants.'}
-      </p>
-    </div>
+    <ConversationEmptyHero
+      avatar={otherParticipants.length === 1 && person
+        ? <PrincipalAvatar principal={{ name: person.displayName, principalType: person.principalType, photoUrl: person.photoUrl }} size={64} />
+        : <UsersRound size={40} strokeWidth={1.5} className="text-(--muted)" aria-hidden />}
+      title={title}
+      description="Only its participants can see this conversation."
+    />
   )
 }
 
@@ -543,7 +565,7 @@ export function RoomTranscript({
           {loading ? (
             <RoomMessageRowsSkeleton />
           ) : mainMessages.length === 0 ? (
-            <RoomEmptyState conversationType={conversationType} title={title} channelTopic={channelTopic} />
+            <RoomEmptyState conversationType={conversationType} title={title} channelTopic={channelTopic} vm={vm} />
           ) : (
             mainMessages.map((message, index) => {
               const previous = mainMessages[index - 1]

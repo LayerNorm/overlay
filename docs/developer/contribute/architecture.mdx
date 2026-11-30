@@ -12,7 +12,7 @@ Overlay is a Next.js app backed by Convex, server-mediated provider adapters, an
 - `src/shared/**` holds isomorphic contracts and client-safe helpers.
 - `src/contexts/**` holds app-wide client providers (`AuthContext`, `WorkspaceContext`); `src/hooks/**` holds app-wide client hooks (`useWorkspaceChanged`). Both may import `@/shared` only.
 - `src/features/**` holds web feature containers and feature-local helpers. Cross-feature imports are banned; shared primitives belong in `@/shared`, `@/contexts`, or `@/hooks` (e.g. the workspace provider, routing helpers, and types that used to sit inside `features/workspaces`).
-- `src/server/workflows/**` holds Vercel Workflow SDK durable orchestration (`automation-run`, `personal-chat-work`, `workspace-agent-turn`). Workflow bodies bundle for the workflow runtime — keep their imports to `"use step"` functions and `@/` alias modules only.
+- `src/server/workflows/**` holds Vercel Workflow SDK durable orchestration (`personal-harness`, `native-harness`, `slack-reply`). Workflow bodies bundle for the workflow runtime — keep their imports to `"use step"` functions and `@/` alias modules only.
 - `convex/**` owns durable app state, domain mutations, scheduled work, and Stripe webhook handling.
 - `apps/admin/**` holds the standalone operator console (see `internal/develop/admin-console.md`): its own Next.js app, WorkOS sign-in, session cookie, and a single `convex-admin` module that reaches the `admin/console:*` Convex functions with `ADMIN_API_SECRET`. `apps/admin` may not import `src/**` and `src/**` may not import it back.
 - `scripts/` is split by purpose: `scripts/ci/` (checks, boundary rules, baselines consumers), `scripts/release/` (hosted build wrappers and trusted PR preview lifecycle control), `scripts/qa/` (smoke tests, rehearsal/readiness harnesses), `scripts/db/` (migrations, backfills, ops), `scripts/lib/` (shared script helpers). `scripts/dev-setup.sh` stays at root. The retired staging ignore-build script is removed; `overlay-landing` uses native Git deployment and the hosted build wrapper.
@@ -75,8 +75,8 @@ resolution. Host routes are explicit BFF exceptions because they use outbound ma
 method-scoped opaque credentials plus Ed25519 request proofs and atomic nonces. Route handlers
 never select a provider directly; both modes use `ConnectedAgentRepository` from app data.
 
-Overlay Cloud machines are provisioned for Computers and, later, for hosted other-agents; the
-private runtime is Box. The browser sees `Overlay Cloud`, an environment, and lease state, not a
+Overlay Cloud machines are provisioned for Computers. Outside agents join through MCP and run in
+their own apps, so Overlay doesn't host them. The private runtime is Box. The browser sees `Overlay Cloud`, an environment, and lease state, not a
 provider object.
 
 Clients should not call model providers, billing providers, identity admin APIs, object storage, or Convex directly unless a route explicitly exists for that surface.
@@ -249,7 +249,6 @@ Important code:
 - `src/server/billing/BillingCustomerService.ts`
 - `src/server/billing/BillingPayerResolver.ts`
 - `src/server/billing/billable-feature-coverage.ts`
-- `src/server/billing/automation-workflow-billing.ts`
 - `src/server/billing/WorkspaceBillingService.ts`
 - `src/server/billing/providers/stripe-billing-provider.ts`
 - `convex/billing/subscriptions.ts`

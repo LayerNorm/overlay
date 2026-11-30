@@ -15,7 +15,7 @@ import { isHarnessStateMessage, withoutHarnessStateMessages } from './prompt-cac
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), apply: vi.fn(), claim: vi.fn(), refresh: vi.fn(), catalog: vi.fn(),
   model: vi.fn(), authorize: vi.fn(), settle: vi.fn(), admit: vi.fn(),
-   sleep: vi.fn(), attach: vi.fn(), recordUsage: vi.fn() }))
+   sleep: vi.fn(), attach: vi.fn(), recordUsage: vi.fn(), retrying: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('workflow', async importOriginal => {
   const actual = await importOriginal<typeof import('workflow')>()
@@ -23,6 +23,7 @@ vi.mock('workflow', async importOriginal => {
 })
 vi.mock('./personal-access', () => ({ refreshPersonalHarnessAccess: mocks.refresh }))
 vi.mock('./personal-delivery-attach', () => ({ attachPersonalDelivery: mocks.attach }))
+vi.mock('./harness-alerts', () => ({ reportHarnessRetrying: mocks.retrying, reportHarnessStopped: vi.fn() }))
 vi.mock('./request-usage', () => ({ recordHarnessRequestUsage: mocks.recordUsage }))
 vi.mock('@/server/ai/gateway/gateway-catalog', () => ({ getGatewayCatalogModel: mocks.catalog }))
 vi.mock('@/server/ai/model-runtime', () => ({ getLanguageModel: mocks.model }))
@@ -268,17 +269,26 @@ test('compaction uses separately reserved and settled SDK calls before the main 
   expect(current.modelReservation).toBeUndefined()
 })
 
-test('a failed summary with an unsettled reservation cannot dispatch the main call', async () => {
+test('the main call waits until a summary\'s usage is saved, however long billing is unavailable', async () => {
   const model = provider()
-  mocks.settle.mockRejectedValue(new Error('Billing unavailable'))
+  const delays: number[] = []
+  for (let failure = 0; failure < 8; failure++) mocks.settle.mockRejectedValueOnce(new Error('Billing unavailable'))
+  mocks.sleep.mockImplementation(async (until: Date) => {
+    // Nothing else is sent, and the open call is never closed as zero, while its usage is unsaved.
+    expect(model.doStreamCalls).toHaveLength(1)
+    expect(current.status).toBe('running')
+    expect(current.modelReservation?.dispatch).toBeDefined()
+    delays.push(Math.round((until.getTime() - Date.now()) / 1_000))
+  })
   const ports = createPersonalHarnessExecutionPorts({ access, context, contextBudgetTokens: 8_192 }, surface)
   const result = await runOverlayHarness({ ...execution, messages: history() }, ports)
-  expect(result.outcome).toBe('blocked')
-  expect(result.snapshot.status).toBe('waiting_for_input')
-  expect(model.doStreamCalls).toHaveLength(1)
-  expect(current.workingSummary).toBe('')
-  expect(current.modelReservation?.dispatch).toBeDefined()
-  expect(mocks.sleep).toHaveBeenCalledTimes(3)
+  expect(result.snapshot.status).toBe('completed')
+  // The callback's own try fails first, then seven retries fail before the eighth saves it.
+  expect(delays).toEqual([5, 10, 20, 40, 80, 160, 300])
+  expect(mocks.retrying).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ attempts: 5, kind: 'usage' }))
+  expect(result.snapshot.usage).toMatchObject({
+    inputTokens: model.doStreamCalls.length * 100, costMicros: model.doStreamCalls.length * 120,
+  })
 })
 
 test('settled empty summaries retry with durable backoff before compacting or dispatching the response', async () => {
@@ -416,7 +426,7 @@ test('a failed summary falls back to uncompacted history when it fits the real m
   expect(current.modelReservation).toBeUndefined()
 })
 
-test('an interrupted zero-cost summary preserves its hold and cannot dispatch the response', async () => {
+test('summaries cut off before reporting usage are closed, and the response uses the full history', async () => {
   const model = provider('stop', true)
   mocks.catalog.mockResolvedValue({ type: 'language', contextWindow: 128_000, maxTokens: 8_192 })
   const prepare = vi.fn(async ({ modelId, receiptId, options }) => ({
@@ -429,15 +439,17 @@ test('an interrupted zero-cost summary preserves its hold and cannot dispatch th
     contextBudgetTokens: 8_192,
     prepare,
   })
-  await expect(ports.prepareModel({
+  const result = await ports.prepareModel({
     receiptId: 'model:free-summary-fallback', state: current, messages: originalMessages,
     instructionContext: { instructions: execution.instructions, continuation: false, truncatedResponse: false },
     toolNames: [], toolDefinitions: [], settings: { maxOutputTokens: 512 },
-  })).rejects.toBeInstanceOf(HarnessYield)
-  expect(current.modelReservation).toBeDefined()
+  })
+  expect(withoutHarnessStateMessages(result.messages)).toHaveLength(originalMessages.length)
+  expect(current).toMatchObject({ status: 'running', modelReservation: undefined, compaction: { status: 'interrupted', retryCount: 1 } })
+  expect(current.usage.inputTokens).toBe(0)
   expect(mocks.settle).not.toHaveBeenCalled()
-  expect(prepare.mock.calls.filter(([request]) => request.purpose === 'response')).toHaveLength(0)
-  expect(model.doStreamCalls).toHaveLength(1)
+  expect(prepare.mock.calls.filter(([request]) => request.purpose === 'response')).toHaveLength(1)
+  expect(model.doStreamCalls).toHaveLength(2)
 })
 
 test('a failed summary pauses when the uncompacted prompt exceeds the real model window', async () => {

@@ -5,7 +5,7 @@ import { COMPARE_PAGES } from '@/features/marketing/compare/comparePages'
 export const metadata: Metadata = {
   title: 'Overlay compared: Devin, OpenHands, Lindy and AI agent platforms',
   description:
-    'How Overlay, the open-source control plane for AI employees, compares with Devin, OpenHands, Lindy and other AI agent platforms.',
+    'How Overlay, the source-available control plane for AI employees, compares with Devin, OpenHands, Lindy and other AI agent platforms.',
   alternates: { canonical: '/compare' },
   robots: { index: true, follow: true },
 }

@@ -28,7 +28,7 @@
       "architecture": "arm64",
       "source": "ax-helper/ax-helper.swift",
       "sourceRevision": "c365ffcb36f043548e6cdb6b4fa511b642b1d93b912f486779a92d239c388711",
-      "sourceLicense": "AGPL-3.0-or-later",
+      "sourceLicense": "BUSL-1.1",
       "licenseFile": "LICENSE",
       "buildScript": "scripts/build-ax-helper.sh"
     },

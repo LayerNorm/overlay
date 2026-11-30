@@ -192,6 +192,32 @@ test('automation resumes reject agent tool revocation and connector revocation a
   await expect(refreshPersonalHarnessAccess(automationAccess, automationContext, 'gmail_send')).rejects.toThrow(/permissions have been revoked/)
 })
 
+test('a workspace automation may only use a workspace model connection', async () => {
+  const automationAccess: PersonalHarnessAccess = {
+    ...access,
+    authentication: { type: 'automation', automationId: 'automation', automationRunId: 'automation-run', originWorkflowRunId: 'workflow' },
+  }
+  const automationContext: PersonalChatWorkToolingContext = {
+    ...context, effectiveModelId: 'byok/connection/model',
+    accountAllowedToolIds: ['read_file'], accountAllowedConnectorIds: [], integrationToolIds: [], requestedToolIds: [],
+    automationExecution: true, automationId: 'automation', automationRunId: 'automation-run',
+    billingProgrammaticSubjectId: 'automation:automation',
+  }
+  mocks.state.mockResolvedValue({ ...snapshot(), policy: { ...snapshot().policy, allowedToolIds: ['read_file'] } })
+  for (const workspaceReach of [true, false]) {
+    mocks.automationGrant.mockResolvedValueOnce({
+      approvalMode: 'ask', allowedToolIds: ['read_file'], allowedConnectorIds: [], withheldToolIds: [], workspaceReach,
+    })
+    await refreshPersonalHarnessAccess(automationAccess, automationContext)
+    expect(mocks.byok).toHaveBeenLastCalledWith('byok/connection/model', 'user', access.workspaceId, { workspaceOnly: workspaceReach })
+  }
+  mocks.byok.mockRejectedValueOnce(new Error('BYOK connection not found'))
+  mocks.automationGrant.mockResolvedValueOnce({
+    approvalMode: 'ask', allowedToolIds: ['read_file'], allowedConnectorIds: [], withheldToolIds: [], workspaceReach: true,
+  })
+  await expect(refreshPersonalHarnessAccess(automationAccess, automationContext)).rejects.toThrow(/not found/)
+})
+
 test('an automation admitted with connected-app router tools and no connectors keeps running until a connector grant changes', async () => {
   const automationAccess: PersonalHarnessAccess = {
     ...access,

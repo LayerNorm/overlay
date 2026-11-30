@@ -180,18 +180,13 @@ export async function nativeHarnessToolNeedsApproval(call: NativeToolCall): Prom
 
 export async function executeNativeHarnessTool(call: NativeToolCall, approved: boolean): Promise<unknown> {
   'use step'
-  const initial = await freshTooling(call)
-  const initialDefinition = initial.tools[call.toolName]
-  const initialValidation = await validateNativeToolInput(call.toolName, initialDefinition, call.input)
-  if (!initialValidation.success) return await returnNativeToolInputFailure(call, initialValidation.value)
-  const initialCall = { ...call, input: initialValidation.value }
-  if (await needsApproval(initial, initialCall) && !approved) throw new FatalError('This native action requires fresh approval.')
+  // The last word on access, grants, input and approval before the side effect, all from current settings.
   const current = await freshTooling(call)
   const definition = current.tools[call.toolName]
   const currentValidation = await validateNativeToolInput(call.toolName, definition, call.input)
   if (!currentValidation.success) return await returnNativeToolInputFailure(call, currentValidation.value)
   const currentCall = { ...call, input: currentValidation.value }
-  if (await needsApproval(current, currentCall) && !approved) throw new FatalError('This native action became approval-required before execution.')
+  if (await needsApproval(current, currentCall) && !approved) throw new FatalError('This native action requires fresh approval.')
   let result: unknown
   try {
     result = await executeWithNativeHarnessToolProgress(call, () => executePersonalChatWorkToolResult({

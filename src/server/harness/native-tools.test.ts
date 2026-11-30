@@ -57,7 +57,7 @@ test('native tools reconstruct current identity, grants and memory policy with c
   const definition = createNativeHarnessTools(input).read_file
   expect(await definition.needsApproval!({}, options)).toBe(false)
   expect(await definition.execute!({}, options)).toEqual({ ok: true })
-  expect(mocks.refresh).toHaveBeenCalledTimes(3)
+  expect(mocks.refresh).toHaveBeenCalledTimes(2)
   expect(mocks.refresh).toHaveBeenLastCalledWith(input.access, input.context, 'read_file')
   expect(mocks.build).toHaveBeenLastCalledWith(expect.objectContaining({
     actorUserId: 'human', agentPrincipalId: 'agent-principal', conversationId: 'room', workspaceId: 'workspace',
@@ -118,15 +118,18 @@ test('revoked native authority or a removed grant prevents even an approved tool
   mocks.refresh.mockRejectedValueOnce(new Error('revoked'))
   await expect(definition.needsApproval!({}, options)).rejects.toThrow(/revoked/)
   expect(mocks.build).not.toHaveBeenCalled()
-  mocks.build.mockResolvedValueOnce(tooling()).mockResolvedValueOnce({ tools: {} })
+  // Available when approval was asked for, gone by the time it runs.
+  expect(await definition.needsApproval!({}, options)).toBe(false)
+  mocks.build.mockResolvedValueOnce({ tools: {} })
   await expect(definition.execute!({}, { ...options, harnessApproved: true } as HarnessToolExecutionOptions)).rejects.toThrow(/no longer authorized/)
   expect(mocks.execute).not.toHaveBeenCalled()
 })
 
 test('a new approval requirement refuses execution and model input cannot forge approval', async () => {
   const definition = createNativeHarnessTools(input).read_file
-  mocks.build.mockResolvedValueOnce(tooling()).mockResolvedValueOnce(tooling(true))
-  await expect(definition.execute!({ harnessApproved: true }, options)).rejects.toThrow(/became approval-required/)
+  expect(await definition.needsApproval!({}, options)).toBe(false)
+  mocks.build.mockResolvedValueOnce(tooling(true))
+  await expect(definition.execute!({ harnessApproved: true }, options)).rejects.toThrow(/requires fresh approval/)
   expect(mocks.execute).not.toHaveBeenCalled()
   mocks.build.mockImplementation(async () => tooling(true))
   await expect(definition.execute!({}, options)).rejects.toThrow(/requires fresh approval/)
@@ -206,7 +209,7 @@ test('native input rejection is model-visible before approval or execution and v
   expect(valid).toEqual({ ok: true })
   expect(mocks.execute).toHaveBeenCalledOnce()
   expect(mocks.execute).toHaveBeenCalledWith({ url: 'https://example.test/mockup.html' }, expect.anything())
-  expect(needsApproval).toHaveBeenCalledTimes(2)
+  expect(needsApproval).toHaveBeenCalledOnce()
 })
 
 test('JSON-Schema-only native tools fail closed when the schema has no runtime validator', async () => {

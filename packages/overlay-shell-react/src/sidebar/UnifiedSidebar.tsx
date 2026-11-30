@@ -297,7 +297,7 @@ export interface UnifiedSidebarProps {
   onToggleActivity?: () => void
   scope: PanelScope
   account: ReactNode
-  /** A setup checklist, above the account (and the rail's mode switch). */
+  /** A setup checklist, above the account. */
   setup?: ReactNode
   /** Toggle collapse with Cmd/Ctrl+B. */
   keyboardShortcut?: boolean

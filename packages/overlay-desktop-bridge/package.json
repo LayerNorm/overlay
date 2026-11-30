@@ -2,7 +2,7 @@
   "name": "@overlay/desktop-bridge",
   "version": "0.0.1",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "BUSL-1.1",
   "exports": { ".": "./src/index.ts" },
   "dependencies": { "zod": "^4.0.0" },
   "scripts": { "test": "tsx --test src/*.test.ts" }

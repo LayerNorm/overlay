@@ -2,7 +2,7 @@
 
 Overlay is copyright (c) 2026 LayerNorm Inc.
 
-First-party material owned by LayerNorm Inc. and contained in this repository is licensed under `AGPL-3.0-only` unless a more specific file-level notice says otherwise. The full license text is in `LICENSE`, and the repository licensing policy is in `docs/self-hosting/licensing/license.mdx`.
+First-party material owned by LayerNorm Inc. and contained in this repository is licensed under the Business Source License 1.1 (`BUSL-1.1`) unless a more specific file-level notice says otherwise. Versions already released under AGPL-3.0, including the published Agent Host and bridge protocol packages up to 0.8.0, stay under that license. The full license text, including who can use Overlay for free, is in `LICENSE`, and the repository licensing policy is in `docs/self-hosting/licensing/license.mdx`.
 
 Third-party dependencies and assets retain their own copyrights and licenses. Package manager lockfiles, package metadata, source headers, and bundled notice files identify those materials. Nothing in the Overlay license expands the rights granted by a third party.
 

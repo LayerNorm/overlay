@@ -6,7 +6,7 @@ import { unstyledButton } from '@overlay/ui/control-reset'
 
 /**
  * The app-wide actions in the account menu, above Sign out: theme, Settings, help docs and bug reports. They used to
- * be buttons at the bottom of the primary rail, which now holds only the Workspace | Personal switch and the account.
+ * be buttons at the bottom of the primary rail, which now holds only the account.
  */
 export function AccountMenuActions({
   theme, onToggleTheme, onOpenSettings, docsUrl, onReportBug, onClose, itemPaddingClass = 'py-2',
