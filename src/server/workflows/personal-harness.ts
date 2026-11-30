@@ -3,10 +3,8 @@ import { harnessDiagnosticForFailure, logHarnessFailure } from '@/server/harness
 import { reportHarnessStopped } from '@/server/harness/harness-alerts'
 import { harnessDiagnosticMessage } from '@overlay/agent-runtime/harness-diagnostic'
 import { readHarnessTranscriptForDelivery } from '@/server/harness/harness-transcript'
-import { createHook, FatalError, getWorkflowMetadata, getWritable } from 'workflow'
+import { createHook, FatalError, getWorkflowMetadata } from 'workflow'
 import { start } from 'workflow/api'
-import type { ModelCallStreamPart } from '@ai-sdk/workflow'
-import type { ToolSet } from 'ai'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import { createPersonalHarnessTools } from '@/server/harness/personal-tools'
 import { admitPersonalHarnessExecution, authorizePersonalHarnessExecution, renewPersonalHarnessWait, createPersonalHarnessExecutionPorts } from '@/server/harness/personal-ports'
@@ -14,7 +12,7 @@ import { createPersonalHarnessWaitPorts } from '@/server/harness/personal-waits'
 import { admitPersonalHarnessChild } from '@/server/harness/personal-child-steps'
 import { buildPersonalHarnessDelivery } from '@/server/harness/personal-delivery'
 import {
-  closePersonalHarnessStream, finishPersonalHarnessDelivery,
+  finishPersonalHarnessDelivery,
 } from '@/server/harness/personal-delivery-steps'
 import { notifyHarnessAncestors, readHarnessChild } from '@/server/harness/personal-wait-steps'
 import { harnessWakeToken } from '@/server/harness/wait-token'
@@ -78,10 +76,6 @@ function childLaunchMatchesParent(
 
 function shouldCapturePersonalProgress(isRoot: boolean, text: string | undefined): text is string {
   return isRoot && Boolean(text)
-}
-
-function shouldClosePersonalStream(closeStream: boolean | undefined): boolean {
-  return closeStream !== false
 }
 
 function shouldReturnPersonalReply(
@@ -214,7 +208,6 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
       continuation: input.continuation,
       model: { modelId: input.context.effectiveModelId, credentialOwnerId: access.actorUserId, sessionId: access.conversationId },
       tools,
-      writable: getWritable<ModelCallStreamPart<ToolSet>>(),
     }, ports)
     const executionProjection = projectHarnessExecutionResult(result, initial.runId)
     if (executionProjection) return executionProjection
@@ -271,9 +264,6 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
     await finishPersonalHarnessDelivery(access, delivery, { emitWebhook: input.delivery?.emitWebhook ?? false, turnId: input.context.turnId })
   } else {
     await notifyHarnessAncestors(access)
-  }
-  if (shouldClosePersonalStream(input.delivery?.closeStream)) {
-    await closePersonalHarnessStream(result.snapshot.status === 'failed' ? result.snapshot.terminalReason : undefined)
   }
   return {
     runId: result.snapshot.runId,

@@ -1,10 +1,7 @@
 import { createHarnessDiagnostic, stableHarnessDiagnosticId, type HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
 import { reportHarnessRetrying } from './harness-alerts'
 import { HARNESS_SILENT_TOOL_BATCHES } from './public-progress'
-import {
-  WorkflowAgent,
-  type ModelCallStreamPart,
-} from '@ai-sdk/workflow'
+import { WorkflowAgent } from '@ai-sdk/workflow'
 import { isLoopFinished, type ModelMessage, type StepResult, type ToolSet } from 'ai'
 import {
   assertHarnessRunnable,
@@ -49,7 +46,6 @@ export type HarnessExecutionInput = {
   model: HarnessModelReference
   tools: ToolSet
   settings?: HarnessModelSettings
-  writable?: WritableStream<ModelCallStreamPart<ToolSet>>
   continuation?: HarnessRunnerCheckpoint
 }
 
@@ -629,7 +625,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     const invocationResult = await resumeAfterInternalFault(() => runHarnessModelInvocation(
       async () => {
         try {
-          return await agent.stream({ messages, writable: input.writable, preventClose: true, sendFinish: false })
+          return await agent.stream({ messages })
         } finally {
           await saveUnsavedSteps()
         }
