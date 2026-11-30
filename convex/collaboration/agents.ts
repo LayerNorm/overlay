@@ -306,10 +306,13 @@ export async function ensureWorkspaceChiefs(
         ?? (oldDefault && oldDefault.agentRole === undefined
           ? await adoptChief(ctx, oldDefault, 'personal_chief', 'personal', owner.userId, args.now)
           : await createPersonalChief(ctx, workspace, owner, args.now))
-      ensured.push(personal.visibility === 'creator'
-        ? personal
-        : (await ctx.db.patch(personal._id, { visibility: 'creator', updatedAt: args.now }),
-          { ...personal, visibility: 'creator' as const, updatedAt: args.now }))
+      // It's private to the principal that made it, and someone invited back after deleting their account has a new one.
+      const visible = { visibility: 'creator' as const, createdByPrincipalId: owner.principalId }
+      if (personal.visibility === visible.visibility && personal.createdByPrincipalId === visible.createdByPrincipalId) ensured.push(personal)
+      else {
+        await ctx.db.patch(personal._id, { ...visible, updatedAt: args.now })
+        ensured.push({ ...personal, ...visible, updatedAt: args.now })
+      }
     }
     return await Promise.all(ensured.map((row) => directoryValue(ctx, row)))
 }

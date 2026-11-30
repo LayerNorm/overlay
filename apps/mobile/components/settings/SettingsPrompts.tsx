@@ -32,7 +32,7 @@ export function AccountDeletionConfirmation({
     <>
       <Section
         title="Type DELETE to confirm"
-        footer={<SwiftText>This permanently deletes your account and its data. You&apos;ll sign in once more with this account to confirm.</SwiftText>}
+        footer={<SwiftText>This permanently deletes your account and its data. Any unpaid free trial you started ends now. Plans also end now in workspaces where you&apos;re the only owner or admin. Paid time isn&apos;t refunded unless the law requires it. Other workspaces keep their plans. If one uses your card, change it or cancel the plan on the web first. You&apos;ll sign in once more with this account to confirm.</SwiftText>}
       >
         <TextField
           defaultValue={confirmation}

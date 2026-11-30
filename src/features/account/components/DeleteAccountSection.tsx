@@ -163,8 +163,13 @@ function DeleteAccountDialog({
 
         <p className={`mb-3 text-sm leading-relaxed ${isLandingDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
           This permanently deletes your account, all chats, notes, knowledge files, saved
-          memories, automations, and connected integrations. Any active paid subscription will
-          be canceled.
+          memories, automations, and connected integrations.
+        </p>
+        <p className={`mb-3 text-sm leading-relaxed ${isLandingDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
+          Any unpaid free trial you started ends now. Plans also end now in workspaces where
+          you’re the only owner or admin. Paid time isn’t refunded unless the law requires it.
+          Other workspaces keep their plans. If one uses your card, change it or cancel the plan
+          in that workspace’s billing settings first.
         </p>
         <p className={`mb-5 text-sm font-medium ${isLandingDark ? 'text-zinc-200' : 'text-zinc-900'}`}>
           This action cannot be undone.

@@ -199,6 +199,24 @@ describe('chief identity provisioning', () => {
     } as never)).rejects.toThrow('PERSONAL_AGENT_NOT_IN_SHARED_ROOMS')
   })
 
+  test('someone invited back with a new principal can see their personal chief', async () => {
+    const convex = testBackend()
+    await seedWorkspace(convex, { workspaceId: 'chief-rejoin', kind: 'organization', members: [{ userId: 'owner', principalId: 'principal-old', role: 'owner' }] })
+    await ensure(convex, 'chief-rejoin', 'owner', 'principal-old')
+    await convex.run(async (ctx) => {
+      const old = await ctx.db.query('workspacePrincipals').withIndex('by_principalId', (q) => q.eq('principalId', 'principal-old')).unique()
+      await ctx.db.patch(old!._id, { userId: undefined, archivedAt: now })
+      await ctx.db.insert('workspacePrincipals', { principalId: 'principal-new', workspaceId: 'chief-rejoin', type: 'human', userId: 'owner',
+        displayName: 'Owner', createdAt: now, updatedAt: now })
+      await ctx.db.insert('workspaceMemberships', { membershipId: 'membership-new', workspaceId: 'chief-rejoin', principalId: 'principal-new',
+        role: 'member', status: 'active', joinedAt: now, updatedAt: now })
+    })
+    await ensure(convex, 'chief-rejoin', 'owner', 'principal-new')
+    const chiefs = await convex.run(async (ctx) => (await ctx.db.query('workspaceAgentDefinitions')
+      .withIndex('by_workspaceId', (q) => q.eq('workspaceId', 'chief-rejoin')).collect()).filter((row) => row.agentRole === 'personal_chief'))
+    expect(chiefs.map((row) => [row.createdByPrincipalId, row.visibility])).toEqual([['principal-new', 'creator']])
+  })
+
   test('without includePersonal only the workspace chief is ensured', async () => {
     const convex = testBackend()
     await seedWorkspace(convex, {
