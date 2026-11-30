@@ -94,7 +94,6 @@ export async function refreshAutomationHarnessSource(
   access: PersonalHarnessAccess,
   context: Pick<PersonalChatWorkToolingContext,
     'accountAllowedToolIds' | 'accountAllowedConnectorIds' | 'integrationToolIds' | 'approvalMode' | 'turnId'>,
-  options: { requireDelivery?: boolean } = {},
 ): Promise<AutomationSourceGrant> {
   const server = getOverlayServerContext()
   const authority = access.authentication
@@ -105,7 +104,7 @@ export async function refreshAutomationHarnessSource(
     server.appData.repositories.conversations.getConversationById({
       conversationId: access.conversationId as never, userId: access.actorUserId, workspaceId: access.workspaceId,
     }),
-    options.requireDelivery === false ? Promise.resolve(null) : server.appData.repositories.conversations.getLatestAgentRun({
+    server.appData.repositories.conversations.getLatestAgentRun({
       conversationId: access.conversationId as never, userId: access.actorUserId, agentRunId: access.agentRunId,
     }),
   ])
@@ -113,7 +112,7 @@ export async function refreshAutomationHarnessSource(
   assertRefreshSourceBinding({ authority, access, automation, run, targetConversationId, turnId: context.turnId })
   assertRefreshWorkspaceBinding(access, workspace.workspace.id, workspace.principal.id)
   assertConversation(conversation, access.actorUserId, access.workspaceId)
-  assertRefreshDeliveryBinding(options.requireDelivery, agentRun, access, context.turnId)
+  assertRefreshDeliveryBinding(agentRun, access, context.turnId)
   return await resolveAutomationSourceGrant(server.workspaceAgentService, automation, access, context)
 }
 
@@ -147,15 +146,13 @@ function assertRefreshWorkspaceBinding(
 }
 
 function assertRefreshDeliveryBinding(
-  requireDelivery: boolean | undefined,
   agentRun: Awaited<ReturnType<ServerContext['appData']['repositories']['conversations']['getLatestAgentRun']>> | null,
   access: PersonalHarnessAccess,
   turnId: string,
 ) {
-  if (requireDelivery !== false
-    && (!agentRun || agentRun.id !== access.agentRunId || agentRun.userId !== access.actorUserId
+  if (!agentRun || agentRun.id !== access.agentRunId || agentRun.userId !== access.actorUserId
       || agentRun.conversationId !== access.conversationId || agentRun.turnId !== turnId
-      || agentRun.runner !== 'workflow' || agentRun.executionEngine !== 'overlay_harness' || agentRun.mode === 'room')) {
+      || agentRun.runner !== 'workflow' || agentRun.executionEngine !== 'overlay_harness' || agentRun.mode === 'room') {
     throw new FatalError('Automation delivery ownership changed.')
   }
 }

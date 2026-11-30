@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Check access fewer times around each tool call, so agents do less waiting. Repeated checks are gone, but every tool still gets a full check right before it runs. Also removes an old text stream nothing reads, and shares the checks personal chats and agents have in common.
 - Keep model usage until it is saved. If saving failed, a run could record zero usage, repeat a paid model call or finish without charging for it; now it saves the usage before doing anything else, even through an outage. A summary that is cut off no longer leaves a run stuck, and folders are copied only after a full access check.
 - Plan the next round of harness simplification. It starts by fixing ways a failed save can lose model usage or a cut-off summary can leave a run stuck, then removes repeated work, old paths and unused data without weakening access, billing or crash safety.
 - Fix agent thread links with a missing or wrong scope showing "Could not open your agent" in workspaces without a handle. Correcting the scope added a second `?` to the link, so the agent and thread were lost.
