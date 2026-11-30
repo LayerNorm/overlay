@@ -6,6 +6,7 @@ import {
   applyComputerFileEdits,
   computerEditFileFields,
   computerImageInfo,
+  computerTerminalDriverArgs,
   computerTerminalVariants,
   computerToolRequiresApproval,
   editComputerTextFile,
@@ -140,10 +141,20 @@ test('the protocol accepts the new features, and every terminal write asks', () 
   assert.equal(localToolRequestSchema.safeParse({ kind: 'replace_file', path: '/a', contentsBase64: '' }).success, false)
   assert.equal(computerEditFileFields.path.safeParse('src/a.ts').success, false)
   assert.equal(computerEditFileFields.path.safeParse('C:\\src\\a.ts').success, true)
-  const write = { action: 'write', id: 't-0123456789ab', text: 'y\n', inputOffset: 0 }
+  const write = { action: 'write' as const, id: 't-0123456789ab', text: 'y', submit: true, inputOffset: 0 }
   assert.equal(computerTerminalVariants.safeParse(write).success, true)
   assert.equal(computerTerminalVariants.safeParse({ ...write, text: 'é'.repeat(257) }).success, false)
   assert.equal(computerTerminalVariants.safeParse({ ...write, inputOffset: undefined }).success, false)
+  assert.equal(computerTerminalVariants.safeParse({ ...write, submit: undefined }).success, false, 'Enter is always explicit')
+  // Enter counts toward the limit, is added once, and can be sent on its own.
+  assert.equal(computerTerminalVariants.safeParse({ ...write, text: 'x'.repeat(512) }).success, false)
+  assert.equal(computerTerminalVariants.safeParse({ ...write, text: 'x'.repeat(512), submit: false }).success, true)
+  assert.equal(computerTerminalVariants.safeParse({ ...write, text: '' }).success, true)
+  assert.equal(computerTerminalVariants.safeParse({ ...write, text: '', submit: false }).success, false)
+  assert.deepEqual(computerTerminalDriverArgs(write), { id: write.id, text: 'y\n', inputOffset: 0 })
+  assert.equal(computerTerminalDriverArgs({ ...write, text: 'y\n' }).text, 'y\n')
+  assert.equal(computerTerminalDriverArgs({ ...write, submit: false }).text, 'y')
+  assert.deepEqual(computerTerminalDriverArgs({ action: 'read', id: write.id, waitMs: 5 }), { id: write.id, waitMs: 5 })
   assert.equal(computerToolRequiresApproval('computer_terminal', write), true)
   assert.equal(computerToolRequiresApproval('computer_terminal', { action: 'read', id: write.id }), false)
 })

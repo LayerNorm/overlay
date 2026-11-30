@@ -134,7 +134,8 @@ Extend `computer_terminal`; don't add a second terminal tool.
 
 - `start` accepts `interactive: true`. It's off by default: commands such as `rg` can read from stdin when it's
   connected, so always connecting it could make them hang.
-- `write({ id, text, inputOffset })` sends up to 512 UTF-8 bytes, including any newline. It returns `acceptedBytes`
+- `write({ id, text, submit, inputOffset })` sends up to 512 UTF-8 bytes. `submit` is required and says whether to press
+  Enter. It was added after cloud Computer tests, where a model dropped the final newline and the command kept waiting. It returns `acceptedBytes`
   and `nextInputOffset`. Sessions start at offset 0, and `read` also returns the current offset.
 - `read` accepts `waitMs`, up to 10 seconds. It returns early on new output or exit, so agents can poll less often.
 

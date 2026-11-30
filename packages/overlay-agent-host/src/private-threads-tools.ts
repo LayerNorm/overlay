@@ -13,6 +13,7 @@ import {
   computerInputFields,
   computerInputVariants,
   computerReadFileFields,
+  computerTerminalDriverArgs,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
@@ -160,8 +161,9 @@ export function privateComputerTools(options: {
       inputSchema: computerToolInputSchema(computerTerminalFields, computerTerminalVariants),
       needsApproval: needsApproval('computer_terminal'),
       execute: async (input) => {
-        const { action, ...args } = input as { action: string } & Record<string, unknown>
-        const result = await driver(`terminal_${action}`, args)
+        const parsed = computerTerminalVariants.parse(input)
+        const { action } = parsed
+        const result = await driver(`terminal_${action}`, computerTerminalDriverArgs(parsed))
         if (action === 'start' && typeof result.id === 'string') options.onTerminalStarted?.(result.id)
         return result
       },

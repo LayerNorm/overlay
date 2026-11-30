@@ -88,7 +88,7 @@ The rules are in the bridge protocol (`computer-files.ts`, `computer-tools.ts`),
 - **`computer_view_image`** shows the model a PNG, JPEG, WebP or GIF of up to 512 KB, 8,000 pixels per side and 40
   million pixels. It checks the file's contents and structure, not its name, and doesn't decode the pixels.
 - **`computer_terminal`** takes typed input in sessions started with `interactive: true`. Each `write` sends up to 512
-  bytes and names the session's `inputOffset`, so a repeated write gets `stale_input_offset`. In Ask, every write needs
+  bytes, says whether to press Enter (`submit`, required, because some models drop a final newline), and names the session's `inputOffset`, so a repeated write gets `stale_input_offset`. In Ask, every write needs
   approval. `read` can wait up to 10 seconds (`waitMs`).
 - **Older Agent Hosts** get `edit_unsupported` or `terminal_input_unsupported`, and nothing is sent to them. There is no
   fallback to a whole-file write or to another computer.

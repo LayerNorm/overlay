@@ -201,7 +201,7 @@ test('typing into a terminal asks every time, and fails closed where no one can 
     execute: (input: unknown, options: unknown) => Promise<{ error?: string }>
     needsApproval?: (input: unknown, options: unknown) => boolean | Promise<boolean>
   }
-  const write = { action: 'write', id: 't-000000000000', text: 'y\n', inputOffset: 0 }
+  const write = { action: 'write', id: 't-000000000000', text: 'y', submit: true, inputOffset: 0 }
   assert.equal(await build({ computerApprovalContext: 'work' }).needsApproval?.(write, {}), true)
   assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.(write, {}), false)
   assert.equal((await build().execute(write, {})).error, 'approval_required')

@@ -386,7 +386,7 @@ test('computer tools follow the platform and the shared approval rules', async (
   assert.equal(await asks(mac, 'computer_input', { action: 'click', x: 1, y: 1, confirm: true }), true)
   assert.equal(await asks(mac, 'computer_terminal', { action: 'read', id: 't-0123456789ab' }), false)
   assert.equal(await asks(mac, 'computer_exec', { command: 'ls' }), true)
-  const typed = { action: 'write', id: 't-0123456789ab', text: 'y\n', inputOffset: 0 }
+  const typed = { action: 'write', id: 't-0123456789ab', text: 'y', submit: true, inputOffset: 0 }
   assert.equal(await asks(mac, 'computer_terminal', typed), true)
   assert.equal(await asks(tools('darwin', 'auto'), 'computer_terminal', typed), false)
   assert.equal(await asks(mac, 'computer_edit_file', {}), false)
@@ -454,7 +454,7 @@ for (const approved of [true, false]) {
       step++
       if (step === 2) id = /t-[0-9a-f]{12}/.exec(JSON.stringify(prompt))![0]
       const parts = step === 1 ? toolCall('computer_terminal', { action: 'start', interactive: true, command: `read answer; echo "$answer" > '${join(base, 'answer.txt')}'; sleep 30` })
-        : step === 2 ? toolCall('computer_terminal', { action: 'write', id, text: 'yes\n', inputOffset: 0 }).map(part => part.type === 'tool-call' ? { ...part, toolCallId: 'typed' } : part)
+        : step === 2 ? toolCall('computer_terminal', { action: 'write', id, text: 'yes', submit: true, inputOffset: 0 }).map(part => part.type === 'tool-call' ? { ...part, toolCallId: 'typed' } : part)
           : step === 3 && approved ? toolCall('computer_terminal', { action: 'read', id, waitMs: 500 }).map(part => part.type === 'tool-call' ? { ...part, toolCallId: 'read' } : part)
             : reply('Done.')
       return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }

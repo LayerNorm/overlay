@@ -13,6 +13,7 @@ import {
 import type { SandboxInstance } from '@overlay/sandbox-runtime'
 import {
   computerInputDriverCommand,
+  computerTerminalDriverArgs,
   editComputerTextFile,
   lineChanges,
   readComputerTextFile,
@@ -1807,8 +1808,9 @@ export async function executeComputerTerminal(
 ) {
   const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_terminal' })
   if (!resolved.ok) return { success: false as const, error: resolved.error }
-  const { action, target: _target, ...args } = input
+  const { target: _target, ...request } = input
   void _target
+  const { action } = request
   const environment = action === 'start'
     ? agentGatewayExecEnv({
         workspaceId: options.workspaceId!,
@@ -1822,7 +1824,7 @@ export async function executeComputerTerminal(
       (instance) => runComputerDriverCommand(
         instance,
         `terminal_${action}`,
-        args,
+        computerTerminalDriverArgs(request as ComputerTerminalAction),
         { requireDesktop: false, environment },
       ),
       45_000,
