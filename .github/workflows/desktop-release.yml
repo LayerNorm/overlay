@@ -124,7 +124,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Publish to this repository's GitHub Releases (open-source model).
+  # Publish to this repository's GitHub Releases (public releases).
   # Build job never receives write access; publish uses GITHUB_TOKEN only.
   publish-mac:
     needs: build-mac

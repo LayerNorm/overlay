@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Move new versions of Overlay from AGPL-3.0 to the source-available Business Source License 1.1. Personal use stays free, as does internal use by organizations with fewer than 10 people and under $100K in yearly revenue; larger organizations need a self-host license for production, so companies that rely on Overlay help fund it.
 - Fix setup ending on Work, or never closing, when it opened over Work. Showing the page underneath rewrote its old address and cancelled the move to Agents; setup now keeps going until Agents opens.
 - Open Agents by default instead of Work. Signing in, opening or creating a workspace, skipping setup and returning from onboarding checkout now land there, unless someone has put another page first in their sidebar. Desktop and mobile use the same default from their next releases.
 - Release Desktop 0.7.1 and move the download page to this repository's releases. The same signed files are in the archived desktop repository, so apps up to 0.6.0 can update; a real 0.6.0 app did, and its later updates come from here.

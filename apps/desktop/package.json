@@ -2,7 +2,7 @@
   "name": "overlay-desktop",
   "version": "0.7.1",
   "private": true,
-  "license": "AGPL-3.0-or-later",
+  "license": "BUSL-1.1",
   "description": "overlay - personal computing, reimagined",
   "main": "./out/main/index.js",
   "author": "DevelopedByDev",

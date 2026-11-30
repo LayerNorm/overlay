@@ -1,7 +1,7 @@
 # Overlay Trademark Policy
 
 The Overlay name, logos, hosted domains, product trade dress, and related brand
-assets identify LayerNorm Inc. products and services. Open-source licenses in
+assets identify LayerNorm Inc. products and services. Licenses in
 this repository do not grant trademark rights.
 
 You may truthfully refer to the unmodified Overlay project, link to official

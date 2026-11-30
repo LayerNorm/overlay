@@ -272,12 +272,12 @@ export function CloudSection() {
           <h3 className="h3">Always on</h3>
           <p className="body">Each agent’s computer runs in the cloud, so long jobs finish while you sleep and results wait in the thread.</p>
         </div>
-        <div className="cell" id="open-source">
+        <div className="cell" id="self-hosting">
           <div className="art">
-            <div className="code-card"><span className="p">$</span> git clone overlay<br /><span className="p">$</span> docker compose up<br /><span className="p">#</span> AGPL-3.0 · self-hosted</div>
+            <div className="code-card"><span className="p">$</span> git clone overlay<br /><span className="p">$</span> docker compose up<br /><span className="p">#</span> source-available · self-hosted</div>
           </div>
           <h3 className="h3">Hosted, or on your servers</h3>
-          <p className="body">Use our cloud, or self-host the open-source release on infrastructure you control.</p>
+          <p className="body">Use our cloud, or self-host Overlay on infrastructure you control.</p>
         </div>
       </div>
     </section>
@@ -330,7 +330,7 @@ export function ControlSection() {
         <h2 className="h2">Stay in control<br /><span className="dim">of every agent on the team</span></h2>
         <div className="ctrl">
           {CONTROLS.map(({ Icon, text }) => <div key={text}><Icon className="i" />{text}</div>)}
-          <div><GithubMark />Open source, or self-hosted</div>
+          <div><GithubMark />Source-available and self-hostable</div>
         </div>
       </div>
     </section>

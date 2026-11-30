@@ -4,7 +4,7 @@
 
 <h1 align="left">Overlay</h1>
 
-Overlay is an open-source workspace where humans and AI agents share context and get work done together. Keep knowledge in one place, delegate repeatable work to agents, review what they produce, and take action through connected tools.
+Overlay is a source-available workspace where humans and AI agents share context and get work done together. Keep knowledge in one place, delegate repeatable work to agents, review what they produce, and take action through connected tools.
 
 <div align="center">
 
@@ -148,7 +148,7 @@ Overlay keeps provider adapters behind a common gateway so the collaboration mod
 ├── scripts/                 # Sanity scripts and one-off checks
 ├── docs/                    # Product, setup, testing, marketing, and implementation docs
 ├── AGENTS.md                # Local agent workspace notes
-├── LICENSE                  # AGPL-3.0 license text
+├── LICENSE                  # Business Source License 1.1 and free-use terms
 └── SECURITY.md              # Security policy and reporting guidance
 ```
 
@@ -201,7 +201,7 @@ Convex deployments are environment-specific. Use `bun run convex:push:dev` only 
 
 ## Project status
 
-Overlay is under active development. The hosted product and the open-source repository may change as the collaboration model, provider integrations, and self-hosting support mature. Treat deployment, billing, and provider configuration as environment-specific and verify them before running a production instance.
+Overlay is under active development. The hosted product and the source-available repository may change as the collaboration model, provider integrations, and self-hosting support mature. Treat deployment, billing, and provider configuration as environment-specific and verify them before running a production instance.
 
 ## Contributing
 
@@ -213,7 +213,15 @@ Overlay is under active development. The hosted product and the open-source repo
 
 ## License
 
-All first-party material stored directly in this repository is licensed under `AGPL-3.0-only`. Paid commercial licenses are available separately from LayerNorm Inc. Third-party material and separate submodules retain their own licenses.
+Overlay is source-available under the [Business Source License 1.1](LICENSE) (`BUSL-1.1`). In short:
+
+- **Free:** personal use, testing and other non-production use, and internal use by organizations with **fewer than 10 people and less than $100,000 in revenue over the previous 12 months**, counting affiliates.
+- **Trial and growth:** any organization can try Overlay in production for internal use for 30 days. A small organization that passes a limit has 60 days to get a license or stop.
+- **Needs an Overlay self-host license:** other production use, and reselling Overlay or offering it as a hosted service at any size. See [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md).
+- **Official apps:** anyone can use Overlay's desktop, mobile and Chrome apps and Agent Host with the hosted service, under its terms.
+- **Later:** each version becomes available under GPL-3.0-or-later four years after its release.
+
+The `LICENSE` file has the full terms and takes priority over this summary. Versions already released under AGPL-3.0 stay under that license. Third-party material and separate submodules retain their own licenses.
 - Overlay branding is governed by the trademark policy.
 
 See [`LICENSE`](LICENSE), [`docs/self-hosting/licensing/license.mdx`](docs/self-hosting/licensing/license.mdx), and [`TRADEMARKS.md`](TRADEMARKS.md).

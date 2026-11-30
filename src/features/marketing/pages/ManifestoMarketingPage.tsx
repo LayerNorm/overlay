@@ -14,7 +14,7 @@ const PRINCIPLES: Array<{ title: string; body: string }> = [
   },
   {
     title: "Openness",
-    body: "Teams should be able to inspect, self-host, extend, and change the system they depend on. Open source is not a licensing detail; it is the architectural basis for sovereignty.",
+    body: "Teams should be able to inspect, self-host, extend, and change the system they depend on. Access to the source is not a licensing detail; it is the architectural basis for sovereignty.",
   },
   {
     title: "Control",

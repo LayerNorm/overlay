@@ -1,0 +1,176 @@
+Business Source License 1.1
+
+Parameters
+
+Licensor:             LayerNorm Inc.
+
+Licensed Work:        Overlay, meaning each version of the first-party
+                      material in the Overlay repository
+                      (https://github.com/LayerNorm/overlay) that LayerNorm
+                      Inc. makes available under this License, including its
+                      web app, backend, desktop, mobile and Chrome apps, Agent
+                      Host and packages. Third-party material keeps its own
+                      license.
+                      The Licensed Work is (c) 2026 LayerNorm Inc.
+
+Additional Use Grant: You may also make production use of the Licensed Work in
+                      any of the five ways below. None of them includes a
+                      Commercial Offering. This grant only adds to your rights
+                      under this License. It does not limit non-production use.
+
+                      1. Personal use. You may use the Licensed Work as an
+                         individual for your own personal purposes. Use for an
+                         employer, a client or your own business is not
+                         personal use.
+
+                      2. Small organizations. A Small Organization may use the
+                         Licensed Work for its own internal operations.
+
+                      3. Growing past a limit. An organization that was using
+                         the Licensed Work under section 2 and stops being a
+                         Small Organization may continue that use for 60 days
+                         from the date it stopped qualifying.
+
+                      4. Trial. Any organization may use the Licensed Work for
+                         its own internal operations for one period of 30 days
+                         in a row, starting on its first production use under
+                         this section. An organization and its Affiliates share
+                         one trial.
+
+                      5. Apps that connect to Overlay. Any individual or
+                         organization may use the official Overlay desktop,
+                         mobile and Chrome apps and Agent Host, as LayerNorm
+                         Inc. distributes them, (a) with the Overlay service
+                         that LayerNorm Inc. operates, under the terms of that
+                         service, including for features of those apps that
+                         run on the user's own device, or (b) with a
+                         deployment whose use is allowed by this License or by
+                         a commercial license from LayerNorm Inc. This section
+                         does not allow anyone to run the Overlay web app or
+                         backend.
+
+                      An organization may have contractors install and run the
+                      Licensed Work for it, and may run it on rented
+                      infrastructure, if the contractor or provider uses it
+                      only for that organization. That use counts as the
+                      organization's use. An organization may also let guests
+                      use its deployment to work with that organization.
+                      Neither may be used to make a Commercial Offering.
+
+                      Definitions for this grant:
+
+                      "Affiliate" means any entity that controls, is controlled
+                      by, or is under common control with an organization.
+                      "Control" means owning more than half of an entity, or
+                      the power to direct its management and policies.
+
+                      "Commercial Offering" means selling, renting or
+                      sublicensing the Licensed Work, or making its
+                      functionality available to third parties as a hosted,
+                      managed or embedded product or service, whether or not
+                      there is a charge. Letting guests work with an
+                      organization in its own deployment, as described above,
+                      is not a Commercial Offering on its own.
+
+                      "Organization" means any company, nonprofit, school,
+                      government body or other entity, and any individual using
+                      the Licensed Work for their own business, including as a
+                      sole proprietor or freelancer.
+
+                      "People" means everyone who works for an organization,
+                      full time or part time, as an employee, a working owner
+                      or an individual contractor, whether or not they use the
+                      Licensed Work. Software agents are not People.
+
+                      "Small Organization" means an organization that, together
+                      with all its Affiliates, has both (a) fewer than 10
+                      People and (b) less than US$100,000 in Total Revenue
+                      during the previous 12 months.
+
+                      "Total Revenue" means gross income from all sources
+                      before expenses, including sales, grants, donations and
+                      public funding. It does not include loans or money
+                      raised by selling an ownership interest. Amounts in
+                      other currencies are converted to US dollars.
+
+Change Date:          For each version of the Licensed Work, four years from
+                      the date that version is first made publicly available
+                      under this License.
+
+Change License:       GNU General Public License, version 3 or any later
+                      version (GPL-3.0-or-later)
+
+For production use that this License does not allow, contact
+divyansh@layernorm.co to buy an Overlay self-host license.
+
+-----------------------------------------------------------------------------
+
+License text copyright © 2017 MariaDB Corporation Ab, All Rights Reserved.
+"Business Source License" is a trademark of MariaDB Corporation Ab.
+
+Terms
+
+The Licensor hereby grants you the right to copy, modify, create derivative
+works, redistribute, and make non-production use of the Licensed Work. The
+Licensor may make an Additional Use Grant, above, permitting limited
+production use.
+
+Effective on the Change Date, or the fourth anniversary of the first publicly
+available distribution of a specific version of the Licensed Work under this
+License, whichever comes first, the Licensor hereby grants you rights under
+the terms of the Change License, and the rights granted in the paragraph
+above terminate.
+
+If your use of the Licensed Work does not comply with the requirements
+currently in effect as described in this License, you must purchase a
+commercial license from the Licensor, its affiliated entities, or authorized
+resellers, or you must refrain from using the Licensed Work.
+
+All copies of the original and modified Licensed Work, and derivative works
+of the Licensed Work, are subject to this License. This License applies
+separately for each version of the Licensed Work and the Change Date may vary
+for each version of the Licensed Work released by Licensor.
+
+You must conspicuously display this License on each original or modified copy
+of the Licensed Work. If you receive the Licensed Work in original or
+modified form from a third party, the terms and conditions set forth in this
+License apply to your use of that work.
+
+Any use of the Licensed Work in violation of this License will automatically
+terminate your rights under this License for the current and all other
+versions of the Licensed Work.
+
+This License does not grant you any right in any trademark or logo of
+Licensor or its affiliates (provided that you may use a trademark or logo of
+Licensor as expressly required by this License).
+
+TO THE EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSED WORK IS PROVIDED ON
+AN “AS IS” BASIS. LICENSOR HEREBY DISCLAIMS ALL WARRANTIES AND CONDITIONS,
+EXPRESS OR IMPLIED, INCLUDING (WITHOUT LIMITATION) WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND
+TITLE.
+
+MariaDB hereby grants you permission to use this License’s text to license
+your works, and to refer to it using the trademark “Business Source License”,
+as long as you comply with the Covenants of Licensor below.
+
+Covenants of Licensor
+
+In consideration of the right to use this License’s text and the “Business
+Source License” name and trademark, Licensor covenants to MariaDB, and to all
+other recipients of the licensed work to be provided by Licensor:
+
+1. To specify as the Change License the GPL Version 2.0 or any later version,
+   or a license that is compatible with GPL Version 2.0 or a later version,
+   where “compatible” means that software provided under the Change License can
+   be included in a program with software provided under GPL Version 2.0 or a
+   later version. Licensor may specify additional Change Licenses without
+   limitation.
+
+2. To either: (a) specify an additional grant of rights to use that does not
+   impose any additional restriction on the right granted in this License, as
+   the Additional Use Grant; or (b) insert the text “None”.
+
+3. To specify a Change Date.
+
+4. Not to modify this License in any other way.
