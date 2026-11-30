@@ -9,7 +9,7 @@ import type { HarnessExecutionPorts } from './ports'
 
 function fixture() {
   const policy = { actorUserId: 'user', allowedToolIds: [], requiresPlan: false,
-    deadlineAt: Date.now() + 60_000, maxCostMicros: 0 }
+    deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0 }
   let parent = createHarnessSnapshot({ runId: 'parent', goal: 'Read child findings', constraints: [], policy }, Date.now())
   parent = replaceHarnessPlan(parent, [{ id: 'work', title: 'Read child findings', dependsOn: [],
     acceptanceCriteria: ['Read the child result'], requiresVerification: false }], Date.now())
@@ -39,7 +39,7 @@ function noPlanState() {
     constraints: [],
     policy: {
       actorUserId: 'user', allowedToolIds: ['ask_agent'], requiresPlan: false,
-      deadlineAt: Date.now() + 60_000, maxCostMicros: 0,
+      deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, Date.now())
 }
@@ -185,7 +185,7 @@ test('questions too long to store are returned to the model to shorten', async (
 test('a step is done when the model marks it done, with no evidence', async () => {
   const f = fixture()
   const policy = { actorUserId: 'user', allowedToolIds: ['read'], requiresPlan: false,
-    deadlineAt: Date.now() + 60_000, maxCostMicros: 0 }
+    deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0 }
   f.setParent(replaceHarnessPlan(
     createHarnessSnapshot({ runId: 'plain', goal: 'Do it', constraints: [], policy }, Date.now()),
     [{ id: 'work', title: 'Do it', dependsOn: [], acceptanceCriteria: ['Do it'], requiresVerification: false }],
@@ -226,7 +226,7 @@ test.each([false, true])('unknown step IDs return corrective guidance without ch
 test('dependency rejection returns unresolved dependency IDs and a completion hint', async () => {
   const f = fixture()
   const policy = { actorUserId: 'user', allowedToolIds: ['read'], requiresPlan: false,
-    deadlineAt: Date.now() + 60_000, maxCostMicros: 0 }
+    deadlineAt: Date.now() + 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0 }
   const parent = replaceHarnessPlan(
     createHarnessSnapshot({ runId: 'dependencies', goal: 'Complete dependent work', constraints: [], policy }, Date.now()),
     [

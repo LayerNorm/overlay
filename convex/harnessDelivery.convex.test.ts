@@ -97,7 +97,7 @@ function admission(
       allowedToolIds: ['tool:read'],
       requiresPlan: false,
       deadlineAt: Date.now() + 60_000,
-      maxCostMicros: 2_000,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
     source: { conversationId },
     ...(deliveryAgentRunId ? { deliveryAgentRunId } : {}),

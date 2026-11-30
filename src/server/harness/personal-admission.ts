@@ -1,7 +1,6 @@
 import 'server-only'
 
-import { setTimeout as delay } from 'node:timers/promises'
-import { getRun, start } from 'workflow/api'
+import { start } from 'workflow/api'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import type { AuthenticatedAppUser } from '@/server/auth/app-api-auth'
 import { personalHarnessWorkflow } from '@/server/workflows/personal-harness'
@@ -14,7 +13,6 @@ export class PersonalHarnessAdmissionConflict extends Error {}
 export class PersonalHarnessStartPending extends Error {}
 
 export type PersonalHarnessAcceptedRun = {
-  accepted: true
   runId: string
   executionGeneration: number
 }
@@ -41,7 +39,6 @@ async function enqueuePersonalHarnessAdmission(
 ) {
   const { workflow, agentRun } = input
   try {
-    const existing = await repository.get({ actorUserId: workflow.access.actorUserId, runId })
     return await repository.admit({
       runId,
       goal: input.goal.trim().length > 32_000
@@ -58,7 +55,6 @@ async function enqueuePersonalHarnessAdmission(
         paid: input.paid,
         createdAt: agentRun.createdAt,
         budget: input.budget,
-        existingPolicy: existing?.policy,
       }),
     })
   } catch (cause) {
@@ -69,39 +65,20 @@ async function enqueuePersonalHarnessAdmission(
   }
 }
 
-async function startPersonalHarnessWorkflow(
-  workflow: PersonalHarnessWorkflowInput,
-  publicStreamVersion?: number,
-): Promise<boolean> {
-  const attempts = publicStreamVersion === 1 ? 2 : 1
-  for (let attempt = 0; attempt < attempts; attempt++) {
+// A lost start acknowledgement is retriable. Only the workflow that atomically
+// claims the durable root can attach delivery or execute models and tools.
+async function startPersonalHarnessWorkflow(workflow: PersonalHarnessWorkflowInput): Promise<void> {
+  try {
+    await start(personalHarnessWorkflow, [workflow])
+  } catch (_firstFailure) {
     try {
       await start(personalHarnessWorkflow, [workflow])
-      return true
     } catch (cause) {
-      if (attempt > 0 || publicStreamVersion !== 1) {
-        throw new PersonalHarnessStartPending(
-          'The workflow start could not be confirmed. Retry this turn to reconnect safely.', { cause },
-        )
-      }
+      throw new PersonalHarnessStartPending(
+        'The workflow start could not be confirmed. Retry this turn to reconnect safely.', { cause },
+      )
     }
   }
-  return false
-}
-
-async function pollLegacyWorkflowClaim(
-  repository: ConvexHarnessRepository,
-  agentRun: AgentRun,
-  runId: string,
-): Promise<Awaited<ReturnType<typeof getRun>>> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const state = await repository.get({ actorUserId: agentRun.userId, runId })
-    if (state?.workflowRunId) return getRun(state.workflowRunId)
-    await delay(300)
-  }
-  throw new PersonalHarnessStartPending(
-    'The durable run is queued. Retry this turn to reconnect without starting new work.',
-  )
 }
 
 function assertDelivery(input: PersonalHarnessWorkflowInput, run: AgentRun): void {
@@ -123,7 +100,7 @@ export async function startPersonalHarness(input: {
   goal: string
   budget?: PersonalHarnessBudget
   onAdmitted?: () => void
-}) {
+}): Promise<PersonalHarnessAcceptedRun> {
   const { workflow, agentRun } = input
   assertDelivery(workflow, agentRun)
   if (agentRun.workflowRunId && !agentRun.harnessRunId) {
@@ -137,30 +114,10 @@ export async function startPersonalHarness(input: {
   const admitted = await enqueuePersonalHarnessAdmission(input, repository, runId)
   input.onAdmitted?.()
   if (['completed', 'failed', 'cancelled'].includes(admitted.status)) throw new PersonalHarnessAdmissionConflict('This harness run has already ended.')
-  const publicStreamVersion = admitted.policy?.publicStreamVersion
-  const isVersioned = publicStreamVersion === 1
-  if (isVersioned) recordPublicStreamMetric({
+  recordPublicStreamMetric({
     event: 'admission_accepted', runId, generation: admitted.executionGeneration ?? 0,
     modelId: workflow.context.effectiveModelId,
   })
-  if (isVersioned && admitted.workflowRunId) {
-    return {
-      accepted: true,
-      runId,
-      executionGeneration: admitted.executionGeneration ?? 0,
-    } satisfies PersonalHarnessAcceptedRun
-  }
-  if (admitted.workflowRunId) return getRun(admitted.workflowRunId)
-  // A lost start acknowledgement is retriable. Only the workflow that atomically
-  // claims the durable root can attach delivery or execute models and tools.
-  const started = await startPersonalHarnessWorkflow(workflow, publicStreamVersion)
-  if (isVersioned) {
-    return {
-      accepted: true,
-      runId,
-      executionGeneration: admitted.executionGeneration ?? 0,
-    } satisfies PersonalHarnessAcceptedRun
-  }
-  if (!started) throw new PersonalHarnessStartPending('The workflow start could not be confirmed.')
-  return pollLegacyWorkflowClaim(repository, agentRun, runId)
+  if (!admitted.workflowRunId) await startPersonalHarnessWorkflow(workflow)
+  return { runId, executionGeneration: admitted.executionGeneration ?? 0 }
 }

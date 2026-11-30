@@ -61,7 +61,7 @@ async function assertNativeModelAllowed(
 
 function nativeOwnerMatches(access: NativeHarnessAccess, state: HarnessSnapshot): boolean {
   const ownerTransferInProgress = state.runId !== access.runId
-    && state.policy.executionPolicyVersion === 2 && !state.workflowRunId && Boolean(state.handoffWorkflowRunId)
+    && !state.workflowRunId && Boolean(state.handoffWorkflowRunId)
     && !['completed', 'cancelled', 'failed'].includes(state.status)
   return !(!state.workflowRunId && !ownerTransferInProgress) && state.policy.actorUserId === access.actorUserId
     && state.policy.workspaceId === access.workspaceId
@@ -75,8 +75,7 @@ function nativeDeadlineAllows(
   renewalMode: boolean,
 ): boolean {
   const cancelledToolProgress = allowCancelledToolProgress && state.runId === access.runId && state.status === 'cancelled'
-  return !((state.policy.deadlineAt <= Date.now() && !cancelledToolProgress
-    && !(renewalMode && state.policy.executionPolicyVersion === 2))
+  return !((state.policy.deadlineAt <= Date.now() && !cancelledToolProgress && !renewalMode)
     || (state.policy.taskDeadlineAt !== undefined && state.policy.taskDeadlineAt <= Date.now()
       && !cancelledToolProgress && !renewalMode))
 }
@@ -320,7 +319,7 @@ export async function refreshNativeHarnessAccess(
   const gate = await actEntitlementService.gateModelPolicy({ effectiveModelId: context.modelId,
     userId: access.actorUserId, workspaceId: access.workspaceId, programmaticSubjectId: billingProgrammaticSubjectId })
   await assertNativeModelAllowed(context.modelId, access.actorUserId, access.workspaceId, gate.runtimeEntitlements, sharedRoom)
-  if (options.renewLease && state.policy.executionPolicyVersion === 2) {
+  if (options.renewLease) {
     const repository = new ConvexHarnessRepository()
     const renewal = await repository.renewOwnedLease({
       actorUserId: access.actorUserId, runId: access.runId, workflowRunId: access.workflowRunId,

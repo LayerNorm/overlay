@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   state = { ...createHarnessSnapshot({ runId: 'root', goal: 'Check the records', constraints: [], policy: {
     actorUserId: 'user', workspaceId: 'workspace', allowedToolIds: ['read', 'write'], requiresPlan: false,
-    maxCostMicros: 100, deadlineAt: Date.now() + 60_000,
+    executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0, deadlineAt: Date.now() + 60_000,
   } }, Date.now()), workflowRunId: 'workflow' }
   mocks.read.mockImplementation(async () => state)
   mocks.readAndClaim.mockImplementation(async () => ({ snapshot: state, claimed: true }))

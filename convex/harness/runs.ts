@@ -105,10 +105,10 @@ const waitReferenceFields = {
 const policyValidator = v.object({
   actorUserId: v.string(),
   workspaceId: v.optional(v.string()),
-  executionPolicyVersion: v.optional(v.literal(2)),
+  executionPolicyVersion: v.literal(2),
   publicProgressVersion: v.optional(v.literal(1)),
   publicStreamVersion: v.optional(v.literal(1)),
-  spendingMode: v.optional(v.union(v.literal('workspace'), v.literal('external'), v.literal('none'))),
+  spendingMode: v.union(v.literal('workspace'), v.literal('external'), v.literal('none')),
   allowedToolIds: v.array(v.string()),
   requiresPlan: v.boolean(),
   deadlineAt: v.number(),
@@ -483,10 +483,8 @@ function assertBoundedAdmission(input: HarnessAdmission) {
     || input.policy.maxCostMicros < 0) {
     throw new Error('Invalid harness policy.')
   }
-  if ((input.policy.executionPolicyVersion === 2
-      && (!input.policy.spendingMode || input.policy.maxCostMicros !== 0
-        || (input.policy.spendingMode === 'workspace' && !input.policy.workspaceId)))
-    || (input.policy.executionPolicyVersion !== 2 && input.policy.spendingMode !== undefined)) {
+  if (input.policy.maxCostMicros !== 0
+    || (input.policy.spendingMode === 'workspace' && !input.policy.workspaceId)) {
     throw new Error('Invalid versioned execution policy.')
   }
 }
@@ -1335,12 +1333,10 @@ export function childAdmission(
     ...(parent.policy.publicProgressVersion === 1 ? { publicProgressVersion: 1 as const } : {}),
     deadlineAt: parent.policy.deadlineAt,
     ...(parent.policy.taskDeadlineAt !== undefined ? { taskDeadlineAt: parent.policy.taskDeadlineAt } : {}),
-    ...(parent.policy.executionPolicyVersion === 2 ? {
-      executionPolicyVersion: 2 as const,
-      // A sub-agent runs on its parent's model and pays the same way. A named child is another agent with its
-      // own model, so the caller states how that model is paid for (a subscription model asking a gateway one).
-      spendingMode: (operation.type === 'admit_named_child' ? operation.spendingMode : undefined) ?? parent.policy.spendingMode!,
-    } : {}),
+    executionPolicyVersion: 2,
+    // A sub-agent runs on its parent's model and pays the same way. A named child is another agent with its
+    // own model, so the caller states how that model is paid for (a subscription model asking a gateway one).
+    spendingMode: (operation.type === 'admit_named_child' ? operation.spendingMode : undefined) ?? parent.policy.spendingMode,
     maxCostMicros: 0,
   }
   return {
@@ -2427,22 +2423,13 @@ export const apply = mutation({
     const metadata = lineage[0]!.metadata
     const executionGeneration = args.executionGeneration ?? 0
     const workflowRunId = args.workflowRunId
-      ?? metadata.workflowRunId
-      ?? (operation.type === 'claim_execution' ? operation.workflowRunId : undefined)
-    const legacyGenerationZeroUnowned = metadata.policy.executionPolicyVersion !== 2
-      && (metadata.executionGeneration ?? 0) === 0
-      && args.workflowRunId === undefined
-      && args.executionGeneration === undefined
-      && metadata.workflowRunId === undefined
-      && operation.type !== 'claim_execution'
-    if (metadata.policy.executionPolicyVersion === 2
-      && (args.workflowRunId === undefined || args.executionGeneration === undefined)) {
+    if (workflowRunId === undefined || args.executionGeneration === undefined) {
       throw new Error('HARNESS_EXECUTION_IDENTITY_REQUIRED')
     }
-    if ((!workflowRunId && !legacyGenerationZeroUnowned) || (metadata.executionGeneration ?? 0) !== executionGeneration
+    if ((metadata.executionGeneration ?? 0) !== executionGeneration
       || (operation.type === 'claim_execution'
         ? metadata.workflowRunId !== undefined && metadata.workflowRunId !== workflowRunId
-        : !legacyGenerationZeroUnowned && metadata.workflowRunId !== workflowRunId)) {
+        : metadata.workflowRunId !== workflowRunId)) {
       throw new Error('HARNESS_EXECUTION_NOT_OWNED')
     }
     const operationJson = stableJson(operation)
@@ -2711,8 +2698,7 @@ export const renewLease = mutation({
         && entry.metadata.policy.taskDeadlineAt <= args.now)) {
       throw new Error('The explicit harness task deadline was reached while waiting.')
     }
-    if (current.policy.executionPolicyVersion !== 2
-      || ['completed', 'cancelled', 'failed', 'waiting_for_authorization'].includes(current.status)
+    if (['completed', 'cancelled', 'failed', 'waiting_for_authorization'].includes(current.status)
       || lineage.some(entry => isTerminalStatus(entry.metadata.status))) {
       throw new Error('HARNESS_LEASE_RENEWAL_NOT_AUTHORIZED')
     }
@@ -2861,8 +2847,6 @@ export const submitWaitReply = mutation({
     if (!delivery || delivery.userId !== args.actorUserId || !delivery.harnessRunId) return false
     const root = await findRun(ctx, delivery.harnessRunId)
     if (!root) return false
-    const rootMetadata = parseJson<HarnessMetadata>(root.metadataJson)
-    if (rootMetadata.policy.executionPolicyVersion !== 2) return false
     const wait = await ctx.db.query('harnessWaits').withIndex('by_token', q => q.eq('token', args.token)).unique()
     const run = wait ? await findRun(ctx, wait.runId) : null
     if (!wait || !run || wait.resolvedAt !== undefined) throw new Error('HARNESS_WAIT_INACTIVE')
@@ -2970,8 +2954,7 @@ export const listPendingWaits = query({
       }
       const candidateLineage = await loadLineage(ctx, candidateRun, reference.actorUserId, args.serverSecret)
       if (candidateLineage[0]!.metadata.workflowRunId !== candidate.workflowRunId) {
-        if (!candidateLineage[0]!.metadata.workflowRunId
-          && candidateLineage[0]!.metadata.policy.executionPolicyVersion === 2) continue
+        if (!candidateLineage[0]!.metadata.workflowRunId) continue
         throw new Error('Invalid stored harness wait workflow owner.')
       }
       if (!candidateLineage.some(entry => entry.run.runId === run.runId)) continue

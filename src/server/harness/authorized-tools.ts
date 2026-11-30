@@ -57,11 +57,8 @@ export function createHarnessAuthorizedTools(
   const admit = (name: string): Promise<HarnessSnapshot> => {
     const next = admission.then(async () => {
       if (guard?.publicProgress()) throw new Error("Tools are disabled during a public progress update.")
-      let state = await ports.read()
-      if (state.policy.executionPolicyVersion === 2) {
-        await ports.renewLease()
-        state = await ports.read()
-      }
+      await ports.renewLease()
+      const state = await ports.read()
       assertHarnessRunnable(state, Date.now())
       if (!controls.has(name)) {
         if (!state.policy.allowedToolIds.includes(name)) throw new Error('This tool is not authorized for this run.')

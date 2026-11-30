@@ -49,7 +49,7 @@ const access = {
 const context = { modelId: 'model', memoryEnabled: true, sharedRoom: true, requestFingerprint: 'fingerprint' }
 const parent = {
   runId: access.runId, rootRunId: access.runId, workflowRunId: access.workflowRunId, policy: {
-    actorUserId: access.actorUserId, workspaceId: access.workspaceId, allowedToolIds: ['read_file'], maxCostMicros: 0,
+    actorUserId: access.actorUserId, workspaceId: access.workspaceId, allowedToolIds: ['read_file'], executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
   }, usage: { costMicros: 0 }, children: [], revision: 1,
 }
 const invocation = {

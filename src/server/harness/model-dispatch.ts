@@ -73,14 +73,14 @@ async function validateCurrentDispatch(
     throw new FatalError('Model dispatch is missing its marker or has already been attempted.')
   }
   const byok = isByokModelId(reference.modelId)
-  if (state.policy.executionPolicyVersion === 2 && ((state.policy.spendingMode === 'external') !== byok)) {
+  if ((state.policy.spendingMode === 'external') !== byok) {
     throw new FatalError('The model does not match this harness spending mode.')
   }
-  if (state.policy.executionPolicyVersion === 2 && state.policy.spendingMode === 'none' && !byok) {
+  if (state.policy.spendingMode === 'none' && !byok) {
     throw new FatalError('Paid model execution requires workspace funding or external credentials.')
   }
   return {
-    paysFromWorkspace: !byok && (state.policy.executionPolicyVersion !== 2 || state.policy.spendingMode === 'workspace'),
+    paysFromWorkspace: !byok,
     operationId: `harness-model:${createHash('sha256').update(JSON.stringify([input.access.runId, input.receiptId])).digest('hex')}`,
   }
 }

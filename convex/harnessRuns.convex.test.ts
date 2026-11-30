@@ -60,7 +60,7 @@ function admission(runId: string, conversationId: string, overrides: Partial<Har
       allowedToolIds: ['tool:read', 'tool:write'],
       requiresPlan: true,
       deadlineAt: Date.now() + 60_000,
-      maxCostMicros: 1_000,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
       ...overrides,
     },
     source: { conversationId },
@@ -199,7 +199,7 @@ describe('durable harness runs', () => {
         type: 'record_receipt', receipt: {
           id: 'final', modelId: 'fixture/model', provider: 'fixture', inputTokens: 10, outputTokens: 1,
           reasoningTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, contextWindow: 32_000,
-          costMicros: input.policy.maxCostMicros + 1, costSource: 'provider',
+          costMicros: 1_001, costSource: 'provider',
         },
       })).snapshot
       await expect(apply(convex, input, 'reserve-more', state.revision, {
@@ -933,9 +933,7 @@ describe('durable harness runs', () => {
 
   test('admits children without a fan-out or nesting cap and projects root cancellation without rewriting child state', async () => {
     const convex = convexTest(schema, modules)
-    const input = admission('run-root', await seedConversation(convex), {
-      maxCostMicros: 1_000,
-    })
+    const input = admission('run-root', await seedConversation(convex))
     await admit(convex, input)
     await apply(convex, input, 'root-plan', 0, {
       type: 'replace_plan',

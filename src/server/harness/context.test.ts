@@ -8,7 +8,7 @@ const make = (requiresPlan = true) => createHarnessSnapshot({
   runId: 'fixture-run', goal: 'Check the requested document', constraints: ['Do not publish it'],
   policy: {
     actorUserId: 'fixture-user', allowedToolIds: ['read'], requiresPlan,
-    deadlineAt: 10_000, maxCostMicros: 0,
+    deadlineAt: 10_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
   },
 }, 1_000)
 

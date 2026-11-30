@@ -62,7 +62,8 @@ async function open(
 function admission(conversationId: string, deliveryAgentRunId: string): HarnessAdmission {
   return { runId: `workspace:${deliveryAgentRunId}`, deliveryAgentRunId, source: { conversationId }, goal: 'Read the record.',
     constraints: [], policy: { actorUserId: 'alice', workspaceId: 'workspace', allowedToolIds: [], requiresPlan: false,
-      deadlineAt: Date.now() + 60_000, maxCostMicros: 0 } }
+      deadlineAt: Date.now() + 60_000,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0 } }
 }
 
 test.each(['legacy', 'unowned', 'native', 'remote'])('message writes require a supported run: %s', async scenario => {
@@ -299,6 +300,8 @@ async function claimAndAttachWorkflow(
 async function apply(convex: Convex, runId: string, operation: HarnessOperation) {
   const state = await convex.query(query('harness/runs:get'), { actorUserId: 'alice', runId, serverSecret: secret })
   return convex.mutation(mutation('harness/runs:apply'), { actorUserId: 'alice', runId, expectedRevision: state.revision,
+    workflowRunId: operation.type === 'claim_execution' ? operation.workflowRunId : state.workflowRunId,
+    executionGeneration: state.executionGeneration ?? 0,
     operationId: `${operation.type}:${state.revision}`, operation, serverSecret: secret })
 }
 
@@ -347,8 +350,10 @@ test('named admission binds a cross-room delivery authored by the current parent
     workspaceId: 'workspace', executionEngine: 'overlay_harness', serverSecret: secret,
   })
   const childRunId = `workspace:${targetTurn.runId}`
+  const claimed = await apply(convex, parent.runId, { type: 'claim_execution', workflowRunId: 'root-workflow' })
   const result = await convex.mutation(mutation('harness/runs:apply'), {
-    actorUserId: 'alice', runId: parent.runId, expectedRevision: 0, operationId: 'named-child:call:target',
+    actorUserId: 'alice', runId: parent.runId, workflowRunId: 'root-workflow', executionGeneration: 0,
+    expectedRevision: claimed.snapshot.revision, operationId: 'named-child:call:target',
     operation: {
       type: 'admit_named_child',
       child: { id: childRunId, stepId: 'ask:call:target', allowedToolIds: [], maxCostMicros: 0,
@@ -363,7 +368,6 @@ test('named admission binds a cross-room delivery authored by the current parent
   expect((await convex.run(ctx => ctx.db.get(targetTurn.runId)))?.harnessRunId).toBe(childRunId)
   expect((await convex.query(query('harness/runs:get'), { actorUserId: 'alice', runId: childRunId, serverSecret: secret }))
     .parentRunId).toBe(parent.runId)
-  await apply(convex, parent.runId, { type: 'claim_execution', workflowRunId: 'root-workflow' })
   await apply(convex, childRunId, { type: 'claim_execution', workflowRunId: 'named-child-workflow' })
   const cancelled = await convex.mutation(mutation('chat/conversations:cancelAgentRuns'), {
     conversationId: fixture.conversationId, userId: 'alice', serverSecret: secret,
@@ -401,6 +405,7 @@ test.each(['wrong-engine', 'non-participant', 'foreign-workspace', 'trigger-auth
 test('named-child Stop cancels only that cross-room subtree and leaves its parent active', async () => {
   const convex = convexTest(schema, modules)
   const fixture = await namedAdmissionFixture(convex)
+  await apply(convex, fixture.parent.runId, { type: 'claim_execution', workflowRunId: 'root-workflow' })
   await apply(convex, fixture.parent.runId, fixture.operation)
   const siblingTarget = await convex.run(async ctx => {
     const now = Date.now()
@@ -434,7 +439,6 @@ test('named-child Stop cancels only that cross-room subtree and leaves its paren
     goal: 'Inspect the sibling room.', constraints: [],
     target: { deliveryAgentRunId: siblingTurn.runId, conversationId: siblingTarget.conversationId },
   })
-  await apply(convex, fixture.parent.runId, { type: 'claim_execution', workflowRunId: 'root-workflow' })
   await apply(convex, fixture.childRunId, { type: 'claim_execution', workflowRunId: 'named-child-workflow' })
   await apply(convex, siblingRunId, { type: 'claim_execution', workflowRunId: 'sibling-workflow' })
   await convex.mutation(mutation('chat/conversations:cancelAgentRuns'), {
@@ -465,7 +469,9 @@ test('named-child Stop cancels only that cross-room subtree and leaves its paren
 test('parent Stop cancels named descendants across conversations and leaves another tree active', async () => {
   const convex = convexTest(schema, modules)
   const fixture = await namedAdmissionFixture(convex)
+  await claimAndAttachWorkflow(convex, fixture.parent.runId, fixture.parentTurn.runId, 'parent-workflow')
   await apply(convex, fixture.parent.runId, fixture.operation)
+  await claimAndAttachWorkflow(convex, fixture.childRunId, fixture.targetTurn.runId, 'child-workflow')
   const grandchild = await createNamedChild(convex, {
     conversationId: fixture.target.conversationId,
     parentRunId: fixture.childRunId,
@@ -493,8 +499,6 @@ test('parent Stop cancels named descendants across conversations and leaves anot
   }, 'alice', true, 'unrelated-cross-room')
   const unrelatedHarness = admission(fixture.target.conversationId, unrelatedTurn.runId)
   await convex.mutation(mutation('harness/runs:admit'), { ...unrelatedHarness, serverSecret: secret })
-  await claimAndAttachWorkflow(convex, fixture.parent.runId, fixture.parentTurn.runId, 'parent-workflow')
-  await claimAndAttachWorkflow(convex, fixture.childRunId, fixture.targetTurn.runId, 'child-workflow')
   await claimAndAttachWorkflow(convex, grandchild.runId, grandchild.turn.runId, 'grandchild-workflow')
   await claimAndAttachWorkflow(convex, unrelatedHarness.runId, unrelatedTurn.runId, 'unrelated-workflow')
 
@@ -553,7 +557,9 @@ test('parent Stop cancels named descendants across conversations and leaves anot
 test('parent Stop cancels its same-conversation named subtree deepest-first', async () => {
   const convex = convexTest(schema, modules)
   const fixture = await namedAdmissionFixture(convex, 'same-room')
+  await claimAndAttachWorkflow(convex, fixture.parent.runId, fixture.parentTurn.runId, 'parent-workflow')
   await apply(convex, fixture.parent.runId, fixture.operation)
+  await claimAndAttachWorkflow(convex, fixture.childRunId, fixture.targetTurn.runId, 'child-workflow')
   const grandchild = await createNamedChild(convex, {
     conversationId: fixture.fixture.conversationId,
     parentRunId: fixture.childRunId,
@@ -566,8 +572,6 @@ test('parent Stop cancels its same-conversation named subtree deepest-first', as
   const unrelatedHarness = admission(fixture.fixture.conversationId, unrelatedTurn.runId)
   await convex.mutation(mutation('harness/runs:admit'), { ...unrelatedHarness, serverSecret: secret })
   const anotherUserTurn = await open(convex, fixture.fixture, 'bob', true, 'another-user')
-  await claimAndAttachWorkflow(convex, fixture.parent.runId, fixture.parentTurn.runId, 'parent-workflow')
-  await claimAndAttachWorkflow(convex, fixture.childRunId, fixture.targetTurn.runId, 'child-workflow')
   await claimAndAttachWorkflow(convex, grandchild.runId, grandchild.turn.runId, 'grandchild-workflow')
   await claimAndAttachWorkflow(convex, unrelatedHarness.runId, unrelatedTurn.runId, 'unrelated-workflow')
 
@@ -634,8 +638,8 @@ test('parent Stop cancels its same-conversation named subtree deepest-first', as
 test('parent Stop leaves an already-terminal named child untouched', async () => {
   const convex = convexTest(schema, modules)
   const fixture = await namedAdmissionFixture(convex, 'same-room')
-  await apply(convex, fixture.parent.runId, fixture.operation)
   await claimAndAttachWorkflow(convex, fixture.parent.runId, fixture.parentTurn.runId, 'parent-workflow')
+  await apply(convex, fixture.parent.runId, fixture.operation)
   await claimAndAttachWorkflow(convex, fixture.childRunId, fixture.targetTurn.runId, 'child-workflow')
 
   await convex.mutation(mutation('chat/conversations:cancelAgentRuns'), {
@@ -673,8 +677,8 @@ test('parent Stop leaves an already-terminal named child untouched', async () =>
 test('child Stop cancels an active descendant after its Harness parent is terminal', async () => {
   const convex = convexTest(schema, modules)
   const fixture = await namedAdmissionFixture(convex, 'same-room')
-  await apply(convex, fixture.parent.runId, fixture.operation)
   await claimAndAttachWorkflow(convex, fixture.parent.runId, fixture.parentTurn.runId, 'parent-workflow')
+  await apply(convex, fixture.parent.runId, fixture.operation)
   await claimAndAttachWorkflow(convex, fixture.childRunId, fixture.targetTurn.runId, 'child-workflow')
   await apply(convex, fixture.parent.runId, {
     type: 'terminate',
