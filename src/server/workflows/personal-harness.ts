@@ -78,14 +78,6 @@ function shouldCapturePersonalProgress(isRoot: boolean, text: string | undefined
   return isRoot && Boolean(text)
 }
 
-function shouldReturnPersonalReply(
-  closeStream: boolean | undefined,
-  isRoot: boolean,
-  status: string,
-): boolean {
-  return closeStream === false && isRoot && status === 'completed'
-}
-
 function projectPersonalInitialResult(state: HarnessSnapshot): { runId: string; status: string; terminalReason?: string } | null {
   if (isTerminalHarnessStatus(state.status)) {
     return { runId: state.runId, status: state.status, ...(state.terminalReason ? { terminalReason: state.terminalReason } : {}) }
@@ -134,7 +126,6 @@ export function personalHarnessChildInput(
 export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInput): Promise<{
   runId: string
   status: string
-  replyText?: string
   terminalReason?: string
 }> {
   'use workflow'
@@ -251,7 +242,6 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
   const current = await readHarnessState(access)
   const currentProjection = projectCurrentHarnessOwner(current, access, { includeFundingPause: true })
   if (currentProjection) return currentProjection
-  let replyText: string | undefined
   if (isRoot) {
     const journal = await readHarnessTranscriptForDelivery(access, result)
     const delivery = buildPersonalHarnessDelivery(result, input.delivery?.sourceCitations, activeToolNames, journal)
@@ -260,7 +250,6 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
       delivery.content = content
       delivery.parts = [{ type: 'text', text: content }]
     }
-    replyText = delivery.content
     await finishPersonalHarnessDelivery(access, delivery, { emitWebhook: input.delivery?.emitWebhook ?? false, turnId: input.context.turnId })
   } else {
     await notifyHarnessAncestors(access)
@@ -269,8 +258,5 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
     runId: result.snapshot.runId,
     status: result.snapshot.status,
     ...(result.snapshot.terminalReason ? { terminalReason: result.snapshot.terminalReason } : {}),
-    ...(shouldReturnPersonalReply(input.delivery?.closeStream, isRoot, result.snapshot.status)
-      ? { replyText: replyText ?? buildPersonalHarnessDelivery(result, input.delivery?.sourceCitations, activeToolNames).content }
-      : {}),
   }
 }

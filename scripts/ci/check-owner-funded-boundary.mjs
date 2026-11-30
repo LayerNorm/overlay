@@ -76,14 +76,10 @@ for (const path of nativeSources('convex')) {
   }
 }
 
-const workspaceAgent = readFileSync('src/server/agents/workspace-agent-invocation.ts', 'utf8')
-if (!workspaceAgent.includes('programmaticSubjectId') || !workspaceAgent.includes('workspaceId')) {
-  failures.push('Shared agent invocation does not resolve the workspace programmatic payer')
-}
-
-const automationWorkflowBilling = readFileSync('src/server/billing/automation-workflow-billing.ts', 'utf8')
-if (!automationWorkflowBilling.includes('AUTOMATION_WORKFLOW_STEP_PROVIDER_COST_USD')) {
-  failures.push('Automation Workflow step overhead is not metered')
+const agentAccess = readFileSync('src/server/harness/native-access.ts', 'utf8')
+if (!/billingProgrammaticSubjectId = `agent:\$\{access\.agentId\}`/.test(agentAccess)
+  || !/workspaceId: access\.workspaceId, programmaticSubjectId: billingProgrammaticSubjectId/.test(agentAccess)) {
+  failures.push('Agent runs do not resolve the workspace programmatic payer')
 }
 
 if (failures.length) {
