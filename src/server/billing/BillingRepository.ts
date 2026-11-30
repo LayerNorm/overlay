@@ -65,6 +65,8 @@ export type BillingSubscriptionRecord = {
   cancelAtPeriodEnd?: boolean
   trialEndsAt?: number
   trialRefused?: WorkspaceTrialRefusal
+  /** This subscription's card was checked and its trial credit added. */
+  trialStarted?: boolean
 }
 
 export type WorkspaceTrialRefusal = 'card_used' | 'person_used' | 'prepaid_card'

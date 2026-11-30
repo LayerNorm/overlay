@@ -76,7 +76,7 @@ export interface WorkspaceManagementClient {
   setMemberSpendCap(workspaceId: string, input: { userId: string; capCents: number | null }): Promise<{ capCents: number | null }>
   createBillingPortal(workspaceId: string): Promise<{ url: string | null }>
   /** Owners and admins: end the free trial now and charge the saved card. */
-  startPlanNow(workspaceId: string): Promise<{ started: true }>
+  startPlanNow(workspaceId: string): Promise<{ charged: boolean }>
   /** PR previews only: makes the workspace paid for testing, without a card. */
   grantPreviewTestPlan?(workspaceId: string): Promise<{ granted: boolean }>
   verifyBillingCheckout(

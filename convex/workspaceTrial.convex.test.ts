@@ -6,13 +6,16 @@ import schema from './schema'
 const stripe = vi.hoisted(() => ({
   subscriptions: { retrieve: vi.fn(), cancel: vi.fn() },
   paymentMethods: { list: vi.fn() },
+  invoices: { voidInvoice: vi.fn() },
 }))
-vi.mock('stripe', () => ({ default: class { subscriptions = stripe.subscriptions; paymentMethods = stripe.paymentMethods } }))
+vi.mock('stripe', () => ({ default: class { subscriptions = stripe.subscriptions; paymentMethods = stripe.paymentMethods; invoices = stripe.invoices } }))
 
 const modules = import.meta.glob('./**/*.ts')
 const secret = 'workspace-trial-test-secret'
 const activate = makeFunctionReference<'action'>('billing/cardTrialsNode:activateByServer')
-const cancelRunning = makeFunctionReference<'action'>('billing/cardTrialsNode:cancelRunningByServer')
+const cancelRunning = makeFunctionReference<'action'>('billing/cardTrialsNode:cancelUnpaidByServer')
+const archive = makeFunctionReference<'mutation'>('collaboration/workspaces:archiveByServer')
+const deleteAccount = makeFunctionReference<'mutation'>('auth/users:deleteUserAccountByServer')
 const available = makeFunctionReference<'query'>('billing/cardTrials:availableByServer')
 const recordBatch = makeFunctionReference<'mutation'>('platform/usage:recordBatch')
 const gate = makeFunctionReference<'query'>('billing/providerBudget:providerBudgetGate')
@@ -30,7 +33,7 @@ beforeEach(() => {
   vi.stubEnv('STRIPE_SECRET_KEY', 'test-fixture-not-a-secret')
   vi.stubEnv('STRIPE_PAID_UNIT_PRICE_ID', 'price_paid')
   vi.stubEnv('DEV_STRIPE_PAID_UNIT_PRICE_ID', 'price_paid')
-  for (const mock of [stripe.subscriptions.retrieve, stripe.subscriptions.cancel, stripe.paymentMethods.list]) mock.mockReset()
+  for (const mock of [stripe.subscriptions.retrieve, stripe.subscriptions.cancel, stripe.paymentMethods.list, stripe.invoices.voidInvoice]) mock.mockReset()
   stripe.subscriptions.cancel.mockResolvedValue({})
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers() })
@@ -39,6 +42,8 @@ async function fixture() {
   const t = convexTest(schema, modules)
   await t.run(async (ctx) => {
     for (const userId of ['user-a', 'user-b']) await ctx.db.insert('subscriptions', { userId })
+    for (const n of [1, 2]) await ctx.db.insert('workspaces', { workspaceId: `ws-${n}`, kind: 'organization', name: `WS ${n}`, slug: `ws-${n}`,
+      status: 'active', createdAt: 1, updatedAt: 1 })
     for (const n of [1, 2]) await ctx.db.insert('billingAccounts', { billingAccountId: `ba-${n}`, scope: 'workspace', workspaceId: `ws-${n}`,
       status: 'active', pricingVersion: 'markup_25_v1', markupBasisPoints: 2500, createdAt: 1, updatedAt: 1 })
   })
@@ -49,6 +54,7 @@ function subscription(id: string, n = 1, userId = 'user-a', card: Card = {}, ext
   return { id, status: 'trialing', customer: `cus-${n}`, created: START, trial_end: TRIAL_END, cancel_at_period_end: false, cancel_at: null,
     metadata: { billingAccountId: `ba-${n}`, userId, trial: 'true' },
     default_payment_method: { card: { fingerprint: 'card-1', funding: 'credit', ...card } },
+    latest_invoice: { id: 'in-zero', status: 'paid', amount_paid: 0 },
     items: { data: [{ price: { id: 'price_paid' }, quantity: 8, current_period_start: START, current_period_end: TRIAL_END }] }, ...extra }
 }
 const run = (t: T, n = 1, stripeSubscriptionId = 'sub-1') => t.action(activate, { serverSecret: secret, billingAccountId: `ba-${n}`, stripeSubscriptionId })
@@ -228,18 +234,127 @@ test('a trial is offered before any plan, even after checkout was opened, and on
   expect(await ask('ws-2', 'user-b')).toBe(true)
 })
 
-test('deleting the person or archiving the workspace cancels a running trial, never a paid plan', async () => {
+const cancel = (t: T, target: Record<string, string>) => t.action(cancelRunning, { serverSecret: secret, ...target })
+
+test('deleting the person or archiving the workspace cancels a trial, never a paid plan', async () => {
+  for (const target of [{ userId: 'user-a' }, { workspaceId: 'ws-1' }]) {
+    const t = await fixture()
+    expect(await cancel(t, target)).toEqual({ canceled: false })
+    await begin(t)
+    expect(await cancel(t, { userId: 'user-b' })).toEqual({ canceled: false })
+    stripe.subscriptions.cancel.mockRejectedValueOnce(new Error('Stripe unavailable'))
+    await expect(cancel(t, target)).rejects.toThrow('Stripe unavailable')
+    expect((await rows(t)).plan).toMatchObject({ status: 'trialing' })
+    expect(await cancel(t, target)).toEqual({ canceled: true })
+    // Saved at once, so the deletion or archive that follows doesn't wait for Stripe's webhook.
+    expect((await rows(t)).plan).toMatchObject({ status: 'canceled', planKind: 'free' })
+  }
   const t = await fixture()
-  const cancel = (target: Record<string, string>) => t.action(cancelRunning, { serverSecret: secret, ...target })
-  expect(await cancel({ userId: 'user-a' })).toEqual({ canceled: false })
   await begin(t)
-  expect(await cancel({ userId: 'user-b' })).toEqual({ canceled: false })
-  expect(await cancel({ userId: 'user-a' })).toEqual({ canceled: true })
-  expect(await cancel({ workspaceId: 'ws-1' })).toEqual({ canceled: true })
-  stripe.subscriptions.cancel.mockRejectedValueOnce(new Error('Stripe unavailable'))
-  await expect(cancel({ userId: 'user-a' })).rejects.toThrow('Stripe unavailable')
   await paid(t, TRIAL_END + 3_700, TRIAL_END)
   stripe.subscriptions.cancel.mockClear()
-  expect(await cancel({ workspaceId: 'ws-1' })).toEqual({ canceled: false })
+  for (const target of [{ userId: 'user-a' }, { workspaceId: 'ws-1' }]) expect(await cancel(t, target)).toEqual({ canceled: false })
   expect(stripe.subscriptions.cancel).not.toHaveBeenCalled()
+})
+
+test('a trial is still canceled while Stripe collects its first payment, and after that payment fails', async () => {
+  const waiting = await fixture()
+  await begin(waiting)
+  await updated(waiting, TRIAL_END, activeFrom(TRIAL_END))
+  stripe.subscriptions.retrieve.mockResolvedValue(subscription('sub-1', 1, 'user-a', {}, { ...activeFrom(TRIAL_END), latest_invoice: { id: 'in-1', status: 'draft', amount_paid: 0 } }))
+  expect(await cancel(waiting, { userId: 'user-a' })).toEqual({ canceled: true })
+  expect(stripe.invoices.voidInvoice).not.toHaveBeenCalled()
+
+  const declined = await fixture()
+  await begin(declined)
+  await updated(declined, TRIAL_END, activeFrom(TRIAL_END))
+  await failed(declined, TRIAL_END + 3_700)
+  const open = subscription('sub-1', 1, 'user-a', {}, { ...activeFrom(TRIAL_END), status: 'past_due', latest_invoice: { id: 'in-1', status: 'open', amount_paid: 0 } })
+  stripe.subscriptions.retrieve.mockResolvedValue(open)
+  stripe.subscriptions.cancel.mockClear()
+  // A payment in progress can't be voided, so nothing is canceled and the deletion stops.
+  stripe.invoices.voidInvoice.mockRejectedValueOnce(new Error('payment in progress'))
+  await expect(cancel(declined, { userId: 'user-a' })).rejects.toThrow('payment in progress')
+  expect(stripe.subscriptions.cancel).not.toHaveBeenCalled()
+  expect(await cancel(declined, { userId: 'user-a' })).toEqual({ canceled: true })
+  expect(stripe.invoices.voidInvoice).toHaveBeenCalledWith('in-1')
+})
+
+test('a first payment that has just gone through stops the deletion instead of canceling a paid plan', async () => {
+  const t = await fixture()
+  await begin(t)
+  stripe.subscriptions.retrieve.mockResolvedValue(subscription('sub-1', 1, 'user-a', {}, { ...activeFrom(TRIAL_END), latest_invoice: { id: 'in-1', status: 'paid', amount_paid: 800 } }))
+  await expect(cancel(t, { userId: 'user-a' })).rejects.toThrow('trial_payment_being_confirmed')
+  expect(stripe.subscriptions.cancel).not.toHaveBeenCalled()
+})
+
+test('an account or workspace with an unpaid trial cannot be deleted or archived until it is canceled', async () => {
+  const t = await fixture()
+  const principal = await t.run((ctx) => ctx.db.insert('workspacePrincipals', { principalId: 'p-1', workspaceId: 'ws-1', type: 'human', userId: 'user-a',
+    displayName: 'A', createdAt: 1, updatedAt: 1 } as never))
+  expect(principal).toBeTruthy()
+  await begin(t)
+  const archiveIt = () => t.mutation(archive, { serverSecret: secret, workspaceId: 'ws-1', archivedByPrincipalId: 'p-1', now: Date.now() })
+  await expect(archiveIt()).rejects.toThrow('WORKSPACE_HAS_UNPAID_TRIAL')
+  await expect(t.mutation(deleteAccount, { serverSecret: secret, userId: 'user-a' })).rejects.toThrow('account_has_unpaid_trial')
+  await cancel(t, { workspaceId: 'ws-1' })
+  expect(await archiveIt()).toMatchObject({ status: 'archived' })
+  await t.mutation(deleteAccount, { serverSecret: secret, userId: 'user-a' })
+  // The card is still remembered, so a new account can't use it for another trial.
+  expect((await rows(t)).cards).toHaveLength(1)
+})
+
+test('a checkout finished after its workspace is archived, or its account deleted, starts nothing and is canceled', async () => {
+  const archived = await fixture()
+  await archived.run(async (ctx) => {
+    const workspace = await ctx.db.query('workspaces').withIndex('by_workspaceId', (q) => q.eq('workspaceId', 'ws-1')).unique()
+    await ctx.db.patch(workspace!._id, { status: 'archived' })
+  })
+  expect(await begin(archived)).toEqual({ outcome: 'ended' })
+  expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub-1')
+  expect((await rows(archived)).balance?.institutionalGrantMicros ?? 0).toBe(0)
+
+  const deleted = await fixture()
+  await deleted.mutation(deleteAccount, { serverSecret: secret, userId: 'user-a' })
+  expect(await begin(deleted)).toMatchObject({ outcome: 'refused' })
+  expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(2)
+})
+
+test('returning from checkout still says why after the webhook has refused the trial, until a plan is paid for', async () => {
+  const t = await fixture()
+  await begin(t)
+  await begin(t, subscription('sub-2', 2, 'user-b'), 2)
+  stripe.subscriptions.retrieve.mockResolvedValue(subscription('sub-2', 2, 'user-b', {}, { status: 'canceled' }))
+  expect(await run(t, 2, 'sub-2')).toEqual({ outcome: 'refused', reason: 'card_used' })
+  await t.mutation(processEvent, { event: { id: 'evt-new-plan', type: 'invoice.paid', created: START + 100, data: { object: {
+    id: 'in-new', status: 'paid', currency: 'usd', amount_paid: 800, billing_reason: 'subscription_create', customer: 'cus-2',
+    parent: { subscription_details: { subscription: 'sub-3', metadata: { billingAccountId: 'ba-2' } } },
+    lines: { has_more: false, data: [{ quantity: 8, period: { start: START + 100, end: START + 100 + MONTH },
+      pricing: { price_details: { price: 'price_paid' } }, parent: { subscription_item_details: { proration: false } } }] } } } } })
+  const { plan, balance } = await rows(t, 2)
+  expect(plan).toMatchObject({ status: 'active', providerSubscriptionId: 'sub-3' })
+  expect(plan?.trialRefused).toBeUndefined()
+  expect(balance).toMatchObject(full)
+})
+
+test.each([300, 800])('subscribing again after a canceled plan adds the full credit, with %i cents of the old plan used', async (cents) => {
+  const t = await fixture()
+  await begin(t)
+  await paid(t, TRIAL_END + 3_700, TRIAL_END)
+  await spend(t, cents, 'op-old-plan')
+  // $8 bought separately, with $5 left, is kept.
+  await t.run(async (ctx) => {
+    const balance = await ctx.db.query('billingAccountBalances').withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', 'ba-1')).unique()
+    await ctx.db.patch(balance!._id, { topUpPurchasedMicros: 8_000_000, topUpBalanceMicros: 5_000_000, usedMicros: balance!.usedMicros + 3_000_000 })
+  })
+  const later = TRIAL_END + 10 * 86_400
+  await event(t, 'customer.subscription.deleted', later, subscription('sub-1', 1, 'user-a', {}, { status: 'canceled' }))
+  await t.mutation(processEvent, { event: { id: `evt-again-${cents}`, type: 'invoice.paid', created: later + 100, data: { object: {
+    id: 'in-again', status: 'paid', currency: 'usd', amount_paid: 800, billing_reason: 'subscription_create', customer: 'cus-1',
+    parent: { subscription_details: { subscription: 'sub-again', metadata: { billingAccountId: 'ba-1' } } },
+    lines: { has_more: false, data: [{ quantity: 8, period: { start: later, end: later + MONTH },
+      pricing: { price_details: { price: 'price_paid' } }, parent: { subscription_item_details: { proration: false } } }] } } } } })
+  expect((await rows(t)).balance).toMatchObject({ includedMicros: 8_000_000, allowanceUsedMicros: 0, usedMicros: 3_000_000, topUpBalanceMicros: 5_000_000 })
+  vi.setSystemTime((later + 200) * 1000)
+  expect(await allowed(t)).toBe(true)
 })

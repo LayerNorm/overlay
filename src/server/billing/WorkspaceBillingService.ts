@@ -190,21 +190,26 @@ export class WorkspaceBillingService {
   }
 
   /** Ends a free trial now, at the person's request: charges the saved card, and the paid invoice funds the plan. */
-  async startPlanNow(args: { actorUserId: string; workspaceId: string }): Promise<{ started: true }> {
+  async startPlanNow(args: { actorUserId: string; workspaceId: string }): Promise<{ charged: boolean }> {
     const { account } = await this.requireAccountManager(args)
     const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
     if (!plan || !isWorkspaceTrial(plan) || !plan.stripeSubscriptionId) this.fail('This workspace isn’t on a free trial.', 409)
-    if (plan.cancelAtPeriodEnd) this.fail('This trial is set to cancel. Choose Manage billing to keep it first.', 409)
+    // Until its card is checked, a trial may still be refused and canceled, so it must not be charged.
+    if (!plan.trialStarted) this.fail('We’re still checking your card. Try again in a moment.', 409)
+    const canceled = 'This trial is set to cancel. Choose Manage billing to keep it first.'
+    if (plan.cancelAtPeriodEnd) this.fail(canceled, 409)
     const provider = this.deps.billingProvider()
     if (!provider.endTrialNow) this.fail('Starting your plan early is unavailable.', 501)
+    let outcome: 'charged' | 'canceled' | 'over'
     try {
-      await provider.endTrialNow({ subscriptionId: plan.stripeSubscriptionId, billingAccountId: account.billingAccountId })
+      outcome = await provider.endTrialNow({ subscriptionId: plan.stripeSubscriptionId, billingAccountId: account.billingAccountId })
     } catch (error) {
       const { type, statusCode } = error as { type?: string; statusCode?: number }
       if (type !== 'StripeCardError' && statusCode !== 402) throw error
       this.fail('Your card wasn’t charged. Update it in Manage billing, then try again. Your trial hasn’t changed.', 402)
     }
-    return { started: true }
+    if (outcome === 'canceled') this.fail(canceled, 409)
+    return { charged: outcome === 'charged' }
   }
 
   async createPortal(args: {
@@ -285,6 +290,10 @@ export class WorkspaceBillingService {
         paidPeriodEnd: verification.paidPeriodEnd,
         amountCents,
       })
+      const current = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+      if (current?.stripeSubscriptionId && current.stripeSubscriptionId !== verification.providerSubscriptionId) {
+        this.fail('This workspace already had a plan, so this payment wasn’t used. Contact us for a refund.', 409)
+      }
       return { success: true, amountCents, kind: args.kind }
     }
     const amountCents = verification.amountTotalCents ?? verification.topUpAmountCents

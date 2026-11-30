@@ -319,8 +319,8 @@ test('returning from a trial checkout starts the trial or says why not, and neve
 
 test('only owners and admins can start the plan early, and only during a trial that is not canceled', async () => {
   const charged: unknown[] = []
-  const charging = provider({ async endTrialNow(args) { charged.push(args) } })
-  const trial = { planKind: 'paid', status: 'trialing', stripeSubscriptionId: 'sub_trial' }
+  const charging = provider({ async endTrialNow(args) { charged.push(args); return 'charged' as const } })
+  const trial = { planKind: 'paid', status: 'trialing', stripeSubscriptionId: 'sub_trial', trialStarted: true }
   const start = (plan: Record<string, unknown> | null, role: 'owner' | 'member' = 'owner', billing = charging) => fixture({
     role, provider: billing, repository: repository({ async getBillingAccountSubscriptionByServer() { return plan as never } }),
   }).startPlanNow({ actorUserId: 'owner_1', workspaceId: 'workspace_1' })
@@ -329,11 +329,23 @@ test('only owners and admins can start the plan early, and only during a trial t
   await assert.rejects(start(null), status(409))
   await assert.rejects(start({ ...trial, status: 'active' }), status(409))
   await assert.rejects(start({ ...trial, cancelAtPeriodEnd: true }), status(409))
+  // A trial whose card hasn't been checked can still be refused and canceled.
+  await assert.rejects(start({ ...trial, trialStarted: undefined }), status(409))
   assert.deepEqual(charged, [])
-  assert.deepEqual(await start(trial), { started: true })
+  assert.deepEqual(await start(trial), { charged: true })
   assert.deepEqual(charged, [{ subscriptionId: 'sub_trial', billingAccountId: 'ba_workspace' }])
   const declined = provider({ async endTrialNow() { throw Object.assign(new Error('declined'), { type: 'StripeCardError' }) } })
   await assert.rejects(start(trial, 'owner', declined), status(402))
+  await assert.rejects(start(trial, 'owner', provider({ async endTrialNow() { return 'canceled' } })), status(409))
+  assert.deepEqual(await start(trial, 'owner', provider({ async endTrialNow() { return 'over' } })), { charged: false })
+})
+
+test('a payment for a workspace that already follows another plan is not reported as a success', async () => {
+  const service = fixture({ role: 'owner', repository: repository({
+    async getBillingAccountSubscriptionByServer() { return { planKind: 'paid', status: 'trialing', stripeSubscriptionId: 'sub_other' } as never },
+  }) })
+  await assert.rejects(service.verify({ actorUserId: 'owner_1', workspaceId: 'workspace_1', kind: 'paid_plan', sessionId: 'cs_test' }),
+    (error: unknown) => error instanceof BillingServiceError && error.statusCode === 409)
 })
 
 test('usage cannot be added during a free trial', async () => {

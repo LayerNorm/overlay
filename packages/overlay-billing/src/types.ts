@@ -133,6 +133,9 @@ export interface BillingProvider {
   verifyCheckoutSession?(args: CheckoutSessionVerificationArgs): Promise<CheckoutSessionVerificationResult>
   recordUsage(args: UsageArgs): Promise<void>
   cancelSubscription?(subscriptionId: string): Promise<void>
-  /** Ends a free trial now and charges the saved card. Throws, with the trial unchanged, when the charge fails. */
-  endTrialNow?(args: { subscriptionId: string; billingAccountId: string }): Promise<void>
+  /**
+   * Ends a free trial now and charges the saved card, unless the trial has been canceled or is already over. Throws,
+   * with the trial unchanged, when the charge fails.
+   */
+  endTrialNow?(args: { subscriptionId: string; billingAccountId: string }): Promise<'charged' | 'canceled' | 'over'>
 }

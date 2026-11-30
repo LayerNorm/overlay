@@ -42,6 +42,8 @@ const subscriptionRecord = v.object({
   cancelAtPeriodEnd: v.optional(v.boolean()),
   trialEndsAt: v.optional(v.number()),
   trialRefused: v.optional(trialRefusal),
+  /** This subscription's card was checked and its trial credit added. */
+  trialStarted: v.optional(v.boolean()),
 })
 
 /** Automatic top-ups charged or being charged (pending or succeeded) since `since`, and whether one is pending. */
@@ -142,6 +144,7 @@ export async function accountPlanFor(ctx: Pick<QueryCtx, 'db'>, args: { billingA
     ...(row.cancelAtPeriodEnd === undefined ? {} : { cancelAtPeriodEnd: row.cancelAtPeriodEnd }),
     ...(row.trialEndsAt === undefined ? {} : { trialEndsAt: row.trialEndsAt }),
     ...(row.trialRefused === undefined ? {} : { trialRefused: row.trialRefused }),
+    ...(row.trialSubscriptionId && row.trialSubscriptionId === row.providerSubscriptionId ? { trialStarted: true } : {}),
   }
 }
 
@@ -224,6 +227,19 @@ export async function accountEntitlementsFor(ctx: Pick<QueryCtx, 'db'>, args: { 
       ? {}
       : { billingPeriodEnd: new Date(subscription.currentPeriodEnd).toISOString() }),
   }
+}
+
+/**
+ * A new subscription replaces one that ended: the old plan's leftover credit and the usage it covered leave the
+ * balance, so paying for the new plan adds its full credit. Usage paid by top-ups stays, with their balance.
+ */
+async function clearEndedPlanCredit(ctx: MutationCtx, billingAccountId: string) {
+  const balance = await ensureEmptyBalance(ctx, billingAccountId)
+  if (balance.includedMicros === 0 && balance.allowanceUsedMicros === 0) return
+  await ctx.db.patch(balance._id, {
+    includedMicros: 0, usedMicros: Math.max(0, balance.usedMicros - balance.allowanceUsedMicros), allowanceUsedMicros: 0,
+    version: balance.version + 1, updatedAt: Date.now(),
+  })
 }
 
 export const upsertByServer = mutation({
@@ -317,6 +333,9 @@ export const upsertByServer = mutation({
         : {}),
       updatedAt: now,
     }
+    if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId) {
+      await clearEndedPlanCredit(ctx, billingAccountId)
+    }
     if (existing) await ctx.db.patch(existing._id, value)
     else await ctx.db.insert('billingAccountSubscriptions', { ...value, createdAt: now })
     const balance = await ensureEmptyBalance(ctx, billingAccountId)
@@ -379,7 +398,7 @@ async function fundPaidPeriod(ctx: MutationCtx, args: {
   }
   const now = Date.now()
   await ctx.db.patch(subscription._id, {
-    status: 'active', paidInvoiceId: args.paidInvoiceId, paidPeriodStart: args.paidPeriodStart, paidPeriodEnd: args.paidPeriodEnd, updatedAt: now,
+    status: 'active', trialRefused: undefined, paidInvoiceId: args.paidInvoiceId, paidPeriodStart: args.paidPeriodStart, paidPeriodEnd: args.paidPeriodEnd, updatedAt: now,
     ...(trialGrantMicros > 0 ? { trialGrantMicros: 0 } : {}),
   })
   await ctx.db.patch(balance._id, {
@@ -845,6 +864,9 @@ export const upsertFromStripeInternal = internalMutation({
         : {}),
       providerEventCreatedAt: args.providerEventCreatedAt,
       updatedAt: now,
+    }
+    if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId) {
+      await clearEndedPlanCredit(ctx, args.billingAccountId)
     }
     if (existing) await ctx.db.patch(existing._id, value)
     else await ctx.db.insert('billingAccountSubscriptions', { ...value, createdAt: now })

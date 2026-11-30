@@ -80,6 +80,12 @@ const handlers = {
         currentPeriodStart: funding.paidPeriodStart, currentPeriodEnd: funding.paidPeriodEnd,
         providerEventCreatedAt: event.created * 1000,
       })
+      const tracked = await ctx.db.query('billingAccountSubscriptions')
+        .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', billingAccountId)).unique()
+      if (tracked && tracked.providerSubscriptionId !== stripeSubscriptionId && tracked.status !== 'canceled') {
+        // Nothing here can refund it, so a person has to: it was paid but the workspace follows another subscription.
+        console.error(`[Stripe Webhook] REFUND NEEDED: ${invoice.id} paid for ${stripeSubscriptionId}, but ${billingAccountId} already has another subscription`)
+      }
       await ctx.runMutation(internal.billing.accountSubscriptions.fundPaidPeriodInternal, {
         billingAccountId, stripeCustomerId, stripeSubscriptionId,
         paidInvoiceId: funding.paidInvoiceId, paidPeriodStart: funding.paidPeriodStart,

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, toast } from '@overlay/ui/primitives'
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
@@ -17,7 +17,11 @@ export function WorkspaceTrialCard({ client, workspaceId, summary }: {
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [now] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const running = summary.trial?.running
   const price = `$${summary.subscription.planAmountCents / 100}`
   const state = summary.executionAccess?.state
@@ -25,9 +29,9 @@ export function WorkspaceTrialCard({ client, workspaceId, summary }: {
   const start = async () => {
     setBusy(true)
     try {
-      await client.startPlanNow(workspaceId)
+      const { charged } = await client.startPlanNow(workspaceId)
       setOpen(false)
-      toast.success('Payment received. Your plan is starting.')
+      toast.success(charged ? 'Payment received. Your plan is starting.' : 'Your trial has already ended. We’re confirming your payment.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Your plan couldn’t be started. Check billing before trying again.')
     } finally {

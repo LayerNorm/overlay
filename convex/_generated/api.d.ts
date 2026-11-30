@@ -50,6 +50,7 @@ import type * as billing_cardTrials from "../billing/cardTrials.js";
 import type * as billing_cardTrialsNode from "../billing/cardTrialsNode.js";
 import type * as billing_lib_stripeOverlaySubscription from "../billing/lib/stripeOverlaySubscription.js";
 import type * as billing_lib_trialRefusal from "../billing/lib/trialRefusal.js";
+import type * as billing_lib_unpaidTrial from "../billing/lib/unpaidTrial.js";
 import type * as billing_memberSpend from "../billing/memberSpend.js";
 import type * as billing_paidFirstMigration from "../billing/paidFirstMigration.js";
 import type * as billing_paidFirstMigrationNode from "../billing/paidFirstMigrationNode.js";
@@ -269,6 +270,7 @@ declare const fullApi: ApiFromModules<{
   "billing/cardTrialsNode": typeof billing_cardTrialsNode;
   "billing/lib/stripeOverlaySubscription": typeof billing_lib_stripeOverlaySubscription;
   "billing/lib/trialRefusal": typeof billing_lib_trialRefusal;
+  "billing/lib/unpaidTrial": typeof billing_lib_unpaidTrial;
   "billing/memberSpend": typeof billing_memberSpend;
   "billing/paidFirstMigration": typeof billing_paidFirstMigration;
   "billing/paidFirstMigrationNode": typeof billing_paidFirstMigrationNode;

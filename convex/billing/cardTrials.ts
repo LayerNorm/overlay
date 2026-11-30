@@ -4,6 +4,7 @@ import { internalMutation, internalQuery, query, type QueryCtx } from '../_gener
 import { requireServerSecret } from '../lib/auth'
 import { ensureEmptyBalance } from './accountModel'
 import { trialRefusal } from './lib/trialRefusal'
+import { isUnpaidTrial, unpaidTrialFor } from './lib/unpaidTrial'
 
 /**
  * Whether checkout may offer this person a free trial here: their first, in a workspace that has never had a plan.
@@ -32,31 +33,41 @@ export const availableByServer = query({
 /** This backend owns the account (a shared Stripe test account reaches every preview) and may still need to act. */
 export const needsClaimInternal = internalQuery({
   args: { billingAccountId: v.string(), stripeSubscriptionId: v.string() },
-  returns: v.object({ owned: v.boolean(), started: v.boolean() }),
+  returns: v.object({ owned: v.boolean(), started: v.boolean(), refused: v.optional(trialRefusal) }),
   handler: async (ctx, args) => {
     const account = await ctx.db.query('billingAccounts')
       .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', args.billingAccountId)).unique()
     if (account?.scope !== 'workspace') return { owned: false, started: false }
     const plan = await ctx.db.query('billingAccountSubscriptions')
       .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', args.billingAccountId)).unique()
-    return { owned: true, started: plan?.trialSubscriptionId === args.stripeSubscriptionId }
+    return {
+      owned: true, started: plan?.trialSubscriptionId === args.stripeSubscriptionId,
+      ...(plan?.providerSubscriptionId === args.stripeSubscriptionId && plan.trialRefused ? { refused: plan.trialRefused } : {}),
+    }
   },
 })
 
-/** The running trial to cancel: the one this person started, or this workspace's. */
-export const runningInternal = internalQuery({
+/** The trial to cancel before its person is deleted or its workspace archived. */
+export const unpaidInternal = internalQuery({
   args: { userId: v.optional(v.string()), workspaceId: v.optional(v.string()) },
-  returns: v.union(v.string(), v.null()),
+  returns: v.union(v.object({ billingAccountId: v.string(), stripeSubscriptionId: v.string() }), v.null()),
   handler: async (ctx, args) => {
-    const billingAccountId = args.userId
-      ? (await ctx.db.query('subscriptions').withIndex('by_userId', (q) => q.eq('userId', args.userId!)).first())?.workspaceTrialBillingAccountId
-      : args.workspaceId
-        ? (await ctx.db.query('billingAccounts').withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId)).unique())?.billingAccountId
-        : undefined
-    if (!billingAccountId) return null
+    const plan = await unpaidTrialFor(ctx, args)
+    return plan ? { billingAccountId: plan.billingAccountId, stripeSubscriptionId: plan.providerSubscriptionId! } : null
+  },
+})
+
+/** Records a cancellation Stripe has confirmed, without waiting for its webhook. */
+export const recordCanceledInternal = internalMutation({
+  args: { billingAccountId: v.string(), stripeSubscriptionId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
     const plan = await ctx.db.query('billingAccountSubscriptions')
-      .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', billingAccountId)).unique()
-    return plan && isWorkspaceTrial(plan) ? plan.providerSubscriptionId ?? null : null
+      .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', args.billingAccountId)).unique()
+    if (plan && plan.providerSubscriptionId === args.stripeSubscriptionId && isUnpaidTrial(plan)) {
+      await ctx.db.patch(plan._id, { planKind: 'free', planAmountCents: 0, status: 'canceled', autoTopUpEnabled: false, updatedAt: Date.now() })
+    }
+    return null
   },
 })
 
@@ -73,7 +84,7 @@ export const claimInternal = internalMutation({
     prepaid: v.boolean(),
   },
   returns: v.object({
-    outcome: v.union(v.literal('started'), v.literal('refused'), v.literal('duplicate'), v.literal('ended')),
+    outcome: v.union(v.literal('started'), v.literal('refused'), v.literal('duplicate'), v.literal('closed'), v.literal('ended')),
     reason: v.optional(trialRefusal),
   }),
   handler: async (ctx, args) => {
@@ -90,6 +101,11 @@ export const claimInternal = internalMutation({
       return plan.status === 'canceled' && plan.trialRefused
         ? { outcome: 'refused' as const, reason: plan.trialRefused } : { outcome: 'ended' as const }
     }
+    // A checkout left open can finish after its workspace is archived, where nobody could cancel the trial.
+    const account = await ctx.db.query('billingAccounts').withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', args.billingAccountId)).unique()
+    const workspace = account?.workspaceId
+      ? await ctx.db.query('workspaces').withIndex('by_workspaceId', (q) => q.eq('workspaceId', account.workspaceId!)).unique() : null
+    if (account?.status !== 'active' || workspace?.status !== 'active') return { outcome: 'closed' as const }
     const [person, card] = await Promise.all([
       ctx.db.query('subscriptions').withIndex('by_userId', (q) => q.eq('userId', args.userId)).first(),
       ctx.db.query('billingTrialCards').withIndex('by_cardHash', (q) => q.eq('cardHash', args.cardHash)).first(),

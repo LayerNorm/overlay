@@ -54,10 +54,10 @@ test('a foreign workspace, customer, subscription or price cannot activate billi
   await assert.rejects(foreignPrice.verify(), /Unexpected subscription price/)
 })
 
-function trialFixture(status = 'trialing') {
+function trialFixture(status = 'trialing', change: Partial<StripeSubscription> = {}) {
   const created: Record<string, unknown>[] = []
   const updates: unknown[][] = []
-  const subscription: StripeSubscription = { id: 'sub_trial', status, metadata: { billingAccountId: 'ba_paid' } }
+  const subscription: StripeSubscription = { id: 'sub_trial', status, metadata: { billingAccountId: 'ba_paid' }, ...change }
   const session: StripeCheckoutSession = { id: 'cs_trial', url: 'https://stripe.test/checkout', status: 'complete', mode: 'subscription',
     payment_status: 'no_payment_required', subscription: 'sub_trial',
     metadata: { kind: 'paid_plan', trial: 'true', billingAccountId: 'ba_paid', workspaceId: 'ws_paid' } }
@@ -98,13 +98,41 @@ test('a trial checkout is never evidence of payment, and belongs to one workspac
 })
 
 test('ending a trial early charges the full price, only for that account and only while it is a trial', async () => {
+  const end = (f: ReturnType<typeof trialFixture>, billingAccountId = 'ba_paid') => f.provider.endTrialNow({ subscriptionId: 'sub_trial', billingAccountId })
   const trial = trialFixture()
-  await assert.rejects(trial.provider.endTrialNow({ subscriptionId: 'sub_trial', billingAccountId: 'ba_other' }), /mismatch/)
+  await assert.rejects(end(trial, 'ba_other'), /mismatch/)
   assert.deepEqual(trial.updates, [])
-  await trial.provider.endTrialNow({ subscriptionId: 'sub_trial', billingAccountId: 'ba_paid' })
+  assert.equal(await end(trial), 'charged')
   assert.deepEqual(trial.updates[0]!.slice(0, 2), ['sub_trial', { trial_end: 'now', proration_behavior: 'none', payment_behavior: 'error_if_incomplete' }])
   assert.match((trial.updates[0]![2] as { idempotencyKey: string }).idempotencyKey, /^overlay_end_trial_sub_trial_\d+$/)
   const active = trialFixture('active')
-  await active.provider.endTrialNow({ subscriptionId: 'sub_trial', billingAccountId: 'ba_paid' })
+  assert.equal(await end(active), 'over')
+  // Canceled in Stripe before our webhook arrives.
+  for (const change of [{ cancel_at_period_end: true }, { cancel_at: 2_000 }]) {
+    const canceled = trialFixture('trialing', change)
+    assert.equal(await end(canceled), 'canceled')
+    assert.deepEqual(canceled.updates, [])
+  }
   assert.deepEqual(active.updates, [])
+})
+
+test('a new plan checkout closes the workspace’s other open one, and does not open if that fails', async () => {
+  const calls: string[] = []
+  const open = [{ id: 'cs_plan', mode: 'subscription' }, { id: 'cs_topup', mode: 'payment' }] as StripeCheckoutSession[]
+  let paying = false
+  const provider = new StripeBillingProvider({ stripe: {
+    checkout: { sessions: {
+      async create() { calls.push('create'); return { id: 'cs_new', url: 'https://stripe.test/checkout' } },
+      async list(params) { assert.deepEqual(params, { customer: 'cus_1', status: 'open', limit: 100 }); return { data: open } },
+      async expire(id) { if (paying) throw new Error('being paid'); calls.push(`expire ${id}`) },
+    } },
+    billingPortal: { sessions: { async create() { return { id: 'portal', url: 'https://stripe.test/portal' } } } },
+    customers: { async create() { return { id: 'cus_1' } }, async retrieve() { return { id: 'cus_1' } } },
+  }, baseUrl: 'https://overlay.test', paidPlanPriceId: 'price_paid' })
+  const checkout = () => provider.createCheckoutSession({ userId: 'user', billingAccountId: 'ba_paid', planAmountCents: 800, topUpAmountCents: 800 })
+  await checkout()
+  assert.deepEqual(calls, ['expire cs_plan', 'create'])
+  paying = true
+  await assert.rejects(checkout(), /being paid/)
+  assert.deepEqual(calls, ['expire cs_plan', 'create'])
 })

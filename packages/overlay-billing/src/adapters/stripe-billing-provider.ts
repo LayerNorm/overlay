@@ -51,6 +51,8 @@ export interface StripeSubscription {
   latest_invoice?: string | PaidInvoice | null
   id: string
   billing_cycle_anchor?: number | null
+  cancel_at?: number | null
+  cancel_at_period_end?: boolean | null
   customer?: string | { id?: string } | null
   items?: { data?: StripeSubscriptionItem[] } | null
   metadata?: Record<string, string> | null
@@ -63,6 +65,7 @@ export interface StripeBillingClient {
       create(params: Record<string, unknown>): Promise<StripeCheckoutSession>
       list?(params: Record<string, unknown>): Promise<{ data: StripeCheckoutSession[] }>
       retrieve?(sessionId: string, params?: Record<string, unknown>): Promise<StripeCheckoutSession>
+      expire?(sessionId: string): Promise<unknown>
     }
   }
   billingPortal: {
@@ -233,17 +236,20 @@ export class StripeBillingProvider implements BillingProvider {
     await this.options.stripe.subscriptions.cancel(subscriptionId)
   }
 
-  async endTrialNow(args: { subscriptionId: string; billingAccountId: string }): Promise<void> {
+  async endTrialNow(args: { subscriptionId: string; billingAccountId: string }): Promise<'charged' | 'canceled' | 'over'> {
     const subscriptions = this.options.stripe.subscriptions
     if (!subscriptions?.update) throw new Error('Stripe subscription updates are not available')
     const subscription = await subscriptions.retrieve(args.subscriptionId)
     if (subscription.metadata?.billingAccountId !== args.billingAccountId) throw new Error('Subscription mismatch')
-    if (subscription.status !== 'trialing') return
+    // Canceled in Stripe, where our saved copy may not say so yet.
+    if (subscription.status === 'canceled' || subscription.cancel_at_period_end || subscription.cancel_at) return 'canceled'
+    if (subscription.status !== 'trialing') return 'over'
     // A declined card leaves the trial as it was. Two clicks in the same minute are one request, and Stripe doesn't
     // charge again for ending a trial that is already over.
     await subscriptions.update(args.subscriptionId, {
       trial_end: 'now', proration_behavior: 'none', payment_behavior: 'error_if_incomplete',
     }, { idempotencyKey: `overlay_end_trial_${args.subscriptionId}_${Math.floor(Date.now() / 60_000)}` })
+    return 'charged'
   }
 
   private async createPaidPlanCheckoutSession(args: CheckoutArgs): Promise<CheckoutResult> {
@@ -283,6 +289,7 @@ export class StripeBillingProvider implements BillingProvider {
     }
 
     const customerId = await this.ensureCheckoutCustomer(args)
+    if (customerId && args.billingAccountId) await this.expireOpenPlanCheckouts(customerId)
     const session = await this.options.stripe.checkout.sessions.create({
       billing_address_collection: 'auto',
       line_items: [{ price: priceId, quantity }],
@@ -309,6 +316,21 @@ export class StripeBillingProvider implements BillingProvider {
       throw new Error('Stripe did not return a checkout URL')
     }
     return { url: session.url, providerSessionId: session.id }
+  }
+
+  /**
+   * A workspace has one open plan checkout, so two people can't each pay for a plan when only one would be used.
+   * Expiring one that is being paid fails, and then no new checkout opens.
+   */
+  private async expireOpenPlanCheckouts(customerId: string): Promise<void> {
+    const { list, expire } = this.options.stripe.checkout.sessions
+    if (!list || !expire) return
+    const open = await this.options.stripe.checkout.sessions.list!({ customer: customerId, status: 'open', limit: 100 })
+    for (const session of open.data) {
+      // One at a time: there is usually none, and the first failure must stop the new checkout.
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop
+      if (session.mode === 'subscription') await this.options.stripe.checkout.sessions.expire!(session.id)
+    }
   }
 
   private async createTopUpCheckoutSession(args: CheckoutArgs): Promise<CheckoutResult> {
