@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Name each new branch after the agent that creates it, such as `claude/<slug>` or `codex/<slug>`. The workflow docs told every agent to use `codex/`, which hid who started the work.
 - Fix agent thread links with a missing or wrong scope showing "Could not open your agent" in workspaces without a handle. Correcting the scope added a second `?` to the link, so the agent and thread were lost.
 - Simplify the agent harness: each model call runs one fewer full access check, and the old version 1 run paths, the `OVERLAY_UNIFIED_STREAMING` off switch with its older response stream, and unused code are gone. Access is still checked when a call is prepared and right before it is sent, and every Overlay-funded call is checked against the workspace budget.
 - Fix setup ending on Work, or never closing, when it opened over Work. Showing the page underneath rewrote its old address and cancelled the move to Agents; setup now keeps going until Agents opens.
