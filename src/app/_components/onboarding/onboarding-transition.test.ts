@@ -14,8 +14,8 @@ test('payment controls keep their identity while saving the task and while busy'
 
 test('completion opens the Overlay chat on the Agents page and retains the last composer until it arrives', () => {
   assert.doesNotMatch(shell, /OnboardingTour|setTimeout|\/app\/work/)
-  assert.match(shell, /agentThreadHref\(buildWorkspaceHref\(workspaceId, "\/app\/agents", "workspace"\), session\.agentId, session\.conversationId, "workspace"\)/)
-  assert.match(shell, /if \(next\.completed && next\.session\) \{[\s\S]*?setHandoff\(result\?\.session \?\? next\.session\);[\s\S]*?setActive\(false\);[\s\S]*?openChat\(next\.session\)/)
+  assert.match(shell, /agentThreadHref\(buildWorkspaceHref\(workspaceId, "\/app\/agents", thread\.scope\), thread\.agentId, thread\.conversationId, thread\.scope\)/)
+  assert.match(shell, /if \(next\.completed && next\.session\) \{[\s\S]*?setHandoff\(\{ view: result\?\.session \?\? next\.session, finished: next\.session \}\);[\s\S]*?setActive\(false\);[\s\S]*?openChat\(next\.session\)/)
   assert.match(shell, /setResult\(next\)/)
   assert.doesNotMatch(shell, /atWork|endsWith\("\/work"\)/)
   assert.match(shell, /onReady: finishHandoff/)

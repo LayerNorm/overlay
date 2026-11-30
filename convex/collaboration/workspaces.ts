@@ -1,4 +1,5 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { unpaidTrialFor } from '../billing/lib/unpaidTrial'
 import { v } from 'convex/values'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { mutation, query } from '../_generated/server'
@@ -1564,6 +1565,8 @@ export const archiveByServer = mutation({
     await requirePrincipal(ctx, args.workspaceId, args.archivedByPrincipalId)
     if (workspace.kind === 'personal') throw new Error('WORKSPACE_PERSONAL_OWNER_BOUND')
     if (workspace.status === 'archived') return workspaceValue(workspace)
+    // The caller cancels it first; one that started since then would charge its card with no way to open billing.
+    if (await unpaidTrialFor(ctx, { workspaceId: args.workspaceId })) throw new Error('WORKSPACE_HAS_UNPAID_TRIAL')
     const now = args.now
     await ctx.db.patch(workspace._id, { status: 'archived', archivedAt: now, updatedAt: now })
     return workspaceValue({

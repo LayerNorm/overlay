@@ -23,7 +23,7 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: 'Is Overlay open source?',
-    a: 'Overlay is source-available, so you can read and change the code, but it is not open source. Self-hosting is free for personal use, and for organizations with fewer than 10 people and under $100K in yearly revenue. Larger organizations need a self-host license. On Overlay Cloud, set up your workspace before choosing the $8/month usage credit. There is no trial; bring your own model credentials if you prefer.',
+    a: 'Overlay is source-available, so you can read and change the code, but it is not open source. Self-hosting is free for personal use, and for organizations with fewer than 10 people and under $100K in yearly revenue. Larger organizations need a self-host license. On Overlay Cloud, your first workspace starts with a 3-day free trial and $1 of usage. You need a card, and plans start at $8 a month after the trial unless you cancel.',
   },
 ]
 

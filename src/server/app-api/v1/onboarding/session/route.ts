@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
+import { canManageWorkspace } from '@overlay/workspace-contracts'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { getWorkService } from '@/server/work'
 import { OnboardingActionSchema } from '@/shared/onboarding/session'
@@ -8,14 +9,17 @@ import { ConvexOnboardingStateRepository, ConversationalOnboardingService, Onboa
 import { ONBOARDING_SEEN_COOKIE } from '@/features/auth/lib/onboarding-cookie'
 import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { workspaceBillingService } from '@/server/billing/http'
-import { onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
+import { onboardingFirstTaskMessage, onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
 import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 
 function service() {
   const server = getOverlayServerContext()
   return new ConversationalOnboardingService({
     repository: new ConvexOnboardingStateRepository(),
-    taskReply: async (actorUserId, workspaceId, workspaceName) => onboardingTaskMessage(await workspaceBillingService.summary({ actorUserId, workspaceId }), workspaceName),
+    taskReply: async ({ userId, workspaceId, workspaceName, flowVersion }) => {
+      const summary = await workspaceBillingService.summary({ actorUserId: userId, workspaceId })
+      return flowVersion === 4 ? onboardingFirstTaskMessage(summary, workspaceName) : onboardingTaskMessage(summary, workspaceName)
+    },
     effects: {
       agents: server.workspaceAgentService,
       collaboration: server.appData.repositories.conversationCollaboration,
@@ -60,10 +64,11 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
   try {
     const parsed = OnboardingActionSchema.safeParse(context.parsedJson)
     if (!parsed.success) return NextResponse.json({ error: 'Invalid onboarding action', code: 'validation_error' }, { status: 400 })
+    const manager = canManageWorkspace(context.workspace.membership.role)
     const onboarding = service()
     if (parsed.data.action === 'start') {
       const result = await onboarding.start(context.auth.userId, context.workspace.workspace.id, {
-        member: !['owner', 'admin'].includes(context.workspace.membership.role),
+        member: !manager,
         ...(parsed.data.prefill ? { prefill: parsed.data.prefill } : {}),
       })
       return responseWithCompletionCookie(result, context.auth.userId)

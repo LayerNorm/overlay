@@ -6,15 +6,28 @@ import type Stripe from 'stripe'
 
 const http = httpRouter()
 
-async function processBillingEvent(ctx: Pick<GenericActionCtx<DataModel>, 'runMutation'>, event: Stripe.Event) {
+type BillingEventCtx = Pick<GenericActionCtx<DataModel>, 'runMutation' | 'runAction'>
+
+async function processBillingEvent(ctx: BillingEventCtx, event: Stripe.Event) {
   await ctx.runMutation(internal.billing.stripeWebhooks.processEventInternal, { event })
+}
+
+/**
+ * A new trial gets its credit only after its card is checked with Stripe, which a mutation can't do. The check is safe
+ * to repeat, and a failed one fails the webhook so Stripe sends it again.
+ */
+async function processTrialEvent(ctx: BillingEventCtx, event: Stripe.CustomerSubscriptionCreatedEvent | Stripe.CustomerSubscriptionUpdatedEvent) {
+  await processBillingEvent(ctx, event)
+  const { id, metadata, status } = event.data.object
+  if (status !== 'trialing' || metadata.trial !== 'true' || !metadata.billingAccountId) return
+  await ctx.runAction(internal.billing.cardTrialsNode.activateInternal, { billingAccountId: metadata.billingAccountId, stripeSubscriptionId: id })
 }
 
 registerRoutes(http, components.stripe, {
   webhookPath: '/stripe/webhook',
   events: {
-    'customer.subscription.created': processBillingEvent,
-    'customer.subscription.updated': processBillingEvent,
+    'customer.subscription.created': processTrialEvent,
+    'customer.subscription.updated': processTrialEvent,
     'customer.subscription.deleted': processBillingEvent,
     'invoice.payment_failed': processBillingEvent,
     'invoice.paid': processBillingEvent,
