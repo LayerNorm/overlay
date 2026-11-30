@@ -113,14 +113,15 @@ const feature = {
   out: 'composer-menus.html',
   title: 'Overlay | Composer menus mockup',
   // Sentences in a tooltip read better left-aligned and at normal weight.
-  // The message box is a step lighter than the page in dark mode (it is darker today) and white in light mode.
+  // The message box stands out from the page: clearly lighter in dark mode (it is darker today), light gray in light
+  // mode. Menus are a step further from it, so they stand out over the box too.
   css: `
 [data-slot=tooltip-content] { text-align: left !important; font-weight: 400 !important; text-wrap: wrap !important }
 :root { --menu-fill: var(--surface-elevated) }
-[data-theme='dark'] { --menu-fill: color-mix(in srgb, var(--foreground) 10%, var(--surface-elevated)) }
-[data-app-shell]:has([data-double-sidebar]) [data-slot='prompt-input'] { background: var(--shell-panel, var(--surface-elevated)); border-color: var(--shell-outline, var(--border)) }
+[data-theme='dark'] { --menu-fill: color-mix(in srgb, var(--foreground) 17%, var(--surface-elevated)) }
+[data-app-shell]:has([data-double-sidebar]) [data-slot='prompt-input'] { background: color-mix(in srgb, var(--foreground) 5%, var(--shell-panel, var(--background))); border-color: var(--shell-outline, var(--border)) }
 [data-theme='dark'] [data-app-shell]:has([data-double-sidebar]) [data-slot='prompt-input'] {
-  background: var(--shell-fill, var(--surface-subtle)); border-color: color-mix(in srgb, var(--foreground) 9%, transparent)
+  background: color-mix(in srgb, var(--foreground) 10%, var(--shell-panel, var(--background))); border-color: color-mix(in srgb, var(--foreground) 8%, transparent)
 }
 @media (min-width: 640px) { [data-composer-below] [data-tour='model-picker'] :is(button, span) { max-width: 280px } }
 [data-composer-chips] :is(.rounded-full.border), [data-slot='prompt-input-body'] .mb-2.flex-wrap > .group {
