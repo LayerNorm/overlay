@@ -6,8 +6,11 @@
  * parse. The app only asks; the extension never pushes browsing data on its own.
  */
 
-/** Fixed by the manifest `key`, so the web app can allow exactly this origin to frame it. */
-export const CHROME_EXTENSION_ID = 'hcbjdhncedoncldgcodomajeogigipml'
+/**
+ * The Chrome Web Store's id for Overlay. The manifest `key` is the Store's public key, so unpacked builds get the same
+ * id and the web app can allow exactly this origin to frame it.
+ */
+export const CHROME_EXTENSION_ID = 'ifocbjfegpmkblekhpldamegcplaklln'
 export const CHROME_EXTENSION_ORIGIN = `chrome-extension://${CHROME_EXTENSION_ID}`
 
 /** Origins allowed to frame the web app, for the `frame-ancestors` directive. */
