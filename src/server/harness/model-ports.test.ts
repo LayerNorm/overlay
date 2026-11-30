@@ -224,7 +224,7 @@ test('a model with no catalog window works in a generous 200,000-token context w
   expect(prepare.mock.calls[0][0].options.maxOutputTokens).toBe(32_000)
 })
 
-test('an aborted zero-cost summary retains its hold without invented settlement or retry', async () => {
+test('an aborted summary with no billing hold is closed and retried, so the response is prepared', async () => {
   let current: HarnessSnapshot = {
     ...runningState(),
     workflowRunId: 'workflow',
@@ -291,11 +291,15 @@ test('an aborted zero-cost summary retains its hold without invented settlement 
     toolNames: [],
     toolDefinitions: [],
     settings: { maxOutputTokens: 512 },
-  } as never)).rejects.toThrow()
+  } as never)).resolves.toMatchObject({ activeToolNames: [] })
 
-  expect(mocks.apply.mock.calls.some(([, , operation]) => operation.type === 'record_receipt')).toBe(false)
-  expect(mocks.stream).toHaveBeenCalledTimes(1)
-  expect(current.modelReservation?.id).toBe('summary:response:1:0')
+  const closed = mocks.apply.mock.calls.filter(([, , operation]) => operation.type === 'record_receipt')
+  expect(closed.map(([, , operation]) => operation.receipt)).toEqual([
+    expect.objectContaining({ id: 'summary:response:1:0', provider: 'interrupted', inputTokens: 0, costMicros: 0 }),
+  ])
+  expect(mocks.stream).toHaveBeenCalledTimes(2)
+  expect(current.modelReservation).toBeUndefined()
+  expect(current.compaction).toMatchObject({ status: 'completed', retryCount: 1 })
 })
 
 test('an unsettled billed summary hold survives pause and resumes only after its receipt arrives', async () => {
