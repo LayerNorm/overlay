@@ -114,15 +114,3 @@ test('registered subscription models remain visible while respecting paid access
     registerByokModels([])
   }
 })
-
-test('a trial can use models while it has credit, without counting as paid', () => {
-  const trial = {
-    tier: 'free' as const, planKind: 'free' as const, status: 'trialing', creditsUsed: 0, creditsTotal: 100,
-    budgetTotalCents: 100, budgetRemainingCents: 60,
-  }
-  const active = resolveEntitlementDerived(trial, true, false)
-  assert.equal(active.isModelAccessRestricted, false)
-  assert.equal(active.isPaidSubscription, false)
-  assert.equal(resolveEntitlementDerived({ ...trial, budgetRemainingCents: 0 }, true, false).isModelAccessRestricted, true)
-  assert.equal(resolveEntitlementDerived({ ...trial, status: 'active' }, true, false).isModelAccessRestricted, true)
-})

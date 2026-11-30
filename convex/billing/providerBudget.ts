@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { spendLimitsReached, spendSubjectsFor } from '../lib/spendLimitCharges'
 import { internalQuery } from '../_generated/server'
 import { workspaceExecutionAccess } from '../../src/shared/billing/execution-access'
-import { fundedWorkspaceAccountFor } from './workspacePayer'
+import { paidWorkspaceAccountFor } from './workspacePayer'
 
 /**
  * Background provider work (embeddings, memory extraction) pays from a paid workspace. Before the call this reads
@@ -24,7 +24,7 @@ export const providerBudgetGate = internalQuery({
     const alreadyCharged = operationId
       ? (await ctx.db.query('usageOperations').withIndex('by_operationId', (q) => q.eq('operationId', operationId)).first()) !== null
       : false
-    const paid = await fundedWorkspaceAccountFor(ctx, args.userId, args.workspaceId)
+    const paid = await paidWorkspaceAccountFor(ctx, args.userId, args.workspaceId)
     if (!paid) return { allowed: false, alreadyCharged }
     const [account, balance, subscription] = await Promise.all([
       ctx.db.query('billingAccounts').withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', paid.billingAccountId)).unique(),

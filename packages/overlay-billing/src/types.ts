@@ -40,6 +40,8 @@ export interface CheckoutArgs {
   email?: string
   kind?: 'paid_plan' | 'budget_topup'
   planAmountCents?: number
+  /** Start with this many free days; the card is saved now and charged when they end. */
+  trialDays?: number
   topUpAmountCents?: number
   autoTopUpEnabled?: boolean
   successUrl?: string
@@ -77,6 +79,8 @@ export interface CheckoutSessionVerificationArgs {
 }
 
 export interface CheckoutSessionVerificationResult {
+  /** This checkout started a free trial, so there is no payment yet to verify. */
+  trial?: boolean
   paidInvoiceId?: string
   paidPeriodStart?: number
   paidPeriodEnd?: number
@@ -129,4 +133,6 @@ export interface BillingProvider {
   verifyCheckoutSession?(args: CheckoutSessionVerificationArgs): Promise<CheckoutSessionVerificationResult>
   recordUsage(args: UsageArgs): Promise<void>
   cancelSubscription?(subscriptionId: string): Promise<void>
+  /** Ends a free trial now and charges the saved card. Throws, with the trial unchanged, when the charge fails. */
+  endTrialNow?(args: { subscriptionId: string; billingAccountId: string }): Promise<void>
 }

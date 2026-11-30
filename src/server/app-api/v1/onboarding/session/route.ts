@@ -10,27 +10,15 @@ import { ONBOARDING_SEEN_COOKIE } from '@/features/auth/lib/onboarding-cookie'
 import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { workspaceBillingService } from '@/server/billing/http'
 import { onboardingFirstTaskMessage, onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
-import { logger } from '@/server/observability/logger'
 import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 
-/** `mayStartTrial` is the person's role now, since the session keeps the one they had when setup began. */
-function service(mayStartTrial = false) {
+function service() {
   const server = getOverlayServerContext()
-  const repository = new ConvexOnboardingStateRepository()
   return new ConversationalOnboardingService({
-    repository,
-    startTrial: async (userId, workspaceId) => {
-      const { getOverlayCapabilities } = await import('@/server/capabilities')
-      if (!mayStartTrial || !(await getOverlayCapabilities()).billing) return
-      // Without a trial, onboarding offers the plan instead; a failed start must never block the first task's draft.
-      await repository.startWorkspaceTrial(userId, workspaceId).catch((error) => {
-        logger.error('[onboarding] Could not start the workspace trial', { error: error instanceof Error ? error.message : 'unknown error' })
-      })
-    },
+    repository: new ConvexOnboardingStateRepository(),
     taskReply: async ({ userId, workspaceId, workspaceName, flowVersion }) => {
       const summary = await workspaceBillingService.summary({ actorUserId: userId, workspaceId })
-      const message = flowVersion === 4 ? onboardingFirstTaskMessage(summary, workspaceName) : onboardingTaskMessage(summary, workspaceName)
-      return { message, ready: summary.executionAccess?.canExecute === true }
+      return flowVersion === 4 ? onboardingFirstTaskMessage(summary, workspaceName) : onboardingTaskMessage(summary, workspaceName)
     },
     effects: {
       agents: server.workspaceAgentService,
@@ -77,7 +65,7 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     const parsed = OnboardingActionSchema.safeParse(context.parsedJson)
     if (!parsed.success) return NextResponse.json({ error: 'Invalid onboarding action', code: 'validation_error' }, { status: 400 })
     const manager = canManageWorkspace(context.workspace.membership.role)
-    const onboarding = service(manager)
+    const onboarding = service()
     if (parsed.data.action === 'start') {
       const result = await onboarding.start(context.auth.userId, context.workspace.workspace.id, {
         member: !manager,

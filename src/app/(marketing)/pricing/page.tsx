@@ -5,7 +5,7 @@ import { getOverlayCapabilitiesSync } from '@/server/capabilities'
 export const metadata: Metadata = {
   title: 'Pricing',
   description:
-    'Your first dollar of usage is on us, no card needed. Then plans start at $8 a month, converted into usage credit.',
+    'Try Overlay free for 3 days with $1 of usage. You need a card, and plans start at $8 a month after the trial unless you cancel.',
   alternates: {
     canonical: '/pricing',
   },

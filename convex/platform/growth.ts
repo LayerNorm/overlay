@@ -193,7 +193,8 @@ function isCountedFile(file: Doc<'files'>): boolean {
 }
 
 function isPaid(subscription: Doc<'billingAccountSubscriptions'>): boolean {
-  return subscription.planKind === 'paid' && (subscription.status === 'active' || subscription.status === 'trialing')
+  // A free trial hasn't paid yet.
+  return subscription.planKind === 'paid' && subscription.status === 'active'
 }
 
 /** Steps run in this order for every day. */

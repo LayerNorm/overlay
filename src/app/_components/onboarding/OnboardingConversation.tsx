@@ -39,8 +39,6 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
   const { user } = useAuth()
   const [input, setInput] = useState(() => readOnboardingDraft(session))
   const [inputRevision, setInputRevision] = useState(0)
-  // The server's answer to a draft just saved here; the live billing summary can take a moment to show a new trial.
-  const [justReady, setJustReady] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [previousStep, setPreviousStep] = useState(session.step)
   const [taskDraft, setTaskDraft] = useState<string | null>(session.taskDraft ?? null)
@@ -74,7 +72,6 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
     try {
       await operation()
     } catch (value) {
-      setJustReady(false)
       setError(value instanceof Error ? value.message : 'Something went wrong. Your progress is saved. Try again.')
       // A lost response or another device may already have advanced the session.
       try { onChange(await requestOnboarding(session.workspaceId)) } catch { /* Keep the last durable state available for retry. */ }
@@ -96,7 +93,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       void perform(async () => {
         const next = await act({ action: 'draft_task', runId: session.runId, revision: session.revision, value: text })
         if (next.session?.taskDraft !== text) throw new Error('Your setup changed in another tab. Please review the saved draft and retry.')
-        setTaskDraft(text); setJustReady(next.session.taskReady === true); replaceInput('')
+        setTaskDraft(text); replaceInput('')
       })
       return
     }
@@ -187,7 +184,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       case 'external': return <OnboardingTools session={session} disabled={busy} onContinue={({ agentIds }) => { void perform(() => advance({ agentIds })) }} />
       case 'memories': return <OnboardingContext disabled={busy} onSave={saveMemories} onSkip={skip} />
       case 'teammates': return <OnboardingInvites disabled={busy} onInvite={invite} onSkip={skip} />
-      case 'task': return taskDraft && session.flowVersion === 4 && (justReady || billingSummary.executionAccess?.canExecute)
+      case 'task': return taskDraft && session.flowVersion === 4 && billingSummary.executionAccess?.canExecute
         ? <div>
           <OnboardingSubscriptions disabled={busy} scope={session.taskAgentId && session.taskAgentId !== session.agentId ? 'personal' : 'workspace'} />
           <div className="flex flex-wrap items-center gap-2">

@@ -23,7 +23,7 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: 'Is Overlay open source?',
-    a: 'Yes. The core is AGPL-3.0 with hosted and self-hosted options, plus commercial licensing for organizations that need different terms. The first dollar of usage in your first workspace is on us, no card needed. After that, plans start at $8 a month in usage credit.',
+    a: 'Yes. The core is AGPL-3.0 with hosted and self-hosted options, plus commercial licensing for organizations that need different terms. Your first workspace starts with a 3-day free trial and $1 of usage. You need a card, and plans start at $8 a month after the trial unless you cancel.',
   },
 ]
 

@@ -241,6 +241,7 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   },
   { path: '/api/v1/workspaces/:workspaceId/billing/checkout', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/portal', methods: { POST: authenticated() } },
+  { path: '/api/v1/workspaces/:workspaceId/billing/start-plan', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/top-ups', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/auto-top-up', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/member-caps', methods: { POST: authenticated() } },

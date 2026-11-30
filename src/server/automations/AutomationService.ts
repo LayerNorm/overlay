@@ -446,7 +446,6 @@ export class AutomationService {
       await (this.deps.requireExecution ?? requireWorkspaceExecution)({
         userId,
         workspaceId: automation.workspaceId,
-        paidOnly: true,
       })
     } catch (error) {
       if (error instanceof WorkspaceExecutionError) {

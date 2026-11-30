@@ -401,7 +401,7 @@ export function SettingsView({
                     <Text>{billing.subscription.planKind === 'paid' ? 'Paid' : 'Free'}</Text>
                   </LabeledContent>
                   <LabeledContent label="Status">
-                    <Text>{billing.subscription.planKind === 'free' && billing.subscription.status === 'trialing' ? 'First dollar on us' : sentence(billing.subscription.status ?? (billing.initialized ? 'active' : 'not set up'))}</Text>
+                    <Text>{sentence(billing.subscription.status ?? (billing.initialized ? 'active' : 'not set up'))}</Text>
                   </LabeledContent>
                   {billing.subscription.currentPeriodEnd ? (
                     <LabeledContent label="Renews">

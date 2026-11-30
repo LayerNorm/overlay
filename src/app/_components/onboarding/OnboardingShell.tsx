@@ -25,7 +25,6 @@ import { DesktopOnboarding } from "./desktop/DesktopOnboarding";
 import { requestOnboarding, skipOnboarding } from "./onboarding-client";
 import styles from "./onboarding.module.css";
 import { trackOnboarding } from "./onboarding-analytics";
-import { OnboardingPlanGate } from "./OnboardingPlanChoice";
 import { enableChecklist } from "./onboarding-checklist-state";
 
 const OnboardingConversation = dynamic(
@@ -166,7 +165,6 @@ function AuthenticatedOnboardingShell({
     setResult(next);
   };
   const billingRecovery = pathname?.endsWith('/settings') && result?.session?.step === 'task';
-  const firstTaskId = result?.completed && result.session?.flowVersion === 4 ? result.session.taskId ?? null : null;
   const locked = !bypass && !billingRecovery && (!result || desktopSetup || (active && !result.completed) || Boolean(handoff));
   const visibleSession = handoff?.view ?? result?.session;
   const showConversation =
@@ -242,7 +240,6 @@ function AuthenticatedOnboardingShell({
           {children}
         </OnboardingHandoff> : null}
         {intro && !billingRecovery && billingSummary ? <OnboardingIntro onDone={dismissIntro} /> : null}
-        {!locked && firstTaskId ? <OnboardingPlanGate workspaceId={workspaceId} taskId={firstTaskId} summary={billingSummary} /> : null}
       </main>
     </>
   );

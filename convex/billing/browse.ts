@@ -7,6 +7,7 @@ import { nativeDeploymentFeatureEnabled } from '../lib/nativeDeploymentPolicy'
 import { buildEntitlements } from '../platform/usage'
 import { workspaceBillingAccountFor } from './accounts'
 import { accountEntitlementsFor, accountPlanFor } from './accountSubscriptions'
+import { trialAvailableFor } from './cardTrials'
 import { usageTotalsFor } from './usageTotals'
 import { appSubscriptionResponse, unfundedAppSubscription } from '@/shared/billing/app-subscription'
 import { billingPeriodStartOf, composeWorkspaceBillingSummary } from '@/shared/billing/workspace-billing-summary'
@@ -39,11 +40,12 @@ export const workspaceSummary = query({
   handler: async (ctx, { workspaceId }) => {
     const viewer = await viewerFor(ctx, workspaceId)
     if (!viewer) return null
-    const [account, mine, canTopUp, billingEnabled] = await Promise.all([
+    const [account, mine, canTopUp, billingEnabled, trialAvailable] = await Promise.all([
       workspaceBillingAccountFor(ctx, { workspaceId }),
       buildEntitlements(ctx, viewer.userId),
       mayTopUp(ctx, viewer),
       nativeDeploymentFeatureEnabled(ctx, 'billing'),
+      trialAvailableFor(ctx, { workspaceId, userId: viewer.userId }),
     ])
     const now = Date.now()
     const [balance, plan] = account
@@ -64,6 +66,7 @@ export const workspaceSummary = query({
       account,
       balance,
       plan,
+      trialAvailable,
       usageTotals,
       now,
     })

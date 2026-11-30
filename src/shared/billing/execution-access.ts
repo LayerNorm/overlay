@@ -17,12 +17,13 @@ export type ExecutionSubscription = {
   paidPeriodEnd?: number
 }
 
-/** A new workspace's first dollar of usage is on Overlay. It has no end date; once it's spent, a plan is needed. */
+/** A free trial needs a card: this many days with this much usage, then the plan's monthly price. */
+export const WORKSPACE_TRIAL_DAYS = 3
 export const WORKSPACE_TRIAL_CREDIT_CENTS = 100
 
-/** A trial is the free plan in the `trialing` state, started by Overlay (never by Stripe, whose plans are paid). */
+/** A plan whose first payment is still to come. It has every paid feature, with only the trial's credit. */
 export function isWorkspaceTrial(subscription: Pick<ExecutionSubscription, 'planKind' | 'status'> | null | undefined): boolean {
-  return subscription?.planKind === 'free' && subscription.status === 'trialing'
+  return subscription?.planKind === 'paid' && subscription.status === 'trialing'
 }
 
 /** Work stops once less than this fraction of the workspace budget is left. */
@@ -58,14 +59,15 @@ export function workspaceExecutionAccess(input: {
   if (!input.billingEnabled) return access('ready')
   if (input.accountStatus && input.accountStatus !== 'active') return access('billing_suspended')
   const subscription = input.subscription
-  if (input.accountStatus && subscription && isWorkspaceTrial(subscription)) {
-    // A trial always checks its balance: Overlay pays for it, so it stops at the credit, not at an existing hold.
-    // Out of credit, it's a workspace without a plan: what comes next is subscribing, not adding usage.
-    return access(workspaceBudgetLow(input) ? 'subscription_required' : 'ready')
-  }
   if (!input.accountStatus || !subscription || subscription.planKind !== 'paid') return access('subscription_required')
   if (subscription.status === 'past_due' || subscription.status === 'canceled' || subscription.status === 'unpaid' || subscription.status === 'paused') {
     return access('billing_suspended')
+  }
+  if (isWorkspaceTrial(subscription)) {
+    // The credit is added once Stripe confirms the card, so a trial without any hasn't started. Stripe's events end
+    // it: until the first payment succeeds or fails (about an hour after the last day), what's left stays usable.
+    if (!(input.totalCents! > 0)) return access('payment_pending')
+    return access(workspaceBudgetLow(input) ? 'budget_exhausted' : 'ready')
   }
   const now = input.now ?? Date.now()
   if (subscription.status !== 'active'

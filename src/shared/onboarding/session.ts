@@ -22,7 +22,7 @@ export type OnboardingWorkspaceContext = z.infer<typeof OnboardingWorkspaceConte
 export type OnboardingSession = {
   workspaceContext?: OnboardingWorkspaceContext
   version: 1
-  /** 4: five questions, an optional subscription, then the first task starts on its own (see workspace-billing.md for the trial). */
+  /** 4: up to four questions, the first task, then a free trial if the workspace needs a plan (see workspace-billing.md). */
   flowVersion?: 2 | 3 | 4
   member?: boolean
   runId: string
@@ -44,8 +44,6 @@ export type OnboardingSession = {
   taskAgentId?: string
   taskAgentPrincipalId?: string
   taskConversationId?: string
-  /** Flow 4: the workspace could run tasks when the draft was saved (its plan or the trial just started). */
-  taskReady?: boolean
 }
 export type OnboardingSessionResponse = {
   completed: boolean

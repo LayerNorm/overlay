@@ -11,7 +11,7 @@ import { configuredUsageMarkupBasisPoints } from '@/server/env/usage-markup'
 import { ensureWorkspaceBudgetAvailable } from '@/server/billing/workspace-budget'
 import { logSecurityEvent } from '@/server/observability/security-events'
 import { hashOperationalIdentifier } from '@/server/security/operational-key-hash'
-import { isWorkspaceTrial, workspaceBudgetLow, workspaceBudgetStopLineCents } from '@/shared/billing/execution-access'
+import { workspaceBudgetLow, workspaceBudgetStopLineCents } from '@/shared/billing/execution-access'
 import type { BillingAccountSpendLimitRecord } from '@/shared/billing/billing-payer'
 import { requireWorkspaceExecution } from './WorkspaceExecutionPolicy'
 import type { BillingRepository } from './BillingRepository'
@@ -137,8 +137,7 @@ export async function ensureProviderBudgetNotLow(params: {
           minimumRequiredCents: workspaceBudgetStopLineCents(totals),
         })
   const after = getBudgetTotals(budget.entitlements)
-  const trial = payer.scope === 'workspace' && isWorkspaceTrial(budget.entitlements)
-  if ((!isPaidPlan(budget.entitlements) && !trial) || workspaceBudgetLow(after)) {
+  if (!isPaidPlan(budget.entitlements) || workspaceBudgetLow(after)) {
     logBudgetSecurityEvent('owner_funded_budget_declined', params, {
       remainingCents: after.remainingCents,
       totalCents: after.totalCents,

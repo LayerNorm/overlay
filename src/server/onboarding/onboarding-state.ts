@@ -26,7 +26,7 @@ function isValidOnboardingSession(value: unknown): value is OnboardingSession {
   if (!isObjectRecord(value)) return false
   const session = value as Record<string, unknown>
   const sessionKeys = ['version', 'runId', 'revision', 'workspaceId', 'conversationId', 'agentId', 'agentPrincipalId', 'step', 'profile', 'aiEnabled', 'reply', 'employees', 'suggestions', 'createdAgentIds']
-  const optionalKeys = ['flowVersion', 'member', 'taskId', 'taskDraft', 'workspaceContext', 'taskAgentId', 'taskAgentPrincipalId', 'taskConversationId', 'taskReady'].filter((key) => Object.hasOwn(session, key))
+  const optionalKeys = ['flowVersion', 'member', 'taskId', 'taskDraft', 'workspaceContext', 'taskAgentId', 'taskAgentPrincipalId', 'taskConversationId'].filter((key) => Object.hasOwn(session, key))
   if (!isExactKeys(value, [...sessionKeys, ...optionalKeys])) return false
   if (session.flowVersion !== undefined && ![2, 3, 4].includes(session.flowVersion as number)) return false
   if (session.member !== undefined && typeof session.member !== 'boolean') return false
@@ -52,7 +52,6 @@ function isValidOnboardingSession(value: unknown): value is OnboardingSession {
 
 function isValidOnboardingTask(session: Record<string, unknown>): boolean {
   if (session.taskDraft !== undefined && !boundedString(session.taskDraft, 1, 3000)) return false
-  if (session.taskReady !== undefined && typeof session.taskReady !== 'boolean') return false
   if (['taskAgentId', 'taskAgentPrincipalId', 'taskConversationId']
     .some((key) => session[key] !== undefined && !boundedString(session[key], 1, 200))) return false
   return session.taskId === undefined

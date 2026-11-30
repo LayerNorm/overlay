@@ -1,8 +1,9 @@
 import { v } from 'convex/values'
-import { WORKSPACE_TRIAL_CREDIT_CENTS, isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
+import { isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
-import { canceledPlanCreditPatch, ensureEmptyBalance, ensureWorkspaceBillingAccount, requireCanonicalBalanceAccount } from './accountModel'
+import { trialRefusal } from './lib/trialRefusal'
+import { canceledPlanCreditPatch, ensureEmptyBalance, requireCanonicalBalanceAccount } from './accountModel'
 
 async function requireCanonicalAccountById(ctx: { db: MutationCtx['db'] }, billingAccountId: string) {
   const account = await ctx.db.query('billingAccounts')
@@ -38,6 +39,9 @@ const subscriptionRecord = v.object({
   currentPeriodEnd: v.optional(v.number()),
   paidPeriodStart: v.optional(v.number()),
   paidPeriodEnd: v.optional(v.number()),
+  cancelAtPeriodEnd: v.optional(v.boolean()),
+  trialEndsAt: v.optional(v.number()),
+  trialRefused: v.optional(trialRefusal),
 })
 
 /** Automatic top-ups charged or being charged (pending or succeeded) since `since`, and whether one is pending. */
@@ -135,6 +139,9 @@ export async function accountPlanFor(ctx: Pick<QueryCtx, 'db'>, args: { billingA
     ...(row.currentPeriodEnd === undefined ? {} : { currentPeriodEnd: row.currentPeriodEnd }),
     ...(row.paidPeriodStart === undefined ? {} : { paidPeriodStart: row.paidPeriodStart }),
     ...(row.paidPeriodEnd === undefined ? {} : { paidPeriodEnd: row.paidPeriodEnd }),
+    ...(row.cancelAtPeriodEnd === undefined ? {} : { cancelAtPeriodEnd: row.cancelAtPeriodEnd }),
+    ...(row.trialEndsAt === undefined ? {} : { trialEndsAt: row.trialEndsAt }),
+    ...(row.trialRefused === undefined ? {} : { trialRefused: row.trialRefused }),
   }
 }
 
@@ -265,15 +272,13 @@ export const upsertByServer = mutation({
     if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) {
       return { billingAccountId, applied: false }
     }
-    if (isWorkspaceTrial(existing) && args.stripeSubscriptionId && args.status !== 'active') return { billingAccountId, applied: false }
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
     const planKind = args.planKind ?? existing?.planKind ?? 'free'
     const planAmountCents = Math.max(0, args.planAmountCents ?? existing?.planAmountCents ?? 0)
     const value = {
       billingAccountId,
-      // A trial's row says 'overlay'; the subscription that replaces it is Stripe's.
-      provider: args.provider ?? (args.stripeSubscriptionId && existing?.provider === 'overlay' ? 'stripe' : existing?.provider) ?? 'stripe',
+      provider: args.provider ?? existing?.provider ?? 'stripe',
       ...(args.stripeSubscriptionId && args.stripeSubscriptionId !== existing?.providerSubscriptionId
         ? { paidPeriodStart: undefined, paidPeriodEnd: undefined, paidInvoiceId: undefined } : {}),
       ...(args.stripeCustomerId ?? existing?.providerCustomerId
@@ -349,7 +354,8 @@ async function fundPaidPeriod(ctx: MutationCtx, args: {
   if (!subscription) throw new Error('paid_period_subscription_missing')
   if (subscription.providerSubscriptionId !== args.stripeSubscriptionId) return { applied: false }
   if (subscription.providerCustomerId !== args.stripeCustomerId) throw new Error('paid_period_customer_mismatch')
-  if (subscription.status !== 'active' || subscription.planKind !== 'paid'
+  // A paid invoice ends a trial even when its own status update was older than the latest event and was skipped.
+  if ((subscription.status !== 'active' && !isWorkspaceTrial(subscription)) || subscription.planKind !== 'paid'
     || subscription.planAmountCents !== args.amountCents
     || subscription.currentPeriodStart !== args.paidPeriodStart || subscription.currentPeriodEnd !== args.paidPeriodEnd
     || (subscription.paidPeriodStart !== undefined && subscription.paidPeriodStart >= args.paidPeriodStart)) return { applied: false }
@@ -373,7 +379,7 @@ async function fundPaidPeriod(ctx: MutationCtx, args: {
   }
   const now = Date.now()
   await ctx.db.patch(subscription._id, {
-    paidInvoiceId: args.paidInvoiceId, paidPeriodStart: args.paidPeriodStart, paidPeriodEnd: args.paidPeriodEnd, updatedAt: now,
+    status: 'active', paidInvoiceId: args.paidInvoiceId, paidPeriodStart: args.paidPeriodStart, paidPeriodEnd: args.paidPeriodEnd, updatedAt: now,
     ...(trialGrantMicros > 0 ? { trialGrantMicros: 0 } : {}),
   })
   await ctx.db.patch(balance._id, {
@@ -774,6 +780,10 @@ export const upsertFromStripeInternal = internalMutation({
     offSessionConsentAt: v.optional(v.number()),
     currentPeriodStart: v.optional(v.number()),
     currentPeriodEnd: v.optional(v.number()),
+    cancelAtPeriodEnd: v.optional(v.boolean()),
+    trialEndsAt: v.optional(v.number()),
+    /** Stripe says a trial is active up to an hour before its first invoice is paid; only that payment ends it. */
+    paymentConfirmed: v.optional(v.boolean()),
     providerEventCreatedAt: v.number(),
   },
   returns: v.object({ applied: v.boolean() }),
@@ -793,7 +803,9 @@ export const upsertFromStripeInternal = internalMutation({
     if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId
       && (args.status === 'canceled' || existing.status !== 'canceled')) return { applied: false }
     if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) return { applied: false }
-    if (isWorkspaceTrial(existing) && args.status !== 'active') return { applied: false } // Checkout not paid: keep the trial.
+    const sameSubscription = existing?.providerSubscriptionId === args.stripeSubscriptionId
+    // A late trial event never reopens a plan that ended or has been paid for.
+    if (args.status === 'trialing' && sameSubscription && existing && (existing.status === 'canceled' || existing.paidPeriodStart !== undefined)) return { applied: false }
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
     const value = {
@@ -817,7 +829,9 @@ export const upsertFromStripeInternal = internalMutation({
       planVersion: 'variable_v2' as const,
       planAmountCents: args.planAmountCents ?? existing?.planAmountCents ?? 0,
       markupBasisPoints: account.markupBasisPoints,
-      status: args.status,
+      status: args.status === 'active' && !args.paymentConfirmed && sameSubscription && isWorkspaceTrial(existing) ? 'trialing' as const : args.status,
+      ...(args.cancelAtPeriodEnd === undefined ? {} : { cancelAtPeriodEnd: args.cancelAtPeriodEnd }),
+      ...(args.trialEndsAt === undefined ? {} : { trialEndsAt: args.trialEndsAt }),
       autoTopUpEnabled: isCancellation ? false : args.autoTopUpEnabled ?? existing?.autoTopUpEnabled ?? false,
       autoTopUpAmountCents: args.autoTopUpAmountCents ?? existing?.autoTopUpAmountCents ?? 0,
       ...(args.offSessionConsentAt ?? existing?.offSessionConsentAt
@@ -924,42 +938,5 @@ export const workspaceAccountByProviderReferenceInternal = internalQuery({
       if (account?.scope === 'workspace') return account.billingAccountId
     }
     return null
-  },
-})
-
-/**
- * Starts a new workspace's free trial: Overlay funds its first WORKSPACE_TRIAL_CREDIT_CENTS of usage, with no end date.
- * A person gets one trial, however many workspaces they create, and a workspace gets one only before it has ever had a
- * plan (any subscription row ends eligibility). Replays and second onboarding runs never add credit. Paid features (automations, computers, storage) stay locked.
- */
-export const startWorkspaceTrialByServer = mutation({
-  args: { serverSecret: v.string(), workspaceId: v.string(), userId: v.string() },
-  returns: v.object({ started: v.boolean() }),
-  handler: async (ctx, args) => {
-    requireServerSecret(args.serverSecret)
-    const person = await ctx.db.query('subscriptions').withIndex('by_userId', (q) => q.eq('userId', args.userId)).first()
-    if (!person || person.workspaceTrialStartedAt !== undefined) return { started: false }
-    const account = await ensureWorkspaceBillingAccount(ctx, { workspaceId: args.workspaceId, primaryBillingContactUserId: args.userId })
-    if (account.status !== 'active') return { started: false }
-    const existing = await ctx.db.query('billingAccountSubscriptions')
-      .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', account.billingAccountId)).first()
-    if (existing) return { started: false }
-    const balance = await ensureEmptyBalance(ctx, account.billingAccountId)
-    if (balance.usedMicros > 0 || balance.includedMicros > 0 || balance.topUpPurchasedMicros > 0) return { started: false }
-    const now = Date.now()
-    const grantMicros = WORKSPACE_TRIAL_CREDIT_CENTS * 10_000
-    await ctx.db.insert('billingAccountSubscriptions', {
-      billingAccountId: account.billingAccountId, provider: 'overlay', planKind: 'free', planVersion: 'variable_v2',
-      planAmountCents: 0, markupBasisPoints: account.markupBasisPoints, status: 'trialing',
-      autoTopUpEnabled: false, autoTopUpAmountCents: 0,
-      currentPeriodStart: now,
-      trialGrantMicros: grantMicros, trialStartedAt: now, createdAt: now, updatedAt: now,
-    })
-    await ctx.db.patch(balance._id, {
-      institutionalGrantMicros: balance.institutionalGrantMicros + grantMicros, mode: 'budgeted',
-      version: balance.version + 1, updatedAt: now,
-    })
-    await ctx.db.patch(person._id, { workspaceTrialStartedAt: now })
-    return { started: true }
   },
 })

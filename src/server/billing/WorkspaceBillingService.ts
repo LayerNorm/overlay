@@ -13,7 +13,8 @@ import {
   isValidTopUpAmount,
   quantityToPlanAmountCents,
 } from '@/shared/billing/billing-pricing'
-import { isWorkspaceTrial } from '@/shared/billing/execution-access'
+import { WORKSPACE_TRIAL_DAYS, isWorkspaceTrial } from '@/shared/billing/execution-access'
+import { TRIAL_REFUSED_MESSAGES } from '@/shared/billing/trial-copy'
 import { validateAutoTopUpInput } from '@/shared/billing/auto-top-up'
 import { billingPeriodStartOf, composeWorkspaceBillingSummary } from '@/shared/billing/workspace-billing-summary'
 import type { BillingRepository } from './BillingRepository'
@@ -43,11 +44,13 @@ export class WorkspaceBillingService {
 
   async summary(args: { actorUserId: string; workspaceId: string }): Promise<WorkspaceBillingSummaryResponse> {
     const access = await this.deps.workspaces.resolveActiveWorkspace(args.actorUserId, args.workspaceId)
-    const [account, actorEntitlements] = await Promise.all([
+    const [account, actorEntitlements, trialAvailable] = await Promise.all([
       this.deps.repository.getWorkspaceBillingAccountByWorkspaceIdByServer({
         workspaceId: access.workspace.id,
       }),
       this.deps.repository.getEntitlementsByServer({ userId: args.actorUserId }),
+      // The summary must load even when this can't be checked; then no trial is offered.
+      this.deps.repository.workspaceTrialAvailable({ workspaceId: access.workspace.id, userId: args.actorUserId }).catch((_error) => false),
     ])
     const canManage = canManageWorkspace(access.membership.role)
     const canTopUp = await this.memberMayTopUp(access, args.actorUserId)
@@ -78,6 +81,7 @@ export class WorkspaceBillingService {
       account,
       balance,
       plan,
+      trialAvailable,
       usageTotals,
       now,
     })
@@ -119,6 +123,8 @@ export class WorkspaceBillingService {
     autoTopUpEnabled?: boolean
     planAmountCents: number
     topUpAmountCents: number
+    /** The person accepted the free trial's terms, so checkout must be a trial or not open. */
+    trial?: boolean
     workspaceId: string
     legalMetadata?: Record<string, string>
   }): Promise<{ url: string | null }> {
@@ -134,12 +140,16 @@ export class WorkspaceBillingService {
       this.fail('Unsupported subscription amount.', 400)
     }
     if (!isValidTopUpAmount(args.topUpAmountCents)) this.fail('Unsupported top-up amount.', 400)
+    if (args.trial && !await this.deps.repository.workspaceTrialAvailable({ workspaceId, userId: args.actorUserId })) {
+      this.fail('The free trial is no longer available. Reload the page to review the price before subscribing.', 409)
+    }
     const result = await this.deps.billingProvider().createCheckoutSession({
       userId: args.actorUserId,
       billingAccountId: account.billingAccountId,
       workspaceId,
       email: args.actorEmail,
       kind: 'paid_plan',
+      ...(args.trial ? { trialDays: WORKSPACE_TRIAL_DAYS } : {}),
       planAmountCents: args.planAmountCents,
       topUpAmountCents: args.topUpAmountCents,
       autoTopUpEnabled: Boolean(args.autoTopUpEnabled),
@@ -164,7 +174,7 @@ export class WorkspaceBillingService {
     const { account, workspaceId } = await this.requireTopUpAccount(args)
     if (!isValidTopUpAmount(args.amountCents)) this.fail('Unsupported top-up amount.', 400)
     const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
-    if (isWorkspaceTrial(plan)) this.fail('Add a plan before adding usage.', 409)
+    if (isWorkspaceTrial(plan)) this.fail('Start your plan before adding usage.', 409)
     const result = await this.deps.billingProvider().createCheckoutSession({
       userId: args.actorUserId,
       billingAccountId: account.billingAccountId,
@@ -177,6 +187,24 @@ export class WorkspaceBillingService {
       cancelUrl: `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing&workspace_topup_canceled=true`,
     })
     return { url: result.url }
+  }
+
+  /** Ends a free trial now, at the person's request: charges the saved card, and the paid invoice funds the plan. */
+  async startPlanNow(args: { actorUserId: string; workspaceId: string }): Promise<{ started: true }> {
+    const { account } = await this.requireAccountManager(args)
+    const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    if (!plan || !isWorkspaceTrial(plan) || !plan.stripeSubscriptionId) this.fail('This workspace isn’t on a free trial.', 409)
+    if (plan.cancelAtPeriodEnd) this.fail('This trial is set to cancel. Choose Manage billing to keep it first.', 409)
+    const provider = this.deps.billingProvider()
+    if (!provider.endTrialNow) this.fail('Starting your plan early is unavailable.', 501)
+    try {
+      await provider.endTrialNow({ subscriptionId: plan.stripeSubscriptionId, billingAccountId: account.billingAccountId })
+    } catch (error) {
+      const { type, statusCode } = error as { type?: string; statusCode?: number }
+      if (type !== 'StripeCardError' && statusCode !== 402) throw error
+      this.fail('Your card wasn’t charged. Update it in Manage billing, then try again. Your trial hasn’t changed.', 402)
+    }
+    return { started: true }
   }
 
   async createPortal(args: {
@@ -216,6 +244,14 @@ export class WorkspaceBillingService {
       workspaceId,
       kind: args.kind,
     })
+    if (verification.trial && verification.providerSubscriptionId) {
+      const trial = await this.deps.repository.activateWorkspaceTrial({
+        billingAccountId: account.billingAccountId, stripeSubscriptionId: verification.providerSubscriptionId,
+      })
+      if (trial.outcome === 'refused') this.fail(TRIAL_REFUSED_MESSAGES[trial.reason ?? 'person_used'], 409)
+      if (trial.outcome === 'ended') this.fail('This trial is no longer running. Open billing to see your plan.', 409)
+      return { success: true, amountCents: 0, kind: 'paid_plan' }
+    }
     if (args.kind === 'paid_plan') {
       if (!verification.providerSubscriptionId || !verification.providerPriceId || !verification.providerCustomerId
         || verification.status !== 'active' || verification.paymentStatus !== 'paid'

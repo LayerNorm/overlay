@@ -46,14 +46,12 @@ export type OnboardingEffects = {
 }
 export type OnboardingServiceDependencies = {
   /** Overlay's reply to the first task, and whether the workspace can run it now. */
-  taskReply?: (args: { userId: string; workspaceId: string; workspaceName: string; flowVersion: OnboardingSession['flowVersion'] }) => Promise<{ message: string; ready: boolean }>
+  taskReply?: (args: { userId: string; workspaceId: string; workspaceName: string; flowVersion: OnboardingSession['flowVersion'] }) => Promise<string>
   requireExecution?: typeof requireWorkspaceExecution
   repository: OnboardingStateRepository
   effects: OnboardingEffects
   reply?: OnboardingReplyFactory
   createRunId?: () => string
-  /** Starts the workspace's one free trial when it has never had a plan; a no-op otherwise. */
-  startTrial?: (userId: string, workspaceId: string) => Promise<void>
   /** The flow new sessions use; saved sessions keep theirs. Defaults to flow 4. */
   flowVersion?: 3 | 4
 }
@@ -186,13 +184,12 @@ export class ConversationalOnboardingService {
       if (current.step !== 'task') throw new OnboardingServiceError('Drafts are only accepted at the task step', 409, 'invalid_step')
       const revision = current.revision + 1
       const chief = current.flowVersion === 4 ? await this.taskChief(current, userId) : null
-      if (current.flowVersion === 4 && !current.member) await this.deps.startTrial?.(userId, current.workspaceId)
-      const answer = await this.deps.taskReply?.({
+      const message = await this.deps.taskReply?.({
         userId, workspaceId: current.workspaceId, flowVersion: current.flowVersion,
         workspaceName: current.workspaceContext?.workspaceName ?? 'Your workspace',
       })
-      const reply = { ...current.reply, message: answer?.message ?? "I've saved your first task. We'll check your workspace budget before we start." }
-      return { completed: false, state: { ...state, session: { ...current, revision, taskDraft: action.value, reply, ...(chief ? { taskAgentId: chief.id, taskAgentPrincipalId: chief.principalId, taskReady: answer?.ready ?? false } : {}) }, outbox: [
+      const reply = { ...current.reply, message: message ?? "I've saved your first task. We'll check your workspace budget before we start." }
+      return { completed: false, state: { ...state, session: { ...current, revision, taskDraft: action.value, reply, ...(chief ? { taskAgentId: chief.id, taskAgentPrincipalId: chief.principalId } : {}) }, outbox: [
         { clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: action.value, kind: 'user' as const },
         { clientNonce: this.nonce(userId, current.runId, revision, 'assistant'), content: reply.message, kind: 'assistant' as const },
       ] } }

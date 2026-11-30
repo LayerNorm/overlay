@@ -23,7 +23,7 @@ import { agentConnectionScope, newPrivateModelOperationId, type PrivateModelClai
 const subject = (agentId: string) => `agent:${agentId}`
 /** Why a workspace can't use Overlay's servers here: no plan (use a key on the computer), or a billing problem to fix. */
 export async function privateModelAccessRefusal(claims: Pick<PrivateModelClaims, 'userId' | 'workspaceId'>) {
-  const { access } = await (await workspaceExecutionPolicy()).inspect({ ...claims, checkBudget: false, paidOnly: true })
+  const { access } = await (await workspaceExecutionPolicy()).inspect({ ...claims, checkBudget: false })
   if (access.canExecute) return null
   if (access.state === 'subscription_required') return PAID_ONLY
   return { ok: false, status: 402, code: access.state, message: EXECUTION_ACCESS_MESSAGES[access.state] } as const

@@ -26,7 +26,8 @@ export function stripeReferenceId(value: StripeReference | undefined): string | 
 function isRecurringInvoice(invoice: PaidInvoice, expected: { customerId: string; subscriptionId: string }): boolean {
   return invoice.status === 'paid'
     && invoice.currency === 'usd'
-    && ['subscription_create', 'subscription_cycle'].includes(invoice.billing_reason ?? '')
+    // `subscription_update` is a trial ended early. A plan change's invoice has prorated lines, which never fund.
+    && ['subscription_create', 'subscription_cycle', 'subscription_update'].includes(invoice.billing_reason ?? '')
     && stripeReferenceId(invoice.customer) === expected.customerId
     && stripeReferenceId(invoice.parent?.subscription_details?.subscription) === expected.subscriptionId
 }

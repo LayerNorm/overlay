@@ -2,21 +2,9 @@ import { v } from 'convex/values'
 import type Stripe from 'stripe'
 import { internal } from '../_generated/api'
 import { internalMutation, type MutationCtx } from '../_generated/server'
-import { configuredPaidInvoiceFunding, extractPlanFromSubscription, getSubscriptionPeriodMs, mapSubscriptionStatus } from './lib/stripeOverlaySubscription'
+import { configuredPaidInvoiceFunding, stripeSubscriptionFields } from './lib/stripeOverlaySubscription'
 import { isPreviewDeployment } from '../lib/preview'
 import { stripeReferenceId } from '../../packages/overlay-billing/src/paid-invoice'
-
-function readBooleanMetadata(value: string | undefined): boolean | undefined {
-  if (value === 'true') return true
-  if (value === 'false') return false
-  return undefined
-}
-
-function readNumberMetadata(value: string | undefined): number | undefined {
-  if (!value) return undefined
-  const parsed = Number.parseInt(value, 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
-}
 
 // Subscriptions started before plans moved to workspaces carry the person in their metadata, not a billing account.
 // Their events route to the workspace billing account that holds the subscription.
@@ -64,27 +52,13 @@ async function syncWorkspaceSubscription(
     console.warn(`[Stripe Webhook] ${event.type} ${subscription.id} is not a workspace subscription; ignored`)
     return
   }
-  const deleted = event.type === 'customer.subscription.deleted'
-  const plan = extractPlanFromSubscription(subscription)
-  const { currentPeriodStart, currentPeriodEnd } = getSubscriptionPeriodMs(subscription)
+  const { autoTopUpEnabled, autoTopUpAmountCents, offSessionConsentAt, planKind, planAmountCents, status, ...fields } = stripeSubscriptionFields(subscription)
   await ctx.runMutation(internal.billing.accountSubscriptions.upsertFromStripeInternal, {
     billingAccountId,
-    stripeCustomerId: typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id,
-    stripeSubscriptionId: subscription.id,
-    stripePriceId: plan.stripePriceId,
-    stripeQuantity: plan.stripeQuantity,
-    ...(deleted
+    ...fields,
+    ...(event.type === 'customer.subscription.deleted'
       ? { planKind: 'free' as const, planAmountCents: 0, status: 'canceled' as const }
-      : {
-          planKind: plan.planKind,
-          planAmountCents: plan.planAmountCents,
-          autoTopUpEnabled: readBooleanMetadata(subscription.metadata?.autoTopUpEnabled),
-          autoTopUpAmountCents: readNumberMetadata(subscription.metadata?.topUpAmountCents),
-          offSessionConsentAt: readNumberMetadata(subscription.metadata?.offSessionConsentAt),
-          status: mapSubscriptionStatus(subscription.status),
-        }),
-    currentPeriodStart,
-    currentPeriodEnd,
+      : { planKind, planAmountCents, autoTopUpEnabled, autoTopUpAmountCents, offSessionConsentAt, status }),
     providerEventCreatedAt: event.created * 1000,
   })
 }
@@ -102,7 +76,7 @@ const handlers = {
       if (!funding) return
       await ctx.runMutation(internal.billing.accountSubscriptions.upsertFromStripeInternal, {
         billingAccountId, stripeCustomerId, stripeSubscriptionId, stripePriceId: funding.priceId, stripeQuantity: funding.quantity,
-        planKind: 'paid', planAmountCents: funding.amountCents, status: 'active',
+        planKind: 'paid', planAmountCents: funding.amountCents, status: 'active', paymentConfirmed: true,
         currentPeriodStart: funding.paidPeriodStart, currentPeriodEnd: funding.paidPeriodEnd,
         providerEventCreatedAt: event.created * 1000,
       })

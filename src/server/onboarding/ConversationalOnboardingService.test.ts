@@ -545,9 +545,8 @@ test('answers from Overlay Desktop setup start the conversation after them', asy
   assert.ok(!OnboardingActionSchema.safeParse({ action: 'start', prefill: { name: '', about: 'Operations' } }).success)
 })
 
-function v4Fixture(options: { personalChief?: boolean; ready?: boolean } = {}) {
+function v4Fixture(options: { personalChief?: boolean } = {}) {
   const f = fixture()
-  const trials: string[] = []
   const baseList = f.effects.agents.list
   f.effects.agents.list = (async (args: Parameters<typeof baseList>[0]) => {
     const result = await baseList(args) as unknown as { agents: Array<Record<string, unknown>>; viewerPrincipalId: string }
@@ -555,11 +554,10 @@ function v4Fixture(options: { personalChief?: boolean; ready?: boolean } = {}) {
     return result as never
   }) as typeof baseList
   const service = new ConversationalOnboardingService({ repository: f.repository, effects: f.effects, flowVersion: 4,
-    startTrial: async (_userId, workspaceId) => { trials.push(workspaceId) },
-    taskReply: async ({ flowVersion }) => ({ message: `reply for flow ${flowVersion}`, ready: options.ready ?? true }),
+    taskReply: async ({ flowVersion }) => `reply for flow ${flowVersion}`,
     requireExecution: async ({ workspaceId }) => ({ billingEnabled: true, canManage: true, workspaceId: workspaceId!, access: { state: 'ready', canExecute: true } }),
   })
-  return { ...f, service, trials }
+  return { ...f, service }
 }
 
 async function answerV4(f: ReturnType<typeof v4Fixture>, answers: string[]) {
@@ -590,15 +588,13 @@ test('flow 4 asks how you heard, name, role and team, then the task', async () =
   assert.doesNotMatch(result.session!.reply.message, /on us|free/)
 })
 
-test('flow 4 solo tasks run with the personal chief and start the trial', async () => {
+test('flow 4 solo tasks run with the personal chief', async () => {
   const f = v4Fixture()
   let result = await answerV4(f, ['X', 'Ada', 'Product', 'Just me'])
   result = await f.service.act('user-1', 'workspace-1', { action: 'draft_task', runId: result.session!.runId, revision: result.session!.revision, value: 'Plan my week' })
   assert.equal(result.session?.taskAgentPrincipalId, 'chief-principal')
   assert.equal(result.session?.taskAgentId, 'chief')
-  assert.deepEqual(f.trials, ['workspace-1'])
   assert.equal(result.session!.reply.message, 'reply for flow 4')
-  assert.equal(result.session!.taskReady, true)
 })
 
 test('flow 4 team tasks run with Overlay, and members skip the team question', async () => {
@@ -615,7 +611,6 @@ test('flow 4 team tasks run with Overlay, and members skip the team question', a
   assert.equal(started.session?.step, 'task')
   started = await member.service.act('user-1', 'workspace-1', { action: 'draft_task', runId: started.session!.runId, revision: started.session!.revision, value: 'Report' })
   assert.equal(started.session?.taskAgentPrincipalId, 'overlay-principal')
-  assert.deepEqual(member.trials, [])
 })
 
 test('flow 4 solo falls back to Overlay without a personal chief', async () => {
@@ -625,11 +620,10 @@ test('flow 4 solo falls back to Overlay without a personal chief', async () => {
   assert.equal(result.session?.taskAgentPrincipalId, 'overlay-principal')
 })
 
-test('flow 4 records when the workspace cannot run the saved task yet, and the session still loads', async () => {
-  const f = v4Fixture({ ready: false })
+test('flow 4 keeps the saved task when the session loads again, as it does after checkout', async () => {
+  const f = v4Fixture()
   let result = await answerV4(f, ['X', 'Ada', 'Product', 'Just me'])
   result = await f.service.act('user-1', 'workspace-1', { action: 'draft_task', runId: result.session!.runId, revision: result.session!.revision, value: 'Plan my week' })
-  assert.equal(result.session?.taskReady, false)
   assert.equal((await f.service.get('user-1', 'workspace-1')).session?.taskDraft, 'Plan my week')
 })
 

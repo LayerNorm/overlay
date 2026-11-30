@@ -4,9 +4,7 @@ export type OnboardingEvent =
   | 'onboarding_started'
   | 'onboarding_question_answered'
   | 'onboarding_task_started'
-  | 'onboarding_task_completed'
-  | 'onboarding_plan_shown'
-  | 'onboarding_plan_chosen'
+  | 'onboarding_checkout_opened'
   | 'onboarding_checklist_opened'
   | 'onboarding_checklist_item_clicked'
 
