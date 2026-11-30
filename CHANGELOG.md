@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Plan the next round of harness simplification. It starts by fixing ways a failed save can lose model usage or a cut-off summary can leave a run stuck, then removes repeated work, old paths and unused data without weakening access, billing or crash safety.
 - Fix agent thread links with a missing or wrong scope showing "Could not open your agent" in workspaces without a handle. Correcting the scope added a second `?` to the link, so the agent and thread were lost.
 - Simplify the agent harness: each model call runs one fewer full access check, and the old version 1 run paths, the `OVERLAY_UNIFIED_STREAMING` off switch with its older response stream, and unused code are gone. Access is still checked when a call is prepared and right before it is sent, and every Overlay-funded call is checked against the workspace budget.
 - Clean up agent threads and the sidebar. Empty conversations now show the agent's or person's avatar and name instead of a generic icon, a personal Chief shows its own avatar instead of the Overlay logo, and the Workspace and Personal switch sits directly below More. A newly sent message, including the first in a thread, now stays just below the header with the date hidden; before, the date could be cut in half.
