@@ -31,7 +31,7 @@ export async function preparePersonalHarnessModel(input: {
   access: PersonalHarnessAccess
   context: Omit<PersonalChatWorkToolingContext, 'entitlements' | 'paid'>
   receiptId: string
-  purpose?: 'response' | 'summary' | 'verification'
+  purpose?: 'response' | 'summary'
   publicStreamVersion?: 1
   options: LanguageModelV4CallOptions
 }): Promise<{

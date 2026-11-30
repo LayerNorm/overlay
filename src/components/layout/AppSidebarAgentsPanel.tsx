@@ -634,8 +634,10 @@ export function AgentsInlinePanel({
     const params = new URLSearchParams(searchParams.toString())
     params.delete('view')
     params.delete('scope')
-    const route = buildWorkspaceHref(workspaceId, pathname, correctView)
-    router.replace(`${route}${params.size ? `?${params.toString()}` : ''}`)
+    const query = params.toString()
+    // The href builder merges the link's own query with the scope it adds; appending it afterwards produced
+    // `?scope=workspace?agent=…`, which lost the agent.
+    router.replace(buildWorkspaceHref(workspaceId, `${pathname}${query ? `?${query}` : ''}`, correctView))
   }, [loading, activeAgentId, agents, viewerPrincipalId, searchParams, router, pathname, buildWorkspaceHref, workspaceId])
 
   function renderAgent(agent: WorkspaceAgentDirectoryItem) {

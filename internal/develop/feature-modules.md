@@ -34,7 +34,7 @@ panel is navigation only (`SecondaryPanelKind` `work`, not a resource list): Lis
 current mode (Workspace or Personal, chosen with the one mode switch in the primary sidebar), kept in the URL as
 `?scope=` and `?view=`.
 
-The default brand `homeHref`, authenticated root/app entry and ordinary web auth returns point to `/app/work`. Explicit white-label `homeHref` overrides and explicit Account/desktop auth returns remain intact. The destination stays static for the prerendered shell: `OVERLAY_FEATURE_WORK=0` shows the Work-unavailable notice with an Agents link, and missing `work.use` permission retains the existing access-denied boundary.
+The default brand `homeHref` is `/app/agents`. Root entry and ordinary web sign-in go to `/app`, which opens the first page in the person's sidebar, or Agents. Agents needs no page permission, so the default also works for members without `work.use` and with `OVERLAY_FEATURE_WORK=0`. Explicit white-label `homeHref` overrides and return destinations remain intact.
 
 ## Settings Panels
 

@@ -70,8 +70,7 @@ function assertSuppliedContext(access: PersonalHarnessAccess, context: PersonalC
 }
 
 function assertCurrentHarness(access: PersonalHarnessAccess, state: HarnessState, renewalMode = false): void {
-  const leaseExpired = state.policy.deadlineAt <= Date.now()
-    && !(renewalMode && state.policy.executionPolicyVersion === 2)
+  const leaseExpired = state.policy.deadlineAt <= Date.now() && !renewalMode
   const allowedStatus = state.status === 'running'
     || renewalMode && ['waiting_for_resources', 'waiting_for_input', 'waiting_for_approval', 'waiting_for_children'].includes(state.status)
   if (state.workflowRunId !== access.workflowRunId
@@ -91,12 +90,12 @@ function assertToolAllowed(state: HarnessState, toolName?: string): void {
 }
 
 function assertActiveRoot(access: PersonalHarnessAccess, root: HarnessState | null, renewalMode = false): asserts root is HarnessState {
-  const ownerTransferInProgress = root?.policy.executionPolicyVersion === 2
+  const ownerTransferInProgress = root
     && !root.workflowRunId && Boolean(root.handoffWorkflowRunId) && !['completed', 'cancelled', 'failed'].includes(root.status)
   if (!root || (!root.workflowRunId && !ownerTransferInProgress) || root.policy.actorUserId !== access.actorUserId
     || root.policy.workspaceId !== access.workspaceId
     || (root.executionGeneration ?? 0) !== (root.runId === access.runId ? access.executionGeneration ?? 0 : root.executionGeneration ?? 0)
-    || (root.policy.deadlineAt <= Date.now() && !(renewalMode && root.policy.executionPolicyVersion === 2))
+    || (root.policy.deadlineAt <= Date.now() && !renewalMode)
     || (root.policy.taskDeadlineAt !== undefined && root.policy.taskDeadlineAt <= Date.now() && !renewalMode)
     || ['completed', 'cancelled', 'failed'].includes(root.status)) {
     throw new FatalError('The root harness execution is no longer active.')
@@ -367,7 +366,7 @@ export async function refreshPersonalHarnessAccess(
     grants.gate.runtimeEntitlements,
     sourceGrant?.workspaceReach === true,
   )
-  if (options.renewLease && state.policy.executionPolicyVersion === 2) {
+  if (options.renewLease) {
     const renewal = await repository.renewOwnedLease({
       actorUserId: access.actorUserId, runId: access.runId, workflowRunId: access.workflowRunId,
       executionGeneration: access.executionGeneration ?? 0,

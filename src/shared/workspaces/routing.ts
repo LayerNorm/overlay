@@ -111,16 +111,16 @@ function parseHandleRouteShape(remaining: string[], params: URLSearchParams): Ha
   const first = remaining[0]
   if (!first) {
     return {
-      surface: 'work',
+      surface: 'agents',
       suffix: [],
-      scope: legacyScopeFromSearch('work', params) ?? DEFAULT_PANEL_SCOPE,
+      scope: legacyScopeFromSearch('agents', params) ?? DEFAULT_PANEL_SCOPE,
       explicitScope: false,
       legacy: true,
     }
   }
   if (first === 'personal' || first === 'workspace') {
     return {
-      surface: remaining[1] ?? 'work',
+      surface: remaining[1] ?? 'agents',
       suffix: remaining.slice(2),
       scope: first,
       explicitScope: true,
@@ -311,7 +311,7 @@ function routePartsFromPath(pathname: string): {
   if (parts[0] === 'personal' || parts[0] === 'workspace') {
     return {
       scope: parts[0],
-      surface: parts[1] ?? 'work',
+      surface: parts[1] ?? 'agents',
       suffix: parts.slice(2),
     }
   }
@@ -406,7 +406,7 @@ export function buildWorkspaceHandleHref(
   if (!route
     || !isSupportedLegacyWorkspaceRoute(route.surface, route.suffix)
     || (route.surface === 'settings' && source.searchParams.get('section') === 'account')) return pathname
-  const surface = route && APP_SURFACES.has(route.surface) ? route.surface : 'work'
+  const surface = route && APP_SURFACES.has(route.surface) ? route.surface : 'agents'
   const suffix = route?.suffix ?? []
   const routeScope = parsed?.scope ?? route?.scope
   const scope = surface === 'activity'
@@ -455,7 +455,7 @@ function workspaceSwitchTarget(pathname: string, surface: string): string {
   if (pathname.startsWith('/app/settings') || ['settings', 'archived', 'memories'].includes(surface)) {
     return '/app/settings'
   }
-  return '/app/work'
+  return '/app/agents'
 }
 
 function workspaceSwitchScope(

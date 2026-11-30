@@ -8,10 +8,10 @@ import { needsOnboarding } from '../services/onboardingService'
 function destinationPath(
   destination: StartDestination,
 ): '/(tabs)/chats' | '/(tabs)/agents' | '/(tabs)/files' | '/(tabs)/work' {
-  if (destination === 'agents') return '/(tabs)/agents'
+  if (destination === 'chat' || destination === 'voice') return '/(tabs)/chats'
   if (destination === 'work') return '/(tabs)/work'
   if (destination === 'files') return '/(tabs)/files'
-  return '/(tabs)/chats'
+  return '/(tabs)/agents'
 }
 
 export default function AppEntryScreen(): React.ReactElement | null {

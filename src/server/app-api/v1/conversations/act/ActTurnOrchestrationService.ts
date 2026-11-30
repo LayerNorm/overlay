@@ -630,13 +630,6 @@ export async function executeActTurn(
           concurrencySlot?.release()
           concurrencySlot = null
         },
-        recordProgress: async content => {
-          await agentRunService.recordProgress({
-            content,
-            runId: personalAgentRun.id,
-            userId: conversationUserId,
-          })
-        },
         sourceCitations: sourceCitationMap,
         signal: request.signal,
         tools,

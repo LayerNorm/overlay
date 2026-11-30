@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   state = { ...createHarnessSnapshot({ runId: 'workspace:agent', goal: 'Read', constraints: [], policy: {
     actorUserId: 'user', workspaceId: 'workspace', allowedToolIds: ['read'], requiresPlan: false,
-    maxCostMicros: 100, deadlineAt: Date.now() + 60_000,
+    executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0, deadlineAt: Date.now() + 60_000,
   } }, Date.now()), workflowRunId: 'workflow' }
   mocks.read.mockResolvedValue(state)
   mocks.claim.mockResolvedValue(true)

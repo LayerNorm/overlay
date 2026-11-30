@@ -144,10 +144,10 @@ export class WorkspaceBillingService {
       autoTopUpEnabled: Boolean(args.autoTopUpEnabled),
       metadata: args.legalMetadata,
       successUrl: args.returnTo === 'onboarding'
-        ? `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/work?onboarding_billing=success&onboarding_session_id={CHECKOUT_SESSION_ID}`
+        ? `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/agents?onboarding_billing=success&onboarding_session_id={CHECKOUT_SESSION_ID}`
         : `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing&workspace_billing_success=true&workspace_session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: args.returnTo === 'onboarding'
-        ? `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/work?onboarding_billing=canceled`
+        ? `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/agents?onboarding_billing=canceled`
         : `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing&workspace_billing_canceled=true`,
     })
     return { url: result.url }

@@ -53,7 +53,7 @@ test.beforeAll(async () => {
         .find((win) => win.url().startsWith(origin))
         ?.url()
     )
-    .toContain('/app/work')
+    .toMatch(/\/app$/)
   page = app.windows().find((win) => win.url().startsWith(origin))!
   await page.waitForLoadState('domcontentloaded')
 })

@@ -1,6 +1,6 @@
-import { createHook, FatalError, sleep } from 'workflow'
+import { FatalError, sleep } from 'workflow'
 import type { HarnessWait, HarnessWaitRequest } from '@overlay/agent-runtime/harness-store'
-import { effectiveHarnessDeadlineAt, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
+import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import { z } from 'zod'
 import type { HarnessExecutionPorts } from './ports'
 import { applyHarnessOperation, readHarnessState, type HarnessExecutionReference } from './state-steps'
@@ -44,11 +44,8 @@ export function createHarnessWaitPorts(input: {
     return pendingWake
   }
 
-  const withDeadline = async <T>(pending: PromiseLike<T>, deadlineAt: number): Promise<T> => Promise.race([
-    Promise.resolve(pending),
-    sleep(new Date(deadlineAt)).then(() => { throw new FatalError('Harness deadline reached while waiting.') }),
-  ])
-  const receiveDurable = async (request: HarnessWaitRequest, state: HarnessSnapshot): Promise<unknown> => {
+  const receive = async (request: HarnessWaitRequest): Promise<unknown> => {
+    const state = await readState()
     const existing = (await listHarnessWaits(access)).find(wait => wait.runId === state.runId)
     const wait = existing ?? await publishHarnessWait(access, request)
     if (wait.kind !== request.kind || (wait.kind === 'approval' && request.kind === 'approval'
@@ -77,23 +74,6 @@ export function createHarnessWaitPorts(input: {
     }
   }
 
-  const receive = async (request: HarnessWaitRequest): Promise<unknown> => {
-    const initial = await readState()
-    if (initial.policy.executionPolicyVersion === 2) return receiveDurable(request, initial)
-    using hook = createHook<unknown>({ token: request.token })
-    if (await hook.getConflict()) throw new FatalError('Harness wait token is already owned.')
-    const wait = await publishHarnessWait(access, request)
-    const state = await readHarnessState(access)
-    await notifyHarnessAncestors(access)
-    if (ownsDelivery(state) && await input.projectWait({ wait }) === 'inactive') return null
-    const result = await withDeadline(hook, effectiveHarnessDeadlineAt(state.policy))
-    if (result === null) return null
-    await resolveHarnessWait(access, wait.token)
-    await notifyHarnessAncestors(access)
-    if (ownsDelivery(state)) await input.projectWait({ status: 'running' })
-    return result
-  }
-
   const joinChildren = async (childRunIds: string[], onWaitProjected: () => void): Promise<void> => {
     while (true) {
       const state = await readHarnessState(access)
@@ -120,20 +100,15 @@ export function createHarnessWaitPorts(input: {
         if (projected === 'inactive') return
         if (projected === 'stale') continue
       }
-      if (state.policy.executionPolicyVersion === 2) {
-        checkRollover()
-        const wake = await Promise.race([
-          nextWake().then(event => ({ kind: 'notification' as const, event })),
-          sleep(new Date(Date.now() + 60_000)).then(() => ({ kind: 'poll' as const })),
-        ])
-        if (wake.kind === 'notification') {
-          if (wake.event.done) throw new FatalError('Child notification channel closed before completion.')
-        } else {
-          await input.renewLease()
-        }
+      checkRollover()
+      const wake = await Promise.race([
+        nextWake().then(event => ({ kind: 'notification' as const, event })),
+        sleep(new Date(Date.now() + 60_000)).then(() => ({ kind: 'poll' as const })),
+      ])
+      if (wake.kind === 'notification') {
+        if (wake.event.done) throw new FatalError('Child notification channel closed before completion.')
       } else {
-        const wake = await withDeadline(nextWake(), effectiveHarnessDeadlineAt(state.policy))
-        if (wake.done) throw new FatalError('Child notification channel closed before completion.')
+        await input.renewLease()
       }
     }
   }

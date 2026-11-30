@@ -201,3 +201,11 @@ test('v2 external spending cannot dispatch an Overlay-funded model', async () =>
   await expect(authorizePersonalHarnessModelDispatch(reference, options)).rejects.toThrow(/spending mode/)
   expect(mocks.apply).not.toHaveBeenCalled()
 })
+
+test('a run with no spending mode still has its Overlay-funded call checked against the budget', async () => {
+  mocks.read.mockResolvedValue({ ...state, policy: {} })
+  mocks.refresh.mockResolvedValue({ entitlements: low })
+  mocks.ensure.mockResolvedValue({ entitlements: low, remainingCents: 199 })
+  await expect(authorizePersonalHarnessModelDispatch(reference, options)).rejects.toThrow(/under 2%/)
+  expect(mocks.apply).not.toHaveBeenCalled()
+})
