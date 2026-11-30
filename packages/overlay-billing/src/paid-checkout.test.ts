@@ -81,6 +81,8 @@ test('trial checkout always saves a card, charges nothing yet and says what happ
   assert.deepEqual(trial!.subscription_data.trial_settings, { end_behavior: { missing_payment_method: 'cancel' } })
   assert.equal(trial!.payment_method_collection, 'always')
   assert.deepEqual(trial!.payment_method_types, ['card'])
+  assert.deepEqual(trial!.wallet_options, { link: { display: 'never' } })
+  assert.equal(plain!.wallet_options, undefined)
   assert.equal(trial!.allow_promotion_codes, undefined)
   assert.match(trial!.custom_text.submit.message, /won't be charged today.*3 days.*\$8 a month/)
   assert.equal(plain!.subscription_data.trial_period_days, undefined)

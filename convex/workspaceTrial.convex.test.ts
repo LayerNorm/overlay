@@ -5,10 +5,9 @@ import schema from './schema'
 
 const stripe = vi.hoisted(() => ({
   subscriptions: { retrieve: vi.fn(), cancel: vi.fn() },
-  paymentMethods: { list: vi.fn() },
   invoices: { voidInvoice: vi.fn() },
 }))
-vi.mock('stripe', () => ({ default: class { subscriptions = stripe.subscriptions; paymentMethods = stripe.paymentMethods; invoices = stripe.invoices } }))
+vi.mock('stripe', () => ({ default: class { subscriptions = stripe.subscriptions; invoices = stripe.invoices } }))
 
 const modules = import.meta.glob('./**/*.ts')
 const secret = 'workspace-trial-test-secret'
@@ -33,7 +32,7 @@ beforeEach(() => {
   vi.stubEnv('STRIPE_SECRET_KEY', 'test-fixture-not-a-secret')
   vi.stubEnv('STRIPE_PAID_UNIT_PRICE_ID', 'price_paid')
   vi.stubEnv('DEV_STRIPE_PAID_UNIT_PRICE_ID', 'price_paid')
-  for (const mock of [stripe.subscriptions.retrieve, stripe.subscriptions.cancel, stripe.paymentMethods.list, stripe.invoices.voidInvoice]) mock.mockReset()
+  for (const mock of [stripe.subscriptions.retrieve, stripe.subscriptions.cancel, stripe.invoices.voidInvoice]) mock.mockReset()
   stripe.subscriptions.cancel.mockResolvedValue({})
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers() })
@@ -123,6 +122,27 @@ test.each([
   await event(t, 'customer.subscription.updated', START + 5, subscription('sub-2', 2, userId, card))
   expect((await rows(t, 2)).plan).toMatchObject({ planKind: 'free', status: 'canceled' })
   expect((await rows(t)).plan).toMatchObject({ status: 'trialing' })
+})
+
+test('a trial that would charge a bank account is canceled, even when the customer has a card saved', async () => {
+  for (const method of [{ type: 'link' }, { type: 'us_bank_account' }, { type: 'card', card: { funding: 'credit' } }]) {
+    const t = await fixture()
+    const customer = { id: 'cus-1', invoice_settings: { default_payment_method: { card: { fingerprint: 'card-1', funding: 'credit' } } } }
+    expect(await begin(t, subscription('sub-1', 1, 'user-a', {}, { default_payment_method: method, customer }))).toEqual({ outcome: 'refused', reason: 'not_card' })
+    expect((await rows(t)).plan).toMatchObject({ planKind: 'free', status: 'canceled', trialRefused: 'not_card' })
+    expect((await rows(t)).cards).toHaveLength(0)
+  }
+  expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(3)
+})
+
+test('the customer’s default card counts only when the subscription has none, and the check waits when neither is set', async () => {
+  const t = await fixture()
+  const customer = { id: 'cus-1', invoice_settings: { default_payment_method: null as unknown } }
+  const pending = subscription('sub-1', 1, 'user-a', {}, { default_payment_method: null, customer })
+  await expect(begin(t, pending)).rejects.toThrow('trial_payment_method_not_ready')
+  expect(stripe.subscriptions.cancel).not.toHaveBeenCalled()
+  customer.invoice_settings.default_payment_method = { card: { fingerprint: 'card-1', funding: 'credit' } }
+  expect(await run(t)).toEqual({ outcome: 'started' })
 })
 
 test('a refused trial that Stripe could not cancel is canceled on the next try', async () => {

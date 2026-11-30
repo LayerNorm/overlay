@@ -80,8 +80,8 @@ export const claimInternal = internalMutation({
     billingAccountId: v.string(),
     stripeSubscriptionId: v.string(),
     userId: v.string(),
-    cardHash: v.string(),
-    prepaid: v.boolean(),
+    /** The card Stripe will charge; null when that isn't a card it can identify. */
+    card: v.union(v.object({ hash: v.string(), prepaid: v.boolean() }), v.null()),
   },
   returns: v.object({
     outcome: v.union(v.literal('started'), v.literal('refused'), v.literal('duplicate'), v.literal('closed'), v.literal('ended')),
@@ -106,21 +106,22 @@ export const claimInternal = internalMutation({
     const workspace = account?.workspaceId
       ? await ctx.db.query('workspaces').withIndex('by_workspaceId', (q) => q.eq('workspaceId', account.workspaceId!)).unique() : null
     if (account?.status !== 'active' || workspace?.status !== 'active') return { outcome: 'closed' as const }
-    const [person, card] = await Promise.all([
+    const { card } = args
+    const [person, cardUsed] = await Promise.all([
       ctx.db.query('subscriptions').withIndex('by_userId', (q) => q.eq('userId', args.userId)).first(),
-      ctx.db.query('billingTrialCards').withIndex('by_cardHash', (q) => q.eq('cardHash', args.cardHash)).first(),
+      card ? ctx.db.query('billingTrialCards').withIndex('by_cardHash', (q) => q.eq('cardHash', card.hash)).first() : null,
     ])
-    const reason = card ? 'card_used' as const
+    const reason = !card ? 'not_card' as const : cardUsed ? 'card_used' as const
       : !person || person.workspaceTrialStartedAt !== undefined || plan.trialSubscriptionId ? 'person_used' as const
-        : args.prepaid ? 'prepaid_card' as const : null
+        : card.prepaid ? 'prepaid_card' as const : null
     const now = Date.now()
-    if (reason) {
-      await ctx.db.patch(plan._id, { trialRefused: reason, planKind: 'free', planAmountCents: 0, status: 'canceled', autoTopUpEnabled: false, updatedAt: now })
-      return { outcome: 'refused' as const, reason }
+    if (reason || !card) {
+      await ctx.db.patch(plan._id, { trialRefused: reason ?? 'not_card', planKind: 'free', planAmountCents: 0, status: 'canceled', autoTopUpEnabled: false, updatedAt: now })
+      return { outcome: 'refused' as const, reason: reason ?? 'not_card' as const }
     }
     const grantMicros = WORKSPACE_TRIAL_CREDIT_CENTS * 10_000
     const balance = await ensureEmptyBalance(ctx, args.billingAccountId)
-    await ctx.db.insert('billingTrialCards', { cardHash: args.cardHash, createdAt: now })
+    await ctx.db.insert('billingTrialCards', { cardHash: card.hash, createdAt: now })
     await ctx.db.patch(person!._id, { workspaceTrialStartedAt: now, workspaceTrialBillingAccountId: args.billingAccountId })
     await ctx.db.patch(plan._id, { trialSubscriptionId: args.stripeSubscriptionId, trialGrantMicros: grantMicros, trialRefused: undefined, updatedAt: now })
     await ctx.db.patch(balance._id, {

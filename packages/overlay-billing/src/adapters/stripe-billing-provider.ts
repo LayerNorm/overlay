@@ -308,6 +308,8 @@ export class StripeBillingProvider implements BillingProvider {
       ...(trialDays ? {
         payment_method_collection: 'always',
         payment_method_types: ['card'],
+        // Cards alone still lets Stripe offer Link, and bank payments through it.
+        wallet_options: { link: { display: 'never' } },
         custom_text: { submit: { message: `You won't be charged today. After ${trialDays} days it's $${planAmountCents / 100} a month, until you cancel in billing settings.` } },
       } : { allow_promotion_codes: true }),
     })

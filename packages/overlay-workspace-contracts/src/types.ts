@@ -212,7 +212,7 @@ export type WorkspaceBillingSummaryResponse = {
     /** A running trial: when it ends, and whether it has been canceled (so the plan won't start). */
     running?: { endsAt: number; canceled: boolean }
     /** Why the last trial checkout didn't start one. It was canceled and nothing was charged. */
-    refused?: 'card_used' | 'person_used' | 'prepaid_card'
+    refused?: 'card_used' | 'person_used' | 'prepaid_card' | 'not_card'
   }
   storage?: { usedBytes: number; limitBytes: number }
   /**

@@ -49,11 +49,13 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
   const working = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [pendingAnswer, setPendingAnswer] = useState<{ text: string; clientNonce: string } | null>(null)
-  // Controls can grow after they mount (availability checks, inline edits); keep them in view.
+  // Controls can grow after they mount (availability checks, inline edits), and Overlay's message can arrive after them
+  // and push them down. Watch the conversation as well as the controls, and keep the controls in view.
   const replyRef = useCallback((node: HTMLDivElement | null) => {
     if (!node || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => node.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
     observer.observe(node)
+    if (node.parentElement) observer.observe(node.parentElement)
     return () => observer.disconnect()
   }, [])
   if (previousStep !== session.step) {

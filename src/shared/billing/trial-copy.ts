@@ -13,6 +13,7 @@ export function trialTerms(planAmountCents: number): string {
 export const TRIAL_REFUSED_MESSAGES: Record<NonNullable<Trial['refused']>, string> = {
   card_used: 'This card has already had a free trial, so we didn’t start another. You haven’t been charged. You can still subscribe.',
   person_used: 'You’ve already had a free trial, so we didn’t start another. You haven’t been charged. You can still subscribe.',
+  not_card: 'Free trials need a card, so we didn’t start one. You haven’t been charged. You can still subscribe.',
   prepaid_card: 'Free trials don’t work with prepaid cards, so we didn’t start one. You haven’t been charged. You can still subscribe.',
 }
 

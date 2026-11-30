@@ -9,7 +9,7 @@ import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import { EXECUTION_ACCESS_MESSAGES, WORKSPACE_TRIAL_DAYS } from '@/shared/billing/execution-access'
-import { TRIAL_CREDIT_LABEL, TRIAL_REFUSED_MESSAGES, trialTerms } from '@/shared/billing/trial-copy'
+import { TRIAL_REFUSED_MESSAGES, trialTerms } from '@/shared/billing/trial-copy'
 import { trackOnboarding } from './onboarding-analytics'
 import { navigateToOnboardingCheckout } from './checkout-navigation'
 import { onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
@@ -24,8 +24,7 @@ function BillingOffer({ trial, canManage, locked, accepted, setAccepted }: {
 }) {
   return <>
     {trial ? <div><p><strong className="text-2xl font-semibold">{WORKSPACE_TRIAL_DAYS} days free</strong></p>
-      <p className="mt-2 text-sm">{TRIAL_CREDIT_LABEL} of usage for models, computers and tools, then $8 a month.</p>
-      <p className="mt-1 text-xs text-muted-foreground">{trialTerms(800)}</p>
+      <p className="mt-2 text-sm">{trialTerms(800)}</p>
     </div> : <div><p><strong className="text-2xl font-semibold">$8</strong><span className="text-sm text-muted-foreground"> / month</span></p>
       <p className="mt-2 text-sm">$8 in usage credit for models, computers and tools.</p>
       <p className="mt-1 text-xs text-muted-foreground">Renews monthly. Unused credit expires at renewal. Cancel in billing settings.</p>

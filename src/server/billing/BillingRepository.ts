@@ -69,7 +69,7 @@ export type BillingSubscriptionRecord = {
   trialStarted?: boolean
 }
 
-export type WorkspaceTrialRefusal = 'card_used' | 'person_used' | 'prepaid_card'
+export type WorkspaceTrialRefusal = 'card_used' | 'person_used' | 'prepaid_card' | 'not_card'
 
 export type BillingAccountEntitlementsRecord = BillingEntitlementsRecord & {
   billingAccountId: string
