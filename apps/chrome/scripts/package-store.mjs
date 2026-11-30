@@ -12,15 +12,16 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const build = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-chrome-'))
-const env = { ...process.env }
-delete env.VITE_OVERLAY_APP_ORIGIN
+// Set here, so neither the environment nor a local `.env` can point the Store build at another server.
+const env = { ...process.env, VITE_OVERLAY_APP_ORIGIN: 'https://overlay.works' }
 try {
   execFileSync('bunx', ['vite', 'build', '--outDir', build, '--emptyOutDir'], { cwd: root, env, stdio: 'inherit' })
-  // A local `.env` could point the build at another server.
-  const scripts = fs.readdirSync(build, { recursive: true }).filter((file) => String(file).endsWith('.js'))
-    .map((file) => fs.readFileSync(path.join(build, String(file)), 'utf8')).join('\n')
-  if (!scripts.includes('https://overlay.works') || /preview\.overlay\.works|localhost:\d/.test(scripts)) {
-    throw new Error('The Store build must use https://overlay.works only. Check VITE_OVERLAY_APP_ORIGIN and any .env file.')
+  const hosts = new Set(fs.readdirSync(build, { recursive: true }).filter((file) => String(file).endsWith('.js'))
+    .flatMap((file) => fs.readFileSync(path.join(build, String(file)), 'utf8').match(/https?:\/\/[a-z0-9.-]+/gi) ?? [])
+    .map((url) => new URL(url).hostname))
+  const others = [...hosts].filter((host) => host !== 'overlay.works' && /(^|\.)overlay\.works|^localhost$|^127\./.test(host))
+  if (!hosts.has('overlay.works') || others.length) {
+    throw new Error(`The Store build must use overlay.works only. Found: ${[...hosts].join(', ')}`)
   }
   const manifestPath = path.join(build, 'manifest.json')
   const { key: _key, ...manifest } = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
