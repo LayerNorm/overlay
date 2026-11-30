@@ -34,7 +34,7 @@ export async function reportHarnessStopped(alert: HarnessAlert): Promise<void> {
 }
 
 /** A run keeps retrying the same step: it has not stopped, but something keeps failing. */
-export async function reportHarnessRetrying(alert: HarnessAlert & { attempts: number; kind: 'fault' | 'model' }): Promise<void> {
+export async function reportHarnessRetrying(alert: HarnessAlert & { attempts: number; kind: 'fault' | 'model' | 'usage' }): Promise<void> {
   'use step'
   await captureHarnessAlert('harness_run_retrying', alert)
 }

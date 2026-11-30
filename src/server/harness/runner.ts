@@ -34,6 +34,7 @@ import {
 } from './tool-outcome-persistence'
 import { stripTextualToolCalls, TEXTUAL_TOOL_CALL_MARKERS } from './textual-tool-calls'
 import { HarnessWaitRollover } from './waits'
+import { harnessRetryPauseMs, saveObservedUsage } from './observed-usage'
 import { describeHarnessFailureCause, harnessDiagnosticForFailure } from './harness-diagnostics'
 import { buildHarnessRunnerCheckpoint } from './runner-checkpoint'
 import {
@@ -185,11 +186,6 @@ const RESUMABLE_FAULTS = new Set<HarnessDiagnosticCode>([
   'PROVIDER_RATE_LIMIT', 'BACKEND_UNAVAILABLE',
 ])
 
-/** The pause before the next replay: 5 s, doubling, at most 5 minutes. */
-export function internalFaultPauseMs(resumes: number): number {
-  return Math.min(5_000 * 2 ** Math.min(resumes, 6), 300_000)
-}
-
 type InvocationOutcome = Awaited<ReturnType<typeof runHarnessModelInvocation>>
 
 async function resumeAfterInternalFault(
@@ -226,7 +222,7 @@ export async function settleInternalFault(
     await reportHarnessRetrying({ runId: state.runId, code, attempts: execution.resumes, kind: 'fault' })
   }
   if (!reservation) {
-    await ports.pause?.(internalFaultPauseMs(execution.resumes))
+    await ports.pause?.(harnessRetryPauseMs(execution.resumes))
     return execution.modelCall
   }
   // The interrupted call is settled as a zero-usage receipt, which also paces the retry.
@@ -495,14 +491,30 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     let preparedReceiptId = `model:${modelCall}`
     const recordedSteps = new Set<number>()
     const receiptByStepNumber = new Map<number, string>()
+    // Steps the SDK reported whose usage is not saved yet. It hides callback errors, so the runner saves them itself.
+    const unsavedSteps = new Map<number, Parameters<HarnessExecutionPorts['recordModelStep']>[0]>()
     const recordModelStep = async (step: Parameters<HarnessExecutionPorts['recordModelStep']>[0]) => {
       const receiptId = receiptByStepNumber.get(step.stepNumber) ?? `model:${modelCall++}`
       receiptByStepNumber.set(step.stepNumber, receiptId)
       receiptIdsByStep.set(step as StepResult<ToolSet>, receiptId)
       if (recordedSteps.has(step.stepNumber)) return
+      unsavedSteps.set(step.stepNumber, step)
       await ports.recordModelStep(step, receiptId)
+      unsavedSteps.delete(step.stepNumber)
       recordedSteps.add(step.stepNumber)
       settledSteps.push(step)
+    }
+    const saveUnsavedSteps = async () => {
+      for (const step of [...unsavedSteps.values()]) {
+        await saveObservedUsage({
+          runId: acquisition.initial.runId,
+          receiptId: receiptByStepNumber.get(step.stepNumber)!,
+          owner: { workflowRunId: executionOwner, executionGeneration },
+          read: ports.read,
+          save: () => recordModelStep(step),
+          pause: async milliseconds => { await ports.pause?.(milliseconds) },
+        })
+      }
     }
     const agent = new WorkflowAgent({
       model: new HarnessLanguageModel(input.model),
@@ -524,6 +536,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           || modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60 * 1000
       }],
       prepareStep: async ({ messages: prompt }) => {
+        await saveUnsavedSteps()
         // This boundary includes completed tools, but none of the next call's partial output.
         recoveryMessages = withoutHarnessStateMessages(prompt.filter(message => message.role !== 'system'))
         recoverySteps = [...settledSteps]
@@ -614,7 +627,13 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
 
     let pending: HarnessApprovalRequest[] = []
     const invocationResult = await resumeAfterInternalFault(() => runHarnessModelInvocation(
-      () => agent.stream({ messages, writable: input.writable, preventClose: true, sendFinish: false }),
+      async () => {
+        try {
+          return await agent.stream({ messages, writable: input.writable, preventClose: true, sendFinish: false })
+        } finally {
+          await saveUnsavedSteps()
+        }
+      },
       () => ({ messages: recoveryMessages, steps: recoverySteps, preparedReceiptId, modelCall }),
       unresolvedApprovalCalls,
       ports.recoverModelFailure,
