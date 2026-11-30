@@ -1,12 +1,13 @@
 {
   "name": "overlay-chrome",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "license": "BUSL-1.1",
   "type": "module",
   "scripts": {
     "dev": "vite build --watch --mode development",
     "build": "vite build",
+    "package": "node scripts/package-store.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "bun run typecheck && bun run test && bun run build"
