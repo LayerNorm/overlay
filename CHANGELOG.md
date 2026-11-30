@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Save less to the database while agents work. A run's lease is saved again only after 5 minutes, though every access, ownership, stop and deadline check still happens each time, and plan history that nothing reads is no longer stored. This also means fewer conflicts when tools run at the same time.
 - Remove the old automation runner, which nothing starts any more, along with its small per-run workflow fee. Scheduled, manual and test runs already use agent threads or chats, so they work as before. Self-hosted deployments should let old automation runs and approvals finish before updating.
 - Check access fewer times around each tool call, so agents do less waiting. Repeated checks are gone, but every tool still gets a full check right before it runs. Also removes an old text stream nothing reads, and shares the checks personal chats and agents have in common.
 - Keep model usage until it is saved. If saving failed, a run could record zero usage, repeat a paid model call or finish without charging for it; now it saves the usage before doing anything else, even through an outage. A summary that is cut off no longer leaves a run stuck, and folders are copied only after a full access check.

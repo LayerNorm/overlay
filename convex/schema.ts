@@ -3084,6 +3084,7 @@ export default defineSchema({
   }).index('by_runId_stepId', ['runId', 'stepId'])
     .index('by_runId', ['runId']),
 
+  // No longer written: nothing read it. Clear its rows in batches before dropping the table.
   harnessPlanRevisions: defineTable({
     runId: v.string(),
     planRevision: v.number(),

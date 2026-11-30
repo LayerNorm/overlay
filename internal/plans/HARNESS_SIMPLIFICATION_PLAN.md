@@ -1,6 +1,6 @@
 # Harness simplification
 
-Status: approved by the owner on 2026-11-29, including removing the old automation fee. Phase 0's three fixes and Phase 1 are built on `codex/product-fixes` with tests: not merged, deployed or checked on a preview. Phase 1 takes one tool call's full access checks from 9 to 5 for an agent that owns the reply, 5 to 3 for sub-agents and 4 to 3 in personal chat (`access-check-count.test.ts`). Each model call still makes 2, so one model call plus one tool call makes 7 for that agent and 5 in personal chat. Phase 2's runner, admission code, fee and reply-text code are removed on the branch; its approve, events and stream routes stay until their callers are checked. Self-hosted deployments must finish old automation runs, approvals and handoffs before they update. The access check test doesn't count Convex calls yet, and native start's test-only options stay because its tests use them. Runs already stuck on a summary still need counting, and the two Phase 0 follow-ups (the Convex finish guard and the lost transcript test) are open. It builds on the harness cleanup from PR #743, which is on the same branch and not merged. The findings came from reading code; no production data was read. Items marked **(checked)** were read in source a second time. Confirm the rest as each phase starts.
+Status: approved by the owner on 2026-11-29, including removing the old automation fee. Phase 0's three fixes and Phase 1 are built on `codex/product-fixes` with tests: not merged, deployed or checked on a preview. Phase 1 takes one tool call's full access checks from 9 to 5 for an agent that owns the reply, 5 to 3 for sub-agents and 4 to 3 in personal chat (`access-check-count.test.ts`). Each model call still makes 2, so one model call plus one tool call makes 7 for that agent and 5 in personal chat. Phase 2's runner, admission code, fee and reply-text code are removed on the branch; its approve, events and stream routes stay until their callers are checked. Two Phase 5 changes are built: recent leases are not saved again (item 6), and plan history is no longer written (part of item 3; its existing rows stay). Item 7 was tested and rejected. See **Before the remaining phases** for what the rest waits for. Self-hosted deployments must finish old automation runs, approvals and handoffs before they update. The access check test doesn't count Convex calls yet, and native start's test-only options stay because its tests use them. Runs already stuck on a summary still need counting, and the two Phase 0 follow-ups (the Convex finish guard and the lost transcript test) are open. It builds on the harness cleanup from PR #743, which is on the same branch and not merged. The findings came from reading code; no production data was read. Items marked **(checked)** were read in source a second time. Confirm the rest as each phase starts.
 
 ## Goal
 
@@ -21,6 +21,19 @@ The size is real, but it isn't the main problem:
 - **Runs in progress:** on Vercel, workflows stay on the deployment that started them, but a handoff can start new code with a stored payload. New code must accept old payloads and checkpoints. Don't assume self-hosted deployments pin runs: drain them before moving, renaming or removing steps.
 - **Release order:** web first, then Convex. The one exception is in Phase 5. Before removing stored fields or old callers, run a read-only count for each deployment, including self-hosted ones. Keep the results out of this repository.
 - **One phase per PR.** Each must work and roll back on its own. Don't mix prompt changes with code removal.
+
+## Before the remaining phases
+
+The counts run before Phase 2 covered hosted production only. Count each self-hosted deployment separately.
+
+- **Release 1 is Phases 0–2 and the two Convex changes above.** Deploy web, then Convex, and verify each one.
+- **Phase 3** waits until Release 1 has run in production without new lost-usage or stuck-run alerts. Keep the `awaiting_reconciliation` code until no stored run needs it.
+- **Phase 4, items 1 and 2,** need Convex support live before web uses it, so each takes two releases. Item 3 waits until its fallback and every conversation type are checked.
+- **Phase 5, items 1–3:** unfinished runs in hosted production no longer need the old verifier, plan or resource-pause data, but older workflows can still call the old functions. Remove web support first, then Convex. Clear plan history rows in small batches before dropping the table.
+- **Phase 5, item 4,** waits until someone reviews the ended runs that still have billing holds. Never release them automatically.
+- **Phase 5, item 5,** deploys Convex support before web uses it.
+- **Phase 2's old routes** wait until mobile, the packaged run viewer and outside API clients no longer use them.
+- **Phase 6** waits for agreed pass criteria and a test budget.
 
 ## Phase 0: fix what can lose usage or get stuck
 
@@ -102,7 +115,7 @@ Split this into several PRs. First check each stored field, and drain old runs w
 4. **Remove old billing-hold fields last** (about 60–80 lines), when no billed call is unresolved. **Keep the model reservation and receipt,** which prevent duplicate calls and charges.
 5. **Let Convex handle conflicts for simple updates** (about 50–70 lines). Several callers read a revision, then retry the same update if it changed. Deploy Convex support for leaving the revision out **before** web uses it; this is the one release-order exception. Keep owner, generation and operation ID checks, and keep revision checks for handoffs. Test races, replays and Convex's retry limits.
 6. **Save fewer lease renewals.** Keep every access check, but skip the write if the 24-hour lease was renewed in the last 5 minutes. Keep the gap well under the 20-minute stalled-run check.
-7. **Use the result `apply` already has** instead of loading the run again. First prove the returned state matches, including ended parent runs and evidence limits.
+7. **Rejected: use the result `apply` already has** instead of loading the run again. A temporary check in the Convex harness tests compared the two results after each update. They differed after `record_evidence`: the reload returned different evidence, which the model uses. These reads also happen inside one Convex transaction, so skipping them would not save a call.
 
 Extract pieces of `runs.ts` only when a change needs it. Keep registered function paths so older callers still work.
 
