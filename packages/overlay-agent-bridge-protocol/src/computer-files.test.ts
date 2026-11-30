@@ -109,6 +109,37 @@ test('reads return lines with the whole file\'s revision, and no revision for pa
   assert.equal(binary.success && 'revision' in binary, false)
 })
 
+test('a large file is never decoded past the read limit', async (t) => {
+  const bytes = new Uint8Array(4 * 1024 * 1024).map((_, index) => index % 4 === 3 ? 10 : 97)
+  const file = { sha256, read: async () => ({ bytes, totalBytes: bytes.length }) }
+  const decode = TextDecoder.prototype.decode
+  let largest = 0
+  t.mock.method(TextDecoder.prototype, 'decode', function (this: InstanceType<typeof TextDecoder>, ...args: Parameters<typeof decode>) {
+    largest = Math.max(largest, args[0]?.byteLength ?? 0)
+    return decode.apply(this, args)
+  })
+  const whole = await readComputerTextFile(file, { path: '/log' })
+  assert.deepEqual(whole.success && [whole.contents.length, whole.truncated, whole.totalLines, 'revision' in whole, 'endLine' in whole],
+    [COMPUTER_TEXT_MAX_BYTES, true, 1024 * 1024, false, false])
+  const tail = await readComputerTextFile(file, { path: '/log', startLine: 1024 * 1024 })
+  assert.deepEqual(tail.success && [tail.contents, tail.truncated, tail.endLine], ['aaa\n', false, 1024 * 1024])
+  const manyLines = await readComputerTextFile(file, { path: '/log', startLine: 2, lineCount: 10_000 })
+  assert.deepEqual(manyLines.success && [manyLines.contents.length, manyLines.endLine], [40_000, 10_001])
+  const rest = await readComputerTextFile(file, { path: '/log', startLine: 2 })
+  assert.deepEqual(rest.success && [rest.contents.length, rest.truncated, 'endLine' in rest], [COMPUTER_TEXT_MAX_BYTES, true, false])
+  assert.ok(largest > 0 && largest <= COMPUTER_TEXT_MAX_BYTES, `decoded ${largest} bytes at once`)
+})
+
+test('the read limit never returns half a character, and invalid bytes stay within it', async () => {
+  const text = 'a' + '🙂'.repeat(COMPUTER_TEXT_MAX_BYTES / 4)
+  const cut = await readComputerTextFile(memoryFile(text), { path: '/a' })
+  assert.ok(cut.success && cut.truncated)
+  assert.equal(cut.contents, text.slice(0, cut.contents.length))
+  assert.ok(!cut.contents.includes('\ufffd'))
+  const invalid = await readComputerTextFile(memoryFile(new Uint8Array(COMPUTER_TEXT_MAX_BYTES).fill(0xff)), { path: '/a' })
+  assert.ok(invalid.success && invalid.truncated && Buffer.byteLength(invalid.contents) <= COMPUTER_TEXT_MAX_BYTES)
+})
+
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
 const WEBP = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64')

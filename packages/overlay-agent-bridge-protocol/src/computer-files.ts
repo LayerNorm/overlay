@@ -97,6 +97,39 @@ export function lineChanges(before: string, after: string): { linesAdded: number
   return { linesAdded, linesRemoved }
 }
 
+/**
+ * Finds a range of lines in UTF-8 bytes without decoding them, so a large file costs no extra memory. The byte for
+ * `\n` never appears inside another character.
+ */
+function findLines(bytes: Uint8Array, first: number, count: number): { start: number; end: number; selected: number; total: number } {
+  const last = first + count - 1
+  let total = 0
+  let start = bytes.length
+  let end = bytes.length
+  for (let position = 0; position < bytes.length;) {
+    total++
+    if (total === first) start = position
+    const lineBreak = bytes.indexOf(10, position)
+    position = lineBreak < 0 ? bytes.length : lineBreak + 1
+    if (total === last) end = position
+  }
+  return { start, end, selected: Math.max(0, Math.min(total, last) - first + 1), total }
+}
+
+/** At most `COMPUTER_TEXT_MAX_BYTES` of text. Invalid bytes become replacement characters, which take more space. */
+function decodeLimited(bytes: Uint8Array): { contents: string; cut: boolean } {
+  const decode = (part: Uint8Array, cut: boolean) =>
+    // `stream` leaves out a character that the limit cuts in half.
+    new TextDecoder('utf-8', { ignoreBOM: true }).decode(part, { stream: cut })
+  const cut = bytes.length > COMPUTER_TEXT_MAX_BYTES
+  const contents = decode(bytes.subarray(0, COMPUTER_TEXT_MAX_BYTES), cut)
+  const encoded = new TextEncoder().encode(contents)
+  return encoded.length > COMPUTER_TEXT_MAX_BYTES
+    ? { contents: decode(encoded.subarray(0, COMPUTER_TEXT_MAX_BYTES), true), cut: true }
+    : { contents, cut }
+}
+
+/** Reads a file or some of its lines. Only the part that is returned is decoded, because a cloud file can be very large. */
 export async function readComputerTextFile(
   access: Pick<ComputerFileAccess, 'read' | 'sha256'>,
   input: { path: string; startLine?: number; lineCount?: number },
@@ -104,44 +137,28 @@ export async function readComputerTextFile(
   const file = await access.read(input.path, COMPUTER_TEXT_MAX_BYTES)
   if (!file) return failure('not_found', `No file at ${input.path}`)
   const complete = isComplete(file)
-  const strict = complete ? decodeText(file.bytes) : null
   // Only a complete, valid text file gets a revision, because only that can be edited without losing part of it.
-  const revision = strict !== null && file.totalBytes <= COMPUTER_TEXT_MAX_BYTES ? access.sha256(file.bytes) : undefined
-  let contents = strict ?? new TextDecoder('utf-8', { ignoreBOM: true }).decode(file.bytes)
-  let range: { startLine?: number; endLine?: number; totalLines?: number } = {}
-  let truncated = !complete
-  if (input.startLine !== undefined || input.lineCount !== undefined) {
-    const lines = linesOf(contents)
-    const start = input.startLine ?? 1
-    const selected = lines.slice(start - 1, input.lineCount === undefined ? undefined : start - 1 + input.lineCount)
-    if (selected.length === 0 && !(start === 1 && complete)) {
-      return failure('line_out_of_range', complete
-        ? `${input.path} has ${lines.length} lines.`
-        : `Line ${start} is past the part of this file that can be read here. Use a shell command to read it.`)
-    }
-    contents = selected.join('')
-    range = { startLine: start, endLine: start + selected.length - 1 }
-    // Lines from the part that was read are whole unless they reach its end.
-    if (!complete) truncated = start - 1 + selected.length >= lines.length
-    if (complete) range.totalLines = lines.length
-  } else if (complete) {
-    range = { startLine: 1, totalLines: linesOf(contents).length }
+  const revision = complete && file.totalBytes <= COMPUTER_TEXT_MAX_BYTES && decodeText(file.bytes) !== null
+    ? access.sha256(file.bytes) : undefined
+  const ranged = input.startLine !== undefined || input.lineCount !== undefined
+  const startLine = input.startLine ?? 1
+  const lines = findLines(file.bytes, startLine, input.lineCount ?? Infinity)
+  if (ranged && lines.selected === 0 && !(startLine === 1 && complete)) {
+    return failure('line_out_of_range', complete
+      ? `${input.path} has ${lines.total} lines.`
+      : `Line ${startLine} is past the part of this file that can be read here. Use a shell command to read it.`)
   }
-  const encoded = new TextEncoder().encode(contents)
-  if (encoded.length > COMPUTER_TEXT_MAX_BYTES) {
-    contents = new TextDecoder('utf-8', { ignoreBOM: true }).decode(encoded.subarray(0, COMPUTER_TEXT_MAX_BYTES))
-    truncated = true
-    delete range.endLine
-  } else if (range.startLine !== undefined && range.endLine === undefined) {
-    range.endLine = range.totalLines
-  }
+  const { contents, cut } = decodeLimited(file.bytes.subarray(lines.start, lines.end))
   return {
     success: true as const,
     path: input.path,
     contents,
     bytes: file.totalBytes,
-    truncated,
-    ...range,
+    // In a partial read, a range is whole unless it reaches the end of what was read.
+    truncated: cut || (!complete && (!ranged || startLine - 1 + lines.selected >= lines.total)),
+    ...(ranged || complete ? { startLine } : {}),
+    ...((ranged || complete) && !cut ? { endLine: startLine + lines.selected - 1 } : {}),
+    ...(complete ? { totalLines: lines.total } : {}),
     ...(revision ? { revision } : {}),
   }
 }
