@@ -1,4 +1,4 @@
-// Private threads (internal/develop/private-threads.md): the production thread, its agent panel and the approval card,
+// Private threads (internal/develop/private-threads.md): the production thread, its agent panel and approvals,
 // with sample data and a stand-in for the desktop app, for visual QA.
 //   MOCKUP_FEATURE=private-thread node internal/plans/mockups/overlay-app/build.mjs
 import { fileURLToPath } from 'node:url'

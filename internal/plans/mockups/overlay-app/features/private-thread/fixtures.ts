@@ -154,7 +154,7 @@ export function installPrivateThreadFixtures() {
     return { agent: agents.find((entry) => entry.id === id) }
   })
 
-  // The same card in a synced thread, where one decision covers every action.
+  // The same approval in a synced thread, where one decision covers every action.
   ROOMS.push(agentRoom('k17convsyncedapproval00000000000', 'agent_atlas', 'Synced approval', MIN, 'needs_input', (room, atlas) => [
     message(room, VIEWER_PRINCIPAL, 4 * MIN, 'Check the deploy and open the status page.'),
     message(room, atlas, MIN, '', [

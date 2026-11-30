@@ -1,5 +1,5 @@
 /**
- * What a person approves before a tool runs. Unlike a tool row (`describeToolCall`), nothing is shortened or hidden:
+ * What a person can open before approving a tool call. Unlike a tool row (`describeToolCall`), nothing is shortened or hidden:
  * apart from what the title already says, every input is in `code` or `details`, exactly as the tool will receive it.
  */
 export type ToolApprovalDescription = {

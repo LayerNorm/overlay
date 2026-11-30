@@ -11,26 +11,32 @@ const type = { id: 'b', toolName: 'computer_input', input: { action: 'type', tex
 const render = (props: Partial<Parameters<typeof ToolApproval>[0]>) =>
   renderToStaticMarkup(<ToolApproval requests={[exec]} onDecideAll={() => {}} {...props} />)
 
-test('one action asks once and shows the command without opening anything', () => {
+test('one action is a closed tool row with its decision beside it', () => {
   const html = render({ onDecide: () => {} })
+  assert.match(html, /data-slot="trace-collapsible-trigger"/)
+  assert.match(html, /aria-expanded="false"/)
   assert.match(html, /Run a command\?/)
-  assert.match(html, /<pre[^>]*>npm test<\/pre>/)
-  assert.doesNotMatch(html, /<details|computer_exec|aria-label="Approve:/)
+  assert.doesNotMatch(html, /npm test|computer_exec|data-slot="confirmation"|aria-label="Approve:/)
   assert.ok(html.indexOf('>Approve<') < html.indexOf('>Deny<'))
 })
 
-test('several actions share one card, and can be decided alone only where the run allows it', () => {
-  const alone = render({ requests: [exec, type], onDecide: () => {} })
-  assert.equal(alone.match(/data-slot="confirmation"/g)?.length, 1)
-  assert.match(alone, /Approve 2 actions\?/)
-  assert.match(alone, /aria-label="Approve: Run a command"/)
-  assert.match(alone, /aria-label="Deny: Type on the computer"/)
-  const together = render({ requests: [exec, type] })
-  assert.match(together, />Approve all</)
-  assert.doesNotMatch(together, /aria-label="Approve:/)
+test('the decision buttons are outside the row’s trigger, so deciding never opens it', () => {
+  const trigger = /<button[^>]*trace-collapsible-trigger[\s\S]*?<\/button>/.exec(render({}))?.[0] ?? ''
+  assert.match(trigger, /Run a command\?/)
+  assert.doesNotMatch(trigger, /Approve|Deny/)
 })
 
-test('a title given by the run keeps the action’s own title, and a status replaces every button', () => {
-  assert.match(render({ title: 'Approval needed' }), /Approval needed[\s\S]*Run a command/)
-  assert.doesNotMatch(render({ requests: [exec, type], onDecide: () => {}, status: 'Decision sent' }), /<button/)
+test('several actions share one closed row with one decision for all', () => {
+  const html = render({ requests: [exec, type], onDecide: () => {} })
+  assert.equal(html.match(/data-slot="tool-approval"/g)?.length, 1)
+  assert.match(html, /Approve 2 actions\?/)
+  assert.match(html, />Approve all<[\s\S]*>Deny all</)
+  assert.doesNotMatch(html, /npm test|hello/)
+})
+
+test('an action without inputs has nothing to open, and a status replaces the buttons', () => {
+  assert.doesNotMatch(render({ requests: [{ id: 'c', toolName: 'linear__sync', input: {} }] }), /aria-expanded/)
+  const decided = render({ requests: [exec, type], onDecide: () => {}, status: 'Decision sent' })
+  assert.match(decided, /Decision sent/)
+  assert.doesNotMatch(decided, />(Approve|Deny)( all)?</)
 })

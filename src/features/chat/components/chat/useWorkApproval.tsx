@@ -82,7 +82,6 @@ export function useWorkApproval({
     ? (
         <ToolApproval
           className="mb-2"
-          title={agentRunLifecycle.run.approval.title}
           requests={agentRunLifecycle.run.approval.requests.map((request) => ({
             id: request.approvalId, toolName: request.toolName, input: request.input,
           }))}

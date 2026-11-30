@@ -709,13 +709,14 @@ Fenced ```` ```mermaid ```` blocks render through `MermaidCodeBlock` (`packages/
 
 Visual rules for these and every new component:
 
-0. **One approval card.** Synced threads, private threads and personal chats ask with `ToolApproval`
-   (`@overlay/chat-react`), described by `describeToolApproval` (`@overlay/chat-core`). It is a compact
-   `--surface-subtle` card with a plain title and an inset with the whole command and every input: never a raw tool
-   name as the title, JSON behind a disclosure, shortened or redacted text, or a white button in dark mode. Long
-   content is cut at eight lines with Show all, and invisible or text-direction characters are shown as codes. Actions
-   waiting together share one card with Approve all and Deny all, plus a check and an X on each where they can be
-   decided separately (private threads).
+0. **Approvals are tool rows.** Synced threads, private threads and personal chats ask with `ToolApproval`
+   (`@overlay/chat-react`), described by `describeToolApproval` (`@overlay/chat-core`). It is the same `Trace` row as a
+   tool call: a plain question ("Run a command?") with a chevron, and Approve and Deny beside it. No card, fill, raw
+   tool name in place of a known action, or white button in dark mode. The row starts closed (owner decision,
+   2026-11-30). Opened, it shows the whole command and every input, never shortened or redacted, with invisible and
+   text-direction characters shown as codes. Actions waiting together are one row ("Approve 3 actions?") with Approve
+   all and Deny all. It opens to a row for each action, with a check and an X where they can be decided separately
+   (private threads).
 1. **Flat surfaces.** No resting borders or rings on cards, code blocks, chips, buttons, approval items, popovers or sidebars. Surfaces differ by fill only (page, sidebar, subtle, elevated). The shared composer is the exception: a subtle 1px `--border` outline separates its elevated fill from the page in both themes. Floating layers keep a soft shadow. Focus rings stay for keyboard focus; destructive states tint the fill.
 2. **Solid headers, no blur.** Page and sidebar headers use the same fill as the surface below them, with no divider and no backdrop blur.
 3. **One model selector.** Model menus render `ModelSelector` from `@overlay/chat-react`: Text / Image / Video at the top, a filled search field, then a provider rail (Favorites star, then one `ProviderLogo` per provider) beside the list grouped by provider. Rows read logo, name, favorite star, selected check, capability chips. Search collapses to one flat list. Free-tier Auto stays pinned on top. Favorites are per browser (`overlay:favorite-models`) and survive blocked storage in memory.

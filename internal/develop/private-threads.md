@@ -125,7 +125,7 @@ bumped.
   every server, with its environment values from the keychain and the login shell's `PATH` (where `npx` and `uvx`
   live) unless the server sets its own. Servers start with only the basic environment (home, user, `PATH`…) plus their
   own values, in their folder or the home folder. Tools are named `<server>__<tool>`, static tools so the page shows
-  the same row and approval card; in Ask mode every call asks first, since a local server can do anything its command
+  the same tool and approval rows; in Ask mode every call asks first, since a local server can do anything its command
   can. A server that fails to start is left out of the turn and named in the model's instructions, with the end of its
   error output and its environment values hidden. The page never receives environment values; `check` starts a server
   and returns its tool names. Importing again updates the same server (by scan item, or by identical command,
