@@ -119,6 +119,8 @@ releases install without a restored cache.
 
 ## Feature parity
 
+Update the availability table in the root `README.md` when a surface is released or withdrawn.
+
 Mobile is a companion for workspaces that already exist (owner decision, 2026-11-27). It
 does not create workspaces, run the setup conversation or offer paid features: no plan
 picker, prices or checkout. A paid workspace keeps its entitlements on mobile, and people

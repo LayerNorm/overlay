@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Rewrite the README around light and dark product screenshots, where Overlay is available, and diagrams of how it works. Model lists and outdated setup details are gone, and one command retakes the screenshots so they can keep up with the product.
 - Move new versions of Overlay from AGPL-3.0 to the source-available Business Source License 1.1. Personal use stays free, as does internal use by organizations with fewer than 10 people and under $100K in yearly revenue; larger organizations need a self-host license for production, so companies that rely on Overlay help fund it.
 - Fix setup ending on Work, or never closing, when it opened over Work. Showing the page underneath rewrote its old address and cancelled the move to Agents; setup now keeps going until Agents opens.
 - Open Agents by default instead of Work. Signing in, opening or creating a workspace, skipping setup and returning from onboarding checkout now land there, unless someone has put another page first in their sidebar. Desktop and mobile use the same default from their next releases.
