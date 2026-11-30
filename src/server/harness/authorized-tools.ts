@@ -57,13 +57,13 @@ export function createHarnessAuthorizedTools(
   const admit = (name: string): Promise<HarnessSnapshot> => {
     const next = admission.then(async () => {
       if (guard?.publicProgress()) throw new Error("Tools are disabled during a public progress update.")
-      await ports.renewLease()
+      // Authorizing a tool also renews the lease. Control tools have no tool authority, so they only renew it.
+      // Read the run afterwards, so a stop during the check is seen.
+      const control = controls.has(name)
+      await (control ? ports.renewLease() : ports.authorizeTool(name))
       const state = await ports.read()
       assertHarnessRunnable(state, Date.now())
-      if (!controls.has(name)) {
-        if (!state.policy.allowedToolIds.includes(name)) throw new Error('This tool is not authorized for this run.')
-        await ports.authorizeTool(name)
-      }
+      if (!control && !state.policy.allowedToolIds.includes(name)) throw new Error('This tool is not authorized for this run.')
       return state
     })
     // The failing call reports its own error; the next call still gets its turn.

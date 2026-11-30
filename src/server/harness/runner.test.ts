@@ -1956,6 +1956,22 @@ test('overlapping calls renew the lease and authorize one at a time', async () =
   expect(overlapped).toBe(false)
 })
 
+test('a run stopped while a tool is being authorized never runs that tool', async () => {
+  const f = fixture(false)
+  const execute = vi.fn(async () => 'records')
+  f.ports.renewLease = vi.fn(async () => {})
+  f.ports.authorizeTool = vi.fn(async () => {
+    f.setSnapshot(state.terminateHarness(await f.ports.read(), 'cancelled', 'Stopped by the person.', Date.now()))
+  })
+  model(index => index === 0 ? [call('read', 'read-1')] : 'Done.')
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool(execute) } }, f.ports)
+  expect(result.snapshot.status).toBe('cancelled')
+  expect(f.ports.authorizeTool).toHaveBeenCalledOnce()
+  // Authorizing the tool renewed the lease already.
+  expect(f.ports.renewLease).not.toHaveBeenCalled()
+  expect(execute).not.toHaveBeenCalled()
+})
+
 test('a model call adds no lease renewal of its own: preparing it and dispatching it each refresh access', async () => {
   const f = fixture(false)
   f.ports.renewLease = vi.fn(async () => {})

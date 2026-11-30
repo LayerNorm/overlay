@@ -64,7 +64,7 @@ test('the delivery owner projects running then completed tool progress', async (
       toolInput: { fileId: 'file' }, toolOutput: { ok: true },
     } },
   ])
-  expect(mocks.refresh).toHaveBeenCalledTimes(4)
+  expect(mocks.refresh).toHaveBeenCalledTimes(2)
 })
 
 test('a cancelled delivery can finalize only an existing running tool part', async () => {
@@ -173,7 +173,7 @@ test('a cancelled delivery can mark an existing tool part as errored', async () 
   expect(mocks.append).not.toHaveBeenCalled()
 })
 
-test('a cancelled run that ends after the first access read uses the final-state mutation', async () => {
+test('a run stopped after its message was read uses the final-state mutation', async () => {
   const runningPart = {
     type: 'tool-invocation',
     toolInvocation: {
@@ -183,9 +183,10 @@ test('a cancelled run that ends after the first access read uses the final-state
       toolInput: progress.input,
     },
   }
-  mocks.refresh
-    .mockResolvedValueOnce({ runStatus: 'running' })
-    .mockResolvedValueOnce({ runStatus: 'cancelled' })
+  mocks.refresh.mockImplementationOnce(async () => {
+    expect(mocks.list).toHaveBeenCalledOnce()
+    return { runStatus: 'cancelled' }
+  })
   mocks.list.mockResolvedValueOnce([{
     ...baseMessage,
     status: 'completed',
