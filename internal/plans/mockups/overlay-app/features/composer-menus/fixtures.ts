@@ -62,17 +62,25 @@ function installThreadWork() {
     return { environment }
   })
   route('POST', /^\/api\/v1\/generate-title$/, ({ body }) => ({ title: titleFor((body as { text: string }).text) }))
+  route('PATCH', /^\/api\/v1\/conversations$/, ({ body }) => {
+    const { conversationId, title } = body as { conversationId: string; title?: string }
+    const room = ROOMS.find((entry) => entry.id === conversationId)
+    if (room && title) room.title = title
+    notifyFixtures()
+    return { success: true }
+  })
   route('POST', /^\/api\/v1\/conversations\/message$/, ({ body }) => {
-    const sent = body as { conversationId: string; content: string; turnId?: string; messageId?: string }
+    const sent = body as { conversationId: string; content: string; turnId?: string; messageId?: string; clientNonce?: string }
     const room = ROOMS.find((entry) => entry.id === sent.conversationId)
     if (!room) return { success: false }
     const mine = message(room.id, VIEWER_PRINCIPAL, 0, sent.content)
     if (sent.turnId) mine.turnId = sent.turnId
     if (sent.messageId) mine.id = sent.messageId
+    // The app replaces its own copy of a sent message by this.
+    if (sent.clientNonce) Object.assign(mine, { clientNonce: sent.clientNonce })
     mine.createdAt = mine.updatedAt = Date.now()
     room.messages.push(mine)
     notifyFixtures()
-    void wait(1_200).then(() => { room.title = titleFor(sent.content); notifyFixtures() })
     void wait(2_500).then(() => {
       const answer = message(room.id, room.participants[1]!, 0, 'Hi! What would you like to work on?')
       answer.createdAt = answer.updatedAt = Date.now()

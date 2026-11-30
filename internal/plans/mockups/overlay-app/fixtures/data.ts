@@ -25,8 +25,8 @@ export const WORKSPACE_ID = TEAM_WORKSPACE.id
 
 export const UI_SETTINGS = {
   theme: new URLSearchParams(globalThis.location.search).get('theme') === 'dark' ? 'dark' : 'light',
-  lightThemePreset: 'default',
-  darkThemePreset: 'default',
+  lightThemePreset: 'default-light',
+  darkThemePreset: 'default-dark',
   useSecondarySidebar: true,
   chatStreamingMode: 'token',
   autoContinue: true,

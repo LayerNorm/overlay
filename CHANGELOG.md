@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Add a mockup (not implemented) of simpler composer menus, written titles for private threads, and replies that line up with the agent's name.
+- Add a mockup (not implemented) of a message box that starts at one line, simpler composer and @ menus, written titles for private threads, and replies that line up with the agent's name. App mockups now use the app's real default colors.
 - Fix app mockups showing "Could not open your agent" when an agent had no sample thread, as in Personal. Opening an agent or starting a thread now works for every agent, and the private thread mockup opens on an approval.
 - Add the agent sidebar to private (not synced) threads, so the agent's model, instructions, tools and permissions can be changed there. Auto now works in private threads, which always asked before. Assignments and Files stay out because they need a synced thread.
 - Make approvals look like tool rows in synced threads, private threads and personal chats: one line with Approve and Deny, which opens to show the whole command and every input. Actions waiting together share a row; private threads can also approve or deny each one separately.

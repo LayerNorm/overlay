@@ -1,13 +1,16 @@
 import { useRef, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react'
 import {
-  Brain, Check, ChevronDown, Cloud, CloudOff, Folder, FolderPlus, Github, Info, Laptop, Paperclip, Plus, Settings,
+  AtSign, Brain, Check, ChevronDown, Cloud, CloudOff, Folder, FolderPlus, Github, Info, Laptop, Paperclip, Plus, Settings,
   type LucideIcon,
 } from 'lucide-react'
-import { PromptInputButton } from '@overlay/chat-react'
+import { PromptInputButton, ContextMeter } from '@overlay/chat-react'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@overlay/ui/primitives'
 
-/** The proposed composer menus. All four are built from `Menu` and `MenuRow`, so they look the same. */
+/** The proposed composer menus, and the row under the message box. The menus are built from `Menu` and `MenuRow`, so they look the same. */
+
+/** Runs once the menu has closed and the message box has focus. */
+let afterClose: (() => void) | null = null
 
 function Menu({ trigger, width = 'w-56', onOpen, children }: {
   trigger: ReactNode
@@ -29,10 +32,12 @@ function Menu({ trigger, width = 'w-56', onOpen, children }: {
           if (chose.current && composer) {
             event.preventDefault()
             composer.focus()
+            afterClose?.()
           }
+          afterClose = null
           chose.current = false
         }}
-        className={`${width} rounded-xl border-0 bg-(--surface-elevated) p-1 shadow-xl dark:bg-(--surface-subtle)`}
+        className={`${width} rounded-xl border-0 bg-(--menu-fill) p-1 shadow-xl`}
       >
         {children}
       </DropdownMenuContent>
@@ -104,17 +109,19 @@ function Switch({ on }: { on: boolean }) {
   )
 }
 
-export function PlusMenu({ files, memory, tools, onAttach, onToggleTool, onToggleMemory }: {
+export function PlusMenu({ files, memory, tools, onAttach, onMention, onToggleTool, onToggleMemory }: {
   files: boolean
   memory: boolean | null
   tools: Array<{ id: string; label: string; Icon: LucideIcon; selected: boolean }>
   onAttach(): void
+  onMention(): void
   onToggleTool(id: string): void
   onToggleMemory(): void
 }) {
   return (
-    <Menu trigger={<PromptInputButton aria-label="Open attachment and tools menu"><Plus size={18} strokeWidth={1.75} /></PromptInputButton>}>
+    <Menu trigger={<PromptInputButton aria-label="Open attachment and tools menu" className="size-8!"><Plus size={18} strokeWidth={1.75} /></PromptInputButton>}>
       {files ? <MenuRow Icon={Paperclip} label="Attach files" onSelect={onAttach} /> : null}
+      <MenuRow Icon={AtSign} label="Mention" onSelect={() => { afterClose = onMention }} />
       {tools.map((tool) => (
         <MenuRow key={tool.id} Icon={tool.Icon} label={tool.label} selected={tool.selected} onSelect={() => onToggleTool(tool.id)} />
       ))}
@@ -187,6 +194,30 @@ export function SyncMenu({ synced, disabled, onChoose }: { synced: boolean; disa
         info="Saved to your workspace. You can read it on any device." />
       <MenuRow Icon={CloudOff} label="Not synced" selected={!synced} onSelect={() => { if (synced) onChoose(false) }} info={NOT_SYNCED} />
     </Menu>
+  )
+}
+
+/**
+ * Under the message box: where the thread runs (or the usual note) on the left, and what is about the next message on
+ * the right, so the box itself only holds the message.
+ */
+export function ComposerBelow({ left, queueing, steerKey, contextUsage, controls }: {
+  left: ReactNode
+  /** A reply is running and something is typed. */
+  queueing: boolean
+  steerKey: string
+  contextUsage?: { usedTokens: number; contextWindow: number } | null
+  controls: ReactNode
+}) {
+  return (
+    <div data-composer-below className="flex min-h-[30px] min-w-0 items-start gap-2">
+      <div className="min-w-0 flex-1">{left}</div>
+      <div className="mt-1.5 flex h-6 shrink-0 items-center gap-1.5 pr-1.5 text-[11px] text-(--muted-light)">
+        {queueing ? <span className="max-sm:hidden">↵ queue · {steerKey}↵ steer</span> : null}
+        {contextUsage ? <ContextMeter {...contextUsage} /> : null}
+        {controls}
+      </div>
+    </div>
   )
 }
 
