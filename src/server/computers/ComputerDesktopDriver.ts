@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { randomUUID } from 'node:crypto'
 import {
   COMPUTER_DRIVER_SOURCE,
   DRIVER_VERSION,
@@ -13,6 +14,7 @@ import { isLocalHostSandboxInstance, type LocalHostSandboxInstance } from './loc
 
 const DRIVER_PATH = `/tmp/overlay-computer/driver-${DRIVER_VERSION}.py`
 const SCREENSHOT_PATH = '/tmp/overlay-computer/shot.png'
+const FILE_STAGE_ROOT = '/tmp/overlay-computer/staged'
 const PREPARE_TIMEOUT_MS = 60_000
 const DRIVER_CHECK_TIMEOUT_MS = 10_000
 const DRIVER_ACTION_TIMEOUT_MS = 30_000
@@ -345,6 +347,27 @@ export async function runComputerDriverCommand(
 }
 
 /** The user's own computer runs the same commands through its host's native driver; no Python driver is installed. */
+/**
+ * Saves a file on a cloud Computer through the driver, under the lock shared by edits and whole-file writes. With a
+ * revision, it saves only if the file still has it. Without one, it creates or overwrites the file.
+ */
+export async function saveCloudComputerFile(
+  instance: SandboxInstance,
+  input: { path: string; contents: Uint8Array; expectedRevision?: string },
+): Promise<void> {
+  // Also creates the staging folder, as the user that runs the driver.
+  await ensureDriver(instance, false)
+  const stagedName = randomUUID()
+  const { contents, ...target } = input
+  await instance.writeFiles([{ path: `${FILE_STAGE_ROOT}/${stagedName}`, contents }])
+  const result = await runCommand(instance, { command: 'file_replace', stagedName, ...target }, DRIVER_ACTION_TIMEOUT_MS)
+  // The driver always answers with JSON, so no answer means it may have been cut off before or after saving.
+  if (!result?.stdout.trim()) {
+    throw new ComputerDesktopDriverError('save_uncertain', 'The file may or may not have been saved. Read it before trying again.')
+  }
+  responseFromResult(result)
+}
+
 async function runLocalDriverCommand(
   instance: LocalHostSandboxInstance,
   command: string,

@@ -78,8 +78,7 @@ function fileLock(path: string | undefined, access: 'read' | 'write' | 'snapshot
 function computerRunMode(name: string, input: unknown): HarnessToolRunMode | undefined {
   switch (name) {
     case 'computer_read_file':
-    case 'computer_grep':
-    case 'computer_glob':
+    case 'computer_view_image':
       return { kind: 'resource', locks: fileLock(stringField(input, 'path'), 'read') }
     case 'computer_list_files':
       return { kind: 'resource', locks: [shared(COMPUTER)] }
@@ -90,7 +89,6 @@ function computerRunMode(name: string, input: unknown): HarnessToolRunMode | und
     case 'computer_edit_file':
       return { kind: 'resource', locks: fileLock(stringField(input, 'path'), 'write') }
     case 'computer_exec':
-    case 'computer_apply_patch':
       return { kind: 'resource', locks: [exclusive(COMPUTER)] }
     case 'computer_terminal': {
       const action = field(input, 'action')

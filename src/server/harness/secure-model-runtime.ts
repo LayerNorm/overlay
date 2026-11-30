@@ -4,7 +4,7 @@ import { getLanguageModel } from '@/server/ai/model-runtime'
 import type { HarnessModelReference } from './secure-model'
 import { preserveHarnessSDKFailure } from './execution-failure'
 import { recordPublicStreamMetric } from './public-stream-metrics'
-import { retryWithoutToolImages } from './image-rejection-retry'
+import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { logger } from '@/server/observability/logger'
 
 function logImageRetry(reference: HarnessModelReference) {

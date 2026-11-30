@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { chmodSync, existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -168,6 +169,126 @@ if (!pythonPath || shellCheck.status !== 0) {
     assert.notEqual(cancelled.payload.exitCode, 0)
   })
 
+  test('an interactive session takes each input once and reports a full pipe', (t) => {
+    if (spawnSync('sh', ['-c', 'command -v setsid'], { encoding: 'utf8' }).status !== 0) {
+      t.skip('Terminal process-group tests require the Linux setsid utility.')
+      return
+    }
+    const harness = createHarness(t)
+    const started = harness.run('terminal_start', { interactive: true, terminalCommand: 'while read line; do echo "got $line"; [ "$line" = end ] && exit 3; done' })
+    const id = started.payload.id
+    assert.equal(started.payload.inputOffset, 0)
+    assert.deepEqual(harness.run('terminal_write', { id, text: 'one\n', inputOffset: 0 }).payload, { id, acceptedBytes: 4, nextInputOffset: 4 })
+    const repeated = harness.run('terminal_write', { id, text: 'one\n', inputOffset: 0 })
+    assert.equal(repeated.payload.error?.code, 'stale_input_offset')
+    assert.deepEqual(repeated.payload.error?.detail, { inputOffset: 4 })
+    const read = harness.run('terminal_read', { id, waitMs: 3000 })
+    assert.deepEqual([read.payload.output, read.payload.inputOffset], ['got one\n', 4])
+    harness.run('terminal_write', { id, text: 'end\n', inputOffset: 4 })
+    let last = harness.run('terminal_read', { id })
+    for (let attempt = 0; attempt < 40 && last.payload.running; attempt++) last = harness.run('terminal_read', { id, offset: 10_000, waitMs: 100 })
+    assert.equal(last.payload.exitCode, 3)
+    assert.equal(harness.run('terminal_write', { id, text: 'x', inputOffset: 8 }).payload.error?.code, 'terminal_not_running')
+
+    const full = harness.run('terminal_start', { interactive: true, terminalCommand: 'sleep 30' }).payload.id
+    let offset = 0
+    let result = harness.run('terminal_write', { id: full, text: 'y'.repeat(512), inputOffset: offset })
+    for (let attempt = 0; attempt < 400 && !result.payload.error; attempt++) {
+      offset = result.payload.nextInputOffset!
+      result = harness.run('terminal_write', { id: full, text: 'y'.repeat(512), inputOffset: offset })
+    }
+    assert.equal(result.payload.error?.code, 'input_busy')
+    assert.equal(harness.run('terminal_read', { id: full }).payload.inputOffset, offset)
+    assert.equal(harness.run('terminal_cancel', { id: full }).payload.running, false)
+
+    // A session from a driver without typed input has no pipe. It can still be read and cancelled.
+    const plain = harness.run('terminal_start', { terminalCommand: 'sleep 30' }).payload.id
+    assert.equal(harness.run('terminal_write', { id: plain, text: 'x', inputOffset: 0 }).payload.error?.code, 'terminal_not_interactive')
+    assert.equal(harness.run('terminal_read', { id: plain }).payload.inputOffset, undefined)
+    assert.equal(harness.run('terminal_cancel', { id: plain }).payload.running, false)
+  })
+
+  test('a crash after saving the offset loses the input and never sends it twice', (t) => {
+    if (spawnSync('sh', ['-c', 'command -v setsid'], { encoding: 'utf8' }).status !== 0) {
+      t.skip('Terminal process-group tests require the Linux setsid utility.')
+      return
+    }
+    const harness = createHarness(t)
+    const id = harness.run('terminal_start', { interactive: true, terminalCommand: 'cat' }).payload.id
+    const crashing = join(harness.directory, 'crashing.py')
+    const source = readFileSync(join(harness.directory, 'driver.py'), 'utf8')
+    for (const [line, output] of [['written = os.write(pipe, content)', ''], ['return {"id": request.get("id"), "acceptedBytes"', 'two\n']] as const) {
+      assert.equal(source.split(line).length, 2)
+      writeFileSync(crashing, source.replace(line, `os._exit(9); ${line}`))
+      const offset = output ? 4 : 0
+      const request = { command: 'terminal_write', id, text: output || 'one\n', inputOffset: offset }
+      assert.equal(spawnSync(pythonPath, [crashing, JSON.stringify(request)]).status, 9)
+      assert.equal(harness.run('terminal_write', request).payload.error?.code, 'stale_input_offset')
+      const read = harness.run('terminal_read', { id, waitMs: 500 })
+      assert.deepEqual([read.payload.output, read.payload.inputOffset], [output, offset + 4])
+    }
+    harness.run('terminal_cancel', { id })
+  })
+
+  test('file_replace saves only over the revision that was read, and cleans up', async (t) => {
+    const harness = createHarness(t)
+    const staged = join(harness.directory, 'computer', 'staged')
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+    const stage = (text: string) => {
+      const stagedName = randomUUID()
+      writeFileSync(join(staged, stagedName), text)
+      return stagedName
+    }
+    assert.equal(harness.run('capabilities', {}).status, 0)
+    assert.equal(statSync(staged).mode & 0o777, 0o700)
+    const project = join(harness.directory, 'project')
+    mkdirSync(project)
+    const path = join(project, 'run.sh')
+    const save = (text: string, expectedRevision?: string, target = path) => {
+      const { payload } = harness.run('file_replace', { stagedName: stage(text), path: target, ...(expectedRevision ? { expectedRevision } : {}) })
+      return payload.error?.code ?? 'ok'
+    }
+    writeFileSync(path, 'v1', { mode: 0o640 })
+    chmodSync(path, 0o750)
+    assert.equal(save('v2', sha('v1')), 'ok')
+    assert.equal(save('v2', sha('v1')), 'stale_revision')
+    assert.equal(readFileSync(path, 'utf8'), 'v2')
+    assert.equal(statSync(path).mode & 0o777, 0o750)
+
+    const link = join(project, 'link.sh')
+    symlinkSync(path, link)
+    assert.equal(save('no', sha('v2'), link), 'invalid_input')
+    assert.equal(save('no', sha('v2'), project), 'invalid_input')
+    assert.equal(save('no', sha('v2'), join(project, 'missing')), 'not_found')
+    assert.equal(save('no', undefined, 'relative.txt'), 'invalid_input')
+    // A whole-file write needs no revision, makes folders, and writes through a link without replacing it.
+    assert.equal(save('new', undefined, join(project, 'a', 'b.txt')), 'ok')
+    assert.equal(save('v3', undefined, link), 'ok')
+    assert.equal(readFileSync(path, 'utf8'), 'v3')
+    assert.equal(lstatSync(link).isSymbolicLink(), true)
+    assert.equal(harness.run('file_replace', { stagedName: '../../project/run.sh', path }).payload.error?.code, 'invalid_input')
+    assert.equal(readFileSync(path, 'utf8'), 'v3')
+
+    // Several processes edit the same revision at once: one wins.
+    const codes = await Promise.all(['a', 'b', 'c', 'd'].map(text => new Promise<number | null>((resolve) => {
+      const request = { command: 'file_replace', stagedName: stage(text), path, expectedRevision: sha('v3') }
+      spawn(pythonPath, [join(harness.directory, 'driver.py'), JSON.stringify(request)], { stdio: 'ignore' }).once('close', resolve)
+    })))
+    assert.deepEqual(codes.sort(), [0, 1, 1, 1])
+
+    if (process.getuid?.() !== 0) {
+      const locked = join(project, 'locked')
+      mkdirSync(locked)
+      writeFileSync(join(locked, 'a'), 'old')
+      chmodSync(locked, 0o555)
+      assert.equal(save('new', sha('old'), join(locked, 'a')), 'permission_denied')
+      assert.equal(readFileSync(join(locked, 'a'), 'utf8'), 'old')
+      chmodSync(locked, 0o755)
+    }
+    assert.deepEqual(readdirSync(staged), [])
+    assert.deepEqual(readdirSync(project).filter(name => name.endsWith('.tmp')), [])
+  })
+
   test('terminal sessions reject invalid ids before resolving paths', (t) => {
     const harness = createHarness(t)
     const result = harness.run('terminal_read', { id: '../x' })
@@ -309,7 +430,7 @@ function createHarness(t: { after(callback: () => void): void }) {
             code?: string
             message?: string
             missing?: string[]
-            detail?: { exit?: number | string; subcommand?: string; stderr: string }
+            detail?: { exit?: number | string; subcommand?: string; stderr: string; inputOffset?: number }
           }
           width?: number
           height?: number
@@ -317,6 +438,9 @@ function createHarness(t: { after(callback: () => void): void }) {
           running?: boolean
           exitCode?: number | null
           output?: string
+          inputOffset?: number
+          acceptedBytes?: number
+          nextInputOffset?: number
         },
       }
     },

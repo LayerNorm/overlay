@@ -56,6 +56,15 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
 - **Tools.** `LocalHostSandboxInstance` presents the machine through the sandbox
   interface, so every `computer_*` tool runs unchanged; desktop and terminal
   commands go to the host's native driver instead of the cloud Python driver.
+  `readFilePart` returns a file's first 512 KB and its full size. `readFile`
+  refuses larger files, so part of a file is never treated as all of it.
+- **Host features.** Edits need `file_replace` and typed input needs
+  `terminal_input`; the server checks before sending anything. The server
+  rejects all of a host's local tools if it reports an unknown feature. New
+  names must be live on production web before a host reports them, and must
+  stay accepted, including after a rollback.
+- **File locks.** Edits and whole-file writes in one Agent Host share a lock
+  per real file (`keyed-lock.ts`), across synced and private threads.
   Each tool takes an optional `target` (`cloud` or `local`); without it a bound
   cloud Computer wins and the Mac is the fallback. An agent thread set to run on
   one of the person's Macs sends tools to that Mac by default and never falls back

@@ -1,5 +1,9 @@
 # Todos
 
+## Agent speed
+
+- [ ] **Find out why each cloud Computer call takes about 4 seconds** (added 2026-11-30). On a preview, a 2 ms command started about 4 seconds after the one before it. Measure each part: access checks (`authorized-tools.ts`, `native-tool-steps.ts`), the Workflow step, the Computer lease, and the provider starting the command and checking for its result (Box checks every 750 ms, `packages/overlay-sandbox-runtime/src/box.ts`). Don't weaken access checks. Background: Phase 4 in `internal/plans/CODING_TOOLS_PLAN.md`.
+
 ## Overlay in Slack (needs Divyansh)
 
 Plan: `internal/plans/SLACK_WORKSPACE_OVERLAY_PLAN.md`. Setup and status: `internal/develop/slack-integration.md`.

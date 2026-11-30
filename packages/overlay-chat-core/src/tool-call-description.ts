@@ -37,6 +37,7 @@ const VERBS = {
   edited: tense('Editing', 'Edited'),
   wrote: tense('Writing', 'Wrote'),
   opened: tense('Opening', 'Opened'),
+  viewed: tense('Viewing', 'Viewed'),
   screenshot: tense('Taking a screenshot', 'Took a screenshot'),
   savedNote: tense('Saving note', 'Saved note'),
   generated: tense('Generating', 'Generated'),
@@ -218,7 +219,7 @@ function describeComputerWrite(call: CallContext): ToolCallDescription | null {
   const stats = !succeeded ? {}
     : counted ? { added: output!.linesAdded as number, removed: output!.linesRemoved as number }
       : created ? { added: lineCount(contents), removed: 0 } : {}
-  const word = !succeeded ? VERBS.wrote : created ? VERBS.created : output?.created === false ? VERBS.edited : VERBS.wrote
+  const word = call.toolName === 'computer_edit_file' ? VERBS.edited : !succeeded ? VERBS.wrote : created ? VERBS.created : output?.created === false ? VERBS.edited : VERBS.wrote
   return call.make(word, { target: target(basename(path)), title: path, ...stats })
 }
 
@@ -298,6 +299,11 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
     return path ? call.make(VERBS.read, { target: target(basename(path)), title: path }) : null
   },
   computer_write_file: describeComputerWrite,
+  computer_edit_file: describeComputerWrite,
+  computer_view_image: (call) => {
+    const path = inputString(call, 'path')
+    return path ? call.make(VERBS.viewed, { target: target(basename(path)), title: path }) : null
+  },
   computer_list_files: (call) => {
     const path = inputString(call, 'path')
     return call.make(VERBS.listed, path ? { target: target(basenameOrPath(path)), title: path } : { target: '.' })

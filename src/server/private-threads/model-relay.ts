@@ -11,10 +11,10 @@ import {
   encodeRelayJson,
   MAX_PRIVATE_MODEL_RELAY_REQUEST_BYTES,
   PRIVATE_MODEL_RELAY_VERSION,
+  retryWithoutToolImages,
   type PrivateModelRelayRequest,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
-import { retryWithoutToolImages } from '@/server/harness/image-rejection-retry'
 import { RelayCallError, relayCallOptions, type RelayModelLimits } from './relay-call-options'
 import { openMcpValue, PRIVATE_MODEL_TOKEN_TTL_MS, sealMcpValue } from '@/server/mcp/mcp-tokens'
 

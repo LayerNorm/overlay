@@ -327,7 +327,7 @@ function PrivateAgentMessage({ message, agent, streaming, onApprove }: {
             <ConfirmationBody>
               <ConfirmationTitle>Agent needs your approval</ConfirmationTitle>
               <ConfirmationRequest>{part.type.slice('tool-'.length)}</ConfirmationRequest>
-              <details className="mt-2 text-xs text-(--muted)">
+              <details open={part.type === 'tool-computer_terminal'} className="mt-2 text-xs text-(--muted)">
                 <summary className="cursor-pointer">Action details</summary>
                 <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(part.input, null, 2)}</pre>
               </details>

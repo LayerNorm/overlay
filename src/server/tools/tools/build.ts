@@ -5,14 +5,20 @@ import { z } from 'zod/v3'
 import {
   chromeBrowserFields,
   chromeBrowserVariants,
+  COMPUTER_EDIT_FILE_DESCRIPTION,
+  COMPUTER_TERMINAL_INPUT_DESCRIPTION,
+  COMPUTER_VIEW_IMAGE_DESCRIPTION,
   computerBrowserFields,
   computerBrowserUrlSchema,
   computerBrowserVariants,
+  computerEditFileFields,
   computerInputFields,
   computerInputVariants,
+  computerReadFileFields,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
+  computerViewImageFields,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { generatedUiDraftContainsCode } from '@overlay/chat-core/generated-ui'
 import { IMAGE_MODELS, getVideoModelsBySubMode } from '@/shared/ai/gateway/model-data'
@@ -53,6 +59,8 @@ import {
   executeComputerPublishFile,
   executeComputerRecording,
   executeComputerActionWithApproval,
+  executeComputerEditFile,
+  executeComputerViewImage,
   type ComputerTerminalAction,
   executeCreateAutomation,
   executeDeleteAutomation,
@@ -1001,11 +1009,10 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
 
     if (shouldExposeTool('computer_read_file')) {
       tools.computer_read_file = tool({
-      description: 'Read a text file from the bound computer’s filesystem (up to 256KB).',
-      inputSchema: z.object({
-        path: z.string().describe('Absolute path of the file to read'),
-        target: computerTargetSchema,
-      }),
+      description:
+        'Read a text file from the bound computer’s filesystem, or some of its lines (up to 256KB). Returns the revision that computer_edit_file needs. ' +
+        'Search with rg in computer_exec when it is installed.',
+      inputSchema: z.object({ ...computerReadFileFields, target: computerTargetSchema }),
       execute: async (input) => {
         assertToolAllowed('computer_read_file')
         return executeComputerReadFile(options, input)
@@ -1015,7 +1022,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
 
     if (shouldExposeTool('computer_write_file')) {
       tools.computer_write_file = tool({
-      description: 'Write text contents to a file on the bound computer’s filesystem, creating or overwriting it.',
+      description: 'Write a whole text file on the bound computer’s filesystem, creating or overwriting it. To change part of an existing file, use computer_edit_file.',
       inputSchema: z.object({
         path: z.string().describe('Absolute path of the file to write'),
         contents: z.string().describe('Full text contents to write'),
@@ -1026,6 +1033,39 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         return executeComputerWriteFile(options, input)
       },
     })
+    }
+
+    if (shouldExposeTool('computer_edit_file')) {
+      tools.computer_edit_file = tool({
+        description: `${COMPUTER_EDIT_FILE_DESCRIPTION} Works on the bound computer’s filesystem.`,
+        inputSchema: z.object({ ...computerEditFileFields, target: computerTargetSchema }).strict(),
+        execute: async (input) => {
+          assertToolAllowed('computer_edit_file')
+          return executeComputerEditFile(options, input)
+        },
+      })
+    }
+
+    if (shouldExposeTool('computer_view_image')) {
+      tools.computer_view_image = tool({
+        description: `${COMPUTER_VIEW_IMAGE_DESCRIPTION} Works on the bound computer’s filesystem.`,
+        inputSchema: z.object({ ...computerViewImageFields, target: computerTargetSchema }).strict(),
+        execute: async (input) => {
+          assertToolAllowed('computer_view_image')
+          return executeComputerViewImage(options, input)
+        },
+        toModelOutput: ({ output }) => {
+          if (!output.success) return { type: 'text', value: output.error }
+          if (!(output.image instanceof Uint8Array)) return { type: 'text', value: 'The image could not be shown.' }
+          return {
+            type: 'content',
+            value: [
+              { type: 'text', text: `${output.path}: ${output.width} by ${output.height} pixels.` },
+              { type: 'file', data: { type: 'data', data: output.image }, mediaType: output.mediaType },
+            ],
+          }
+        },
+      })
     }
 
     if (shouldExposeTool('computer_publish_file') && shouldExposeTool('write_file')) {
@@ -1241,8 +1281,9 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
     if (shouldExposeTool('computer_terminal')) {
       tools.computer_terminal = tool({
         description:
-          'Run long-running or non-interactive commands on the bound Overlay Computer, such as builds, servers, or watchers. ' +
-          'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval. The Computer stays up while a session is running, so a long build or render keeps going between your tool calls.',
+          'Run long-running commands on the bound Overlay Computer, such as builds, servers, or watchers. ' +
+          'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval. The Computer stays up while a session is running, so a long build or render keeps going between your tool calls. ' +
+          COMPUTER_TERMINAL_INPUT_DESCRIPTION,
         inputSchema: computerTerminalSchema,
         ...(options.computerApprovalContext !== undefined
           ? { needsApproval: (input) => toolRequiresApproval('computer_terminal', input, { approvalMode: options.approvalMode }) }
