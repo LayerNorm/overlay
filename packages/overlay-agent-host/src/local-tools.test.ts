@@ -197,12 +197,14 @@ test('an edit saves only over the revision that was read and keeps the file safe
   try {
     const path = join(f.root, 'run.sh')
     await writeFile(path, 'v1'); await chmod(path, 0o750)
-    // Two edits of the same revision at once: exactly one wins.
+    // Two edits of the same revision at once: either may reach the lock first, and exactly one wins.
     const both = await Promise.all([replace(path, 'v2', sha('v1')), replace(path, 'v3', sha('v1'))])
-    assert.deepEqual(both.map(code), ['ok', 'stale_revision'])
-    assert.equal(await readFile(path, 'utf8'), 'v2')
+    assert.deepEqual(both.map(code).sort(), ['ok', 'stale_revision'])
+    const winner = both[0].ok ? 'v2' : 'v3'
+    assert.equal(await readFile(path, 'utf8'), winner)
     assert.equal((await stat(path)).mode & 0o777, 0o750)
-    assert.equal(code(await replace(path, 'v2', sha('v1'))), 'stale_revision')
+    assert.equal(code(await replace(path, winner, sha('v1'))), 'stale_revision')
+    assert.equal(await readFile(path, 'utf8'), winner)
     await writeFile(path, 'x'.repeat(300 * 1024))
     assert.equal(code(await replace(path, 'small', sha('x'.repeat(300 * 1024)))), 'stale_revision')
 
@@ -227,8 +229,9 @@ test('an interactive session takes each input once', { skip: posixShellOnly }, a
     const { id } = await driver('terminal_start', { interactive: true, command: 'while read line; do echo "got $line"; [ "$line" = end ] && exit 3; done' })
     const typed = { id, text: 'one\n', inputOffset: 0 }
     const both = await Promise.all([driver('terminal_write', typed), driver('terminal_write', typed)])
-    assert.deepEqual(both[0], { id, acceptedBytes: 4, nextInputOffset: 4 })
-    assert.deepEqual(both[1], { code: 'stale_input_offset', inputOffset: 4 })
+    const [accepted, refused] = 'code' in both[0] ? [both[1], both[0]] : both
+    assert.deepEqual(accepted, { id, acceptedBytes: 4, nextInputOffset: 4 })
+    assert.deepEqual(refused, { code: 'stale_input_offset', inputOffset: 4 })
     const first = await driver('terminal_read', { id, waitMs: 5_000 })
     assert.deepEqual([first.output, first.inputOffset, first.running], ['got one\n', 4, true])
     await driver('terminal_write', { id, text: 'end\n', inputOffset: 4 })
