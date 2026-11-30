@@ -6,28 +6,34 @@ import type Stripe from 'stripe'
 
 const http = httpRouter()
 
-type BillingEventCtx = Pick<GenericActionCtx<DataModel>, 'runMutation' | 'runAction'>
+type BillingEventCtx = Pick<GenericActionCtx<DataModel>, 'runQuery' | 'runMutation' | 'runAction'>
 
 async function processBillingEvent(ctx: BillingEventCtx, event: Stripe.Event) {
   await ctx.runMutation(internal.billing.stripeWebhooks.processEventInternal, { event })
 }
 
 /**
- * A new trial gets its credit only after its card is checked with Stripe, which a mutation can't do. The check is safe
- * to repeat, and a failed one fails the webhook so Stripe sends it again.
+ * A new trial gets its credit only after its card is checked with Stripe, and a plan nobody can manage must end there.
+ * A mutation can't do either. Both are safe to repeat, and a failure fails the webhook so Stripe sends it again.
  */
-async function processTrialEvent(ctx: BillingEventCtx, event: Stripe.CustomerSubscriptionCreatedEvent | Stripe.CustomerSubscriptionUpdatedEvent) {
+export async function processSubscriptionEvent(ctx: BillingEventCtx, event: Stripe.CustomerSubscriptionCreatedEvent | Stripe.CustomerSubscriptionUpdatedEvent) {
   await processBillingEvent(ctx, event)
   const { id, metadata, status } = event.data.object
-  if (status !== 'trialing' || metadata.trial !== 'true' || !metadata.billingAccountId) return
-  await ctx.runAction(internal.billing.cardTrialsNode.activateInternal, { billingAccountId: metadata.billingAccountId, stripeSubscriptionId: id })
+  const { billingAccountId } = metadata
+  if (!billingAccountId || status === 'canceled' || status === 'incomplete_expired') return
+  if (status === 'trialing' && metadata.trial === 'true') {
+    await ctx.runAction(internal.billing.cardTrialsNode.activateInternal, { billingAccountId, stripeSubscriptionId: id })
+  }
+  if (await ctx.runQuery(internal.billing.planClosing.isAbandonedInternal, { billingAccountId })) {
+    await ctx.runAction(internal.billing.planClosingNode.closeAccountInternal, { billingAccountId })
+  }
 }
 
 registerRoutes(http, components.stripe, {
   webhookPath: '/stripe/webhook',
   events: {
-    'customer.subscription.created': processTrialEvent,
-    'customer.subscription.updated': processTrialEvent,
+    'customer.subscription.created': processSubscriptionEvent,
+    'customer.subscription.updated': processSubscriptionEvent,
     'customer.subscription.deleted': processBillingEvent,
     'invoice.payment_failed': processBillingEvent,
     'invoice.paid': processBillingEvent,

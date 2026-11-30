@@ -63,7 +63,7 @@ test('account deletion stops before row deletion when subscription vault cleanup
   assert.equal(integrationCleanupCalled, false)
 })
 
-test('a free trial is canceled first, and account deletion stops if that fails', async () => {
+test('plans are canceled first, and account deletion stops if that fails', async () => {
   let revoked = false
   const targets: unknown[] = []
   const deletion = new AccountDeletionService({} as OverlayServerContext, {

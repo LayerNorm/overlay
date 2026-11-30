@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Stop charging for plans nobody can manage: archiving a workspace, or deleting its only owner or admin's account, now cancels its plan and open checkouts first, while shared workspaces keep theirs. Deleted accounts also permanently lose access to their workspaces, the only manager left can't leave, and web and mobile (from its next release) explain when plans end.
 - Fix agent thread links with a missing or wrong scope showing "Could not open your agent" in workspaces without a handle. Correcting the scope added a second `?` to the link, so the agent and thread were lost.
 - Simplify the agent harness: each model call runs one fewer full access check, and the old version 1 run paths, the `OVERLAY_UNIFIED_STREAMING` off switch with its older response stream, and unused code are gone. Access is still checked when a call is prepared and right before it is sent, and every Overlay-funded call is checked against the workspace budget.
 - Fix setup ending on Work, or never closing, when it opened over Work. Showing the page underneath rewrote its old address and cancelled the move to Agents; setup now keeps going until Agents opens.

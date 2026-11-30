@@ -16,7 +16,7 @@ const result = v.object({
   reason: v.optional(trialRefusal),
 })
 
-function stripeClient(): Stripe {
+export function stripeClient(): Stripe {
   const key = process.env.STRIPE_SECRET_KEY
   if (!key) throw new Error('stripe_not_configured')
   return new Stripe(key)
@@ -79,33 +79,5 @@ export const activateByServer = action({
   handler: async (ctx, { serverSecret, ...args }): Promise<Result> => {
     requireServerSecret(serverSecret)
     return await activate(ctx, args)
-  },
-})
-
-/**
- * Cancels a trial before its person is deleted or its workspace archived, so its card is never charged afterwards.
- * That includes the hour Stripe takes to collect the first payment, and its retries after one fails. Throws when Stripe
- * can't confirm it or the payment has just gone through, and the caller then changes nothing. Plans with a confirmed
- * payment are left alone.
- */
-export const cancelUnpaidByServer = action({
-  args: { userId: v.optional(v.string()), workspaceId: v.optional(v.string()), serverSecret: v.string() },
-  returns: v.object({ canceled: v.boolean() }),
-  handler: async (ctx, { serverSecret, ...args }): Promise<{ canceled: boolean }> => {
-    requireServerSecret(serverSecret)
-    const trial: { billingAccountId: string; stripeSubscriptionId: string } | null = await ctx.runQuery(internal.billing.cardTrials.unpaidInternal, args)
-    if (!trial) return { canceled: false }
-    const stripe = stripeClient()
-    const subscription = await stripe.subscriptions.retrieve(trial.stripeSubscriptionId, { expand: ['latest_invoice'] })
-    if (subscription.status !== 'canceled' && subscription.status !== 'incomplete_expired') {
-      const invoice = subscription.latest_invoice
-      if (!invoice || typeof invoice === 'string') throw new Error('trial_invoice_unavailable')
-      if (invoice.status === 'paid' && invoice.amount_paid > 0) throw new Error('trial_payment_being_confirmed')
-      // Voiding fails while a payment is in progress. Canceling stops Stripe collecting a draft.
-      if (invoice.status === 'open') await stripe.invoices.voidInvoice(invoice.id!)
-      await stripe.subscriptions.cancel(trial.stripeSubscriptionId)
-    }
-    await ctx.runMutation(internal.billing.cardTrials.recordCanceledInternal, trial)
-    return { canceled: true }
   },
 })
