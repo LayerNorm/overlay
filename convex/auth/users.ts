@@ -1,4 +1,5 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { unpaidTrialFor } from '../billing/lib/unpaidTrial'
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
 import type { Id, TableNames } from '../_generated/dataModel'
@@ -388,6 +389,9 @@ export const deleteUserAccountByServer = mutation({
     requireServerSecret(serverSecret)
 
     if (!userId.trim()) throw new Error('userId is required')
+
+    // The caller cancels it first; one that started since then must be canceled too, or it would charge their card.
+    if (await unpaidTrialFor(ctx, { userId })) throw new Error('account_has_unpaid_trial')
 
     let deletedRowCount = 0
     const r2Keys: string[] = []

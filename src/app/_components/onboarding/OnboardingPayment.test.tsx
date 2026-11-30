@@ -247,6 +247,21 @@ test('free admin keeps the offer and consent-gated Subscribe, without member req
   assert.equal(f.button('Finish setup'), undefined)
 })
 
+test('an owner who can have a free trial sees its price, end and card terms before starting it', async t => {
+  const f = await paymentFixture(t, { ...billing('subscription_required', true), trial: { available: true } })
+  assert.match(f.text(), /won’t be charged today/)
+  assert.match(f.text(), /\$8 a month until you cancel/)
+  assert.equal(f.button('Start free trial')?.props.disabled, true)
+  assert.equal(f.button('Subscribe'), undefined)
+})
+
+test('a refused trial says why and offers the plan instead', async t => {
+  const f = await paymentFixture(t, { ...billing('subscription_required', true), trial: { available: false, refused: 'card_used' } })
+  assert.match(f.text(), /already had a free trial/)
+  assert.ok(f.button('Subscribe'))
+  assert.equal(f.button('Start free trial'), undefined)
+})
+
 test('non-managers with exhausted or suspended billing see contact guidance, not a subscription request', async t => {
   const f = await paymentFixture(t, billing('budget_exhausted'))
   for (const state of ['budget_exhausted', 'billing_suspended'] as const) {

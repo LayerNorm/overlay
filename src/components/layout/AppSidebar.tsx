@@ -26,6 +26,7 @@ import type { InlineNavItem } from '@overlay/shell-react'
 import { MARKETING_DOCS_URL } from '@/shared/marketing/marketing'
 import { AccountMenuActions } from './sidebar/AccountMenuActions'
 import { BugReportDialog } from './sidebar/BugReportDialog'
+import { OnboardingChecklist } from '@/app/_components/onboarding/OnboardingChecklist'
 
 const GlobalSearchDialog = dynamic(() => import('./GlobalSearchDialog').then((mod) => ({ default: mod.GlobalSearchDialog })))
 const WORK_SECTION_ORDER: readonly WorkFilter[] = ['needs-you', 'mine', 'all']
@@ -220,6 +221,14 @@ export default function AppSidebar({
     />
   )
 
+  const onboardingChecklist = (
+    <OnboardingChecklist
+      workspaceId={s.activeWorkspaceId ?? null}
+      expanded={railExpanded}
+      buildHref={(href) => (s.activeWorkspaceId ? s.buildWorkspaceHref(s.activeWorkspaceId, href) : href)}
+      navigate={(href) => s.router.push(href)}
+    />
+  )
   const desktopAccountSlot = (
     <DesktopAccountSlot
       menuRef={s.menuRef}
@@ -360,6 +369,7 @@ export default function AppSidebar({
           }}
           onSearch={() => s.openGlobalSearch(null)}
           account={desktopAccountSlot}
+          setup={onboardingChecklist}
           className={classicLayout ? 'hidden md:flex' : `hidden h-full md:flex ${s.hideTemporaryChatChrome ? 'w-0 opacity-0 pointer-events-none' : 'opacity-100'}`}
         >
           {panelChildren}

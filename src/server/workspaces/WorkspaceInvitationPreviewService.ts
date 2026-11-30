@@ -2,7 +2,7 @@ import 'server-only'
 
 import type { WorkspaceInvitationPreviewResponse } from '@overlay/workspace-contracts'
 import type { BillingRepository } from '@/server/billing/BillingRepository'
-import { workspaceExecutionAccess } from '@/shared/billing/execution-access'
+import { isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
 import type { WorkspaceRepository } from './WorkspaceRepository'
 import { WorkspaceServiceError } from './WorkspaceService'
 
@@ -35,7 +35,8 @@ export class WorkspaceInvitationPreviewService {
       inviterName: inviter?.workspaceId === invitation.workspaceId ? inviter.displayName.trim() || null : null,
       role: invitation.role,
       invitedEmail: invitation.email,
-      workspaceBilling: access.state === 'ready' ? 'paid' : 'free',
+      // A started trial has every paid feature.
+      workspaceBilling: access.state === 'ready' || (billingEnabled && account?.status === 'active' && isWorkspaceTrial(subscription) && subscription?.trialStarted) ? 'paid' : 'free',
     }
   }
 }

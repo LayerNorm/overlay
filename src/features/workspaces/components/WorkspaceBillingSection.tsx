@@ -13,12 +13,15 @@ import {
   TOP_UP_MAX_AMOUNT_CENTS,
   TOP_UP_MIN_AMOUNT_CENTS,
 } from '@/shared/billing/billing-pricing'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
+import { TRIAL_REFUSED_MESSAGES, trialTerms } from '@/shared/billing/trial-copy'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { publicEnv } from '@/shared/env/public-env'
 import { PREVIEW_ORIGIN_PATTERN } from '@/shared/web/preview-origin'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { DollarAmountInput } from './DollarAmountInput'
 import { WorkspaceAutoTopUpCard } from './WorkspaceAutoTopUpCard'
+import { WorkspaceTrialCard } from './WorkspaceTrialCard'
 import { WorkspaceUsagePanel } from './WorkspaceUsagePanel'
 import { WorkspaceMemberSpendCard } from './WorkspaceMemberSpendCard'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
@@ -117,8 +120,8 @@ function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: Works
     setBusy('verify')
     void client
       .verifyBillingCheckout(workspace.id, { kind, sessionId })
-      .then(() => {
-        toast.success(kind === 'paid_plan' ? 'Workspace subscription activated.' : 'Workspace credits added.')
+      .then((result) => {
+        toast.success(kind === 'paid_plan' ? (result.amountCents > 0 ? 'Workspace subscription activated.' : 'Your free trial has started.') : 'Workspace credits added.')
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : 'Checkout verification failed.'))
       .finally(() => {
@@ -188,7 +191,7 @@ function WorkspaceBillingLoaded({
       ) : null}
       {!isPaidWorkspaceBilling(summary) ? (
         <WalletSetupCard
-          canManage={summary.canManage}
+          summary={summary}
           busy={busy}
           onUpgrade={() => billing.setUpgradeDialogOpen(true)}
           onPreviewTestPlan={IS_PR_PREVIEW && client.grantPreviewTestPlan
@@ -214,27 +217,32 @@ function WorkspaceBillingLoaded({
 }
 
 function WalletSetupCard({
-  canManage,
+  summary,
   busy,
   onUpgrade,
   onPreviewTestPlan,
 }: {
-  canManage: boolean
+  summary: WorkspaceBillingSummaryResponse
   busy: string | null
   onUpgrade: () => void
   onPreviewTestPlan?: () => void
 }) {
+  const refused = summary.trial?.refused
   return (
     <div className="rounded-xl border border-(--border) p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-(--foreground)">Workspace setup</p>
-          <p className="mt-1 max-w-xl text-xs leading-5 text-(--muted)">Set up your workspace before payment. Model execution starts after the $8/month usage credit is active; bring your own model credentials if you prefer.</p>
+          <p className="text-sm font-medium text-(--foreground)">{summary.trial?.available ? 'Free trial' : 'Workspace setup'}</p>
+          <p className="mt-1 max-w-xl text-xs leading-5 text-(--muted)">
+            {refused ? TRIAL_REFUSED_MESSAGES[refused]
+              : summary.trial?.available ? trialTerms(PAID_PLAN_MIN_AMOUNT_CENTS)
+                : 'Set up your workspace before payment. Model execution starts after the $8/month usage credit is active; bring your own model credentials if you prefer.'}
+          </p>
         </div>
-        {canManage ? (
+        {summary.canManage ? (
           <div className="flex shrink-0 gap-2">
             {onPreviewTestPlan ? <Button size="sm" variant="secondary" disabled={busy !== null} onClick={onPreviewTestPlan}>{busy === 'preview-plan' ? <Loader2 size={13} className="animate-spin" /> : null}Make paid for testing</Button> : null}
-            <Button size="sm" disabled={busy !== null} onClick={onUpgrade}><WalletCards size={13} />Upgrade</Button>
+            <Button size="sm" disabled={busy !== null} onClick={onUpgrade}><WalletCards size={13} />{summary.trial?.available ? 'Start free trial' : 'Upgrade'}</Button>
           </div>
         ) : null}
       </div>
@@ -258,6 +266,7 @@ function WorkspaceUpgradeDialog({
   billing: WorkspaceBilling
 }) {
   const [checkoutBusy, setCheckoutBusy] = useState(false)
+  const trial = summary.trial?.available === true
 
   const continueToPayment = async () => {
     if (!billing.acceptedCheckoutTerms || checkoutBusy) return
@@ -268,6 +277,7 @@ function WorkspaceUpgradeDialog({
         planAmountCents: billing.planAmountCents,
         topUpAmountCents: billing.topUpAmountCents,
         autoTopUpEnabled: false,
+        trial,
         ...currentLegalAcceptancePayload(),
       })
       if (!url) throw new Error('Could not start workspace checkout.')
@@ -285,11 +295,11 @@ function WorkspaceUpgradeDialog({
     }}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>Upgrade to a paid workspace</DialogTitle>
+          <DialogTitle>{trial ? 'Start your free trial' : 'Upgrade to a paid workspace'}</DialogTitle>
         </DialogHeader>
-        <DialogDescription>Monthly credits shared by everyone in this workspace.</DialogDescription>
+        <DialogDescription>{trial ? trialTerms(billing.planAmountCents) : 'Monthly credits shared by everyone in this workspace.'}</DialogDescription>
         <DollarAmountInput
-          label="Monthly amount"
+          label={trial ? 'Monthly amount after the trial' : 'Monthly amount'}
           valueCents={billing.planAmountCents}
           minCents={PAID_PLAN_MIN_AMOUNT_CENTS}
           maxCents={PAID_PLAN_MAX_AMOUNT_CENTS}
@@ -310,7 +320,7 @@ function WorkspaceUpgradeDialog({
           <Button variant="ghost" disabled={checkoutBusy} onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button disabled={!billing.acceptedCheckoutTerms || checkoutBusy} onClick={() => void continueToPayment()}>
             {checkoutBusy ? <Loader2 size={13} className="animate-spin" /> : null}
-            Continue to payment
+            {trial ? 'Add a card' : 'Continue to payment'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -330,20 +340,22 @@ function WalletOverview({
   billing: WorkspaceBilling
 }) {
   const { busy, run } = billing
-  const checkoutAvailable = summary.canTopUp
+  // Top-ups and automatic top-ups wait for the plan's first payment.
+  const trial = isWorkspaceTrial(summary.subscription)
+  const checkoutAvailable = summary.canTopUp && !trial
 
   return (
     <>
       <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <WalletCreditsCard summary={summary} />
-        <WalletSubscriptionCard summary={summary} />
+        {trial ? <WorkspaceTrialCard client={client} workspaceId={workspaceId} summary={summary} /> : <WalletSubscriptionCard summary={summary} />}
       </div>
 
       {summary.usage ? <WorkspaceUsagePanel usage={summary.usage} /> : null}
 
       {summary.canManage ? <WorkspaceMemberSpendCard client={client} workspaceId={workspaceId} /> : null}
 
-      {summary.autoTopUp ? (
+      {summary.autoTopUp && !trial ? (
         <WorkspaceAutoTopUpCard
           key={`${summary.autoTopUp.enabled}:${summary.autoTopUp.amountCents}:${summary.autoTopUp.monthlyLimitCents}`}
           autoTopUp={summary.autoTopUp}

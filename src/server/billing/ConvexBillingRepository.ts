@@ -172,6 +172,20 @@ export class ConvexBillingRepository implements BillingRepository {
     }, { throwOnError: true })
   }
 
+  async workspaceTrialAvailable(args: { workspaceId: string; userId: string }) {
+    return await convex.query<boolean>('billing/cardTrials:availableByServer', {
+      ...args, serverSecret: this.serverSecret,
+    }, { throwOnError: true }) === true
+  }
+
+  async activateWorkspaceTrial(args: Parameters<BillingRepository['activateWorkspaceTrial']>[0]) {
+    const result = await convex.action<Awaited<ReturnType<BillingRepository['activateWorkspaceTrial']>>>(
+      'billing/cardTrialsNode:activateByServer', { ...args, serverSecret: this.serverSecret }, { throwOnError: true },
+    )
+    if (!result) throw new Error('Failed to start the free trial')
+    return result
+  }
+
   async grantPreviewTestPlan(args: { workspaceId: string }): Promise<{ granted: boolean }> {
     const result = await convex.mutation<{ granted: boolean }>('billing/previewTestPlan:grantByServer', {
       ...args, serverSecret: this.serverSecret,

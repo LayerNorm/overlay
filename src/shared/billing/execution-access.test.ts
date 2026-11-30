@@ -46,3 +46,15 @@ test('work stops once less than 2% of the workspace budget is left, using the re
   assert.equal(workspaceBudgetStopLineCents({ totalCents: 0 }), 1)
   assert.equal(workspaceBudgetLow({ remainingCents: workspaceBudgetStopLineCents({ totalCents: 12_345 }), totalCents: 12_345 }), false)
 })
+
+test('a free trial runs on its own credit, and only once that credit is there', () => {
+  const trial = { billingEnabled: true, accountStatus: 'active', remainingCents: 100, totalCents: 100, now: 1_000,
+    subscription: { planKind: 'paid', status: 'trialing' } }
+  assert.equal(workspaceExecutionAccess(trial).state, 'ready')
+  // No credit means the card hasn't been checked yet, or was refused.
+  assert.equal(workspaceExecutionAccess({ ...trial, remainingCents: 0, totalCents: 0 }).state, 'payment_pending')
+  assert.equal(workspaceExecutionAccess({ ...trial, remainingCents: 1 }).state, 'budget_exhausted')
+  assert.equal(workspaceExecutionAccess({ ...trial, remainingCents: 1, checkBudget: false }).state, 'budget_exhausted')
+  assert.equal(workspaceExecutionAccess({ ...trial, accountStatus: 'suspended' }).state, 'billing_suspended')
+  assert.equal(workspaceExecutionAccess({ ...trial, subscription: { planKind: 'free', status: 'trialing' } }).state, 'subscription_required')
+})

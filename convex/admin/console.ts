@@ -914,7 +914,7 @@ async function planOf(ctx: QueryCtx, billingAccountId: string | undefined): Prom
   if (!billingAccountId) return 'free'
   const subscriptions = await ctx.db.query('billingAccountSubscriptions')
     .withIndex('by_billingAccountId', (q) => q.eq('billingAccountId', billingAccountId)).take(10)
-  const paid = subscriptions.some((row) => row.planKind === 'paid' && (row.status === 'active' || row.status === 'trialing'))
+  const paid = subscriptions.some((row) => row.planKind === 'paid' && row.status === 'active')
   return paid ? 'paid' : 'free'
 }
 

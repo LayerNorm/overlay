@@ -6,7 +6,7 @@ import { MarketingPageHead } from '@/features/marketing/components/StaticMarketi
 import { MARKETING_SALES_URL } from '@/shared/marketing/marketing'
 import s from './pricing.module.css'
 
-const SETUP_ITEMS = ['Configure your workspace and connections', 'Draft your first task', 'Keep access to your history and exports']
+const TRIAL_ITEMS = ['Everything in the plan', '$1 of usage', 'A card is required, with no charge today', 'Cancel before it ends and pay nothing']
 const PAID_ITEMS = [
   'Premium models',
   'Overlay Cloud computers',
@@ -23,7 +23,7 @@ const TRUST = [
 ] as const
 
 const FAQ = [
-  ['When do I pay?', 'Set up your workspace and draft your first task, then subscribe before starting work. Plans start at $8 a month, converted into usage credit. There is no trial.'],
+  ['When do I pay?', 'Your first workspace starts with a 3-day free trial and $1 of usage. You need a card, but you aren’t charged until the trial ends. Then it’s $8 a month, or the higher amount you chose, until you cancel. If you use the $1 sooner, work stops until the trial ends or you choose to start your plan early.'],
   ['Is billing per person or workspace?', 'Each workspace has its own subscription and shared usage budget. Joining a funded workspace does not require a separate personal subscription.'],
   ['Can I bring my own subscription or API key?', 'Yes, supported connections are optional. A funded workspace is still required, and Overlay-hosted computers and tools use its budget.'],
   ['What uses my credit?', 'Hosted model inference, Overlay Cloud computers, web search, browser tasks, image and video generation, and metered storage.'],
@@ -37,7 +37,7 @@ export function PricingHero({ appHref }: { appHref: string }) {
     <MarketingPageHead
       label="Pricing"
       title={<>Pay for what your workspace <span className="k" style={{ '--k': '#ea580c' } as CSSProperties}>actually uses</span></>}
-      lead="Plans start at $8 a month, converted into usage credit. Set up your workspace first, then subscribe before your first task. No trial."
+      lead="Plans start at $8 a month, converted into usage credit. Try it free for 3 days with $1 of usage. Card required."
     >
       <div className="actions">
         <Link className="btn primary" href={appHref}>Get started <ArrowRight className="i go" /></Link>
@@ -60,18 +60,18 @@ export function PricingKinds() {
   return (
     <section>
       <div className={s.lab}>
-        <h2>Set up, then start work</h2>
-        <p>Prepare your first task before subscribing. You decide when to start it.</p>
+        <h2>Try it free for 3 days</h2>
+        <p>Your plan starts when the trial ends, unless you cancel first.</p>
       </div>
       <div>
         <div className={s.kinds}>
           <div className={s.kind}>
-            <h3>Before payment</h3>
-            <div className={s.price}><b>Set up</b>no execution yet</div>
-            <ul>{SETUP_ITEMS.map((item) => <Item key={item}>{item}</Item>)}</ul>
+            <h3>To start</h3>
+            <div className={s.price}><b>$0</b>for 3 days</div>
+            <ul>{TRIAL_ITEMS.map((item) => <Item key={item}>{item}</Item>)}</ul>
           </div>
           <div className={s.kind}>
-            <h3>Start work</h3>
+            <h3>After that</h3>
             <div className={s.price}><b>From $8</b>a month</div>
             <ul>
               <Item muted>Your monthly payment becomes usage credit</Item>
@@ -80,7 +80,7 @@ export function PricingKinds() {
           </div>
         </div>
         <p className={s.note}>
-          <b>Payment comes before execution.</b> Bringing your own supported subscription or API key is optional. It does not replace workspace funding.
+          <b>One free trial per person, card and workspace.</b> Prepaid cards can’t start one. Bringing your own supported subscription or API key is optional. It does not replace workspace funding.
         </p>
       </div>
     </section>

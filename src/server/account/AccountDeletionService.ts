@@ -24,12 +24,22 @@ export interface AccountSubscriptionRevoker {
   revokeAllForUser(userId: string): Promise<void>
 }
 
+/** Cancels a free trial that hasn't been paid for yet, so nobody is charged after they can no longer sign in to cancel it. */
+export async function cancelUnpaidTrial(target: { userId: string } | { workspaceId: string }): Promise<void> {
+  const { convex } = await import('@/server/database/convex')
+  const result = await convex.action<{ canceled: boolean }>('billing/cardTrialsNode:cancelUnpaidByServer', {
+    ...target, serverSecret: getInternalApiSecret(),
+  }, { throwOnError: true })
+  if (!result) throw new Error('The free trial could not be checked')
+}
+
 export class AccountDeletionService {
   private readonly subscriptionRevoker: AccountSubscriptionRevoker
 
   constructor(
     private readonly ctx: OverlayServerContext,
     subscriptionRevoker?: AccountSubscriptionRevoker,
+    private readonly cancelTrial: typeof cancelUnpaidTrial = cancelUnpaidTrial,
   ) {
     this.subscriptionRevoker = subscriptionRevoker ?? new SubscriptionService(
       new ConvexSubscriptionRepository(),
@@ -38,6 +48,8 @@ export class AccountDeletionService {
   }
 
   async deleteAccount(args: { userId: string; request?: Request }): Promise<AccountDeletionResult> {
+    // First, and a failure stops the deletion: a trial left running would charge the person's card.
+    await this.cancelTrial({ userId: args.userId })
     await this.revokeSubscriptionConnections(args.userId)
     await this.deleteIntegrationConnectionsBestEffort(args.userId)
     // Ends every other-AI-app connection the person made; their tokens stop working at once.

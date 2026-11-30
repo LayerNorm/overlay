@@ -6,6 +6,7 @@ import { agentRunResourceRequestValidator } from './harness/resourceValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { userMessageMetadata } from './lib/userMessageMetadata'
 import { v } from 'convex/values'
+import { trialRefusal } from './billing/lib/trialRefusal'
 import { nativePolicySnapshotValidator } from './lib/nativePolicySchema'
 import { threadPullRequestValidator } from './lib/threadPullRequests'
 import { folderCopyEntryValidator, folderCopyFolderValidator, threadWorkValidator } from './lib/threadWork'
@@ -128,6 +129,13 @@ export default defineSchema({
     paidInvoiceId: v.optional(v.string()),
     cancelAtPeriodEnd: v.optional(v.boolean()),
     providerEventCreatedAt: v.optional(v.number()),
+    /** Trial credit still in the balance's institutional grant; removed when the first paid period is funded. */
+    trialGrantMicros: v.optional(v.number()),
+    /** The Stripe subscription whose trial started here: a workspace gets one. */
+    trialSubscriptionId: v.optional(v.string()),
+    trialEndsAt: v.optional(v.number()),
+    /** Why the latest trial checkout was canceled without a charge. */
+    trialRefused: v.optional(trialRefusal),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -135,6 +143,12 @@ export default defineSchema({
     .index('by_providerCustomerId', ['providerCustomerId'])
     .index('by_providerSubscriptionId', ['providerSubscriptionId'])
     .index('by_status_updatedAt', ['status', 'updatedAt']),
+
+  /** Cards that have had a free trial, as a hash of Stripe's card fingerprint: each card gets one, on any account. */
+  billingTrialCards: defineTable({
+    cardHash: v.string(),
+    createdAt: v.number(),
+  }).index('by_cardHash', ['cardHash']),
 
   billingAutoTopUpIntents: defineTable({
     billingAccountId: v.string(),
@@ -407,6 +421,10 @@ export default defineSchema({
     displayNameOverride: v.optional(v.string()),
     photoObjectKey: v.optional(v.string()),
     lastLoginAt: v.optional(v.number()),
+    /** When this person started their one free trial; more workspaces never add another. */
+    workspaceTrialStartedAt: v.optional(v.number()),
+    /** The billing account their trial is on, so deleting the person can cancel it before it charges their card. */
+    workspaceTrialBillingAccountId: v.optional(v.string()),
     /** Personalized empty-state prompts; refreshed daily (UTC) via /api/v1/chat-suggestions. */
     chatStarterPrompts: v.optional(v.array(v.string())),
     chatStarterDay: v.optional(v.string()),
