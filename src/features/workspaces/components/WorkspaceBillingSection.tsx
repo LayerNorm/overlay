@@ -13,7 +13,7 @@ import {
   TOP_UP_MAX_AMOUNT_CENTS,
   TOP_UP_MIN_AMOUNT_CENTS,
 } from '@/shared/billing/billing-pricing'
-import { isWorkspaceTrial } from '@/shared/billing/execution-access'
+import { WORKSPACE_TRIAL_CREDIT_CENTS, isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { publicEnv } from '@/shared/env/public-env'
 import { PREVIEW_ORIGIN_PATTERN } from '@/shared/web/preview-origin'
@@ -189,7 +189,7 @@ function WorkspaceBillingLoaded({
       ) : null}
       {!isPaidWorkspaceBilling(summary) ? (
         <WalletSetupCard
-          canManage={summary.canManage}
+          summary={summary}
           busy={busy}
           onUpgrade={() => billing.setUpgradeDialogOpen(true)}
           onPreviewTestPlan={IS_PR_PREVIEW && client.grantPreviewTestPlan
@@ -215,24 +215,32 @@ function WorkspaceBillingLoaded({
 }
 
 function WalletSetupCard({
-  canManage,
+  summary,
   busy,
   onUpgrade,
   onPreviewTestPlan,
 }: {
-  canManage: boolean
+  summary: WorkspaceBillingSummaryResponse
   busy: string | null
   onUpgrade: () => void
   onPreviewTestPlan?: () => void
 }) {
+  const trial = isWorkspaceTrial(summary.subscription)
+  const trialSpent = trial && summary.executionAccess?.state === 'subscription_required'
+  // Rounded down, so it never shows more than is left.
+  const leftCents = Math.floor(WORKSPACE_TRIAL_CREDIT_CENTS * summary.credits.remaining / Math.max(1, summary.credits.total))
   return (
     <div className="rounded-xl border border-(--border) p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-(--foreground)">Workspace setup</p>
-          <p className="mt-1 max-w-xl text-xs leading-5 text-(--muted)">Set up your workspace before payment. Model execution starts after the $8/month usage credit is active; bring your own model credentials if you prefer.</p>
+          <p className="text-sm font-medium text-(--foreground)">{trial ? 'First dollar on us' : 'Workspace setup'}</p>
+          <p className="mt-1 max-w-xl text-xs leading-5 text-(--muted)">
+            {trialSpent ? 'You’ve used your first dollar. Plans start at $8 a month.'
+              : trial ? `$${(leftCents / 100).toFixed(2)} of $1.00 left, with no end date. After that, plans start at $8 a month.`
+                : 'Set up your workspace before payment. Model execution starts after the $8/month usage credit is active; bring your own model credentials if you prefer.'}
+          </p>
         </div>
-        {canManage ? (
+        {summary.canManage ? (
           <div className="flex shrink-0 gap-2">
             {onPreviewTestPlan ? <Button size="sm" variant="secondary" disabled={busy !== null} onClick={onPreviewTestPlan}>{busy === 'preview-plan' ? <Loader2 size={13} className="animate-spin" /> : null}Make paid for testing</Button> : null}
             <Button size="sm" disabled={busy !== null} onClick={onUpgrade}><WalletCards size={13} />Upgrade</Button>
@@ -404,7 +412,7 @@ function WalletSubscriptionCard({ summary }: { summary: WorkspaceBillingSummaryR
     <div className="rounded-xl border border-(--border) p-4">
       <p className="text-sm font-medium text-(--foreground)">{summary.subscription.planKind === 'paid' ? `$${summary.subscription.planAmountCents / 100}/month` : 'No subscription'}</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">One plan for the whole workspace. Unlimited members. Owners and admins control funding.</p>
-      {summary.subscription.status ? <span className="mt-3 inline-flex rounded-full bg-(--surface-subtle) px-2 py-1 text-[10px] font-medium first-letter:uppercase text-(--muted)">{isWorkspaceTrial(summary.subscription) ? 'First dollar on us' : summary.subscription.status}</span> : null}
+      {summary.subscription.status ? <span className="mt-3 inline-flex rounded-full bg-(--surface-subtle) px-2 py-1 text-[10px] font-medium capitalize text-(--muted)">{summary.subscription.status}</span> : null}
     </div>
   )
 }

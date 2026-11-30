@@ -6,7 +6,7 @@ import { MarketingPageHead } from '@/features/marketing/components/StaticMarketi
 import { MARKETING_SALES_URL } from '@/shared/marketing/marketing'
 import s from './pricing.module.css'
 
-const SETUP_ITEMS = ['Configure your workspace and connections', 'Draft your first task', 'Keep access to your history and exports']
+const FIRST_DOLLAR_ITEMS = ['Chats, agents and tasks', 'No card and no end date', 'Keep access to your history and exports']
 const PAID_ITEMS = [
   'Premium models',
   'Overlay Cloud computers',
@@ -60,18 +60,18 @@ export function PricingKinds() {
   return (
     <section>
       <div className={s.lab}>
-        <h2>Set up, then start work</h2>
-        <p>Prepare your first task before subscribing. You decide when to start it.</p>
+        <h2>Your first dollar is on us</h2>
+        <p>Start your first task right away. Choose a plan when the dollar runs out.</p>
       </div>
       <div>
         <div className={s.kinds}>
           <div className={s.kind}>
-            <h3>Before payment</h3>
-            <div className={s.price}><b>Set up</b>no execution yet</div>
-            <ul>{SETUP_ITEMS.map((item) => <Item key={item}>{item}</Item>)}</ul>
+            <h3>To start</h3>
+            <div className={s.price}><b>$1</b>of usage on us</div>
+            <ul>{FIRST_DOLLAR_ITEMS.map((item) => <Item key={item}>{item}</Item>)}</ul>
           </div>
           <div className={s.kind}>
-            <h3>Start work</h3>
+            <h3>After that</h3>
             <div className={s.price}><b>From $8</b>a month</div>
             <ul>
               <Item muted>Your monthly payment becomes usage credit</Item>
@@ -80,7 +80,7 @@ export function PricingKinds() {
           </div>
         </div>
         <p className={s.note}>
-          <b>After your first dollar, payment comes before execution.</b> Bringing your own supported subscription or API key is optional. It does not replace workspace funding.
+          <b>The first dollar is for your first workspace.</b> After that, you need a plan to keep working. Bringing your own supported subscription or API key is optional. It does not replace workspace funding.
         </p>
       </div>
     </section>
