@@ -20,7 +20,7 @@ const code = (result: { success: boolean; code?: string }) => result.success ? '
 
 /** One file in memory. `limit` cuts reads short, like a person's own computer does. */
 function memoryFile(initial: string | Uint8Array | null, limit = Infinity) {
-  let bytes = initial === null ? null : new Uint8Array(Buffer.from(initial as string))
+  let bytes: Uint8Array | null = initial === null ? null : new Uint8Array(Buffer.from(initial as string))
   return {
     sha256,
     read: async () => bytes && { bytes: bytes.subarray(0, Math.min(limit, bytes.length)), totalBytes: bytes.length },
