@@ -1,8 +1,9 @@
 # Better coding tools for Overlay agents
 
-Status: phases 1–3 approved and built on `codex/coding-tools`. Tests pass on macOS and Linux. Not merged, deployed,
-released in an Agent Host, or accepted. Hosted checks, signed Desktop checks and the real-task comparison are still to
-do. Phase 4 isn't approved. Based on Codex's source at `ae78265f0`, which was read but not run.
+Status: phases 1–3 approved and built on `codex/coding-tools`. Tests pass on macOS and Linux.
+Edits, stale edits, images and typed input, approved and denied, worked on a preview's cloud Computer. Not merged,
+deployed, released in an Agent Host, or accepted. Signed Desktop checks and the real-task comparison are still to do.
+Phase 4 was measured and isn't recommended. Based on Codex's source at `ae78265f0`, which was read but not run.
 
 ## Goal
 
@@ -14,7 +15,7 @@ must work the same on cloud Computers, a person's own computer, and in private t
 | 1 | `computer_edit_file`, and reading part of a file | Yes |
 | 2 | `computer_view_image` | Private threads only |
 | 3 | Terminal input and waiting for output | Yes |
-| 4 | Parallel read-only searches, only if measurements justify it | Decide then |
+| 4 | Parallel read-only searches: measured, not recommended | No |
 
 Build phases 1–3 in order. Each can ship on its own, but host changes can share a release. Codex's `exec_command`,
 `write_stdin`, `apply_patch` and `view_image` show that a small set is enough. Its models search with `rg` in the
@@ -172,16 +173,27 @@ Sessions started before the update return `terminal_not_interactive`. Test stopp
 eight-session limit and idle machines. Long commands should still start in `computer_terminal`; `computer_exec` won't
 turn into a terminal session.
 
-## Phase 4: parallel searches, only if needed
+## Phase 4: parallel searches (recommend not building)
 
-Today, `computer_exec` locks the whole computer, so two searches can't run together. In Ask, approvals also make each
-command run alone, so this change would help only Auto unless approvals change too. That isn't part of this plan.
+Measured on a preview's cloud Computer on 2026-11-30: five searches sent together, three times, then nine small coding
+tasks in Auto across three models (Claude Haiku 5.5, GPT-6 Luna, Gemini 3.8 Flash). The tasks used one small
+repository, so this is a small sample. The time saved is an estimate, since no parallel version was built.
 
-First, measure how much time Auto runs lose to searches waiting on each other. Continue only if it's a meaningful
-share of coding time. If so, write a short proposal for running a small set of search commands directly, without a
-shell. It must cover permissions, output limits, approved folders and safe options.
+- **Searches are fast and calls are slow.** A search took 1–3 ms, but each call started about 4 seconds after the one
+  before it. On this repository, five searches run together on a laptop took only 75 ms less than one at a time.
+- **Agents rarely ran shell commands back to back.** In 827 seconds of work and 55 tool calls, at most 5 shell calls
+  came right after another. Two of those pairs included a command that edited files, so they couldn't overlap. The
+  other three included chained commands, which a direct search runner wouldn't accept.
+- **It would save little.** Running all five pairs together would save about 20 seconds (2.4%). Without the two that
+  edited files, it would be about 12 seconds (1.5%). A direct search runner would save almost nothing.
+- **It would also weaken a safeguard.** `authorized-tools.ts` doesn't check Ask or Auto when it decides what must run
+  alone, so commands that can need approval run alone in Auto too. Overlapping searches would change that as well as
+  the computer lock.
 
-**Don't decide what's safe from the model's word or from `describeCommand`.** That function only writes labels. Even
+Agents already chain commands in one call. Look into the 4-second delay first (`todos.md`). Reconsider this only if
+agents start running many separate searches together.
+
+**Never decide what's safe from the model's word or from `describeCommand`.** That function only writes labels. Even
 commands that look read-only can make changes, such as `find -delete`, `sed` with a write command, or `rg --pre`.
 
 ## Rollout
@@ -269,13 +281,12 @@ In each phase, update `tool-catalog.md` and `CHANGELOG.md`, plus these docs when
 `computer-desktop-driver.md`, `local-computer.md`, `private-threads.md` and `surfaces.md`. Check
 `AGENT_FILES_AND_TOOL_ROWS_PLAN.md` before changing tool rows.
 
-After Phase 3, record the Phase 4 measurement and decision. If it isn't worth doing, close it. Once the approved
-phases are done, move any unfinished work to `todos.md` and delete this plan.
+Phase 4 is measured above. Once phases 1–3 are released and accepted, move any unfinished work to `todos.md` and delete this plan.
 
 ## Decisions
 
 Approved by the owner: phases 1–3, edits that require the file's current revision, and approval in Ask for every
-terminal input. Phase 4 needs a separate decision.
+terminal input. Phase 4 was measured and isn't recommended; it was never approved.
 
 Found while building: an approval ends a private thread's turn, and every turn's end stopped all terminal sessions on
 the computer. Typed input could never have reached its session. Threads now stop only their own sessions, and keep them
