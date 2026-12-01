@@ -105,7 +105,27 @@ export const access = query({
       title: room.conversation.title,
       conversationType: room.conversation.conversationType as 'dm' | 'channel',
       externalPlatform: room.conversation.externalPlatform ?? null,
+      /** A thread with one agent, which loads shorter pages than people's messages do. */
+      isAgentThread: Boolean(room.conversation.agentId),
     }
+  },
+})
+
+/** The room's pinned messages, for its Pinned panel, wherever they are in the history. */
+export const pinnedMessages = query({
+  args: roomArgs,
+  handler: async (ctx, args) => {
+    if (!await readableRoom(ctx, args)) return []
+    const pins = await listPinsFor(ctx, { ...args, ...await nativeRoomActor(ctx, args.workspaceId) })
+    const rows = await Promise.all(pins.map(async ({ messageId }) => {
+      const message = await ctx.db.get(messageId)
+      if (!message || message.conversationId !== args.conversationId || message.deletedAt !== undefined) return null
+      return {
+        messageId, authorPrincipalId: message.authorPrincipalId, createdAt: message.createdAt,
+        preview: message.content.slice(0, 500),
+      }
+    }))
+    return rows.filter(row => row !== null)
   },
 })
 

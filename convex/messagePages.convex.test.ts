@@ -8,6 +8,7 @@ import type { MessagePage, MessagePosition } from '@/shared/chat/message-positio
 const modules = import.meta.glob('./**/*.ts')
 const pageOf = makeFunctionReference<'query'>('collaboration/rooms:messagePage')
 const activityOf = makeFunctionReference<'query'>('collaboration/rooms:activityPage')
+const pinnedOf = makeFunctionReference<'query'>('collaboration/rooms:pinnedMessages')
 const placeOf = makeFunctionReference<'query'>('collaboration/rooms:messagePlace')
 type Page = MessagePage<{ id: string; content: string }> & { newest: MessagePosition | null; oldest: MessagePosition | null }
 type Draft = { content: string; createdAt: number; reply?: boolean }
@@ -156,4 +157,24 @@ test('activity pages carry plans and tool calls, but no message text and nothing
   expect(page.messages.map(message => message.parts?.length ?? 0)).toEqual([0, 1, 0])
   expect(JSON.stringify(page)).not.toContain('private words')
   expect(await read('carol')).toEqual({ messages: [], positions: [], complete: true })
+})
+
+test('pins show wherever they are in the history, except deleted ones and for people outside the room', async () => {
+  const { t, args, rootId } = await room([
+    { content: 'oldest', createdAt: 1 }, ...Array.from({ length: 150 }, (_, index) => ({ content: `m${index}`, createdAt: index + 2 })),
+  ])
+  await t.run(async ctx => {
+    const deleted = await ctx.db.insert('conversationMessages', {
+      conversationId: args.conversationId, userId: 'alice', turnId: 'gone', role: 'user', mode: 'act', contentType: 'text',
+      content: 'deleted words', createdAt: 500, deletedAt: 501,
+    } as never)
+    for (const messageId of [rootId, deleted]) {
+      await ctx.db.insert('conversationPins', {
+        workspaceId: 'ws', conversationId: args.conversationId, messageId, pinnedByPrincipalId: 'p-alice', createdAt: 600,
+      } as never)
+    }
+  })
+  const read = (subject: string) => t.withIdentity({ subject }).query(pinnedOf, args) as Promise<Array<{ preview: string }>>
+  expect((await read('alice')).map(pin => pin.preview)).toEqual(['oldest'])
+  expect(await read('carol')).toEqual([])
 })
