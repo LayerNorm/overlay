@@ -109,9 +109,11 @@ export type WorkspaceAgentInvocation = {
 
 
 /**
- * Everything a room turn reads about the room. Loaded fresh per turn rather
- * than threaded through from the request that triggered it: a durable turn can
- * start long after that request is gone, and the room may have moved on.
+ * Who and what a room turn is about. Loaded fresh rather than threaded through
+ * from the request that triggered it: a durable turn can start long after that
+ * request is gone, and the room may have moved on. Every step checks access
+ * with this, so it reads only the triggering message; a turn's history is
+ * loaded once, by `loadAgentRoomHistory`.
  */
 export async function loadRoomTurnContext(args: {
   actorUserId: string
@@ -121,7 +123,7 @@ export async function loadRoomTurnContext(args: {
 }) {
   const server = getOverlayServerContext()
   const collaboration = server.appData.repositories.conversationCollaboration
-  const [conversation, participants, history, directory] = await Promise.all([
+  const [conversation, participants, [triggeringMessage], directory] = await Promise.all([
     loadAccessibleConversation({
     actorUserId: args.actorUserId,
     collaboration,
@@ -135,7 +137,8 @@ export async function loadRoomTurnContext(args: {
     collaboration.listMessages({
       actorUserId: args.actorUserId,
       conversationId: args.conversationId,
-      limit: 100,
+      limit: 1,
+      messageId: args.messageId,
       workspaceId: args.workspaceId,
     }),
     server.workspaceAgentService.list({ actorUserId: args.actorUserId, workspaceId: args.workspaceId }),
@@ -149,17 +152,13 @@ export async function loadRoomTurnContext(args: {
     })
     throw new WorkspaceAgentInvocationError('not_a_collaboration_room')
   }
-  const triggeringMessage = history.find((message) => message._id === args.messageId)
   const includedItems = includedItemsOfMessage(triggeringMessage)
-  const latestUserText = triggeringMessage?.content
-    ?? history.filter((message) => !message.deletedAt).at(-1)?.content
-    ?? ''
+  const latestUserText = triggeringMessage?.content ?? ''
   return {
     collaboration,
     conversation,
     conversationType,
     directory,
-    history,
     includedItems,
     latestUserText,
     participants,

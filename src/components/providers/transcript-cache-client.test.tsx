@@ -9,16 +9,33 @@ const mocks = vi.hoisted(() => ({
   paginate: vi.fn(),
   queryCalls: [] as { name: string; args: unknown }[],
 }))
+/** Turns a test's list of rows into the page the window reads, keeping its identity between renders as Convex does. */
+const pages = new WeakMap<object, unknown>()
+function pageOf(result: { results: unknown[]; status: string }) {
+  if (result.status === 'LoadingFirstPage') return undefined
+  if (!pages.has(result)) {
+    pages.set(result, {
+      messages: result.results, complete: result.status === 'Exhausted',
+      positions: result.results.map((_, index) => ({ createdAt: 1_000 - index, insertedAt: 1_000 - index })),
+    })
+  }
+  return pages.get(result)
+}
 vi.mock('./usePublicStreamMetrics', () => ({ usePublicStreamMetrics: () => {} }))
 vi.mock('convex/react', () => ({
   useQuery: (query: Parameters<typeof getFunctionName>[0], args: unknown) => {
     const name = getFunctionName(query)
     mocks.queryCalls.push({ name, args })
     if (name === 'chat/personal:getSummary') return mocks.summary
-    if (name === 'platform/uiSettings:mine') return { personalChatParallelReadsRevision: 'parallel-reads-v1' }
+    if (name === 'platform/uiSettings:mine') return {}
     return undefined
   },
-  usePaginatedQuery: mocks.paginate,
+  useConvex: () => ({}),
+  useQueries: (queries: Record<string, { query: unknown; args: Record<string, unknown> }>) => Object.fromEntries(
+    Object.entries(queries).map(([key, { query, args: { direction: _direction, limit, newest: _newest, oldest: _oldest, ...args } }]) => (
+      [key, pageOf(mocks.paginate(query, args, { limit }))]
+    )),
+  ),
 }))
 
 import { usePersonalConversationTranscript } from './usePersonalConversationTranscript'
@@ -48,7 +65,7 @@ test('a revisited conversation paints its remembered rows, then live rows replac
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   transcriptCache.setIdentity(scope)
   transcriptCache.put(personalKey, { items: [row('m2', 'remembered'), row('m1', 'first')], summary, isDone: false, source: 'live' })
-  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage', loadMore: vi.fn() })
+  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage' })
   let observed!: ReturnType<typeof usePersonalConversationTranscript>
   function Consumer({ id }: { id: string | null }) {
     const result = usePersonalConversationTranscript({ workspaceId: 'workspace', conversationId: id, canQuery: true, canRead: true })
@@ -61,13 +78,13 @@ test('a revisited conversation paints its remembered rows, then live rows replac
   let renderer!: ReturnType<typeof create>
   try {
     await act(() => { renderer = create(tree(conversationId)) })
-    expect(observed.transcript).toMatchObject({ status: 'ready', restored: true, hasMore: true, conversationId })
+    expect(observed.transcript).toMatchObject({ status: 'ready', restored: true, paging: { hasOlder: true }, conversationId })
     expect(observed.transcript.rows.map(item => item.message._id)).toEqual(['m2', 'm1'])
     expect(observed.selectedSummary).toEqual(summary)
-    expect(mocks.paginate.mock.calls.at(-1)![2]).toEqual({ initialNumItems: 50 })
+    expect(mocks.paginate.mock.calls.at(-1)![2]).toEqual({ limit: 30 })
 
     mocks.summary = summary
-    mocks.paginate.mockReturnValue({ results: [row('m3', 'live reply'), row('m2', 'remembered')], status: 'Exhausted', loadMore: vi.fn() })
+    mocks.paginate.mockReturnValue({ results: [row('m3', 'live reply'), row('m2', 'remembered')], status: 'Exhausted' })
     await act(() => renderer.update(tree(conversationId)))
     expect(observed.transcript.restored).toBe(false)
     expect(observed.transcript.rows.map(item => item.message._id)).toEqual(['m3', 'm2'])
@@ -86,7 +103,7 @@ test('a conversation found unavailable is evicted and never shown from cache', a
   transcriptCache.setIdentity(scope)
   transcriptCache.put(personalKey, { items: [row('m1', 'secret')], summary, isDone: true, source: 'live' })
   mocks.summary = null
-  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage', loadMore: vi.fn() })
+  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage' })
   let observed!: ReturnType<typeof usePersonalConversationTranscript>
   function Consumer() {
     const result = usePersonalConversationTranscript({ workspaceId: 'workspace', conversationId, canQuery: true, canRead: true })
@@ -110,7 +127,7 @@ test('another workspace or user never reads the entry', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   transcriptCache.setIdentity(scope)
   transcriptCache.put(personalKey, { items: [row('m1', 'secret')], summary, isDone: true, source: 'live' })
-  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage', loadMore: vi.fn() })
+  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage' })
   let observed!: ReturnType<typeof usePersonalConversationTranscript>
   function Consumer() {
     const result = usePersonalConversationTranscript({ workspaceId: 'workspace', conversationId, canQuery: true, canRead: true })
@@ -162,10 +179,10 @@ test('prefetch reads the first page once, stores it for the hook, and only queri
   calls[0]!.resolve(summary)
   await flush()
   expect(calls[1]).toMatchObject({
-    name: 'chat/personal:getMessages',
-    args: { workspaceId: 'workspace', conversationId, paginationOpts: { numItems: 50, cursor: null } },
+    name: 'chat/personal:messagePage',
+    args: { workspaceId: 'workspace', conversationId, direction: 'older', limit: 30 },
   })
-  calls[1]!.resolve({ page: [row('m1', 'hello')], isDone: true, continueCursor: '' })
+  calls[1]!.resolve({ messages: [row('m1', 'hello')], positions: [{ createdAt: 1, insertedAt: 1 }], complete: true })
   await flush()
   expect(transcriptCache.get(personalKey)).toMatchObject({ source: 'prefetch', loadedCount: 1, isDone: true, summary })
   prefetchTranscript(client, scope, { kind: 'personal', conversationId })

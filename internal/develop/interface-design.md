@@ -738,6 +738,22 @@ package boundary without patching browser globals or forking shared controls.
 Copy success feedback follows a resolved action only. Download failures remain
 visible beside the existing Download control and retry by activating that control.
 
+## Long threads
+
+`long-threads.md` covers the paging. These rules cover how it looks:
+
+- **The reader's place never moves.** Pages load before the reader reaches them and unload far away, with no spinner
+  over the text. "Load earlier" and "Load newer" are buttons only for the keyboard and for trying again.
+- **Rows far from the screen are empty boxes of the same height** (`NearbyRow`). Wrap each message or turn in one, with a
+  short label for screen readers. Rows with focus or selected text, the live reply and pending approvals stay rendered.
+  Nothing unloads while a page that would go has selected text. If one has focus, the list takes it, so the keyboard
+  keeps scrolling.
+  A row's element is replaced when it starts or stops rendering, so find it again by id instead of keeping it.
+- **Only a new turn may scroll the list.** During a jump, pages don't load or unload and nothing else moves the reader.
+- **Search looks the same everywhere.** `ThreadSearchDialog` is a command palette opened with Command or Control F or
+  "Search in thread". Pressing the shortcut again uses the browser's find. A result opens centred and highlighted for 2 seconds.
+- **Say when something isn't shown.** A shortened reply says so and offers the rest. Never end one as if it were complete.
+
 ## Streamed agent replies
 
 Agent reply placeholders hand their local row identity to the first matching new

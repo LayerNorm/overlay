@@ -28,7 +28,7 @@ Both are off for normal users.
    - Two agent threads (A and B) visible in the sidebar, each with a unique sentinel line of text. Thread B should be long (500+ exchanges) to show transcript cost.
    - A start page where neither thread is open (for example `/app/agents`).
    - Prefer the deterministic Preview public-stream fixture below. Alternatively, an idle personal chat with no draft and permission to send synthetic prompts requires `PERF_ALLOW_SEND=1` and `PERF_PROMPT`. That exploratory live-model mode sends `PERF_RUNS + 1` messages, including a separate counter run excluded from latency samples. Respect paid-model QA policy.
-   - A DM with 1,000+ messages. The runner presses Load older messages until the loaded-message count reaches `PERF_DM_MIN_MESSAGES` (default 1000). Insufficient history fails rather than measuring a short thread.
+   - A DM with 1,000+ messages. The runner scrolls up until it has reached `PERF_DM_MIN_MESSAGES` different messages (default 1000). Far pages unload, so far fewer are loaded at once, and the page's rows and elements should stay level as it scrolls. Insufficient history fails rather than measuring a short thread.
 4. Run:
 
 ```sh

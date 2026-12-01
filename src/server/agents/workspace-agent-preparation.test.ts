@@ -42,7 +42,7 @@ beforeEach(() => {
   mocks.loadRoom.mockResolvedValue({
     directory: { agents: [agent] },
     latestUserText: 'Read the file',
-    history: [{ _id: 'question', authorKind: 'human', content: 'Read the file' }],
+    triggeringMessage: { _id: 'question', authorKind: 'human', content: 'Read the file', threadRootMessageId: 'root' },
     conversation: { title: 'Room', channelVisibility: 'private' },
     conversationType: 'channel',
     participants: [{ principalId: 'human-principal', principalType: 'human' }],
@@ -58,7 +58,7 @@ beforeEach(() => {
       },
     },
   })
-  mocks.buildContext.mockResolvedValue({ contextBlock: 'Saved memory', messages: [{ role: 'user', content: 'Read the file' }] })
+  mocks.buildContext.mockResolvedValue({ contextBlock: 'Saved memory' })
 })
 
 test('shared preparation uses the selected model and grants without reserving usage', async () => {
@@ -103,3 +103,17 @@ test('agent preparation admits only its configured model', async () => {
   expect(prepared.modelId).toBe('model-primary')
   expect(prepared.modelId).toBe('model-primary')
  })
+
+test('the lookup tools need the backend marker but no grant, and read only the triggering message\'s own thread', async () => {
+  const input = { actorUserId: 'user', agentId: 'agent', conversationId: 'room', messageId: 'question', memoryEnabled: false, workspaceId: 'workspace' }
+  const before = await prepareWorkspaceAgentInputs(input)
+  expect(before.threadMemoryReady).toBe(false)
+  expect(mocks.buildTooling.mock.calls[0]![0]).not.toHaveProperty('threadHistory')
+
+  mocks.gate.mockResolvedValue({ runtimeEntitlements: {}, paid: true, appSettings: { threadMemoryRevision: 'thread-memory-v1' } })
+  const after = await prepareWorkspaceAgentInputs(input)
+  expect(after).toMatchObject({ threadMemoryReady: true, threadRootMessageId: 'root' })
+  expect(mocks.buildTooling).toHaveBeenLastCalledWith(expect.objectContaining({
+    threadHistory: { threadRootMessageId: 'root' }, grant: expect.objectContaining({ allowedToolIds: ['files'] }),
+  }))
+})

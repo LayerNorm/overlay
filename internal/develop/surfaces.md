@@ -123,6 +123,28 @@ releases install without a restored cache.
 - **Mobile transcript tests and streamed text.** Shared Markdown paces streamed text word
   by word, so mounted transcript tests that grow a response must wait for the viewport to
   settle (`waitForSettledViewport`) before reading pointer targets or scroll baselines.
+- **Mobile transcripts load in pages.** `services/messageWindow.ts` runs `src/shared/chat/message-window.ts`
+  over Convex: one subscription per loaded page, ended when the page unloads. Start a new one for each
+  thread, workspace and account. If any page can't be read, it clears every message. Read messages only
+  through it; `convexPagination.ts` loads everything, so it is for chat lists. `lib/transcriptPaging.ts`
+  decides what to load and keep, and both kinds of transcript use it. Offline copies save only the newest
+  run of pages. They aren't saved per account, and nothing reads them; don't show them until they are.
+- **Mobile rooms and agent threads use `TranscriptList`, not a FlatList.** A FlatList tracks rows by
+  number, so it mounts the wrong ones when a page above the reader unloads. In `TranscriptList`, every
+  loaded row keeps a box and only rows near the screen have content. A live reply, the row last tapped
+  and, with a screen reader on, every loaded row stay mounted.
+  iOS holds the reader's place (`maintainVisibleContentPosition`). But when content gets shorter, iOS
+  first limits its place to the new length, then moves it by the full change. Brief space after the last
+  row prevents this, so don't remove it without testing on iOS: React Native for web can't show the bug.
+- **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
+  exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
+  the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a
+  row from its `message-scroller-item`, because what is inside an undrawn row has a size it doesn't have
+  on the page. iOS web views don't hold the reader's place, so the transcript does.
+- **Mobile Search in thread** (`ThreadSearchSheet`) is in the menu of personal chats, agent threads,
+  channels and DMs. Results open the page around a message: `TranscriptList` takes a `target` and centres
+  it, and the personal chat's web view starts at the turn. Both highlight it for 2 seconds. A result in a
+  reply thread opens that thread, which has no search of its own because a room's search includes it.
 
 ## Feature parity
 
@@ -144,6 +166,7 @@ open in a new tab there.
 | Agents and agent threads | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
+| Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
 | Automations | Yes | Yes | Yes |

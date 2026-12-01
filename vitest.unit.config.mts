@@ -31,6 +31,7 @@ export default defineConfig({
       'src/features/settings/components/ArchivedSettings.test.tsx',
       'src/components/providers/usePersonalChatTranscript.parallel.test.tsx',
       'src/components/providers/usePersonalConversationTranscript.test.tsx',
+      'src/components/providers/useMessageWindow.test.tsx',
       'src/components/providers/transcript-cache-client.test.tsx',
       'src/shared/chat/transcript-cache.test.ts',
       'src/components/layout/sidebar/BugReportDialog.test.tsx',

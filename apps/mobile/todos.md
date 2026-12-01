@@ -265,13 +265,10 @@ mobile phase. Mobile groundwork for each is already committed.
   `@DisplayName ` text, resolved to `mentionedPrincipalIds` on send — the
   same mechanism web uses.
 
-### 19. Pinned/saved sheets list only already-loaded messages
-- The pins/saved panels filter the in-memory transcript. A pin on a message
-  older than the loaded window won't appear until you page up to it (the pin
-  endpoint returns ids, not content; a per-message `?messageId=` fetch per
-  pin is possible but was left out to keep the sheets simple).
-- **Owner input could change:** hydrate each pinned/saved id via
-  `loadRoomMessages({messageId})` — small change.
+### 19. Pinned and Saved don't open a message
+- Both sheets list messages from anywhere in the room's history
+  (`rooms.pinnedMessages` and `rooms.savedMessages`). Neither opens one in
+  the transcript yet.
 
 ### 20. Room mentions are participant-scoped
 - In rooms, `@` searches room participants (people + agents) rather than the

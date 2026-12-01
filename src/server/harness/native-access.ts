@@ -299,7 +299,8 @@ export async function refreshNativeHarnessAccess(
   // A child asked by another agent is started by that agent's message, and its principal is the agent's.
   const requestedAt = access.principalId === humanPrincipalId
     ? directRequestAt(room.triggeringMessage, { userId: access.actorUserId, principalId: humanPrincipalId }) : undefined
-  return { agent, sharedRoom, ...(requestedAt === undefined ? {} : { directRequestAt: requestedAt }), latestUserText: room.latestUserText, includedItemIds: room.includedItems.map(item => item.id),
+  const threadRootMessageId = room.triggeringMessage?.threadRootMessageId
+  return { agent, sharedRoom, ...(threadRootMessageId ? { threadRootMessageId } : {}), ...(requestedAt === undefined ? {} : { directRequestAt: requestedAt }), latestUserText: room.latestUserText, includedItemIds: room.includedItems.map(item => item.id),
     entitlements: gate.runtimeEntitlements, paid: gate.paid,
     billingProgrammaticSubjectId,
     runStatus: state.status,

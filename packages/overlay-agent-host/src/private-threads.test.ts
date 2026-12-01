@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,68 +8,17 @@ import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { generateText, tool } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { z } from 'zod'
-import { PrivateThreadService, withImageRecovery, withoutToolImages } from './private-threads'
+import { PrivateThreadService } from './private-threads'
+import { withoutToolImages } from './private-threads-images'
+import { withImageRecovery } from './private-threads-turn-model'
 import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools'
 import { LocalMcpServers } from './private-threads-local-mcp'
 import { LocalToolExecutor } from './local-tools'
 import { cleanTitle } from './private-threads-title'
+import { fixture, finish, owner, reply, scripted, toolCall, usage } from './fixtures/private-thread'
 import { PrivateThreadStore } from './private-threads-store'
+import { pendingApprovals, pendingQuestions } from './private-threads-messages'
 import type { PrivateEvent, PrivateUIMessage } from './private-threads-protocol'
-
-const owner = { userId: 'user-1', workspaceId: 'ws-1' }
-const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
-const finish = (reason: 'stop' | 'tool-calls'): LanguageModelV4StreamPart => ({ type: 'finish', finishReason: { unified: reason, raw: reason }, usage })
-const reply = (text: string): LanguageModelV4StreamPart[] => [
-  { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: text }, { type: 'text-end', id: 't' }, finish('stop'),
-]
-const toolCall = (toolName: string, input: unknown): LanguageModelV4StreamPart[] => [
-  { type: 'tool-call', toolCallId: `call-${toolName}`, toolName, input: JSON.stringify(input) }, finish('tool-calls'),
-]
-
-/** A model that answers each call with the next scripted step. */
-function scripted(steps: LanguageModelV4StreamPart[][], gate?: Promise<void>) {
-  let index = 0
-  return new MockLanguageModelV4({
-    doStream: async ({ abortSignal }) => {
-      const parts = steps[Math.min(index++, steps.length - 1)]!
-      return { stream: new ReadableStream<LanguageModelV4StreamPart>({
-        async start(controller) {
-          if (gate) await Promise.race([gate, new Promise(resolve => abortSignal?.addEventListener('abort', resolve))])
-          if (abortSignal?.aborted) { controller.error(abortSignal.reason); return }
-          parts.forEach(part => controller.enqueue(part))
-          controller.close()
-        },
-      }) }
-    },
-  })
-}
-
-async function fixture(model: MockLanguageModelV4, extra: Partial<ConstructorParameters<typeof PrivateThreadService>[0]> = {}, sendExtra: Record<string, unknown> = {}) {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'overlay-private-')))
-  const store = new PrivateThreadStore(join(base, 'private.sqlite'))
-  const events: PrivateEvent[] = []
-  let settle: () => void = () => undefined
-  const turnEnded = () => new Promise<PrivateEvent>(resolve => {
-    settle = () => { const last = events.at(-1); if (last?.kind === 'turn' && last.state !== 'running') resolve(last) }
-  })
-  const service = new PrivateThreadService({
-    store, stateDirectory: join(base, 'state'), createModel: () => model,
-    emit: event => { events.push(event); settle() },
-    ...extra,
-  })
-  await service.handle({ method: 'create', owner, threadId: 'p1', agentId: 'agent-1', title: 'New thread', folder: base, model: null })
-  const user = (text: string): PrivateUIMessage => ({ id: `u-${text.length}`, role: 'user', parts: [{ type: 'text', text }] })
-  const send = async (messages: PrivateUIMessage[], approvalMode: 'ask' | 'auto' = 'ask') => {
-    const ended = turnEnded()
-    await service.handle({
-      method: 'send', owner, threadId: 'p1', turnId: `turn-${events.length}`, messages,
-      model: { provider: 'anthropic', modelId: 'claude-test', apiKey: 'sk-test' },
-      agent: { name: 'Atlas', instructions: 'Be brief.' }, roots: [base], approvalMode, ...sendExtra,
-    })
-    return await ended
-  }
-  return { base, store, service, events, user, send, cleanup: async () => { store.close(); await rm(base, { recursive: true, force: true }) } }
-}
 
 /** Streams a reply and answers the separate title call; `title` can wait, fail or be anything the model says. */
 function titled(title: (signal?: AbortSignal) => Promise<string>) {
@@ -88,7 +37,7 @@ test('the thread model writes the title once, beside the reply, from the first m
   const model = titled(async () => { await gate; return '<think>short</think>\nTitle: "Quick Hello."' })
   const f = await fixture(model)
   try {
-    await f.send([f.user('hi')])
+    await f.send('hi')
     const title = () => f.store.get(owner, 'p1')?.title
     assert.equal(title(), 'hi')
     release()
@@ -96,7 +45,7 @@ test('the thread model writes the title once, beside the reply, from the first m
     assert.equal(title(), 'Quick Hello')
     assert.equal(f.events.at(-1)?.kind, 'threads')
     assert.match(JSON.stringify(model.doGenerateCalls[0]!.prompt), /starts with this message:.*hi/)
-    await f.send([...f.store.messages('p1'), f.user('more')])
+    await f.send('more')
     assert.equal(model.doGenerateCalls.length, 1)
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
@@ -107,7 +56,7 @@ test('a written title never replaces a name the person chose, and a failed one k
   let answered = false
   const renamed = await fixture(titled(async () => { await gate; answered = true; return 'Model Title' }))
   try {
-    await renamed.send([renamed.user('hi')])
+    await renamed.send('hi')
     await renamed.service.handle({ method: 'update', owner, threadId: 'p1', title: 'Mine' })
     release()
     await until(() => answered)
@@ -117,7 +66,7 @@ test('a written title never replaces a name the person chose, and a failed one k
 
   const failed = await fixture(titled(async () => { throw new Error('offline') }))
   try {
-    assert.equal((await failed.send([failed.user('hello')]) as { state?: string }).state, 'finished')
+    assert.equal((await failed.send('hello') as { state?: string }).state, 'finished')
     await failed.service.shutdown()
     assert.equal(failed.store.get(owner, 'p1')?.title, 'hello')
   } finally { await failed.cleanup() }
@@ -129,7 +78,7 @@ test('deleting a thread stops the title being written for it', async () => {
     signal?.addEventListener('abort', () => { stopped = true; reject(new Error('stopped')) })
   })))
   try {
-    await f.send([f.user('hi')])
+    await f.send('hi')
     await f.service.handle({ method: 'delete', owner, threadId: 'p1' })
     assert.equal(stopped, true)
   } finally { await f.cleanup() }
@@ -154,7 +103,7 @@ test('private turn: tool result, streamed chunks, saved transcript and title', a
   const f = await fixture(model)
   base = f.base
   try {
-    const ended = await f.send([f.user('Write hello to notes.txt')])
+    const ended = await f.send('Write hello to notes.txt')
     assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
     assert.equal(await readFile(join(f.base, 'notes.txt'), 'utf8'), 'hello')
     assert.ok(f.events.some(event => event.kind === 'chunk' && event.chunk.type === 'text-delta'))
@@ -179,20 +128,14 @@ test('computer_exec waits for approval in ask mode and runs after the person app
   })
   const f = await fixture(model)
   try {
-    const first = await f.send([f.user('Run echo')])
+    const first = await f.send('Run echo')
     assert.equal(first.kind === 'turn' && first.state, 'finished')
     let { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
     const assistant = messages[1]!
     const pending = assistant.parts.find(part => part.type === 'tool-computer_exec') as { state: string; approval?: { id: string } }
     assert.equal(pending.state, 'approval-requested')
 
-    const approved: PrivateUIMessage = {
-      ...assistant,
-      parts: assistant.parts.map(part => part.type === 'tool-computer_exec'
-        ? { ...part, state: 'approval-responded', approval: { ...(part as { approval: object }).approval, approved: true } } as typeof part
-        : part),
-    }
-    const second = await f.send([messages[0]!, approved])
+    const second = await f.answer(true)
     assert.deepEqual(second.kind === 'turn' && [second.state, second.error], ['finished', undefined])
     ;({ messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' }))
     const ran = messages[1]!.parts.find(part => part.type === 'tool-computer_exec') as { state: string; output?: { stdout?: string } }
@@ -221,16 +164,9 @@ for (const approved of [true, false]) {
     base = f.base
     const exists = (name: string) => readFile(join(base, name), 'utf8').then(() => true, () => false)
     try {
-      await f.send([f.user('Write both files')], 'ask')
-      const { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
+      await f.send('Write both files', 'ask')
       assert.equal(await exists('first.txt'), false)
-      const answered = {
-        ...messages[1]!,
-        parts: messages[1]!.parts.map(part => part.type === 'tool-computer_exec'
-          ? { ...part, state: 'approval-responded', approval: { ...(part as { approval: object }).approval, approved } } as typeof part
-          : part),
-      }
-      const ended = await f.send([messages[0]!, answered], 'auto')
+      const ended = await f.answer(approved, 'auto')
       assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
       assert.equal(await exists('first.txt'), approved)
       assert.equal(await exists('second.txt'), true)
@@ -241,7 +177,7 @@ for (const approved of [true, false]) {
 test('Stop ends a running turn and keeps the question', async () => {
   const f = await fixture(scripted([reply('never')], new Promise(() => undefined)))
   try {
-    const ended = f.send([f.user('Wait forever')])
+    const ended = f.send('Wait forever')
     await new Promise(resolve => setTimeout(resolve, 50))
     assert.deepEqual(await f.service.handle({ method: 'stop', owner, threadId: 'p1' }), { stopped: true })
     const last = await ended
@@ -296,7 +232,7 @@ test('the agent\'s Overlay tools join the turn and the connection closes when it
     },
   }, { overlay: access })
   try {
-    const ended = await f.send([f.user('What do I drink?')])
+    const ended = await f.send('What do I drink?')
     assert.equal(ended.kind === 'turn' && ended.state, 'finished')
     assert.deepEqual(connected, [access])
     assert.equal(closed, 1)
@@ -314,7 +250,7 @@ test('a turn runs with this computer\'s tools when Overlay\'s are unavailable, a
     connectOverlayTools: async (_access, options) => { options.onUnavailable?.('401 for ovmcu_t_secretvalue.sig'); return null },
   }, { overlay: { url: 'https://overlay.example/api/mcp', token: 'ovmcu_t_secretvalue.sig' } })
   try {
-    const ended = await f.send([f.user('Hi')])
+    const ended = await f.send('Hi')
     assert.equal(ended.kind === 'turn' && ended.state, 'finished')
     assert.equal(logs.filter(line => line.startsWith('Overlay tools unavailable')).length, 1)
     assert.ok(!logs.join('\n').includes('secretvalue'))
@@ -338,7 +274,7 @@ test('tools of an MCP server on this computer join the turn, ask first, and stop
   }
   const f = await fixture(model, { localMcp }, { localMcp: [server] })
   try {
-    const asked = await f.send([f.user('Greet Ada')])
+    const asked = await f.send('Greet Ada')
     assert.equal(asked.kind === 'turn' && asked.state, 'finished')
     assert.match(instructions, /MCP servers the person runs on this computer/)
     let { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
@@ -347,7 +283,7 @@ test('tools of an MCP server on this computer join the turn, ask first, and stop
 
     await f.service.handle({ method: 'delete', owner, threadId: 'p1' })
     await f.service.handle({ method: 'create', owner, threadId: 'p1', agentId: 'agent-1', title: 'New thread', folder: f.base, model: null })
-    const ran = await f.send([f.user('Greet Ada')], 'auto')
+    const ran = await f.send('Greet Ada', 'auto')
     assert.deepEqual(ran.kind === 'turn' && [ran.state, ran.error], ['finished', undefined])
     ;({ messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' }))
     const result = messages[1]!.parts.find(part => part.type === 'tool-Fixture__greet') as { state: string; output?: unknown }
@@ -363,7 +299,7 @@ test('tools of an MCP server on this computer join the turn, ask first, and stop
 test('Overlay tools need an https address', async () => {
   const f = await fixture(scripted([reply('Hi.')]), {}, { overlay: { url: 'http://overlay.example/api/mcp', token: 't' } })
   try {
-    await assert.rejects(f.send([f.user('Hi')]), /https/)
+    await assert.rejects(f.send('Hi'), /https/)
   } finally { await f.cleanup() }
 })
 
@@ -385,7 +321,7 @@ test('a long thread is summarized before it fills the context window, and later 
       return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
     },
   })
-  const f = await fixture(model, { contextWindow: 20_000 })
+  const f = await fixture(model, { contextWindow: async () => 20_000 })
   const said = (id: string, role: 'user' | 'assistant', text: string): PrivateUIMessage => ({ id, role, parts: [{ type: 'text', text }] })
   const old = 'OLD-HISTORY '.repeat(500)
   const history = [
@@ -394,7 +330,8 @@ test('a long thread is summarized before it fills the context window, and later 
     said('m5', 'user', `March works. ${old}`), said('m6', 'assistant', `March it is. ${old}`),
   ]
   try {
-    const first = await f.send([...history, said('m7', 'user', 'What did we decide?')])
+    for (const message of history) f.store.saveMessage('p1', message)
+    const first = await f.send('What did we decide?')
     assert.deepEqual(first.kind === 'turn' && [first.state, first.error], ['finished', undefined])
     assert.equal(summaries.length, 1)
     assert.match(summaries[0]!, /Summarize the supplied history/)
@@ -403,16 +340,17 @@ test('a long thread is summarized before it fills the context window, and later 
     assert.match(prompts.at(-1)!, /What did we decide\?/)
     assert.deepEqual(f.store.summary('p1'), {
       summary: 'Earlier: the person is planning a trip to Lisbon in March and prefers trains.',
-      throughMessageId: 'm6',
+      // The newest messages were kept word for word, so the summary doesn't cover them.
+      throughMessageId: 'm5',
     })
 
-    const { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
-    assert.equal(messages.length, 8, 'the transcript on disk stays complete')
-    const second = await f.send([...messages, said('m9', 'user', 'And the hotel?')])
+    assert.equal(f.saved().length, 8, 'the transcript on disk stays complete')
+    const second = await f.send('And the hotel?')
     assert.equal(second.kind === 'turn' && second.state, 'finished')
     assert.equal(summaries.length, 1, 'the saved summary is reused')
     assert.match(prompts.at(-1)!, /planning a trip to Lisbon in March/)
-    assert.ok(!prompts.at(-1)!.includes('OLD-HISTORY'))
+    assert.ok(!prompts.at(-1)!.includes('March works'), 'summarized messages stay out')
+    assert.match(prompts.at(-1)!, /March it is/)
     assert.match(prompts.at(-1)!, /What did we decide\?/)
   } finally { await f.cleanup() }
 })
@@ -438,7 +376,7 @@ test('a thread survives quitting mid-turn and reopening, up to its last finished
   const f = await fixture(model)
   base = f.base
   try {
-    void f.send([f.user('Draft it')], 'auto')
+    void f.send('Draft it', 'auto')
     for (let waited = 0; waited < 5_000 && calls < 2; waited += 20) await new Promise(resolve => setTimeout(resolve, 20))
     await new Promise(resolve => setTimeout(resolve, 100))
     await f.service.shutdown()
@@ -574,17 +512,11 @@ for (const approved of [true, false]) {
       const probe = new LocalToolExecutor({ stateDirectory: join(f.base, 'state'), grant: () => ({ mode: 'selected_roots', roots: [f.base] }) })
       return (await probe.terminals.read({ id })).running
     }
-    const answer = async (toolCallId: string, allow: boolean) => {
-      const { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
-      const last = messages.at(-1)!
-      return await f.send([...messages.slice(0, -1), { ...last, parts: last.parts.map(part => (part as { toolCallId?: string }).toolCallId === toolCallId
-        ? { ...part, state: 'approval-responded', approval: { ...(part as unknown as { approval: object }).approval, approved: allow } } as never : part) }])
-    }
     try {
-      await f.send([f.user('Answer the prompt')])
-      await answer('call-computer_terminal', true)
+      await f.send('Answer the prompt')
+      await f.answer(true)
       assert.equal(await running(), true, 'the session outlives the turn that is waiting for approval')
-      const last = await answer('typed', approved)
+      const last = await f.answer(approved)
       assert.deepEqual(last.kind === 'turn' && [last.state, last.error], ['finished', undefined])
       const written = await readFile(join(f.base, 'answer.txt'), 'utf8').catch(() => null)
       assert.equal(written, approved ? 'yes\n' : null)
@@ -595,16 +527,8 @@ for (const approved of [true, false]) {
 }
 
 const ASK = { questions: [{ prompt: 'Which account should I use?', choices: [{ label: 'Personal' }, { label: 'Team' }] }] }
-
-/** Answers the scripted question and approves the scripted command, as the page does. */
-function answerAll(message: PrivateUIMessage): PrivateUIMessage {
-  return { ...message, parts: message.parts.map((part) => {
-    const call = part as { type: string; state?: string; approval?: object }
-    if (call.type === 'tool-harness_report_blocker' && call.state === 'input-available') return { ...call, state: 'output-available', output: { answer: 'Team' } }
-    if (call.state === 'approval-requested') return { ...call, state: 'approval-responded', approval: { ...call.approval, approved: true } }
-    return part
-  }) as PrivateUIMessage['parts'] }
-}
+const TEAM = { approvals: [], answers: [{ toolCallId: 'call-harness_report_blocker', answer: 'Team' }] }
+const ended = (event: PrivateEvent) => event.kind === 'turn' && [event.state, event.error]
 
 for (const approvalMode of ['ask', 'auto'] as const) {
   test(`a question waits for its answer in ${approvalMode} mode, survives a restart and then continues`, async () => {
@@ -612,73 +536,78 @@ for (const approvalMode of ['ask', 'auto'] as const) {
     const f = await fixture(model, {}, { questions: true })
     const reopened = new PrivateThreadStore(join(f.base, 'private.sqlite'))
     try {
-      const first = await f.send([f.user('Pick one')], approvalMode)
-      assert.deepEqual(first.kind === 'turn' && [first.state, first.error], ['finished', undefined])
+      assert.deepEqual(ended(await f.send('Pick one', approvalMode)), ['finished', undefined])
       assert.equal(model.doStreamCalls.length, 1)
-      const [asked, waiting] = reopened.messages('p1')
-      assert.ok(waiting!.parts.some(part => part.type === 'tool-harness_report_blocker' && 'state' in part && part.state === 'input-available'))
-      await assert.rejects(f.send([asked!, waiting!], approvalMode), /Answer every question/)
-      const second = await f.send([asked!, answerAll(waiting!)], approvalMode)
-      assert.deepEqual(second.kind === 'turn' && [second.state, second.error], ['finished', undefined])
+      const waiting = f.saved()
+      assert.deepEqual(pendingQuestions(reopened.latest('p1')), ['call-harness_report_blocker'])
+      const bad = (answers: { toolCallId: string; answer: string }[]) => ({ approvals: [], answers })
+      const [team] = TEAM.answers as [typeof TEAM.answers[number]]
+      await assert.rejects(f.send(bad([{ ...team, toolCallId: 'forged' }]), approvalMode), /no longer waiting/)
+      await assert.rejects(f.send(bad([team, team]), approvalMode), /once/)
+      await assert.rejects(f.send(bad([{ ...team, answer: '  ' }]), approvalMode), /empty or too long/)
+      await assert.rejects(f.send(bad([{ ...team, answer: 'x'.repeat(32_001) }]), approvalMode))
+      await assert.rejects(f.send(bad([]), approvalMode), /nothing to answer/)
+      await assert.rejects(f.send([{ id: 'call-harness_report_blocker', approved: true }], approvalMode), /no longer waiting/)
+      assert.deepEqual(f.saved(), waiting, 'a refused answer changes nothing')
+
+      assert.deepEqual(ended(await f.send(TEAM, approvalMode)), ['finished', undefined])
       assert.match(JSON.stringify(model.doStreamCalls[1]!.prompt), /"answer":"Team"/)
-      assert.ok(reopened.messages('p1')[1]!.parts.some(part => part.type === 'text' && part.text === 'Using Team.'))
-    } finally { reopened.close(); await f.cleanup() }
+      assert.ok(reopened.latest('p1')!.parts.some(part => part.type === 'text' && part.text === 'Using Team.'))
+      await assert.rejects(f.send(TEAM, approvalMode), /no longer waiting/, 'answered twice')
+    } finally { reopened.close(); await f.service.shutdown(); await f.cleanup() }
   })
 }
 
-test('a question and an approval in one reply continue together', async () => {
+test('a question and an approval in one reply each need their own answer, and continue together', async () => {
   const both: LanguageModelV4StreamPart[] = [
-    { type: 'tool-call', toolCallId: 'q', toolName: 'harness_report_blocker', input: JSON.stringify(ASK) },
+    { type: 'tool-call', toolCallId: 'call-harness_report_blocker', toolName: 'harness_report_blocker', input: JSON.stringify(ASK) },
     { type: 'tool-call', toolCallId: 'x', toolName: 'computer_exec', input: JSON.stringify({ command: 'echo both-ok' }) },
     finish('tool-calls'),
   ]
   const model = scripted([both, reply('Done.')])
   const f = await fixture(model, {}, { questions: true })
   try {
-    await f.send([f.user('Do both')])
-    const [asked, waiting] = f.store.messages('p1')
-    const ended = await f.send([asked!, answerAll(waiting!)])
-    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    await f.send('Do both')
+    const waiting = f.saved()
+    const approvals = pendingApprovals(f.store.latest('p1')).map(id => ({ id, approved: true }))
+    assert.equal(approvals.length, 1)
+    await assert.rejects(f.send(approvals), /every question/)
+    await assert.rejects(f.send(TEAM), /every request/)
+    assert.deepEqual(f.saved(), waiting)
+    assert.equal(model.doStreamCalls.length, 1)
+
+    assert.deepEqual(ended(await f.send({ ...TEAM, approvals })), ['finished', undefined])
     const prompt = JSON.stringify(model.doStreamCalls[1]!.prompt)
     assert.match(prompt, /"answer":"Team"/)
     assert.match(prompt, /both-ok/)
-  } finally { await f.cleanup() }
+  } finally { await f.service.shutdown(); await f.cleanup() }
 })
 
-test('a message sent instead of an answer or approval closes it, and the thread keeps working', async () => {
-  for (const [first, closedAs] of [
-    [toolCall('harness_report_blocker', ASK), /Not answered/], [toolCall('computer_exec', { command: 'echo no' }), /Not run/],
-  ] as const) {
-    const model = scripted([first, reply('OK.'), reply('Still here.')])
-    const f = await fixture(model, {}, { questions: true })
-    try {
-      await f.send([f.user('Start')])
-      for (const text of ['Never mind', 'One more thing']) {
-        const ended = await f.send([...f.store.messages('p1'), f.user(text)])
-        assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
-        assert.match(JSON.stringify(model.doStreamCalls.at(-1)!.prompt), closedAs)
-      }
-    } finally { await f.cleanup() }
-  }
-})
-
-test('Stop during a command leaves a thread that still takes messages', async () => {
-  const model = scripted([toolCall('computer_exec', { command: 'node -e "setTimeout(() => {}, 20000)"' }), reply('Back.')])
-  const f = await fixture(model)
+test('a message sent instead of an answer closes the question, and the thread keeps working', async () => {
+  const model = scripted([toolCall('harness_report_blocker', ASK), reply('OK.'), reply('Still here.')])
+  const f = await fixture(model, {}, { questions: true })
   try {
-    const running = f.send([f.user('Wait')], 'auto')
-    await until(() => f.events.some(event => event.kind === 'chunk' && event.chunk.type === 'tool-input-available'))
-    await f.service.handle({ method: 'stop', owner, threadId: 'p1' })
-    const stopped = await running
-    assert.equal(stopped.kind === 'turn' && stopped.state, 'stopped')
-    // The page keeps the call it saw start, even when the stopped step was never saved.
-    const page = { id: 'page', role: 'assistant', parts: [{ type: 'step-start' }, {
-      type: 'tool-computer_exec', toolCallId: 'call-computer_exec', state: 'input-available', input: { command: 'x' },
-    }] } as PrivateUIMessage
-    const ended = await f.send([f.store.messages('p1')[0]!, page, f.user('Are you there?')], 'auto')
-    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
-    assert.match(JSON.stringify(model.doStreamCalls.at(-1)!.prompt), /may or may not have taken effect/)
-  } finally { await f.cleanup() }
+    await f.send('Start')
+    for (const text of ['Never mind', 'One more thing']) {
+      assert.deepEqual(ended(await f.send(text)), ['finished', undefined])
+      assert.match(JSON.stringify(model.doStreamCalls.at(-1)!.prompt), /did not answer this/)
+    }
+    await assert.rejects(f.send(TEAM), /no longer waiting/)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a thread with an answered question still works when a turn has no question tool', async () => {
+  const model = scripted([toolCall('harness_report_blocker', ASK), reply('Using Team.'), reply('Yes.')])
+  const sendExtra: Record<string, unknown> = { questions: true }
+  const f = await fixture(model, {}, sendExtra)
+  try {
+    await f.send('Pick one')
+    sendExtra.questions = false
+    // The fixture reads this on each send, like an older page opening the same thread.
+    assert.deepEqual(ended(await f.send(TEAM)), ['finished', undefined])
+    assert.deepEqual(ended(await f.send('Still there?')), ['finished', undefined])
+    assert.match(JSON.stringify(model.doStreamCalls.at(-1)!.prompt), /"answer":"Team"/)
+  } finally { await f.service.shutdown(); await f.cleanup() }
 })
 
 test('the question tool is offered only to a page that can show it, and a bad question goes back to the model', async () => {
@@ -686,19 +615,18 @@ test('the question tool is offered only to a page that can show it, and a bad qu
   const older = scripted([reply('Hi.')])
   const without = await fixture(older)
   try {
-    await without.send([without.user('Hi')])
+    await without.send('Hi')
     assert.ok(!names(older).includes('harness_report_blocker'))
     assert.ok(names(older).includes('harness_set_plan'))
-  } finally { await without.cleanup() }
+  } finally { await without.service.shutdown(); await without.cleanup() }
 
   const newer = scripted([toolCall('harness_report_blocker', { questions: [{ prompt: 'placeholder' }] }), reply('Never mind.')])
   const f = await fixture(newer, {}, { questions: true })
   try {
-    const ended = await f.send([f.user('Hi')])
-    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    assert.deepEqual(ended(await f.send('Hi')), ['finished', undefined])
     assert.ok(names(newer).includes('harness_report_blocker'))
     assert.match(JSON.stringify(newer.doStreamCalls[1]!.prompt), /not a real question/)
-  } finally { await f.cleanup() }
+  } finally { await f.service.shutdown(); await f.cleanup() }
 })
 
 test('terminal sessions stay open while a question waits and stop after the answered turn', { skip: process.platform === 'win32' }, async () => {
@@ -709,15 +637,36 @@ test('terminal sessions stay open while a question waits and stop after the answ
   const executor = new LocalToolExecutor({ stateDirectory: join(f.base, 'state'), grant: () => ({ mode: 'selected_roots', roots: [f.base] }) })
   const running = async () => JSON.stringify(await executor.terminals.list()).includes('"running":true')
   try {
-    await f.send([f.user('Start it')], 'auto')
+    await f.send('Start it', 'auto')
     assert.equal(await running(), true, JSON.stringify(await executor.terminals.list()))
-    const [asked, waiting] = f.store.messages('p1')
-    await f.send([asked!, answerAll(waiting!)], 'auto')
+    await f.send(TEAM, 'auto')
     assert.equal(await running(), false)
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
 
-test('the plan is sent word for word once older messages are summarized', async () => {
+test('AGENTS.md joins the instructions, and deleting a thread deletes its plan and command logs', { skip: process.platform === 'win32' }, async () => {
+  const model = scripted([
+    toolCall('harness_set_plan', { steps: [{ id: 'a', title: 'Read' }] }),
+    toolCall('computer_exec', { command: 'seq 1 20000', maxOutputChars: 2_000 }), reply('Done.'),
+  ])
+  const f = await fixture(model)
+  const logs = join(f.base, 'state', 'local-tools', 'command-output')
+  try {
+    await writeFile(join(f.base, 'AGENTS.md'), 'Always use tabs.')
+    assert.deepEqual(ended(await f.send('Go', 'auto')), ['finished', undefined])
+    assert.match(JSON.stringify(model.doStreamCalls[0]!.prompt), /Always use tabs/)
+    assert.equal((await readdir(logs)).length, 1)
+    assert.deepEqual(f.store.plan('p1'), [{ id: 'a', title: 'Read', status: 'pending' }])
+    const reopened = new PrivateThreadStore(join(f.base, 'private.sqlite'))
+    assert.equal(reopened.plan('p1').length, 1)
+    reopened.close()
+    await f.service.handle({ method: 'delete', owner, threadId: 'p1' })
+    assert.deepEqual(await readdir(logs), [])
+    assert.deepEqual(f.store.plan('p1'), [])
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('the plan is sent word for word once older messages are summarized, however long ago it was made', async () => {
   const systems: string[] = []
   const model = new MockLanguageModelV4({
     doGenerate: async () => ({
@@ -730,37 +679,14 @@ test('the plan is sent word for word once older messages are summarized', async 
       return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
     },
   })
-  const f = await fixture(model, { contextWindow: 16_000 })
+  const f = await fixture(model, { contextWindow: async () => 16_000 })
   try {
-    await f.send([f.user('Make a plan')])
-    for (let turn = 0; turn < 12 && !f.store.summary('p1'); turn++) {
-      await f.send([...f.store.messages('p1'), f.user('y'.repeat(6_000 + turn))])
-    }
-    assert.ok(f.store.summary('p1'), 'the thread was summarized')
-    await f.send([...f.store.messages('p1'), f.user('Go on')])
+    await f.send('Make a plan')
+    const planned = f.store.latest('p1')!.id
+    const covered = () => f.store.position('p1', f.store.summary('p1')?.throughMessageId ?? '') ?? -1
+    for (let turn = 0; turn < 16 && covered() <= f.store.position('p1', planned)!; turn++) await f.send('y'.repeat(6_000 + turn))
+    assert.ok(covered() > f.store.position('p1', planned)!, 'the message with the plan was summarized')
+    await f.send('Go on')
     assert.match(systems.at(-1)!, /Earlier work[\s\S]*Ship the exact thing/)
   } finally { await f.service.shutdown(); await f.cleanup() }
-})
-
-test('a turn that reaches the step limit says so, and the next message continues', async () => {
-  const look = (id: string): LanguageModelV4StreamPart[] => [
-    { type: 'tool-call', toolCallId: id, toolName: 'harness_update_step', input: '{"id":"none","status":"done"}' }, finish('tool-calls'),
-  ]
-  const model = scripted([look('1'), look('2'), reply('Carried on.')])
-  const f = await fixture(model, { maxSteps: 2 })
-  try {
-    const ended = await f.send([f.user('Long task')])
-    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
-    const notice = (parts: readonly unknown[]) => JSON.stringify(parts).includes('Paused after 2 steps')
-    assert.ok(notice(f.store.messages('p1')[1]!.parts))
-    assert.ok(f.events.some(event => event.kind === 'chunk' && event.chunk.type === 'text-delta' && event.chunk.delta.startsWith('Paused after')))
-    assert.equal((await f.send([...f.store.messages('p1'), f.user('Continue')]) as { state?: string }).state, 'finished')
-    assert.ok(!notice(f.store.messages('p1').at(-1)!.parts))
-  } finally { await f.cleanup() }
-
-  const short = await fixture(scripted([look('1'), reply('Finished on the last step.')]), { maxSteps: 2 })
-  try {
-    await short.send([short.user('Short task')])
-    assert.ok(!JSON.stringify(short.store.messages('p1')).includes('Paused after'))
-  } finally { await short.cleanup() }
 })

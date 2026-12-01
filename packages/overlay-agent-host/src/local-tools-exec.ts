@@ -44,6 +44,8 @@ export async function runLocalExec(
   }
   const timer = setTimeout(kill, input.timeoutMs)
   signal?.addEventListener('abort', kill, { once: true })
+  // Stopped while the folder was being checked: the event has already passed.
+  if (signal?.aborted) kill()
   try {
     const exitCode = await new Promise<number>((resolvePromise, reject) => {
       child.once('error', reject)

@@ -28,6 +28,8 @@ type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }
 export interface AssistantVisualBlocksProps {
   onWorkExpandedChange?: (expanded: boolean) => void
   workDetails?: import('react').ReactNode
+  /** Shown above the reply whether or not its work is open. */
+  replyDetails?: import('react').ReactNode
   /** Ordered tools, text, reasoning, and file parts as they appear in the message. */
   blocks: AssistantVisualBlock[]
   /** Stable prefix for React keys — the exchange index in a transcript, the message id elsewhere. */
@@ -94,6 +96,7 @@ export function AssistantVisualBlocks({
   onGeneratedUiChange,
   onWorkExpandedChange,
   workDetails,
+  replyDetails,
 }: AssistantVisualBlocksProps) {
   const segments = useMemo(() => buildAssistantVisualSegments(blocks), [blocks])
   const toolChainFlags = useMemo(() => computeToolChainFlags(segments), [segments])
@@ -176,6 +179,7 @@ export function AssistantVisualBlocks({
       )}
       {plan && planSettled && workExpanded ? <RunPlan steps={plan} phase={planPhase} /> : null}
       {workExpanded ? workDetails : null}
+      {replyDetails}
       {segments.map((seg, segIdx) => {
         if (!workExpanded && collapsedSet.has(segIdx)) return null
         const chain = toolChainFlags[segIdx]!

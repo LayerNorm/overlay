@@ -59,6 +59,8 @@ async function freshTooling(call: NativeToolCall) {
     actorUserId: call.access.actorUserId, agentPrincipalId: call.access.agentPrincipalId,
     conversationId: call.access.conversationId, effectiveModelId: call.context.modelId,
     inheritedSharedRoom: authority.sharedRoom, directRequestAt: authority.directRequestAt,
+    // The run was only given these tools if the backend has them; which thread they read is decided again here.
+    threadHistory: authority.threadRootMessageId ? { threadRootMessageId: authority.threadRootMessageId } : {},
     entitlements: authority.entitlements, paid: authority.paid,
     grant: { agentId: agent.id, allowedToolIds: agent.allowedToolIds, isDefaultMaster: Boolean(agent.isDefault) },
     approvalMode: agent.permissionMode === 'auto' ? 'auto' : 'ask', computerApprovalContext: 'work',

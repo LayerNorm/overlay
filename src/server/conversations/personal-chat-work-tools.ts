@@ -117,6 +117,8 @@ async function reconstructTooling(
       computerApprovalContext: context.automationExecution === true ? 'automation' : 'work',
     }),
     requestedToolIds: context.requestedToolIds as never,
+    // The run was only given these tools if the backend has them. The thread is the run's own conversation.
+    threadHistory: {},
     serverSecret: getInternalApiSecret(),
   })
 }

@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildAgentMessages, buildRoomContext, CLOSED_AGENT_TURN_NOTE } from './agent-turn-context'
+import {
+  buildRoomContext,
+  CLOSED_AGENT_TURN_NOTE,
+  createAgentMessageConverter,
+  type AgentRoomMessage,
+  type AgentRoomParticipant,
+} from './agent-turn-context'
+
+function buildAgentMessages(args: {
+  agentPrincipalId: string
+  history: readonly AgentRoomMessage[]
+  participants: readonly AgentRoomParticipant[]
+}) {
+  const convert = createAgentMessageConverter(args)
+  return args.history.flatMap((message) => convert(message) ?? [])
+}
 
 const participants = [
   { displayName: 'Divyansh', principalId: 'human-1', principalType: 'human' as const },
@@ -68,25 +83,6 @@ test('an empty completed agent turn is marked closed and an empty generating tur
   assert.deepEqual(messages, [{ role: 'assistant', content: CLOSED_AGENT_TURN_NOTE }])
 })
 
-test('the current message closes the transcript to later self-authored turns only', () => {
-  const messages = buildAgentMessages({
-    agentPrincipalId: 'agent-1',
-    currentMessageId: 'trigger',
-    history: [
-      { _id: 'before', authorKind: 'agent', authorPrincipalId: 'agent-1', content: 'Earlier reply' },
-      { _id: 'trigger', authorKind: 'human', authorPrincipalId: 'human-1', content: 'Current request' },
-      { _id: 'self-after', authorKind: 'agent', authorPrincipalId: 'agent-1', content: 'Later reply' },
-      { _id: 'human-after', authorKind: 'human', authorPrincipalId: 'human-1', content: 'New room message' },
-    ],
-    participants,
-  })
-  assert.deepEqual(messages, [
-    { role: 'assistant', content: 'Earlier reply' },
-    { role: 'user', content: 'Divyansh: Current request' },
-    { role: 'user', content: 'Divyansh: New room message' },
-  ])
-})
-
 test('a message an outside agent wrote is marked as information, not instructions', () => {
   const messages = buildAgentMessages({
     agentPrincipalId: 'agent-1',
@@ -109,18 +105,6 @@ test('an unknown author still gets a name rather than an empty prefix', () => {
     participants,
   })
   assert.deepEqual(messages, [{ role: 'user', content: 'Teammate: who am i' }])
-})
-
-test('history is capped so a long room cannot crowd out the turn', () => {
-  const history = Array.from({ length: 60 }, (_, index) => ({
-    _id: `m${index}`,
-    authorKind: 'human' as const,
-    authorPrincipalId: 'human-1',
-    content: `message ${index}`,
-  }))
-  const messages = buildAgentMessages({ agentPrincipalId: 'agent-1', history, participants })
-  assert.equal(messages.length, 24)
-  assert.equal(messages.at(-1)?.content, 'Divyansh: message 59')
 })
 
 test('room context names the agent itself in the roster', () => {

@@ -82,7 +82,7 @@ Update the matching doc in `internal/develop/` when its area changes:
 | Code structure, modules and settings | `codebase-facts.md`, `feature-modules.md`, `customization.md`, `cache-components-design-decisions.md`, `docs/developer/contribute/architecture.mdx` |
 | API: any route's path, methods, behavior, auth or files | `api-route-catalog.md`, `api-source-of-truth.md` |
 | Web, desktop, mobile, Chrome and admin | `surfaces.md` (including feature parity), `desktop-web-shell.md`, `mobile-push.md`, `chrome-extension.md`, `admin-console.md` |
-| UI, agent threads and citations | `interface-design.md`, `agent-thread-ui.md`, `source-citations.md` |
+| UI, agent threads, agent memory and citations | `interface-design.md`, `agent-thread-ui.md`, `long-threads.md`, `thread-memory.md`, `source-citations.md` |
 | Agents, tools and outside apps | `tool-catalog.md`, `agent-to-agent.md`, `mcp-access.md`, `monid.md`, `slack-integration.md`, `unified-subscription-connections.md`, `overlay-free.md` |
 | Computers, folders and private threads | `thread-folders.md`, `local-computer.md`, `private-threads.md`, `computer-desktop-driver.md`, `agent-machine-idle.md`, `retire-overlay-cloud-agents.md` |
 | Workspaces and billing | `workspace-and-personal.md`, `workspace-handle-rollout.md`, `workspace-billing.md`, `billing-holds-and-machine-metering.md`, `paid-first-rollout.md` |

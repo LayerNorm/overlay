@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { threadActivity } from './thread-activity'
+import { threadActivity, withLiveActivity } from './thread-activity'
 
 const call = (toolCallId: string, toolName: string, toolInput: Record<string, unknown>, toolOutput?: unknown, state = 'output-available') => ({
   type: 'tool-invocation', toolInvocation: { toolCallId, toolName, state, toolInput, toolOutput },
@@ -49,4 +49,12 @@ test('edits to the same file add up their line counts', () => {
     ],
   }])
   assert.deepEqual(activity.edits, [{ path: 'src/a.ts', added: 5, removed: 3 }])
+})
+
+test('saved activity takes its newer versions from the loaded messages and skips a gap before it', () => {
+  const at = (id: string, createdAt: number, status: 'generating' | 'completed' = 'completed') => ({ id, authorKind: 'agent', createdAt, status })
+  const saved = [at('m5', 5), at('m6', 6)]
+  const loaded = [at('m1', 1), at('m2', 2), at('m6', 6, 'generating'), at('m7', 7)]
+  assert.deepEqual(withLiveActivity(saved, loaded), [at('m5', 5), at('m6', 6, 'generating'), at('m7', 7)])
+  assert.equal(withLiveActivity([], loaded), loaded)
 })

@@ -7,9 +7,10 @@ import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { generateText, streamText } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { decodeRelayJson, encodeRelayJson, type PrivateModelRelayRequest } from '@layernorm/overlay-agent-bridge-protocol'
-import { contextWindowFor } from './private-threads-context'
+import { modelContextWindow } from './private-threads-models'
 import { createOverlayRelayModel } from './private-threads-overlay-model'
-import { createModel, PrivateThreadService } from './private-threads'
+import { PrivateThreadService } from './private-threads'
+import { createModel } from './private-threads-turn-model'
 import { PrivateThreadStore } from './private-threads-store'
 import type { PrivateEvent, PrivateTurnModel } from './private-threads-protocol'
 
@@ -46,7 +47,7 @@ test('a turn runs on a provider connection through the relay and records it with
   try {
     await f.instance.handle({
       method: 'send', owner, threadId: 'p1', turnId: 't1',
-      messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
+      input: { message: { id: 'u1', text: 'Hi' } },
       model: { provider: 'overlay', modelId: connection, relay },
       agent: { name: 'Atlas' }, roots: [f.base],
     })
@@ -61,7 +62,7 @@ test('the relay needs https, and Mac plan sign-ins are gone', async () => {
   const f = await service()
   const send = (model: Record<string, unknown>) => f.instance.handle({
     method: 'send', owner, threadId: 'p1', turnId: 't1',
-    messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
+    input: { message: { id: 'u1', text: 'Hi' } },
     model: model as never, agent: { name: 'Atlas' }, roots: [f.base],
   })
   try {
@@ -74,8 +75,28 @@ test('the relay needs https, and Mac plan sign-ins are gone', async () => {
 test('relay models are built for Overlay models and connections', () => {
   const model = createModel({ provider: 'overlay', modelId: connection, relay }) as { provider: string; modelId: string }
   assert.deepEqual([model.provider, model.modelId], ['overlay', connection])
-  assert.equal(contextWindowFor('overlay', 'anthropic/claude-sonnet-4.6'), 200_000)
-  assert.equal(contextWindowFor('overlay', connection), contextWindowFor('overlay', 'unknown/model'))
+})
+
+test('context windows come from the catalog or the provider, and the safe default when neither says', async () => {
+  const requests: string[] = []
+  const answering = (body: unknown, status = 200) => (async (url: string, init: RequestInit) => {
+    requests.push(url)
+    assert.equal(init.redirect, 'error')
+    return Response.json(body, { status })
+  }) as unknown as typeof fetch
+  const never = (async () => { throw new Error('offline') }) as unknown as typeof fetch
+  const key = { apiKey: 'sk-test' }
+  assert.equal(await modelContextWindow({ provider: 'overlay', modelId: 'x', relay, contextWindow: 1_000_000 }, never), 1_000_000)
+  assert.equal(await modelContextWindow({ provider: 'overlay', modelId: connection, relay }, never), 128_000)
+  assert.equal(await modelContextWindow({ provider: 'openai', modelId: 'gpt-x', ...key }, never), 128_000)
+  assert.equal(await modelContextWindow({ provider: 'anthropic', modelId: 'claude-x', ...key }, never), 128_000)
+  assert.equal(await modelContextWindow({ provider: 'anthropic', modelId: 'claude-x', ...key }, answering({}, 500)), 128_000)
+  assert.equal(await modelContextWindow({ provider: 'anthropic', modelId: 'claude-x', ...key }, answering({ max_input_tokens: 700_000 })), 700_000)
+  assert.equal(await modelContextWindow({ provider: 'anthropic', modelId: 'claude-x', ...key }, never), 700_000, 'asked once while the host runs')
+  assert.equal(await modelContextWindow({ provider: 'google', modelId: 'gemini-x', ...key }, answering({ inputTokenLimit: 2_000_000 })), 2_000_000)
+  const openRouter = { data: [{ id: 'other' }, { id: 'lab/model', context_length: 300_000, top_provider: { context_length: 160_000 } }] }
+  assert.equal(await modelContextWindow({ provider: 'openrouter', modelId: 'lab/model', ...key }, answering(openRouter)), 160_000)
+  assert.ok(!requests.join().includes('sk-test'), 'keys are never put in an address')
 })
 
 test('Overlay models stream through the relay with the turn token and nothing else', async () => {

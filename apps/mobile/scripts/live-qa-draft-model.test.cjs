@@ -33,12 +33,13 @@ function storage() {
   let failure = false
   const service = loadCode(fs.readFileSync(path.join(root, 'services/chatStorage.ts'), 'utf8'), {
     '@react-native-async-storage/async-storage': {}, '@overlay/chat-core': {},
-    './appApi': {}, '../../../src/shared/chat/public-stream-projection': {}, './convexPagination': { queryAllPages: async () => [] }, '../lib/agentThread': {},
+    './appApi': {}, '../../../src/shared/chat/public-stream-projection': {}, './messageWindow': {}, '../lib/transcriptPaging': {},
+    '../../../src/shared/chat/transcript-limits': { transcriptPageMessages: () => 30 }, './convexPagination': { queryAllPages: async () => [] }, '../lib/agentThread': {},
     '../lib/toNativeChatMessage': loadNativeChatMessageMapper(),
     './chatTypes': { generateChatId: () => 'chat-generated' },
     './modeState': { getCurrentMode: () => 'personal' },
     './convexClient': {
-      api: { chat: { personal: { rename: 'rename', setPreferences: 'preferences', create: 'create', getSummary: 'summary', getMessages: 'messages' } } },
+      api: { chat: { personal: { rename: 'rename', setPreferences: 'preferences', create: 'create', getSummary: 'summary', messagePage: 'messages' } } },
       convexWorkspaceId: () => 'workspace',
       async mutateConvex(reference, args) {
         calls.push([reference, clean(args)])
@@ -48,7 +49,7 @@ function storage() {
       },
       async queryConvex(reference) {
         if (reference === 'summary') return { _id: 'durable-conversation', title: 'New chat', askModelIds: ['picked'], actModelId: 'picked', lastMode: 'act', createdAt: 1, lastModified: 1 }
-        return { page: [] }
+        return { messages: [], positions: [], complete: true }
       },
     },
   })

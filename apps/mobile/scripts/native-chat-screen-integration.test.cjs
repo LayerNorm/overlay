@@ -18,6 +18,7 @@ const state = {
   stopCalls: [], stopGate: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, historyLoads: 0, replaceCalls: [],
   routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
   focusSubscriptions: new Set(), focused: true, listRows: new Map(), personalChatListeners: [],
+  pageCalls: [], openTurn: true, refreshed: null,
 }
 let uuid = 0
 const tick = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -72,9 +73,15 @@ const storage = {
   loadChat: async (id, workspaceId) => { state.loads.push({ id, workspaceId }); return state.pendingLoad ? state.pendingLoad(id, workspaceId) : fixture(id) },
   loadChatsMeta: async () => { state.historyLoads++; return state.history }, saveChat: async (chat, workspaceId) => { state.saveCalls.push({ chat, workspaceId }) }, subscribeChats: () => () => {},
   subscribePersonalChat: (conversationId, onValue) => {
-    const listener = { conversationId, onValue, active: true }
+    const listener = { conversationId, onValue: (chat, paging = NO_TRANSCRIPT_PAGING) => onValue(chat, paging), active: true }
     state.personalChatListeners.push(listener)
-    return () => { listener.active = false }
+    const call = (name, result) => (...args) => { state.pageCalls.push([name, ...args]); return result }
+    return {
+      loadOlder: call('loadOlder'), loadNewer: call('loadNewer'), showLatest: call('showLatest'), keepPages: call('keepPages'),
+      openTurn: async turnId => { state.pageCalls.push(['openTurn', turnId]); return state.openTurn },
+      refresh: async turnId => { state.pageCalls.push(['refresh', turnId]); return state.refreshed },
+      stop: () => { listener.active = false },
+    }
   }, setPersonalChatRead: async () => {}, setLastOpenedChatId: async (id, workspaceId) => {
     state.lastOpenedWrites.push({ id, workspaceId })
     if (state.lastOpenedGate) await state.lastOpenedGate.promise
@@ -121,6 +128,7 @@ const navigation = { setParams(params) {
     return next
   })
 } }
+const { NO_TRANSCRIPT_PAGING } = require('../lib/transcriptPaging.ts')
 const originalLoad = Module._load
 Module._load = function (request, parent, isMain) {
   const filename = parent?.filename || ''
@@ -196,6 +204,7 @@ Module._load = function (request, parent, isMain) {
         }
         return next
       } }, '../../hooks/useTheme': { useTheme }, '../../constants/theme': { borderRadius: { lg: 8, full: 99 }, fontSize: { sm: 12, md: 16 }, spacing: { sm: 8, md: 12, lg: 16, xl: 24 } },
+      './ThreadSearchSheet': { ThreadSearchSheet: props => { state.searchSheet = props; return null } }, '../../services/threadSearch': { personalChatSearch: (...scope) => scope },
       './Composer': { Composer: MockComposer }, './RoomSheets': { RoomConfirmDialog: p => { state.confirmation = p.request; return null } }, '../../services/integrationsService': {
         createSkill: async (...args) => { state.skillCalls.push(args); if (state.skillGate) await state.skillGate.promise },
       },
@@ -230,7 +239,7 @@ function reset() {
     lastOpenedWrites: [], lastOpenedGate: null, lastOpenedError: null, skillCalls: [], skillGate: null, approvalGate: null, approvalCalls: [], runListeners: [], runStops: 0,
    snapshots: [], domRenders: 0, composer: null, modelPicker: null, nativeProps: null, draftReviewProps: null, search: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, headerProps: null, draftIds: [], prompts: [], shares: [], lifecycle: [], confirmation: null,
     historyLoads: 0, replaceCalls: [],
-    domProps: null, stopCalls: [], stopGate: null, personalChatListeners: [],
+    domProps: null, stopCalls: [], stopGate: null, personalChatListeners: [], pageCalls: [], openTurn: true, refreshed: null,
     focused: true, listRows: new Map(),
     routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
   })
@@ -1592,5 +1601,139 @@ test('automation Draft failure is retryable and preset sends preserve the unrela
   })
   await assert.rejects(staleSave(draft, scope))
   assert.equal(state.streamArgs, requestBeforeStaleSave)
+  await act(async () => renderer.unmount())
+})
+
+const pagingFor = (ids, values = {}) => ({ ...NO_TRANSCRIPT_PAGING, pagesOf: new Map(ids.map((id, index) => [id, [index + 1]])), ...values })
+const turn = (id, timestamp) => [
+  { id: id + '-u', turnId: id, role: 'user', content: 'Question ' + id, timestamp },
+  { id: id + '-a', turnId: id, role: 'assistant', content: 'Answer ' + id, timestamp: timestamp + 1, responses: [{ modelId: 'model-a', modelName: 'Model A', provider: 'test', content: 'Answer ' + id, isLoading: false }] },
+]
+const chatWith = (...ids) => ({ ...fixture(CHAT_A), messages: ids.flatMap((id, index) => turn(id, index * 10)) })
+const turnIds = () => state.nativeProps.view.exchanges.map(exchange => exchange.turnId)
+
+test('page requests only name loaded turns from the current chat, and reach its own pages', async () => {
+  reset()
+  const renderer = await mount(CHAT_A)
+  const listener = state.personalChatListeners.find(item => item.active)
+  await act(async () => { listener.onValue(chatWith('t1', 't2', 't3'), pagingFor(['t3', 't2', 't1'], { hasOlder: true, gapAfterId: 't2' })); await tick() })
+  const snapshot = state.snapshots.at(-1)
+  assert.deepEqual(snapshot.paging, { hasOlder: true, loadingOlder: false, gapAfterExchangeId: 't2', loadingGap: false })
+  const scope = { workspaceId: snapshot.workspaceId, conversationId: snapshot.conversationId, mountNonce: snapshot.mountNonce, focusNonce: snapshot.focusNonce }
+  state.pageCalls.length = 0
+  await act(async () => { await state.domProps.onPage(scope, { near: ['t2', 't1', 'unknown', 7], load: 'older' }) })
+  assert.deepEqual(state.pageCalls.map(([name, value]) => [name, value && [...value].sort()]), [['keepPages', [2, 3]], ['loadOlder', undefined]])
+  state.pageCalls.length = 0
+  for (const bad of [null, {}, { near: 't1' }, 'older']) await act(async () => { await state.domProps.onPage(scope, bad) })
+  await act(async () => { await state.domProps.onPage(scope, { near: [], load: 'everything' }) })
+  for (const changed of [{ conversationId: CHAT_B }, { workspaceId: 'workspace-b' }, { mountNonce: 'x' }, { focusNonce: 'x' }]) {
+    await act(async () => { await state.domProps.onPage({ ...scope, ...changed }, { near: ['t1'], load: 'older' }) })
+  }
+  assert.deepEqual(state.pageCalls, [])
+
+  const oldOnPage = state.domProps.onPage
+  state.workspaceId = 'workspace-b'
+  await act(async () => { renderer.update(React.createElement(ThemeContext.Provider, { value: ThemeContext._currentValue }, React.createElement(ChatScreen, { conversationId: CHAT_B, routeKind: 'detail' }))); await tick() })
+  assert.equal(listener.active, false)
+  state.pageCalls.length = 0
+  await act(async () => { await oldOnPage(scope, { near: ['t1'], load: 'older' }); listener.onValue(chatWith('late')); await tick() })
+  assert.equal(state.pageCalls.some(([name]) => name === 'loadOlder'), false)
+  assert.equal(JSON.stringify(state.nativeProps.view).includes('late'), false)
+  await act(async () => renderer.unmount())
+})
+
+test('a reply jump opens an unloaded turn first, and fails without moving if it is gone', async () => {
+  reset()
+  const renderer = await mount(CHAT_A)
+  const listener = state.personalChatListeners.find(item => item.active)
+  await act(async () => { listener.onValue(chatWith('t8', 't9'), pagingFor(['t9', 't8'], { hasOlder: true })); await tick() })
+  const scope = { workspaceId: 'workspace-a', conversationId: CHAT_A, mountNonce: 'm', focusNonce: 'f', isCurrent: () => true }
+  state.pageCalls.length = 0
+  await act(async () => { await state.nativeProps.onJumpToReply('t8', scope) })
+  assert.deepEqual(state.pageCalls, [])
+  const loaded = state.nativeProps.scrollIntent
+  assert.equal(loaded.exchangeId, 't8')
+  await act(async () => { await state.nativeProps.onJumpToReply('t1', scope) })
+  assert.deepEqual(state.pageCalls, [['openTurn', 't1']])
+  assert.deepEqual([state.nativeProps.scrollIntent.kind, state.nativeProps.scrollIntent.exchangeId], ['reply', 't1'])
+  assert.equal(state.snapshots.at(-1).scrollIntent.exchangeId, '', 'the web view waits for the page')
+  await act(async () => { listener.onValue(chatWith('t1', 't2', 't8', 't9'), pagingFor(['t9', 't8', 't2', 't1'], { gapAfterId: 't2' })); await tick() })
+  assert.equal(state.snapshots.at(-1).scrollIntent.exchangeId, 't1')
+
+  state.openTurn = false
+  const before = state.nativeProps.scrollIntent
+  await act(async () => { await assert.rejects(state.nativeProps.onJumpToReply('deleted', scope), /unavailable/) })
+  assert.equal(state.nativeProps.scrollIntent, before)
+  await act(async () => renderer.unmount())
+})
+
+test('search opens for this chat only, and a result goes to its turn even when it is unloaded', async () => {
+  reset()
+  state.history = [{ id: CHAT_A, title: 'A', createdAt: 1, updatedAt: 1 }]
+  const renderer = await mount(CHAT_A)
+  const listener = state.personalChatListeners.find(item => item.active)
+  await act(async () => { listener.onValue(chatWith('t8', 't9'), pagingFor(['t9', 't8'], { hasOlder: true })); await tick() })
+  assert.equal(state.searchSheet.open, false)
+  assert.deepEqual(state.searchSheet.search, ['workspace-a', CHAT_A])
+  await act(async () => { state.listRows.get('Search in thread').onPress(); await tick() })
+  assert.equal(state.searchSheet.open, true)
+  state.pageCalls.length = 0
+  await act(async () => { state.searchSheet.onClose(); state.searchSheet.onOpenResult('t2'); await tick() })
+  assert.equal(state.searchSheet.open, false)
+  assert.deepEqual(state.pageCalls, [['openTurn', 't2']])
+  assert.deepEqual([state.nativeProps.scrollIntent.kind, state.nativeProps.scrollIntent.exchangeId], ['reply', 't2'])
+
+  const before = state.nativeProps.scrollIntent
+  state.openTurn = false
+  await act(async () => { state.searchSheet.onOpenResult('gone'); await tick() })
+  assert.equal(state.nativeProps.scrollIntent, before)
+
+  await act(async () => { state.listRows.get('Search in thread').onPress(); await tick() })
+  await act(async () => { renderer.update(React.createElement(ThemeContext.Provider, { value: ThemeContext._currentValue }, React.createElement(ChatScreen, { conversationId: CHAT_B, routeKind: 'detail' }))); await tick() })
+  assert.equal(state.searchSheet.open, false, 'another chat never shows this one\'s search')
+  assert.deepEqual(state.searchSheet.search, ['workspace-a', CHAT_B])
+  await act(async () => renderer.unmount())
+})
+
+test('older pages keep loading while a reply streams, and the finished chat keeps them', async () => {
+  reset()
+  const gate = deferred()
+  state.stream = async function* () {
+    yield { type: 'text', content: 'Streaming answer\n\n' }
+    await gate.promise
+  }
+  const renderer = await mount(CHAT_A)
+  const listener = state.personalChatListeners.find(item => item.active)
+  await act(async () => { listener.onValue(chatWith('t8', 't9'), pagingFor(['t9', 't8'], { hasOlder: true })); await tick() })
+  state.pageCalls.length = 0
+  await act(async () => { state.composer.onChangeInput('New question'); await tick() })
+  await act(async () => { state.composer.onSend(); await tick() })
+  assert.ok(state.pageCalls.some(([name]) => name === 'showLatest'), 'sending goes to the newest messages')
+  assert.equal(listener.active, true, 'the chat stays subscribed while it sends')
+  const sending = turnIds().at(-1)
+
+  // The saved copy of the turn arrives before it ends, along with an older page.
+  const saved = turn(sending, 900)
+  saved[1].content = 'Half saved'
+  await act(async () => {
+    listener.onValue({ ...chatWith('t1', 't8', 't9'), messages: [...chatWith('t1', 't8', 't9').messages, ...saved] }, pagingFor(['t9', 't8', 't1']))
+    await tick()
+  })
+  assert.deepEqual(turnIds(), ['t1', 't8', 't9', sending])
+  assert.match(JSON.stringify(state.nativeProps.view.exchanges.at(-1)), /Streaming answer/)
+  assert.doesNotMatch(JSON.stringify(state.nativeProps.view.exchanges.at(-1)), /Half saved/)
+
+  const finished = chatWith('t1', 't8', 't9')
+  finished.messages.push(...turn(sending, 900))
+  state.refreshed = finished
+  const loads = state.loads.length
+  await act(async () => { listener.onValue(finished, pagingFor([sending, 't9', 't8', 't1'])); gate.resolve(); await tick() })
+  assert.deepEqual(turnIds(), ['t1', 't8', 't9', sending])
+  assert.ok(state.pageCalls.some(([name, value]) => name === 'refresh' && value === sending))
+  assert.equal(state.loads.length, loads, 'the newest page alone never replaces what is loaded')
+  assert.equal(state.composer.isSending, false)
+
+  await act(async () => { listener.onValue(null); await tick() })
+  assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0, 'losing access clears the chat')
   await act(async () => renderer.unmount())
 })

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
@@ -28,6 +28,8 @@ import {
   RoomComposer,
   RoomDialogs,
   RoomHeaderActions,
+  RoomSearch,
+  useRoomPanelTranscript,
   RoomHeaderLeading,
   RoomRealtimeSubscriptions,
   RoomSidePanel,
@@ -84,7 +86,8 @@ function resolveRoomRightPanel({
   roster,
   thread,
   conversationType,
-
+  conversationId,
+  workspaceId,
   messageCtx,
 }: {
   panels: ReturnType<typeof useRoomPanels>
@@ -95,7 +98,8 @@ function resolveRoomRightPanel({
   roster: ReturnType<typeof useDirectMessageRoom>['roster']
   thread: ReturnType<typeof useDirectMessageRoom>['thread']
   conversationType: 'dm' | 'channel'
-
+  conversationId: string
+  workspaceId: string | null | undefined
   messageCtx: ReturnType<typeof useDirectMessageRoom>['messageCtx']
 }) {
   const roomPanelOpen = isRoomView(room.roomPanel) || (room.roomPanel === 'thread' && Boolean(vm.threadRoot))
@@ -122,6 +126,9 @@ function resolveRoomRightPanel({
         onClosePanel={() => room.setRoomPanel(null)}
         onSelectView={room.setRoomPanel}
         ctx={messageCtx}
+        paging={room.transcript.paging.thread}
+        workspaceId={workspaceId}
+        conversationId={conversationId}
         readOnlyFooter={room.selectedThreadSafety.readOnly
           ? <NativeThreadReadOnlyFooter safety={room.selectedThreadSafety} onNewThread={room.startNewNativeThread} />
           : undefined}
@@ -319,6 +326,8 @@ export function DirectMessageExperience({
   useEffect(() => { if (agentHref) router.replace(agentHref) }, [agentHref, router])
   // Guided onboarding writes to this room server-side; the live transcript shows them.
   const pendingMessage = guided?.pendingMessage
+  const [searchOpen, setSearchOpen] = useState(false)
+  const panelTranscript = useRoomPanelTranscript(transcript.messages, activeWorkspaceId, conversationId)
 
   const { rightPanel, rightPanelClose } = resolveRoomRightPanel({
     panels,
@@ -329,7 +338,8 @@ export function DirectMessageExperience({
     roster,
     thread,
     conversationType,
-
+    conversationId,
+    workspaceId: activeWorkspaceId,
     messageCtx,
       })
       const externalPanelOpen = Boolean(externalRightPanel)
@@ -372,9 +382,12 @@ export function DirectMessageExperience({
         onMessages={transcript.applyLiveRoomMessages}
         onRoom={transcript.applyRoomSummary}
         onPaging={transcript.setPaging}
+        onLinkedMessage={room.setLinkedMessageId}
       />
+      <RoomSearch open={searchOpen} onOpenChange={setSearchOpen} guided={Boolean(guided)} workspaceId={activeWorkspaceId}
+        conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
-      <RoomTranscriptProvider value={transcript.messages}>
+      <RoomTranscriptProvider value={panelTranscript}>
       <AppScreenShell
         contentClassName="flex min-h-0"
         rightPanel={rightPanel}
@@ -409,6 +422,7 @@ export function DirectMessageExperience({
                 setMenuOpen={room.setMenuOpen}
                 menuTriggerRef={room.menuTriggerRef}
                 onShare={() => room.setShareOpen(true)}
+                onSearch={() => setSearchOpen(true)}
               />
             )}
           />

@@ -16,7 +16,7 @@ test('trace route resolves only a message using the authenticated actor and work
   expect(response.headers.get('content-type')).toBe('application/x-ndjson')
   expect(response.headers.get('cache-control')).toBe('private, no-store')
   expect(mocks.query).toHaveBeenCalledExactlyOnceWith('harness/runs:listMessageTranscriptSteps', {
-    actorUserId: 'alice', workspaceId: 'workspace', messageId: 'message', serverSecret: 'fixture-secret',
+    actorUserId: 'alice', workspaceId: 'workspace', messageId: 'message', newestFirst: true, serverSecret: 'fixture-secret',
   }, { throwOnError: true })
   expect(await response.text()).toContain('"type":"done"')
 })
@@ -28,6 +28,15 @@ test('missing or inaccessible traces are not exposed', async () => {
   mocks.query.mockRejectedValueOnce(new Error('CONVERSATION_ACCESS_DENIED'))
   expect((await GET(request, context)).status).toBe(404)
   expect((await GET(new NextRequest('https://example.test/api/v1/conversations/trace'), context)).status).toBe(400)
+})
+
+test('a page is asked for by the step it ends before, and an invalid one is refused', async () => {
+  mocks.query.mockResolvedValue({ steps: [], nextSequence: null })
+  const get = (before: string) => GET(new NextRequest(`https://example.test/api/v1/conversations/trace?messageId=message&before=${before}`), context)
+  expect((await get('30')).status).toBe(200)
+  expect(mocks.query.mock.calls[0]![1]).toMatchObject({ beforeSequence: 30, newestFirst: true })
+  for (const invalid of ['', '-1', '1.5', 'x']) expect((await get(invalid)).status).toBe(400)
+  expect(mocks.query).toHaveBeenCalledTimes(1)
 })
 
 test('trace streams reconciled tool outcomes from the durable transcript query', async () => {

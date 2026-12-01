@@ -3,6 +3,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import type { HarnessTranscriptPersistence } from '@overlay/agent-runtime/harness-store'
+import { compactToolPart } from '@/shared/chat/persist-assistant-turn'
 import { HARNESS_CONTROL_TOOLS } from './context'
 import { stripTextualToolCalls } from './textual-tool-calls'
 
@@ -33,35 +34,43 @@ export async function readPublicTranscriptStep(step: PublicTranscriptPage['steps
   return { persistence, legacy: false }
 }
 
-export function createPublicTranscriptStream({ firstPage, loadPage, signal }: {
-  firstPage: PublicTranscriptPage
-  loadPage: (afterSequence: number) => Promise<PublicTranscriptPage | null>
+/**
+ * Rows show what a tool did, not its whole input and output, so a page carries all of a step's text but only the
+ * short version of each tool value, with the details its row needs.
+ */
+function traceStepForDisplay(persistence: HarnessTranscriptPersistence): HarnessTranscriptPersistence {
+  return { ...persistence, parts: persistence.parts.map(part => part.type === 'tool-invocation' ? compactToolPart(part) : part) }
+}
+
+/** Steps read from file storage at once: enough to hide the network wait, few enough to bound memory. */
+const STEPS_READ_AT_ONCE = 4
+
+/** Streams one page of steps, oldest first. `earlier` in the last record is the `before` of the page above it. */
+export function createPublicTranscriptStream({ page, signal }: {
+  page: PublicTranscriptPage
   signal: AbortSignal
 }) {
   const encoder = new TextEncoder()
   const abort = new AbortController()
   const combinedSignal = AbortSignal.any([signal, abort.signal])
   async function* records() {
-    let page = firstPage
+    const { steps, nextSequence } = page
+    if (nextSequence !== null && nextSequence !== steps[0]?.sequence) throw new Error('Invalid transcript cursor.')
     let previous = -1
     let legacy = false
-    for (;;) {
-      for (const step of page.steps) {
-        combinedSignal.throwIfAborted()
-        if (!Number.isSafeInteger(step.sequence) || step.sequence <= previous) throw new Error('Invalid transcript order.')
-        const value = await readPublicTranscriptStep(step, combinedSignal)
-        legacy ||= value.legacy
-        previous = step.sequence
-        yield { type: 'step', sequence: step.sequence, persistence: value.persistence }
-      }
-      if (page.nextSequence === null) break
-      if (page.nextSequence !== previous || !page.steps.length) throw new Error('Invalid transcript cursor.')
+    for (let start = 0; start < steps.length; start += STEPS_READ_AT_ONCE) {
       combinedSignal.throwIfAborted()
-      const next = await loadPage(page.nextSequence)
-      if (!next) throw new Error('Transcript access is no longer available.')
-      page = next
+      const batch = steps.slice(start, start + STEPS_READ_AT_ONCE)
+      const values = await Promise.all(batch.map(step => readPublicTranscriptStep(step, combinedSignal)))
+      for (const [index, value] of values.entries()) {
+        const { sequence } = batch[index]!
+        if (!Number.isSafeInteger(sequence) || sequence <= previous) throw new Error('Invalid transcript order.')
+        legacy ||= value.legacy
+        previous = sequence
+        yield { type: 'step', sequence, persistence: traceStepForDisplay(value.persistence) }
+      }
     }
-    yield { type: 'done', legacy, resultSummary: stripTextualToolCalls(firstPage.resultSummary ?? '', new Set(HARNESS_CONTROL_TOOLS)) }
+    yield { type: 'done', legacy, earlier: nextSequence, resultSummary: stripTextualToolCalls(page.resultSummary ?? '', new Set(HARNESS_CONTROL_TOOLS)) }
   }
   const iterator = records()
   return new ReadableStream<Uint8Array>({

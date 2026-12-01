@@ -1,5 +1,5 @@
 'use client'
-import { Button, FloatingMenu, MenuItem } from '@overlay/ui/primitives'
+import { Button, FloatingMenu, MenuItem, toast } from '@overlay/ui/primitives'
 
 import type { ReactNode } from 'react'
 import { useState, useRef } from 'react'
@@ -13,7 +13,7 @@ import {
   Check,
   Share2,
 } from 'lucide-react'
-import { useExport, type ExportFormat } from '@/features/files/hooks/useExport'
+import { useExport, type ExportFormat, type ExportMessage } from '@/features/files/hooks/useExport'
 import type {
   ShareDialogRenderProps,
   ShareDialogResource,
@@ -32,7 +32,7 @@ const EXPORT_OPTIONS: { format: ExportFormat; label: string; icon: typeof FileTe
 interface ExportMenuProps {
   type: 'chat' | 'note'
   title: string
-  content: string | Array<{ role: string; content: string; parts?: Array<{ type: string; text?: string }> }>
+  content: string | ExportMessage[] | (() => Promise<ExportMessage[]>)
   className?: string
   metadata?: {
     createdAt?: number
@@ -281,7 +281,12 @@ export function ExportMenu({
   }
 
   const handleCopy = async () => {
-    await copyToClipboard()
+    try {
+      await copyToClipboard()
+    } catch {
+      toast.error('Couldn’t copy everything, so nothing was copied. Try again.')
+      return
+    }
     setCopied(true)
     setTimeout(() => {
       setCopied(false)
@@ -290,7 +295,11 @@ export function ExportMenu({
   }
 
   const handleExport = async (format: ExportFormat) => {
-    await exportAs(format)
+    try {
+      await exportAs(format)
+    } catch {
+      toast.error('Couldn’t export everything, so nothing was saved. Try again.')
+    }
     setShowMenu(false)
     setShowExportSubmenu(false)
   }

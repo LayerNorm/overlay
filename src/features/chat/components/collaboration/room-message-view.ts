@@ -53,6 +53,8 @@ export type RoomMessageRecord = {
   parts?: RoomMessagePart[]
   agentPlan?: RoomMessageView['plan']
   createdAt: number
+  /** When the server saved it, which orders messages with the same `createdAt`. An unsaved message has none. */
+  insertedAt?: number
   updatedAt?: number
   eventSequence?: number
   editedAt?: number
@@ -60,6 +62,8 @@ export type RoomMessageRecord = {
   deletedAt?: number
   clientNonce?: string
   rowIdentity?: string
+  /** Loaded only as the start of the open reply thread, so it isn't shown in the main timeline. */
+  outsideTimeline?: true
   threadRootMessageId?: string
   delivery?: 'sending' | 'failed'
   deliveryError?: string
@@ -77,8 +81,11 @@ export function isRoomAgentResponding(messages: readonly Pick<RoomMessageRecord,
 }
 
 /** Stable ordering and optimistic reconciliation for room messages. */
-export function compareRoomMessageRecords(left: Pick<RoomMessageRecord, 'id' | 'createdAt'>, right: Pick<RoomMessageRecord, 'id' | 'createdAt'>): number {
-  return left.createdAt - right.createdAt || left.id.localeCompare(right.id)
+type OrderedRecord = Pick<RoomMessageRecord, 'id' | 'createdAt' | 'insertedAt'>
+export function compareRoomMessageRecords(left: OrderedRecord, right: OrderedRecord): number {
+  if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt
+  if (left.insertedAt === right.insertedAt) return left.id.localeCompare(right.id)
+  return (left.insertedAt ?? Number.POSITIVE_INFINITY) - (right.insertedAt ?? Number.POSITIVE_INFINITY)
 }
 
 function isNewerRoomMessage(message: RoomMessageRecord, existing: RoomMessageRecord): boolean {
@@ -134,6 +141,25 @@ export function mergeRoomMessages(
     return unchanged && sameRoomValue(unchanged, row) ? unchanged : row
   })
   return next.length === current.length && next.every((message, index) => message === current[index]) ? current : next
+}
+
+/**
+ * Merges the latest loaded messages and drops the ones that were loaded before but no longer are, because their page
+ * was unloaded. `loadedIds` is what the last merge had loaded. Anything else in `current` is the reader's own message,
+ * which isn't in a loaded page yet.
+ */
+export function replaceLoadedRoomMessages(
+  loaded: RoomMessageRecord[],
+  current: RoomMessageRecord[],
+  loadedIds: ReadonlySet<string>,
+): RoomMessageRecord[] {
+  const next = new Map(loaded.map((message) => [message.id, message]))
+  return mergeRoomMessages(loaded, current.flatMap((message) => {
+    const row = next.get(message.id)
+    if (!row) return loadedIds.has(message.id) ? [] : [message]
+    // The same message can be in the timeline now and only start a reply thread next time, or the other way round.
+    return [row.outsideTimeline === message.outsideTimeline ? message : { ...message, outsideTimeline: row.outsideTimeline }]
+  }))
 }
 
 /**
@@ -263,6 +289,7 @@ export function toRoomMessageView({
     deliveryError: message.deliveryError,
     text: bodyText,
     blocks,
+    ...(isAgent ? { parts: message.parts } : {}),
     images: imageAttachments(message.parts),
     documentNames: docNames,
     mentions,
@@ -315,23 +342,39 @@ export function createRoomScrollIntent() {
 /**
  * Centres a room message in its scroller. Off-screen rows keep estimated heights
  * until they render, so keep the target centred through bounded layout settling
- * unless the user takes over.
+ * unless the user takes over. `instant` skips the animation, for a message that
+ * was far enough away to need loading. `onSettled` runs once, when it ends.
  */
-export function scrollRoomMessageIntoView(element: HTMLElement): void {
-  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+export function scrollRoomMessageIntoView(element: HTMLElement, { instant = false, find, onSettled = () => {} }: {
+  instant?: boolean
+  /** Finds the row again, for one without an id. */
+  find?: () => Element | null
+  onSettled?: () => void
+} = {}): void {
+  element.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'center' })
   const view = element.ownerDocument.defaultView
   const scroller = view ? scrollParent(element, view) : null
-  if (!view || !scroller) return
+  if (!view || !scroller) {
+    onSettled()
+    return
+  }
   let frame: number | undefined
+  let settled = false
   const cleanup = () => {
+    if (settled) return
+    settled = true
     view.clearTimeout(timer)
     if (frame !== undefined) view.cancelAnimationFrame(frame)
     scroller.removeEventListener('scrollend', start)
     for (const type of JUMP_CANCEL_EVENTS) view.removeEventListener(type, cleanup, { capture: true })
+    onSettled()
   }
+  // The row's element is replaced when it starts or stops rendering, so find it again each time.
+  const { id } = element
   const correct = () => {
-    if (element.isConnected && Math.abs(centerOffset(element, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
-      element.scrollIntoView({ behavior: 'instant', block: 'center' })
+    const row = element.isConnected ? element : find ? find() : id ? element.ownerDocument.getElementById(id) : null
+    if (row?.isConnected && Math.abs(centerOffset(row as HTMLElement, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
+      row.scrollIntoView({ behavior: 'instant', block: 'center' })
     }
   }
   const settle = () => {
@@ -343,7 +386,8 @@ export function scrollRoomMessageIntoView(element: HTMLElement): void {
     settle()
   }
   for (const type of JUMP_CANCEL_EVENTS) view.addEventListener(type, cleanup, { capture: true, passive: true })
-  scroller.addEventListener('scrollend', start)
+  if (instant) settle()
+  else scroller.addEventListener('scrollend', start)
   const timer = view.setTimeout(() => { correct(); cleanup() }, JUMP_SETTLE_TIMEOUT_MS)
 }
 
@@ -366,12 +410,16 @@ const ANCHOR_HOLD_TIMEOUT_MS = 1_000
 /** The first row visible at the top of the scroller and its offset from that edge. */
 export type RoomScrollAnchor = { messageId: string; offset: number }
 
-export function captureRoomScrollAnchor(scroller: HTMLElement): RoomScrollAnchor | null {
+export function captureRoomScrollAnchor(
+  scroller: HTMLElement,
+  counts: (messageId: string) => boolean = () => true,
+  itemAttribute: 'data-room-message' | 'data-exchange-turn' = 'data-room-message',
+): RoomScrollAnchor | null {
   const top = scroller.getBoundingClientRect().top
-  for (const row of scroller.querySelectorAll<HTMLElement>('[data-room-message]')) {
+  for (const row of scroller.querySelectorAll<HTMLElement>(`[${itemAttribute}]`)) {
     const rect = row.getBoundingClientRect()
-    const messageId = row.getAttribute('data-room-message')
-    if (messageId && rect.bottom > top) return { messageId, offset: rect.top - top }
+    const messageId = row.getAttribute(itemAttribute)
+    if (messageId && rect.bottom > top && counts(messageId)) return { messageId, offset: rect.top - top }
   }
   return null
 }
@@ -383,10 +431,14 @@ export function captureRoomScrollAnchor(scroller: HTMLElement): RoomScrollAnchor
  * place. Corrects from the anchor row's measured position, then for a bounded
  * settle period unless the user takes over. Returns a function that stops it.
  */
-export function holdRoomScrollAnchor(scroller: HTMLElement, anchor: RoomScrollAnchor): () => void {
+export function holdRoomScrollAnchor(
+  scroller: HTMLElement,
+  anchor: RoomScrollAnchor,
+  find: (id: string) => Element | null = id => scroller.ownerDocument.getElementById(roomMessageDomId(id)),
+): () => void {
   const document = scroller.ownerDocument
   const correct = () => {
-    const element = document.getElementById(roomMessageDomId(anchor.messageId))
+    const element = find(anchor.messageId)
     if (!element?.isConnected) return
     const drift = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchor.offset
     if (Math.abs(drift) >= 1) scroller.scrollTop += drift

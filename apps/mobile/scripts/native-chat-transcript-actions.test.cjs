@@ -649,6 +649,32 @@ test('jump-to-reply resolves only the current user reply parent and passes paren
   assert.equal((await f.controller.dispatch(request)).error, 'unknown-target')
 })
 
+test('jump-to-reply opens an unloaded parent by its turn only while part of the chat is unloaded', async () => {
+  const f = fixture()
+  const source = f.context.view.exchanges[0]
+  source.user.replyThread = { replyToTurnId: 'unloaded-turn', replySnippet: 'Earlier message' }
+  const request = f.request('jump-to-reply', { target: { kind: 'user', userId: source.user.id } })
+  assert.equal((await f.controller.dispatch(request)).error, 'unknown-target')
+  assert.equal(f.calls.length, 0)
+
+  f.context.partial = true
+  f.handlers.jumpToReply = async (parentId) => {
+    f.calls.push(parentId)
+    // Its page can arrive while the app is still opening it.
+    const parent = structuredClone(source)
+    Object.assign(parent, { id: 'unloaded-turn', turnId: 'unloaded-turn' })
+    parent.user.id = 'unloaded-user'
+    parent.user.replyThread = null
+    f.context.view.exchanges.unshift(parent)
+  }
+  assert.equal((await f.controller.dispatch(request)).ok, true)
+  assert.deepEqual(f.calls, ['unloaded-turn'])
+
+  f.context.view.exchanges.shift()
+  source.user.replyThread = { replyToTurnId: source.turnId, replySnippet: 'Itself' }
+  assert.equal((await f.controller.dispatch(request)).error, 'unknown-target')
+})
+
 test('jump-to-reply revalidates focus, parent, and capability after delayed confirmation', async () => {
   const f = fixture()
   const source = f.context.view.exchanges[0]

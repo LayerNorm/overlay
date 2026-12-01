@@ -288,6 +288,18 @@ export function nativeChatHydrated(enabled: boolean, status: string, pendingTurn
   return enabled ? status === 'ready' || status === 'unavailable' || pendingTurns > 0 : legacy
 }
 
+/** A whole chat's messages for export: what the person wrote and every reply. `primaryMessages` has no replies. */
+export function personalExportMessages(rows: Parameters<typeof projectPersonalTranscript>[0]) {
+  return exportMessages(projectPersonalTranscript(rows).messages)
+}
+
+export function exportMessages(messages: ReadonlyArray<{ role: string; parts?: unknown }>) {
+  return messages.map((message) => {
+    const parts = (message.parts ?? []) as Array<{ type: string; text?: string }>
+    return { role: message.role, parts, content: parts.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n') }
+  })
+}
+
 export function nativePersonalViewFromState({ legacy, transcript, state, enabled, journal }:
   Pick<Parameters<typeof useNativePersonalTranscript>[0], 'journal' | 'enabled'> & {
     legacy: Pick<ConversationUiState, 'generationResults' | 'exchangeModes' | 'exchangeModels' | 'exchangeGenTypes'> & {
@@ -297,7 +309,7 @@ export function nativePersonalViewFromState({ legacy, transcript, state, enabled
     state: ReturnType<typeof useNativePersonalTranscript>
   }) {
   const view = buildNativeTranscriptView(state.projection, [...journal.values()])
-  if (!enabled) return { ...legacy, canonicalView: undefined, getResponsesForExchange: undefined, pagination: undefined }
+  if (!enabled) return { ...legacy, canonicalView: undefined, getResponsesForExchange: undefined, paging: undefined }
   return {
     generationResults: view.generationResults, exchangeModes: view.exchangeModes,
     exchangeModels: view.exchangeModels, exchangeGenTypes: view.exchangeGenTypes,
@@ -307,7 +319,7 @@ export function nativePersonalViewFromState({ legacy, transcript, state, enabled
       primaryMessages: view.primaryMessages, generationResults: view.generationResults,
       hydrated: transcript.status === 'ready' || transcript.status === 'unavailable' || state.localOnlyScope,
     },
-    pagination: state.scopeMatches ? transcript : undefined,
+    paging: state.scopeMatches ? transcript.paging : undefined,
   }
 }
 
