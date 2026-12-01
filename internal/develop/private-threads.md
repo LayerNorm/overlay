@@ -181,6 +181,12 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
+- **Runs have no step limit.** A run ends when the model is done, on Stop, on an error or when it's stuck. Through
+  Overlay's servers, the relay still refuses a call when less than 2% of the workspace budget is left, and the turn
+  ends and says so. With the person's own key there is no Overlay budget to check, so only Stop, stuck-run detection and
+  the provider's own limits bound it. The tokens for Overlay's models and tools last an hour and aren't renewed during
+  a turn. After that, a run on Overlay's models or a connection stops and asks for the message again, and Overlay tools
+  return errors. Everything finished is kept.
 - **A stuck run pauses and asks.** A run is stuck when its last 24 steps are one cycle of up to 6 steps with identical
   calls and results (`private-threads-progress.ts`). A cycle that checks a terminal command still running gets 120
   steps, about 20 minutes with the longest waits, because waiting for a silent build isn't being stuck. Any new input

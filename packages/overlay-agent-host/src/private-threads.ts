@@ -50,7 +50,6 @@ import {
   type PrivateUIMessage,
 } from './private-threads-protocol.js'
 
-const MAX_STEPS = 60
 const DEFAULT_TITLE = 'New thread'
 
 type SendRequest = Extract<ParsedPrivateRequest, { method: 'send' }>
@@ -309,7 +308,6 @@ export class PrivateThreadService {
 
     const progress = new ProgressCheck()
     let stuck: number | null = null
-    let stepsTaken = 0
     let carried = await convertToModelMessages(
       await validateUIMessages({ messages, tools: tools as never }), { tools },
     )
@@ -326,12 +324,12 @@ export class PrivateThreadService {
         messages: carried,
         tools,
         abortSignal: signal,
-        // Asked only when the model wants another step.
+        // Asked only when the model wants another step. A run may take any number of steps: it ends when the model is
+        // done, on Stop, on an error (such as too little budget) or with a question when it's stuck.
         stopWhen: ({ steps }) => {
           const step = steps.at(-1)!
-          stepsTaken++
           stuck = progress.add(step.content as Parameters<ProgressCheck['add']>[0])
-          if (stuck !== null || stepsTaken >= MAX_STEPS) return true
+          if (stuck !== null) return true
           size.add(step.content)
           if (!size.full()) return false
           partSteps = steps.length

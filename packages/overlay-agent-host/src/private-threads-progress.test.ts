@@ -4,7 +4,8 @@ import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { MockLanguageModelV4 } from 'ai/test'
 import { tool } from 'ai'
 import { z } from 'zod'
-import { fixture, finish, reply } from './fixtures/private-thread'
+import { fixture, finish, owner, reply, usage } from './fixtures/private-thread'
+import { REPLY_PART_BYTES } from './private-threads-limits'
 import { ProgressCheck, STUCK_MAX_CYCLE_STEPS, STUCK_WAITING_WINDOW_STEPS, STUCK_WINDOW_STEPS } from './private-threads-progress'
 
 let calls = 0
@@ -98,4 +99,58 @@ test('a stuck run pauses with a question, keeps everything, and goes on after an
     assert.match(prompts.at(-1)!, /Should I keep going\?.*Yes, keep going/)
     assert.match(JSON.stringify(f.saved().at(-1)), /Trying something else/)
   } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a run that makes progress has no step limit, and memory and saves stay bounded', async () => {
+  const steps = 400
+  let step = 0
+  let sent = 0
+  const f = await fixture(new MockLanguageModelV4({
+    doGenerate: async () => ({ content: [{ type: 'text', text: 'Summary' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }),
+    doStream: async ({ prompt }) => {
+      sent = Math.max(sent, JSON.stringify(prompt).length)
+      return stream(step < steps ? look(step++) : reply('Finished.'))
+    },
+  }), { ...withLook(() => `result ${step} ${'x'.repeat(2_000)}`), contextWindow: async () => 60_000 })
+  try {
+    const ended = await f.send('Work through it')
+    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    assert.equal(step, steps)
+    const replies = f.saved().slice(1)
+    const ids = replies.flatMap(message => message.parts).flatMap(part => part.type === 'tool-look' ? [part.toolCallId] : [])
+    assert.deepEqual(ids, Array.from({ length: steps }, (_, n) => `look-${n}`), 'every step is saved once, in order')
+    assert.ok(replies.every(message => JSON.stringify(message).length < REPLY_PART_BYTES * 1.1))
+    assert.ok(sent < 60_000 * 4, 'the model never gets more than its context window')
+    assert.match(JSON.stringify(replies.at(-1)), /Finished\./)
+    // The next turn starts from the newest parts, not from the whole run.
+    let read = 0
+    const range = f.store.range.bind(f.store)
+    f.store.range = (...args) => { const rows = range(...args); read += rows.reduce((sum, row) => sum + JSON.stringify(row).length, 0); return rows }
+    await f.send('Thanks')
+    assert.ok(read < JSON.stringify(replies).length, `${read} of ${JSON.stringify(replies).length} characters read`)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('past 60 steps, Stop and a budget refusal still end the run and keep every finished step', async () => {
+  for (const end of ['stop', 'budget'] as const) {
+    let step = 0
+    const f = await fixture(new MockLanguageModelV4({ doStream: async () => {
+      // Real calls wait for the network, which lets Stop in.
+      await new Promise(resolve => setImmediate(resolve))
+      if (step >= 100 && end === 'budget') throw new Error('Less than 2% of the workspace budget is left.')
+      return stream(look(step++))
+    } }), withLook(() => `result ${step}`))
+    try {
+      const ended = f.send('Go')
+      if (end === 'stop') {
+        while (step < 100) await new Promise(resolve => setTimeout(resolve, 1))
+        await f.service.handle({ method: 'stop', owner, threadId: 'p1' })
+      }
+      const last = await ended
+      assert.deepEqual(last.kind === 'turn' && [last.state, last.error],
+        end === 'stop' ? ['stopped', undefined] : ['error', 'Less than 2% of the workspace budget is left.'])
+      const finished = f.saved().flatMap(message => message.parts).filter(part => part.type === 'tool-look' && 'output' in part)
+      assert.ok(finished.length >= 99, `${finished.length} steps kept`)
+    } finally { await f.service.shutdown(); await f.cleanup() }
+  }
 })
