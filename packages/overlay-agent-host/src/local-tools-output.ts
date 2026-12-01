@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -21,6 +21,16 @@ const LOG_PRUNE_INTERVAL_MS = 60 * 60 * 1000
 
 export function localCommandOutputDirectory(stateDirectory: string): string {
   return join(stateDirectory, 'local-tools', 'command-output')
+}
+
+/** Each private thread saves its own command logs, so deleting it deletes them too. */
+export function threadOutputDirectory(stateDirectory: string, threadId: string): string {
+  return join(localCommandOutputDirectory(stateDirectory), createHash('sha256').update(threadId).digest('hex'))
+}
+
+/** False if any are left. */
+export async function deleteThreadOutput(stateDirectory: string, threadId: string): Promise<boolean> {
+  return await rm(threadOutputDirectory(stateDirectory, threadId), { recursive: true, force: true }).then(() => true, () => false)
 }
 
 /** Keeps the first and last bytes of a stream, however long it gets. */

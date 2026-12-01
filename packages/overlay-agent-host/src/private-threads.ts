@@ -1,5 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate, setTimeout as wait } from 'node:timers/promises'
@@ -16,7 +15,7 @@ import {
 } from 'ai'
 import { localProjectInstructions } from './local-project-instructions.js'
 import { LocalToolExecutor } from './local-tools.js'
-import { keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
+import { deleteThreadOutput, keepCommandLogsPruned, threadOutputDirectory } from './local-tools-output.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { TurnAccess, modelTokenRefused, toolsTokenRefused, type RenewAccess } from './private-threads-access.js'
 import { listProviderModels, modelContextWindow } from './private-threads-models.js'
@@ -257,7 +256,7 @@ export class PrivateThreadService {
     emit({ kind: 'turn', threadId, turnId, state: 'running' })
     const executor = new LocalToolExecutor({
       stateDirectory: this.options.stateDirectory,
-      outputDirectory: this.outputDirectory(threadId),
+      outputDirectory: threadOutputDirectory(this.options.stateDirectory, threadId),
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
     })
     let failure: string | undefined
@@ -479,7 +478,7 @@ export class PrivateThreadService {
   /** One batch at a time, so other threads keep running. Quitting leaves the rest for the next start. */
   private async finishDelete(threadId: string): Promise<void> {
     // Logs can hold secrets. If they can't be deleted, the messages still are, and the next start tries the logs again.
-    const logsLeft = await rm(this.outputDirectory(threadId), { recursive: true, force: true }).then(() => false, () => true)
+    const logsLeft = !await deleteThreadOutput(this.options.stateDirectory, threadId)
     if (logsLeft) this.options.log?.('Saved command logs of a deleted thread could not be deleted yet.')
     while (!this.closing && this.options.store.deleteNext(threadId, logsLeft)) await setImmediate()
   }
@@ -512,11 +511,6 @@ export class PrivateThreadService {
     const title = this.titles.get(threadId)
     title?.controller.abort()
     await title?.done
-  }
-
-  /** Each thread saves its own command logs, so deleting it deletes them too. */
-  private outputDirectory(threadId: string): string {
-    return join(localCommandOutputDirectory(this.options.stateDirectory), createHash('sha256').update(threadId).digest('hex'))
   }
 
   private rememberTerminal(threadId: string, id: string): void {
