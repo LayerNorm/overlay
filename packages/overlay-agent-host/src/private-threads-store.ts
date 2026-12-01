@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import type { RunPlanItem } from '@layernorm/overlay-agent-bridge-protocol'
 import type { ThreadSummary } from './private-threads-context.js'
 import {
   DELETE_BATCH_SIZE,
@@ -17,7 +18,7 @@ import {
   THREAD_PAGE_SIZE,
   TOOL_CALL_PAGE_SIZE,
 } from './private-threads-limits.js'
-import { jsonWithoutImages, messageSections, textPieces, toolCallRows, toolName, toolPart } from './private-threads-messages.js'
+import { jsonWithoutImages, messageSections, textPieces, toolCallRows, toolName, toolPart, waitsForPerson } from './private-threads-messages.js'
 import type {
   PrivateActivity,
   PrivateEditPage,
@@ -90,13 +91,13 @@ export class PrivateThreadStore {
   }
 
   /**
-   * Takes the thread away from its owner at once, with its title, summary and search. `deleteNext` then deletes the
+   * Takes the thread away from its owner at once, with its title, summary, plan and search. `deleteNext` then deletes the
    * rest. If the host quits first, `deleting` names the thread when it starts again.
    */
   startDelete(owner: PrivateThreadOwner, id: string): boolean {
     return inTransaction(this.db, () => {
       const found = Number(this.db.prepare(`
-        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL
+        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL, plan = NULL
         WHERE id = ? AND user_id = ? AND workspace_id = ?
       `).run(id, owner.userId, owner.workspaceId).changes) > 0
       if (found) dropSearch(this.db, id)
@@ -104,13 +105,16 @@ export class PrivateThreadStore {
     })
   }
 
-  /** Deletes the next batch of a thread's messages and their activity. False once nothing of the thread is left. */
-  deleteNext(id: string): boolean {
+  /**
+   * Deletes the next batch of a thread's messages and their activity. False once none are left. The thread's own row
+   * goes with the last of them, unless `keepThread`: then `deleting` still names it, so the rest is tried again.
+   */
+  deleteNext(id: string, keepThread = false): boolean {
     return inTransaction(this.db, () => {
       const last = this.lastPosition(id)
       this.db.prepare('DELETE FROM messages WHERE thread_id = ? AND position > ?').run(id, last - DELETE_BATCH_SIZE)
       if (last >= DELETE_BATCH_SIZE) return true
-      this.db.prepare('DELETE FROM threads WHERE id = ?').run(id)
+      if (!keepThread) this.db.prepare('DELETE FROM threads WHERE id = ?').run(id)
       return false
     })
   }
@@ -128,6 +132,22 @@ export class PrivateThreadStore {
 
   saveSummary(id: string, summary: ThreadSummary): void {
     this.db.prepare('UPDATE threads SET summary = ?, summary_through = ? WHERE id = ?').run(summary.summary, summary.throughMessageId, id)
+  }
+
+  /** The agent's plan. It is kept apart from the messages, because a turn reads only the newest of them. */
+  plan(id: string): RunPlanItem[] {
+    const row = this.db.prepare('SELECT plan FROM threads WHERE id = ?').get(id) as { plan: string | null } | undefined
+    return row?.plan ? JSON.parse(row.plan) as RunPlanItem[] : []
+  }
+
+  private planProgress(id: string, running: boolean): PrivateActivity['plan'] {
+    const steps = this.plan(id)
+    if (steps.length === 0) return null
+    return { steps, phase: running ? 'active' : waitsForPerson(this.latest(id)) ? 'waiting' : 'ended' }
+  }
+
+  savePlan(id: string, steps: readonly RunPlanItem[]): void {
+    this.db.prepare('UPDATE threads SET plan = ? WHERE id = ?').run(JSON.stringify(steps), id)
   }
 
   // Messages
@@ -302,7 +322,7 @@ export class PrivateThreadStore {
   // Activity
 
   /** The newest tool calls, or those before a cursor, oldest first. Totals cover the whole thread. */
-  activity(threadId: string, before?: string): PrivateActivity {
+  activity(threadId: string, before?: string, running = false): PrivateActivity {
     this.indexToolCalls(threadId)
     const [position, part] = before === undefined ? [Number.MAX_SAFE_INTEGER, 0] : pairCursor(before)
     const rows = this.db.prepare(`
@@ -335,8 +355,7 @@ export class PrivateThreadStore {
     const totals = this.db.prepare('SELECT calls, files, added, removed FROM activity WHERE thread_id = ?').get(threadId) as
       { calls: number; files: number; added: number; removed: number } | undefined
     return {
-      // Private agents have no plan tool yet.
-      plan: null,
+      plan: this.planProgress(threadId, running),
       totals: {
         calls: Number(totals?.calls ?? 0), files: Number(totals?.files ?? 0),
         added: Number(totals?.added ?? 0), removed: Number(totals?.removed ?? 0),

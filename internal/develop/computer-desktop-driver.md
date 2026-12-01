@@ -28,6 +28,32 @@ The driver uses a Python standard-library WebSocket client for CDP. `computer_br
 
 Browser-writing actions share the desktop input lock. Snapshot and tab listing are read-only and do not lock. If Chromium is missing, the bounded best-effort preparation step also attempts to install `chromium`; `computer_open_url` falls back to `xdg-open` only when browser setup reports `desktop_unsupported`.
 
+## Browser debugging
+
+`computer_browser` has `console`, `network` and `viewport` actions (`browser-debug-driver.ts` in the cloud,
+`local-browser-debug.ts` in the Agent Host). None runs JavaScript chosen by the agent. `chrome_browser` doesn't have them.
+
+- **Console** reads what Chromium already stored for the page. **Network** starts recording on the first call, so the
+  agent reloads or repeats the action and calls it again. It keeps 300 requests in memory: method, address, type,
+  status, time and failure. Headers, cookies and bodies are never kept. Each returns the newest 100. Cross-site frames
+  and workers aren't recorded.
+- **One session per browser profile, for one tab.** Recording and a changed viewport last only while a connection stays
+  open. In the cloud that is a detached process (`flock`, a 0700 folder, 0600 files and socket); on a person's computer
+  it is the host process. It ends after 10 minutes without browser actions, or with the tab or browser.
+- **Secrets are hidden before anything is stored or returned:** sign-in details, every query value, token-like path
+  parts, and keys and secret-looking values in text. This matches patterns, so a secret in free text can get through.
+  The Python and TypeScript rules share test cases (`browser-debug-cases.json`); change them together.
+- **Clicks:** while the page is resized, or if that can't be checked, coordinate clicks in the cloud need approval,
+  because the control under the pointer is unknown. macOS screen input has never had this check.
+- **Takeover blocks all three.** Recording is stopped and deleted first, and can't restart for 300 seconds. Only then is
+  control saved. The block outlasts any agent action already under way (up to 120 seconds) and the takeover itself. If
+  it can't be confirmed, the takeover returns 503 and saves nothing, so it can't undo another one. Each takeover has its
+  own block, named by the person and time saved with it. Handing back checks again first and removes only its own
+  block. If someone else took control meanwhile, handing back leaves theirs alone. That check and the release are two
+  steps, so a takeover saved between them can still be released. Both make one machine call, so they are slower. Chromium's own console history can still include messages
+  from the takeover.
+- **Older hosts** (no `browser_debug` feature) get `browser_debug_unsupported` before anything is sent.
+
 ## Approvals
 
 Typing and key presses through `computer_input`, and typing or pressing keys through `computer_browser`, require approval in personal Chat. Confirmed clicks on risky browser controls also require approval in personal Chat. The existing agent-run approval flow stores the request and displays its tool name. Calls without an approval-capable personal run fail closed with `approval_required` before accessing the computer. Unattended automations deny approval-required calls and never execute them.
@@ -40,7 +66,7 @@ Screenshots, navigation, scrolling, and ordinary clicks remain unapproved. Risky
 
 Sessions started with `interactive: true` also have a named pipe (`stdin`), an `input_offset` and an `input.lock`. The command holds both ends of the pipe, so separate driver calls can write to it and its input never ends between writes. Other sessions keep their input closed, because tools such as `rg` read from an open one. `terminal_write` takes the lock, checks the offset, and saves the new offset **before** sending. After a crash, the input may be lost but is never sent twice. Writes are at most 512 bytes, so the pipe takes all of one or none of it. The offset goes back only when nothing was sent (`input_busy`, `terminal_not_running`); anything else is `input_uncertain`. Typed text is never saved in session files, though the command may print it. This is a pipe, not a PTY. Sessions from older drivers can still be read and cancelled.
 
-Use terminal sessions for long-running commands such as builds, servers, and watchers. Poll with `read` and cancel when done. A Computer with a running terminal session is never idle-stopped: the idle check asks the machine (`terminal_list`, without waking a stopped one) and keeps it up, so a long build or render outlives the run that started it and the agent's pauses between tool calls. Session output is stored under `/tmp` and does not survive a machine stop. The gateway environment for a started command is inherited by its process and is never written to session files.
+Use terminal sessions for long-running commands such as builds, servers, and watchers. Poll with `read` and cancel when done. A Computer with a running terminal session is never idle-stopped: the idle check asks the machine (`terminal_list`, without waking a stopped one) and keeps it up, so a long build or render outlives the run that started it and the agent's pauses between tool calls. `harness_wait` waits for a session to end without polling it (`tool-catalog.md`). Session output is stored under `/tmp` and does not survive a machine stop. The gateway environment for a started command is inherited by its process and is never written to session files.
 
 ## Saving files
 

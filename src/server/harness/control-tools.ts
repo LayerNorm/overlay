@@ -1,8 +1,11 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import { HarnessPlanValidationError, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
-import { encodeRunQuestions, runQuestionIssue, type RunQuestion } from '@/shared/agents/run-questions'
-import type { HarnessArtifactReadResult, HarnessExecutionPorts } from './ports'
+import {
+  RUN_WAIT_DESCRIPTION, RUN_WAIT_MAX_SECONDS, RUN_WAIT_TOOL, runWaitFields, waitForRun, type RunJobStatus,
+  encodeRunQuestions, RUN_QUESTION_TOOL_DESCRIPTION, runQuestionsIssue, runQuestionToolInputSchema,
+} from '@layernorm/overlay-agent-bridge-protocol'
+import type { HarnessArtifactReadResult, HarnessExecutionPorts, HarnessJob } from './ports'
 import { HARNESS_STEP_VALIDATION, isHarnessStepValidation } from './step-validation'
 
 const id = z.string().min(1).max(256)
@@ -22,18 +25,6 @@ async function resolveChildRead(ports: HarnessExecutionPorts, input: z.infer<typ
     hint: 'Read again shortly using assignmentId. Launch is pending; this does not mean no child will launch. Do not guess a child ID.' } }
   return { feedback: { status: 'launch_unavailable', ...assignment, hint: 'No child is bound and launch is not pending. Review the assignment before resolving it.' } }
 }
-
-const runQuestion = z.object({
-  prompt: z.string().min(1).max(300).describe('The question, written for the person reading it'),
-  description: z.string().max(300).optional().describe('Why it matters, or what the answer changes'),
-  choices: z.array(z.object({
-    label: z.string().min(1).max(80),
-    description: z.string().max(160).optional(),
-  })).max(6).optional().describe('Likely answers. Offer these whenever the options are knowable'),
-  multiple: z.boolean().optional().describe('true when more than one choice can apply'),
-  allowCustomAnswer: z.boolean().optional().describe('true to also let the person write their own answer'),
-  optional: z.boolean().optional().describe('true when the person can skip this and you can continue without it'),
-})
 
 function artifactIdentity(metadata: HarnessArtifactReadResult['metadata']): string {
   const resource = metadata.resource
@@ -57,8 +48,39 @@ function rejectedStepUpdate(error: string, state: HarnessSnapshot, stepId: strin
   return { success: false, error, pendingDependencyIds, hint: 'Complete or skip these steps first.' }
 }
 
+/** Only a run that may use terminal sessions can check on one. */
+async function readHarnessJob(ports: HarnessExecutionPorts, job: HarnessJob): Promise<RunJobStatus> {
+  if (!ports.readJob || !(await ports.read()).policy.allowedToolIds.includes('computer_terminal')) {
+    return { state: 'not_found', message: 'Terminal sessions are not available in this run.' }
+  }
+  return await ports.readJob(job)
+}
+
 export function createHarnessControlTools(ports: HarnessExecutionPorts) {
   return {
+    [RUN_WAIT_TOOL]: tool({
+      description: `${RUN_WAIT_DESCRIPTION} A cloud Computer stays on, and is charged for, while this run waits.`,
+      inputSchema: z.object({
+        seconds: z.number().int().min(5).max(RUN_WAIT_MAX_SECONDS).describe(runWaitFields.seconds.description!),
+        terminalId: z.string().regex(/^t-[0-9a-f]{12}$/).optional().describe(runWaitFields.terminalId.description!),
+        target: z.enum(['cloud', 'local']).optional().describe('The computer the session runs on, if you named one when you started it'),
+      }),
+      execute: async (input) => {
+        const pause = ports.pause
+        if (!pause) return { success: false, error: 'This run cannot wait. Check again later instead.' }
+        return await waitForRun(input, {
+          now: () => Date.now(),
+          pause,
+          keepGoing: async () => {
+            // Also checks access again, so a run that lost it stops here instead of waiting on.
+            await ports.renewLease()
+            const state = await ports.read()
+            return state.status === 'running' && (state.policy.taskDeadlineAt === undefined || Date.now() < state.policy.taskDeadlineAt)
+          },
+          job: terminalId => readHarnessJob(ports, { terminalId, ...(input.target ? { target: input.target } : {}) }),
+        })
+      },
+    }),
     harness_set_plan: tool({
       description: 'Create or revise a plan for a long task that needs structure. The person sees these steps as your progress, so write short, plain titles. Keep existing IDs and skip steps that no longer apply.',
       inputSchema: z.object({ steps: z.array(z.object({
@@ -154,18 +176,15 @@ export function createHarnessControlTools(ports: HarnessExecutionPorts) {
         : { type: 'text', value: `[Incomplete artifact excerpt; ${artifactIdentity(output.metadata)}]\n${output.text}` },
     }),
     harness_report_blocker: tool({
-      description: 'Pause and ask the person when you need a decision only they can make. Ask real questions they can answer without knowing how you work, and offer choices whenever you can. Never use this to report internal problems or to end your turn.',
-      inputSchema: z.object({ questions: z.array(runQuestion).min(1).max(4) }),
+      description: RUN_QUESTION_TOOL_DESCRIPTION,
+      inputSchema: runQuestionToolInputSchema,
       execute: async ({ questions }, { toolCallId }) => {
-        const asked = questions as RunQuestion[]
-        const issue = runQuestionIssue(asked)
+        const issue = runQuestionsIssue(questions)
         if (issue) return { success: false, error: issue }
-        const encoded = encodeRunQuestions(asked)
-        if (encoded.length > 2_000) {
-          return { success: false, error: 'These questions are too long. Shorten them or ask fewer.' }
-        }
-        const state = await ports.apply(`control:${toolCallId}`, { type: 'block', blocker: { kind: 'input', question: encoded } })
-        return { status: state.status, questions: asked }
+        const state = await ports.apply(`control:${toolCallId}`, {
+          type: 'block', blocker: { kind: 'input', question: encodeRunQuestions(questions) },
+        })
+        return { status: state.status, questions }
       },
     }),
     harness_delegate: tool({

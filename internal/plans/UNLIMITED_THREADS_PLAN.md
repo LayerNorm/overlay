@@ -1,6 +1,6 @@
 # Unlimited threads
 
-Status: approved 2026-12-01. Phase 0 deployed; Phases 1–6 built, not released. Replaces Phase 5 of `UI_RESPONSIVENESS_PLAN.md`.
+Status: approved 2026-12-01. Web, Convex and Agent Host 0.10.0 released. Desktop 0.9.0 and mobile await release. Signed-in production check pending. Replaces Phase 5 of `UI_RESPONSIVENESS_PLAN.md`.
 
 ## Goal
 

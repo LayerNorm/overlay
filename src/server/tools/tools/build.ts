@@ -8,6 +8,7 @@ import {
   COMPUTER_EDIT_FILE_DESCRIPTION,
   COMPUTER_TERMINAL_INPUT_DESCRIPTION,
   COMPUTER_VIEW_IMAGE_DESCRIPTION,
+  COMPUTER_BROWSER_DEBUG_DESCRIPTION,
   computerBrowserFields,
   computerBrowserUrlSchema,
   computerBrowserVariants,
@@ -19,6 +20,8 @@ import {
   computerTerminalVariants,
   computerToolInputSchema,
   computerViewImageFields,
+  COMMAND_OUTPUT_DESCRIPTION,
+  commandOutputLimitSchema,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { generatedUiDraftContainsCode } from '@overlay/chat-core/generated-ui'
 import { IMAGE_MODELS, getVideoModelsBySubMode } from '@/shared/ai/gateway/model-data'
@@ -980,7 +983,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         'Run a shell command on the bound Overlay Computer — a persistent cloud desktop whose files, apps, and signed-in state survive across conversations. ' +
         'Use for anything that needs a real machine: builds, scripts, package installs, driving desktop apps via CLI, or delegating to other agent CLIs. ' +
         'Agent CLIs installed on the machine (claude, codex, opencode, pi, hermes, …) are already authenticated through Overlay — just run them; their model usage is metered to the workspace. ' +
-        'Output is truncated to ~40k characters; prefer targeted commands over dumps.',
+        COMMAND_OUTPUT_DESCRIPTION,
       inputSchema: z.object({
         command: z.string().describe('Full shell command to run on the computer, e.g. "ls -la /home/user" or "python3 script.py"'),
         cwd: z.string().optional().describe('Working directory for the command'),
@@ -990,6 +993,8 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           .max(300_000)
           .optional()
           .describe('Max run time in ms (default 60s, max 5m)'),
+        maxOutputChars: commandOutputLimitSchema.optional()
+          .describe('Most characters of output to return, stdout and stderr together (default 40000)'),
         target: computerTargetSchema,
       }),
       ...(options.computerApprovalContext !== undefined
@@ -1222,6 +1227,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           'If stale_browser_ref is returned, no action occurred: take a new snapshot and choose the current target, never retry the expired ref or guess a replacement. ' +
           'Serve local HTML over a verified HTTP(S) origin; file:// URLs are unsupported. ' +
           'For a potentially consequential click, call click with confirm: true so the user can approve it. ' +
+          COMPUTER_BROWSER_DEBUG_DESCRIPTION +
           'Use computer_screenshot and computer_input for non-browser apps or controls absent from a fresh snapshot. The user sees the same browser in Open desktop.',
         inputSchema: computerBrowserSchema,
         ...(options.computerApprovalContext !== undefined
@@ -1282,7 +1288,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       tools.computer_terminal = tool({
         description:
           'Run long-running commands on the bound Overlay Computer, such as builds, servers, or watchers. ' +
-          'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval. The Computer stays up while a session is running, so a long build or render keeps going between your tool calls. ' +
+          'Start a session, read its output, check on it with status, and cancel it when done. To wait for it to end, use harness_wait. Starting a command may require approval. The Computer stays up while a session is running, so a long build or render keeps going between your tool calls. ' +
           COMPUTER_TERMINAL_INPUT_DESCRIPTION,
         inputSchema: computerTerminalSchema,
         ...(options.computerApprovalContext !== undefined

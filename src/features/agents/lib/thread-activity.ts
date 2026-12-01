@@ -21,6 +21,7 @@ export type ThreadActivity = {
 }
 
 function planPhase(message: ActivityMessage): ThreadPlan['phase'] {
+  if (message.waiting) return 'waiting'
   if (message.status !== 'generating') return 'ended'
   const asks = message.parts?.some((part) => {
     const { type, data } = part as { type?: string; data?: unknown }
@@ -53,8 +54,10 @@ export function withLiveActivity(saved: readonly ActivityMessage[], loaded: read
 export function threadActivity(messages: readonly ActivityMessage[]): ThreadActivity {
   const agentMessages = messages.filter(isAgent)
   const planned = agentMessages.findLast((message) => message.agentPlan?.length)
-  const calls = agentMessages.flatMap((message) =>
-    buildAssistantVisualSequence(message.parts, { approvalsClosed: message.status !== 'generating' }).filter((block): block is ToolVisualBlock => block.kind === 'tool'))
+  const calls = agentMessages.flatMap((message) => buildAssistantVisualSequence(message.parts, {
+    // A private thread's turn ends when it asks, so its reply is marked as waiting instead of generating.
+    approvalsClosed: message.status !== 'generating' && !message.waiting,
+  }).filter((block): block is ToolVisualBlock => block.kind === 'tool'))
   const edits = new Map<string, ThreadEdit>()
   for (const call of calls) {
     if (call.state !== 'output-available') continue

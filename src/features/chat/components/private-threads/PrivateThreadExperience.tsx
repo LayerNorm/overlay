@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
-import { lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
+import type { UIMessage } from 'ai'
 import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Search, Trash2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
@@ -28,7 +28,7 @@ import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { FolderMenu, folderPlace } from '../ComposerMenus'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
-import { privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
@@ -108,7 +108,9 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const localMcp = useDesktopBridge()?.info.capabilities.includes('localMcp') ?? false
+  const desktopCapabilities = useDesktopBridge()?.info.capabilities
+  const localMcp = desktopCapabilities?.includes('localMcp') ?? false
+  const questions = paged && (desktopCapabilities?.includes('threadQuestions') ?? false)
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
@@ -121,23 +123,26 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       ...(localMcp && agentToolCapabilities(agent.allowedToolIds ?? []).has('mcp') ? { localMcp: true } : {}),
     },
     approvalMode,
-  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, resolvedModel])
+    // Only a desktop app that can ask questions accepts the flag.
+    ...(questions ? { questions: true } : {}),
+  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, questions, resolvedModel])
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
+  const [continuation] = useState(createAnswerContinuation)
   const chat = useChat({
     id: threadId,
     messages: initial.messages,
     transport,
     throttle: STREAM_RENDER_THROTTLE_MS,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    sendAutomaticallyWhen: continuation.shouldContinue,
     onError: (error) => {
       toast.error(error.message || 'The model call failed.')
       if (paged && error instanceof TurnNotSentError) restoreUnsentRef.current(error.unsent)
     },
     onFinish: () => transport.continueReply(() => resumeRef.current()),
   })
-  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse, resumeStream } = chat
+  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse, addToolOutput, resumeStream } = chat
   const resumeRef = useRef(resumeStream)
   const restoreUnsentRef = useRef<(message: UIMessage | undefined) => void>(NOOP)
   // The desktop app says when a turn runs, so this stays true between the messages of a long reply.
@@ -335,7 +340,11 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                         <PrivateAgentMessage message={message} agent={agent} continues={continues}
                           streaming={running && index === rows.length - 1}
                           latest={index === rows.length - 1}
-                          onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
+                          onApprove={(id, approved) => { continuation.answered(); void addToolApprovalResponse({ id, approved }) }}
+                            onAnswer={(toolCallId, answer) => {
+                              continuation.answered()
+                              void addToolOutput({ tool: 'harness_report_blocker', toolCallId, output: { answer } })
+                            }} />
                       )}
                       {rest?.before ? null : more}
                     </PrivateRow>

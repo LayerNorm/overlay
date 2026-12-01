@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+- Private threads can be any length. They load 30 messages at a time as you scroll, save only what is new, and very large messages load in parts. Your existing private threads upgrade the first time the app opens them, and their text doesn't change.
+- Search in a private thread (⌘F or Ctrl+F) and open a result anywhere in its history. Search runs only on this computer.
+- Agents in private threads remember the whole thread. They can search and read older messages on this computer, and keep a summary as the thread grows.
+- Private thread runs can go past 60 steps and one hour. A run stops to ask when it keeps repeating itself. Overlay checks the account, plan and budget again each time a run renews its access.
+- The thread list no longer hides private threads past 500.
+- The bundled Agent Host is now 0.10.0.
+
 ## [0.8.0] - 2026-11-30
 
 - Private threads get short written titles. The thread's own model writes them, through the same route as its replies, so the first message isn't sent anywhere new. It is one small extra model call per thread.

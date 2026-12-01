@@ -17,8 +17,10 @@
   }
 }
 
+/* Entrances end where content normally sits, so they need no `forwards`. A transform kept by `forwards` can stop
+   Chrome from keeping the reader's place when content above it changes height. */
 :where(.overlay-chat-surface) .md-block-appear {
-  animation: overlayChatMdBlockAppear 0.3s ease-out forwards;
+  animation: overlayChatMdBlockAppear 0.3s ease-out;
 }
 
 :where(.overlay-chat-surface) .table-wrapper {
@@ -309,7 +311,7 @@
 }
 
 :where(.overlay-chat-surface) .message-appear {
-  animation: overlayChatMessageAppear 0.18s ease-out forwards;
+  animation: overlayChatMessageAppear 0.18s ease-out;
 }
 
 @keyframes overlayChatToolLineShimmer {

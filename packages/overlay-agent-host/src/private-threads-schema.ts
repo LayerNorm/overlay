@@ -135,6 +135,8 @@ export function openPrivateThreadsDatabase(path: string): DatabaseSync {
         db.exec(DERIVED)
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       }
+      // The agent's plan. Outside the version check, so files already at version 2 get it too. Older hosts ignore it.
+      addColumn(db, 'threads', 'plan', 'TEXT')
       db.exec(REPAIR_IDS)
       repairSearch(db)
     })

@@ -177,6 +177,28 @@ test('a database from a newer version is refused and left alone', async () => {
   })
 })
 
+test('a version 2 database saved before plans gets them, and keeps its threads', async () => {
+  await inFile(async (path) => {
+    const store = new PrivateThreadStore(path)
+    store.create(thread('p1'))
+    store.saveMessage('p1', said('m1', 'user', 'kept'))
+    store.close()
+    const db = new DatabaseSync(path)
+    db.exec('ALTER TABLE threads DROP COLUMN plan')
+    assert.equal((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 2)
+    db.close()
+
+    const steps = [{ id: 'read', title: 'Read the code', status: 'running' as const }]
+    const updated = new PrivateThreadStore(path)
+    assert.deepEqual(ids(updated.page('p1')), ['m1'])
+    updated.savePlan('p1', steps)
+    updated.close()
+    const again = new PrivateThreadStore(path)
+    assert.deepEqual(again.plan('p1'), steps)
+    again.close()
+  })
+})
+
 test('pages meet without gaps or repeats in both directions, and around a message', () => {
   for (const count of [1, MESSAGE_PAGE_SIZE, MESSAGE_PAGE_SIZE + 1, 95]) {
     const store = filled(count)

@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { isBrowserDebugAction } from '@layernorm/overlay-agent-bridge-protocol'
 import type { ComputerFileRead, LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import type {
   SandboxCapabilities,
@@ -64,7 +65,15 @@ export class LocalHostSandboxInstance implements SandboxInstance {
       throw new LocalComputerError('terminal_input_unsupported',
         `${this.name} can't type into commands yet. Ask the user to update Overlay Desktop on it. Commands that need no input still work.`)
     }
+    if (command === 'browser') this.assertBrowserAction(args.action)
     return await this.send({ kind: 'driver', command, args }, DRIVER_ACTION_TIMEOUT_MS)
+  }
+
+  /** Throws before anything is sent when this computer's host is too old for a browser action. */
+  assertBrowserAction(action: unknown): void {
+    if (!isBrowserDebugAction(action) || this.computer.capability.features.includes('browser_debug')) return
+    throw new LocalComputerError('browser_debug_unsupported',
+      `${this.name} can't show the console or network requests, or resize the page, yet. Ask the user to update Overlay Desktop on it. Other browser actions still work.`)
   }
 
   async status() { return 'running' as const }
@@ -73,15 +82,27 @@ export class LocalHostSandboxInstance implements SandboxInstance {
   async stop() {}
   async delete() { unsupported('delete') }
 
+  /**
+   * Runs a command. Without `maxOutputChars` the host returns the first 256 KB of each stream, which is what code that
+   * reads the output needs. Only hosts that can shorten output are sent it: an older one rejects the new field.
+   */
+  async exec(input: { command: string; cwd?: string; timeoutMs: number; maxOutputChars?: number }): Promise<LocalExecResult> {
+    const { command, cwd, maxOutputChars } = input
+    const timeoutMs = Math.min(Math.max(input.timeoutMs, 1_000), 300_000)
+    return await this.send({
+      kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs,
+      ...(maxOutputChars && this.computer.capability.features.includes('exec_output') ? { maxOutputChars } : {}),
+    }, timeoutMs) as unknown as LocalExecResult
+  }
+
   async runCommand(request: SandboxCommandRequest): Promise<SandboxCommandHandle> {
     // Gateway credentials minted for cloud machines are not forwarded to the user's own computer.
     const command = [request.command, ...(request.args ?? []).map(quote)].join(' ')
-    const timeoutMs = Math.min(Math.max(request.timeoutMs, 1_000), 300_000)
-    const result = await this.send({ kind: 'exec', command, ...(request.cwd ? { cwd: request.cwd } : {}), timeoutMs }, timeoutMs) as unknown as LocalExecResult
+    const result = await this.exec({ command, cwd: request.cwd, timeoutMs: request.timeoutMs })
     return {
       id: `local-${result.startedAt}`,
       async *events() {},
-      wait: async () => ({ commandId: `local-${result.startedAt}`, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, startedAt: result.startedAt, endedAt: result.endedAt }),
+      wait: async () => ({ commandId: `local-${result.startedAt}`, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, startedAt: result.startedAt, endedAt: result.endedAt, truncated: result.truncated }),
       cancel: async () => {},
     }
   }

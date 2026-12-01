@@ -11,6 +11,7 @@ import {
   type SandboxAlertContext,
   type SandboxAlertType,
 } from '@/server/observability/sandbox-alerts'
+import { sandboxFailure, type SandboxFailure, type SandboxFailureStep } from '@/server/observability/sandbox-failure'
 import type {
   ConnectedAgentRepository,
   ConnectedAgentSandboxLeasePayer,
@@ -37,7 +38,7 @@ const IDLE_FALLBACK_TICK_WINDOW_MS = 90_000
 const ACTIVE_STATUSES = ['reserved', 'provisioning', 'running'] as const
 const REAPABLE_STATUSES = ['stopping', 'cleanup_failed'] as const
 
-function sandboxAlertContext(lease: AgentSandboxLease, reason?: string): SandboxAlertContext {
+function sandboxAlertContext(lease: AgentSandboxLease, reason?: string, failure?: SandboxFailure): SandboxAlertContext {
   return {
     leaseId: lease.id,
     ...(lease.environmentId ? { environmentId: lease.environmentId } : {}),
@@ -45,6 +46,7 @@ function sandboxAlertContext(lease: AgentSandboxLease, reason?: string): Sandbox
     workspaceId: lease.workspaceId,
     provider: lease.provider,
     ...(reason ? { reason } : {}),
+    ...failure,
   }
 }
 
@@ -673,6 +675,7 @@ export class ManagedAgentSandboxBilling {
       return { leaseId: lease.id, outcome: status } as const
     }
     if (!reference) return await finish('released', lease.cleanupAttempts + 1)
+    let step: SandboxFailureStep = 'reconnect'
     try {
       // Providers only publish cumulative usage after a session stops, so a
       // still-running sandbox must be stopped before the final meter read —
@@ -680,22 +683,26 @@ export class ManagedAgentSandboxBilling {
       const instance = await this.runtime(lease.provider).reconnect(reference, { resume: false })
       let status = await instance.status()
       if (!['stopped', 'archived', 'deleted'].includes(status)) {
+        step = 'stop'
         await instance.stop()
+        step = 'confirm_stop'
         status = await instance.status()
         if (!['stopped', 'archived', 'deleted'].includes(status)) throw new Error('SANDBOX_STOP_NOT_CONFIRMED')
       }
     } catch (error) {
       if (!isMissingSandboxError(error)) {
         const cleanupAttempts = lease.cleanupAttempts + 1
+        const failure = sandboxFailure(error, step)
         logger.warn('Managed sandbox pre-delete stop failed — cleanup retried on next pass', {
           cleanupAttempts,
+          ...failure,
           error: error instanceof Error ? error.message : String(error),
           leaseId: lease.id,
           providerReference: reference,
         })
         this.reportSandboxAlert(
           'stop_failed',
-          sandboxAlertContext(lease, error instanceof Error ? error.message : String(error)),
+          sandboxAlertContext(lease, error instanceof Error ? error.message : String(error), failure),
         )
         return await finish('cleanup_failed', cleanupAttempts, now + cleanupRetryDelayMs(cleanupAttempts))
       }
@@ -708,22 +715,26 @@ export class ManagedAgentSandboxBilling {
       const attempts = lease.cleanupAttempts + 1
       return await finish('cleanup_failed', attempts, now + cleanupRetryDelayMs(attempts))
     }
+    step = 'reconnect'
     try {
       const instance = await this.runtime(lease.provider).reconnect(reference, { resume: false })
+      step = 'delete'
       await instance.delete()
       return await finish('released', lease.cleanupAttempts + 1)
     } catch (error) {
       if (isMissingSandboxError(error)) return await finish('released', lease.cleanupAttempts + 1)
       const cleanupAttempts = lease.cleanupAttempts + 1
+      const failure = sandboxFailure(error, step)
       logger.warn('Managed sandbox delete failed — cleanup retried on next pass', {
         cleanupAttempts,
+        ...failure,
         error: error instanceof Error ? error.message : String(error),
         leaseId: lease.id,
         providerReference: reference,
       })
       this.reportSandboxAlert(
         'cleanup_failed',
-        sandboxAlertContext(lease, error instanceof Error ? error.message : String(error)),
+        sandboxAlertContext(lease, error instanceof Error ? error.message : String(error), failure),
       )
       return await finish('cleanup_failed', cleanupAttempts, now + cleanupRetryDelayMs(cleanupAttempts))
     }

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { access, mkdir, readFile, rm } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { join } from 'node:path'
+import { LocalBrowserDebug, readBrowserConsole, type DebugConnection } from './local-browser-debug.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 
 /**
@@ -23,13 +24,20 @@ const LINUX_BROWSERS = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable
 
 type Target = { id: string; type: string; url: string; title: string; webSocketDebuggerUrl?: string }
 
-export class CdpConnection {
+export class CdpConnection implements DebugConnection {
+  onEvent?: (method: string, params: Record<string, unknown>) => void
+  onClose?: () => void
   private nextId = 1
   private readonly pending = new Map<number, { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void }>()
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener('message', (event) => {
-      const message = JSON.parse(String(event.data)) as { id?: number; result?: Record<string, unknown>; error?: { message?: string } }
-      if (message.id === undefined) return
+      const message = JSON.parse(String(event.data)) as {
+        id?: number; method?: string; params?: Record<string, unknown>; result?: Record<string, unknown>; error?: { message?: string }
+      }
+      if (message.id === undefined) {
+        if (message.method) this.onEvent?.(message.method, message.params ?? {})
+        return
+      }
       const waiter = this.pending.get(message.id)
       if (!waiter) return
       this.pending.delete(message.id)
@@ -39,6 +47,7 @@ export class CdpConnection {
     socket.addEventListener('close', () => {
       for (const waiter of this.pending.values()) waiter.reject(new LocalToolFailure('desktop_driver_failed', 'The browser connection closed.'))
       this.pending.clear()
+      this.onClose?.()
     })
   }
 
@@ -130,7 +139,15 @@ export class LocalBrowser {
   private starting?: Promise<void>
   private queue: Promise<unknown> = Promise.resolve()
 
-  constructor(private readonly profileDirectory: string, private readonly fetcher: typeof fetch = fetch) {}
+  private readonly debug: LocalBrowserDebug
+
+  constructor(
+    private readonly profileDirectory: string,
+    private readonly fetcher: typeof fetch = fetch,
+    debugIdleMs?: number,
+  ) {
+    this.debug = new LocalBrowserDebug(profileDirectory, url => CdpConnection.open(url), debugIdleMs)
+  }
 
   static async findBinary(): Promise<string | null> {
     for (const path of process.platform === 'darwin' ? MAC_BROWSERS : LINUX_BROWSERS) {
@@ -237,6 +254,7 @@ export class LocalBrowser {
 
   private async action(request: Record<string, unknown>): Promise<Record<string, unknown>> {
     await this.ensure()
+    this.debug.touch()
     const handler = BROWSER_ACTIONS[String(request.action)]
     if (!handler) throw new LocalToolFailure('invalid_input', 'Unsupported browser action.')
     return handler(this, request)
@@ -271,6 +289,21 @@ export class LocalBrowser {
     if (!value || typeof value !== 'object') throw new LocalToolFailure('desktop_driver_failed', 'The browser snapshot was invalid.')
     return value as Record<string, unknown>
   }
+
+  console(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.withPage((connection) => readBrowserConsole(connection, request.errorsOnly === true))
+  }
+
+  network(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.debug.network(() => this.activePage(), request.errorsOnly === true)
+  }
+
+  viewport(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.debug.viewport(() => this.activePage(), request)
+  }
+
+  /** Ends network recording and restores the page's size. */
+  stopDebug(): Promise<void> { return this.debug.stop() }
 
   click(request: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.withPage(async (connection) => {
@@ -343,6 +376,9 @@ const BROWSER_ACTIONS: Record<string, BrowserAction> = {
   forward: (browser) => browser.history(1),
   reload: (browser) => browser.reload(),
   snapshot: (browser) => browser.snapshot(),
+  console: (browser, request) => browser.console(request),
+  network: (browser, request) => browser.network(request),
+  viewport: (browser, request) => browser.viewport(request),
   click: (browser, request) => browser.click(request),
   type: (browser, request) => browser.type(request),
   scroll: (browser, request) => browser.scroll(request),

@@ -54,6 +54,18 @@ test('a paged desktop app gets only what is new; an older one gets the transcrip
   ] as never }), { approvals: [{ id: 'now', approved: true }, { id: 'no', approved: false, reason: 'No' }] })
 })
 
+test('only answers to the last step’s questions are sent, without the questions themselves', () => {
+  const question = (toolCallId: string, rest: object) =>
+    ({ type: 'tool-harness_report_blocker', toolCallId, input: { questions: [] }, ...rest })
+  assert.deepEqual(turnInput({ id: 'a1', role: 'assistant', parts: [
+    { type: 'step-start' },
+    question('earlier', { state: 'output-available', output: { answer: 'Already saved' } }),
+    { type: 'step-start' },
+    question('now', { state: 'output-available', output: { answer: 'Blue' } }),
+    question('open', { state: 'input-available' }),
+  ] as never }), { answers: [{ toolCallId: 'now', answer: 'Blue' }], approvals: [] })
+})
+
 test('a turn the desktop app refuses gives its message back and stops listening', async () => {
   const app = desktop(async () => { throw new Error('This thread is already running.') })
   const error = await transportFor(app.bridge, true).sendMessages(request([user('m1')])).catch((reason: unknown) => reason)

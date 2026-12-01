@@ -70,13 +70,14 @@ test('repairs a word split across reasoning and text without a trailing-word reg
   ])
 })
 
-test('harness control tools are not shown as work', () => {
+test('plan and question tools are not shown as work, but a wait is', () => {
   const blocks = buildAssistantVisualSequence([
     { type: 'tool-invocation', toolInvocation: { toolCallId: 'plan', toolName: 'harness_set_plan', state: 'output-available', toolOutput: {} } },
+    { type: 'tool-harness_wait', toolCallId: 'wait', state: 'input-available', input: { seconds: 600 } },
     { type: 'tool-harness_update_step', toolCallId: 'step', state: 'output-available', input: {}, output: {} },
     { type: 'tool-web_search', toolCallId: 'search', state: 'output-available', input: {}, output: {} },
   ])
-  assert.deepEqual(blocks.map(block => block.kind === 'tool' ? block.name : block.kind), ['web_search'])
+  assert.deepEqual(blocks.map(block => block.kind === 'tool' ? block.name : block.kind), ['harness_wait', 'web_search'])
 })
 
 const approvalCall = (invocation: Record<string, unknown>) => [{ type: 'tool-invocation', toolInvocation: {

@@ -18,8 +18,7 @@ import {
   isMissingSandboxError,
 } from './ComputerLifecycleHelpers'
 import { ComputerBilling } from './ComputerBilling'
-import { runComputerDriverCommand } from './ComputerDesktopDriver'
-import { logger } from '@/server/observability/logger'
+import { computerHasRunningTerminals, peekComputer } from './computer-peek'
 import { claimComputerMaintenanceWithRetry } from './ComputerMaintenanceClaim'
 import type { ComputerLeaseSeed, ComputerRepository } from './ComputerRepository'
 
@@ -344,21 +343,13 @@ export class ComputerLifecycleService {
     })
   }
 
-  /** Asks the running machine (never waking a stopped one) whether any terminal session is still running. */
+  /** Reads from a machine only if it is already running (`computer-peek.ts`). */
+  async peek<T>(computer: Computer, read: (instance: SandboxInstance) => Promise<T>): Promise<T | null> {
+    return await peekComputer(provider => this.requireRuntime(provider), computer, read)
+  }
+
   private async hasRunningTerminalSessions(computer: Computer): Promise<boolean> {
-    if (!computer.providerRef) return false
-    try {
-      const instance = await this.requireRuntime(computer.provider).reconnect(computer.providerRef, { resume: false })
-      const result = await runComputerDriverCommand(instance, 'terminal_list', {}, { requireDesktop: false }) as {
-        sessions?: Array<{ running?: boolean }>
-      }
-      return (result.sessions ?? []).some((session) => session.running === true)
-    } catch (error) {
-      logger.warn('[computer] terminal session check failed; treating the computer as idle', {
-        computerId: computer.id, error: error instanceof Error ? error.message.slice(0, 200) : 'unknown',
-      })
-      return false
-    }
+    return await computerHasRunningTerminals(provider => this.requireRuntime(provider), computer)
   }
 
   async stop(computer: Computer, actorUserId: string, explicitDelete = false, idle = false, reconcileToken?: string): Promise<void> {

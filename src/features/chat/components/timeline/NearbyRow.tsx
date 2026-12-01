@@ -82,6 +82,9 @@ function inUse(row: HTMLElement): boolean {
  * reader's place keep working, and renders again as the reader comes back. It stays rendered while it is in use: the
  * live reply (`keep`), a focused or selected row, or one the reader has opened something in.
  *
+ * Don't also put `content-visibility: auto` on a row. The browser can keep the empty row's height after its content
+ * renders, then grow the row later.
+ *
  * An empty row takes over its content's `rowProps`, so it can still be found by its id. `label` is what a screen reader
  * finds in an empty row; reaching it scrolls it into view, which renders it.
  */

@@ -161,6 +161,9 @@ jobs:
       - name: Web complexity ratchet
         run: bun run check:web-complexity
       - name: Audit production dependencies
+        # Fails only for problems this change adds. dependency-audit.yml checks everything on main daily.
+        env:
+          AUDIT_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
         run: bun run security:audit
 
   typecheck:

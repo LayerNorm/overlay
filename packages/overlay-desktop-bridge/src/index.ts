@@ -30,6 +30,8 @@ export const capabilities = [
   "localMcp",
   /** Private threads can call Overlay's models and provider connections through Overlay's servers. */
   "modelRelay",
+  /** Private threads can ask the person questions and continue with the answers. */
+  "threadQuestions",
   /**
    * Private threads are read in pages and a send carries only what is new. `localThreads.get` takes `page`,
    * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity`, `edits`, `search`, `pieces` and

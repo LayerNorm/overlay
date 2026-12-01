@@ -16,6 +16,7 @@ function load(file, mocks = {}, globals = {}) {
     if (Object.hasOwn(mocks, id)) return mocks[id]
     if (id.endsWith('.png')) return 1
     if (id === '@overlay/chat-core') return { ...load('../../packages/overlay-chat-core/src/visual-sequence.ts', mocks), ...load('../../packages/overlay-chat-core/src/messages.ts', mocks) }
+    if (id === '@layernorm/overlay-agent-bridge-protocol/run-questions') return load('../../packages/overlay-agent-bridge-protocol/src/run-questions.ts', mocks)
     assert.ok(id.startsWith('.'), 'Unexpected dependency: ' + id)
     const target = path.resolve(path.dirname(filename), id)
     return load(fs.existsSync(target) ? target : fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx', mocks)

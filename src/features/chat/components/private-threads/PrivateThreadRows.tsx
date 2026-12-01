@@ -10,7 +10,9 @@ import { AgentCreature } from '@/components/orb/Creature'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { NearbyRow, ROW_LABEL_CHARS } from '../timeline/NearbyRow'
-import { pendingPrivateApprovals } from './private-thread-view'
+import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-plan'
+import { RunQuestions } from '../chat/RunQuestions'
+import { pendingPrivateApprovals, pendingPrivateQuestions, waitsForPerson } from './private-thread-view'
 import type { WorkspaceAgentLike } from './private-thread-types'
 
 const NOOP = () => {}
@@ -67,20 +69,24 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
   )
 }
 
-export function PrivateAgentMessage({ message, agent, continues, streaming, latest, onApprove }: {
+export function PrivateAgentMessage({ message, agent, continues, streaming, latest, onApprove, onAnswer }: {
   message: UIMessage
   agent: WorkspaceAgentLike
   /** The same reply as the row above, so it has no avatar or name of its own. */
   continues: boolean
   streaming: boolean
-  /** Only the latest reply can still be waiting; an approval a newer message passed by can no longer be answered. */
+  /** Only the latest reply can still be waiting; what a newer message passed by can no longer be answered. */
   latest: boolean
   onApprove(id: string, approved: boolean): void
+  onAnswer(toolCallId: string, answer: string): void
 }) {
   const blocks = useMemo(() => buildAssistantVisualSequence(message.parts, { approvalsClosed: !latest }), [latest, message.parts])
   const pending = latest ? pendingPrivateApprovals(message) : []
+  const questions = latest ? pendingPrivateQuestions(message) : []
+  const plan = useMemo(() => runPlanFromParts(message.parts), [message.parts])
   // While it waits for the person, the agent isn't working.
-  const working = streaming && pending.length === 0
+  const waiting = latest && waitsForPerson(message)
+  const working = streaming && !waiting
   return (
     <div className="flex gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
@@ -94,6 +100,8 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
           markdownKeyPrefix={message.id}
           isStreaming={streaming}
           isTextStreaming={streaming}
+          plan={plan ?? undefined}
+          planPhase={waiting ? 'waiting' : streaming ? 'active' : 'ended'}
           suppressTypingIndicator
           onOpenDraft={NOOP}
           onCreateAutomationDraft={NOOP}
@@ -109,6 +117,11 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
             onDecideAll={(approved) => { for (const request of pending) onApprove(request.id, approved) }}
           />
         ) : null}
+        {streaming ? null : questions.map(({ toolCallId, questions: asked }) => (
+          <div key={toolCallId} className="mt-2">
+            <RunQuestions questions={asked} onAnswer={(answer) => { if (answer) onAnswer(toolCallId, answer) }} />
+          </div>
+        ))}
       </div>
     </div>
   )

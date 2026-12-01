@@ -2,6 +2,7 @@ import { hydrateRemoteMessages, deleteRemoteMessageText } from '../lib/remoteMes
 import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
 import { cleanupTerminalPublicStreams } from '../lib/publicStreamRead'
 import { readActivePublicStreams, readRetainedPublicStream } from '../lib/publicStreamRead'
+import { shortenCommandOutput } from '@/shared/chat/command-output-value'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
 import { v } from 'convex/values'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
@@ -400,6 +401,8 @@ function compactToolValueForHistory(value: unknown): unknown {
   if (typeof value === 'number' || typeof value === 'boolean') return value
   const serialized = stringifyForHistory(value)
   if (serialized.length <= MAX_HISTORY_TOOL_VALUE_CHARS) return value
+  const command = shortenCommandOutput(value, MAX_HISTORY_TOOL_VALUE_CHARS)
+  if (command) return command
   return {
     truncated: true,
     summary: `${serialized.slice(0, MAX_HISTORY_TOOL_VALUE_CHARS).trimEnd()}\n\n[truncated ${serialized.length - MAX_HISTORY_TOOL_VALUE_CHARS} chars for history]`,

@@ -9,6 +9,7 @@ export default defineConfig({
         find: /^@layernorm\/overlay-agent-bridge-protocol$/,
         replacement: fileURLToPath(new URL('./packages/overlay-agent-bridge-protocol/src/index.ts', import.meta.url)),
       },
+      { find: /^@layernorm\/overlay-agent-bridge-protocol\/(.+)$/, replacement: `${fileURLToPath(new URL('./packages/overlay-agent-bridge-protocol/src/', import.meta.url))}$1.ts` },
     ],
   },
   test: {

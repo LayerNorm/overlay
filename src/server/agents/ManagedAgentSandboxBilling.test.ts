@@ -798,6 +798,35 @@ test('pre-delete stop failures alert as stop failures and cleanup failures', asy
   const { ticks } = await service.meterLeases()
   assert.equal(ticks[0]?.outcome, 'cleanup_failed')
   assert.deepEqual(alerts.map(({ type }) => type), ['stop_failed', 'cleanup_failed'])
+  assert.deepEqual([alerts[0]?.context.failureCode, alerts[0]?.context.failureStep], ['unknown', 'stop'])
+})
+
+test('cleanup alerts say which step failed and the provider status', async () => {
+  const refused = Object.assign(new Error('private provider text'), { status: 403, code: 'private_provider_code' })
+  const machine = (parts: Partial<SandboxInstance>) => async () => ({ status: async () => 'stopped', ...parts }) as SandboxInstance
+  const cases: Array<[string, SandboxRuntime['reconnect'], string, string, number | undefined]> = [
+    ['reconnect', async () => { throw refused }, 'stop_failed', 'forbidden', 403],
+    ['stop', machine({ status: async () => 'running', stop: async () => { throw refused } }), 'stop_failed', 'forbidden', 403],
+    ['confirm_stop', machine({ status: async () => 'running', stop: async () => undefined }), 'stop_failed', 'stop_not_confirmed', undefined],
+  ]
+  for (const [step, reconnect, type, code, status] of cases) {
+    const alerts: Array<{ type: SandboxAlertType; context: SandboxAlertContext }> = []
+    const stoppingLease = leaseFixture({ provider: 'box', status: 'cleanup_failed', cleanupAfter: 100_000 })
+    const service = new ManagedAgentSandboxBilling({
+      now: () => 190_000,
+      policy: {} as never,
+      runtime: () => ({ provider: 'box', capabilities: {} as never, reconnect, deleteSnapshot: async () => undefined } as unknown as SandboxRuntime),
+      repository: {
+        listSandboxLeases: async (args: { statuses: string[] }) => args.statuses.includes('cleanup_failed') ? [stoppingLease] : [],
+        getSandboxLease: async () => stoppingLease,
+        updateSandboxLease: async () => stoppingLease,
+      } as never,
+      reportSandboxAlert: (alertType, context) => { alerts.push({ type: alertType, context }) },
+    })
+    await service.meterLeases()
+    const context = alerts.find((alert) => alert.type === type)?.context
+    assert.deepEqual([context?.failureStep, context?.failureCode, context?.failureStatus], [step, code, status])
+  }
 })
 
 test('Computer idle-stop cleanup failures emit cleanup alerts', async () => {

@@ -53,6 +53,8 @@ test('file writes show created or edited with line counts', () => {
     { verb: 'Edited', target: 'a.ts', title: '/w/a.ts', added: 3, removed: 1 })
   assert.equal(describeToolCall('computer_edit_file', { path: 'a.ts' })?.verb, 'Editing')
   assert.deepEqual(done('computer_view_image', { path: '/w/shot.png' }, { success: true }), { verb: 'Viewed', target: 'shot.png', title: '/w/shot.png' })
+  assert.deepEqual(describeToolCall('harness_wait', { seconds: 600 }), { verb: 'Waiting', target: 'up to 10 minutes' })
+  assert.deepEqual(done('harness_wait', { seconds: 600 }, { status: 'job_ended', waitedSeconds: 60 }), { verb: 'Waited', target: '1 minute' })
 })
 
 test('created Overlay files carry their id so the row can open them', () => {

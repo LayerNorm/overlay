@@ -28,10 +28,11 @@ test('the listing script reports size, hash and path, and skips dependency folde
     const listing = parseListing(stdout)
     assert.deepEqual([...listing.keys()].sort(), ['notes/Launch FAQ.md', 'with space.txt'])
     assert.deepEqual(listing.get('notes/Launch FAQ.md'), { size: 6, sha256: sha('# FAQ\n') })
-    assert.equal(isCompleteListing(stdout), true)
+    assert.equal(isCompleteListing({ stdout }), true)
+    assert.equal(isCompleteListing({ stdout, truncated: true }), false, 'the end marker alone is not enough')
     // Cut off partway through: incomplete, and the half line is ignored.
     const cut = stdout.slice(0, stdout.indexOf('with space') + 4)
-    assert.equal(isCompleteListing(cut), false)
+    assert.equal(isCompleteListing({ stdout: cut }), false)
     assert.ok(![...parseListing(cut).keys()].some(path => path.startsWith('with')))
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -71,7 +72,7 @@ test('changes are new, changed or deleted relative to what was copied', () => {
 /** An in-memory computer and Files service, enough to run a copy in and a save back. */
 function harness() {
   const disk = new Map<string, Uint8Array>()
-  const output = { cutOff: false }
+  const output = { cutOff: false, middleMissing: false }
   const machine: WorkMachine = {
     target: 'cloud', base: '/workspace', ...limits,
     run: async (script, cwd) => {
@@ -83,6 +84,7 @@ function harness() {
         `${bytes.byteLength}\t${createHash('sha256').update(bytes).digest('hex')}\t${path.slice(prefix.length)}\n`)
       // A cut-off listing loses its last line, its end marker and half of the line before.
       const stdout = output.cutOff ? lines.slice(0, -1).join('') : `${lines.join('')}__overlay_listing_end__\n`
+      if (output.middleMissing) return { exitCode: 0, stdout: '__overlay_listing_end__\n', stderr: '', truncated: true }
       return { exitCode: 0, stdout, stderr: '' }
     },
     write: async (files) => { for (const file of files) disk.set(file.path, file.contents) },
@@ -194,10 +196,10 @@ test('a copy in starts from an empty folder, so files left by an earlier run are
   assert.deepEqual(summary?.saved, [])
 })
 
-test('a listing that was cut off never deletes files from Files', async () => {
+for (const how of ['cutOff', 'middleMissing'] as const) test(`a listing with lines missing never deletes files from Files (${how})`, async () => {
   const h = harness()
   await copyFolderIn({ repository: h.repository, files: h.files, machine: h.machine, run, folder: { fileId: 'root', name: 'Launch' }, directoryName: 'Launch' })
-  h.output.cutOff = true
+  h.output[how] = true
   const summary = await saveFolderBack({ repository: h.repository, files: h.files, machine: h.machine, copy: h.record(), agentName: 'Atlas', scope: 'workspace' })
   assert.ok(summary)
   assert.ok(!h.calls.some(call => call.startsWith('delete:')))

@@ -11,9 +11,9 @@ import {
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
+import { CommandOutput } from './local-tools-output.js'
 import { realLocation, resolveLocalToolPath, resolveLocalWorkingDirectory, unresolvedLocalToolPath } from './local-tools-paths.js'
 
-export const LOCAL_EXEC_MAX_OUTPUT_BYTES = 256 * 1024
 const LIST_LIMIT = 500
 
 /** The user's login shell, so commands see the same PATH (Homebrew, nvm, …) as their terminal. */
@@ -23,34 +23,21 @@ export function localShell(): { command: string; args: (script: string) => strin
   return { command: shell, args: (script) => ['-l', '-c', script] }
 }
 
-function collect(limit: number) {
-  const chunks: Buffer[] = []
-  let size = 0
-  let truncated = false
-  return {
-    push(chunk: Buffer) {
-      if (size >= limit) { truncated = true; return }
-      const slice = chunk.subarray(0, limit - size)
-      if (slice.length < chunk.length) truncated = true
-      chunks.push(slice)
-      size += slice.length
-    },
-    text: () => Buffer.concat(chunks).toString('utf8'),
-    get truncated() { return truncated },
-  }
-}
-
-export async function runLocalExec(grant: FilesystemGrant, input: { command: string; cwd?: string; timeoutMs: number }, signal?: AbortSignal): Promise<LocalExecResult> {
+export async function runLocalExec(
+  grant: FilesystemGrant,
+  input: { command: string; cwd?: string; timeoutMs: number; maxOutputChars?: number },
+  outputDirectory: string,
+  signal?: AbortSignal,
+): Promise<LocalExecResult> {
   const cwd = await resolveLocalWorkingDirectory(grant, input.cwd)
   const shell = localShell()
   const startedAt = Date.now()
-  const stdout = collect(LOCAL_EXEC_MAX_OUTPUT_BYTES)
-  const stderr = collect(LOCAL_EXEC_MAX_OUTPUT_BYTES)
+  const output = await CommandOutput.open(input.maxOutputChars === undefined ? null : outputDirectory)
   const child = spawn(shell.command, shell.args(input.command), {
     cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', env: process.env,
   })
-  child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
-  child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
+  child.stdout.on('data', (chunk: Buffer) => output.push('stdout', chunk))
+  child.stderr.on('data', (chunk: Buffer) => output.push('stderr', chunk))
   const kill = () => {
     if (child.exitCode !== null || child.pid === undefined) return
     try { process.platform === 'win32' ? child.kill('SIGKILL') : process.kill(-child.pid, 'SIGKILL') } catch (_error) { /* already gone */ }
@@ -65,15 +52,17 @@ export async function runLocalExec(grant: FilesystemGrant, input: { command: str
       child.once('close', (code, killedBy) => resolvePromise(code ?? (killedBy ? 128 + signalNumber(killedBy) : 1)))
     })
     const timedOut = Date.now() - startedAt >= input.timeoutMs
+    const { stdout, stderr, ...saved } = await output.finish(input.maxOutputChars)
     return {
-      stdout: stdout.text(),
-      stderr: timedOut ? `${stderr.text()}\nCommand timed out after ${input.timeoutMs} ms.` : stderr.text(),
+      stdout,
+      stderr: timedOut ? `${stderr}\nCommand timed out after ${input.timeoutMs} ms.` : stderr,
       exitCode,
       startedAt,
       endedAt: Date.now(),
-      truncated: stdout.truncated || stderr.truncated,
+      ...saved,
     }
   } catch (_error) {
+    await output.discard()
     throw new LocalToolFailure('exec_failed', 'The command could not be started on this computer.')
   } finally {
     clearTimeout(timer)

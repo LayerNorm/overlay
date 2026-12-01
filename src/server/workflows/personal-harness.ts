@@ -6,7 +6,7 @@ import { readHarnessTranscriptForDelivery } from '@/server/harness/harness-trans
 import { createHook, FatalError, getWorkflowMetadata } from 'workflow'
 import { start } from 'workflow/api'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
-import { createPersonalHarnessTools } from '@/server/harness/personal-tools'
+import { createPersonalHarnessTools, readPersonalHarnessJob } from '@/server/harness/personal-tools'
 import { admitPersonalHarnessExecution, authorizePersonalHarnessExecution, renewPersonalHarnessWait, createPersonalHarnessExecutionPorts } from '@/server/harness/personal-ports'
 import { createPersonalHarnessWaitPorts } from '@/server/harness/personal-waits'
 import { admitPersonalHarnessChild } from '@/server/harness/personal-child-steps'
@@ -154,6 +154,7 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
         renewLease: () => renewPersonalHarnessWait(execution),
       }),
       readChild: childRunId => readHarnessChild(access, childRunId),
+      readJob: job => readPersonalHarnessJob(execution, job),
       continueExecution: checkpoint => handoffHarnessContinuation({
         reference: access, workflowKind: 'personal',
         checkpoint: {

@@ -6,7 +6,7 @@ import { MockLanguageModelV4 } from 'ai/test'
 import { PrivateThreadService } from '../private-threads'
 import { pendingApprovals } from '../private-threads-messages'
 import { PrivateThreadStore } from '../private-threads-store'
-import type { PrivateEvent } from '../private-threads-protocol'
+import type { PrivateEvent, PrivateTurnInput } from '../private-threads-protocol'
 
 export const owner = { userId: 'user-1', workspaceId: 'ws-1' }
 export const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
@@ -51,11 +51,11 @@ export async function fixture(model: MockLanguageModelV4, extra: Partial<Constru
   })
   await service.handle({ method: 'create', owner, threadId: 'p1', agentId: 'agent-1', title: 'New thread', folder: base, model: null })
   let sent = 0
-  const send = async (input: string | { id: string; approved: boolean }[], approvalMode: 'ask' | 'auto' = 'ask') => {
+  const send = async (input: string | { id: string; approved: boolean }[] | PrivateTurnInput, approvalMode: 'ask' | 'auto' = 'ask') => {
     const ended = turnEnded()
     await service.handle({
       method: 'send', owner, threadId: 'p1', turnId: `turn-${events.length}`,
-      input: typeof input === 'string' ? { message: { id: `u${++sent}`, text: input } } : { approvals: input },
+      input: typeof input === 'string' ? { message: { id: `u${++sent}`, text: input } } : Array.isArray(input) ? { approvals: input } : input,
       model: { provider: 'anthropic', modelId: 'claude-test', apiKey: 'sk-test' },
       agent: { name: 'Atlas', instructions: 'Be brief.' }, roots: [base], approvalMode, ...sendExtra,
     })

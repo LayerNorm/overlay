@@ -15,6 +15,9 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Recall | `search_this_thread` and `read_this_thread` let the agent find and read its own thread's original messages | `private-threads-recall.ts` |
 | Activity | Tool calls, edited files and totals for the whole thread, for Progress and Changes | host `private-threads-store.ts`; web `usePrivateThreadActivity.ts` |
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
+| Waiting | `harness_wait`, a timer in the host that Stop ends at once (`tool-catalog.md`) | `private-threads-tools.ts` |
+| Project instructions | `AGENTS.md` from the thread's folders, read again each turn (`thread-folders.md`) | `local-project-instructions.ts` |
+| Questions and plans | `harness_report_blocker`, `harness_set_plan` and `harness_update_step`: the cloud's names, question rules and card | `private-threads-control.ts`; bridge protocol `run-question-tool.ts`, `run-plan.ts` |
 | Titles | One call to the thread's own model after its first message | `private-threads-title.ts` |
 | Context | Before each step, `compactHarnessPrompt` (bridge protocol `agent-context.ts`, shared with the cloud harness) folds older history into a summary written by the thread's model once the prompt passes 80% of the model's context window; the summary and the last message it covers are saved on the thread, so later turns read and send only what follows it | `private-threads-context.ts` |
 | Overlay tools | Overlay's MCP server `/api/mcp`, called from the host with `@ai-sdk/mcp` for the length of one turn | host `private-threads-overlay-tools.ts`; server `src/server/mcp/private-thread-tools.ts` |
@@ -102,15 +105,16 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   Jump to latest goes straight back. Rows are one flat list (`privateThreadWindowRows`), ready for a virtual list.
 - **Activity is separate from the window.** The host counts calls and edited lines as it saves (database triggers keep the totals).
   `usePrivateThreadActivity` returns the totals and the pages, refreshes after each saved step and adds the running
-  step's calls from the reply on screen. `host-activity.test.ts` checks that lines are counted as tool rows count them. Private
-  agents have no plan tool, so `plan` is null.
+  step's calls from the reply on screen. `host-activity.test.ts` checks that lines are counted as tool rows count them. Progress
+  shows the saved plan. Calls that make plans or ask questions aren't counted or listed as work, as in other threads.
 
 ### Versions
 
 - **Database.** An older file is updated in one transaction when the host opens it. Nothing saved is rewritten;
   messages that share an id, or have none, only get a new `id` column value. Activity is indexed when first read and text when first
   searched (at most 2,000 older messages a thread). Going back to an older host still works: its changes are marked and
-  indexed again later. A file from a newer version is left alone, and every request says to update Overlay.
+  indexed again later. But a host from before `computer_terminal` `status` and the browser debugging actions refuses a
+  thread while messages with those calls are in its context. A file from a newer version is left alone, and every request says to update Overlay.
 - **Host and desktop.** Protocol version 2 adds the feature `overlay-private-thread-pages`. The desktop app looks for
   it in the bundled host before offering `localThreadPages`, and refuses a host whose `ready` message disagrees, or
   whose protocol is newer, before anything is read. The host refuses requests from an app that doesn't match.
@@ -201,8 +205,29 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 - **Keys from the shell are offered, not taken.** Desktop setup lists model keys set in the login shell (`localSetup`,
   `internal/develop/desktop-web-shell.md`) by variable name and last four characters; *Use this key* checks one with
   the provider and stores it exactly like `setKey`.
-- **Terminal sessions.** An approval ends the turn, so a thread's sessions stay open while one is pending. They stop when
-  a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. A thread never stops another's sessions.
+- **Questions.** `harness_report_blocker` has no `execute`, so asking ends the turn; the person's answer (up to 32,000
+  characters) becomes its result and the thread continues. Agents can ask in Ask and Auto. A reply continues once, when
+  every question and approval in it has a response. Reloading clears answers that weren't sent. The sidebar doesn't show
+  that a private thread is waiting, for approvals either.
+- **A continued reply comes from its saved copy.** The page sends only decisions and answers (`approvals`, `answers`),
+  never history or tool inputs. `answerReply` accepts them only for calls in the saved reply that are waiting. A question
+  takes only an answer and an approval only a decision.
+- **A new message instead of an answer** closes unanswered calls and says what is known about each (`closeOpenCalls`),
+  because one unresolved call would make the model refuse every later turn. An answer or approval that wasn't sent
+  doesn't count.
+- **Plans** are optional and saved with the thread, in the `plan` column. It is added without a new database version, so
+  hosts from before plans can still open the file. After compaction, an unfinished plan is added to the instructions
+  word for word. A changed step keeps its status while the plan is unfinished. After a finished plan, a reused
+  ID with another title means a new plan, so every step starts as pending. Deleting a thread clears its plan. Its command logs go before
+  its database row, so if they can't be deleted, the next start tries again.
+- **Versions.** The page sends `questions: true` only to a desktop app with both `threadQuestions` and
+  `localThreadPages`. The app reports `threadQuestions` when its bundled host has `overlay-private-thread-questions` and
+  thread pages. Otherwise agents aren't offered the tool.
+- **Terminal sessions.** An approval or question ends the turn, so a thread's sessions stay open while one is pending. They stop, by force if needed, when
+  a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. Before stopping one, the host
+  compares the process with the one it started (`process-identity.ts`), because after a session ends or the computer restarts, its
+  process number can belong to another program. If it can't tell, it stops the command. One limit: when the whole host shuts
+  down, a process that a finished command's leftovers started later can keep running, unless something older in its group remains. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
 - **Runs have no step limit.** A run ends when the model is done, on Stop, on an error or when it's stuck. Through
@@ -231,10 +256,10 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   - *Stopping:* Stop, quitting, signing out or the turn ending cancels a renewal, and a late answer is dropped.
   - A tools token refused while first connecting leaves the turn without Overlay's tools, as before.
 - **A stuck run pauses and asks.** A run is stuck when its last 24 steps are one cycle of up to 6 steps with identical
-  calls and results (`private-threads-progress.ts`). A cycle that checks a terminal command still running gets 120
-  steps, about 20 minutes with the longest waits, because waiting for a silent build isn't being stuck. Any new input
-  or result is progress. Only a new call id, key order, the order of parallel calls and `computer_exec`'s own start and
-  end times are ignored; a time in any other result could be the change it waits for. So a run that repeats only
+  calls and results (`private-threads-progress.ts`). A cycle that checks a terminal command still running, or waits
+  for one with `harness_wait`, gets 120 steps, about 20 minutes with the longest waits, because waiting for a silent build isn't being stuck. Any new input
+  or result is progress. Only a new call id, key order, the order of parallel calls, `computer_exec`'s own start and
+  end times and log path, and how long `harness_wait` waited are ignored; a time in any other result could be the change it waits for. So a run that repeats only
   while such a time changes, like a screenshot of a clock, isn't caught. The turn ends with a saved question. Any message starts a
   new turn and a new check.
 - **Provider errors aren't printed.** The AI SDK prints a failed call whole, including the conversation it sent, so the
@@ -300,7 +325,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   images dropped, file edits, refused images, typed input approved and denied across turns, and the tool list and approval rules per platform. `private-threads-local-mcp.test.ts`
   runs the fixture stdio server `src/fixtures/local-mcp-server.mjs`: start and tool list, approval in Ask mode, one
   process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
-  `private-threads-store.test.ts` covers updating older databases (including a failed update and going back to an
+  `private-threads-store.test.ts` covers updating older databases (including ones from before plans, a failed update and going back to an
   older host), page edges, equal times, oversized messages, one write per save, activity, search (also before
   indexing finishes), large messages in pieces, reading back and deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
   and continuing after a pause. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership

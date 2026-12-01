@@ -16,6 +16,7 @@ function load(file, dependencies = {}, globals = {}) {
   const requireMock = id => {
     if (Object.hasOwn(dependencies, id)) return dependencies[id]
     if (id === '@overlay/chat-core') return load('../../packages/overlay-chat-core/src/visual-sequence.ts')
+    if (id === '@layernorm/overlay-agent-bridge-protocol/run-questions') return load('../../packages/overlay-agent-bridge-protocol/src/run-questions.ts')
     assert.ok(id.startsWith('.'), 'Unexpected dependency: ' + id)
     const base = path.resolve(path.dirname(filename), id)
     return load(fs.existsSync(base) && fs.statSync(base).isFile() ? base : base + '.ts', dependencies, globals)

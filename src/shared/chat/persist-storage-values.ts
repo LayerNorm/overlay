@@ -1,3 +1,5 @@
+import { shortenCommandOutput } from './command-output-value'
+
 /** Caps the tool values and text an assistant reply stores, so every save stage stays within storage limits. */
 
 const MAX_PERSISTED_TOOL_VALUE_CHARS = 4_000
@@ -103,6 +105,9 @@ export function compactToolValueForPersistence(value: unknown): unknown {
   if (serialized.length <= MAX_PERSISTED_TOOL_VALUE_CHARS) {
     return clampNestingDepth(value)
   }
+  // A command keeps all its fields and both ends of its output, so it needs no summary.
+  const command = shortenCommandOutput(value, MAX_PERSISTED_TOOL_VALUE_CHARS)
+  if (command) return clampNestingDepth(command)
   const details = typeof value === 'object' ? keptDetails(value) : {}
   return {
     ...details,

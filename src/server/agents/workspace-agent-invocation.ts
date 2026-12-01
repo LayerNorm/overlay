@@ -1,4 +1,5 @@
 import 'server-only'
+import { HARNESS_CONTROL_TOOLS } from '@overlay/agent-runtime/harness-store'
 import { includedItemsOfMessage } from '@/shared/agents/included-items'
 
 import { nativeAgentModelId } from '@/shared/agents/agent-model'
@@ -295,6 +296,9 @@ export const AGENT_CLOSING_SUMMARY_INSTRUCTION =
 /**
  * The agent's standing instructions plus everything loaded for this turn.
  *
+ * The harness adds its control tools to every run. They are named here too: a model told to use only the listed
+ * names believes the list over the tools it was given.
+ *
  * Kept separate from the transcript: the room history is `messages`, so the
  * model can tell what it said from what it was told.
  */
@@ -322,7 +326,7 @@ export function buildAgentSystemPrompt(args: {
     args.hasTools
       ? [
           'Use your available tools when they genuinely help, and prefer checking over guessing.',
-          `The exact tool names available in this turn are: ${JSON.stringify(args.exposedToolIds)}. Use only these names and their declared input schemas, never invented aliases.`,
+          `The exact tool names available in this turn are: ${JSON.stringify([...args.exposedToolIds, ...HARNESS_CONTROL_TOOLS])}. Use only these names and their declared input schemas, never invented aliases.`,
           canRecall && args.memoryEnabled !== false
             ? 'Before answering a question about the user, the workspace, or past work, call search_memory rather than assuming you know nothing.' +
               (args.exposedToolIds.includes('search_messages')
@@ -331,7 +335,8 @@ export function buildAgentSystemPrompt(args: {
             : '',
           'Never claim to have used a tool or changed a resource unless the tool call actually ran and returned success. If a requested action has no available tool, say that plainly and offer the result as a draft instead.',
         ].filter(Boolean).join(' ')
-      : 'You have no tools or resource access in this turn. Never claim that you used or changed a resource, created or saved a note, sent a message, edited a document, or completed any other external action. Say the capability is unavailable and provide a draft when useful.',
+      : 'You have no tools or resource access in this turn. Never claim that you used or changed a resource, created or saved a note, sent a message, edited a document, or completed any other external action. Say the capability is unavailable and provide a draft when useful. '
+        + `You can still use the tools that manage this run: ${HARNESS_CONTROL_TOOLS.join(', ')}.`,
     'Be concise, useful, and explicit when context is insufficient.',
     args.hasTools ? AGENT_CLOSING_SUMMARY_INSTRUCTION : '',
     computerCapabilityNote(new Set(args.exposedToolIds)),

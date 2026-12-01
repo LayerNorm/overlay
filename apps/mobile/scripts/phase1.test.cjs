@@ -220,7 +220,7 @@ function fixture() {
   const service = load('services/collaborationService.ts', { ...paged, './openRoomMessage': {}, './overlayClient': { mobileOverlayAppClient: {} }, './convexClient': convex, '../../../src/shared/chat/public-stream-projection': projection })
   const personal = () => load('services/chatStorage.ts', {
     ...paged,
-    '../lib/agentThread': load('lib/agentThread.ts', { '@overlay/chat-core': {}, '../../../src/shared/agents/native-agent-approval': {}, '../../../src/shared/agents/native-agent-input': {}, '../../../src/shared/agents/run-questions': {} }),
+    '../lib/agentThread': load('lib/agentThread.ts', { '@overlay/chat-core': {}, '../../../src/shared/agents/native-agent-approval': {}, '../../../src/shared/agents/native-agent-input': {}, '@layernorm/overlay-agent-bridge-protocol/run-questions': {} }),
     '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
     '@overlay/chat-core': { normalizeTranscriptAssistantParts: () => ({ blocks: [], sources: [] }) },
     '../lib/toNativeChatMessage': loadNativeChatMessageMapper(),

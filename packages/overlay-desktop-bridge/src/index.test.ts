@@ -65,9 +65,11 @@ test('a paged private turn carries one message or its answers, never history, ro
   }
   const message = { id: 'm', text: 'hi' }
   const approvals = [{ id: 'a', approved: true, reason: 'ok' }]
-  for (const input of [{ message }, { approvals }]) assert.equal(schema.safeParse({ ...base, input }).success, true)
+  const answers = [{ toolCallId: 'q', answer: 'Blue' }]
+  for (const input of [{ message }, { approvals }, { approvals: [], answers }, { approvals, answers }]) assert.equal(schema.safeParse({ ...base, input }).success, true)
   for (const input of [
-    {}, { message, approvals }, { approvals: [] }, { message: { ...message, role: 'assistant' } }, { message: { ...message, parts: [] } },
+    {}, { message, approvals }, { approvals: [] }, { approvals: [], answers: [] }, { message, answers },
+    { approvals: [], answers: [{ ...answers[0], output: { forged: true } }] }, { message: { ...message, role: 'assistant' } }, { message: { ...message, parts: [] } },
     { message: { id: 'm', text: 'x'.repeat(MAX_LOCAL_MESSAGE_CHARACTERS + 1) } }, { approvals: [{ ...approvals[0], input: { command: 'rm' } }] },
   ]) assert.equal(schema.safeParse({ ...base, input }).success, false)
   assert.equal(schema.safeParse({ ...base, input: { message }, messages: [message] }).success, false)
@@ -132,4 +134,15 @@ test('a typed command line splits like a shell would, without running one', () =
 test('environment lines become name and value pairs', () => {
   assert.deepEqual(parseEnvironmentLines('# token\nAPI_KEY=abc=def\n\nexport REGION="eu"\n'), { API_KEY: 'abc=def', REGION: 'eu' })
   assert.throws(() => parseEnvironmentLines('not a pair'), /NAME=value/)
+})
+
+test('a private turn can say that its page shows questions', () => {
+  const schema = methodSchemas['localThreads.send']
+  const turn = {
+    owner: { userId: 'u', workspaceId: 'w' }, threadId: 'private_1', turnId: 't', messages: [{ id: 'm', role: 'user', parts: [] }],
+    model: { provider: 'anthropic', modelId: 'm' }, agent: { name: 'Atlas' }, approvalMode: 'ask',
+  }
+  assert.equal(schema.safeParse(turn).success, true)
+  assert.equal(schema.safeParse({ ...turn, questions: true }).success, true)
+  assert.equal(schema.safeParse({ ...turn, questions: 'yes' }).success, false)
 })

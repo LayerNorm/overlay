@@ -13,9 +13,10 @@ test('a real legacy file-origin profile exports privately and keeps recordings o
     fixture,
     `const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>{const w=new BrowserWindow({webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});w.loadFile(${JSON.stringify(resolve('out/renderer/index.html'))})})`
   )
+  // A failed export shows a real error box. It would freeze the app, so closing it would hang and hide the failure.
   writeFileSync(
     hook,
-    `globalThis.upgradeNotices=0;require('electron').dialog.showMessageBox=async()=>{globalThis.upgradeNotices++;return {response:0}}`
+    `const {app,dialog}=require('electron');globalThis.upgradeNotices=0;globalThis.exportErrors=[];dialog.showMessageBox=async()=>{globalThis.upgradeNotices++;return {response:0}};dialog.showErrorBox=(title)=>{globalThis.exportErrors.push(title)};app.on('web-contents-created',(_event,contents)=>contents.on('did-fail-load',(_e,code,reason)=>globalThis.exportErrors.push(code+' '+reason)))`
   )
   const server = createServer((request, response) => {
     response.setHeader('Content-Type', 'text/html')
@@ -50,6 +51,9 @@ test('a real legacy file-origin profile exports privately and keeps recordings o
       })
     app = await launch()
     await expect.poll(() => app!.windows().some((page) => page.url().startsWith(origin))).toBe(true)
+    expect(
+      await app.evaluate(() => (globalThis as unknown as { exportErrors: string[] }).exportErrors)
+    ).toEqual([])
     const exported = join(profile, 'legacy-desktop-export', 'transcripts-and-settings.json')
     expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual({
       transcriptions: [{ id: 'old', text: 'Keep this local transcript' }],

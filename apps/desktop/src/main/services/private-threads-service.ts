@@ -46,6 +46,8 @@ type HostEvent =
 const KEY_PREFIX = 'private-model-key-'
 /** The bundled host's ready message names this when it can run MCP servers on this computer. */
 const LOCAL_MCP_FEATURE = 'overlay-private-local-mcp-servers'
+/** The bundled host names this when its private threads can ask questions. */
+const QUESTIONS_FEATURE = 'overlay-private-thread-questions'
 /** The bundled host's ready message names this when it returns pages and keeps the history itself (protocol 2, 0.10.0 and later). */
 const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
 const MAX_PROTOCOL_VERSION = 2
@@ -89,6 +91,11 @@ class PrivateThreadsService {
   /** Local MCP servers need a bundled Agent Host that runs them (the release after 0.7.0). */
   supportsLocalMcp(): boolean {
     return this.hostHas(LOCAL_MCP_FEATURE)
+  }
+
+  /** Questions need a bundled Agent Host that can ask them and check the answers. They use the paged send. */
+  supportsQuestions(): boolean {
+    return this.supportsPages() && this.hostHas(QUESTIONS_FEATURE)
   }
 
   /** Pages, sends without history and activity need a bundled Agent Host with protocol 2 (0.10.0 and later). */
@@ -311,7 +318,8 @@ class PrivateThreadsService {
       ...(hasPages(input) ? { input: input.input } : this.supportsPages() ? { input: legacyInput(input.messages) } : { messages: input.messages }),
       model, agent,
       roots, approvalMode: input.approvalMode, ...(overlay ? { overlay } : {}),
-      ...(localMcp.length ? { localMcp } : {})
+      ...(localMcp.length ? { localMcp } : {}),
+      ...(input.questions && this.supportsQuestions() ? { questions: true } : {})
     }).catch((error: unknown) => {
       this.renewals.end(input.turnId)
       throw error
