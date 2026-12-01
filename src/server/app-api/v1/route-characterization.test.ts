@@ -931,7 +931,9 @@ test('conversations act swallows user-message persistence failure before later f
   assert.equal(sawUserMessagePersist, true)
   assert.equal(response.status, 500)
   const body = await readJson(response) as { error?: unknown; requestId?: unknown }
-  assert.equal(body.error, 'history unavailable')
+  // The tools are prepared before history, which is sized to fit beside them, and this fixture turns hosted providers
+  // off. That later failure is the one reported. A history failure is covered in ActConversationService.test.ts.
+  assert.equal(body.error, 'Hosted provider access is disabled by the emergency kill switch.')
   assert.equal(typeof body.requestId, 'string')
 })
 

@@ -498,6 +498,7 @@
     "src/server/billing/http.ts",
     "src/server/bootstrap.ts",
     "src/server/chat-suggestions/ConvexChatSuggestionRepository.ts",
+    "src/server/chat/thread-memory/ThreadMemoryRepository.ts",
     "src/server/computers/ConvexComputerRepository.ts",
     "src/server/computers/local/LocalComputerService.ts",
     "src/server/conversations/ConvexActConversationRepository.ts",

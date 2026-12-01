@@ -1,4 +1,5 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { hasLiveClosingPlan } from '../billing/lib/closingPlans'
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
@@ -536,15 +537,23 @@ export const deleteUserAccountByServer = mutation({
         .withIndex('by_userId_createdAt', (q) => q.eq('userId', userId))
         .collect(),
     )
+    await deleteIndexed(async () => {
+      const conversations = await ctx.db.query('conversations').withIndex('by_userId', q => q.eq('userId', userId)).collect()
+      for (const conversation of conversations) deletedRowCount += await forgetThreadSummaries(ctx, conversation._id)
+      return conversations
+    })
+    // Written before thread summaries; never read now, but they hold what the person wrote.
     await deleteIndexed(() =>
       ctx.db
-        .query('conversations')
-        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .query('conversationContextSummaries')
+        .withIndex('by_userId_updatedAt', (q) => q.eq('userId', userId))
         .collect(),
     )
     await deleteIndexed(async () => {
       const messages = await ctx.db.query('conversationMessages')
         .withIndex('by_userId', q => q.eq('userId', userId)).collect()
+      // Their messages are also in rooms that stay, so those rooms' summaries go too.
+      for (const id of new Set(messages.map(message => message.conversationId))) deletedRowCount += await forgetThreadSummaries(ctx, id)
       await Promise.all(messages.map(message => deleteRemoteMessageText(ctx, message)))
       return messages
     })

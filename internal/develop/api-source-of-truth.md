@@ -574,11 +574,9 @@ Relative links in markdown files resolve through `files/browse:children`, which 
 
 ## Agent and workflow efficiency (Phase D)
 
-### Summary + unsummarized tail context loading
+### Thread history
 
-`ActContextService.buildMessagesForModel` now loads the conversation context summary first (via `getContextSummary`), then loads only messages at or after `summarizedThroughCreatedAt` using the new `getMessagesSince` Convex query. This replaces the previous behavior of loading the full conversation history via `getMessages` every turn and then compacting it. The summary is injected by `compactMessagesForContext` as before, but the initial load is bounded to the unsummarized tail.
-
-New Convex query: `chat/conversations:getMessagesSince` — accepts `sinceCreatedAt` and returns only messages at or after that timestamp. Falls back to full history when no cursor is provided.
+Every cloud turn sends a saved summary plus the newest messages that fit its model's context window, read in bounded pages. See `thread-memory.md`.
 
 ### Token-budgeted memory and skill context
 

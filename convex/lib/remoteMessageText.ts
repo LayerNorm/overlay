@@ -56,6 +56,21 @@ export async function hydrateRemoteMessage(ctx: Pick<QueryCtx, 'db'>, message: M
   return { ...message, ...revision, content, parts }
 }
 
+/** A message's text, reading only as many stored chunks as `maxChars` needs. Call only after the access check. */
+export async function readMessageContent(ctx: Pick<QueryCtx, 'db'>, message: Message, maxChars: number): Promise<string> {
+  if (!message.remoteTextStored) return message.content.slice(0, boundary(message.content, maxChars))
+  const separate = message.remoteTextStored.contentSource === 'separate'
+  let text = ''
+  for await (const chunk of ctx.db.query('remoteMessageTextChunks')
+    .withIndex('by_messageId_partIndex_chunkIndex', q => separate
+      ? q.eq('messageId', message._id).eq('partIndex', -1)
+      : q.eq('messageId', message._id).gte('partIndex', 0))) {
+    text += chunk.text
+    if (text.length >= maxChars) break
+  }
+  return text.slice(0, boundary(text, maxChars))
+}
+
 /** Persist only changed chunks; refs and the preview remain stable while an existing text part grows. */
 export async function prepareRemoteMessageText(ctx: Pick<MutationCtx, 'db'>, stored: Message, next: { content: string; parts: Parts }) {
   const old = await readChunks(ctx, stored)

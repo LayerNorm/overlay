@@ -35,7 +35,6 @@ test('a single-human assignment child cannot regain personal resources from a sh
     agentPrincipalId: 'specialist',
     conversationType: 'dm',
     conversationTitle: 'Assignment',
-    history: [],
     idempotencyKey: 'assignment-context',
     latestUserText: 'Do the task',
     memoryEnabled: true,

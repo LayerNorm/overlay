@@ -184,6 +184,8 @@ export async function buildWorkspaceAgentTooling(args: {
   memoryAgent: MemoryPlaceAgent
   paid: boolean
   requestFingerprint: string
+  /** Offer the lookup tools for this run's own thread. Set only from the message that started the run. */
+  threadHistory?: { threadRootMessageId?: string }
   turnId: string
   workspaceId: string
 }): Promise<WorkspaceAgentToolingResult> {
@@ -248,6 +250,7 @@ export async function buildWorkspaceAgentTooling(args: {
     requestFingerprint: args.requestFingerprint,
     serverSecret: getInternalApiSecret(),
     sharedRoom,
+    ...(args.threadHistory ? { threadHistory: args.threadHistory } : {}),
     ...(args.directRequestAt === undefined ? {} : { directRequestAt: args.directRequestAt }),
     turnId: args.turnId,
     userId: args.actorUserId,
