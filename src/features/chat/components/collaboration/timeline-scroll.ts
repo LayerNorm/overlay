@@ -11,6 +11,10 @@ import { captureRoomScrollAnchor, holdRoomScrollAnchor, type RoomScrollAnchor } 
 const LOAD_AHEAD_SCREENS = 1.5
 const KEEP_SCREENS = 3
 
+/** How long the end is held after going to it, unless the reader scrolls. */
+const LATEST_SETTLE_MS = 1_000
+const READER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
+
 /** Marks the row standing in for an unloaded part of the timeline. */
 export const TIMELINE_GAP_ATTRIBUTE = 'data-timeline-gap'
 
@@ -56,11 +60,13 @@ export function useTimelineScroll(ref: RefObject<HTMLDivElement | null>, paging:
   const anchor = useRef<RoomScrollAnchor | null>(null)
   const release = useRef<(() => void) | null>(null)
   const frame = useRef<number | null>(null)
-  const { pagesOf } = paging
+  /** A jump is choosing where the reader goes, so nothing else may move them, and no page may load or unload. */
+  const jumping = useRef(false)
+  const { pagesOf, latestRequests } = paging
 
   useLayoutEffect(() => {
     const scroller = ref.current
-    if (!scroller || !anchor.current) return
+    if (!scroller || !anchor.current || jumping.current) return
     release.current?.()
     release.current = holdRoomScrollAnchor(scroller, anchor.current,
       id => scroller.querySelector(`[${itemAttribute}="${CSS.escape(id)}"]`))
@@ -76,7 +82,7 @@ export function useTimelineScroll(ref: RefObject<HTMLDivElement | null>, paging:
     if (frame.current !== null) return
     frame.current = window.requestAnimationFrame(() => {
       frame.current = null
-      if (!ref.current) return
+      if (!ref.current || jumping.current) return
       remember()
       pageNearReader(ref.current, paging, { loadOlderByItself, itemAttribute })
     })
@@ -84,7 +90,7 @@ export function useTimelineScroll(ref: RefObject<HTMLDivElement | null>, paging:
   // Pages can leave the reader near an edge without scrolling, such as when the newest page fits on one screen.
   useEffect(() => {
     const next = window.requestAnimationFrame(() => {
-      if (ref.current) pageNearReader(ref.current, paging, { loadOlderByItself, itemAttribute })
+      if (ref.current && !jumping.current) pageNearReader(ref.current, paging, { loadOlderByItself, itemAttribute })
     })
     return () => window.cancelAnimationFrame(next)
   }, [itemAttribute, loadOlderByItself, paging, ref])
@@ -97,10 +103,50 @@ export function useTimelineScroll(ref: RefObject<HTMLDivElement | null>, paging:
     remember()
     paging.loadOlder()
   }, [paging, remember])
-  /** A jump sets its own place, so stop holding the old one. */
-  const forgetPlace = useCallback(() => {
+  const settleRef = useRef(() => {})
+  useEffect(() => {
+    settleRef.current = () => {
+      if (!ref.current) return
+      remember()
+      pageNearReader(ref.current, paging, { loadOlderByItself, itemAttribute })
+    }
+  }, [itemAttribute, loadOlderByItself, paging, ref, remember])
+  /**
+   * Stops holding the reader's place, because a jump sets its own. Returns how to end the jump. It never changes, so
+   * an effect that uses it isn't run again, which would end the jump, whenever a page loads.
+   */
+  const startJump = useCallback(() => {
+    jumping.current = true
     anchor.current = null
     release.current?.()
+    return () => {
+      jumping.current = false
+      settleRef.current()
+    }
   }, [])
-  return { onScroll, loadOlder, forgetPlace }
+
+  // Follows `showLatest` to the end. Rows change height as they render, so it stays there until they settle.
+  const followedRequests = useRef(latestRequests)
+  useLayoutEffect(() => {
+    const scroller = ref.current
+    if (!followLatest || !scroller || followedRequests.current === latestRequests) return
+    followedRequests.current = latestRequests
+    const endJump = startJump()
+    let next = 0
+    const stop = () => {
+      window.cancelAnimationFrame(next)
+      window.clearTimeout(timer)
+      for (const event of READER_INPUT) scroller.removeEventListener(event, stop, { capture: true })
+      endJump()
+    }
+    const pin = () => {
+      scroller.scrollTop = scroller.scrollHeight
+      next = window.requestAnimationFrame(pin)
+    }
+    const timer = window.setTimeout(stop, LATEST_SETTLE_MS)
+    for (const event of READER_INPUT) scroller.addEventListener(event, stop, { capture: true, passive: true })
+    pin()
+    return stop
+  }, [followLatest, latestRequests, ref, startJump])
+  return { onScroll, loadOlder, startJump }
 }

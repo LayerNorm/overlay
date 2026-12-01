@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
 import type { UIMessage } from '@/shared/chat/ai-ui-message'
 import { toast } from '@overlay/ui/primitives'
-import { scrollToExchangeTurn } from '@/features/chat/lib/scroll-to-exchange-turn'
+import { isExchangeTurnLoaded } from '@/features/chat/lib/exchange-turn'
 import {
   getResponseForExchange,
   removeTurnFromConversationRuntime,
@@ -104,11 +104,15 @@ export function useChatTurnActions({
   const [openingTurnId, setOpeningTurnId] = useState<string | null>(null)
   const clearOpeningTurn = useCallback(() => setOpeningTurnId(null), [])
   const jumpToReplyTarget = useCallback((turnId: string) => {
-    if (scrollToExchangeTurn(turnId)) return
-    openNativeTurn(turnId).then((found) => {
-      if (found) setOpeningTurnId(turnId)
-      else toast.error('That message isn’t available.')
-    }).catch(() => toast.error('Couldn’t open that message. Try again.'))
+    // Set first, so the list stops paging before the page around the turn loads.
+    setOpeningTurnId(turnId)
+    if (isExchangeTurnLoaded(turnId)) return
+    const giveUp = (message: string) => {
+      setOpeningTurnId(current => current === turnId ? null : current)
+      toast.error(message)
+    }
+    openNativeTurn(turnId).then((found) => { if (!found) giveUp('That message isn’t available.') })
+      .catch(() => giveUp('Couldn’t open that message. Try again.'))
   }, [openNativeTurn])
 
   function removeTurnFromRuntime(chatId: string, turnId: string) {

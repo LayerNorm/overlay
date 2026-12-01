@@ -7,9 +7,9 @@ import {
   MessageScrollerViewport,
 } from '@overlay/ui/ai'
 import type { ReactNode, RefCallback, RefObject } from 'react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NO_TIMELINE_PAGING, type TimelinePaging } from '@/components/providers/timeline-paging'
-import { scrollToExchangeTurn } from '../lib/scroll-to-exchange-turn'
+import { scrollRoomMessageIntoView } from './collaboration/room-message-view'
 import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from './timeline/NearbyRow'
 import { TimelineLoader } from './collaboration/TimelineLoader'
 import { useTimelineScroll } from './collaboration/timeline-scroll'
@@ -135,20 +135,40 @@ export function ChatMessageList({
     : null
   useTranscriptScrollMemory(messagesScrollRef, scrollKey, nextIdentity.key, state.primaryMessages.length)
   const paging = runtime.transcriptPaging ?? NO_TIMELINE_PAGING
-  const { onScroll, loadOlder, forgetPlace } = useTimelineScroll(messagesScrollRef, paging, {
+  const { onScroll, loadOlder, startJump } = useTimelineScroll(messagesScrollRef, paging, {
     itemAttribute: 'data-exchange-turn', followLatest: true,
   })
   const { openingTurnId, onTurnOpened } = runtime
-  const opened = openingTurnId ? paging.pagesOf.has(openingTurnId) : false
+  // Paging stops as soon as a jump is asked for. Until its page arrives, the reader is still at the live end, where
+  // paging would drop that page again.
+  const endJumpRef = useRef<(() => void) | null>(null)
   useEffect(() => {
-    if (!openingTurnId || !opened) return
-    forgetPlace()
+    if (!openingTurnId) return
+    const endJump = startJump()
+    endJumpRef.current = endJump
+    return () => {
+      // Once the turn is found, `scrollRoomMessageIntoView` ends the jump. Otherwise it wasn't found.
+      if (endJumpRef.current === endJump) endJump()
+    }
+  }, [openingTurnId, startJump])
+  const turnCount = state.primaryMessages.length
+  useEffect(() => {
+    const scroller = messagesScrollRef.current
+    if (!openingTurnId || !scroller) return
+    const find = () => scroller.querySelector<HTMLElement>(`[data-exchange-turn="${CSS.escape(openingTurnId)}"]`)
     const frame = window.requestAnimationFrame(() => {
-      scrollToExchangeTurn(openingTurnId)
+      const turn = find()
+      if (!turn) return
+      const endJump = endJumpRef.current
+      endJumpRef.current = null
+      const distance = Math.abs(turn.getBoundingClientRect().top - scroller.getBoundingClientRect().top)
+      scrollRoomMessageIntoView(turn, {
+        find, instant: distance > scroller.clientHeight * 2, onSettled: () => endJump?.(),
+      })
       onTurnOpened?.()
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [forgetPlace, onTurnOpened, opened, openingTurnId])
+  }, [messagesScrollRef, onTurnOpened, openingTurnId, paging.pagesOf, turnCount])
 
   return (
     <MessageScrollerProvider key={nextIdentity.key} defaultScrollPosition="end" autoScroll>
@@ -358,22 +378,26 @@ function ChatMessages({
           presentation={presentation}
           status={exchange.status}
         />
-        {exchange.turnId === runtime.transcriptPaging?.gapAfterId ? (
-          <TimelineLoader gap label="Load newer messages" loadingLabel="Loading newer messages…"
-            loading={runtime.transcriptPaging.loadingGap} onLoad={runtime.transcriptPaging.loadNewer} />
-        ) : null}
       </div>
     )
   }, [actions, runtime, selectedResponseIds, state, userMessages])
   const lastIndex = transcriptView.exchanges.length - 1
+  const gapPaging = runtime.transcriptPaging
   const transcriptActions = useMemo(() => ({
     renderExchange: (exchange: ChatTranscriptExchangeView, presentation: ChatTranscriptPresentation) => (
-      <NearbyRow rowProps={{ 'data-exchange-turn': exchange.turnId }} keep={exchange.index >= lastIndex}
-        label={exchange.user.text.slice(0, ROW_LABEL_CHARS) || 'Message'}>
-        {renderExchange(exchange, presentation)}
-      </NearbyRow>
+      <>
+        <NearbyRow rowProps={{ 'data-exchange-turn': exchange.turnId }} keep={exchange.index >= lastIndex}
+          label={exchange.user.text.slice(0, ROW_LABEL_CHARS) || 'Message'}>
+          {renderExchange(exchange, presentation)}
+        </NearbyRow>
+        {/* Outside the row, so paging can still find it when the row isn't rendered. */}
+        {exchange.turnId === gapPaging?.gapAfterId ? (
+          <TimelineLoader gap label="Load newer messages" loadingLabel="Loading newer messages…"
+            loading={gapPaging.loadingGap} onLoad={gapPaging.loadNewer} />
+        ) : null}
+      </>
     ),
-  }), [lastIndex, renderExchange])
+  }), [gapPaging, lastIndex, renderExchange])
 
   return (
     <NearbyRows scrollerRef={scrollerRef}>

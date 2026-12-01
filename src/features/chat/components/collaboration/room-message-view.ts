@@ -345,8 +345,10 @@ export function createRoomScrollIntent() {
  * unless the user takes over. `instant` skips the animation, for a message that
  * was far enough away to need loading. `onSettled` runs once, when it ends.
  */
-export function scrollRoomMessageIntoView(element: HTMLElement, { instant = false, onSettled = () => {} }: {
+export function scrollRoomMessageIntoView(element: HTMLElement, { instant = false, find, onSettled = () => {} }: {
   instant?: boolean
+  /** Finds the row again, for one without an id. */
+  find?: () => Element | null
   onSettled?: () => void
 } = {}): void {
   element.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'center' })
@@ -370,7 +372,7 @@ export function scrollRoomMessageIntoView(element: HTMLElement, { instant = fals
   // The row's element is replaced when it starts or stops rendering, so find it again each time.
   const { id } = element
   const correct = () => {
-    const row = element.isConnected || !id ? element : element.ownerDocument.getElementById(id)
+    const row = element.isConnected ? element : find ? find() : id ? element.ownerDocument.getElementById(id) : null
     if (row?.isConnected && Math.abs(centerOffset(row as HTMLElement, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
       row.scrollIntoView({ behavior: 'instant', block: 'center' })
     }
