@@ -129,6 +129,8 @@ export function openPrivateThreadsDatabase(path: string): DatabaseSync {
         addColumn(db, 'threads', 'summary', 'TEXT')
         addColumn(db, 'threads', 'summary_through', 'TEXT')
         addColumn(db, 'messages', 'from_user', 'INTEGER')
+        // Counts changes, so pieces of two versions of a large message are never mixed.
+        addColumn(db, 'messages', 'revision', 'INTEGER NOT NULL DEFAULT 0')
         addColumn(db, 'messages', 'unindexed', 'INTEGER NOT NULL DEFAULT 2')
         db.exec(DERIVED)
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)

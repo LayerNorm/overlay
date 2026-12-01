@@ -80,6 +80,12 @@ test('private thread pages name one place, and reads without a page still work',
   for (const page of [{ before: 'm', after: 'm' }, { limit: 1000 }, { before: '' }]) assert.equal(get.safeParse({ ...thread, page }).success, false)
   assert.equal(methodSchemas['localThreads.list'].safeParse({ owner: thread.owner, page: { after: '1:a' } }).success, true)
   assert.equal(methodSchemas['localThreads.activity'].safeParse({ ...thread, before: 'x'.repeat(251) }).success, false)
+  const message = { ...thread, messageId: 'm', revision: 0 }
+  assert.equal(methodSchemas['localThreads.pieces'].safeParse({ ...message, from: { before: '0:1' } }).success, true)
+  assert.equal(methodSchemas['localThreads.pieces'].safeParse({ ...message, from: {} }).success, false)
+  assert.equal(methodSchemas['localThreads.part'].safeParse({ ...message, part: 1, from: 0 }).success, true)
+  for (const from of [-1, 0.5, '0']) assert.equal(methodSchemas['localThreads.part'].safeParse({ ...message, part: 1, from }).success, false)
+  assert.equal(get.safeParse({ ...thread, page: {}, whole: true }).success, false, 'only the desktop app asks for whole pages')
   const search = methodSchemas['localThreads.search']
   assert.equal(search.safeParse({ ...thread, words: 'two words', after: '3:0' }).success, true)
   for (const words of ['', '  ', 'x'.repeat(501)]) assert.equal(search.safeParse({ ...thread, words }).success, false)

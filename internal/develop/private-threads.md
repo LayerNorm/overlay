@@ -36,8 +36,21 @@ A thread has no maximum. Every limit is on one operation, is listed with its rea
 or `private-thread-limits.ts` (web), and has a next page, part or batch.
 
 - **Pages.** `get` returns the latest 30 messages, or those before, after or around a message id. A page also stops at
-  1 MB, but always has at least one message. `older` and `newer` are the ids to continue from. The thread list pages
+  1 MB, but always has at least one message. A message larger than that comes alone, as its first pieces (next rule). `older` and `newer` are the ids to continue from. The thread list pages
   by time, then id; the sidebar loads every page, then reads only the first one after a change.
+- **Very large messages load in pieces, only for showing.** A reply opens at its end, with the answer, and what the
+  person wrote opens at its start. `private-threads-pieces.ts` splits a message the same way every time. Parts up to
+  128 KB are whole, longer text is cut into slices, and any other large part, such as a tool result, is a placeholder
+  with its call and, if small, its input. A page lists such messages in `shortened`. **Show more** loads the next run of
+  pieces (`localThreads.pieces`, 1 MB). Once they're all loaded, each click loads one placeholder's JSON
+  (`localThreads.part`, slices of 262,144 characters). Nothing is left out except model data kept beside long text,
+  which isn't shown. Each message has a `revision` that changes whenever it does. A request with an old one returns
+  null, and the page reads the message again, so two versions never mix.
+  - *The full message is always used for everything else.* Saving, approvals, summaries, search and the model all read the
+    database. The host never shortens the latest reply while it runs or waits for approval. The page keeps pieces
+    outside `useChat` (`useShortenedMessages`) and can't send a message back, so a partial copy is never saved. Older
+    pages, which can't load pieces, still get whole messages.
+  - The host reads and parses the whole message for each request, so its cost grows with that one message's size.
 - **Only new content is sent and saved.** `send` takes `input`: `{message: {id, text}}`, or `{approvals}`. The host reads
   the rest from SQLite and never takes history, roles or tool inputs from the page. Answers must match, exactly and
   once each, the actions the latest saved reply is waiting for. Forged, stale, partial and repeated answers change
@@ -270,7 +283,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
   `private-threads-store.test.ts` covers updating older databases (including a failed update and going back to an
   older host), page edges, equal times, oversized messages, one write per save, activity, search (also before
-  indexing finishes), reading back and deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
+  indexing finishes), large messages in pieces, reading back and deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
   and continuing after a pause. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
   `private-threads-model-sources.test.ts`
@@ -282,7 +295,8 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
   its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
 - Web: the tests in `private-threads/` cover the window from the newest message to the first and back, the stream for
-  each part (using the AI SDK's own chat), old and new desktop contracts, and activity.
+  each part (using the AI SDK's own chat), old and new desktop contracts, and activity. `shortened-messages.test.ts`
+  uses the host's own splitting and checks that showing everything gives exactly the saved message.
 - Server: `McpAccessService.test.ts` (the token), `private-thread-allowance.test.ts` (the free grant) and
   `convex/privateThreadAllowances.convex.test.ts` (the monthly counter).
 - Free tier on This computer: a workspace that never set up billing gets the free connected-computer limits (one

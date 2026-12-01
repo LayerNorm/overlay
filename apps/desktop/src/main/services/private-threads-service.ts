@@ -240,7 +240,11 @@ class PrivateThreadsService {
       method: 'get', owner, threadId, ...(named && Object.keys(named).length ? { page: named } : {})
     })
     if (page) this.requirePages()
-    return page || !this.supportsPages() ? await read(page) : await wholeThread(read)
+    if (page || !this.supportsPages()) return await read(page)
+    // A page that doesn't know about pieces needs every message complete.
+    return await wholeThread(named => this.request({
+      method: 'get', owner, threadId, whole: true, ...(named ? { page: named } : {})
+    }))
   }
 
   async activity(input: Input<'localThreads.activity'>): Promise<Results['localThreads.activity']> {
@@ -251,6 +255,16 @@ class PrivateThreadsService {
   async edits(input: Input<'localThreads.edits'>): Promise<Results['localThreads.edits']> {
     this.requirePages()
     return await this.request({ method: 'edits', ...input })
+  }
+
+  async pieces(input: Input<'localThreads.pieces'>): Promise<Results['localThreads.pieces']> {
+    this.requirePages()
+    return await this.request({ method: 'pieces', ...input })
+  }
+
+  async part(input: Input<'localThreads.part'>): Promise<Results['localThreads.part']> {
+    this.requirePages()
+    return await this.request({ method: 'part', ...input })
   }
 
   async search(input: Input<'localThreads.search'>): Promise<Results['localThreads.search']> {

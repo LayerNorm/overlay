@@ -116,8 +116,16 @@ export class PrivateThreadService {
       }
       case 'get': {
         const thread = this.owned(request)
-        return { thread, ...store.page(thread.id, request.page), running: this.runs.has(thread.id) }
+        const running = this.runs.has(thread.id)
+        // A reply that can still go on must be complete: the page adds to it, and its requests can be answered.
+        const whole = (message: PrivateUIMessage, latest: boolean) =>
+          request.whole === true || (latest && (running || pendingApprovals(message).length > 0))
+        return { thread, ...store.page(thread.id, request.page, whole), running }
       }
+      case 'pieces':
+        return store.pieces(this.owned(request).id, request.messageId, request.revision, request.from)
+      case 'part':
+        return store.partSlice(this.owned(request).id, request.messageId, request.revision, request.part, request.from)
       case 'activity':
         return store.activity(this.owned(request).id, request.before)
       case 'search':

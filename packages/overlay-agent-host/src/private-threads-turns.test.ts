@@ -7,7 +7,7 @@ import { MockLanguageModelV4 } from 'ai/test'
 import { fixture, finish, owner, reply, scripted, toolCall, usage } from './fixtures/private-thread'
 import { SummaryBoundary } from './private-threads-context'
 import { PrivateThreadService } from './private-threads'
-import { DELETE_BATCH_SIZE, MAX_USER_MESSAGE_CHARACTERS, REPLY_PART_BYTES } from './private-threads-limits'
+import { DELETE_BATCH_SIZE, MESSAGE_PAGE_BYTES, MAX_USER_MESSAGE_CHARACTERS, REPLY_PART_BYTES } from './private-threads-limits'
 import { pendingApprovals, toolPart } from './private-threads-messages'
 import { privateRequestSchema, type PrivateRequest, type PrivateUIMessage } from './private-threads-protocol'
 
@@ -148,7 +148,9 @@ test('every call checks who owns the thread', async () => {
       const refused: PrivateRequest[] = [
         { method: 'get', ...thread }, { method: 'get', ...thread, page: { before: 'u1' } }, { method: 'get', ...thread, page: { after: 'u1' } },
         { method: 'get', ...thread, page: { around: 'u1' } }, { method: 'activity', ...thread }, { method: 'activity', ...thread, before: '9:0' },
-        { method: 'edits', ...thread }, { method: 'search', ...thread, words: 'secret' }, { method: 'update', ...thread, title: 'Mine' }, { method: 'update', ...thread, folder: null },
+        { method: 'edits', ...thread }, { method: 'search', ...thread, words: 'secret' },
+        { method: 'pieces', ...thread, messageId: 'u1', revision: 0, from: { after: '0:0' } },
+        { method: 'part', ...thread, messageId: 'u1', revision: 0, part: 0, from: 0 }, { method: 'update', ...thread, title: 'Mine' }, { method: 'update', ...thread, folder: null },
         { method: 'send', ...thread, ...turn, input: { message: { id: 'x', text: 'hi' } } },
         { method: 'send', ...thread, ...turn, input: { approvals: [{ id: approval!, approved: true }] } },
       ]
@@ -333,5 +335,37 @@ test('a search answers while a long thread is still being indexed, other threads
     }
     assert.deepEqual(last.results.map(result => result.messageId), ['m1'])
     assert.ok(batches < 60, `${batches} batches: one indexer, however many searches`)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a very large message is shortened only for showing: a waiting reply, its approval and the model use all of it', async () => {
+  const prompts: string[] = []
+  const large = `LARGE-START ${'x'.repeat(MESSAGE_PAGE_BYTES * 1.5)} LARGE-END`
+  const f = await fixture(new MockLanguageModelV4({ doStream: async ({ prompt }) => {
+    prompts.push(JSON.stringify(prompt))
+    const sawResult = prompt.some(message => message.role === 'tool' && message.content.some(part => part.type === 'tool-result'))
+    return stream(sawResult ? reply('Ran it.') : [
+      { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: large }, { type: 'text-end', id: 't' },
+      ...toolCall('computer_exec', { command: 'echo ok > ran.txt' }),
+    ])
+  } }), { contextWindow: async () => 4_000_000 })
+  const get = async () => await f.service.handle({ method: 'get', owner, threadId: 'p1' })
+  try {
+    await f.send('Go')
+    const waiting = await get()
+    assert.deepEqual([waiting.shortened, waiting.messages.at(-1)], [[], f.store.latest('p1')], 'complete while it can go on')
+    assert.deepEqual(state(await f.answer(true)), ['finished', undefined])
+    assert.equal(await readFile(join(f.base, 'ran.txt'), 'utf8').then(text => text.trim()), 'ok')
+    assert.ok(prompts.at(-1)!.includes('LARGE-START') && prompts.at(-1)!.includes('LARGE-END'))
+
+    const done = await get()
+    assert.equal(done.shortened.length, 1)
+    assert.ok(JSON.stringify(done).length < MESSAGE_PAGE_BYTES * 1.3)
+    assert.ok(JSON.stringify(f.store.latest('p1')).includes('LARGE-START'))
+    const whole = await f.service.handle({ method: 'get', owner, threadId: 'p1', whole: true })
+    assert.deepEqual([whole.shortened, whole.messages.at(-1)], [[], f.store.latest('p1')])
+
+    await f.send('And now?')
+    assert.ok(prompts.at(-1)!.includes('LARGE-START') && prompts.at(-1)!.includes('LARGE-END'), 'the next turn sends all of it')
   } finally { await f.service.shutdown(); await f.cleanup() }
 })

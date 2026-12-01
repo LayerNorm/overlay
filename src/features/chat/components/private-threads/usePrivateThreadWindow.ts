@@ -17,6 +17,11 @@ export type LoadedThread = Omit<Results['localThreads.get'], 'messages'> & { mes
 
 const HIGHLIGHT_MS = 2_000
 
+/** A message in both the page and the tail is shown from the tail. */
+function notIn(tail: readonly UIMessage[], page: LoadedThread): LoadedThread {
+  return { ...page, messages: page.messages.filter(message => !tail.some(({ id }) => id === message.id)) }
+}
+
 /** Reads a page, or the whole thread on a desktop app without `localThreadPages`. */
 export async function readPrivateThread(
   bridge: DesktopBridge, thread: { owner: LocalThreadOwner; threadId: string }, paged: boolean,
@@ -30,7 +35,7 @@ export async function readPrivateThread(
  * Loads a private thread's pages around the reader and unloads distant ones, without moving their place. `tail` is
  * `useChat`'s list, which always ends with the thread's last message.
  */
-export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial, tail, setTail, running, listRef, isFollowing, startJump, isJumping }: {
+export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial, tail, setTail, running, listRef, isFollowing, startJump, isJumping, onRead }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
   threadId: string
@@ -44,6 +49,8 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
   isFollowing(): boolean
   startJump(): () => void
   isJumping(): boolean
+  /** Told about each page read after the first, before its messages are shown. */
+  onRead(page: LoadedThread): void
 }) {
   const [view, setView] = useState<ThreadWindow>(() => openWindow(initial))
   const [loading, setLoading] = useState<'older' | 'newer' | null>(null)
@@ -83,6 +90,7 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
         const { view: now, tail: newest } = current.current
         // The reader may have gone elsewhere meanwhile, and this page no longer connects or would move a jump.
         if (isJumping() || (direction === 'older' ? now.older : now.gapAfter) !== cursor) return
+        onRead(notIn(newest, page))
         change(direction === 'older' ? addOlder(now, page) : addNewer(now, page, newest))
       })
       .catch((error: unknown) => {
@@ -93,7 +101,7 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
         busy.current = false
         setLoading(null)
       })
-  }, [bridge, change, isJumping, owner, paged, threadId])
+  }, [bridge, change, isJumping, onRead, owner, paged, threadId])
 
   /** Loads a page the reader is near, and unloads those far from them. */
   const check = useCallback(() => {
@@ -153,10 +161,22 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
     const next = paged
       ? applyLatest(current.current.view, current.current.tail, latest)
       : { view: current.current.view, tail: latest.messages }
+    onRead(latest)
     change(next.view)
     setTail(next.tail)
     return latest
-  }, [bridge, change, owner, paged, setTail, threadId])
+  }, [bridge, change, onRead, owner, paged, setTail, threadId])
+
+  /** Reads one message's page again and uses it wherever its messages are loaded, because one of them changed. */
+  const reread = useCallback(async (messageId: string): Promise<void> => {
+    const page = await readPrivateThread(bridge, { owner, threadId }, paged, { around: messageId })
+    onRead(page)
+    const { view: before, tail: newest } = current.current
+    const fresh = new Map(page.messages.map(message => [message.id, message]))
+    const use = (messages: UIMessage[]) => messages.map(message => fresh.get(message.id) ?? message)
+    change({ ...before, pages: before.pages.map(use) })
+    if (newest.some(message => fresh.has(message.id))) setTail(use(newest))
+  }, [bridge, change, onRead, owner, paged, setTail, threadId])
 
   const [highlighted, setHighlighted] = useState<string | null>(null)
   useEffect(() => {
@@ -208,7 +228,10 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
         }
         // It can be among the newest messages by now, if they were read again while this page loaded.
         const { tail: newestNow } = current.current
-        if (!newestNow.some(message => message.id === messageId)) change(openAround(page, newestNow))
+        if (!newestNow.some(message => message.id === messageId)) {
+          onRead(notIn(newestNow, page))
+          change(openAround(page, newestNow))
+        }
       }
       setFailed(false)
       setHighlighted(messageId)
@@ -218,7 +241,7 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
       endJump()
       throw error
     }
-  }, [bridge, change, owner, paged, startJump, threadId])
+  }, [bridge, change, onRead, owner, paged, startJump, threadId])
 
   const pages = useMemo(() => pageMessages(view, tail), [tail, view])
   return {
@@ -231,6 +254,7 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
     load,
     check,
     refresh,
+    reread,
     openMessage,
     /** The message `openMessage` just went to. */
     highlighted,

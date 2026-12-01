@@ -22,13 +22,17 @@ import type {
   PrivateActivity,
   PrivateEditPage,
   PrivateMessagePage,
+  PrivateMessagePieces,
   PrivateMessageSearch,
   PrivatePageRequest,
+  PrivatePartSlice,
+  PrivateShortened,
   PrivateThread,
   PrivateThreadOwner,
   PrivateToolCall,
   PrivateUIMessage,
 } from './private-threads-protocol.js'
+import { messagePieces, partSlice, shortenMessage } from './private-threads-pieces.js'
 import { dropSearch, inTransaction, openPrivateThreadsDatabase, searchTable } from './private-threads-schema.js'
 
 /** A saved message and its place in the thread, which never changes. */
@@ -139,7 +143,7 @@ export class PrivateThreadStore {
       const changes = saved === null
         ? this.db.prepare('INSERT INTO messages (thread_id, position, id, body, from_user, unindexed) VALUES (?, ?, ?, ?, ?, 1)')
           .run(threadId, position, message.id, body, fromUser).changes
-        : this.db.prepare('UPDATE messages SET body = ?, from_user = ?, unindexed = 1 WHERE thread_id = ? AND position = ? AND body IS NOT ?')
+        : this.db.prepare('UPDATE messages SET body = ?, from_user = ?, unindexed = 1, revision = revision + 1 WHERE thread_id = ? AND position = ? AND body IS NOT ?')
           .run(body, fromUser, threadId, position, body).changes
       if (Number(changes) === 0) return
       this.saveToolCalls(threadId, position, message)
@@ -163,13 +167,17 @@ export class PrivateThreadStore {
 
   /**
    * The latest page, or the one older than, newer than or around a message. Always oldest message first. A page around
-   * a message that isn't in this thread is empty; any other page around one has at least that message.
+   * a message that isn't in this thread is empty; any other page around one has at least that message. A message
+   * larger than a page comes alone, as its first pieces, unless `whole` says it must be complete.
    */
-  page(threadId: string, request: PrivatePageRequest = {}): PrivateMessagePage {
+  page(
+    threadId: string, request: PrivatePageRequest = {},
+    whole: (message: PrivateUIMessage, latest: boolean) => boolean = () => false,
+  ): PrivateMessagePage {
     const limit = MESSAGE_PAGE_SIZE
     const anchorId = 'before' in request ? request.before : 'after' in request ? request.after : 'around' in request ? request.around : null
     const anchor = anchorId === null ? null : this.position(threadId, anchorId)
-    if ('around' in request && anchor === null) return { messages: [], older: null, newer: null }
+    if ('around' in request && anchor === null) return { messages: [], older: null, newer: null, shortened: [] }
     if (anchorId !== null && anchor === null) throw new Error('That message is no longer in this thread.')
     let first: number
     let last: number
@@ -190,9 +198,39 @@ export class PrivateThreadStore {
       last = this.reach(threadId, anchor, 'newer', limit - 1 - (anchor - first), left - used, 0)
     }
     const messages = first > last ? [] : this.range(threadId, first, last).map(row => row.message)
+    const shortened: PrivateShortened[] = []
+    const [only] = messages
+    if (only && messages.length === 1 && this.bytes(threadId, first, last) > MESSAGE_PAGE_BYTES
+      && !whole(only, last === this.lastPosition(threadId))) {
+      const short = shortenMessage(only, this.revision(threadId, first))
+      messages[0] = short.message
+      shortened.push(short.shortened)
+    }
     const older = messages.length > 0 && first > 0
     const newer = messages.length > 0 && last < this.lastPosition(threadId)
-    return { messages, older: older ? messages[0]!.id : null, newer: newer ? messages.at(-1)!.id : null }
+    return { messages, older: older ? messages[0]!.id : null, newer: newer ? messages.at(-1)!.id : null, shortened }
+  }
+
+  /** More pieces of a large message, or null if it changed or is gone since they were counted. */
+  pieces(threadId: string, messageId: string, revision: number, from: { before: string } | { after: string }): PrivateMessagePieces | null {
+    const message = this.atRevision(threadId, messageId, revision)
+    return message && messagePieces(message, from)
+  }
+
+  /** Some of one large part of a message, or null if it changed or is gone since it was counted. */
+  partSlice(threadId: string, messageId: string, revision: number, part: number, from: number): PrivatePartSlice | null {
+    const message = this.atRevision(threadId, messageId, revision)
+    return message && partSlice(message, part, from)
+  }
+
+  private atRevision(threadId: string, messageId: string, revision: number): PrivateUIMessage | null {
+    const position = this.position(threadId, messageId)
+    return position !== null && this.revision(threadId, position) === revision ? this.message(threadId, messageId) : null
+  }
+
+  private revision(threadId: string, position: number): number {
+    return Number((this.db.prepare('SELECT revision FROM messages WHERE thread_id = ? AND position = ?')
+      .get(threadId, position) as { revision: number }).revision)
   }
 
   /** The place of a message, or null. */

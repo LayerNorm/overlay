@@ -7,7 +7,7 @@ import test from 'node:test'
 import { INDEX_BATCH_BYTES, MESSAGE_PAGE_BYTES, MESSAGE_PAGE_SIZE, MESSAGE_SEARCH_RESULTS, RECALL_RESULT_CHARACTERS, THREAD_PAGE_SIZE, TOOL_CALL_PAGE_SIZE } from './private-threads-limits'
 import { answerApprovals, closeOpenCalls, textPieces } from './private-threads-messages'
 import { PrivateThreadStore } from './private-threads-store'
-import type { PrivateThread, PrivateUIMessage } from './private-threads-protocol'
+import type { PrivateMessagePiece, PrivatePartSlice, PrivateThread, PrivateUIMessage } from './private-threads-protocol'
 
 const owner = { userId: 'user-1', workspaceId: 'ws-1' }
 const thread = (id: string, updatedAt = 1): PrivateThread =>
@@ -197,13 +197,13 @@ test('pages meet without gaps or repeats in both directions, and around a messag
   assert.deepEqual([ids(around)[0], ids(around).at(-1), around.older, around.newer], ['m35', 'm64', 'm35', 'm64'])
   assert.deepEqual(ids(store.page('p1', { around: 'm1' })).slice(0, 2), ['m1', 'm2'])
   assert.deepEqual([ids(store.page('p1', { around: 'm95' })).at(-1), store.page('p1', { around: 'm95' }).newer], ['m95', null])
-  assert.deepEqual(store.page('p1', { before: 'm1' }), { messages: [], older: null, newer: null })
-  assert.deepEqual(store.page('p1', { around: 'missing' }), { messages: [], older: null, newer: null })
+  assert.deepEqual(store.page('p1', { before: 'm1' }), { messages: [], older: null, newer: null, shortened: [] })
+  assert.deepEqual(store.page('p1', { around: 'missing' }), { messages: [], older: null, newer: null, shortened: [] })
   assert.throws(() => store.page('p1', { before: 'missing' }), /no longer in this thread/)
   store.close()
 })
 
-test('a page stops at its byte budget, but a larger message is still returned whole, alone', () => {
+test('a page stops at its byte budget, and a larger message comes alone', () => {
   const store = filled(0)
   store.create(thread('other'))
   const large = 'x'.repeat(MESSAGE_PAGE_BYTES * 2)
@@ -214,7 +214,7 @@ test('a page stops at its byte budget, but a larger message is still returned wh
   let page = store.page('p1')
   for (;;) { pages.unshift(ids(page)); if (!page.older) break; page = store.page('p1', { before: page.older }) }
   assert.deepEqual(pages, [['m1', 'm2'], ['m3'], ['m4', 'm5'], ['m6']])
-  assert.equal((store.page('p1', { around: 'm3' }).messages[0]!.parts[0] as { text: string }).text.length, large.length)
+  assert.equal((store.page('p1', { around: 'm3' }, () => true).messages[0]!.parts[0] as { text: string }).text.length, large.length)
   assert.deepEqual(ids(store.page('p1', { around: 'm3' })), ['m3'])
   assert.deepEqual(ids(store.page('p1', { after: 'm2' })), ['m3'])
   store.close()
@@ -482,4 +482,102 @@ test('calls that can no longer finish are closed, and finished ones are untouche
   assert.deepEqual(states, ['output-available', 'output-denied', 'output-error', 'output-denied', 'output-error'])
   const finished: PrivateUIMessage = { id: 'a', role: 'assistant', parts: [done] }
   assert.equal(closeOpenCalls(finished), finished)
+})
+
+/** Reads a shortened message back as the page does, and says how large each answer was. */
+function readWhole(store: PrivateThreadStore, id: string) {
+  const page = store.page('p1', { around: id })
+  const [short] = page.shortened
+  assert.ok(short, `${id} is shortened`)
+  const sizes = [Buffer.byteLength(JSON.stringify(page))]
+  const pieces: PrivateMessagePiece[] = short.pieces.map((piece, index) => ({ ...piece, value: page.messages[0]!.parts[index]! }))
+  const add = (found: ReturnType<typeof store.pieces>, where: 'push' | 'unshift') => {
+    assert.ok(found && found.pieces.length > 0)
+    sizes.push(Buffer.byteLength(JSON.stringify(found)))
+    pieces[where](...found.pieces)
+    return found
+  }
+  for (let { older } = short; older;) ({ older } = add(store.pieces('p1', id, short.revision, { before: older }), 'unshift'))
+  for (let { newer } = short; newer;) ({ newer } = add(store.pieces('p1', id, short.revision, { after: newer }), 'push'))
+  assert.equal(pieces.reduce((sum, piece) => sum + piece.bytes, 0), short.bytes)
+  const parts: unknown[] = []
+  for (const piece of pieces) {
+    if (piece.slice) (parts.at(-1) as { text: string }).text += (piece.value as { text: string }).text
+    else if (piece.large) {
+      let json = ''
+      for (let from: number | null = 0; from !== null;) {
+        const slice: PrivatePartSlice = store.partSlice('p1', id, short.revision, piece.part, from)!
+        sizes.push(Buffer.byteLength(JSON.stringify(slice)))
+        json += slice.json
+        from = slice.next
+      }
+      parts.push(JSON.parse(json))
+    } else parts.push(structuredClone(piece.value))
+  }
+  return { parts, sizes, first: page.messages[0]!, short }
+}
+
+test('a message larger than a page is read in bounded pieces that make up exactly the saved one', () => {
+  const store = filled(0)
+  const say = (n: number, size: number) => ({ type: 'text' as const, text: `${n} 日本語 😀 “quotes” ${'word '.repeat(size / 5)}` })
+  const reply: PrivateUIMessage = { id: 'a1', role: 'assistant', parts: [
+    { type: 'step-start' }, say(1, 10), write('huge', '/big.txt', '😀'.repeat(900_000), { linesAdded: 1, linesRemoved: 0 }),
+    { type: 'reasoning', text: 'thinking '.repeat(40_000), state: 'done' },
+    ...Array.from({ length: 40 }, (_, n) => write(`c${n}`, `/f${n}`, 'x'.repeat(60_000))), say(2, 2_000_000), say(3, 100),
+  ] }
+  store.saveMessage('p1', said('u1', 'user', `START ${'問い 😀 '.repeat(500_000)} END`))
+  store.saveMessage('p1', reply)
+  const saved = store.message('p1', 'a1')
+  const read = readWhole(store, 'a1')
+  assert.deepEqual(read.parts, reply.parts)
+  assert.ok(read.sizes.every(size => size < MESSAGE_PAGE_BYTES * 1.3), `${Math.max(...read.sizes)} bytes at most`)
+  assert.ok(read.sizes.length > 5)
+  assert.deepEqual(read.first.parts.at(-1), reply.parts.at(-1), 'a reply opens at its end, with the answer')
+  const asked = readWhole(store, 'u1')
+  assert.match((asked.first.parts[0] as { text: string }).text, /^START/, 'the person’s message opens at its start')
+  assert.deepEqual(asked.parts, store.message('p1', 'u1')!.parts)
+
+  // Looking changes nothing: what is saved, and what a model would be sent, is still all of it.
+  assert.deepEqual(store.message('p1', 'a1'), saved)
+  assert.deepEqual(store.range('p1', 1, 1)[0]!.message, reply)
+  const tool = store.page('p1', { around: 'a1' }, () => true)
+  assert.deepEqual([tool.shortened, tool.messages[0]], [[], reply])
+  store.close()
+})
+
+test('a large tool call shows as itself before it is read, and pieces of two versions are never mixed', () => {
+  const store = filled(0)
+  const reply = (text: string): PrivateUIMessage => ({ id: 'a1', role: 'assistant', parts: [
+    { type: 'tool-computer_exec', toolCallId: 'c1', state: 'output-available', input: { command: 'cat big' }, output: { stdout: text } } as never,
+    { type: 'text', text: 'Done' },
+  ] })
+  store.saveMessage('p1', reply('a'.repeat(MESSAGE_PAGE_BYTES * 2)))
+  const page = store.page('p1')
+  const [short] = page.shortened
+  assert.deepEqual(page.messages[0]!.parts[0], { type: 'tool-computer_exec', toolCallId: 'c1', state: 'output-available', input: { command: 'cat big' } })
+  assert.deepEqual([short!.older, short!.newer, short!.pieces.map(piece => piece.large ?? false)], [null, null, [true, false]])
+  assert.ok(store.partSlice('p1', 'a1', short!.revision, 0, 0))
+  assert.throws(() => store.partSlice('p1', 'a1', short!.revision, 9, 0), /no longer valid/)
+  assert.throws(() => store.partSlice('p1', 'a1', short!.revision, 0, 2 ** 40), /no longer valid/)
+  assert.throws(() => store.pieces('p1', 'a1', short!.revision, { before: '7:7' }), /no longer valid/)
+  store.saveMessage('p1', reply('b'.repeat(MESSAGE_PAGE_BYTES * 2)))
+  assert.equal(store.partSlice('p1', 'a1', short!.revision, 0, 0), null)
+  assert.equal(store.pieces('p1', 'a1', short!.revision, { before: '1:0' }), null)
+  assert.equal(store.partSlice('p1', 'gone', 0, 0, 0), null)
+  store.saveMessage('p1', reply('b'.repeat(MESSAGE_PAGE_BYTES * 2)))
+  assert.equal(store.page('p1').shortened[0]!.revision, short!.revision + 1, 'a save that changes nothing keeps the version')
+  store.close()
+})
+
+test('a large message from an older host is read the same way', async () => {
+  await inFile((path) => {
+    const old = oldHost(path, { summary: true })
+    old.create('p1')
+    const parts = Array.from({ length: 30 }, (_, n) => write(`c${n}`, `/f${n}`, `${n}`.repeat(100_000)))
+    old.save('p1', [said('u1', 'user', 'go'), { id: 'a1', role: 'assistant', parts }])
+    old.db.close()
+    const store = new PrivateThreadStore(path)
+    assert.deepEqual(readWhole(store, 'a1').parts, parts)
+    store.close()
+  })
 })
