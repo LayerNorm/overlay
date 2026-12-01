@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
@@ -28,6 +28,7 @@ import {
   RoomComposer,
   RoomDialogs,
   RoomHeaderActions,
+  RoomSearch,
   RoomHeaderLeading,
   RoomRealtimeSubscriptions,
   RoomSidePanel,
@@ -324,6 +325,7 @@ export function DirectMessageExperience({
   useEffect(() => { if (agentHref) router.replace(agentHref) }, [agentHref, router])
   // Guided onboarding writes to this room server-side; the live transcript shows them.
   const pendingMessage = guided?.pendingMessage
+  const [searchOpen, setSearchOpen] = useState(false)
   const panelTranscript = useMemo(() => ({
     messages: transcript.messages,
     room: activeWorkspaceId ? { workspaceId: activeWorkspaceId, conversationId } : null,
@@ -384,6 +386,10 @@ export function DirectMessageExperience({
         onPaging={transcript.setPaging}
         onLinkedMessage={room.setLinkedMessageId}
       />
+      {activeWorkspaceId && !guided ? (
+        <RoomSearch open={searchOpen} onOpenChange={setSearchOpen} workspaceId={activeWorkspaceId} conversationId={conversationId}
+          ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
+      ) : null}
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
       <RoomTranscriptProvider value={panelTranscript}>
       <AppScreenShell
@@ -420,6 +426,7 @@ export function DirectMessageExperience({
                 setMenuOpen={room.setMenuOpen}
                 menuTriggerRef={room.menuTriggerRef}
                 onShare={() => room.setShareOpen(true)}
+                onSearch={() => setSearchOpen(true)}
               />
             )}
           />

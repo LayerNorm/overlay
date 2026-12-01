@@ -1,7 +1,7 @@
 'use client'
 
 
-import { Fragment, memo, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useSearchParams, type useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import {
@@ -10,6 +10,7 @@ import {
   BellOff,
   Hash,
   MoreHorizontal,
+  Search,
   PanelRight,
   Pin,
   Share2,
@@ -31,10 +32,12 @@ import { ChatComposer } from './ChatComposer'
 import { ConversationEmptyHero } from './ConversationEmptyHero'
 import { RoomMessageRowsSkeleton } from './ChatSkeletons'
 import { ConversationScopeActionDialog } from './collaboration/ConversationScopeActionDialog'
-import { useQuery } from 'convex/react'
+import { useConvex, useQuery } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import type { ThreadSearch } from '@/components/providers/thread-search'
+import { ThreadSearchDialog } from './timeline/ThreadSearchDialog'
 import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from './timeline/NearbyRow'
 import { TimelineLoader } from './collaboration/TimelineLoader'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
@@ -203,6 +206,7 @@ export function RoomHeaderActions({
   setMenuOpen,
   menuTriggerRef,
   onShare,
+  onSearch,
 }: {
   vm: ReturnType<typeof useRoomViewModels>
   /** False when the host brings its own right sidebar, as agent threads do. */
@@ -217,6 +221,7 @@ export function RoomHeaderActions({
   setMenuOpen: Dispatch<SetStateAction<boolean>>
   menuTriggerRef: React.RefObject<HTMLButtonElement | null>
   onShare: () => void
+  onSearch: () => void
 }) {
   const { currentParticipant } = vm
   const { updateState: onUpdateState, archiveMenuAction: onArchive } = roomActions
@@ -242,6 +247,14 @@ export function RoomHeaderActions({
         align="end"
         className="w-48 p-1"
       >
+        <MenuButton
+          icon={Search}
+          label="Search in thread"
+          onClick={() => {
+            setMenuOpen(false)
+            onSearch()
+          }}
+        />
         {currentParticipant?.role === 'moderator' ? (
           <MenuButton
             icon={Share2}
@@ -638,6 +651,32 @@ export function RoomTranscript({
       </div>
     </div>
   )
+}
+
+/** Searches a room and its replies. A result opens where it is, in its reply thread if it has one. */
+export function RoomSearch({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  workspaceId: string
+  conversationId: string
+  ctx: RoomMessageContext
+  onOpenMessage: (messageId: string) => void
+}) {
+  const client = useConvex()
+  const { currentPrincipalId, participants, directoryAgentsByPrincipal } = ctx
+  const search = useCallback<ThreadSearch>(async (query, cursor) => {
+    const page = await client.query(api.collaboration.rooms.search, {
+      workspaceId, conversationId: conversationId as Id<'conversations'>, query, cursor,
+    })
+    const authorOf = (principalId: string | null) => principalId === currentPrincipalId ? 'You'
+      : (principalId ? directoryAgentsByPrincipal.get(principalId)?.name : undefined)
+        ?? participants.find((participant) => participant.principalId === principalId)?.displayName ?? 'Someone'
+    return { cursor: page.cursor, matches: page.matches.map((match) => ({
+      id: match.messageId, key: match.messageId, author: match.authorName ?? authorOf(match.authorPrincipalId),
+      excerpt: match.excerpt, createdAt: match.createdAt,
+    })) }
+  }, [client, conversationId, currentPrincipalId, directoryAgentsByPrincipal, participants, workspaceId])
+  return <ThreadSearchDialog open={open} onOpenChange={onOpenChange} search={search} onOpenResult={onOpenMessage} />
 }
 
 /** Reads the pins when the panel opens, so they show wherever they are in the room's history. */

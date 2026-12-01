@@ -228,6 +228,13 @@ export function installWorkspaceFixtures() {
       const page = pageOf(chatMessages[conversationId] ?? [], range)
       return { ...page, messages: page.messages.map((message) => ({ message, contextUser: null, outputs: [] })) }
     },
+    'chat/personal:search': ({ conversationId, query }: { conversationId: string; query: string }) => ({
+      cursor: null,
+      matches: (chatMessages[conversationId] ?? []).filter((message) => String(message.content).toLowerCase().includes(query.toLowerCase())).slice(-10).reverse().map((message) => ({
+        messageId: message._id, turnId: message.turnId, role: message.role, authorPrincipalId: null, authorName: null,
+        createdAt: message.createdAt, excerpt: String(message.content).slice(0, 160),
+      })),
+    }),
     'chat/personal:messagePlace': ({ conversationId, turnId }: { conversationId: string; turnId?: string }) => {
       const messages = chatMessages[conversationId] ?? []
       const index = messages.findIndex((message) => message.turnId === turnId)

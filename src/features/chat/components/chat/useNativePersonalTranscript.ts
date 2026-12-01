@@ -288,6 +288,18 @@ export function nativeChatHydrated(enabled: boolean, status: string, pendingTurn
   return enabled ? status === 'ready' || status === 'unavailable' || pendingTurns > 0 : legacy
 }
 
+/** A whole chat's messages for export, as the transcript shows them. */
+export function personalExportMessages(rows: Parameters<typeof projectPersonalTranscript>[0]) {
+  return exportMessages(buildNativeTranscriptView(projectPersonalTranscript(rows), []).primaryMessages)
+}
+
+export function exportMessages(messages: ReadonlyArray<{ role: string; parts?: unknown }>) {
+  return messages.map((message) => {
+    const parts = (message.parts ?? []) as Array<{ type: string; text?: string }>
+    return { role: message.role, parts, content: parts.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n') }
+  })
+}
+
 export function nativePersonalViewFromState({ legacy, transcript, state, enabled, journal }:
   Pick<Parameters<typeof useNativePersonalTranscript>[0], 'journal' | 'enabled'> & {
     legacy: Pick<ConversationUiState, 'generationResults' | 'exchangeModes' | 'exchangeModels' | 'exchangeGenTypes'> & {

@@ -1238,6 +1238,8 @@ export function useChatExperienceController({
     nativePersonalConversationActive,
     nativePendingTurnCount: nativeJournal.size,
     transcriptPaging,
+    readWholeChat: nativePersonal.transcript.readAll,
+    searchChat: nativePersonal.transcript.search,
     openingTurnId,
     clearOpeningTurn,
     transcriptConversationId: nativeConversationId,

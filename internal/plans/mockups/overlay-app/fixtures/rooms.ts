@@ -260,6 +260,13 @@ export function installRoomFixtures() {
       return { createdAt: found.createdAt, insertedAt: timeline(conversationId, found.threadRootMessageId).indexOf(found), threadRootMessageId }
     },
     'collaboration/rooms:pinnedMessages': [],
+    'collaboration/rooms:search': ({ conversationId, query }: { conversationId: string; query: string }) => ({
+      cursor: null,
+      matches: (roomById(conversationId)?.messages ?? []).filter((entry) => entry.content.toLowerCase().includes(query.toLowerCase())).slice(-10).reverse().map((entry) => ({
+        messageId: entry.id, turnId: entry.turnId, role: entry.authorKind === 'agent' ? 'assistant' : 'user',
+        authorPrincipalId: entry.authorPrincipalId, authorName: null, createdAt: entry.createdAt, excerpt: entry.content.slice(0, 160),
+      })),
+    }),
     'collaboration/rooms:message': ({ conversationId, messageId }: { conversationId: string; messageId: string }) => roomById(conversationId)?.messages.find((entry) => entry.id === messageId) ?? null,
     'collaboration/rooms:activePublicStreams': [],
     'collaboration/rooms:runLiveness': null,

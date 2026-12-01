@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   summary: undefined as unknown,
   paginate: vi.fn(),
   activeStreams: undefined as unknown,
+  readPage: vi.fn(),
   queryCalls: [] as { name: string; args: unknown }[],
 }))
 /** Turns a test's list of rows into the page the window reads, keeping its identity between renders as Convex does. */
@@ -31,7 +32,7 @@ vi.mock('convex/react', () => ({
     if (name === 'chat/personal:activePublicStreams') return mocks.activeStreams
     return undefined
   },
-  useConvex: () => ({}),
+  useConvex: () => ({ query: (_query: unknown, args: unknown) => mocks.readPage(args) }),
   useQueries: (queries: Record<string, { query: unknown; args: Record<string, unknown> }>) => Object.fromEntries(
     Object.entries(queries).map(([key, { query, args: { direction: _direction, limit, newest: _newest, oldest: _oldest, ...args } }]) => (
       [key, pageOf(mocks.paginate(query, args, { limit }))]
@@ -111,6 +112,36 @@ test('idle conversations never subscribe to live streams and malformed ids are n
     expect(observed.selectedSummary).toBeNull()
     expect(observed.transcript.status).toBe('unavailable')
     expect(observed.transcript.rows).toEqual([])
+  } finally {
+    if (renderer) await act(() => renderer.unmount())
+  }
+})
+
+test('reading a whole chat follows every page in order, and fails rather than miss one', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  mocks.summary = { _id: conversationId, workspaceId: 'workspace' }
+  mocks.paginate.mockReturnValue({ results: [], status: 'Exhausted' })
+  const page = (ids: number[], complete: boolean) => ({
+    complete, messages: ids.map(id => ({ message: { _id: `m${id}` } })), positions: ids.map(id => ({ createdAt: id, insertedAt: id })),
+  })
+  let observed!: ReturnType<typeof usePersonalConversationTranscript>
+  function Consumer() {
+    const result = usePersonalConversationTranscript({ workspaceId: 'workspace', conversationId, canQuery: true, canRead: true })
+    React.useEffect(() => { observed = result }, [result])
+    return null
+  }
+  let renderer!: ReturnType<typeof create>
+  try {
+    await act(() => { renderer = create(<Consumer />) })
+    mocks.readPage.mockResolvedValueOnce(page([2, 1], false)).mockResolvedValueOnce(page([4, 3], false)).mockResolvedValueOnce(page([5], true))
+    expect((await observed.transcript.readAll()).map(row => row.message._id)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5'])
+    expect(mocks.readPage.mock.calls.map(([args]) => args.oldest)).toEqual([
+      undefined, { createdAt: 2, insertedAt: 2, inclusive: false }, { createdAt: 4, insertedAt: 4, inclusive: false },
+    ])
+    mocks.readPage.mockResolvedValueOnce(page([2, 1], false)).mockRejectedValueOnce(new Error('offline'))
+    await expect(observed.transcript.readAll()).rejects.toThrow('offline')
+    mocks.readPage.mockResolvedValueOnce(page([], false))
+    await expect(observed.transcript.readAll()).rejects.toThrow('missing')
   } finally {
     if (renderer) await act(() => renderer.unmount())
   }
