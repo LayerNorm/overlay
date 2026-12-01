@@ -333,6 +333,8 @@ merging, including for direct pushes.
   are separate. PRs and merge groups both run; path filters exempt nothing.
   Dependency Review always compares the real base and head. Paid canaries stay in
   their own workflow.
+- **Vulnerable packages:** a change fails only for high or critical problems it adds. `Daily dependency audit` fails
+  for the ones `main` already has; whoever sees it red fixes it ([Surfaces](./surfaces.md)).
 - **Runners:** pinned `ubuntu-24.04`, enforced by `workflow-contracts.test.mjs`.
   Measure with `node scripts/ci/ci-timing-audit.mjs` before changing runners or
   dropping tests. PR pushes cancel older runs; `main` and queue runs don't.

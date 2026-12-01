@@ -53,7 +53,12 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),
-  `bun run license:check` at the root and in `apps/desktop`. The desktop SBOM comes from the
+  `bun run license:check` at the root and in `apps/desktop`. On PRs, merge groups and pushes, CI sets
+  `AUDIT_BASE_SHA`: the audit fails only for high or critical problems the change adds, and warns about ones its base
+  already has, because blocking unrelated changes doesn't protect what is already deployed. A base that can't be read
+  fails. Without a base every problem fails: release checks, local runs, and `dependency-audit.yml`, which audits `main`
+  daily and stays red until each problem is fixed or has a dated exception. Don't use an exception to get an
+  unrelated PR merged, and don't skip `minimumReleaseAge` without the owner's approval. The desktop SBOM comes from the
   same walk.
 - npm still publishes `@layernorm/overlay-agent-*` (trusted publishing with provenance);
   `npm pack` and `npm publish` work in the Bun workspace. Each package's trusted publisher on
