@@ -288,9 +288,9 @@ export function nativeChatHydrated(enabled: boolean, status: string, pendingTurn
   return enabled ? status === 'ready' || status === 'unavailable' || pendingTurns > 0 : legacy
 }
 
-/** A whole chat's messages for export, as the transcript shows them. */
+/** A whole chat's messages for export: what the person wrote and every reply. `primaryMessages` has no replies. */
 export function personalExportMessages(rows: Parameters<typeof projectPersonalTranscript>[0]) {
-  return exportMessages(buildNativeTranscriptView(projectPersonalTranscript(rows), []).primaryMessages)
+  return exportMessages(projectPersonalTranscript(rows).messages)
 }
 
 export function exportMessages(messages: ReadonlyArray<{ role: string; parts?: unknown }>) {
