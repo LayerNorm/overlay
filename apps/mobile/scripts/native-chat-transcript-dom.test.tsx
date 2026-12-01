@@ -159,6 +159,7 @@ async function nativeTranscriptBrowserBundle(): Promise<string> {
     let root
     window.__nativeTranscriptActions = []
     window.__nativeTranscriptReady = []
+    window.__nativeTranscriptPages = []
     window.__nativeTranscriptPending = false
     window.__mountNativeTranscript = (snapshot) => {
       root = createRoot(document.getElementById('root'))
@@ -170,6 +171,7 @@ async function nativeTranscriptBrowserBundle(): Promise<string> {
           return Promise.resolve(window.__nativeTranscriptResult || { ok: true })
         },
         onReady: (scope) => { window.__nativeTranscriptReady.push(scope) },
+        onPage: async (scope, request) => { window.__nativeTranscriptPages.push({ ...request, scope }) },
       }))
     }
     window.__updateNativeTranscript = (snapshot) => root.render(React.createElement(NativeSharedTranscript, {
@@ -180,6 +182,7 @@ async function nativeTranscriptBrowserBundle(): Promise<string> {
         return Promise.resolve(window.__nativeTranscriptResult || { ok: true })
       },
       onReady: (scope) => { window.__nativeTranscriptReady.push(scope) },
+        onPage: async (scope, request) => { window.__nativeTranscriptPages.push({ ...request, scope }) },
     }))
     window.__unmountNativeTranscript = () => root?.unmount()
   `
@@ -3839,4 +3842,151 @@ test('shared prompt Copy rejects native failure without false success', async ()
   assert.deepEqual(actions, [{ kind: 'copy', ...scope, exchangeId: view.exchanges[0]!.id, target: { kind: 'user', userId: view.exchanges[0]!.user.id }, text: 'Copy failure prompt' }])
   assert.match(renderedText(renderer.toJSON()), /Action unavailable/)
   await runAct(async () => { renderer.unmount() })
+})
+
+test('mounted transcript pages near the reader, holds their place, and draws only rows near the screen', async () => {
+  const exchanges = (from: number, to: number) => toNativeChatTranscriptView(Array.from({ length: to - from }, (_, offset) => {
+    const index = from + offset
+    return [
+      { id: `user-${index}`, turnId: `turn-${index}`, role: 'user' as const, content: `Question ${index}`, timestamp: index, mode: 'act' as const },
+      {
+        id: `assistant-${index}`, turnId: `turn-${index}`, role: 'assistant' as const, timestamp: index, modelId: 'model', status: 'completed' as const,
+        // Answers differ a lot in length, so a row's guessed height is never right.
+        content: `Answer ${index}. ` + Array.from({ length: 1 + (index * 7) % 5 }, () => 'A paragraph of an answer. '.repeat(12)).join('\n\n'),
+      },
+    ]
+  }).flat() as never)
+  const paging = { hasOlder: true, loadingOlder: false, gapAfterExchangeId: null as string | null, loadingGap: false }
+  type Page = { near: string[]; load: string | null; scope: typeof scope }
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 600 } })
+    const css = readFileSync('assets/shared-markdown.generated.css', 'utf8')
+    // iOS web views don't hold the reader's place themselves.
+    await page.setContent(`<style>${css} html,body,#root{height:100%;margin:0} *{overflow-anchor:none!important}</style><div id="root"></div>`)
+    await page.addScriptTag({ content: await nativeTranscriptBrowserBundle() })
+    const show = async (value: ReturnType<typeof snapshot>, first = false) => page.evaluate(({ next, mount }) => {
+      const state = window as unknown as { __mountNativeTranscript: (value: unknown) => void; __updateNativeTranscript: (value: unknown) => void }
+      if (mount) state.__mountNativeTranscript(next)
+      else state.__updateNativeTranscript(next)
+    }, { next: value, mount: first })
+    const pages = () => page.evaluate(() => (window as unknown as { __nativeTranscriptPages: Page[] }).__nativeTranscriptPages.splice(0)) as Promise<Page[]>
+    const settle = () => page.waitForTimeout(250)
+    const viewport = page.locator('[aria-label="Conversation"]')
+    const placeOf = (id: string) => page.locator(`[data-message-id="${id}"]`).evaluate(node => node.getBoundingClientRect().top)
+    const intent = { id: 'open-1', kind: 'initial-end' }
+
+    await show(snapshot(exchanges(60, 90), { paging, scrollIntent: null }), true)
+    await page.locator('[data-message-id="turn-89"]').waitFor()
+    await settle()
+    assert.deepEqual(await pages(), [], 'nothing loads before the chat has opened at its end')
+    await show(snapshot(exchanges(60, 90), { paging, scrollIntent: intent }))
+    await settle()
+    const opened = await pages()
+    assert.ok(opened.length >= 1)
+    assert.ok(opened.every(request => request.load === null && request.near.includes('turn-89') && !request.near.includes('turn-60')))
+    assert.deepEqual(opened[0]!.scope, scope)
+
+    // Only rows near the screen are drawn. All of them stay in the document, so a screen reader can reach them.
+    const drawn = () => page.locator('[data-slot="message-scroller-item"]').evaluateAll(rows => rows
+      .filter(row => (row.firstElementChild as HTMLElement).checkVisibility({ contentVisibilityAuto: true }))
+      .map(row => (row as HTMLElement).dataset.messageId))
+    const atEnd = await drawn()
+    assert.ok(atEnd.includes('turn-89') && !atEnd.includes('turn-60'))
+    assert.ok(atEnd.length < 15, `${atEnd.length} of 30 rows drawn`)
+
+    await viewport.hover()
+    await page.mouse.wheel(0, -100_000)
+    await settle()
+    assert.ok((await pages()).some(request => request.load === 'older' && request.near.includes('turn-60')))
+    await page.mouse.wheel(0, 300)
+    await settle()
+    await pages()
+
+    // Older messages load above, then the newest pages go and leave a gap, then the older ones go again.
+    const reading = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-message-id]'))
+      .find(row => row.getBoundingClientRect().bottom > 40)!.dataset.messageId!)
+    const held = await placeOf(reading)
+    const stays = async (message: string) => {
+      await settle()
+      assert.ok(Math.abs(await placeOf(reading) - held) < 2, `${message}: moved ${await placeOf(reading) - held}px`)
+    }
+    await show(snapshot(exchanges(30, 90), { paging, scrollIntent: intent }))
+    await stays('older messages loaded')
+    const both = exchanges(30, 75).exchanges
+    const withGap = { version: 1 as const, exchanges: [...both, ...exchanges(200, 215).exchanges] }
+    const gap = { ...paging, gapAfterExchangeId: 'turn-74' }
+    await show(snapshot(withGap, { paging: gap, scrollIntent: intent }))
+    await stays('a gap opened below')
+    await show(snapshot({ version: 1, exchanges: [...exchanges(60, 90).exchanges, ...exchanges(200, 215).exchanges] }, {
+      paging: { ...paging, gapAfterExchangeId: 'turn-89' }, scrollIntent: intent,
+    }))
+    await stays('older messages unloaded')
+
+    await show(snapshot(withGap, { paging: gap, scrollIntent: intent }))
+    await stays('the gap moved')
+    await pages()
+    assert.equal(await page.locator('[data-message-id="turn-74"]').evaluate(row => row.lastElementChild!.textContent), 'Load more messages')
+    assert.equal(await page.getByText('Load more messages').count(), 1)
+
+    // A selected message is always reported, so its page stays loaded.
+    await page.evaluate((id) => {
+      const text = document.querySelector(`[data-message-id="${id}"] [data-native-prompt-exchange] [data-slot="message"]`)!
+      window.getSelection()!.selectAllChildren(text)
+    }, reading)
+    for (let step = 0; step < 40 && !(await pages()).some(request => request.load === 'newer' && request.near.includes(reading)); step++) {
+      assert.ok(step < 39, 'the gap never asked to load')
+      await page.mouse.wheel(0, 900)
+      await page.waitForTimeout(60)
+    }
+    await page.evaluate(() => window.getSelection()!.removeAllRanges())
+
+    await pages()
+    await page.getByRole('button', { name: 'Jump to latest message' }).click()
+    assert.ok((await pages()).some(request => request.load === 'latest'))
+    await show(snapshot(exchanges(200, 215), { paging, scrollIntent: intent }))
+    await settle()
+    assert.ok(await viewport.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight) < 2)
+
+    // Search results aren't next to each other in the chat, so only the button loads more.
+    await show(snapshot(exchanges(200, 215), { paging, scrollIntent: intent, query: 'Question 203' }))
+    await settle()
+    await pages()
+    await page.waitForTimeout(100)
+    assert.deepEqual(await pages(), [])
+    await page.getByRole('button', { name: 'Load earlier messages' }).click()
+    assert.deepEqual((await pages()).map(({ near, load }) => ({ near, load })), [{ near: [], load: 'older' }])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('mounted reply to an unloaded message asks the app to open it, only while part of the chat is unloaded', async () => {
+  const view = makeView()
+  view.exchanges[0]!.user.replyThread = { replyToTurnId: 'turn-unloaded', replySnippet: 'Quoted parent' }
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 600 } })
+    await page.setContent('<div id="root" style="height:600px"></div>')
+    await page.addScriptTag({ content: await nativeTranscriptBrowserBundle() })
+    const show = (hasOlder: boolean, first = false) => page.evaluate(({ value, mount }) => {
+      const state = window as unknown as { __mountNativeTranscript: (value: unknown) => void; __updateNativeTranscript: (value: unknown) => void }
+      if (mount) state.__mountNativeTranscript(value)
+      else state.__updateNativeTranscript(value)
+    }, { mount: first, value: snapshot(view, {
+      supportedActions: ['jump-to-reply'], paging: { hasOlder, loadingOlder: false, gapAfterExchangeId: null, loadingGap: false },
+    }) })
+    const actions = () => page.evaluate(() => (window as unknown as { __nativeTranscriptActions: { kind: string }[] }).__nativeTranscriptActions.map(({ kind }) => kind))
+    await show(false, true)
+    await page.getByText('Quoted parent').first().click()
+    await page.getByText('Reply unavailable').waitFor()
+    assert.deepEqual(await actions(), [])
+    await show(true)
+    await page.getByRole('button', { name: 'Load earlier messages' }).waitFor()
+    await page.getByText('Quoted parent').first().click()
+    await page.waitForFunction(() => (window as unknown as { __nativeTranscriptActions: unknown[] }).__nativeTranscriptActions.length === 1)
+    assert.deepEqual(await actions(), ['jump-to-reply'])
+  } finally {
+    await browser.close()
+  }
 })

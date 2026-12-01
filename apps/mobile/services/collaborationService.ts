@@ -8,10 +8,15 @@ import { mobileOverlayAppClient } from './overlayClient'
 import { api, convexWorkspaceId, mutateConvex, queryConvex, subscribeConvex, type Id } from './convexClient'
 import type { RoomMessageRecord } from '../lib/roomMessages'
 import { filterNotifications } from '../lib/activity'
-import { projectActivePublicStreams, type ActivePublicStreamSnapshot } from '../../../src/shared/chat/public-stream-projection'
+import { transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
+import { openRoomMessage, type OpenedMessage } from './openRoomMessage'
+import { watchMessageWindow, type MessageWindowHandle, type MessageWindowView } from './messageWindow'
+import { projectActivePublicStreams } from '../../../src/shared/chat/public-stream-projection'
+import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
 
 export const COLLABORATION_NATIVE_READY = true
 export type NativeRoomState = NonNullable<FunctionReturnType<typeof api.collaboration.rooms.state>>
+export type PinnedRoomMessage = FunctionReturnType<typeof api.collaboration.rooms.pinnedMessages>[number]
 
 function roomArgs(conversationId: string) {
   return { workspaceId: convexWorkspaceId(), conversationId: conversationId as Id<'conversations'> }
@@ -20,72 +25,75 @@ function messageArgs(conversationId: string, messageId: string) {
   return { ...roomArgs(conversationId), messageId: messageId as Id<'conversationMessages'> }
 }
 
-export interface RoomTranscriptPage {
-  title?: string
-  conversationType?: 'personal' | 'dm' | 'channel'
+/** What is loaded of a room's timeline or one reply thread. */
+export interface RoomTranscript {
+  title: string
+  conversationType: 'dm' | 'channel'
+  /** Oldest first. */
   messages: RoomMessageRecord[]
-  hasMore: boolean
-  cursor?: string
-}
-type TranscriptOptions = { threadRootMessageId?: string; mainOnly?: boolean; beforeCreatedAt?: number; messageId?: string; limit?: number; cursor?: string }
-
-function transcriptArgs(conversationId: string, options: TranscriptOptions) {
-  return {
-    ...roomArgs(conversationId),
-    ...(options.threadRootMessageId ? { threadRootMessageId: options.threadRootMessageId as Id<'conversationMessages'> } : {}),
-    paginationOpts: { numItems: Math.min(options.limit ?? 100, 100), cursor: options.cursor ?? null },
-  }
-}
-
-export async function loadRoomMessages(conversationId: string, options: TranscriptOptions = {}): Promise<RoomTranscriptPage> {
-  const args = roomArgs(conversationId)
-  const access = await queryConvex(api.collaboration.rooms.access, args)
-  if (!access) return { messages: [], hasMore: false }
-  const [page, root] = await Promise.all([
-    queryConvex(api.collaboration.rooms.messages, transcriptArgs(conversationId, options)),
-    options.messageId || options.threadRootMessageId
-      ? queryConvex(api.collaboration.rooms.message, messageArgs(conversationId, options.messageId ?? options.threadRootMessageId!))
-      : null,
-  ])
-  return { ...access, messages: [...page.page, ...(root ? [root] : [])], hasMore: !page.isDone, cursor: page.continueCursor }
+  /** The message a reply thread started from, which may be far from the loaded part of the timeline. */
+  root: RoomMessageRecord | null
+  paging: TranscriptPaging
 }
 
 export function subscribeRoomState(conversationId: string, onValue: (state: NativeRoomState | null) => void) {
   return subscribeConvex(api.collaboration.rooms.state, roomArgs(conversationId), onValue)
 }
 
-export function subscribeRoomMessages(conversationId: string, options: TranscriptOptions, onValue: (page: RoomTranscriptPage) => void) {
+export type RoomTranscriptHandle = Omit<MessageWindowHandle, 'openAround'> & { openMessage: (messageId: string) => Promise<OpenedMessage> }
+
+/** A room's timeline, or one reply thread. Reports null when this person can't read the room. */
+export function subscribeRoomMessages(conversationId: string, { threadRootMessageId }: { threadRootMessageId?: string },
+  onValue: (transcript: RoomTranscript | null) => void): RoomTranscriptHandle {
+  const roomArgsAtStart = roomArgs(conversationId)
+  const args = { ...roomArgsAtStart, ...(threadRootMessageId ? { threadRootMessageId: threadRootMessageId as Id<'conversationMessages'> } : {}) }
   const stops: Array<() => void> = []
-  let access: FunctionReturnType<typeof api.collaboration.rooms.access> | undefined
-  let messages: RoomMessageRecord[] = []
+  let room: FunctionReturnType<typeof api.collaboration.rooms.access> | undefined
+  let messages: MessageWindowHandle | undefined
+  let view: MessageWindowView<RoomMessageRecord> | undefined
   let root: RoomMessageRecord | null = null
-  let hasMore = false
-  let pageReady = false
-  let cursor: string | undefined
-  let streams: ActivePublicStreamSnapshot[] = []
-  let stopStreams: (() => void) | undefined
-  let streamKey = ''
+  let stopped = false
   const emit = () => {
-    if (access === undefined || (access && !pageReady)) return
-    onValue({ ...(access ?? {}), messages: access ? projectActivePublicStreams([...messages, ...(root ? [root] : [])], streams) : [], hasMore: Boolean(access) && hasMore, cursor })
+    if (stopped || !room || !view || (view.loadingFirst && !view.failed)) return
+    const rows = view.rows.map(row => row.message)
+    const projected = projectActivePublicStreams(rows, view.streams)
+    onValue({ title: room.title, conversationType: room.conversationType, messages: projected.reverse(),
+      root: view.failed ? null : root, paging: transcriptPaging(view, message => message.id) })
   }
-  stops.push(subscribeConvex(api.collaboration.rooms.access, roomArgs(conversationId), value => { access = value; emit() }))
-  stops.push(subscribeConvex(api.collaboration.rooms.scope, roomArgs(conversationId), value => { if (!value) { access = null; emit() } }))
-  stops.push(subscribeConvex(api.collaboration.rooms.messages, transcriptArgs(conversationId, options), value => {
-    messages = value.page
-    pageReady = true
-    hasMore = !value.isDone
-    cursor = value.continueCursor
-    const messageIds = messages.filter(row => row.status === 'generating').slice(0, 50).map(row => row.id as Id<'conversationMessages'>)
-    const key = messageIds.join(',')
-    if (key !== streamKey) {
-      stopStreams?.(); streams = []; streamKey = key
-      stopStreams = messageIds.length ? subscribeConvex(api.collaboration.rooms.activePublicStreams, { ...roomArgs(conversationId), messageIds }, value => { streams = value; emit() }) : undefined
-    }
+  const clear = () => {
+    if (stopped) return
+    room = null
+    messages?.stop()
+    messages = undefined
+    view = undefined
+    onValue(null)
+  }
+  stops.push(subscribeConvex(api.collaboration.rooms.access, roomArgs(conversationId), value => {
+    if (stopped) return
+    if (!value) { clear(); return }
+    room = value
+    messages ??= watchMessageWindow({
+      query: api.collaboration.rooms.messagePage, args,
+      pageSize: transcriptPageMessages(value.isAgentThread && !threadRootMessageId ? 'ai' : 'channel'),
+      replies: { query: api.collaboration.rooms.activePublicStreams, generatingId: message => message.status === 'generating' ? message.id : null },
+      onChange: next => { view = next; emit() },
+    })
     emit()
-  }))
-  if (options.threadRootMessageId) stops.push(subscribeConvex(api.collaboration.rooms.message, messageArgs(conversationId, options.threadRootMessageId), value => { root = value; emit() }))
-  return () => { stops.forEach(stop => stop()); stopStreams?.() }
+  }, clear))
+  if (threadRootMessageId) stops.push(subscribeConvex(api.collaboration.rooms.message, messageArgs(conversationId, threadRootMessageId), value => { root = value; emit() }, () => { root = null; emit() }))
+  return {
+    loadOlder: () => messages?.loadOlder(),
+    loadNewer: () => messages?.loadNewer(),
+    showLatest: () => messages?.showLatest(),
+    keepPages: near => messages?.keepPages(near),
+    openMessage: messageId => openRoomMessage(() => stopped ? undefined : messages, roomArgsAtStart, threadRootMessageId ?? null, messageId),
+    stop: () => { stopped = true; stops.forEach(stop => stop()); messages?.stop() },
+  }
+}
+
+/** The room's pinned messages, wherever they are in its history. */
+export function subscribePinnedMessages(conversationId: string, onValue: (pins: PinnedRoomMessage[]) => void) {
+  return subscribeConvex(api.collaboration.rooms.pinnedMessages, roomArgs(conversationId), onValue, () => onValue([]))
 }
 
 export async function sendRoomMessage(input: {
