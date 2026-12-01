@@ -31,6 +31,7 @@ import {
 } from './private-threads-context.js'
 import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES } from './private-threads-limits.js'
 import { answerApprovals, closeOpenCalls, jsonWithoutImages, pendingApprovals } from './private-threads-messages.js'
+import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
@@ -306,6 +307,8 @@ export class PrivateThreadService {
 
     signal.throwIfAborted()
 
+    const progress = new ProgressCheck()
+    let stuck: number | null = null
     let stepsTaken = 0
     let carried = await convertToModelMessages(
       await validateUIMessages({ messages, tools: tools as never }), { tools },
@@ -327,7 +330,8 @@ export class PrivateThreadService {
         stopWhen: ({ steps }) => {
           const step = steps.at(-1)!
           stepsTaken++
-          if (stepsTaken >= MAX_STEPS) return true
+          stuck = progress.add(step.content as Parameters<ProgressCheck['add']>[0])
+          if (stuck !== null || stepsTaken >= MAX_STEPS) return true
           size.add(step.content)
           if (!size.full()) return false
           partSteps = steps.length
@@ -360,12 +364,25 @@ export class PrivateThreadService {
         if (done) break
         turn.emit(value as UIMessageChunk)
       }
+      this.openReplies.set(threadId, [...this.openReplies.get(threadId) ?? [], messageId])
+      if (stuck !== null && !signal.aborted) return this.askToContinue(threadId, stuck, turn.emit)
       if (!next || signal.aborted) return
       boundary.close(messageId, partSteps)
-      this.openReplies.set(threadId, [...this.openReplies.get(threadId) ?? [], messageId])
       carried = next
       continuing = undefined
     }
+  }
+
+  /** Ends a stuck turn with a question, saved and streamed like any reply. The person answers with an ordinary message. */
+  private askToContinue(threadId: string, cycle: number, emit: (chunk: UIMessageChunk) => void): void {
+    const text = stuckMessage(cycle)
+    const messageId = `msg_${randomUUID()}`
+    this.options.store.saveMessage(threadId, { id: messageId, role: 'assistant', parts: [{ type: 'text', text, state: 'done' }] })
+    emit({ type: 'start', messageId })
+    emit({ type: 'text-start', id: messageId })
+    emit({ type: 'text-delta', id: messageId, delta: text })
+    emit({ type: 'text-end', id: messageId })
+    emit({ type: 'finish' })
   }
 
   /** The turn is over: its calls can't finish, its images have been seen, and later turns must not send them again. */

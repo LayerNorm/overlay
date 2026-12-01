@@ -181,6 +181,13 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
+- **A stuck run pauses and asks.** A run is stuck when its last 24 steps are one cycle of up to 6 steps with identical
+  calls and results (`private-threads-progress.ts`). A cycle that checks a terminal command still running gets 120
+  steps, about 20 minutes with the longest waits, because waiting for a silent build isn't being stuck. Any new input
+  or result is progress. Only a new call id, key order, the order of parallel calls and `computer_exec`'s own start and
+  end times are ignored; a time in any other result could be the change it waits for. So a run that repeats only
+  while such a time changes, like a screenshot of a clock, isn't caught. The turn ends with a saved question. Any message starts a
+  new turn and a new check.
 - **Provider errors aren't printed.** The AI SDK prints a failed call whole, including the conversation it sent, so the
   host turns that off. The thread still shows the error's message, without anything that looks like a key.
 - **Images are not kept.** A finished turn's screenshots and viewed images are dropped from the saved transcript and from what
@@ -229,7 +236,8 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
   `private-threads-store.test.ts` covers updating older databases (including a failed update and going back to an
   older host), page edges, equal times, oversized messages, one write per save, activity, search, reading back and
-  deletion. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership
+  deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
+  and continuing after a pause. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
 - Web: the tests in `private-threads/` cover the window from the newest message to the first and back, the stream for
   each part (using the AI SDK's own chat), old and new desktop contracts, and activity.
