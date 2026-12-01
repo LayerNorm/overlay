@@ -1,3 +1,4 @@
+import { HARNESS_CONTROL_TOOLS } from '@overlay/agent-runtime/harness-store'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolveAgentGrant } from './agent-tooling'
@@ -98,6 +99,16 @@ test('an agent with no tools is told so rather than encouraged to use them', () 
     isDefaultMaster: false,
   })
   assert.match(prompt, /no tools or resource access/)
+})
+
+test('every harness control tool is named, with or without tools of the agent\'s own', () => {
+  const base = { agentName: 'Overlay', contextBlock: '', instructions: 'Be helpful.', isDefaultMaster: false }
+  const listed = /exact tool names available in this turn are: (\[.*?\])/.exec(
+    buildAgentSystemPrompt({ ...base, hasTools: true, exposedToolIds: ['computer_exec'] }))
+  assert.deepEqual(JSON.parse(listed![1]!), ['computer_exec', ...HARNESS_CONTROL_TOOLS])
+  const none = buildAgentSystemPrompt({ ...base, hasTools: false, exposedToolIds: [] })
+  for (const name of HARNESS_CONTROL_TOOLS) assert.ok(none.includes(name), name)
+  assert.ok(HARNESS_CONTROL_TOOLS.includes('harness_wait'))
 })
 
 test('native agents share memory, generated UI, citations and formatting guidance', () => {

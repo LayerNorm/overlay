@@ -115,6 +115,11 @@ The rules are in the bridge protocol (`command-output.ts`), shared by the server
 - **Saved results** (`artifact-context.ts`): excerpts of large results also keep both ends. Large results from the
   latest step stay in full while they fit 16,000 tokens together, whichever finished last.
 
+### Control tools in the instructions
+
+`buildAgentSystemPrompt` tells agents to use only the tool names it lists, so it lists `HARNESS_CONTROL_TOOLS` too. When
+they were missing, some models refused `harness_wait` as unavailable. This only informs the model; it grants nothing.
+
 ### Waiting
 
 `harness_wait` (`run-wait.ts`) waits without using model calls, for up to an hour per call or until a
