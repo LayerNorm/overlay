@@ -24,6 +24,7 @@ vi.mock('./public-transcript', () => ({ readPublicTranscriptStep: transcriptMock
 import {
   publicHarnessStepPersistence, readSettledHarnessTranscript, readHarnessTranscriptForDelivery,
   reconcileSettledHarnessTranscriptForDelivery, reconcileSettledHarnessTranscriptOutcomes,
+  toolCallOutcomeParts, updateSettledHarnessToolCall,
 } from './harness-transcript'
 import { buildPersonalHarnessDelivery } from './personal-delivery'
 
@@ -690,4 +691,48 @@ test('the saved transcript and final delivery continue a cut-off list as one blo
   const delivery = buildPersonalHarnessDelivery(result, undefined, new Set(), cutWindow)
   expect(delivery.content).toBe(`${cut}${continued}`)
   expect(delivery.parts.filter(part => part.type === 'text').map(part => part.text)).toEqual([`${cut}${continued}`])
+})
+
+test('only the named calls are saved as waiting; any other call without a result is still a failure', () => {
+  const calls = ['waiting', 'lost'].map(toolCallId => ({
+    type: 'tool-call', toolCallId, toolName: 'call_mcp_tool', input: { toolName: 'echo' },
+  }))
+  const persistence = publicHarnessStepPersistence({ stepNumber: 0, text: '', reasoning: [],
+    content: calls, toolCalls: calls, toolResults: [] } as never, new Set(['call_mcp_tool']),
+  { awaitingApproval: new Set(['waiting']) })
+  const [waiting, lost] = persistence.parts.map(part => part.toolInvocation as Record<string, unknown>)
+  expect(waiting).toMatchObject({ toolCallId: 'waiting', state: 'input-available', approvalStatus: 'requested' })
+  expect(waiting!.toolOutput).toBeUndefined()
+  expect(lost).toMatchObject({ toolCallId: 'lost', state: 'output-error', toolOutput: { success: false } })
+  expect(persistence.content).toBe('')
+})
+
+test('a saved waiting call is updated by each decision and result, and never after it settles', async () => {
+  const call = { type: 'tool-call' as const, toolCallId: 'mcp', toolName: 'call_mcp_tool', input: { toolName: 'echo' } }
+  const decision = (approved: boolean) => ({
+    type: 'tool-approval-response' as const, approvalId: 'approval-mcp', approved, toolCall: call,
+  })
+  const result = (display: unknown) => ({ ...call, type: 'tool-result' as const,
+    output: { overlayModelOutput: { type: 'json', value: display }, display } })
+  const reference = { actorUserId: 'user', runId: 'run', workflowRunId: 'workflow' }
+  const apply = async (...updates: Parameters<typeof toolCallOutcomeParts>[0][]) => {
+    const waiting = { id: 'call', type: 'tool-invocation', toolInvocation: {
+      toolCallId: 'mcp', toolName: 'call_mcp_tool', toolInput: call.input,
+      state: 'input-available', approvalStatus: 'requested',
+    } }
+    const store = installTranscriptStore([transcriptStep('model:0', 0, 0, { content: '', parts: [waiting] })])
+    for (const update of updates) {
+      await updateSettledHarnessToolCall(reference, { receiptId: 'model:0', stepNumber: 0, parts: toolCallOutcomeParts(update) })
+    }
+    return store.rows[0]!.persistence.parts[0]!.toolInvocation
+  }
+
+  expect(await apply(decision(true))).toMatchObject({ state: 'input-available', approvalStatus: 'approved' })
+  expect(await apply(decision(true), result({ ok: true }))).toMatchObject({ state: 'output-available', toolOutput: { ok: true } })
+  expect(await apply(decision(true), result({ success: false, error: 'Server refused.' })))
+    .toMatchObject({ state: 'output-error', toolOutput: { error: 'Server refused.' } })
+  expect(await apply(decision(true), { ...call, type: 'tool-error', error: new Error('Timed out.') }))
+    .toMatchObject({ state: 'output-error', toolOutput: { error: 'Timed out.' } })
+  expect(await apply(decision(false), result({ ok: true })))
+    .toMatchObject({ state: 'output-denied', approvalStatus: 'denied' })
 })

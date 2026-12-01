@@ -50,7 +50,6 @@ const VERBS = {
 function verbFor(word: Tense, phase: ToolLabelPhase): string {
   if (phase === 'running') return word.running
   if (phase === 'error') return word.failed
-  if (phase === 'denied') return `${word.running} denied`
   return word.done
 }
 

@@ -8,9 +8,11 @@ import {
 } from '@overlay/ui/ai'
 import type { ToolGroupItem, ToolVisualBlock } from '@overlay/chat-core'
 import {
-TOOL_UI_DONE_STATES,
+TOOL_AWAITING_APPROVAL_STATE,
 describeToolCall,
-isOverlayGatedToolOutput
+isOverlayGatedToolOutput,
+isToolRunning,
+toolNotRunNote
 } from '@overlay/chat-core'
 import { useState } from 'react'
 import { getDescriptiveToolLabel } from '../../lib/tool-labels'
@@ -29,16 +31,11 @@ export function ToolCallRowWithReasoning({
   connectTop?: boolean
   connectBottom?: boolean
 }) {
-  const toolDone = TOOL_UI_DONE_STATES.has(block.state)
-  const err = block.state === 'input-error' || block.state === 'output-error' || block.state === 'output-denied'
-  const running = !toolDone && !err
-  const phase = block.state === 'output-denied'
-    ? 'denied'
-    : block.state === 'output-error' || block.state === 'input-error'
-      ? 'error'
-      : toolDone
-        ? 'complete'
-        : 'running'
+  const err = block.state === 'input-error' || block.state === 'output-error'
+  const running = isToolRunning(block.state)
+  // A call that hasn't run keeps its action's plain words, with the reason after them.
+  const note = toolNotRunNote(block.state)
+  const phase = err ? 'error' : running || note ? 'running' : 'complete'
   const description = describeToolCall(block.name, block.toolInput, block.toolOutput, phase)
 
   return (
@@ -57,6 +54,7 @@ export function ToolCallRowWithReasoning({
         ) : (
           <TraceTitle className="whitespace-normal">{getDescriptiveToolLabel(block.name, block.toolInput, phase)}</TraceTitle>
         )}
+        {note ? <span className="shrink-0">· {note}</span> : null}
       </TraceLine>
     </div>
   )
@@ -119,20 +117,28 @@ export function ToolCallsCollapsedGroup({
   const [open, setOpen] = useState(false)
   const tools = items.filter((it): it is ToolVisualBlock => it.kind === 'tool')
   // Terminal details and their action share a call key; count the action once.
-  const n = new Set(tools.map(tool => tool.key)).size
-  const running = new Set(tools.filter(tool => !TOOL_UI_DONE_STATES.has(tool.state)).map(tool => tool.key)).size
+  const keysOf = (blocks: ToolVisualBlock[]) => new Set(blocks.map(tool => tool.key))
+  const n = keysOf(tools).size
+  const running = keysOf(tools.filter(tool => isToolRunning(tool.state))).size
+  const waiting = keysOf(tools.filter(tool => tool.state === TOOL_AWAITING_APPROVAL_STATE)).size
+  const notRun = n - keysOf(tools.filter(tool => tool.state !== 'output-denied')).size
   const anyRunning =
     running > 0 ||
     items.some((it) => it.kind === 'reasoning' && it.state !== 'done')
-  const runningTool = tools.find((tool) => !TOOL_UI_DONE_STATES.has(tool.state))
+  const runningTool = tools.find((tool) => isToolRunning(tool.state))
   const anyErr = tools.some(
-    (t) => t.state === 'input-error' || t.state === 'output-error' || t.state === 'output-denied',
+    (t) => t.state === 'input-error' || t.state === 'output-error',
   )
+  const count = (noun: string) => n === 1 ? `1 tool ${noun}` : `${n} tools ${noun}`
   const summary =
     running > 0
       ? running < n ? `${n} tools · ${running} running`
-        : n === 1 ? '1 tool in progress' : `${n} tools in progress`
-      : n === 0 && anyRunning ? 'Working' : n === 1 ? '1 tool called' : `${n} tools called`
+        : count('in progress')
+      : waiting > 0
+        ? waiting < n ? `${n} tools · ${waiting} waiting for approval` : count('waiting for approval')
+        : n === 0 && anyRunning ? 'Working'
+          : notRun === 0 ? count('called')
+            : notRun < n ? `${n} tools · ${notRun} not run` : count('not run')
 
   return (
     <Trace className="px-1 py-0.5">

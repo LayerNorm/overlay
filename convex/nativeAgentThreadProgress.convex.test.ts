@@ -1,13 +1,16 @@
 import { expect, test } from 'vitest'
 import { convexTest } from 'convex-test'
 import schema from './schema'
-import { projectNativePersonalProgress } from './lib/nativePersonalProgress'
+import { projectNativePersonalProgress, projectReconciledToolOutcomes } from './lib/nativePersonalProgress'
 
 const modules = import.meta.glob('./**/*.ts')
 
 // Agent threads (room deliveries) keep the person's turn id on their message and
 // the agent's turn id on the reply. Their settled steps must still project.
-async function projectAgentThread(trigger: { role: 'user' | 'assistant'; authorKind: 'human' | 'agent' }) {
+async function projectAgentThread(
+  trigger: { role: 'user' | 'assistant'; authorKind: 'human' | 'agent' },
+  outcome?: Record<string, unknown>,
+) {
   const convex = convexTest(schema, modules)
   const now = Date.now()
   const runId = 'workspace:agent-thread'
@@ -57,6 +60,19 @@ async function projectAgentThread(trigger: { role: 'user' | 'assistant'; authorK
       workflowRunId: 'workflow', status: 'running', executionGeneration: 0,
       policy: { workspaceId: 'ws', publicStreamVersion: 1 } as never,
     }, 1)
+    if (outcome) {
+      const metadata = { workflowRunId: 'workflow', status: 'running', executionGeneration: 0,
+        policy: { workspaceId: 'ws', publicStreamVersion: 1 } as never } as const
+      const message = (await ctx.db.get(assistantMessageId))!
+      await ctx.db.patch(assistantMessageId, { parts: [
+        ...message.parts!,
+        { type: 'tool-invocation', id: 'gated', toolInvocation: { toolCallId: 'c', toolName: 'call_mcp_tool',
+          toolInput: {}, state: 'input-available', approvalStatus: 'requested' } },
+      ] })
+      await projectReconciledToolOutcomes(ctx, run, metadata, { content: '', parts: [
+        { type: 'tool-invocation', toolInvocation: { toolCallId: 'c', toolName: 'call_mcp_tool', ...outcome } },
+      ] })
+    }
     return await ctx.db.get(assistantMessageId)
   })
   return result
@@ -76,5 +92,19 @@ test('an agent thread reply keeps every step\'s text in order', async () => {
 test('an agent thread answering another agent\'s reply keeps its steps', async () => {
   const result = await projectAgentThread({ role: 'assistant', authorKind: 'agent' })
   expect(result?.nativeProgressSequence).toBe(1)
+  expect(result?.publicStreamCheckpoint?.receiptId).toBe('model:1')
+})
+
+// The step is already shown when its call is decided, so the update must not wait for another step.
+test.each([
+  ['approved', { state: 'input-available', approvalStatus: 'approved' }],
+  ['denied', { state: 'output-denied', approvalStatus: 'denied', toolOutput: { success: false } }],
+  ['done', { state: 'output-available', toolOutput: { ok: true } }],
+  ['failed', { state: 'output-error', toolOutput: { success: false, error: 'Server refused.' } }],
+])('a waiting call in a live reply is updated in place when it is %s', async (_name, outcome) => {
+  const result = await projectAgentThread({ role: 'user', authorKind: 'human' }, outcome)
+  expect(result?.parts).toHaveLength(5)
+  expect(result?.parts?.at(-1)).toMatchObject({ id: 'gated', toolInvocation: { toolCallId: 'c', ...outcome } })
+  expect(result?.parts?.[1]).toMatchObject({ toolInvocation: { toolCallId: 'a', state: 'output-available' } })
   expect(result?.publicStreamCheckpoint?.receiptId).toBe('model:1')
 })

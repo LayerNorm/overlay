@@ -8,7 +8,7 @@ import {
   buildStreamingGeneratedUiPart,
   isGeneratedUiPart,
 } from './generated-ui'
-import { TOOL_UI_DONE_STATES } from './constants'
+import { TOOL_AWAITING_APPROVAL_STATE, TOOL_UI_DONE_STATES } from './constants'
 import type { AssistantVisualBlock, ToolVisualBlock } from './types'
 import { getToolName, isReasoningUIPart, isToolUIPart } from './ui-parts'
 
@@ -22,7 +22,11 @@ function isHarnessControlTool(toolName: string | undefined): boolean {
 
 export function buildAssistantVisualSequence(
   parts: unknown[] | undefined,
-  options: { terminalState?: TerminalAssistantState } = {},
+  options: {
+    terminalState?: TerminalAssistantState
+    /** The reply has ended, so nothing can still be approved. Implied by `terminalState`. */
+    approvalsClosed?: boolean
+  } = {},
 ): AssistantVisualBlock[] {
   if (!parts?.length) return []
   const remoteRunOutcome = getRemoteRunOutcome(parts)
@@ -48,6 +52,7 @@ export function buildAssistantVisualSequence(
         state?: string
         toolInput?: Record<string, unknown>
         toolOutput?: unknown
+        approvalStatus?: string
       }
     }
     if (legacy?.type === 'tool-invocation' && legacy.toolInvocation?.toolName) {
@@ -83,7 +88,8 @@ export function buildAssistantVisualSequence(
         kind: 'tool',
         key: (inv.toolCallId && inv.toolCallId.trim()) || `legacy-inv-${out.length}`,
         name: inv.toolName as string,
-        state: resolveToolState(inv.toolName, inv.state, remoteRunOutcome, options.terminalState),
+        state: resolveApprovalState(inv.state, inv.approvalStatus, options)
+          ?? resolveToolState(inv.toolName, inv.state, remoteRunOutcome, options.terminalState),
         toolInput: inv.toolInput,
         toolOutput: inv.toolOutput,
       })
@@ -128,7 +134,8 @@ export function buildAssistantVisualSequence(
         kind: 'tool',
         key: (part.toolCallId && part.toolCallId.trim()) || `sdk-tool-${out.length}`,
         name: toolName,
-        state: resolveToolState(toolName, part.state, remoteRunOutcome, options.terminalState),
+        state: resolveApprovalState(part.state, undefined, options)
+          ?? resolveToolState(toolName, part.state, remoteRunOutcome, options.terminalState),
         toolInput: part.input,
         toolOutput: part.output,
       })
@@ -235,6 +242,21 @@ function getRemoteRunOutcome(parts: unknown[]): RemoteRunOutcome | null {
     }
   }
   return null
+}
+
+/** The state of a call still tied to an approval, or null when its saved state already says what happened. */
+function resolveApprovalState(
+  state: string | undefined,
+  approvalStatus: string | undefined,
+  options: { terminalState?: TerminalAssistantState; approvalsClosed?: boolean },
+): string | null {
+  const requested = state === TOOL_AWAITING_APPROVAL_STATE
+    || (state === 'input-available' && approvalStatus === 'requested')
+  const closed = options.approvalsClosed === true || options.terminalState !== undefined
+  // A reply that ended while waiting, such as a stopped one, never ran the call.
+  if (requested) return closed ? 'output-denied' : TOOL_AWAITING_APPROVAL_STATE
+  // Approved but the reply ended without a result, so it can't be shown as done.
+  return state === 'input-available' && approvalStatus === 'approved' && closed ? 'output-error' : null
 }
 
 function resolveToolState(

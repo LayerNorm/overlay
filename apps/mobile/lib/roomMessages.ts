@@ -162,7 +162,9 @@ export function toRoomMessageView({
   const { bodyText, docNames } = splitUserDisplayText(stripAttachmentSummary(message.content ?? ''))
   const blocks: AssistantVisualBlock[] = (() => {
     if (!isAgent) return []
-    const sequence = buildAssistantVisualSequence(displayParts(message.parts))
+    const sequence = buildAssistantVisualSequence(displayParts(message.parts), {
+      approvalsClosed: !streaming && message.status !== 'generating',
+    })
     if (sequence.length > 0) return sequence
     return bodyText ? [{ kind: 'text', text: bodyText }] : []
   })()

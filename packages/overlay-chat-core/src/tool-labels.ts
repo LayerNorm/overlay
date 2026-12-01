@@ -115,20 +115,18 @@ function describeComposioIntegrationTool(toolName: string, input?: Record<string
   return titleCaseUnderscore(toolName.replace(/^composio_/i, ''))
 }
 
-export type ToolLabelPhase = 'running' | 'complete' | 'error' | 'denied'
+export type ToolLabelPhase = 'running' | 'complete' | 'error'
 
 const MCP_CALL_LABEL_BY_PHASE: Record<ToolLabelPhase, string> = {
   running: 'Calling MCP tool',
   complete: 'Called MCP tool',
   error: 'MCP tool failed',
-  denied: 'MCP tool denied',
 }
 
 const MCP_SEARCH_LABEL_BY_PHASE: Record<ToolLabelPhase, string> = {
   running: 'Searching MCP integrations',
   complete: 'Searched MCP integrations',
   error: 'MCP search failed',
-  denied: 'MCP search denied',
 }
 
 function clippedInputValue(

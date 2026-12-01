@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {buildAssistantVisualSequence, type ToolGroupItem} from '@overlay/chat-core'
-import {ToolCallsCollapsedGroup} from './tool-call-rows'
+import {buildAssistantVisualSequence, type ToolGroupItem, type ToolVisualBlock} from '@overlay/chat-core'
+import {ExchangeLoadingState} from '../transcript/ExchangeLoadingState'
+import {SingleToolCallRow, ToolCallsCollapsedGroup} from './tool-call-rows'
 
 function markup(items: ToolGroupItem[]) {
   return renderToStaticMarkup(<ToolCallsCollapsedGroup items={items} connectTop={false} connectBottom={false} />)
@@ -60,4 +61,48 @@ test('mixed work reports the actual running count, including after an earlier in
   ]
   assert.match(markup(items), /3 tools · 1 running/)
   assert.doesNotMatch(markup(items), /3 tools in progress/)
+})
+
+const mcpCall = (state: string, key = 'mcp'): ToolVisualBlock =>
+  ({kind: 'tool', key, name: 'call_mcp_tool', state, toolInput: {toolName: 'echo'}})
+const row = (block: ToolVisualBlock) => renderToStaticMarkup(<SingleToolCallRow block={block} />)
+
+test('a waiting call says so, without the failed color or the working mark', () => {
+  const html = row(mcpCall('approval-requested'))
+  assert.match(html, /Calling MCP tool · echo.*· waiting for approval/)
+  assert.doesNotMatch(html, /failed|data-status="(error|running)"|data-working-orb/)
+})
+
+test('approved, denied and failed calls each look different', () => {
+  assert.match(row(mcpCall('input-available')), /data-working-orb/)
+  assert.match(row(mcpCall('output-available')), /Called MCP tool · echo/)
+  const denied = row(mcpCall('output-denied'))
+  assert.match(denied, /Calling MCP tool · echo.*· not run/)
+  assert.doesNotMatch(denied, /failed|data-status="error"/)
+  const failed = row(mcpCall('output-error'))
+  assert.match(failed, /MCP tool failed · echo/)
+  assert.match(failed, /data-status="error"/)
+  assert.doesNotMatch(failed, /not run|waiting/)
+})
+
+test('a denied command keeps its own words', () => {
+  const html = row({kind: 'tool', key: 'exec', name: 'computer_exec', state: 'output-denied', toolInput: {command: 'npm test'}})
+  assert.match(html, /Running.*npm test.*· not run/)
+})
+
+test('a group says what is waiting or was not run, and is red only after a real failure', () => {
+  const group = (...states: string[]) => markup(states.map((state, index) => mcpCall(state, `call-${index}`)))
+  assert.match(group('approval-requested'), /1 tool waiting for approval/)
+  assert.match(group('output-available', 'approval-requested'), /2 tools · 1 waiting for approval/)
+  assert.match(group('output-denied', 'output-denied'), /2 tools not run/)
+  assert.match(group('output-available', 'output-denied'), /2 tools · 1 not run/)
+  assert.doesNotMatch(group('approval-requested', 'output-denied'), /data-status="error"/)
+  assert.match(group('output-error', 'output-denied'), /data-status="error"/)
+})
+
+test('a reply waiting for approval does not say it is thinking', () => {
+  const loading = (state: string) => renderToStaticMarkup(
+    <ExchangeLoadingState presentation={{active: true, inlineTextMarker: false, marker: 'standalone'}} blocks={[mcpCall(state)]} />)
+  assert.equal(loading('approval-requested'), '')
+  assert.match(loading('output-available'), /Thinking/)
 })

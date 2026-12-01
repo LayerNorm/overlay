@@ -11,7 +11,7 @@ import type { HarnessModelReference } from './secure-model'
 import type { AssignmentChildHandle, AssignmentResultView } from '@/shared/agents/assignment-result'
 import type { HarnessInstructionContext } from './context'
 import type { HarnessToolApprovalGrant } from './tool-approvals'
-import type { AuthenticatedToolDenial, ObservedToolOutcome } from './tool-outcome-persistence'
+import type { AuthenticatedToolDenial, HarnessToolCallOutcomePart, ObservedToolOutcome } from './tool-outcome-persistence'
 
 export type HarnessModelSettings = Pick<WorkflowAgentOptions, 'maxOutputTokens' | 'temperature' | 'reasoning' | 'providerOptions'>
 
@@ -91,7 +91,14 @@ export interface HarnessExecutionPorts {
     instructions?: string
     settings?: HarnessModelSettings
   }>
-  recordModelStep(step: Parameters<WorkflowAgentOnStepEndCallback<ToolSet>>[0], receiptId: string): Promise<void>
+  /** `awaitingApproval` names the calls paused for a decision, so they aren't saved as failed. */
+  recordModelStep(
+    step: Parameters<WorkflowAgentOnStepEndCallback<ToolSet>>[0],
+    receiptId: string,
+    awaitingApproval?: ReadonlySet<string>,
+  ): Promise<void>
+  /** Updates how a saved call that waited for approval is shown. Display only: it never grants authority or throws. */
+  showToolCallOutcome?(origin: { receiptId: string; stepNumber: number }, part: HarnessToolCallOutcomePart): Promise<void>
   /** The error is present when the call threw rather than settling with a failed response. */
   recoverModelFailure?(receiptId: string, error?: unknown, options?: { internalFault?: boolean }): Promise<boolean>
   /** A durable pause between attempts. Absent outside a workflow. */

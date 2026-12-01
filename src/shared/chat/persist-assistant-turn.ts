@@ -348,7 +348,7 @@ function toolInvocationForPersistence(
 export function buildAssistantPersistenceFromSteps<TOOLS extends ToolSet>(
   steps: StepResult<TOOLS>[] | undefined,
   fallbackText: string,
-  options: { fullValues?: boolean } = {},
+  options: { fullValues?: boolean; awaitingApproval?: ReadonlySet<string> } = {},
 ): { content: string; parts: Array<Record<string, unknown>> } {
   const list = steps ?? []
   const textSegments: string[] = []

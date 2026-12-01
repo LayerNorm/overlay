@@ -254,8 +254,16 @@ uses the incremental query only once `platform/uiSettings:mine` advertises
 `livePublicStreamRevision: incremental-v1`, and reads whole streams before that. Keep
 both whole-stream queries for already-open clients and server readers.
 
-Model-step checkpoints can precede native tool execution and temporarily contain
-the missing-result fallback. Final delivery reconciles only an explicit later
+A step that pauses for approval is saved before its gated calls run. The runner names those
+calls when it saves the step, so they are stored as `input-available` with `approvalStatus: 'requested'`,
+not with the missing-result error. `showToolCallOutcome` then saves each decision before anything
+runs, and each result after. The same Convex write changes that one call in the live reply
+(`projectReconciledToolOutcomes`), because the step projection skips steps it has already shown.
+These writes are display only: they never grant approval, and a failed one never stops the run.
+Personal chats and agent threads share this path. When a reply ends, a call still `requested` is
+shown as not run, and one still `approved` as failed.
+
+Other model-step checkpoints without a result contain the missing-result fallback. Final delivery reconciles only an explicit later
 tool outcome for the same call ID and original receipt/step, updates that
 checkpoint before delivery, and preserves its text, order and part IDs. Actual
 errors and denials remain terminal; missing results stay errors or pending

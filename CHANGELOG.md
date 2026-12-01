@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Stop showing tool calls that are waiting for approval as failed, in personal chats and agent threads. Rows now say "waiting for approval", then update when someone decides; denied calls say "not run", and only real failures are red.
 - Let agents edit part of a file, look at image files, and type into running commands. Edits are saved only if the file hasn't changed since the agent read it, and in Ask every typed input needs approval. On a person's own computer, edits and typing need the next Agent Host release; so do private threads' new tools.
 - Fix private threads stopping other threads' terminal sessions when a turn ended. A thread now stops only its own, and they stay open while it waits for approval.
 - Stop charging for plans nobody can manage: archiving a workspace, or deleting its only owner or admin's account, now cancels its plan and open checkouts first, while shared workspaces keep theirs. Deleted accounts also permanently lose access to their workspaces, the only manager left can't leave, and web and mobile (from its next release) explain when plans end.

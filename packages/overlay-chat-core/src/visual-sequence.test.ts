@@ -78,3 +78,30 @@ test('harness control tools are not shown as work', () => {
   ])
   assert.deepEqual(blocks.map(block => block.kind === 'tool' ? block.name : block.kind), ['web_search'])
 })
+
+const approvalCall = (invocation: Record<string, unknown>) => [{ type: 'tool-invocation', toolInvocation: {
+  toolCallId: 'mcp', toolName: 'call_mcp_tool', toolInput: { toolName: 'echo' }, ...invocation,
+} }]
+const stateOf = (invocation: Record<string, unknown>, options?: Parameters<typeof buildAssistantVisualSequence>[1]) => {
+  const [block] = buildAssistantVisualSequence(approvalCall(invocation), options)
+  return block?.kind === 'tool' ? block.state : undefined
+}
+
+test('a call waiting for approval is never running, done or failed, and one left waiting was not run', () => {
+  const waiting = { state: 'input-available', approvalStatus: 'requested' }
+  assert.equal(stateOf(waiting), 'approval-requested')
+  assert.equal(stateOf(waiting, { approvalsClosed: false }), 'approval-requested')
+  assert.equal(stateOf(waiting, { approvalsClosed: true }), 'output-denied')
+  for (const terminalState of ['completed', 'error', 'cancelled', 'interrupted'] as const) {
+    assert.equal(stateOf(waiting, { terminalState }), 'output-denied')
+  }
+})
+
+test('decided calls show what happened, and one approved without a result is never shown as done', () => {
+  const approved = { state: 'input-available', approvalStatus: 'approved' }
+  assert.equal(stateOf(approved), 'input-available')
+  assert.equal(stateOf(approved, { terminalState: 'completed' }), 'output-error')
+  assert.equal(stateOf({ state: 'output-available', approvalStatus: 'requested' }), 'output-available')
+  assert.equal(stateOf({ state: 'output-denied', approvalStatus: 'denied' }), 'output-denied')
+  assert.equal(stateOf({ state: 'output-error' }, { approvalsClosed: true }), 'output-error')
+})
