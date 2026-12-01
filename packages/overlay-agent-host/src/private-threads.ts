@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 import { createAnthropic } from '@ai-sdk/anthropic'
@@ -7,25 +8,28 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import {
   ToolLoopAgent,
   createAgentUIStream,
-  isStepCount,
-  readUIMessageStream,
+  createUIMessageStream,
+  toUIMessageStream,
   wrapLanguageModel,
   type LanguageModel,
+  type ModelMessage,
   type ToolSet,
   type UIMessageChunk,
 } from 'ai'
 import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
-import { listProviderModels } from './private-threads-models.js'
+import { listProviderModels, modelContextWindow } from './private-threads-models.js'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import {
-  contextWindowFor,
+  SummaryBoundary,
   createContextCompaction,
   instructionsWithSummary,
-  messagesAfterSummary,
-  summaryBoundary,
+  loadThreadContext,
 } from './private-threads-context.js'
+import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES } from './private-threads-limits.js'
+import { answerApprovals, closeOpenCalls, jsonWithoutImages, pendingApprovals } from './private-threads-messages.js'
+import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
 import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
@@ -38,6 +42,8 @@ import {
   type PrivateRequest,
   type PrivateTurnModel,
   type PrivateResults,
+  type PrivateThread,
+  type PrivateThreadOwner,
   type PrivateUIMessage,
 } from './private-threads-protocol.js'
 
@@ -45,7 +51,7 @@ const MAX_STEPS = 60
 const DEFAULT_TITLE = 'New thread'
 
 type SendRequest = Extract<ParsedPrivateRequest, { method: 'send' }>
-type Run = { turnId: string; controller: AbortController; done: Promise<void> }
+type Run = { turnId: string; owner: PrivateThreadOwner; controller: AbortController; done: Promise<void> }
 
 export type PrivateThreadServiceOptions = {
   store: PrivateThreadStore
@@ -58,16 +64,16 @@ export type PrivateThreadServiceOptions = {
   /** Tests replace the connection to Overlay's MCP server. */
   connectOverlayTools?: typeof connectOverlayTools
   /** Tests shrink the context window to exercise compaction. */
-  contextWindow?: number
+  contextWindow?: (model: PrivateTurnModel) => Promise<number>
   /** MCP servers on this computer; tests pass one with a fixture server or a fake connection. */
   localMcp?: LocalMcpServers
   log?: (message: string) => void
 }
 
 /**
- * Runs private threads: one ToolLoopAgent per turn, in this process, with this
- * computer's tools. The transcript is saved after every step, so quitting keeps
- * everything up to the last finished step.
+ * Runs private threads in this process with this computer's tools. A turn starts from what is saved here, never from
+ * the page, and reads only what its model is sent. The reply is saved after every step, so quitting keeps everything up
+ * to the last finished step.
  */
 export class PrivateThreadService {
   private readonly runs = new Map<string, Run>()
@@ -75,6 +81,8 @@ export class PrivateThreadService {
   private readonly terminals = new Map<string, Set<string>>()
   /** Titles being written. They run beside the reply, so neither waits for the other. */
   private readonly titles = new Map<string, { controller: AbortController; done: Promise<void> }>()
+  /** Earlier parts of replies that are still going, whose images are dropped when the reply ends. */
+  private readonly openReplies = new Map<string, string[]>()
   private readonly localMcp: LocalMcpServers
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
@@ -89,13 +97,19 @@ export class PrivateThreadService {
   private async dispatch(request: ParsedPrivateRequest): Promise<PrivateResults[keyof PrivateResults]> {
     const { store } = this.options
     switch (request.method) {
-      case 'list':
-        return { threads: store.list(request.owner), running: [...this.runs.keys()] }
-      case 'get': {
-        const thread = store.get(request.owner, request.threadId)
-        if (!thread) throw new Error('This private thread is not on this computer.')
-        return { thread, messages: store.messages(thread.id), running: this.runs.has(thread.id) }
+      case 'list': {
+        const { userId, workspaceId } = request.owner
+        const running = [...this.runs].filter(([, run]) => run.owner.userId === userId && run.owner.workspaceId === workspaceId)
+        return { ...store.list(request.owner, request.after), running: running.map(([threadId]) => threadId) }
       }
+      case 'get': {
+        const thread = this.owned(request)
+        return { thread, ...store.page(thread.id, request.page), running: this.runs.has(thread.id) }
+      }
+      case 'activity':
+        return store.activity(this.owned(request).id, request.before)
+      case 'edits':
+        return store.edits(this.owned(request).id, request.after)
       case 'create': {
         if (store.get(request.owner, request.threadId)) throw new Error('A thread with this id already exists.')
         const now = Date.now()
@@ -116,7 +130,8 @@ export class PrivateThreadService {
         return { stopped: true }
       }
       case 'update': {
-        if (request.folder !== undefined && store.messages(request.threadId).length > 0) {
+        this.owned(request)
+        if (request.folder !== undefined && store.hasMessages(request.threadId)) {
           throw new Error('The folder is fixed once the thread has a message.')
         }
         const thread = store.update(request.owner, request.threadId, {
@@ -128,12 +143,14 @@ export class PrivateThreadService {
         return { thread }
       }
       case 'delete': {
+        if (!store.get(request.owner, request.threadId)) return { deleted: false }
         const run = this.runs.get(request.threadId)
         if (run) { run.controller.abort(); await run.done }
         await this.stopTitle(request.threadId)
         const deleted = store.delete(request.owner, request.threadId)
         if (deleted) await this.stopTerminals(request.threadId)
-        if (deleted) this.options.emit({ kind: 'threads', owner: request.owner })
+        this.openReplies.delete(request.threadId)
+        if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
         return { deleted }
       }
       case 'models':
@@ -145,33 +162,59 @@ export class PrivateThreadService {
     }
   }
 
+  private owned(request: { owner: PrivateThreadOwner; threadId: string }): PrivateThread {
+    const thread = this.options.store.get(request.owner, request.threadId)
+    if (!thread) throw new Error('This private thread is not on this computer.')
+    return thread
+  }
+
   private send(request: SendRequest): PrivateResults['send'] {
     const { store } = this.options
-    const thread = store.get(request.owner, request.threadId)
-    if (!thread) throw new Error('This private thread is not on this computer.')
+    const thread = this.owned(request)
     if (this.runs.has(thread.id)) throw new Error('This thread is already running. Stop it first.')
-    const messages = withoutToolImages(request.messages as PrivateUIMessage[], { keepLast: true })
-    store.saveMessages(thread.id, messages)
+    const said = this.saveInput(thread.id, request.input)
     const model = `${request.model.provider}/${request.model.modelId}`
-    const title = thread.title === DEFAULT_TITLE ? titleFrom(messages) : null
+    const title = said && thread.title === DEFAULT_TITLE ? titleFrom([said]) : null
     if (title || thread.model !== model) {
       store.update(request.owner, thread.id, { model, ...(title ? { title } : {}) })
       this.options.emit({ kind: 'threads', owner: request.owner })
     }
 
-    if (title) this.startTitle(request, messages, title)
+    if (said && title) this.startTitle(request, [said], title)
 
     const controller = new AbortController()
-    const run: Run = { turnId: request.turnId, controller, done: Promise.resolve() }
+    const run: Run = { turnId: request.turnId, owner: request.owner, controller, done: Promise.resolve() }
     this.runs.set(thread.id, run)
-    run.done = this.execute(request, messages, controller.signal).finally(() => {
+    run.done = this.execute(request, controller.signal).finally(() => {
       if (this.runs.get(thread.id) === run) this.runs.delete(thread.id)
     })
     return { turnId: request.turnId }
   }
 
-  private async execute(request: SendRequest, messages: PrivateUIMessage[], signal: AbortSignal): Promise<void> {
-    const { emit } = this.options
+  /** Saves what the page adds: a new message, which is returned, or answers checked against the latest saved reply. */
+  private saveInput(threadId: string, input: SendRequest['input']): PrivateUIMessage | null {
+    const { store } = this.options
+    const latest = store.latest(threadId)
+    if ('approvals' in input) {
+      store.saveMessage(threadId, answerApprovals(latest, input.approvals))
+      return null
+    }
+    const message: PrivateUIMessage = { id: input.message.id, role: 'user', parts: [{ type: 'text', text: input.message.text }] }
+    const saved = store.message(threadId, message.id)
+    if (saved) {
+      // Sending the same unanswered message again tries it again. Nothing already saved can be replaced.
+      const same = saved.role === 'user' && saved.id === latest?.id && saved.parts.map(part => part.type === 'text' ? part.text : '').join('') === input.message.text
+      if (!same) throw new Error('This message was already sent.')
+      return saved
+    }
+    // The new message passes by anything the last reply was still waiting for.
+    if (latest?.role === 'assistant') store.saveMessage(threadId, withoutImages(closeOpenCalls(latest)))
+    store.saveMessage(threadId, message)
+    return message
+  }
+
+  private async execute(request: SendRequest, signal: AbortSignal): Promise<void> {
+    const { emit, store } = this.options
     const { threadId, turnId } = request
     emit({ kind: 'turn', threadId, turnId, state: 'running' })
     const executor = new LocalToolExecutor({
@@ -181,61 +224,152 @@ export class PrivateThreadService {
     let failure: string | undefined
     let overlay: OverlayToolsConnection | null = null
     let localMcp: LocalMcpTurn | null = null
+    let contextWindow: number
     try {
-      ;[overlay, localMcp] = await Promise.all([
+      ;[overlay, localMcp, contextWindow] = await Promise.all([
         (this.options.connectOverlayTools ?? connectOverlayTools)(request.overlay, {
           signal,
           onUnavailable: (reason) => this.options.log?.(`Overlay tools unavailable for this turn: ${publicError(reason)}`),
         }),
         request.localMcp?.length ? this.localMcp.open(request.localMcp, { signal, approvalMode: request.approvalMode }) : null,
+        (this.options.contextWindow ?? modelContextWindow)(request.model),
       ])
-      const model = withImageRecovery((this.options.createModel ?? createModel)(request.model))
-      const instructions = instructionsFor(request, overlay, localMcp)
-      const tools = withLocalMcpTools(withOverlayTools(privateComputerTools({
+      const computerTools = privateComputerTools({
         executor, approvalMode: request.approvalMode, abortSignal: signal,
         onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
-      }), overlay), localMcp)
-      const saved = this.options.store.summary(threadId)
-      const agent = new ToolLoopAgent({
-        model,
-        instructions: instructionsWithSummary(instructions, saved?.summary),
-        tools,
-        stopWhen: isStepCount(MAX_STEPS),
-        prepareStep: createContextCompaction({
-          model,
-          contextWindow: this.options.contextWindow ?? contextWindowFor(request.model.provider, request.model.modelId),
-          instructions,
-          tools,
-          previousSummary: saved?.summary,
-          abortSignal: signal,
-          onCompacted: (summary) => this.options.store.saveSummary(threadId, { summary, throughMessageId: summaryBoundary(messages) }),
-        }),
       })
-      const stream = await createAgentUIStream({
-        agent,
-        uiMessages: messagesAfterSummary(messages, saved),
-        abortSignal: signal,
-        originalMessages: messages as never,
+      await this.reply({
+        threadId, contextWindow, signal,
+        model: withImageRecovery((this.options.createModel ?? createModel)(request.model)),
+        instructions: instructionsFor(request, overlay, localMcp),
+        tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId) }, overlay), localMcp),
+        emit: chunk => emit({ kind: 'chunk', threadId, turnId, chunk }),
         onError: (error) => { failure = publicError(error); return failure },
       })
-      const [forPage, forDisk] = toReadable(stream).tee()
-      const saving = this.persist(threadId, messages, forDisk)
-      const reader = forPage.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        emit({ kind: 'chunk', threadId, turnId, chunk: value })
-      }
-      await saving
     } catch (error) {
       if (!signal.aborted) failure = publicError(error)
     } finally {
       localMcp?.release()
       // An approval ends this turn and continues in the next one, which may type into a session started here.
-      const waiting = !signal.aborted && !failure && waitsForApproval(this.options.store.messages(threadId))
+      const waiting = !signal.aborted && !failure && pendingApprovals(store.latest(threadId)).length > 0
       await Promise.all([waiting ? undefined : this.stopTerminals(threadId), overlay?.close()])
+      try {
+        if (!waiting) this.closeReply(threadId)
+        // Ready for search before the next turn needs it; what it doesn't reach is indexed then.
+        store.indexNextText(threadId)
+      } catch (error) {
+        failure ??= publicError(error)
+      }
     }
     emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
+  }
+
+  /**
+   * Runs the model and its tools until it has answered. A long reply is saved as several messages, each with its own
+   * run of the agent loop that continues from the same model messages. That bounds what one step saves, what the page
+   * copies on every update and what the loop keeps in memory, so a step costs the same however long the reply gets.
+   */
+  private async reply(turn: {
+    threadId: string
+    contextWindow: number
+    signal: AbortSignal
+    model: LanguageModel
+    instructions: string
+    tools: ToolSet
+    emit: (chunk: UIMessageChunk) => void
+    onError: (error: unknown) => string
+  }): Promise<void> {
+    const { store } = this.options
+    const { threadId, signal, model, tools, onError } = turn
+    const context = await loadThreadContext({ store, threadId, model, contextWindow: turn.contextWindow, abortSignal: signal })
+    const last = context.messages.at(-1)
+    let continuing = last?.role === 'assistant' ? last : undefined
+    // A turn that was cut off may have left images behind.
+    const messages = withoutToolImages(context.messages, { keepLast: true })
+    messages.forEach((message, index) => { if (message !== context.messages[index]) store.saveMessage(threadId, message) })
+    const closed = context.messages.filter(message => message !== continuing && message.id !== context.openingId)
+    const boundary = new SummaryBoundary(closed.map(({ id, parts }) => ({ id, modelMessages: parts.some(part => part.type !== 'step-start') ? 1 : 0 })))
+    let summary = context.summary
+    const compact = createContextCompaction({
+      model, tools, contextWindow: turn.contextWindow, instructions: turn.instructions, previousSummary: summary, abortSignal: signal,
+      onCompacted: (written, kept, steps) => {
+        summary = written
+        store.saveSummary(threadId, { summary, throughMessageId: boundary.after(kept, steps) ?? store.summary(threadId)?.throughMessageId ?? null })
+      },
+    })
+
+    let stepsTaken = 0
+    let carried: ModelMessage[] | null = null
+    for (;;) {
+      const messageId: string = continuing?.id ?? `msg_${randomUUID()}`
+      const original = continuing
+      const size = partSize(original?.parts ?? [])
+      let sent: ModelMessage[] = []
+      let next: ModelMessage[] | null = null
+      let partSteps = 0
+      const agent: ToolLoopAgent<never, ToolSet> = new ToolLoopAgent({
+        model,
+        instructions: instructionsWithSummary(turn.instructions, summary),
+        tools,
+        // Asked only when the model wants another step.
+        stopWhen: ({ steps }) => {
+          const step = steps.at(-1)!
+          stepsTaken++
+          if (stepsTaken >= MAX_STEPS) return true
+          size.add(step.content)
+          if (!size.full()) return false
+          partSteps = steps.length
+          next = [...sent, ...step.response.messages]
+          return true
+        },
+        prepareStep: async (step) => {
+          const compacted = await compact(step)
+          sent = compacted?.messages ?? step.messages
+          return compacted
+        },
+      })
+      const chunks = carried
+        ? toUIMessageStream({ stream: (await agent.stream({ messages: carried, abortSignal: signal })).stream, tools, onError })
+        : await createAgentUIStream({
+          agent, uiMessages: messages, abortSignal: signal, onError,
+          originalMessages: (original ? [original] : []) as never,
+        })
+      const save = ({ responseMessage }: { responseMessage: PrivateUIMessage }) => {
+        if (responseMessage.parts.length > 0) store.saveMessage(threadId, responseMessage)
+      }
+      const stream = createUIMessageStream({
+        originalMessages: original ? [original] : [],
+        generateId: () => messageId,
+        execute: ({ writer }) => writer.merge(chunks as never),
+        onError,
+        // Saved before the page sees the step end, so whatever it then reads includes it.
+        onStepEnd: save,
+        onEnd: save,
+      })
+      const reader = stream.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        turn.emit(value as UIMessageChunk)
+      }
+      if (!next || signal.aborted) return
+      boundary.close(messageId, partSteps)
+      this.openReplies.set(threadId, [...this.openReplies.get(threadId) ?? [], messageId])
+      carried = next
+      continuing = undefined
+    }
+  }
+
+  /** The turn is over: its calls can't finish, its images have been seen, and later turns must not send them again. */
+  private closeReply(threadId: string): void {
+    const { store } = this.options
+    const latest = store.latest(threadId)
+    if (latest?.role === 'assistant') store.saveMessage(threadId, withoutImages(closeOpenCalls(latest)))
+    for (const id of this.openReplies.get(threadId) ?? []) {
+      const part = store.message(threadId, id)
+      if (part) store.saveMessage(threadId, withoutImages(part))
+    }
+    this.openReplies.delete(threadId)
   }
 
   /** Replaces the placeholder title with a written one, unless the person renamed the thread first. */
@@ -271,32 +405,6 @@ export class PrivateThreadService {
     const ids = this.terminals.get(threadId)
     this.terminals.delete(threadId)
     if (ids) await new LocalTerminals(localTerminalsRoot(this.options.stateDirectory)).stopAll(ids).catch(() => undefined)
-  }
-
-  /** Saves the transcript at every finished step and once more at the end. */
-  private async persist(threadId: string, messages: PrivateUIMessage[], stream: ReadableStream<UIMessageChunk>): Promise<void> {
-    const last = messages.at(-1)
-    const continuing = last?.role === 'assistant' ? last : undefined
-    const base = continuing ? messages.slice(0, -1) : messages
-    let latest: PrivateUIMessage | undefined = continuing
-    let stepsSinceSave = 0
-    const save = () => { if (latest) this.options.store.saveMessages(threadId, [...base, latest]) }
-    const [steps, snapshots] = stream.tee()
-    const counting = (async () => {
-      const reader = steps.getReader()
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) return
-        if (value.type === 'finish-step') stepsSinceSave++
-      }
-    })()
-    for await (const message of readUIMessageStream({ stream: snapshots, ...(continuing ? { message: continuing } : {}) })) {
-      latest = message
-      if (stepsSinceSave > 0) { stepsSinceSave = 0; save() }
-    }
-    await counting
-    // The turn is over: its screenshots have been seen, and keeping them would resend every image on each turn.
-    if (latest) this.options.store.saveMessages(threadId, withoutToolImages([...base, latest], { keepLast: false }))
   }
 
   /** Stops every run; their transcripts are already saved up to the last step. */
@@ -350,6 +458,7 @@ function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection |
       `You work on this ${os} computer with the computer tools, in these folders: ${request.roots.join(', ')}.`,
       `The person's home folder is ${homedir()}. Use absolute paths.`,
       `Today is ${new Date().toDateString()}.`,
+      RECALL_INSTRUCTIONS,
       'Work step by step, check your results, and finish with a short summary of what you did.',
     ].join('\n'),
     overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
@@ -377,9 +486,19 @@ export function withoutToolImages(messages: PrivateUIMessage[], options: { keepL
   })
 }
 
-function waitsForApproval(messages: PrivateUIMessage[]): boolean {
-  const last = messages.at(-1)
-  return last?.role === 'assistant' && last.parts.some(part => (part as { state?: unknown }).state === 'approval-requested')
+function withoutImages(message: PrivateUIMessage): PrivateUIMessage {
+  return withoutToolImages([message], { keepLast: false })[0]!
+}
+
+/** How big the open part of a reply is, and whether the next step belongs in a new one. */
+function partSize(parts: unknown) {
+  let bytes = 0
+  let images = 0
+  const add = (content: unknown) => {
+    bytes += Buffer.byteLength(jsonWithoutImages(content, (characters) => { images += characters }))
+  }
+  add(parts)
+  return { add, full: () => bytes >= REPLY_PART_BYTES || images >= REPLY_PART_IMAGE_BYTES }
 }
 
 /** Provider errors can echo request details; keep the message and drop anything that looks like a key. */
@@ -390,18 +509,6 @@ function publicError(error: unknown): string {
     .replace(/ovmcu_[a-z]_[-_.A-Za-z0-9]+/g, '[redacted]')
     .replace(/ovlp_[A-Za-z0-9]+/g, '[redacted]')
     .slice(0, 1_000) || 'The model call failed.'
-}
-
-function toReadable<T>(iterable: AsyncIterable<T>): ReadableStream<T> {
-  const iterator = iterable[Symbol.asyncIterator]()
-  return new ReadableStream<T>({
-    async pull(controller) {
-      const { done, value } = await iterator.next()
-      if (done) controller.close()
-      else controller.enqueue(value)
-    },
-    async cancel() { await iterator.return?.() },
-  })
 }
 
 export function privateThreadsDatabasePath(stateDirectory: string): string {
