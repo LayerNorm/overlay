@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
@@ -16,7 +16,7 @@ import { buildAssistantVisualSequence } from '@overlay/chat-core'
 import type { LocalThread, WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
-import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
+import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
@@ -29,9 +29,10 @@ import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { FolderMenu, folderPlace } from '../ComposerMenus'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
-import { DesktopChatTransport, type PrivateTurnSettings } from './desktop-chat-transport'
-import { pendingPrivateApprovals, privateApprovalMode, privateThreadRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
+import { pendingPrivateApprovals, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
+import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
 import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
@@ -57,16 +58,17 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
   const agent = withUnsavedAsk(savedAgent, permissionDraft)
   const bridge = useLocalThreadsBridge()
   const owner = useLocalThreadOwner(workspaceId)
-  const [loaded, setLoaded] = useState<{ thread: LocalThread; messages: UIMessage[]; running: boolean } | 'missing' | null>(null)
+  const paged = useLocalThreadPages() !== null
+  const [loaded, setLoaded] = useState<LoadedThread | 'missing' | null>(null)
 
   useEffect(() => {
     if (!bridge || !owner) return
     let live = true
-    bridge.call('localThreads.get', { owner, threadId })
-      .then((result) => { if (live) setLoaded({ ...result, messages: result.messages as unknown as UIMessage[] }) })
+    readPrivateThread(bridge, { owner, threadId }, paged)
+      .then((result) => { if (live) setLoaded(result) })
       .catch(() => { if (live) setLoaded('missing') })
     return () => { live = false }
-  }, [bridge, owner, threadId])
+  }, [bridge, owner, paged, threadId])
 
   if (!bridge || !owner) {
     return <PrivateNotice title="This thread is private" body="It runs and is stored only on the computer it was started on. Open Overlay on that computer to read it." />
@@ -75,7 +77,7 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
     return <PrivateNotice title="This thread isn’t on this computer" body="Private threads stay on the computer they were started on, for the account that started them." />
   }
   if (!loaded) return null
-  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} agent={agent} initial={loaded} headerActions={headerActions} panel={panel} />
+  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} headerActions={headerActions} panel={panel} />
 }
 
 function PrivateNotice({ title, body }: { title: string; body: string }) {
@@ -90,11 +92,13 @@ function PrivateNotice({ title, body }: { title: string; body: string }) {
   )
 }
 
-function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel }: {
+function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions, panel }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
+  /** The desktop app reads threads in pages. */
+  paged: boolean
   agent: WorkspaceAgentLike
-  initial: { thread: LocalThread; messages: UIMessage[]; running: boolean }
+  initial: LoadedThread
   headerActions?: ReactNode
   panel?: PrivateThreadPanel
 }) {
@@ -118,7 +122,7 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
     approvalMode,
   } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, resolvedModel])
   // One transport per thread; it sends with the model chosen at send time.
-  const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId }))
+  const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
   const chat = useChat({
     id: threadId,
@@ -126,28 +130,51 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
     transport,
     throttle: STREAM_RENDER_THROTTLE_MS,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onError: (error) => toast.error(error.message || 'The model call failed.'),
+    onError: (error) => {
+      toast.error(error.message || 'The model call failed.')
+      if (paged && error instanceof TurnNotSentError) restoreUnsentRef.current(error.unsent)
+    },
+    onFinish: () => transport.continueReply(() => resumeRef.current()),
   })
-  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse } = chat
-  const [runningElsewhere, setRunningElsewhere] = useState(initial.running)
-  const running = status === 'submitted' || status === 'streaming' || runningElsewhere
-  const runningElsewhereRef = useRef(runningElsewhere)
-  useEffect(() => { runningElsewhereRef.current = runningElsewhere }, [runningElsewhere])
+  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse, resumeStream } = chat
+  const resumeRef = useRef(resumeStream)
+  const restoreUnsentRef = useRef<(message: UIMessage | undefined) => void>(NOOP)
+  // The desktop app says when a turn runs, so this stays true between the messages of a long reply.
+  const [hostRunning, setHostRunning] = useState(initial.running)
+  const running = status === 'submitted' || status === 'streaming' || hostRunning
 
-  // Title and model changes come from the desktop app; a reply that was running when the page opened is read from disk.
+  const checkRef = useRef(NOOP)
+  const { listRef, spacerRef, hasContentBelow, isFollowing, onScroll, jumpToLatest } = usePrivateThreadScroll({
+    threadId, messages, sending: status === 'submitted' && messages.at(-1)?.role === 'user',
+    onScrolled: useCallback(() => checkRef.current(), []),
+  })
+  const threadWindow = usePrivateThreadWindow({
+    bridge, owner, threadId, paged, initial, tail: messages, setTail: setMessages, running, listRef, isFollowing,
+  })
+  const { pages, hasOlder, hasGap, loading, load, check, refresh, showLatest } = threadWindow
+  const showEnd = useCallback(() => {
+    showLatest()
+    jumpToLatest()
+  }, [jumpToLatest, showLatest])
+
+  // Title and model changes come from the desktop app. A reply this page isn't reading is read from disk when it ends,
+  // and so is one that stopped or failed, which the desktop app may have saved more of and closed.
   useEffect(() => {
-    const offThreads = bridge.on('localThreads.threads', () => {
-      void bridge.call('localThreads.get', { owner, threadId }).then((result) => setThread(result.thread)).catch(NOOP)
+    const offThreads = bridge.on('localThreads.threads', (changed) => {
+      if (changed.userId !== owner.userId || changed.workspaceId !== owner.workspaceId || changed.deletedThreadId) return
+      void readPrivateThread(bridge, { owner, threadId }, paged).then((result) => setThread(result.thread)).catch(NOOP)
     })
     const offTurn = bridge.on('localThreads.turn', (event) => {
-      if (event.threadId !== threadId || event.state === 'running' || !runningElsewhereRef.current) return
-      void bridge.call('localThreads.get', { owner, threadId }).then((result) => {
-        setMessages(result.messages as unknown as UIMessage[])
-        setRunningElsewhere(false)
-      }).catch(NOOP)
+      if (event.threadId !== threadId) return
+      if (event.state === 'running') {
+        setHostRunning(true)
+        return
+      }
+      const upToDate = transport.reads(event.turnId) && (!paged || event.state === 'finished')
+      void (upToDate ? Promise.resolve() : refresh().then(NOOP, NOOP)).then(() => setHostRunning(false))
     })
     return () => { offThreads(); offTurn() }
-  }, [bridge, owner, setMessages, threadId])
+  }, [bridge, owner, paged, refresh, threadId, transport])
 
   const [input, setInput] = useState('')
   const [inputRevision, setInputRevision] = useState(0)
@@ -158,12 +185,34 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
     if (!turnSettings) return
     setInput('')
     setInputRevision((value) => value + 1)
+    showLatest()
     void sendMessage({ text })
-  }, [input, running, sendMessage, turnSettings])
+  }, [input, running, sendMessage, showLatest, turnSettings])
+  // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
+  const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
+    const putBack = () => {
+      const text = unsent?.parts.map((part) => part.type === 'text' ? part.text : '').join('') ?? ''
+      if (!text) return
+      setInput((current) => current || text)
+      setInputRevision((value) => value + 1)
+    }
+    refresh().then((latest) => {
+      if (!latest.messages.some((message) => message.id === unsent?.id)) putBack()
+    }, () => {
+      if (!unsent) return
+      setMessages((current) => current.filter((message) => message.id !== unsent.id))
+      putBack()
+    })
+  }, [refresh, setMessages])
+  useEffect(() => {
+    resumeRef.current = resumeStream
+    restoreUnsentRef.current = restoreUnsent
+    checkRef.current = check
+  }, [check, restoreUnsent, resumeStream])
 
-  const transcript = useMemo(() => privateTranscript(messages, running), [messages, running])
-  const rows = privateThreadRows(messages, running)
-  const started = messages.length > 0
+  const transcript = useMemo(() => privateTranscript([...pages, ...messages], running), [messages, pages, running])
+  const { rows, gapBefore } = privateThreadWindowRows(pages, messages, { running, hasGap })
+  const started = rows.length > 0
   const footer = (
     <PrivateThreadFooter
       bridge={bridge}
@@ -180,9 +229,6 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
     />
   )
   const [deleting, setDeleting] = useState(false)
-  const { listRef, spacerRef, hasContentBelow, onScroll, jumpToLatest } = usePrivateThreadScroll({
-    threadId, messages, sending: status === 'submitted',
-  })
 
   return (
     <RoomTranscriptProvider value={transcript}>
@@ -215,11 +261,11 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
         />
         <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
-            {hasContentBelow ? (
+            {hasContentBelow || hasGap ? (
               <Button
                 variant="ghost"
                 type="button"
-                onClick={jumpToLatest}
+                onClick={showEnd}
                 className="absolute bottom-4 left-1/2 z-10 h-auto -translate-x-1/2 rounded-full bg-(--surface-elevated) px-3 py-1.5 text-xs font-medium text-(--foreground) shadow-lg transition-colors hover:bg-(--surface-subtle)"
               >
                 Jump to latest ↓
@@ -234,14 +280,20 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
                     description={agent.description}
                   />
                 )}
-                {rows.map(({ key, message }, index) => message.role === 'user'
-                  ? <PrivateUserMessage key={key} message={message} />
-                  : (
-                    <PrivateAgentMessage key={key} message={message} agent={agent}
-                      streaming={running && index === rows.length - 1}
-                      latest={index === rows.length - 1}
-                      onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
-                  ))}
+                {hasOlder ? <LoadMessages label="earlier" loading={loading === 'older'} onLoad={() => load('older')} /> : null}
+                {rows.map(({ key, message, continues }, index) => (
+                  <Fragment key={key}>
+                    {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
+                    <div id={roomMessageDomId(message.id)} data-room-message={message.id}>
+                      {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
+                        <PrivateAgentMessage message={message} agent={agent} continues={continues}
+                          streaming={running && index === rows.length - 1}
+                          latest={index === rows.length - 1}
+                          onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
+                      )}
+                    </div>
+                  </Fragment>
+                ))}
                 {status === 'error' && chat.error ? <p role="alert" className="text-sm text-destructive">{chat.error.message}</p> : null}
                 <div ref={spacerRef} aria-hidden className="shrink-0" />
               </div>
@@ -278,8 +330,9 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
             }}
             actions={{
               onStop: () => {
-                if (runningElsewhere) void bridge.call('localThreads.stop', { owner, threadId }).catch(NOOP)
-                else void stop()
+                void stop()
+                // Also when this page isn't reading the reply, or is between two messages of it.
+                if (hostRunning) void bridge.call('localThreads.stop', { owner, threadId }).catch(NOOP)
               },
               onSend: send,
             }}
@@ -305,6 +358,17 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
   )
 }
 
+/** Loads by itself as the reader gets near; the button is for the keyboard, and to try again. */
+function LoadMessages({ label, loading, onLoad }: { label: 'earlier' | 'newer'; loading: boolean; onLoad(): void }) {
+  return (
+    <div className="flex justify-center">
+      <Button variant="ghost" size="sm" type="button" disabled={loading} onClick={onLoad}>
+        {loading ? `Loading ${label} messages…` : `Load ${label} messages`}
+      </Button>
+    </div>
+  )
+}
+
 function AddKeyNotice({ text }: { text: string }) {
   const router = useRouter()
   return (
@@ -322,7 +386,7 @@ function PrivateUserMessage({ message }: { message: UIMessage }) {
   const text = message.parts.map((part) => part.type === 'text' ? part.text : '').join('\n').trim()
   if (!text) return null
   return (
-    <div id={roomMessageDomId(message.id)} className="flex justify-end">
+    <div className="flex justify-end">
       <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end sm:max-w-[75%]">
         <UserMessageBubble className="ml-auto max-w-full" contentClassName="whitespace-normal">
           <MarkdownMessage text={text} isStreaming={false} />
@@ -332,9 +396,11 @@ function PrivateUserMessage({ message }: { message: UIMessage }) {
   )
 }
 
-function PrivateAgentMessage({ message, agent, streaming, latest, onApprove }: {
+function PrivateAgentMessage({ message, agent, continues, streaming, latest, onApprove }: {
   message: UIMessage
   agent: WorkspaceAgentLike
+  /** The same reply as the row above, so it has no avatar or name of its own. */
+  continues: boolean
   streaming: boolean
   /** Only the latest reply can still be waiting; an approval a newer message passed by can no longer be answered. */
   latest: boolean
@@ -347,10 +413,10 @@ function PrivateAgentMessage({ message, agent, streaming, latest, onApprove }: {
   return (
     <div className="flex gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
-        <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />
+        {continues ? null : <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="mb-0.5 text-[13px] font-medium text-(--foreground)">{agent.name}</p>
+        {continues ? null : <p className="mb-0.5 text-[13px] font-medium text-(--foreground)">{agent.name}</p>}
         <AssistantVisualBlocks
           blocks={blocks}
           blockKeyPrefix={message.id}

@@ -9,11 +9,13 @@ import { useTranscriptHasContentBelow } from '../collaboration/useTranscriptHasC
  * Scrolls a private thread like a synced agent thread: it opens at the end, a sent message moves to the top with its
  * reply below, and a streaming reply never pulls the reader away. Jump to latest goes back to following the end.
  */
-export function usePrivateThreadScroll({ threadId, messages, sending }: {
+export function usePrivateThreadScroll({ threadId, messages, sending, onScrolled }: {
   threadId: string
+  /** The newest messages, ending with the thread's last one. */
   messages: readonly UIMessage[]
   /** The last message was just sent and its reply hasn't started. */
   sending: boolean
+  onScrolled(): void
 }) {
   const listRef = useRef<HTMLDivElement | null>(null)
   const following = useRef(true)
@@ -47,7 +49,8 @@ export function usePrivateThreadScroll({ threadId, messages, sending }: {
   const onScroll = useCallback(() => {
     const node = listRef.current
     if (node) following.current = !anchored.current && node.scrollHeight - node.scrollTop - node.clientHeight <= 96
-  }, [anchored])
+    onScrolled()
+  }, [anchored, onScrolled])
 
   const jumpToLatest = useCallback(() => {
     const node = listRef.current
@@ -57,5 +60,7 @@ export function usePrivateThreadScroll({ threadId, messages, sending }: {
     node.scrollTop = node.scrollHeight
   }, [release])
 
-  return { listRef, spacerRef, hasContentBelow, onScroll, jumpToLatest }
+  const isFollowing = useCallback(() => following.current || anchored.current, [anchored])
+
+  return { listRef, spacerRef, hasContentBelow, isFollowing, onScroll, jumpToLatest }
 }

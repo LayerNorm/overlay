@@ -373,7 +373,7 @@ export class PrivateThreadStore {
     const terms = words.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).slice(0, 20)
     const table = searchTable(this.db, threadId)
     const { oldestFirst = false } = options
-    const after = options.after === undefined ? (oldestFirst ? -1n : 2n ** 62n) : pieceRow(...pairCursor(options.after))
+    const after = options.after === undefined ? BigInt(oldestFirst ? -1 : Number.MAX_SAFE_INTEGER) : pieceRow(...pairCursor(options.after))
     if (!table || terms.length === 0) return { results: [], next: null }
     // Quoted words can't change the query.
     const query = terms.map(word => `"${word.replaceAll('"', '""')}"`).join(' ')

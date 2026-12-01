@@ -47,6 +47,30 @@ export function privateThreadRows(messages: readonly UIMessage[], running: boole
   return rows
 }
 
+export type PrivateThreadRow = {
+  key: string
+  message: UIMessage
+  /** Goes on from the reply above it: a long reply is saved as several messages but reads as one. */
+  continues: boolean
+}
+
+/**
+ * Every loaded message as a flat list of rows, so a virtual list can take them as they are. `gapBefore` is the row
+ * after the unloaded messages, or -1. Only the newest messages get a reply's shared key: what comes before a page's
+ * first message isn't known until the page before it loads.
+ */
+export function privateThreadWindowRows(
+  pages: readonly UIMessage[], tail: readonly UIMessage[], options: { running: boolean; hasGap: boolean },
+): { rows: PrivateThreadRow[]; gapBefore: number } {
+  const older = pages.filter(message => message.role !== 'system').map(message => ({ key: message.id, message }))
+  const gapBefore = options.hasGap ? older.length : -1
+  const rows = [...older, ...privateThreadRows(tail, options.running)].map((row, index, all) => ({
+    ...row,
+    continues: index !== gapBefore && row.message.role === 'assistant' && all[index - 1]?.message.role === 'assistant',
+  }))
+  return { rows, gapBefore }
+}
+
 /** The thread's messages as the panel's Progress and Changes read them. They stay in the page. */
 export function privateTranscript(messages: readonly UIMessage[], running: boolean): RoomTranscriptMessage[] {
   return messages.map((message, index) => ({
