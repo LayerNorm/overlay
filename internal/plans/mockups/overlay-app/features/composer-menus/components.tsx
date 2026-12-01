@@ -12,8 +12,9 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMe
 /** Runs once the menu has closed and the message box has focus. */
 let afterClose: (() => void) | null = null
 
-function Menu({ trigger, width = 'w-56', onOpen, children }: {
+function Menu({ trigger, width = 'w-56', align = 'start', onOpen, children }: {
   trigger: ReactNode
+  align?: 'start' | 'end'
   width?: string
   onOpen?(): void
   children: ReactNode
@@ -23,7 +24,7 @@ function Menu({ trigger, width = 'w-56', onOpen, children }: {
     <DropdownMenu onOpenChange={(open) => { if (open) onOpen?.() }}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
-        align="start"
+        align={align}
         side="top"
         onClick={() => { chose.current = true }}
         onCloseAutoFocus={(event) => {
@@ -49,10 +50,12 @@ function Menu({ trigger, width = 'w-56', onOpen, children }: {
 const stop = (event: SyntheticEvent) => event.stopPropagation()
 
 /** One line: icon and label, then a short note, switch, check or info tip on the right. */
-function MenuRow({ Icon, label, info, note, title, selected, disabled, end, keepOpen, onSelect }: {
+function MenuRow({ Icon, label, info, infoAbove, note, title, selected, disabled, end, keepOpen, onSelect }: {
   Icon: LucideIcon
   label: string
   info?: string
+  /** Opens the tip this far above the icon, clear of the menu: at the right edge there is no room beside it. */
+  infoAbove?: number
   note?: string
   title?: string
   selected?: boolean
@@ -79,7 +82,7 @@ function MenuRow({ Icon, label, info, note, title, selected, disabled, end, keep
       {selected ? <Check size={14} strokeWidth={1.75} className="shrink-0" /> : null}
       {/* At the edge, so it never takes a click meant for the row. */}
       {info ? (
-        <DelayedTooltip label={info} side="right">
+        <DelayedTooltip label={info} {...(infoAbove ? { side: 'top', sideOffset: infoAbove } : { side: 'right' })}>
           <span data-menu-info onPointerDown={stop} onPointerUp={stop} onClick={stop}
             className="inline-flex size-4 shrink-0 cursor-help items-center justify-center text-(--muted-light) hover:text-(--foreground)">
             <Info size={13} strokeWidth={1.75} aria-hidden />
@@ -90,10 +93,10 @@ function MenuRow({ Icon, label, info, note, title, selected, disabled, end, keep
   )
 }
 
-function Chip({ Icon, label, name, disabled, ...props }: { Icon: LucideIcon; label: string; name: string; disabled?: boolean }) {
+function Chip({ Icon, label, name, disabled, last, ...props }: { Icon: LucideIcon; label: string; name: string; disabled?: boolean; last?: boolean }) {
   return (
     <Button {...props} variant="ghost" size="xs" aria-label={name} disabled={disabled}
-      className="h-6 max-w-[220px] gap-1.5 px-1.5 text-[11px] font-normal text-(--muted) data-[state=open]:bg-(--surface-subtle) data-[state=open]:text-(--foreground)">
+      className={`h-6 max-w-[220px] gap-1.5 px-1.5 text-[11px] font-normal text-(--muted) data-[state=open]:bg-(--surface-subtle) data-[state=open]:text-(--foreground) ${last ? 'order-last' : ''}`}>
       <Icon size={12} strokeWidth={1.75} className="shrink-0" />
       <span className="truncate">{label}</span>
       <ChevronDown size={11} className="shrink-0 opacity-60" />
@@ -189,17 +192,17 @@ const NOT_SYNCED = 'Saved only on this computer. With your own key, messages go 
 
 export function SyncMenu({ synced, disabled, onChoose }: { synced: boolean; disabled?: boolean; onChoose(synced: boolean): void }) {
   return (
-    <Menu trigger={<Chip Icon={synced ? Cloud : CloudOff} label={synced ? 'Synced' : 'Not synced'} name="Cloud sync" disabled={disabled} />}>
+    <Menu align="end" trigger={<Chip last Icon={synced ? Cloud : CloudOff} label={synced ? 'Synced' : 'Not synced'} name="Cloud sync" disabled={disabled} />}>
       <MenuRow Icon={Cloud} label="Synced" selected={synced} onSelect={() => { if (!synced) onChoose(true) }}
-        info="Saved to your workspace. You can read it on any device." />
-      <MenuRow Icon={CloudOff} label="Not synced" selected={!synced} onSelect={() => { if (synced) onChoose(false) }} info={NOT_SYNCED} />
+        info="Saved to your workspace. You can read it on any device." infoAbove={18} />
+      <MenuRow Icon={CloudOff} label="Not synced" selected={!synced} onSelect={() => { if (synced) onChoose(false) }} info={NOT_SYNCED} infoAbove={50} />
     </Menu>
   )
 }
 
 /**
  * Under the message box: where the thread runs (or the usual note) on the left, and what is about the next message on
- * the right, so the box itself only holds the message.
+ * the right, so the box itself only holds the message. Whether the thread is synced is always last on the right.
  */
 export function ComposerBelow({ left, queueing, steerKey, contextUsage, controls }: {
   left: ReactNode
@@ -210,9 +213,10 @@ export function ComposerBelow({ left, queueing, steerKey, contextUsage, controls
   controls: ReactNode
 }) {
   return (
-    <div data-composer-below className="flex min-h-[30px] min-w-0 items-start gap-2">
-      <div className="min-w-0 flex-1">{left}</div>
-      <div className="mt-1.5 flex h-6 shrink-0 items-center gap-1.5 pr-1.5 text-[11px] text-(--muted-light)">
+    <div data-composer-below className="mt-1.5 flex min-h-6 min-w-0 items-center gap-0.5 px-1">
+      {/* The thread's row joins this one, so sync can stay last, after anything else on the right. */}
+      <div className="contents [&>div]:contents">{left}</div>
+      <div className="order-1 ml-auto flex h-6 shrink-0 items-center gap-1.5 text-[11px] text-(--muted-light) empty:hidden">
         {queueing ? <span className="max-sm:hidden">↵ queue · {steerKey}↵ steer</span> : null}
         {contextUsage ? <ContextMeter {...contextUsage} /> : null}
         {controls}

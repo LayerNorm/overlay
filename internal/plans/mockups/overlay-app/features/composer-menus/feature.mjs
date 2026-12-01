@@ -64,7 +64,7 @@ ${send}
 `)
   return between(next, '          {viewProps.afterComposerContent ? viewProps', '        </div>\n      </div>\n    </>', `          <ComposerBelow
             left={viewProps.afterComposerContent ?? (viewProps.mode === 'chat'
-              ? <p className="mt-1.5 h-6 truncate px-2.5 text-[11px] leading-6 text-(--muted-light)">Overlay can make mistakes. Check important info.</p>
+              ? <p className="h-6 min-w-0 flex-1 truncate px-1.5 text-[11px] leading-6 text-(--muted-light)">Overlay can make mistakes. Check important info.</p>
               : null)}
             queueing={Boolean(viewProps.queue?.running && viewProps.hasComposerText)}
             steerKey={steerShortcutLabel()}
@@ -154,6 +154,11 @@ const feature = {
     rewrite(`${chat}chat-interface/mention-input-dom.ts`, (source) => swap(source, 'const MIN_EDITOR_HEIGHT = 44', 'const MIN_EDITOR_HEIGHT = 32')),
     rewrite(`${chat}chat-interface/MentionInput.tsx`, (source) => swap(source, 'min-h-11', 'min-h-8')),
     rewrite('src/components/mentions/MentionPopup.tsx', mentionMenu, "import { ChevronLeft } from 'lucide-react'\n"),
+    rewrite('packages/overlay-ui/src/components/overlays/DelayedTooltip.tsx', (source) => [
+      ["  side = 'top',\n", "  side = 'top',\n  sideOffset,\n"],
+      ["  side?: 'top' | 'bottom' | 'left' | 'right'\n", "  side?: 'top' | 'bottom' | 'left' | 'right'\n  sideOffset?: number\n"],
+      ['side={side} className', 'side={side} {...(sideOffset === undefined ? {} : { sideOffset })} className'],
+    ].reduce((text, [find, replacement]) => swap(text, find, replacement), source)),
     // Agent threads ignore these choices today; here they are kept.
     rewrite(`${chat}DirectMessageExperience.parts.tsx`, (source) => source
       .replace("  const locked = Boolean(guided?.locked)\n", "  const locked = Boolean(guided?.locked)\n  const requested = useRequestedTools()\n")
@@ -194,12 +199,18 @@ const feature = {
         onChoose={local ? () => void controls.chooseLocalFolder() : undefined}
         onGitHub={local ? undefined : controls.connectGitHub}
       />
-` + source.slice(end)
+` + swap(source.slice(end), `      <PrivateSwitch shown={local} onMakePrivate={onMakePrivate} disabled={connecting || switching} />
+      <span className="flex-1" />
+`, `      <span className="flex-1" />
+      <PrivateSwitch shown={local} onMakePrivate={onMakePrivate} disabled={connecting || switching} />
+`)
     }, `import { FolderMenu, RunsOnMenu, folderPlace } from ${components}\n`),
     rewrite(`${chat}private-threads/CloudSyncChoice.tsx`, (source) => (
-      between(source, 'export function CloudSyncChoice(', '/** After the first message', 'export { SyncMenu as CloudSyncChoice }\n\n')
+      swap(between(source, 'export function CloudSyncChoice(', '/** After the first message', 'export { SyncMenu as CloudSyncChoice }\n\n'),
+        'className="inline-flex h-6 min-w-0', 'className="order-last inline-flex h-6 min-w-0')
     ), `import { SyncMenu } from ${components}\n`),
-    rewrite(`${chat}private-threads/PrivateThreadExperience.tsx`, (source) => {
+    rewrite(`${chat}private-threads/PrivateThreadExperience.tsx`, (original) => {
+      const source = swap(original, '        <NotSyncedLabel />\n', '        <span className="flex-1" />\n        <NotSyncedLabel />\n')
       const start = source.lastIndexOf('      <DropdownMenu>', source.indexOf('aria-label="Folder this thread works in"'))
       const end = source.indexOf('      <CloudSyncChoice', start)
       return source.slice(0, start) + `      <FolderMenu
@@ -214,6 +225,7 @@ const feature = {
         ]}
         onChoose={() => { void bridge.call('localComputer.chooseFolder', undefined).then((chosen) => { if (chosen) void onFolder(chosen.path) }).catch(NOOP) }}
       />
+      <span className="flex-1" />
 ` + source.slice(end)
     }, `import { FolderMenu, folderPlace } from ${components}\n`),
     // Every part of a reply is padded 4px on the left; without it, replies start where the agent's name does.
