@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Stop showing tool calls that are waiting for approval as failed, in personal chats and agent threads. Rows now say "waiting for approval", then update when someone decides; denied calls say "not run", and only real failures are red.
+- Prepare Agent Host and its bridge protocol 0.9.0, and use 0.9.0 in new computer setup commands. It brings file edits, image viewing, terminal typing and written private thread titles to people's own computers, and is the first Agent Host under the Business Source License.
 - Start the message box at one line and let it grow, in a color that stands out from the page. Its controls, computer, folder, sync and @ menus now share one simple style, with explanations in tooltips, sync on the right below the box, and a single Generate media option.
 - Make Web search, Computer browser and Generate media in the + menu work in agent threads, where choosing them did nothing. They ask the agent to use a tool but never give it one; in personal chat, Generate media now works the same way, and image and video modes stay in the model menu.
 - Give private threads written titles instead of a copy of the first message, from the next Agent Host and desktop release. The thread's own model writes the title, so the message isn't sent anywhere new; it's one small extra model call per thread.
@@ -18,6 +18,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Make approvals look like tool rows in synced threads, private threads and personal chats: one line with Approve and Deny, which opens to show the whole command and every input. Actions waiting together share a row; private threads can also approve or deny each one separately.
 - Show the agent as soon as a message is sent in a private thread, instead of when its reply starts, and scroll like synced threads. The next desktop release also starts replies sooner, by asking for model and tool access at the same time.
 - Name each new branch after the agent that creates it, such as `claude/<slug>` or `codex/<slug>`. The workflow docs told every agent to use `codex/`, which hid who started the work.
+- Stop showing tool calls that are waiting for approval as failed, in personal chats and agent threads. Rows now say "waiting for approval", then update when someone decides; denied calls say "not run", and only real failures are red.
 - Let agents edit part of a file, look at image files, and type into running commands. Edits are saved only if the file hasn't changed since the agent read it, and in Ask every typed input needs approval. On a person's own computer, edits and typing need the next Agent Host release; so do private threads' new tools.
 - Fix private threads stopping other threads' terminal sessions when a turn ended. A thread now stops only its own, and they stay open while it waits for approval.
 - Stop charging for plans nobody can manage: archiving a workspace, or deleting its only owner or admin's account, now cancels its plan and open checkouts first, while shared workspaces keep theirs. Deleted accounts also permanently lose access to their workspaces, the only manager left can't leave, and web and mobile (from its next release) explain when plans end.
