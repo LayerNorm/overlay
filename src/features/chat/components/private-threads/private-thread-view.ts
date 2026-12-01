@@ -28,25 +28,6 @@ export function pendingPrivateApprovals(message: Pick<UIMessage, 'parts'>): Tool
   ))
 }
 
-/**
- * The messages to show. From the moment a message is sent its reply has a row, empty until the first part arrives.
- * A reply's key comes from the message it answers, so the real reply takes over that row instead of remounting it.
- */
-export function privateThreadRows(messages: readonly UIMessage[], running: boolean): Array<{ key: string; message: UIMessage }> {
-  const rows = messages.flatMap((message, index) => {
-    if (message.role === 'system') return []
-    const previous = messages[index - 1]
-    const answers = message.role === 'assistant' && previous?.role === 'user'
-    return [{ key: answers ? `reply:${previous.id}` : message.id, message }]
-  })
-  const last = rows.at(-1)?.message
-  if (running && last?.role === 'user') {
-    const key = `reply:${last.id}`
-    rows.push({ key, message: { id: key, role: 'assistant', parts: [] } })
-  }
-  return rows
-}
-
 export type PrivateThreadRow = {
   key: string
   message: UIMessage
@@ -69,6 +50,25 @@ export function privateThreadWindowRows(
     continues: index !== gapBefore && row.message.role === 'assistant' && all[index - 1]?.message.role === 'assistant',
   }))
   return { rows, gapBefore }
+}
+
+/**
+ * The messages to show. From the moment a message is sent its reply has a row, empty until the first part arrives.
+ * A reply's key comes from the message it answers, so the real reply takes over that row instead of remounting it.
+ */
+export function privateThreadRows(messages: readonly UIMessage[], running: boolean): Array<{ key: string; message: UIMessage }> {
+  const rows = messages.flatMap((message, index) => {
+    if (message.role === 'system') return []
+    const previous = messages[index - 1]
+    const answers = message.role === 'assistant' && previous?.role === 'user'
+    return [{ key: answers ? `reply:${previous.id}` : message.id, message }]
+  })
+  const last = rows.at(-1)?.message
+  if (running && last?.role === 'user') {
+    const key = `reply:${last.id}`
+    rows.push({ key, message: { id: key, role: 'assistant', parts: [] } })
+  }
+  return rows
 }
 
 /** The thread's messages as the panel's Progress and Changes read them. They stay in the page. */

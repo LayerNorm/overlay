@@ -238,18 +238,18 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   images dropped, file edits, refused images, typed input approved and denied across turns, and the tool list and approval rules per platform. `private-threads-local-mcp.test.ts`
   runs the fixture stdio server `src/fixtures/local-mcp-server.mjs`: start and tool list, approval in Ask mode, one
   process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
-  `private-threads-model-sources.test.ts`
-  covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
   `private-threads-store.test.ts` covers updating older databases (including a failed update and going back to an
   older host), page edges, equal times, oversized messages, one write per save, activity, search, reading back and
   deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
   and continuing after a pause. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
-- Web: the tests in `private-threads/` cover the window from the newest message to the first and back, the stream for
-  each part (using the AI SDK's own chat), old and new desktop contracts, and activity.
+  `private-threads-model-sources.test.ts`
+  covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
 - Relay: `src/server/private-threads/model-relay.test.ts` (token kind, streamed and generated calls, one charge,
   refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
   its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
+- Web: the tests in `private-threads/` cover the window from the newest message to the first and back, the stream for
+  each part (using the AI SDK's own chat), old and new desktop contracts, and activity.
 - Server: `McpAccessService.test.ts` (the token), `private-thread-allowance.test.ts` (the free grant) and
   `convex/privateThreadAllowances.convex.test.ts` (the monthly counter).
 - Free tier on This computer: a workspace that never set up billing gets the free connected-computer limits (one
