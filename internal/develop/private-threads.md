@@ -226,7 +226,8 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 - **Terminal sessions.** An approval or question ends the turn, so a thread's sessions stay open while one is pending. They stop, by force if needed, when
   a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. Before stopping one, the host
   compares the process with the one it started (`process-identity.ts`), because after a session ends or the computer restarts, its
-  process number can belong to another program. If it can't tell, it stops the command. A thread never stops another's sessions.
+  process number can belong to another program. If it can't tell, it stops the command. One limit: when the whole host shuts
+  down, a process that a finished command's leftovers started later can keep running, unless something older in its group remains. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
 - **Runs have no step limit.** A run ends when the model is done, on Stop, on an error or when it's stuck. Through

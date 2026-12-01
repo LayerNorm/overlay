@@ -256,9 +256,10 @@ export class LocalTerminals {
   /**
    * Whether a session's process group is running and still its own. Old sessions stay on disk, and once one has ended,
    * or the computer has restarted, its number can belong to another program. When that can't be told, it counts as the
-   * session's own, so Stop doesn't leave a command running.
+   * session's own, so Stop doesn't leave a command running. `named` sessions were just started by the caller, so what
+   * they left running is theirs whenever it began.
    */
-  private async stillOwned(id: string): Promise<boolean> {
+  private async stillOwned(id: string, named: boolean): Promise<boolean> {
     const { directory, pid } = await this.load(id)
     if (!LocalTerminals.groupRunning(pid)) return false
     const saved = await readFile(join(directory, 'identity'), 'utf8').then(text => JSON.parse(text) as ProcessIdentity).catch(() => null)
@@ -267,7 +268,7 @@ export class LocalTerminals {
     const ended = await stat(join(directory, 'exit')).then(file => file.mtimeMs, () => null)
     // The first process writes its exit status last, so one still running after that is another program.
     if (current.start) return saved?.start ? saved.start === current.start : ended === null
-    if (ended === null) return true
+    if (named || ended === null) return true
     // The command ended, but what it left running keeps its group. That began before the command ended.
     const started = await groupStartTimes(pid)
     return started === null || started.some(time => time <= ended)
@@ -279,7 +280,7 @@ export class LocalTerminals {
    */
   async stopAll(ids?: Iterable<string>): Promise<void> {
     await Promise.all([...ids ?? await this.ids()].map(async (id) => {
-      try { if (await this.stillOwned(id)) await this.cancel({ id, signal: 'TERM' }) } catch (_error) { /* gone */ }
+      try { if (await this.stillOwned(id, ids !== undefined)) await this.cancel({ id, signal: 'TERM' }) } catch (_error) { /* gone */ }
     }))
   }
 }

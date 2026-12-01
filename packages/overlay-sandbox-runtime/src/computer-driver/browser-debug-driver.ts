@@ -341,12 +341,21 @@ def browser_debug_call(request):
     return response
 
 
+BROWSER_DEBUG_MAX_BLOCK_SECONDS = 600
+
+
 def browser_debug_blocks():
     """Each takeover's own block and when it ends, without the ones that ended."""
-    with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
-        with open(browser_debug_path("blocks.json"), "r", encoding="utf-8") as handle:
+    path = browser_debug_path("blocks.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
             return {name: until for name, until in json.load(handle).items() if time.time() < until}
-    return {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, AttributeError, TypeError):
+        # A block may be lost, so this counts as one for as long as a block can last.
+        until = os.lstat(path).st_mtime + BROWSER_DEBUG_MAX_BLOCK_SECONDS
+        return {"unreadable": until} if time.time() < until else {}
 
 
 def browser_debug_start():
@@ -414,7 +423,7 @@ def browser_debug_stop(request):
     Ends the session and forgets its entries. blockSeconds keeps actions already under way from starting another, and 0
     removes the block. Each takeover has its own (blockId), so handing one back never removes another's.
     """
-    block_seconds = required_integer(request.get("blockSeconds", 0), "blockSeconds", 0, 600)
+    block_seconds = required_integer(request.get("blockSeconds", 0), "blockSeconds", 0, BROWSER_DEBUG_MAX_BLOCK_SECONDS)
     block_id = request.get("blockId")
     if not isinstance(block_id, str) or not block_id or len(block_id) > 500:
         raise DriverError("invalid_input", "blockId must be between 1 and 500 characters.")
@@ -423,7 +432,9 @@ def browser_debug_stop(request):
         blocks.pop(block_id, None)
         if block_seconds:
             blocks[block_id] = time.time() + block_seconds
-        terminal_write_text(browser_debug_path("blocks.json"), json.dumps(blocks))
+        # Replaced in one step, so stopping partway never loses another takeover's block.
+        terminal_write_text(browser_debug_path("blocks.tmp"), json.dumps(blocks))
+        os.replace(browser_debug_path("blocks.tmp"), browser_debug_path("blocks.json"))
         if not browser_debug_running():
             return {"success": True}
         with contextlib.suppress(OSError, ValueError, DriverError):

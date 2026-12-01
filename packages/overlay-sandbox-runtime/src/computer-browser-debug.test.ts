@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { join } from 'node:path'
@@ -208,6 +208,20 @@ test('taking control ends recording, deletes it and keeps late actions from star
   assert.deepEqual(await run('browser_debug_stop', { blockId: 'first' }), { success: true })
   assert.equal(((await browser('network')).error as { code?: string }).code, 'user_in_control', 'the second takeover is still blocking')
   assert.deepEqual(await run('browser_debug_stop', { blockId: 'second' }), { success: true })
+  assert.equal((await browser('network')).recording, 'started')
+})
+
+test('blocks that cannot be read count as one until they would have ended', { skip }, async (t) => {
+  const chrome = await fakeChrome(t)
+  const { browser, run, root } = createDriver(t, chrome.port)
+  const path = join(root, 'blocks.json')
+  await run('browser_debug_stop', { blockId: 'first', blockSeconds: 300 })
+  for (const broken of ['', '[]', '{"first":"soon"}']) {
+    writeFileSync(path, broken)
+    assert.equal(((await browser('network')).error as { code?: string }).code, 'user_in_control', broken)
+  }
+  const old = new Date(Date.now() - 601_000)
+  utimesSync(path, old, old)
   assert.equal((await browser('network')).recording, 'started')
 })
 

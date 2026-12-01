@@ -206,6 +206,27 @@ test('shutdown stops its own commands, never a program that got an old session\'
   }
 })
 
+test('stopping named sessions also ends what they started after their command ended', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  const alive = (pid: number) => { try { process.kill(-pid, 0); return true } catch { return false } }
+  let pid = 0
+  try {
+    const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: {
+      command: '( sleep 2; sleep 30 & ) > /dev/null 2>&1 & exit 0',
+    } }))
+    assert.ok(started.ok)
+    pid = Number(started.result.pid)
+    await new Promise(resolve => setTimeout(resolve, 3_500))
+    assert.equal(alive(pid), true)
+    await f.executor.terminals.stopAll([String(started.result.id)])
+    assert.equal(alive(pid), false)
+  } finally {
+    if (pid) try { process.kill(-pid, 'SIGKILL') } catch { /* already gone */ }
+    await f.executor.shutdown()
+    await f.cleanup()
+  }
+})
+
 test('files are written atomically, read back with limits and listed', async () => {
   const f = await fixture()
   try {
