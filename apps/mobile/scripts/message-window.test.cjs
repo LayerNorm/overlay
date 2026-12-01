@@ -274,6 +274,35 @@ test('opening around a message keeps it loaded until the reader gets there, and 
   assert.deepEqual(thread.ids(), server.rows.slice(-30).reverse().map(row => row.message.id))
 })
 
+test('opening a message whose pages join the live ones keeps it loaded until the reader gets there', () => {
+  reset()
+  const server = new Server(1_000)
+  const thread = open(100)
+  server.deliver()
+  const live = new Set(thread.view().rows.map(row => row.pageId))
+  thread.handle.openAround(server.rows[850].at)
+  thread.handle.keepPages(live)
+  server.deliver()
+  assert.equal(thread.view().gap, false, 'nothing was left between them')
+  thread.handle.keepPages(live)
+  assert.ok(thread.ids().includes('m850'))
+  thread.handle.keepPages(new Set([thread.view().rows.find(row => row.message.id === 'm850').pageId]))
+  thread.handle.keepPages(live)
+  assert.equal(activePages().length, 1, 'once they have been there, leaving drops it')
+
+  // A reader who scrolls somewhere else instead doesn't keep it loaded forever, and neither does a deleted message.
+  thread.handle.openAround(server.rows[850].at)
+  server.deliver()
+  thread.handle.loadOlder()
+  server.deliver()
+  thread.handle.keepPages(live)
+  assert.equal(activePages().length, 1)
+  thread.handle.openAround({ createdAt: 850.5, insertedAt: 1 })
+  server.deliver()
+  thread.handle.keepPages(live)
+  assert.equal(activePages().length, 1)
+})
+
 test('a live reply keeps updating while old history is open', () => {
   reset()
   const server = new Server(1_000)

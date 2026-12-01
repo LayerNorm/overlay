@@ -9,6 +9,7 @@ import { api, convexWorkspaceId, mutateConvex, queryConvex, subscribeConvex, typ
 import type { RoomMessageRecord } from '../lib/roomMessages'
 import { filterNotifications } from '../lib/activity'
 import { transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
+import { openRoomMessage, type OpenedMessage } from './openRoomMessage'
 import { watchMessageWindow, type MessageWindowHandle, type MessageWindowView } from './messageWindow'
 import { projectActivePublicStreams } from '../../../src/shared/chat/public-stream-projection'
 import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
@@ -39,10 +40,13 @@ export function subscribeRoomState(conversationId: string, onValue: (state: Nati
   return subscribeConvex(api.collaboration.rooms.state, roomArgs(conversationId), onValue)
 }
 
+export type RoomTranscriptHandle = Omit<MessageWindowHandle, 'openAround'> & { openMessage: (messageId: string) => Promise<OpenedMessage> }
+
 /** A room's timeline, or one reply thread. Reports null when this person can't read the room. */
 export function subscribeRoomMessages(conversationId: string, { threadRootMessageId }: { threadRootMessageId?: string },
-  onValue: (transcript: RoomTranscript | null) => void): Omit<MessageWindowHandle, 'openAround'> {
-  const args = { ...roomArgs(conversationId), ...(threadRootMessageId ? { threadRootMessageId: threadRootMessageId as Id<'conversationMessages'> } : {}) }
+  onValue: (transcript: RoomTranscript | null) => void): RoomTranscriptHandle {
+  const roomArgsAtStart = roomArgs(conversationId)
+  const args = { ...roomArgsAtStart, ...(threadRootMessageId ? { threadRootMessageId: threadRootMessageId as Id<'conversationMessages'> } : {}) }
   const stops: Array<() => void> = []
   let room: FunctionReturnType<typeof api.collaboration.rooms.access> | undefined
   let messages: MessageWindowHandle | undefined
@@ -82,6 +86,7 @@ export function subscribeRoomMessages(conversationId: string, { threadRootMessag
     loadNewer: () => messages?.loadNewer(),
     showLatest: () => messages?.showLatest(),
     keepPages: near => messages?.keepPages(near),
+    openMessage: messageId => openRoomMessage(() => stopped ? undefined : messages, roomArgsAtStart, threadRootMessageId ?? null, messageId),
     stop: () => { stopped = true; stops.forEach(stop => stop()); messages?.stop() },
   }
 }

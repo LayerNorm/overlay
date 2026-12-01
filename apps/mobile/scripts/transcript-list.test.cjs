@@ -16,7 +16,7 @@ const fixture = `
   import { NO_TRANSCRIPT_PAGING, transcriptPaging } from '../lib/transcriptPaging'
   import { server, watches } from 'fixture-convex'
 
-  const theme = { textSecondary: '#777', surfaceElevated: '#222', border: '#444' }
+  const theme = { textSecondary: '#777', surfaceSubtle: '#222', surfaceElevated: '#333', border: '#444' }
   let pages
   const actions = {
     loadOlder: () => pages.loadOlder(), loadNewer: () => pages.loadNewer(),
@@ -31,6 +31,7 @@ const fixture = `
   function Thread() {
     const [loaded, setLoaded] = React.useState({ messages: [], paging: NO_TRANSCRIPT_PAGING })
     const [sent, setSent] = React.useState(0)
+    const [target, setTarget] = React.useState(null)
     React.useEffect(() => {
       pages = watchMessageWindow({
         query: 'messagePage', args: {}, pageSize: 100,
@@ -39,10 +40,11 @@ const fixture = `
       })
       return () => pages.stop()
     }, [])
+    window.openMessage = index => { pages.openAround(server.place(index)); setTarget({ id: 'm' + index }) }
     window.send = () => { server.add(); setSent(count => count + 1) }
     const live = React.useMemo(() => new Set(loaded.messages.filter(row => row.live).map(row => row.id)), [loaded])
     return <TranscriptList rows={loaded.messages} renderRow={renderRow} paging={loaded.paging} actions={actions} theme={theme}
-      followKey={sent} keepMounted={live} empty={<Text>Nothing here</Text>} />
+      followKey={sent} target={target} keepMounted={live} empty={<Text>Nothing here</Text>} />
   }
   window.server = server
   window.activePages = () => watches.filter(watch => watch.active).length
@@ -74,6 +76,7 @@ const convex = `
   const changed = () => watches.filter(watch => watch.active).forEach(answer)
   export const server = {
     last: () => rows.length - 1,
+    place: index => rows[index].at,
     add: () => { rows = [...rows, row(rows.length)]; changed() },
     setLast: values => { const last = rows.at(-1); rows = [...rows.slice(0, -1), { ...last, message: { ...last.message, ...values } }]; changed() },
     clear: () => { rows = []; changed() },
@@ -112,6 +115,7 @@ test.before(async () => {
           scroll = React.createRef()
           held = null
           scrollToEnd(options) { this.scroll.current.scrollToEnd(options) }
+          scrollTo(options) { this.scroll.current.scrollTo(options) }
           getSnapshotBeforeUpdate() {
             if (this.held) return null
             const node = this.scroll.current.getScrollableNode()
@@ -268,6 +272,33 @@ test('new messages follow at the end, leave a reader alone, and jump to latest c
     await window.settle()
   })
   assert.deepEqual(await page.evaluate(() => [window.rowAt(795)?.index, Math.round(window.atEnd())]), [1_002, 0], 'sending goes to the newest message')
+  await page.close()
+})
+
+test('a search result opens in the middle of the screen, highlighted, then pages as usual', async () => {
+  const page = await open(3_000)
+  const middleOf = index => page.evaluate((wanted) => {
+    const rect = document.getElementById('row-' + wanted)?.parentElement.getBoundingClientRect()
+    return rect && (rect.top + rect.bottom) / 2
+  }, index)
+  // Next to the newest page, so their pages join, then unloaded, then close to the first message, then near the result before it, then the same one again.
+  for (const index of [2_850, 1_500, 1_500, 1_530, 2, 2_500]) {
+    await page.evaluate((wanted) => window.openMessage(wanted), index)
+    await page.waitForFunction(wanted => {
+      const row = document.getElementById('row-' + wanted)?.parentElement.parentElement
+      return row && getComputedStyle(row).backgroundColor === 'rgb(34, 34, 34)'
+    }, index)
+    await page.waitForTimeout(800)
+    await page.evaluate(() => window.settle())
+    const middle = await middleOf(index)
+    if (index > 10) assert.ok(Math.abs(middle - 400) < 2, `message ${index} is at ${middle}`)
+    else assert.ok(middle > 0 && middle < 800)
+    assert.ok(await page.evaluate(() => window.activePages()) <= 4)
+  }
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('row-2500').parentElement.parentElement).backgroundColor !== 'rgb(34, 34, 34)')
+  await jump(page).click()
+  await page.evaluate(() => window.settle())
+  assert.deepEqual(await page.evaluate(() => [window.rowAt(795)?.index, window.activePages()]), [2_999, 1])
   await page.close()
 })
 

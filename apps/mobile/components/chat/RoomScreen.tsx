@@ -68,11 +68,13 @@ import {
   type PinnedRoomMessage,
 } from '../../services/collaborationService'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
+import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { uploadDocument } from '../../services/aiService'
 import type { ChatMentionItem } from '../../services/chatTypes'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
 import { RoomMessageItem } from './RoomMessageItem'
-import { TranscriptList } from './TranscriptList'
+import { TranscriptList, type TranscriptTarget } from './TranscriptList'
+import { ThreadSearchSheet } from './ThreadSearchSheet'
 import { RoomMessageMenu, type RoomAction } from './RoomMessageMenu'
 import { RoomConfirmDialog, RoomMembersSheet, RoomMessagesSheet, type RoomConfirmation } from './RoomSheets'
 import { ChatHeader } from './ChatViews'
@@ -147,6 +149,8 @@ type RoomScreenProps = {
   conversationId: string
   conversationType: 'dm' | 'channel'
   threadRootMessageId?: string
+  /** Opened once the room has loaded, for a search result in a reply thread. */
+  openMessageId?: string
 }
 
 /** Starts again for another room, thread or workspace, so nothing from the last one shows. Signing in restarts the app's tree. */
@@ -159,6 +163,7 @@ function RoomScreenOwner({
   conversationId,
   conversationType,
   threadRootMessageId,
+  openMessageId,
 }: RoomScreenProps): React.ReactElement {
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
@@ -211,6 +216,8 @@ function RoomScreenOwner({
   const [participantsOpen, setParticipantsOpen] = useState(false)
   const [pinsOpen, setPinsOpen] = useState(false)
   const [pins, setPins] = useState<PinnedRoomMessage[]>([])
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [target, setTarget] = useState<TranscriptTarget | null>(null)
   const [savedOpen, setSavedOpen] = useState(false)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const [muted, setMuted] = useState(false)
@@ -728,6 +735,35 @@ function RoomScreenOwner({
     [router, conversationId, conversationType],
   )
 
+  const openMessage = useCallback(async (messageId: string) => {
+    const opened = transcript.current
+    try {
+      const place = await opened?.openMessage(messageId)
+      if (!mountedRef.current || transcript.current !== opened || place === undefined) return
+      if (!place) Alert.alert('Message unavailable', 'It may have been deleted.')
+      else if (place.threadRootMessageId === (threadRootMessageId ?? null)) setTarget({ id: messageId })
+      else if (place.threadRootMessageId) {
+        router.push({
+          pathname: '/thread/[id]',
+          params: { id: place.threadRootMessageId, conversation: conversationId, type: conversationType, message: messageId },
+        })
+      }
+    } catch {
+      if (mountedRef.current && transcript.current === opened) Alert.alert('Could not open the message', 'Try again in a moment.')
+    }
+  }, [conversationId, conversationType, router, threadRootMessageId])
+  const openedMessageId = useRef<string | null>(null)
+  useEffect(() => {
+    if (!openMessageId || state.loading || openedMessageId.current === openMessageId) return
+    openedMessageId.current = openMessageId
+    void openMessage(openMessageId)
+  }, [openMessage, openMessageId, state.loading])
+  const search = useMemo(() => roomSearch(activeWorkspaceId ?? '', conversationId), [activeWorkspaceId, conversationId])
+  const searchAuthor = useCallback((match: ThreadSearchMatch) => match.authorName
+    ?? (match.authorPrincipalId === state.currentPrincipalId ? 'You'
+      : participantsById.get(match.authorPrincipalId ?? '')?.displayName?.trim())
+    ?? (match.role === 'assistant' ? 'Agent' : 'Member'), [participantsById, state.currentPrincipalId])
+
   const handleToggleFollow = useCallback(() => {
     if (!COLLABORATION_NATIVE_READY || !threadRootMessageId) return
     const next = !following
@@ -856,6 +892,11 @@ function RoomScreenOwner({
               Follow thread
             </Stack.Toolbar.MenuAction>
           ) : null,
+          isThread ? null : (
+            <Stack.Toolbar.MenuAction key="search" icon="magnifyingglass" onPress={() => setSearchOpen(true)}>
+              Search in thread
+            </Stack.Toolbar.MenuAction>
+          ),
           <Stack.Toolbar.Menu key="panels" inline title="">
             <Stack.Toolbar.MenuAction icon="person.2" subtitle={`${activeParticipants.length} member${activeParticipants.length === 1 ? '' : 's'}`} onPress={() => setParticipantsOpen(true)}>
               Members
@@ -905,6 +946,7 @@ function RoomScreenOwner({
               actions={pageActions}
               theme={theme}
               followKey={sentCount}
+              target={target}
               keepMounted={liveIds}
               contentContainerStyle={styles.listContent}
               header={isThread && rootMessage ? (
@@ -1030,6 +1072,13 @@ function RoomScreenOwner({
       />
 
 
+      <ThreadSearchSheet
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        search={search}
+        authorOf={searchAuthor}
+        onOpenResult={(id) => void openMessage(id)}
+      />
       <RoomMessagesSheet
         kind="pinned"
         open={pinsOpen}

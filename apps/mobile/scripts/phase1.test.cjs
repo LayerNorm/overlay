@@ -207,15 +207,17 @@ function fixture() {
   const convex = load('services/convexClient.ts', { './appApi': { getRequestWorkspaceId: () => 'workspace-1' }, './convexApi': { api } })
   convex.setMobileConvexClient(client)
   const projection = load('../../src/shared/chat/public-stream-projection.ts', { './transcript-part-identity': load('../../src/shared/chat/transcript-part-identity.ts') })
+  const position = load('../../src/shared/chat/message-position.ts')
   const paged = {
     '../lib/transcriptPaging': load('lib/transcriptPaging.ts'),
     '../../../src/shared/chat/transcript-limits': load('../../src/shared/chat/transcript-limits.ts'),
     './messageWindow': load('services/messageWindow.ts', {
       './convexClient': convex,
-      '../../../src/shared/chat/message-window': load('../../src/shared/chat/message-window.ts', { './message-position': load('../../src/shared/chat/message-position.ts') }),
+      '../../../src/shared/chat/message-window': load('../../src/shared/chat/message-window.ts', { './message-position': position }),
+      '../../../src/shared/chat/message-position': position,
     }),
   }
-  const service = load('services/collaborationService.ts', { ...paged, './overlayClient': { mobileOverlayAppClient: {} }, './convexClient': convex, '../../../src/shared/chat/public-stream-projection': projection })
+  const service = load('services/collaborationService.ts', { ...paged, './openRoomMessage': {}, './overlayClient': { mobileOverlayAppClient: {} }, './convexClient': convex, '../../../src/shared/chat/public-stream-projection': projection })
   const personal = () => load('services/chatStorage.ts', {
     ...paged,
     '../lib/agentThread': load('lib/agentThread.ts', { '@overlay/chat-core': {}, '../../../src/shared/agents/native-agent-approval': {}, '../../../src/shared/agents/native-agent-input': {}, '../../../src/shared/agents/run-questions': {} }),

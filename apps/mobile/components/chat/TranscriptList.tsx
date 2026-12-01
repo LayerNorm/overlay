@@ -19,6 +19,13 @@ const NEAR_END = 120
  */
 const SCROLL_SETTLE_MS = 250
 
+/** How long to keep centring a message while the rows around it are measured, and how long it stays highlighted, in ms. */
+const GO_TO_MS = 600
+const HIGHLIGHT_MS = 2_000
+
+/** A message to show. A new object goes there again, even for the same message. */
+export type TranscriptTarget = { id: string }
+
 type PageActions = Parameters<typeof applyPageRequest>[2]
 
 function Loader({ label, loading, theme, onPress }: { label: string; loading: boolean; theme: Theme; onPress: () => void }) {
@@ -43,6 +50,7 @@ type RowProps<Row> = {
   row: Row
   index: number
   visible: boolean
+  highlighted: boolean
   /** An empty box's height. */
   height: number | undefined
   gap: 'idle' | 'loading' | null
@@ -55,12 +63,12 @@ type RowProps<Row> = {
 
 /** Scrolling changes which rows are visible, so only the ones that change render again. */
 const TranscriptRow = memo(function TranscriptRow<Row>({
-  rowKey, row, index, visible, height, gap, theme, renderRow, onHeight, onUse, onLoadNewer,
+  rowKey, row, index, visible, highlighted, height, gap, theme, renderRow, onHeight, onUse, onLoadNewer,
 }: RowProps<Row>) {
   return (
     <View
       collapsable={false}
-      style={visible ? undefined : { height }}
+      style={!visible ? { height } : highlighted ? { backgroundColor: theme.surfaceSubtle, borderRadius: 8 } : undefined}
       // A drag that scrolls the list is cancelled instead, so this is a tap or a long press.
       onTouchEnd={() => onUse(rowKey)}
       onLayout={event => onHeight(rowKey, event.nativeEvent.layout.height)}
@@ -80,7 +88,7 @@ const TranscriptRow = memo(function TranscriptRow<Row>({
  * read always has its box, and the scroll view holds it still while rows around it change.
  */
 export function TranscriptList<Row extends { id: string }>({
-  rows, keyOf, renderRow, paging, actions, theme, header, empty, followKey, keepMounted, contentContainerStyle, keyboardShouldPersistTaps,
+  rows, keyOf, renderRow, paging, actions, theme, header, empty, followKey, target = null, keepMounted, contentContainerStyle, keyboardShouldPersistTaps,
 }: {
   rows: readonly Row[]
   /** Stays the same when a message on its way is saved. Defaults to its id. */
@@ -94,6 +102,8 @@ export function TranscriptList<Row extends { id: string }>({
   empty?: ReactNode
   /** Goes to the newest message each time this changes, such as when the reader sends one. */
   followKey: number
+  /** Centred and highlighted once it is loaded. One that is set when the list first shows is left alone. */
+  target?: TranscriptTarget | null
   /** Rows that stay mounted wherever the reader is, such as a reply being written. */
   keepMounted: ReadonlySet<string>
   contentContainerStyle?: StyleProp<ViewStyle>
@@ -116,6 +126,9 @@ export function TranscriptList<Row extends { id: string }>({
   const goingToEnd = useRef(false)
   const measured = useRef(false)
   const lastRequest = useRef('')
+  /** The message being gone to. `until` is set once it is loaded. */
+  const goingTo = useRef<{ id: string; until?: number } | null>(null)
+  const [highlighted, setHighlighted] = useState<string | null>(null)
   const frame = useRef<number | null>(null)
   /** The rows with something in them, the heights of the boxes that are empty, and any space after the last row. */
   const [shown, setShown] = useState<{ mounted: ReadonlySet<string>; boxes: ReadonlyMap<string, number>; tail: number }>(
@@ -178,12 +191,6 @@ export function TranscriptList<Row extends { id: string }>({
     request(near)
   }, [keepMounted, keys, paging, request, setTop])
 
-  useLayoutEffect(() => {
-    latestUpdate.current = update
-    // Changed pages need a new look even if the same rows are near.
-    lastRequest.current = ''
-    update()
-  }, [update])
   const scrollToEnd = useCallback(() => {
     // Space after the last row is brief, and the content changes size again when it goes.
     if (!following.current || tailHeight.current) return
@@ -191,15 +198,49 @@ export function TranscriptList<Row extends { id: string }>({
     // Scroll events are throttled, so the one for this may never come.
     lastScroll.current = { offset: Math.max(0, contentHeight.current - position.current.height), fromEnd: 0 }
   }, [])
+  /** Returns whether to go there again next frame, as rows near the message are measured. */
+  const goToMessage = useCallback((): boolean => {
+    const going = goingTo.current
+    const row = going && placed.current.find(({ messageId }) => messageId === going.id)
+    if (!going || !row) return false
+    if (going.until === undefined) {
+      going.until = Date.now() + GO_TO_MS
+      setHighlighted(going.id)
+    } else if (Date.now() > going.until) {
+      goingTo.current = null
+      return false
+    }
+    following.current = false
+    const { height } = position.current
+    const centred = row.top - Math.max(0, height - (row.bottom - row.top)) / 2
+    const top = Math.max(0, Math.min(centred, placed.current.at(-1)!.bottom - height))
+    if (Math.abs(top - lastScroll.current.offset) > 1) {
+      clearTimeout(shift.current.timer)
+      shift.current.by = 0
+      scroll.current?.scrollTo({ y: top, animated: false })
+      setTop(top)
+    }
+    return true
+  }, [setTop])
   const updateSoon = useCallback(() => {
     if (frame.current !== null) return
-    frame.current = requestAnimationFrame(() => {
+    const run = () => {
       frame.current = null
       if (goingToEnd.current) scrollToEnd()
       goingToEnd.current = false
+      const again = goToMessage()
       latestUpdate.current()
-    })
-  }, [scrollToEnd])
+      if (again) frame.current = requestAnimationFrame(run)
+    }
+    frame.current = requestAnimationFrame(run)
+  }, [goToMessage, scrollToEnd])
+  useLayoutEffect(() => {
+    latestUpdate.current = update
+    // Changed pages need a new look even if the same rows are near.
+    lastRequest.current = ''
+    update()
+    if (goingTo.current) updateSoon()
+  }, [update, updateSoon])
   useEffect(() => {
     const timers = { frame, shift }
     return () => {
@@ -222,9 +263,22 @@ export function TranscriptList<Row extends { id: string }>({
   /** Waits a frame, so dropping what was being read doesn't move the end that this goes to. */
   const follow = useCallback(() => {
     following.current = true
+    goingTo.current = null
     goingToEnd.current = true
     updateSoon()
   }, [updateSoon])
+  const gone = useRef(target)
+  useEffect(() => {
+    if (gone.current === target) return
+    gone.current = target
+    goingTo.current = target && { id: target.id }
+    updateSoon()
+  }, [target, updateSoon])
+  useEffect(() => {
+    if (!highlighted) return
+    const timer = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [highlighted])
   const followed = useRef(followKey)
   const { showLatest } = actions
   useEffect(() => {
@@ -244,6 +298,7 @@ export function TranscriptList<Row extends { id: string }>({
         // The first child is the header, which stays put while rows load under it.
         maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
         scrollEventThrottle={16}
+        onScrollBeginDrag={() => { goingTo.current = null }}
         onLayout={(event) => {
           position.current.height = event.nativeEvent.layout.height
           stayAtEnd()
@@ -304,6 +359,7 @@ export function TranscriptList<Row extends { id: string }>({
               row={row}
               index={index}
               visible={visible}
+              highlighted={row.id === highlighted}
               height={visible ? undefined : shown.boxes.get(id) ?? UNMEASURED_ROW_HEIGHT}
               gap={row.id !== paging.gapAfterId ? null : paging.loadingGap ? 'loading' : 'idle'}
               theme={theme}

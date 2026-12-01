@@ -67,6 +67,8 @@ import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTr
 import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
+import { ThreadSearchSheet } from './ThreadSearchSheet'
+import { personalChatSearch } from '../../services/threadSearch'
 import { createSkill } from '../../services/integrationsService'
 import type { AssistantVisualBlock, DraftModalState } from '@overlay/chat-core'
 import { ScreenWithDrawer } from '../ui/ScreenWithDrawer'
@@ -384,6 +386,7 @@ function ChatScreenOwner({
     (routeKind !== 'detail' || conversationId === activeChatId) ? execution.run : null
   const [approvalSubmitting, setApprovalSubmitting] = useState(false)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
+  const [searchOpenFor, setSearchOpenFor] = useState<string | null>(null)
   const [showingCachedCopy, setShowingCachedCopy] = useState(false)
 
   const chatRef = useRef<Chat | null>(null)
@@ -684,16 +687,28 @@ function ChatScreenOwner({
     })
     textInputRef.current?.focus()
   }, [isTranscriptScopeCurrent])
-  const handleTranscriptJump = useCallback(async (parentExchangeId: string, scope: NativeTranscriptScope) => {
-    if (!isTranscriptScopeCurrent(scope)) return
-    if (!committedMessagesRef.current.some((message) => message.turnId === parentExchangeId || message.id === parentExchangeId)) {
-      if (!await chatPagesRef.current?.pages.openTurn(parentExchangeId)) throw new Error('This reply is unavailable.')
-      if (!isTranscriptScopeCurrent(scope)) return
+  /** Goes to a turn, loading the page around it first. Rejects if it can't be read. */
+  const openTurn = useCallback(async (turnId: string, isCurrent: () => boolean) => {
+    if (!isCurrent()) return
+    if (!committedMessagesRef.current.some((message) => message.turnId === turnId || message.id === turnId)) {
+      const opened = await chatPagesRef.current?.pages.openTurn(turnId)
+      if (!isCurrent()) return
+      if (!opened) throw new Error('This message is unavailable.')
     }
     setSearchQuery('')
     transcriptIntentId.current += 1
-    setTranscriptScrollIntent({ id: `chat-reply-${transcriptIntentId.current}`, kind: 'reply', exchangeId: parentExchangeId })
-  }, [isTranscriptScopeCurrent])
+    setTranscriptScrollIntent({ id: `chat-reply-${transcriptIntentId.current}`, kind: 'reply', exchangeId: turnId })
+  }, [])
+  const handleTranscriptJump = useCallback((parentExchangeId: string, scope: NativeTranscriptScope) =>
+    openTurn(parentExchangeId, () => isTranscriptScopeCurrent(scope)), [isTranscriptScopeCurrent, openTurn])
+  const searchThread = useMemo(() => personalChatSearch(activeWorkspaceId ?? '', activeChatId ?? ''), [activeChatId, activeWorkspaceId])
+  const openSearchResult = useCallback((turnId: string) => {
+    const opened = chatPagesRef.current
+    const isCurrent = () => mountedRef.current && opened !== null && chatPagesRef.current === opened && committedAuthorityRef.current
+    void openTurn(turnId, isCurrent).catch(() => {
+      if (isCurrent()) Alert.alert('Could not open the message', 'It may have been deleted. You can also try again in a moment.')
+    })
+  }, [openTurn])
   const handleNativeSaveDraft = useCallback((state: DraftModalState, scope: NativeTranscriptScope) => {
     const save = nativeDraftSaveRef.current
     if (!save || !isTranscriptScopeCurrent(scope)) return Promise.reject(new Error('This draft is no longer current.'))
@@ -2234,6 +2249,7 @@ function ChatScreenOwner({
     </Stack.Toolbar.MenuAction>,
     savedChat ? (
       <Stack.Toolbar.Menu key="actions" inline title="">
+        <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearchOpenFor(activeChatId)}>Search in thread</Stack.Toolbar.MenuAction>
         <Stack.Toolbar.MenuAction icon="pencil" onPress={renameChat}>Rename</Stack.Toolbar.MenuAction>
         <Stack.Toolbar.MenuAction icon="square.and.arrow.up" subtitle="Anyone with the link can view it" onPress={shareChat}>Share link</Stack.Toolbar.MenuAction>
         <Stack.Toolbar.MenuAction icon="archivebox" onPress={() => chatAction('Could not archive the chat', (id) => archiveConversation(id), () => void startFreshConversation())}>Archive</Stack.Toolbar.MenuAction>
@@ -2440,6 +2456,12 @@ function ChatScreenOwner({
         onClose={() => setUpgradeVisible(false)}
       />
 
+      <ThreadSearchSheet
+        open={searchOpenFor !== null && searchOpenFor === activeChatId && transcriptAuthorityActive}
+        onClose={() => setSearchOpenFor(null)}
+        search={searchThread}
+        onOpenResult={openSearchResult}
+      />
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
       <FloatingSearchBar
         theme={theme}

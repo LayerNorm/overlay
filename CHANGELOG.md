@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Open long threads quickly in the mobile app, from its next release. Chats, agent threads, channels, DMs and reply threads load a page at a time, unload pages far away without moving the reader, and show pins from anywhere in a room's history.
+- Add Search in thread to chats, agent threads, channels and DMs in the mobile app, from its next release. It searches the whole thread and opens a result where it is, even if that part isn't loaded.
 - Open threads of any length quickly. AI threads load 30 messages at a time and channels and DMs 100, loading more as people scroll and unloading pages far away, so a thread with 100,000 messages scrolls like one with 100.
 - Open links, search results, pins and replies at any message, even one that isn't loaded, without showing the wrong place or moving the page. Reply threads, pins, Progress and Changes no longer stop at a fixed number of messages.
 - Add Search in thread to chats, agent threads, channels and DMs (⌘F or Ctrl+F). Private threads get it with the next desktop release. It searches the whole thread, because the browser's find can't see messages that aren't loaded.

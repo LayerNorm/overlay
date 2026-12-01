@@ -136,6 +136,10 @@ releases install without a restored cache.
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a
   row from its `message-scroller-item`, because what is inside an undrawn row has a size it doesn't have
   on the page. iOS web views don't hold the reader's place, so the transcript does.
+- **Mobile Search in thread** (`ThreadSearchSheet`) is in the menu of personal chats, agent threads,
+  channels and DMs. Results open the page around a message: `TranscriptList` takes a `target` and centres
+  it, and the personal chat's web view starts at the turn. Both highlight it for 2 seconds. A result in a
+  reply thread opens that thread, which has no search of its own because a room's search includes it.
 
 ## Feature parity
 
@@ -157,6 +161,7 @@ open in a new tab there.
 | Agents and agent threads | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
+| Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
 | Automations | Yes | Yes | Yes |

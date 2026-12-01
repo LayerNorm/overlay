@@ -30,7 +30,7 @@ import type {
 } from '../../services/agentThreadService'
 import type { RoomMessageRecord } from '../../lib/roomMessages'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
-import { TranscriptList } from '../chat/TranscriptList'
+import { TranscriptList, type TranscriptTarget } from '../chat/TranscriptList'
 import {
   agentMessageProjection,
   decodeRunQuestions,
@@ -612,6 +612,7 @@ export function AgentThreadView({
   reducedMotion,
   paging = NO_TRANSCRIPT_PAGING,
   pageActions = NO_PAGE_ACTIONS,
+  target,
 }: {
   agent: AgentIdentity
   messages: RoomMessageRecord[]
@@ -626,6 +627,7 @@ export function AgentThreadView({
   reducedMotion?: boolean
   paging?: TranscriptPaging
   pageActions?: React.ComponentProps<typeof TranscriptList>['actions']
+  target?: TranscriptTarget | null
 }) {
   const headerHeight = useHeaderHeight()
   const bubble = agentBubbleColors(agent, dark, theme)
@@ -733,6 +735,7 @@ export function AgentThreadView({
         actions={pageActions}
         theme={theme}
         followKey={sentCount}
+        target={target}
         keepMounted={liveIds}
         contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 16 }}
         keyboardShouldPersistTaps="handled"

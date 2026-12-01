@@ -24,13 +24,14 @@ message. Private thread pages stop at 1 MB.
 
 - **Distances are in screens,** so they follow the size of the screen and the height of its rows. Pages load 1.5 screens ahead and unload 3 screens away (private threads: 5), so going back and forth doesn't reload them (`timeline-scroll.ts`). Only the reader's side of a gap counts as near.
 - **Nearby rows:** `NearbyRow` renders a row within 2 screens. Farther rows become empty boxes of the same height, so scrolling, jumps and the reader's place still work. Rows from later pages start empty, at the average height, so a large page doesn't block the app. The live reply, and rows that are focused, selected or opened, stay rendered. An empty row keeps a short label for screen readers, and reaching it renders it.
+- **Mobile** uses the same window and distances, but draws rows in its own way ([Surfaces](./surfaces.md)).
 - **Never hold on to a row's element.** It is replaced when the row starts or stops rendering, so find it again by its id.
 - **Jumps:** nothing else may move the reader, and no page loads or unloads, until a jump ends (`startJump`). A message that had to be loaded is shown without a scrolling animation.
 - **Reply threads** open at their first message, so earlier replies load only when asked.
 
 ## Reaching everything
 
-- **Search:** Command or Control F, or Search in thread, searches the whole thread (`ThreadSearchDialog`), because the browser's find can't see unloaded messages. Pressing the shortcut again uses the browser's. `rooms.search` and `personal.search` use the `search_content` index, check access like any read and leave out deleted messages.
+- **Search:** Command or Control F, or Search in thread, searches the whole thread (`ThreadSearchDialog`), because the browser's find can't see unloaded messages. Pressing the shortcut again uses the browser's. `rooms.search` and `personal.search` use the `search_content` index, check access like any read and leave out deleted messages. On mobile, Search in thread is in the thread's menu.
 - **Pins** are read when their panel opens, wherever they are in the history.
 - **Progress and Changes** have their own pages (`useThreadActivity`). Private threads also know the totals for the whole thread. Elsewhere a "+" shows there is more.
 - **Export and copy** read the whole chat a page at a time. They fail rather than leave messages out.

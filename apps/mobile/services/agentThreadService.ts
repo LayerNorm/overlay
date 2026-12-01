@@ -6,6 +6,7 @@ import type { NativeAgentApproval } from '../../../src/shared/agents/native-agen
 import type { NativeAgentInput } from '../../../src/shared/agents/native-agent-input'
 import type { RoomMessageRecord } from '../lib/roomMessages'
 import { transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
+import { openRoomMessage, type OpenedMessage } from './openRoomMessage'
 import { watchMessageWindow, type MessageWindowHandle } from './messageWindow'
 import { projectActivePublicStreams } from '../../../src/shared/chat/public-stream-projection'
 import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
@@ -53,13 +54,15 @@ export function watchAgentMessages(
   conversationId: string,
   value: (loaded: AgentMessages | null) => void,
   error: (reason: unknown) => void,
-): MessageWindowHandle {
-  return watchMessageWindow({
+): Omit<MessageWindowHandle, 'openAround'> & { openMessage: (messageId: string) => Promise<OpenedMessage> } {
+  const args = {
+    workspaceId,
+    conversationId: conversationId as Id<'conversations'>,
+  }
+  let stopped = false
+  const messages = watchMessageWindow({
     query: api.collaboration.rooms.messagePage,
-    args: {
-      workspaceId,
-      conversationId: conversationId as Id<'conversations'>,
-    },
+    args,
     pageSize: transcriptPageMessages('ai'),
     replies: {
       query: api.collaboration.rooms.activePublicStreams,
@@ -79,6 +82,15 @@ export function watchAgentMessages(
     },
     onError: error,
   })
+  return {
+    ...messages,
+    openMessage: (messageId) =>
+      openRoomMessage(() => (stopped ? undefined : messages), args, null, messageId),
+    stop: () => {
+      stopped = true
+      messages.stop()
+    },
+  }
 }
 
 export function watchAgent(

@@ -3963,7 +3963,7 @@ test('mounted transcript pages near the reader, holds their place, and draws onl
 
 test('mounted reply to an unloaded message asks the app to open it, only while part of the chat is unloaded', async () => {
   const view = makeView()
-  view.exchanges[0]!.user.replyThread = { replyToTurnId: 'turn-unloaded', replySnippet: 'Earlier message' }
+  view.exchanges[0]!.user.replyThread = { replyToTurnId: 'turn-unloaded', replySnippet: 'Quoted parent' }
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 600 } })
@@ -3978,11 +3978,12 @@ test('mounted reply to an unloaded message asks the app to open it, only while p
     }) })
     const actions = () => page.evaluate(() => (window as unknown as { __nativeTranscriptActions: { kind: string }[] }).__nativeTranscriptActions.map(({ kind }) => kind))
     await show(false, true)
-    await page.getByText('Earlier message').first().click()
+    await page.getByText('Quoted parent').first().click()
     await page.getByText('Reply unavailable').waitFor()
     assert.deepEqual(await actions(), [])
     await show(true)
-    await page.getByText('Earlier message').first().click()
+    await page.getByRole('button', { name: 'Load earlier messages' }).waitFor()
+    await page.getByText('Quoted parent').first().click()
     await page.waitForFunction(() => (window as unknown as { __nativeTranscriptActions: unknown[] }).__nativeTranscriptActions.length === 1)
     assert.deepEqual(await actions(), ['jump-to-reply'])
   } finally {

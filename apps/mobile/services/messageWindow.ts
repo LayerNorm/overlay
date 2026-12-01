@@ -1,5 +1,5 @@
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server'
-import type { MessagePage, MessagePageRange, MessagePosition } from '../../../src/shared/chat/message-position'
+import { samePosition, type MessagePage, type MessagePageRange, type MessagePosition } from '../../../src/shared/chat/message-position'
 import {
   applyResults, createMessageWindow, keepPages, loadNewer, loadOlder, openAround, showLatest, windowPages, windowStatus,
   type MessageWindow,
@@ -65,8 +65,8 @@ export function watchMessageWindow<PageQuery extends Query, StreamQuery extends 
   let shown: { window: MessageWindow<Message>; streams: ActivePublicStreamSnapshot[]; failed: boolean } | undefined
   let stopped = false
   let failed = false
-  /** A linked message's pages are open, but the reader hasn't reached them yet. */
-  let opening = false
+  /** A linked message the reader hasn't reached yet. */
+  let opening: MessagePosition | null = null
   let syncing = false
   let resync = false
 
@@ -95,7 +95,7 @@ export function watchMessageWindow<PageQuery extends Query, StreamQuery extends 
     results.clear()
     applied = new Map()
     window = createMessageWindow(pageSize)
-    opening = false
+    opening = null
     if (streams.length) streams = []
   }
 
@@ -196,20 +196,32 @@ export function watchMessageWindow<PageQuery extends Query, StreamQuery extends 
     sync()
   }
 
+  const loadMore = (change: typeof loadOlder) => update((current) => {
+    const next = change(current)
+    // The reader went somewhere else instead.
+    if (next !== current && !windowPages(current).some(({ rows }) => rows === null)) opening = null
+    return next
+  })
+
   sync()
   return {
-    loadOlder: () => update(loadOlder),
-    loadNewer: () => update(loadNewer),
-    showLatest: () => { opening = false; update(showLatest) },
+    loadOlder: () => loadMore(loadOlder),
+    loadNewer: () => loadMore(loadNewer),
+    showLatest: () => { opening = null; update(showLatest) },
     openAround: position => update((current) => {
       const next = openAround(current, position)
-      if (next !== current) opening = true
+      if (next !== current) opening = position
       return next
     }),
     keepPages: near => update((current) => {
-      // Until the reader gets there, they are still near the pages they came from, which would drop the new ones.
-      if (opening && current.reading && !current.reading.some(({ id }) => near.has(id))) return current
-      opening = false
+      if (opening) {
+        // Until the reader gets there, they are still near the pages they came from, which would drop the message.
+        // Its pages can already have joined the live ones, so look for the message itself.
+        const pages = windowPages(current)
+        const target = pages.find(({ rows }) => rows?.some(({ position }) => samePosition(position, opening)))
+        if (target ? !near.has(target.id) : pages.some(({ rows }) => rows === null)) return current
+        opening = null
+      }
       return keepPages(current, near)
     }),
     stop: () => { unsubscribe(); stopped = true },

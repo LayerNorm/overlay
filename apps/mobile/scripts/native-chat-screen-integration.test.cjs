@@ -204,6 +204,7 @@ Module._load = function (request, parent, isMain) {
         }
         return next
       } }, '../../hooks/useTheme': { useTheme }, '../../constants/theme': { borderRadius: { lg: 8, full: 99 }, fontSize: { sm: 12, md: 16 }, spacing: { sm: 8, md: 12, lg: 16, xl: 24 } },
+      './ThreadSearchSheet': { ThreadSearchSheet: props => { state.searchSheet = props; return null } }, '../../services/threadSearch': { personalChatSearch: (...scope) => scope },
       './Composer': { Composer: MockComposer }, './RoomSheets': { RoomConfirmDialog: p => { state.confirmation = p.request; return null } }, '../../services/integrationsService': {
         createSkill: async (...args) => { state.skillCalls.push(args); if (state.skillGate) await state.skillGate.promise },
       },
@@ -1663,6 +1664,34 @@ test('a reply jump opens an unloaded turn first, and fails without moving if it 
   const before = state.nativeProps.scrollIntent
   await act(async () => { await assert.rejects(state.nativeProps.onJumpToReply('deleted', scope), /unavailable/) })
   assert.equal(state.nativeProps.scrollIntent, before)
+  await act(async () => renderer.unmount())
+})
+
+test('search opens for this chat only, and a result goes to its turn even when it is unloaded', async () => {
+  reset()
+  state.history = [{ id: CHAT_A, title: 'A', createdAt: 1, updatedAt: 1 }]
+  const renderer = await mount(CHAT_A)
+  const listener = state.personalChatListeners.find(item => item.active)
+  await act(async () => { listener.onValue(chatWith('t8', 't9'), pagingFor(['t9', 't8'], { hasOlder: true })); await tick() })
+  assert.equal(state.searchSheet.open, false)
+  assert.deepEqual(state.searchSheet.search, ['workspace-a', CHAT_A])
+  await act(async () => { state.listRows.get('Search in thread').onPress(); await tick() })
+  assert.equal(state.searchSheet.open, true)
+  state.pageCalls.length = 0
+  await act(async () => { state.searchSheet.onClose(); state.searchSheet.onOpenResult('t2'); await tick() })
+  assert.equal(state.searchSheet.open, false)
+  assert.deepEqual(state.pageCalls, [['openTurn', 't2']])
+  assert.deepEqual([state.nativeProps.scrollIntent.kind, state.nativeProps.scrollIntent.exchangeId], ['reply', 't2'])
+
+  const before = state.nativeProps.scrollIntent
+  state.openTurn = false
+  await act(async () => { state.searchSheet.onOpenResult('gone'); await tick() })
+  assert.equal(state.nativeProps.scrollIntent, before)
+
+  await act(async () => { state.listRows.get('Search in thread').onPress(); await tick() })
+  await act(async () => { renderer.update(React.createElement(ThemeContext.Provider, { value: ThemeContext._currentValue }, React.createElement(ChatScreen, { conversationId: CHAT_B, routeKind: 'detail' }))); await tick() })
+  assert.equal(state.searchSheet.open, false, 'another chat never shows this one\'s search')
+  assert.deepEqual(state.searchSheet.search, ['workspace-a', CHAT_B])
   await act(async () => renderer.unmount())
 })
 

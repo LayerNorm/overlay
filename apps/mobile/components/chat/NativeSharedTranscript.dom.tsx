@@ -35,6 +35,7 @@ import { selectionNeedsReconstruction, textSelectionPoints, type SelectionNodes 
 import '../../assets/shared-markdown.generated.css'
 
 const SCROLL_EDGE_THRESHOLD = 24
+const HIGHLIGHT_MS = 2_000
 const TRANSCRIPT_SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp', ' '])
 const TRANSCRIPT_SCROLL_AWAY_KEYS = new Set(['ArrowUp', 'Home', 'PageUp'])
 
@@ -544,6 +545,13 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: P
   /** The first scroll is done, so what is on screen is what the reader wants to see. */
   const placed = useRef(false)
   const lastPageRequest = useRef('')
+  /** The exchange a reply or search result just opened. */
+  const [highlighted, setHighlighted] = useState<string | null>(null)
+  useEffect(() => {
+    if (!highlighted) return
+    const timer = window.setTimeout(() => setHighlighted(null), HIGHLIGHT_MS)
+    return () => window.clearTimeout(timer)
+  }, [highlighted])
   const followsLatestRef = useRef(false)
   const [followsLatest, setFollowsLatest] = useState(false)
   const [hasTranscriptBottomGap, setHasTranscriptBottomGap] = useState(false)
@@ -932,6 +940,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: P
         if (scrollToMessage?.(intent.exchangeId, { align: 'start', behavior: 'instant' })) {
           rememberPlace(viewport)
           markIntentProcessed()
+          setHighlighted(intent.exchangeId)
           return
         }
         if (attempts++ < 2) frame = window.requestAnimationFrame(revealReply)
@@ -1255,7 +1264,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: P
     )
 
     return (<>
-      <div key={exchange.id} data-native-exchange={exchange.id} data-native-user-id={exchange.user.id} data-native-response-id={mediaPresentation ? '' : response?.id ?? ''} data-native-media={mediaPresentation ? 'true' : 'false'}>
+      <div key={exchange.id} style={exchange.id === highlighted ? { backgroundColor: 'var(--surface-subtle)', borderRadius: 8 } : undefined} data-native-exchange={exchange.id} data-native-user-id={exchange.user.id} data-native-response-id={mediaPresentation ? '' : response?.id ?? ''} data-native-media={mediaPresentation ? 'true' : 'false'}>
         {mediaPresentation ? (() => {
           const mediaKind = isNativeMediaKind(mediaPresentation.kind) ? mediaPresentation.kind : null
           const statusResult = mediaPresentation.results.length === 1 ? sharedMediaStatusResult(mediaPresentation.results[0]) : null
@@ -1320,7 +1329,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: P
       {exchange.id === gapAfterShownId ? <TranscriptLoader label="Load more messages" loadingLabel="Loading more messages…"
         loading={snapshot.paging.loadingGap} onLoad={() => requestPage({ near: [], load: 'newer' })} /> : null}
     </>)
-  }, [changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
+  }, [changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, highlighted, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
 
   const dispatchSourceAction = useCallback((action: SourcePanelAction, exchangeId: string, responseId: string) => {
     const target = { kind: 'response' as const, responseId }
