@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { StepResult, ToolSet } from 'ai'
-import { buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex } from './persist-assistant-turn'
+import { describeToolCall } from '@overlay/chat-core'
+import { assistantAnswerCut, assistantPartsIncomplete, markEarlierOmitted, buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex } from './persist-assistant-turn'
 import { summarizeToolResultForTranscript } from '@/shared/tools/tool-result-summary'
 import { MAX_PERSISTED_TOOL_ERROR_CHARS, reconcileToolInvocationOutcomes } from './tool-outcomes'
 
@@ -455,6 +456,7 @@ test('a long command result keeps both ends, its exit code and its log path, how
     assert.ok(stored.stdout.startsWith('FIRST') && stored.stdout.endsWith('1 test failed'))
     assert.deepEqual([stored.exitCode, stored.stderr, stored.outputPath], [3, 'oops', toolOutput.outputPath])
     assert.ok(JSON.stringify(stored).length <= 4_000)
+    assert.equal(assistantPartsIncomplete(once.parts), false, 'nothing its row shows is missing')
   }
 })
 
@@ -482,4 +484,69 @@ test('a tool output that merely looks compacted but is not is still capped', () 
   const saved = compactAssistantPersistenceForConvex({ content: 'ok', parts: [part, { type: 'text', text: 'ok' }] })
   const output = (saved.parts[0].toolInvocation as { toolOutput: { summary: string } }).toolOutput
   assert.ok(JSON.stringify(output).length < 4_200)
+})
+
+test('a shortened tool value keeps the details its row, card and line totals show', () => {
+  const call = (toolName: string, toolInput: unknown, toolOutput: unknown) => ({
+    type: 'tool-invocation', toolInvocation: { toolCallId: toolName, toolName, state: 'output-available', toolInput, toolOutput },
+  })
+  const long = 'line\n'.repeat(4_000)
+  const full = [
+    call('computer_write_file', { path: '/w/report.md', contents: long }, { success: true, created: true }),
+    call('get_note', { noteId: 'n1' }, { success: true, note: { url: '/app/notes?id=n1&scope=personal', content: long } }),
+    call('run_api', { provider: 'apollo', endpoint: '/search', body: long }, { success: true, chargedUsd: 0.12, files: [{ fileId: 'f1', text: long }, { fileId: 'f2' }], raw: long }),
+    call('generate_image', { prompt: long }, { success: true, outputId: 'img1', truncated: 'not ours', base64: long }),
+  ]
+  const compact = (parts: typeof full) => compactAssistantPersistenceForConvex({ content: 'x', parts: structuredClone(parts) }).parts
+  const saved = compact(full)
+  const view = (parts: unknown[]) => parts.map((part) => {
+    const { toolName, toolInput, toolOutput } = (part as (typeof full)[number]).toolInvocation
+    return describeToolCall(toolName, toolInput as Record<string, unknown>, toolOutput, 'complete')
+  })
+  assert.deepEqual(view(saved), view(full))
+  assert.equal(view(saved)[0]?.added, 4_000)
+  const outputOf = (index: number) => (saved[index] as { toolInvocation: { toolOutput: Record<string, unknown> } }).toolInvocation.toolOutput
+  assert.deepEqual(outputOf(1).note, { url: '/app/notes?id=n1&scope=personal' })
+  assert.deepEqual(outputOf(2).files, [{ fileId: 'f1' }, { fileId: 'f2' }])
+  assert.equal(outputOf(3).truncated, true)
+  for (const part of saved) {
+    const { toolInput, toolOutput } = (part as (typeof full)[number]).toolInvocation
+    for (const value of [toolInput, toolOutput] as Array<Record<string, unknown>>) {
+      // The kept details and the text share the 4,000 characters; the marker that says it was cut is extra.
+      const { summary, ...details } = value
+      assert.ok(JSON.stringify(details).length + String(summary ?? '').length < 4_100)
+    }
+  }
+  // Every save stage runs this again, so a second pass must change nothing.
+  assert.deepEqual(compact(saved as typeof full), saved)
+  assert.equal(assistantPartsIncomplete(saved), false)
+})
+
+test('only a reply missing steps, text or row details needs its full trace', () => {
+  const marker = '\n\n[truncated 900 chars for storage]'
+  const tool = (toolInput: unknown) => ({ type: 'tool-invocation', toolInvocation: { toolName: 'x', toolInput } })
+  assert.equal(assistantPartsIncomplete(undefined), false)
+  assert.equal(assistantPartsIncomplete([{ type: 'text', text: 'All here.' }, tool({ path: 'a' })]), false)
+  assert.equal(assistantPartsIncomplete([{ type: 'text', text: '[3 additional assistant parts omitted for storage]', storageOmittedParts: 3 }]), true)
+  assert.equal(assistantPartsIncomplete([{ type: 'text', text: `Cut${marker}` }]), true)
+  assert.equal(assistantPartsIncomplete([tool({ truncated: true, summary: `{"path":"a"${marker}` })]), true)
+})
+
+test('steps left out before the saved ones are marked once, and saving again keeps the mark', () => {
+  const parts = [{ type: 'text', text: 'Answer.' }]
+  const marked = markEarlierOmitted(parts)
+  assert.equal(assistantPartsIncomplete(marked), true)
+  assert.equal(markEarlierOmitted(marked), marked)
+  assert.deepEqual(compactAssistantPersistenceForConvex({ content: 'Answer.', parts: marked }).parts, marked)
+})
+
+test('only a cut answer counts as cut, however its start or end was removed', () => {
+  const says = (text: string) => ({ type: 'text', text })
+  assert.equal(assistantAnswerCut(undefined), false)
+  assert.equal(assistantAnswerCut([says('[earlier text omitted]\n\nnarration'), says('Whole answer.')]), false)
+  for (const cut of ['[earlier text omitted]\n\nthe end', '[earlier transcript content omitted]\n\nthe end',
+    '[Earlier text stored in full trace]\n\nthe end', 'the start\n\n[truncated 12 chars for storage]']) {
+    assert.equal(assistantAnswerCut([says('Narration.'), says(cut), { type: 'tool-invocation' }]), true, cut)
+    assert.equal(assistantPartsIncomplete([says(cut)]), true, cut)
+  }
 })

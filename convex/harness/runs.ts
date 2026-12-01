@@ -1881,6 +1881,8 @@ export const listMessageTranscriptSteps = query({
   args: {
     actorUserId: v.string(), workspaceId: v.string(), messageId: v.string(),
     afterSequence: v.optional(v.number()), serverSecret: v.string(),
+    /** Reads the newest steps, then the ones before `beforeSequence`. Each page is still oldest first. */
+    newestFirst: v.optional(v.boolean()), beforeSequence: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     requireHarnessServerSecret(args.serverSecret)
@@ -1897,8 +1899,24 @@ export const listMessageTranscriptSteps = query({
     if (args.afterSequence !== undefined && (!Number.isSafeInteger(args.afterSequence) || args.afterSequence < -1)) {
       throw new Error('Invalid transcript cursor.')
     }
-    const rows = await ctx.db.query('harnessTranscriptSteps').withIndex('by_runId_sequence', q =>
-      q.eq('runId', delivery.harnessRunId!).gt('sequence', args.afterSequence ?? -1)).order('asc').take(10)
+    const { beforeSequence } = args
+    if (beforeSequence !== undefined && (!args.newestFirst || !Number.isSafeInteger(beforeSequence) || beforeSequence < 0)) {
+      throw new Error('Invalid transcript cursor.')
+    }
+    const runId = delivery.harnessRunId
+    const steps = ctx.db.query('harnessTranscriptSteps')
+    // Each row is at most 240 KB, so a page of 25 stays well under Convex's 16 MB read limit.
+    const rows = args.newestFirst
+      ? (await steps.withIndex('by_runId_sequence', (q) => {
+        const run = q.eq('runId', runId)
+        return beforeSequence === undefined ? run : run.lt('sequence', beforeSequence)
+      }).order('desc').take(26))
+      : await steps.withIndex('by_runId_sequence', q => q.eq('runId', runId).gt('sequence', args.afterSequence ?? -1)).order('asc').take(10)
+    const hasEarlier = args.newestFirst === true && rows.length > 25
+    if (args.newestFirst) {
+      rows.length = Math.min(rows.length, 25)
+      rows.reverse()
+    }
     return {
       resultSummary: metadata?.resultSummary ?? null,
       steps: await Promise.all(rows.map(async row => ({
@@ -1910,7 +1928,7 @@ export const listMessageTranscriptSteps = query({
           fullPersistenceDigest: row.fullPersistenceDigest,
         } : {}),
       }))),
-      nextSequence: rows.length === 10 ? rows.at(-1)!.sequence : null,
+      nextSequence: args.newestFirst ? hasEarlier ? rows[0]!.sequence : null : rows.length === 10 ? rows.at(-1)!.sequence : null,
     }
   },
 })

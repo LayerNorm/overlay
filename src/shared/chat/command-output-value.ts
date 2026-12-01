@@ -1,4 +1,4 @@
-import { limitCommandOutput } from '@layernorm/overlay-agent-bridge-protocol'
+import { limitCommandOutput } from '@layernorm/overlay-agent-bridge-protocol/command-output-text'
 
 /**
  * A command's result in at most `maxChars` of JSON, or null for anything else. Only stdout and stderr are shortened,

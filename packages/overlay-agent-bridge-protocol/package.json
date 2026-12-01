@@ -27,6 +27,11 @@
       "import": "./dist/run-questions.js",
       "default": "./dist/run-questions.js"
     },
+    "./command-output-text": {
+      "types": "./dist/command-output-text.d.ts",
+      "import": "./dist/command-output-text.js",
+      "default": "./dist/command-output-text.js"
+    },
     "./run-plan": {
       "types": "./dist/run-plan.d.ts",
       "import": "./dist/run-plan.js",
