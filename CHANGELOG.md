@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Update cross-spawn to 7.1.2 to fix a critical Windows command injection bug. The owner approved installing it before it was seven days old, after its code was reviewed; every other package still waits.
 - Keep private thread IDs out of analytics, error reports and performance data, and turn off PostHog screen recording in the desktop app, where it could record private messages. Native crash dumps, sent only with diagnostics on, aren't covered.
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.
 - Prepare Agent Host and its bridge protocol 0.9.0, and use 0.9.0 in new computer setup commands. It brings file edits, image viewing, terminal typing and written private thread titles to people's own computers, and is the first Agent Host under the Business Source License.

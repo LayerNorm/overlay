@@ -360,6 +360,7 @@
   },
   "overrides": {
     "axios": "1.21.0",
+    "cross-spawn": "7.1.2",
     "devalue": "5.9.4",
     "follow-redirects": "1.16.2",
     "postcss": "8.5.26",
