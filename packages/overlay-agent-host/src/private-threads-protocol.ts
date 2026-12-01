@@ -1,13 +1,20 @@
 import type { UIMessage, UIMessageChunk } from 'ai'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { MAX_APPROVAL_ANSWERS, MAX_SEARCH_CHARACTERS, MAX_USER_MESSAGE_CHARACTERS } from './private-threads-limits.js'
 
 /**
  * The private-thread service speaks this protocol with Overlay Desktop over the
  * Node.js IPC channel of `overlay-agent-host private`. Nothing here goes to the network:
  * the only outbound calls are to the model provider the person chose.
  */
-export const PRIVATE_THREADS_PROTOCOL_VERSION = 1 as const
+export const PRIVATE_THREADS_PROTOCOL_VERSION = 2 as const
+
+/**
+ * Marks a host that returns pages, takes only new messages and reports activity (protocol version 2). Overlay Desktop
+ * looks for it in the bundled host before it offers them to the page.
+ */
+export const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
 
 export type PrivateUIMessage = UIMessage
 export type PrivateThreadOwner = { userId: string; workspaceId: string }
@@ -37,6 +44,8 @@ const folder = z.string().trim().min(1).max(4096).refine(isAbsolute, 'Folders mu
 const modelId = z.string().trim().min(1).max(200)
 const overlayOrigin = (message: string) => z.string().url().max(2_048)
   .refine(value => /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(value), message)
+/** When a token expires, by this computer's clock. */
+const tokenExpiry = z.number().int().positive().optional()
 /**
  * How this turn calls its model. Secrets are read by Overlay Desktop for this run only and never stored by the host:
  * a key from the Keychain, or a short-lived token for Overlay's model relay.
@@ -47,7 +56,11 @@ const turnModel = z.union([
     provider: z.literal('overlay'),
     /** An Overlay catalog id (`anthropic/claude-sonnet-4.6`) or the agent's connection (`byok/<connection>/<model>`). */
     modelId,
-    relay: z.object({ url: overlayOrigin('Overlay models need https.'), token: z.string().min(1).max(4_096) }).strict(),
+    relay: z.object({
+      url: overlayOrigin('Overlay models need https.'), token: z.string().min(1).max(4_096), expiresAt: tokenExpiry,
+    }).strict(),
+    /** The model's context window in Overlay's catalog, when it lists one. */
+    contextWindow: z.number().int().positive().optional(),
   }).strict(),
 ])
 export type PrivateTurnModel = z.output<typeof turnModel>
@@ -67,9 +80,61 @@ export const localMcpServerSchema = z.object({
 }).strict()
 export type LocalMcpServer = z.output<typeof localMcpServerSchema>
 
+/** Opaque: a page's `older`, `newer`, `next` value. The store checks its shape. */
+const cursor = z.string().min(1).max(250)
+const whole = z.number().int().min(0)
+const pageRequest = z.union([
+  z.object({ before: id }).strict(),
+  z.object({ after: id }).strict(),
+  z.object({ around: id }).strict(),
+])
+export type PrivatePageRequest = z.output<typeof pageRequest> | Record<string, never>
+
+/**
+ * All a page may add to a thread: one new message from the person, or their answers to the actions the latest saved
+ * reply is waiting for. Everything else in the thread comes from this computer's database.
+ */
+const newInput = z.union([
+  z.object({
+    message: z.object({
+      id,
+      text: z.string().min(1).refine(value => value.trim().length > 0, 'Write a message first.')
+        .refine(value => value.length <= MAX_USER_MESSAGE_CHARACTERS, 'This message is too long. Put the text in a file in the thread\'s folder instead.'),
+    }).strict(),
+  }).strict(),
+  z.object({
+    approvals: z.array(z.object({ id, approved: z.boolean(), reason: z.string().max(10_000).optional() }).strict())
+      .min(1).max(MAX_APPROVAL_ANSWERS),
+  }).strict(),
+])
+export type PrivateTurnInput = z.output<typeof newInput>
+
 export const privateRequestSchema = z.discriminatedUnion('method', [
-  z.object({ method: z.literal('list'), owner }).strict(),
-  z.object({ method: z.literal('get'), owner, threadId: id }).strict(),
+  z.object({ method: z.literal('list'), owner, after: cursor.optional() }).strict(),
+  /** The latest page of messages, or another one. */
+  z.object({
+    method: z.literal('get'), owner, threadId: id, page: pageRequest.optional(),
+    /** For pages older than `localThreadPages`, which can't load the rest of a large message. */
+    whole: z.literal(true).optional(),
+  }).strict(),
+  /** More of a message that was too large to send whole. */
+  z.object({
+    method: z.literal('pieces'), owner, threadId: id, messageId: id, revision: whole,
+    from: z.union([z.object({ before: cursor }).strict(), z.object({ after: cursor }).strict()]),
+  }).strict(),
+  /** One large part of such a message, a slice at a time. */
+  z.object({
+    method: z.literal('part'), owner, threadId: id, messageId: id, revision: whole, part: whole, from: whole,
+  }).strict(),
+  /** The thread's totals and its newest tool calls, or the ones before a cursor. */
+  z.object({ method: z.literal('activity'), owner, threadId: id, before: cursor.optional() }).strict(),
+  /** The person's search of one thread. */
+  z.object({
+    method: z.literal('search'), owner, threadId: id,
+    words: z.string().trim().min(1).max(MAX_SEARCH_CHARACTERS), after: cursor.optional(),
+  }).strict(),
+  /** A page of the files the thread changed. */
+  z.object({ method: z.literal('edits'), owner, threadId: id, after: cursor.optional() }).strict(),
   z.object({
     method: z.literal('create'),
     owner,
@@ -84,8 +149,7 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     owner,
     threadId: id,
     turnId: id,
-    /** The whole transcript as the page holds it, ending with the new user message or approval answers. */
-    messages: z.array(z.custom<PrivateUIMessage>(value => Boolean(value && typeof value === 'object'))).min(1).max(2_000),
+    input: newInput,
     model: turnModel,
     agent: z.object({
       name: z.string().trim().min(1).max(200),
@@ -102,6 +166,7 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     overlay: z.object({
       url: overlayOrigin('Overlay tools need https.'),
       token: z.string().min(1).max(4_096),
+      expiresAt: tokenExpiry,
     }).strict().optional(),
     /** MCP servers on this computer whose tools join this turn, when the agent's grant includes MCP servers. */
     localMcp: z.array(localMcpServerSchema).max(20).optional(),
@@ -128,9 +193,74 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
 export type PrivateRequest = z.input<typeof privateRequestSchema>
 export type ParsedPrivateRequest = z.output<typeof privateRequestSchema>
 
+/** Oldest message first. `older` and `newer` are the ids to ask for pages `before` and `after`, or null at that end. */
+export type PrivateMessagePage = {
+  messages: PrivateUIMessage[]
+  older: string | null
+  newer: string | null
+  /** Messages in this page that were too large to send whole. Their `parts` are only the pieces listed here, in order. */
+  shortened: PrivateShortened[]
+}
+/** A whole part, a slice of a long text part (`slice` counts them), or a placeholder for another large part (`large`). */
+export type PrivateMessagePiece = {
+  /** The part's place in the message. */
+  part: number
+  slice?: number
+  large?: true
+  /** The size of what this piece stands for. */
+  bytes: number
+  value: PrivateUIMessage['parts'][number]
+}
+/** Places to continue from, or null at that end of the message. */
+export type PrivateMessagePieces = { pieces: PrivateMessagePiece[]; older: string | null; newer: string | null }
+export type PrivateShortened = Omit<PrivateMessagePieces, 'pieces'> & {
+  messageId: string
+  /** Send back with every request for more. It changes when the message does. */
+  revision: number
+  /** The size of the whole message. */
+  bytes: number
+  pieces: Omit<PrivateMessagePiece, 'value'>[]
+}
+/** Some of a large part's JSON. `next` is where to continue, or null at its end. */
+export type PrivatePartSlice = { json: string; next: number | null }
+export type PrivateToolCall = {
+  messageId: string
+  toolCallId: string
+  name: string
+  /** The AI SDK's tool part state. */
+  state: string
+  input?: unknown
+  /** Without the images tools return. */
+  output?: unknown
+}
+export type PrivateActivity = {
+  plan: { steps: { id: string; title: string; status: string }[]; phase: 'active' | 'waiting' | 'ended' } | null
+  /** For the whole thread, not just this page. */
+  totals: { calls: number; files: number; added: number; removed: number }
+  /** Oldest first. `older` continues before them. */
+  calls: PrivateToolCall[]
+  older: string | null
+}
+export type PrivateEditPage = { edits: { path: string; added: number; removed: number }[]; next: string | null }
+
+export type PrivateMessageSearch = {
+  /** Newest message first. `number` counts messages from 1. */
+  results: { messageId: string; number: number; from: 'person' | 'agent'; excerpt: string }[]
+  /** Send back as `after` for older results. */
+  next: string | null
+  /** False while older messages are still being indexed. `next` then continues with them, even after a page without results. */
+  complete: boolean
+}
+
 export type PrivateResults = {
-  list: { threads: PrivateThread[]; running: string[] }
-  get: { thread: PrivateThread; messages: PrivateUIMessage[]; running: boolean }
+  list: { threads: PrivateThread[]; running: string[]; next: string | null }
+  get: { thread: PrivateThread; running: boolean } & PrivateMessagePage
+  /** Null when the message changed or is gone: read its page again. */
+  pieces: PrivateMessagePieces | null
+  part: PrivatePartSlice | null
+  activity: PrivateActivity
+  edits: PrivateEditPage
+  search: PrivateMessageSearch
   create: { thread: PrivateThread }
   send: { turnId: string }
   stop: { stopped: boolean }
@@ -145,11 +275,20 @@ export type PrivateTurnState = 'running' | 'finished' | 'stopped' | 'error'
 export type PrivateEvent =
   | { kind: 'chunk'; threadId: string; turnId: string; chunk: UIMessageChunk }
   | { kind: 'turn'; threadId: string; turnId: string; state: PrivateTurnState; error?: string }
-  | { kind: 'threads'; owner: PrivateThreadOwner }
+  | { kind: 'threads'; owner: PrivateThreadOwner; deletedThreadId?: string }
 
-export type PrivateIpcInbound = { type: 'request'; id: number; request: PrivateRequest }
+/** Which of the turn's tokens the host asks Overlay Desktop to renew. The desktop app knows whom the turn belongs to. */
+export type PrivateAccessKind = 'model' | 'tools'
+
+export type PrivateIpcInbound =
+  | { type: 'request'; id: number; request: PrivateRequest }
+  | { type: 'renewed'; id: number; ok: true; token: string; expiresAt: number }
+  /** `refused`: Overlay said no, which ends the turn. Otherwise it couldn't be asked. */
+  | { type: 'renewed'; id: number; ok: false; refused: boolean; error: string }
 export type PrivateIpcOutbound =
   | { type: 'ready'; protocolVersion: typeof PRIVATE_THREADS_PROTOCOL_VERSION; modelSources: typeof PRIVATE_MODEL_SOURCES; features?: string[] }
   | { type: 'response'; id: number; ok: true; result: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   | { type: 'event'; event: PrivateEvent }
+  | { type: 'renew'; id: number; turnId: string; kind: PrivateAccessKind }
+  | { type: 'cancelRenew'; id: number }

@@ -15,6 +15,7 @@ type Applied<Message> = ReadonlyMap<number, MessagePage<Message>>
 
 export type LoadedRow<Message> = {
   message: Message
+  position: MessagePosition
   /** The page it is on, for `keepPages`. */
   pageId: number
 }
@@ -73,7 +74,7 @@ export function useMessageWindow<Query extends PageQuery>({ query, args, threadK
   const shown = state.window
   const view = useMemo(() => {
     const rowsOf = (pages: MessageWindow<Message>['live']): LoadedRow<Message>[] =>
-      pages.flatMap(({ id, rows }) => (rows ?? []).map(({ message }) => ({ message, pageId: id })))
+      pages.flatMap(({ id, rows }) => (rows ?? []).map(({ message, position }) => ({ message, position, pageId: id })))
     const live = rowsOf(shown.live)
     return {
       ...windowStatus(shown),

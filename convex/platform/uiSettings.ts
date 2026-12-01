@@ -1,6 +1,7 @@
 import { v } from 'convex/values'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
+import { THREAD_MEMORY_REVISION } from '../../src/shared/chat/thread-memory'
 
 const themeValidator = v.union(v.literal('light'), v.literal('dark'))
 const chatModeValidator = v.union(v.literal('ask'), v.literal('act'))
@@ -124,6 +125,7 @@ export const getByServer = query({
     harnessFullTranscriptRevision: v.literal('full-public-v1'),
     personalChatParallelReadsRevision: v.literal('parallel-reads-v1'),
     livePublicStreamRevision: v.literal('incremental-v1'),
+    threadMemoryRevision: v.literal(THREAD_MEMORY_REVISION),
   }),
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
@@ -144,6 +146,7 @@ async function uiSettingsFor(ctx: QueryCtx, userId: string) {
     harnessFullTranscriptRevision: 'full-public-v1' as const,
     personalChatParallelReadsRevision: 'parallel-reads-v1' as const,
     livePublicStreamRevision: 'incremental-v1' as const,
+    threadMemoryRevision: THREAD_MEMORY_REVISION,
   }
   const settings = {
     theme: existing.theme,
@@ -179,6 +182,7 @@ async function uiSettingsFor(ctx: QueryCtx, userId: string) {
     harnessFullTranscriptRevision: 'full-public-v1' as const,
     personalChatParallelReadsRevision: 'parallel-reads-v1' as const,
     livePublicStreamRevision: 'incremental-v1' as const,
+    threadMemoryRevision: THREAD_MEMORY_REVISION,
     ...(safeModelId(existing.defaultActModelId) ? { defaultActModelId: safeModelId(existing.defaultActModelId) } : {}),
     ...(safeModelId(existing.defaultImageModelId) ? { defaultImageModelId: safeModelId(existing.defaultImageModelId) } : {}),
     ...(safeModelId(existing.defaultVideoModelId) ? { defaultVideoModelId: safeModelId(existing.defaultVideoModelId) } : {}),

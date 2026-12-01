@@ -73,7 +73,7 @@ type MessageScope =
   | { timeline: 'room'; conversationId: Id<'conversations'>; threadRootMessageId?: Id<'conversationMessages'> }
 
 /** What a message costs to send, including text kept in separate rows until it is read. */
-function messageBytes(message: Message): number {
+export function messageBytes(message: Message): number {
   return getConvexSize(message) + (message.remoteTextStored?.chunks ?? 0) * REMOTE_TEXT_CHUNK_CHARS
 }
 

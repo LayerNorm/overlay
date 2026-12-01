@@ -10,8 +10,6 @@ import {
   buildSkillDirectoryContext,
 } from '@/server/conversations/ActContextService'
 
-/** How many room messages the agent reads back. */
-const AGENT_HISTORY_MESSAGE_LIMIT = 24
 /** Roster lines are cheap, but a large channel should not crowd out the transcript. */
 const AGENT_ROSTER_LIMIT = 40
 export const CLOSED_AGENT_TURN_NOTE = '[This earlier turn ended without a reply. Its request is closed; do not resume it unless it is asked again.]'
@@ -36,8 +34,6 @@ export type AgentRoomParticipant = {
 export type AgentTurnContext = {
   /** Retrieval, memory, and skills, ready to append to the system prompt. */
   contextBlock: string
-  /** The room transcript as role-tagged messages. */
-  messages: ModelMessage[]
   /** Whether any memory was actually recalled, for logging. */
   recalledMemory: boolean
 }
@@ -65,8 +61,6 @@ export async function buildAgentTurnContext(args: {
   conversationType: 'personal' | 'dm' | 'channel'
   /** Whether a channel is public or private; part of deciding whether the room is shared. */
   channelVisibility?: string | null
-  history: readonly AgentRoomMessage[]
-  currentMessageId?: string
   idempotencyKey: string
   latestUserText: string
   memoryEnabled: boolean
@@ -177,12 +171,6 @@ export async function buildAgentTurnContext(args: {
 
   return {
     contextBlock,
-    messages: buildAgentMessages({
-      agentPrincipalId: args.agentPrincipalId,
-      history: args.history,
-      currentMessageId: args.currentMessageId,
-      participants: args.participants,
-    }),
     recalledMemory: Boolean(memoryContext.trim() || retrievalContext.trim()),
   }
 }
@@ -220,49 +208,52 @@ export function buildRoomContext(args: {
 }
 
 /**
- * Converts room history into role-tagged model messages.
- *
- * The agent's own past messages become `assistant` turns and everyone else's
- * become `user` turns, so the model can tell what it already said. Multiple
- * humans and multiple agents share the `user` role, so each line still carries
- * its author's name — that naming is display context inside the message, not a
- * substitute for the role.
+ * Who wrote a message, as the model is shown it. Several people and agents share the `user` role, so each line carries
+ * its author's name. That is context inside the message, not a substitute for the role.
  */
-export function buildAgentMessages(args: {
+function authoredLine(message: Omit<AgentRoomMessage, '_id'>, content: string, names: ReadonlyMap<string, string | undefined>): string {
+  const fallback = message.authorKind === 'agent' ? 'Agent' : 'Teammate'
+  const author = (message.authorPrincipalId ? names.get(message.authorPrincipalId) : undefined) || fallback
+  const outside = message.authorKind === 'agent' && message.modelId === MCP_AGENT_MODEL_ID
+  return `${author}${outside ? ` ${OUTSIDE_AGENT_AUTHOR_NOTE}` : ''}: ${content}`
+}
+
+function participantNames(participants: readonly AgentRoomParticipant[]): Map<string, string | undefined> {
+  return new Map(participants.map((participant) => [participant.principalId, participant.displayName?.trim()]))
+}
+
+/**
+ * Turns one room message into a model message. The agent's own past messages become `assistant` turns and everyone
+ * else's become `user` turns, so the model can tell what it already said. Null leaves out a message that says nothing.
+ */
+export function createAgentMessageConverter(args: {
   agentPrincipalId: string
-  history: readonly AgentRoomMessage[]
-  currentMessageId?: string
   participants: readonly AgentRoomParticipant[]
-}): ModelMessage[] {
-  const namesByPrincipalId = new Map(
-    args.participants.map((participant) => [participant.principalId, participant.displayName?.trim()]),
-  )
-  const history = args.history.filter((message) => !message.deletedAt)
-  const currentMessageIndex = args.currentMessageId
-    ? history.findIndex((message) => message._id === args.currentMessageId)
-    : -1
-  return history
-    .filter((message, index) => {
-      const isSelf = message.authorKind === 'agent'
-        && message.authorPrincipalId === args.agentPrincipalId
-      if (isSelf && currentMessageIndex >= 0 && index > currentMessageIndex) return false
-      if (isSelf) return message.status !== 'generating' || Boolean(message.content.trim())
-      return Boolean(message.content.trim())
-    })
-    .slice(-AGENT_HISTORY_MESSAGE_LIMIT)
-    .map((message) => {
-      const isSelf = message.authorKind === 'agent'
-        && message.authorPrincipalId === args.agentPrincipalId
-      if (isSelf) {
-        const closed = message.status === 'error'
-          || (!message.content.trim() && message.status !== 'generating')
-        return { role: 'assistant' as const, content: closed ? CLOSED_AGENT_TURN_NOTE : message.content }
-      }
-      const fallback = message.authorKind === 'agent' ? 'Agent' : 'Teammate'
-      const author = (message.authorPrincipalId
-        ? namesByPrincipalId.get(message.authorPrincipalId)
-        : undefined) ?? fallback
-      const outside = message.authorKind === 'agent' && message.modelId === MCP_AGENT_MODEL_ID
-      return { role: 'user' as const, content: `${author}${outside ? ` ${OUTSIDE_AGENT_AUTHOR_NOTE}` : ''}: ${message.content}` }
-    })
+}): (message: Omit<AgentRoomMessage, '_id'>, content?: string) => ModelMessage | null {
+  const names = participantNames(args.participants)
+  return (message, content = message.content) => {
+    if (message.deletedAt) return null
+    const said = Boolean(message.content.trim())
+    if (message.authorKind !== 'agent' || message.authorPrincipalId !== args.agentPrincipalId) {
+      return said ? { role: 'user', content: authoredLine(message, content, names) } : null
+    }
+    if (message.status === 'generating') return said ? { role: 'assistant', content } : null
+    const closed = message.status === 'error' || !said
+    return { role: 'assistant', content: closed ? CLOSED_AGENT_TURN_NOTE : content }
+  }
+}
+
+/**
+ * Names every author, including the agents themselves. All agents in a room share its summary, so it can't be written
+ * from one agent's point of view. Null leaves out what the messages themselves leave out.
+ */
+export function createRoomTranscriptFormatter(
+  participants: readonly AgentRoomParticipant[],
+): (message: Omit<AgentRoomMessage, '_id'>) => string | null {
+  const names = participantNames(participants)
+  return (message) => {
+    if (message.deletedAt || !message.content.trim()) return null
+    const failed = message.authorKind === 'agent' && message.status === 'error'
+    return authoredLine(message, failed ? CLOSED_AGENT_TURN_NOTE : message.content, names)
+  }
 }

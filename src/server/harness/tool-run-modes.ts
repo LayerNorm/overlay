@@ -14,6 +14,8 @@
  * Calls that conflict always run in the order the model emitted them.
  */
 
+import { READ_THREAD_HISTORY_TOOL, SEARCH_THREAD_HISTORY_TOOL } from '@/shared/chat/thread-memory'
+
 export type HarnessResourceLock = { key: string; exclusive: boolean }
 
 export type HarnessToolRunMode =
@@ -25,6 +27,7 @@ export type HarnessToolRunMode =
 const PARALLEL_TOOL_IDS = new Set([
   'search_knowledge', 'search_in_files', 'list_files', 'read_file',
   'search_memory', 'search_messages', 'list_chats', 'read_chat',
+  SEARCH_THREAD_HISTORY_TOOL, READ_THREAD_HISTORY_TOOL,
   'list_notes', 'list_skills', 'find_skills', 'load_skill', 'search_skill_registries',
   'list_automations', 'list_tasks', 'list_agents', 'read_agent_reply',
   'web_search', 'deep_search', 'web_fetch', 'search_mcp_tools',

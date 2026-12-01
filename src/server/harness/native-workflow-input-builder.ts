@@ -6,7 +6,12 @@ import { includedItemsOfMessage, includedItemsPrompt } from '@/shared/agents/inc
 import type { NativeHarnessWorkflowInput } from './native-workflow-input'
 import type { HarnessModelSettings } from './ports'
 import type { WorkspaceAgentReasoningLevel } from '@overlay/workspace-contracts'
+import type { ModelMessage } from 'ai'
+import { loadAgentRoomHistory } from '@/server/agents/agent-room-history'
 import { buildAgentSystemPrompt } from '@/server/agents/workspace-agent-invocation'
+import { readThreadModelLimits, threadHistoryBudget } from '@/server/chat/thread-memory/budget'
+import { startThreadSummary } from '@/server/workflows/thread-summary'
+import { estimateTextTokens } from '@/shared/chat/thread-memory'
 import { prepareWorkspaceAgentInputs } from '@/server/agents/workspace-agent-preparation'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
@@ -78,7 +83,7 @@ function assertPreparedRoomIdentity(
   run: AgentRun,
   prepared: PreparedWorkspaceInputs,
 ): void {
-  const triggeringMessage = prepared.room.history.find(message => message._id === run.userMessageId)
+  const triggeringMessage = prepared.room.triggeringMessage
   // An outside agent (joined over MCP) has no Overlay run to be a parent, so a turn its message starts is opened
   // for the person it acts for: the message is the agent's, the initiator is that person.
   const fromOutsideAgent = () => triggeringMessage?.authorKind === 'agent'
@@ -93,14 +98,44 @@ function assertPreparedRoomIdentity(
   }
 }
 
-function buildNativeWorkflowInput(
+/** The thread's history, sized to what this run's instructions and tools leave of the model's window. */
+async function loadNativeRoomHistory(
+  run: AgentRun,
+  prepared: PreparedWorkspaceInputs,
+  instructions: string,
+): Promise<ModelMessage[]> {
+  const { room, agent, threadRootMessageId } = prepared
+  const scope = {
+    actorUserId: run.userId, workspaceId: room.conversation.workspaceId!, conversationId: run.conversationId,
+    ...(threadRootMessageId ? { threadRootMessageId } : {}),
+  }
+  const fixedTokens = estimateTextTokens(instructions) + estimateTextTokens(JSON.stringify(prepared.toolDefinitions))
+  const history = await loadAgentRoomHistory({
+    scope,
+    agentPrincipalId: agent.principalId,
+    participants: room.participants,
+    request: room.triggeringMessage!,
+    budgetTokens: threadHistoryBudget(await readThreadModelLimits(prepared.modelId, run.userId), fixedTokens),
+    backendReady: prepared.threadMemoryReady,
+    collaboration: room.collaboration,
+  })
+  if (history.summarizeUntil) {
+    await startThreadSummary({
+      scope, kind: 'room', until: history.summarizeUntil, modelId: prepared.modelId,
+      billingProgrammaticSubjectId: `agent:${agent.id}`,
+    })
+  }
+  return history.messages
+}
+
+async function buildNativeWorkflowInput(
   args: NativeInputArgs,
   run: AgentRun,
   prepared: PreparedWorkspaceInputs,
   inheritedSharedRoom: boolean,
   work: ThreadWork | undefined,
   workBlock: string,
-): NativeHarnessWorkflowInput {
+): Promise<NativeHarnessWorkflowInput> {
   const room = prepared.room
   const sharedRoom = inheritedSharedRoom || isSharedRoom({
     conversationType: room.conversationType,
@@ -108,8 +143,18 @@ function buildNativeWorkflowInput(
     humanParticipants: room.participants.filter(participant => participant.principalType === 'human').length,
   })
   const settings = nativeWorkflowSettingsForReasoning(prepared.agent.reasoning)
-  const included = includedItemsPrompt(includedItemsOfMessage(room.history.find(message => message._id === run.userMessageId)))
+  const included = includedItemsPrompt(includedItemsOfMessage(room.triggeringMessage))
   const requested = args.parentRunId ? '' : agentToolRequestsPrompt(args.requestedToolIds ?? [])
+  const instructions = buildAgentSystemPrompt({
+    agentName: prepared.agent.name,
+    agentRole: prepared.agent.agentRole,
+    contextBlock: prepared.turnContext.contextBlock,
+    exposedToolIds: prepared.toolDefinitions.map(definition => definition.name),
+    hasTools: prepared.toolDefinitions.length > 0,
+    instructions: prepared.agent.instructions,
+    isDefaultMaster: Boolean(prepared.agent.isDefault),
+  }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : '')
+  const messages = await loadNativeRoomHistory(run, prepared, instructions)
   return {
     access: {
       actorUserId: run.userId,
@@ -132,18 +177,10 @@ function buildNativeWorkflowInput(
       ...(work ? { work, agentName: prepared.agent.name } : {}),
     },
     definitions: prepared.toolDefinitions,
-    instructions: buildAgentSystemPrompt({
-      agentName: prepared.agent.name,
-      agentRole: prepared.agent.agentRole,
-      contextBlock: prepared.turnContext.contextBlock,
-      exposedToolIds: prepared.toolDefinitions.map(definition => definition.name),
-      hasTools: prepared.toolDefinitions.length > 0,
-      instructions: prepared.agent.instructions,
-      isDefaultMaster: Boolean(prepared.agent.isDefault),
-    }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : ''),
+    instructions,
     // Never in a room others can read, where the agent's reply could reveal what the person is browsing.
-    messages: withCurrentTab(prepared.turnContext.messages, sharedRoom || args.parentRunId ? null : args.currentTab,
-      (content): (typeof prepared.turnContext.messages)[number] => ({ role: 'user', content })),
+    messages: withCurrentTab(messages, sharedRoom || args.parentRunId ? null : args.currentTab,
+      (content): ModelMessage => ({ role: 'user', content })),
     ...(settings ? { settings } : {}),
   }
 }
@@ -173,5 +210,5 @@ export async function buildNativeHarnessWorkflowInput(args: NativeInputArgs): Pr
   const prepared = await prepareNativeRoomInputs(args, run, inheritedSharedRoom, work)
   assertPreparedRoomIdentity(args, run, prepared)
   const workBlock = work ? await threadWorkInstructions({ work, workspaceId: args.workspaceId, actorUserId: run.userId }) : ''
-  return buildNativeWorkflowInput(args, run, prepared, inheritedSharedRoom, work, workBlock)
+  return await buildNativeWorkflowInput(args, run, prepared, inheritedSharedRoom, work, workBlock)
 }

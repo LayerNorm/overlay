@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   inherited: vi.fn(),
   preAdmission: vi.fn(),
+  history: vi.fn(),
+  startSummary: vi.fn(),
   server: {
     appData: { repositories: { conversations: { getLatestAgentRun: vi.fn() } } },
     chatUsagePolicy: { ensureBudgetNotLow: vi.fn() },
@@ -18,6 +20,12 @@ vi.mock('@/server/bootstrap', () => ({ getOverlayServerContext: () => mocks.serv
 vi.mock('@/server/conversations/ActConversationRepository', () => ({ asConversationId: (id: string) => id }))
 vi.mock('@/server/agents/workspace-agent-preparation', () => ({ prepareWorkspaceAgentInputs: mocks.prepare }))
 vi.mock('@/server/agents/workspace-agent-invocation', () => ({ buildAgentSystemPrompt: mocks.prompt }))
+vi.mock('@/server/agents/agent-room-history', () => ({ loadAgentRoomHistory: mocks.history }))
+vi.mock('@/server/chat/thread-memory/budget', () => ({
+  readThreadModelLimits: async () => ({ contextWindow: 128_000, maxOutputTokens: 32_000 }),
+  threadHistoryBudget: (_limits: unknown, fixedTokens: number) => 50_000 - fixedTokens,
+}))
+vi.mock('@/server/workflows/thread-summary', () => ({ startThreadSummary: mocks.startSummary }))
 vi.mock('./ConvexHarnessRepository', () => ({ ConvexHarnessRepository: class {
   get = mocks.get
   refreshRoomContextRestrictions = mocks.inherited
@@ -45,16 +53,35 @@ beforeEach(() => {
         { principalId: 'human-principal', principalType: 'human' },
         { principalId: 'agent-principal', principalType: 'agent' },
       ],
-      history: [{ _id: 'question', authorKind: 'human', authorPrincipalId: 'human-principal', content: 'Help' }],
+      triggeringMessage: { _id: 'question', authorKind: 'human', authorPrincipalId: 'human-principal', content: 'Help' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: 'Be useful', harness: 'overlay' },
     modelId: 'model-selected',
     requestFingerprint: 'fingerprint',
     turnId: 'turn',
-    turnContext: { contextBlock: 'Saved memory', messages: [{ role: 'user', content: 'Help' }] },
+    turnContext: { contextBlock: 'Saved memory' }, threadMemoryReady: true,
     toolDefinitions: [{ name: 'read_file', needsApproval: false, inputSchema: { type: 'object', properties: {} } }],
   })
   mocks.prompt.mockReturnValue('Complete system prompt')
+  mocks.history.mockResolvedValue({ messages: [{ role: 'user', content: 'Help' }], summarizeUntil: null })
+})
+
+test('history is loaded for the run\'s own thread, and older messages are summarized in the background', async () => {
+  const prepared = await mocks.prepare()
+  mocks.prepare.mockResolvedValue({ ...prepared, threadRootMessageId: 'root' })
+  const until = { createdAt: 5, creationTime: 6 }
+  mocks.history.mockResolvedValue({ messages: [{ role: 'user', content: 'Help' }], summarizeUntil: until })
+  await buildNativeHarnessWorkflowInput({
+    actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: true,
+  })
+  const scope = { actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', threadRootMessageId: 'root' }
+  const loaded = mocks.history.mock.calls[0]![0]
+  expect(loaded).toMatchObject({ scope, backendReady: true, agentPrincipalId: 'agent-principal', request: { _id: 'question' } })
+  // The instructions and tools are taken off first.
+  expect(loaded.budgetTokens).toBeLessThan(50_000)
+  expect(mocks.startSummary).toHaveBeenCalledExactlyOnceWith({
+    scope, kind: 'room', until, modelId: 'model-selected', billingProgrammaticSubjectId: 'agent:agent',
+  })
 })
 
 test('builds native input from the persisted delivery identity without reservation or executors', async () => {
@@ -115,11 +142,11 @@ test('a shared persisted parent keeps a one-human assignment child on shared-onl
         { principalId: 'agent-principal', principalType: 'agent' },
         { principalId: 'caller-principal', principalType: 'agent' },
       ],
-      history: [{ _id: 'question', authorKind: 'agent', authorPrincipalId: 'caller-principal', content: 'Task' }],
+      triggeringMessage: { _id: 'question', authorKind: 'agent', authorPrincipalId: 'caller-principal', content: 'Task' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: '', harness: 'overlay' },
     modelId: 'model-selected', requestFingerprint: 'fingerprint', turnId: 'turn',
-    turnContext: { contextBlock: '', messages: [] }, toolDefinitions: [],
+    turnContext: { contextBlock: '' }, toolDefinitions: [],
   })
   const input = await buildNativeHarnessWorkflowInput({
     actorUserId: 'user', workspaceId: 'workspace', conversationId: 'child-room',
@@ -188,11 +215,11 @@ test('rejects a stored triggering message with a different human principal', asy
   mocks.prepare.mockResolvedValueOnce({
     room: {
       conversation: { workspaceId: 'workspace', title: 'Room' },
-      conversationType: 'channel', participants: [], history: [{ _id: 'question', authorKind: 'human', authorPrincipalId: 'foreign' }],
+      conversationType: 'channel', participants: [], triggeringMessage: { _id: 'question', authorKind: 'human', authorPrincipalId: 'foreign' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: '', harness: 'overlay' },
     modelId: 'model', requestFingerprint: 'fp', turnId: 'turn',
-    turnContext: { contextBlock: '', messages: [] }, toolDefinitions: [],
+    turnContext: { contextBlock: '' }, toolDefinitions: [],
   })
   await expect(buildNativeHarnessWorkflowInput({
     actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: false,

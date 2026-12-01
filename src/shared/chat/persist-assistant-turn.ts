@@ -116,7 +116,7 @@ function withLineCounts(toolName: string, invocation: Record<string, unknown>): 
     : { ...toolOutput, linesAdded: description.added, linesRemoved: description.removed ?? 0 }
 }
 
-const TRUNCATED_TEXT = /\[truncated \d+ chars for storage\]$|^\[Earlier (?:response )?text (?:omitted for storage|stored in full trace)\]/
+const TRUNCATED_TEXT = /\[truncated \d+ chars for storage\]$|^\[Earlier (?:response )?text (?:omitted for storage|stored in full trace)\]|^\[earlier (?:text|transcript content) omitted\]/
 
 /**
  * Whether a saved reply is missing something its rows show: whole steps, cut text, or tool details saved before
@@ -132,6 +132,23 @@ export function assistantPartsIncomplete(parts: readonly unknown[] | undefined):
     const { toolInput, toolOutput } = part.toolInvocation as Record<string, unknown>
     return lostToolDetails(toolInput) || lostToolDetails(toolOutput)
   })
+}
+
+/** Whether the answer itself was cut, so part of what the reader sees is missing even with the work closed. */
+export function assistantAnswerCut(parts: readonly unknown[] | undefined): boolean {
+  const answer = (parts ?? []).findLast((value) => {
+    const part = value as { type?: unknown; text?: unknown } | null
+    return part?.type === 'text' && typeof part.text === 'string' && part.text.trim() !== ''
+  }) as { text: string } | undefined
+  return answer !== undefined && TRUNCATED_TEXT.test(answer.text)
+}
+
+const omissionText = (omitted: number) => `[${omitted} additional assistant parts omitted for storage]`
+
+/** Marks that steps before these parts were left out, when nothing in them says so already. */
+export function markEarlierOmitted(parts: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  return parts.some(isAssistantStorageOmission) ? parts
+    : [{ type: 'text', text: omissionText(1), storageOmittedParts: 1 }, ...parts]
 }
 
 export function isAssistantStorageOmission(part: Record<string, unknown>): boolean {
@@ -253,7 +270,7 @@ export function compactAssistantPersistenceForConvex(input: {
     parts.unshift({
       type: 'text',
       ...(typeof omissionId === 'string' && omissionId ? { id: omissionId } : {}),
-      text: `[${omittedParts} additional assistant parts omitted for storage]`,
+      text: omissionText(omittedParts),
       storageOmittedParts: omittedParts,
     })
   }

@@ -5,9 +5,11 @@ import { useConvex, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { projectActivePublicStreams } from '@/shared/chat/public-stream-projection'
-import { transcriptPageMessages } from '@/shared/chat/transcript-limits'
+import { MAX_PAGE_MESSAGES, transcriptPageMessages } from '@/shared/chat/transcript-limits'
+import type { MessagePosition, PageEdge } from '@/shared/chat/message-position'
 import { useLivePublicStreams } from './useLivePublicStreams'
 import { restoredPageSize, type TranscriptCacheEntry } from '@/shared/chat/transcript-cache'
+import { NO_THREAD_SEARCH, type ThreadSearch } from './thread-search'
 import { NO_TIMELINE_PAGING, useTimelinePaging } from './timeline-paging'
 import { useMessageWindow } from './useMessageWindow'
 import {
@@ -34,6 +36,11 @@ export function isConvexIdShape(id: string): boolean {
 
 const turnIdOf = (row: PersonalCachedRow) => row.message.turnId
 const NO_TURN = async () => false
+const NO_ROWS = async () => []
+/** What a chat the viewer can't read shows. */
+const NOTHING = {
+  conversationId: null, rows: [], paging: NO_TIMELINE_PAGING, openTurn: NO_TURN, readAll: NO_ROWS, search: NO_THREAD_SEARCH,
+}
 
 /** Read once per conversation visit: later write-backs must not change the page size mid-visit. */
 function useCachedPersonalTranscript(conversationId: string | null, workspaceId: string | null) {
@@ -93,8 +100,48 @@ function usePersonalTranscriptMemory({
       restored: true,
       paging: { ...NO_TIMELINE_PAGING, hasOlder: !cached.isDone },
       openTurn: NO_TURN,
+      readAll: NO_ROWS,
+      search: NO_THREAD_SEARCH,
     },
   }
+}
+
+/** Reads of one chat that aren't live: where a turn is, the whole chat for an export, and search. */
+function usePersonalReads(
+  args: { workspaceId: string; conversationId: Id<'conversations'> } | null,
+  openAround: (position: MessagePosition) => void,
+) {
+  const client = useConvex()
+  const openTurn = useCallback(async (turnId: string) => {
+    const place = args && await client.query(api.chat.personal.messagePlace, { ...args, turnId })
+    if (!place) return false
+    openAround(place)
+    return true
+  }, [args, client, openAround])
+  const readAll = useCallback(async () => {
+    const all: PersonalCachedRow[] = []
+    let oldest: PageEdge | undefined
+    for (;;) {
+      if (!args) throw new Error('This chat is not open.')
+      const page = await client.query(api.chat.personal.messagePage, {
+        ...args, direction: 'newer', limit: MAX_PAGE_MESSAGES, ...(oldest ? { oldest } : {}),
+      })
+      all.push(...page.messages.toReversed())
+      const newest = page.positions[0]
+      if (page.complete) return all
+      if (!newest) throw new Error('A page of this chat is missing.')
+      oldest = { ...newest, inclusive: false }
+    }
+  }, [args, client])
+  const search = useCallback<ThreadSearch>(async (query, cursor) => {
+    if (!args) return { matches: [], cursor: null }
+    const page = await client.query(api.chat.personal.search, { ...args, query, cursor })
+    return { cursor: page.cursor, matches: page.matches.map(match => ({
+      id: match.turnId, key: match.messageId, author: match.role === 'user' ? 'You' : 'Overlay',
+      excerpt: match.excerpt, createdAt: match.createdAt,
+    })) }
+  }, [args, client])
+  return { openTurn, readAll, search }
 }
 
 /**
@@ -118,7 +165,6 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
   const canReadMessages = canQuery && canRead && summaryInScope
   const settings = useQuery(api.platform.uiSettings.mine, canQuery && canRead ? {} : 'skip')
   const { cacheKey, cached } = useCachedPersonalTranscript(readable ? conversationId : null, workspaceId)
-  const client = useConvex()
   // Reads alongside the summary: a chat the viewer can't open returns no messages.
   const args = useMemo(() => readable
     ? { workspaceId: workspaceId!, conversationId: conversationId as Id<'conversations'> } : null,
@@ -133,12 +179,7 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
   })
   const { rows: loadedRows, liveCount, openAround } = messages
   const paging = useTimelinePaging(messages, turnIdOf)
-  const openTurn = useCallback(async (turnId: string) => {
-    const place = args && await client.query(api.chat.personal.messagePlace, { ...args, turnId })
-    if (!place) return false
-    openAround(place)
-    return true
-  }, [args, client, openAround])
+  const { openTurn, readAll, search } = usePersonalReads(args, openAround)
   const generatingMessageIds = loadedRows.map(row => row.message)
     .filter(row => row.message.conversationId === conversationId && row.message.status === 'generating')
     .slice(0, 50).map(row => row.message._id)
@@ -175,13 +216,10 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
   return {
     selectedSummary,
     transcript: {
-      conversationId: canReadMessages ? conversationId : null,
+      ...(canReadMessages ? { conversationId, rows, paging, openTurn, readAll, search } : NOTHING),
       restored: false,
-      rows: canReadMessages ? rows : [],
       status: transcriptStatus(canRead, canQuery, conversationId, selectedSummary !== undefined,
         summaryInScope, messages.loadingFirst),
-      paging: canReadMessages ? paging : NO_TIMELINE_PAGING,
-      openTurn: canReadMessages ? openTurn : NO_TURN,
     },
   }
 }

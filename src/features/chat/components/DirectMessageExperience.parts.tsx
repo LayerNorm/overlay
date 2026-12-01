@@ -1,7 +1,7 @@
 'use client'
 
 
-import { Fragment, memo, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useSearchParams, type useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import {
@@ -10,6 +10,7 @@ import {
   BellOff,
   Hash,
   MoreHorizontal,
+  Search,
   PanelRight,
   Pin,
   Share2,
@@ -31,10 +32,13 @@ import { ChatComposer } from './ChatComposer'
 import { ConversationEmptyHero } from './ConversationEmptyHero'
 import { RoomMessageRowsSkeleton } from './ChatSkeletons'
 import { ConversationScopeActionDialog } from './collaboration/ConversationScopeActionDialog'
-import { useQuery } from 'convex/react'
+import { useConvex, useQuery } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import type { ThreadSearch } from '@/components/providers/thread-search'
+import { ThreadSearchDialog } from './timeline/ThreadSearchDialog'
+import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from './timeline/NearbyRow'
 import { TimelineLoader } from './collaboration/TimelineLoader'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
@@ -47,6 +51,7 @@ import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { sameRoomMessageRowProps, type RoomMessageRowProps } from './collaboration/room-message-row'
 import {
+  roomMessageDomId,
   roomMessageRowKey,
   toRoomMessageView,
   type RoomMessageRecord,
@@ -201,6 +206,7 @@ export function RoomHeaderActions({
   setMenuOpen,
   menuTriggerRef,
   onShare,
+  onSearch,
 }: {
   vm: ReturnType<typeof useRoomViewModels>
   /** False when the host brings its own right sidebar, as agent threads do. */
@@ -215,6 +221,7 @@ export function RoomHeaderActions({
   setMenuOpen: Dispatch<SetStateAction<boolean>>
   menuTriggerRef: React.RefObject<HTMLButtonElement | null>
   onShare: () => void
+  onSearch: () => void
 }) {
   const { currentParticipant } = vm
   const { updateState: onUpdateState, archiveMenuAction: onArchive } = roomActions
@@ -240,6 +247,14 @@ export function RoomHeaderActions({
         align="end"
         className="w-48 p-1"
       >
+        <MenuButton
+          icon={Search}
+          label="Search in thread"
+          onClick={() => {
+            setMenuOpen(false)
+            onSearch()
+          }}
+        />
         {currentParticipant?.role === 'moderator' ? (
           <MenuButton
             icon={Share2}
@@ -500,6 +515,20 @@ function RoomEmptyState({
   )
 }
 
+/** Renders a message only near the screen. The live reply and the newest message always stay. */
+function RoomRow({ message, latest, children }: { message: RoomMessageRecord; latest: boolean; children: ReactNode }) {
+  return (
+    <NearbyRow
+      rowProps={{ id: roomMessageDomId(message.id), 'data-room-message': message.id }}
+      label={message.content.slice(0, ROW_LABEL_CHARS) || 'Message'}
+      keep={latest || message.status === 'generating' || Boolean(message.delivery)}
+      className="overlay-room-row min-w-0"
+    >
+      {children}
+    </NearbyRow>
+  )
+}
+
 export function RoomTranscript({
   transcript,
   readMarkers,
@@ -559,6 +588,7 @@ export function RoomTranscript({
         onScroll={onScroll}
         className={`h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-4 sm:py-4 ${hideScrollbar ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''}`}
       >
+        <NearbyRows scrollerRef={listRef}>
         <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 ? 'justify-center' : 'justify-end'}`}>
           {hasMoreMessages ? (
             <TimelineLoader label="Load older messages" loadingLabel="Loading older messages…"
@@ -598,12 +628,14 @@ export function RoomTranscript({
                       <span className="h-px flex-1 bg-rose-200 dark:bg-rose-900" />
                     </div>
                   ) : null}
-                  <RoomMessage
-                    message={message}
-                    ctx={ctx}
-                    grouped={grouped}
-                    hideToolbar={guided}
-                  />
+                  <RoomRow message={message} latest={index === mainMessages.length - 1}>
+                    <RoomMessage
+                      message={message}
+                      ctx={ctx}
+                      grouped={grouped}
+                      hideToolbar={guided}
+                    />
+                  </RoomRow>
                   {message.id === gapAfterId ? (
                     <TimelineLoader gap label="Load newer messages" loadingLabel="Loading newer messages…"
                       loading={loadingGap} onLoad={loadNewer} />
@@ -615,9 +647,49 @@ export function RoomTranscript({
           {footer}
           <div ref={turnSpacerRef} aria-hidden className="shrink-0" />
         </div>
+        </NearbyRows>
       </div>
     </div>
   )
+}
+
+/** What the side panels read: the room's messages, and which room they are from. */
+export function useRoomPanelTranscript<Message>(messages: Message[], workspaceId: string | null | undefined, conversationId: string) {
+  return useMemo(() => ({ messages, room: workspaceId ? { workspaceId, conversationId } : null }),
+    [conversationId, messages, workspaceId])
+}
+
+/** Searches a room and its replies. A result opens where it is, in its reply thread if it has one. Guided onboarding has none. */
+export function RoomSearch({ guided, workspaceId, ...props }: Omit<Parameters<typeof RoomSearchDialog>[0], 'workspaceId'> & {
+  guided: boolean
+  workspaceId: string | null | undefined
+}) {
+  return workspaceId && !guided ? <RoomSearchDialog workspaceId={workspaceId} {...props} /> : null
+}
+
+function RoomSearchDialog({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  workspaceId: string
+  conversationId: string
+  ctx: RoomMessageContext
+  onOpenMessage: (messageId: string) => void
+}) {
+  const client = useConvex()
+  const { currentPrincipalId, participants, directoryAgentsByPrincipal } = ctx
+  const search = useCallback<ThreadSearch>(async (query, cursor) => {
+    const page = await client.query(api.collaboration.rooms.search, {
+      workspaceId, conversationId: conversationId as Id<'conversations'>, query, cursor,
+    })
+    const authorOf = (principalId: string | null) => principalId === currentPrincipalId ? 'You'
+      : (principalId ? directoryAgentsByPrincipal.get(principalId)?.name : undefined)
+        ?? participants.find((participant) => participant.principalId === principalId)?.displayName ?? 'Someone'
+    return { cursor: page.cursor, matches: page.matches.map((match) => ({
+      id: match.messageId, key: match.messageId, author: match.authorName ?? authorOf(match.authorPrincipalId),
+      excerpt: match.excerpt, createdAt: match.createdAt,
+    })) }
+  }, [client, conversationId, currentPrincipalId, directoryAgentsByPrincipal, participants, workspaceId])
+  return <ThreadSearchDialog open={open} onOpenChange={onOpenChange} search={search} onOpenResult={onOpenMessage} />
 }
 
 /** Reads the pins when the panel opens, so they show wherever they are in the room's history. */
@@ -748,7 +820,9 @@ export function RoomSidePanel({
         root={<RoomMessage message={threadRoot} ctx={ctx} inThread />}
         messages={threadReplies.map((message) => (
           <Fragment key={roomMessageRowKey(message)}>
-            <RoomMessage message={message} ctx={ctx} inThread />
+            <RoomRow message={message} latest={message === threadReplies.at(-1)}>
+              <RoomMessage message={message} ctx={ctx} inThread />
+            </RoomRow>
             {message.id === paging.gapAfterId ? (
               <TimelineLoader gap label="Load newer replies" loadingLabel="Loading newer replies…"
                 loading={paging.loadingGap} onLoad={paging.loadNewer} />

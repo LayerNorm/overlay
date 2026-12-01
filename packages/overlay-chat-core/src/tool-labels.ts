@@ -211,6 +211,8 @@ export function getDescriptiveToolLabel(
     move_file: 'Moving a file',
     list_chats: 'Looking through your chats',
     read_chat: 'Reading a chat',
+    search_thread_history: 'Searching this thread',
+    read_thread_history: 'Reading earlier messages',
     list_notes: 'Listing your notes',
     list_tasks: 'Listing tasks',
     get_task: 'Opening a task',

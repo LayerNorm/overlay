@@ -9,6 +9,7 @@ const modules = import.meta.glob('./**/*.ts')
 const pageOf = makeFunctionReference<'query'>('collaboration/rooms:messagePage')
 const activityOf = makeFunctionReference<'query'>('collaboration/rooms:activityPage')
 const pinnedOf = makeFunctionReference<'query'>('collaboration/rooms:pinnedMessages')
+const searchIn = makeFunctionReference<'query'>('collaboration/rooms:search')
 const placeOf = makeFunctionReference<'query'>('collaboration/rooms:messagePlace')
 type Page = MessagePage<{ id: string; content: string }> & { newest: MessagePosition | null; oldest: MessagePosition | null }
 type Draft = { content: string; createdAt: number; reply?: boolean }
@@ -177,4 +178,33 @@ test('pins show wherever they are in the history, except deleted ones and for pe
   const read = (subject: string) => t.withIdentity({ subject }).query(pinnedOf, args) as Promise<Array<{ preview: string }>>
   expect((await read('alice')).map(pin => pin.preview)).toEqual(['oldest'])
   expect(await read('carol')).toEqual([])
+})
+
+test('search finds old messages and replies in this room only, and never deleted ones', async () => {
+  const { t, args, rootId } = await room([
+    { content: 'The zebra budget is 40', createdAt: 1 }, { content: 'zebra in a reply', createdAt: 2, reply: true },
+    ...Array.from({ length: 150 }, (_, index) => ({ content: `filler ${index}`, createdAt: index + 3 })),
+  ])
+  await t.run(async ctx => {
+    const { _id: _, _creationTime: __, ...conversation } = (await ctx.db.get(args.conversationId))!
+    const other = await ctx.db.insert('conversations', conversation)
+    const message = { userId: 'alice', role: 'user', mode: 'act', contentType: 'text' }
+    await ctx.db.insert('conversationMessages', { ...message, conversationId: other, turnId: 'other', content: 'zebra elsewhere', createdAt: 900 } as never)
+    await ctx.db.insert('conversationMessages', { ...message, conversationId: args.conversationId, turnId: 'gone', content: 'zebra deleted', createdAt: 901, deletedAt: 902 } as never)
+  })
+  const search = async (query: string, subject = 'alice') => {
+    const matches: Array<{ messageId: string; excerpt: string }> = []
+    let cursor: string | null = null
+    do {
+      const page = await t.withIdentity({ subject }).query(searchIn, { ...args, query, cursor }) as { matches: typeof matches; cursor: string | null }
+      matches.push(...page.matches)
+      cursor = page.cursor
+    } while (cursor)
+    return matches
+  }
+  const found = await search('zebra')
+  expect(found.map(match => match.excerpt).sort()).toEqual(['The zebra budget is 40', 'zebra in a reply'])
+  expect(found.map(match => match.messageId)).toContain(rootId)
+  expect(await search('  ?! ')).toEqual([])
+  expect(await search('zebra', 'carol')).toEqual([])
 })

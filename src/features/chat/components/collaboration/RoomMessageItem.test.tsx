@@ -391,3 +391,9 @@ test('unloading a page removes its messages but never the reader\'s own unsaved 
   const back = replaceLoadedRoomMessages([at('m1'), at('m3')], root, new Set(['m1', 'm3']))
   assert.equal(back.find((message) => message.id === 'm1')?.outsideTimeline, undefined)
 })
+
+test('messages sent at the same moment stay in the order they were saved, with unsaved ones last', () => {
+  const at = (id: string, insertedAt?: number) => ({ id, createdAt: 5, insertedAt })
+  const rows = [at('z-unsaved'), at('a', 3), at('z', 1), at('b-unsaved'), at('m', 2)]
+  assert.deepEqual(rows.sort(compareRoomMessageRecords).map((row) => row.id), ['z', 'm', 'a', 'b-unsaved', 'z-unsaved'])
+})

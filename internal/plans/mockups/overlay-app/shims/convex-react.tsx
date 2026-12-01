@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { getFunctionName } from 'convex/server'
 import { resolveMutation, resolveQuery, subscribeFixtures, fixtureVersion } from '../fixtures/convex'
 
@@ -12,6 +12,9 @@ const nameOf = (ref: unknown) => {
 function useFixtureVersion() {
   return useSyncExternalStore(subscribeFixtures, fixtureVersion, fixtureVersion)
 }
+
+/** How long a page of messages takes to arrive. `?delay=200` makes it slower. */
+const QUERY_DELAY_MS = Number(new URLSearchParams(globalThis.location.search).get('delay') ?? 0)
 
 /** Like Convex, a query nobody subscribed to yet answers undefined on its first render, then its value. */
 const delivered = new Set<string>()
@@ -41,10 +44,35 @@ export function useQuery(ref: unknown, ...rest: unknown[]) {
 
 export function useQueries(queries: Record<string, { query: unknown; args: Record<string, unknown> } | undefined>) {
   const version = useFixtureVersion()
-  const values = Object.entries(queries).map(([key, entry]) => [key, entry ? resolveQuery(nameOf(entry.query), entry.args ?? {}) : undefined] as const)
+  // Like Convex, a query keeps the same result object until its data changes, however the other queries change.
+  const cache = useRef({ version, results: new Map<string, unknown>() })
   const signature = JSON.stringify(Object.entries(queries).map(([key, entry]) => [key, entry ? nameOf(entry.query) : null, entry?.args ?? null]))
+  const answered = useSyncExternalStore(subscribeDeliveries, deliveryCount, deliveryCount)
+  const waiting = Object.values(queries).flatMap((entry) => entry ? [nameOf(entry.query) + ' ' + JSON.stringify(entry.args ?? {})] : [])
+    .filter((id) => !delivered.has(id)).join('\n')
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => {
+      for (const id of waiting.split('\n')) delivered.add(id)
+      deliveries += 1
+      deliveryListeners.forEach((listener) => listener())
+    }, QUERY_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [waiting])
+  return useMemo(() => {
+    const previous = cache.current.version === version ? cache.current.results : new Map<string, unknown>()
+    const results = new Map<string, unknown>()
+    const values = Object.entries(queries).map(([key, entry]) => {
+      if (!entry) return [key, undefined] as const
+      const id = nameOf(entry.query) + ' ' + JSON.stringify(entry.args ?? {})
+      if (!delivered.has(id)) return [key, undefined] as const
+      results.set(id, previous.has(id) ? previous.get(id) : resolveQuery(nameOf(entry.query), entry.args ?? {}))
+      return [key, results.get(id)] as const
+    })
+    cache.current = { version, results }
+    return Object.fromEntries(values)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => Object.fromEntries(values), [signature, version])
+  }, [signature, version, answered])
 }
 
 const noop = () => undefined

@@ -429,6 +429,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       responseSources={[...normalizedAssistant.sources, ...(trace.sources?.filter(source => !normalizedAssistant.sources.some(saved => saved.id === source.id)) ?? [])]}
       onWorkExpandedChange={trace.onWorkExpandedChange}
       workDetails={trace.workDetails}
+      replyDetails={trace.replyDetails}
       isStreaming={isStreaming}
       isTextStreaming={isTextStreaming}
       workedDurationMs={response.workedDurationMs}

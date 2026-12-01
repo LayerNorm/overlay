@@ -362,6 +362,8 @@ export function useRoomTranscript({
   /** The row the reader is on and its place on screen, kept up to date as they scroll. */
   const readingAnchorRef = useRef<RoomScrollAnchor | null>(null)
   const releaseAnchorRef = useRef<(() => void) | null>(null)
+  /** A jump is choosing where the reader goes, so nothing else may move them, and no page may load or unload. */
+  const jumpingRef = useRef(false)
   const newestRowRef = useRef<string | null>(null)
   const generatingMessages = messages.filter((message) => message.status === 'generating')
   const generatingTextLength = generatingMessages
@@ -440,7 +442,7 @@ export function useRoomTranscript({
   useLayoutEffect(() => {
     const node = listRef.current
     const anchor = readingAnchorRef.current
-    if (!node || !anchor || scrollIntent.followsLatest() || turnScroll.anchored.current) return
+    if (!node || !anchor || jumpingRef.current || scrollIntent.followsLatest() || turnScroll.anchored.current) return
     releaseAnchorRef.current?.()
     releaseAnchorRef.current = holdRoomScrollAnchor(node, anchor)
   }, [loadedRun, messages.length, scrollIntent, turnScroll.anchored])
@@ -448,21 +450,32 @@ export function useRoomTranscript({
   // Pages can leave the reader near an edge without scrolling, such as when the newest page fits on one screen.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      if (listRef.current && !loading) pageNearReader(listRef.current, mainPaging)
+      if (listRef.current && !loading && !jumpingRef.current) pageNearReader(listRef.current, mainPaging)
     })
     return () => window.cancelAnimationFrame(frame)
   }, [loading, mainPaging])
-  /** A jump sets its own place, so stop holding the old one. */
-  const forgetReadingPlace = useCallback(() => {
+  const mainPagingRef = useRef(mainPaging)
+  useEffect(() => { mainPagingRef.current = mainPaging }, [mainPaging])
+  /** Stops holding the reader's place, because a jump sets its own. Returns how to end the jump. */
+  const startJump = useCallback(() => {
+    jumpingRef.current = true
     readingAnchorRef.current = null
     releaseAnchorRef.current?.()
     releaseAnchorRef.current = null
-  }, [])
+    return () => {
+      jumpingRef.current = false
+      const node = listRef.current
+      if (!node) return
+      readingAnchorRef.current = scrollIntent.followsLatest() ? null : captureRoomScrollAnchor(node)
+      pageNearReader(node, mainPagingRef.current)
+    }
+  }, [scrollIntent])
 
   useEffect(() => () => {
     releaseAnchorRef.current?.()
     releaseAnchorRef.current = null
     readingAnchorRef.current = null
+    jumpingRef.current = false
   }, [conversationId])
 
   // Return a revisiting reader to the row they were reading, then let them take over.
@@ -540,8 +553,10 @@ export function useRoomTranscript({
         scrollSaveFrameRef.current = window.requestAnimationFrame(() => {
           scrollSaveFrameRef.current = null
           const anchor = captureRoomScrollAnchor(node)
-          readingAnchorRef.current = following ? null : anchor
-          pageNearReader(node, paging.main)
+          if (!jumpingRef.current) {
+            readingAnchorRef.current = following ? null : anchor
+            pageNearReader(node, paging.main)
+          }
           if (cacheKey) {
             transcriptCache.saveScroll(cacheKey, {
               atBottom: following || !anchor, anchorId: following ? null : anchor?.messageId ?? null, offset: anchor?.offset ?? 0,
@@ -571,7 +586,7 @@ export function useRoomTranscript({
     setStickToBottom,
     loadOlderMessages,
     paging,
-    forgetReadingPlace,
+    startJump,
     applyLiveRoomMessages,
     applyRoomSummary,
     setPaging,
@@ -1848,7 +1863,7 @@ export function useMessageNavigation({
   setRoomPanel,
   messages,
   paging,
-  forgetReadingPlace,
+  startJump,
   linkedMessageId,
 }: {
   listRef: RefObject<HTMLDivElement | null>
@@ -1861,7 +1876,7 @@ export function useMessageNavigation({
   setRoomPanel: Dispatch<SetStateAction<RoomPanelKind | null>>
   messages: OptimisticMessage[]
   paging: RoomPaging
-  forgetReadingPlace: () => void
+  startJump: () => () => void
   /** The message a link to this room points at. */
   linkedMessageId: string | null
 }) {
@@ -1876,19 +1891,20 @@ export function useMessageNavigation({
    * Scrolls a loaded message into view and flashes it. A reply only exists inside its thread, so the thread panel
    * opens first and the scroll happens there instead of in the main transcript.
    */
-  const revealMessage = useCallback((messageId: string, threadRootMessageId: string | null) => {
+  const revealMessage = useCallback((messageId: string, threadRootMessageId: string | null, instant = false) => {
     setThreadRootId(threadRootMessageId)
     setRoomPanel(threadRootMessageId ? 'thread' : null)
     setHighlightedMessageId(messageId)
     setStickToBottom(false)
-    forgetReadingPlace()
+    const endJump = startJump()
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         const element = document.getElementById(roomMessageDomId(messageId))
-        if (element) scrollRoomMessageIntoView(element)
+        if (element) scrollRoomMessageIntoView(element, { instant, onSettled: endJump })
+        else endJump()
       })
     })
-  }, [forgetReadingPlace, setRoomPanel, setStickToBottom, setThreadRootId])
+  }, [startJump, setRoomPanel, setStickToBottom, setThreadRootId])
 
   /** Shows any message in the room, loading the page around it first if needed. */
   const jumpToMessage = useCallback((messageId: string) => {
@@ -1898,9 +1914,11 @@ export function useMessageNavigation({
       return
     }
     setStickToBottom(false)
-    forgetReadingPlace()
+    // Until the page arrives, the reader is still at the live end, where paging would drop it again.
+    const endJump = startJump()
     openMessage(messageId).then((place) => {
       if (!place) {
+        endJump()
         toast.error('That message isn’t available.')
         return
       }
@@ -1909,8 +1927,11 @@ export function useMessageNavigation({
         setRoomPanel('thread')
       }
       setOpeningMessageId(messageId)
-    }).catch(() => toast.error('Couldn’t open that message. Try again.'))
-  }, [forgetReadingPlace, messagesRef, openMessage, revealMessage, setRoomPanel, setStickToBottom, setThreadRootId])
+    }).catch(() => {
+      endJump()
+      toast.error('Couldn’t open that message. Try again.')
+    })
+  }, [startJump, messagesRef, openMessage, revealMessage, setRoomPanel, setStickToBottom, setThreadRootId])
 
   const openingMessage = openingMessageId
     ? messages.find((message) => message.id === openingMessageId && !message.outsideTimeline) : undefined
@@ -1918,7 +1939,7 @@ export function useMessageNavigation({
     if (!openingMessage) return
     queueMicrotask(() => {
       setOpeningMessageId(null)
-      revealMessage(openingMessage.id, openingMessage.threadRootMessageId ?? null)
+      revealMessage(openingMessage.id, openingMessage.threadRootMessageId ?? null, true)
     })
   }, [openingMessage, revealMessage])
 
@@ -1926,13 +1947,14 @@ export function useMessageNavigation({
     const node = listRef.current
     if (!node) return
     releaseTurnAnchor?.()
-    forgetReadingPlace()
+    setOpeningMessageId(null)
+    startJump()()
     showLatest()
     setStickToBottom(true)
     node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
     setNewMessageCount(0)
     void markVisibleRead()
-  }, [forgetReadingPlace, listRef, markVisibleRead, setNewMessageCount, setStickToBottom, showLatest, releaseTurnAnchor])
+  }, [startJump, listRef, markVisibleRead, setNewMessageCount, setStickToBottom, showLatest, releaseTurnAnchor])
 
   useEffect(() => {
     if (!linkedMessageId || linkOpenedRef.current === linkedMessageId || openMessage === NO_ROOM_PAGING.openMessage) return
@@ -2474,7 +2496,7 @@ export function useDirectMessageRoom({
     setRoomPanel,
     messages: transcript.messages,
     paging: transcript.paging,
-    forgetReadingPlace: transcript.forgetReadingPlace,
+    startJump: transcript.startJump,
     linkedMessageId,
   })
   const buildWorkspaceHref = useWorkspaceHref()

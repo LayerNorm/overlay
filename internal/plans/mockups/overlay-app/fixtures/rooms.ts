@@ -1,3 +1,5 @@
+import type { MessagePageRange } from '@/shared/chat/message-position'
+import { pageOf } from './pages'
 import { defineMutations, defineQueries } from './convex'
 import { route } from './fetch'
 import { AGENTS, PEOPLE, VIEWER_PRINCIPAL } from './agents'
@@ -82,6 +84,13 @@ const LAUNCH_PLAN = `Here's the plan for the Q4 launch. I've split it across the
 4. **Ledger** models the revenue impact of the Business price change.
 
 I'll check in each morning and flag anything that slips.`
+
+/** One timeline of a room, oldest first: the main one, or a reply thread. */
+function timeline(conversationId: string, threadRootMessageId?: string) {
+  return (roomById(conversationId)?.messages ?? [])
+    .filter((entry) => entry.threadRootMessageId === threadRootMessageId)
+    .sort((a, b) => a.createdAt - b.createdAt)
+}
 
 const rooms: Room[] = []
 
@@ -240,15 +249,31 @@ export function installRoomFixtures() {
         presence: [],
       }
     },
-    'collaboration/rooms:messages': ({ conversationId, threadRootMessageId }: { conversationId: string; threadRootMessageId?: string }) => {
-      const room = roomById(conversationId)
-      const page = (room?.messages ?? []).filter((entry) => entry.threadRootMessageId === threadRootMessageId).slice().sort((a, b) => b.createdAt - a.createdAt)
-      return { page, isDone: true, continueCursor: '' }
+    'collaboration/rooms:messagePage': ({ conversationId, threadRootMessageId, ...range }: { conversationId: string; threadRootMessageId?: string } & MessagePageRange) => (
+      pageOf(timeline(conversationId, threadRootMessageId), range)
+    ),
+    'collaboration/rooms:activityPage': ({ conversationId, ...range }: { conversationId: string } & MessagePageRange) => pageOf(timeline(conversationId), range),
+    'collaboration/rooms:messagePlace': ({ conversationId, messageId }: { conversationId: string; messageId: string }) => {
+      const found = roomById(conversationId)?.messages.find((entry) => entry.id === messageId)
+      if (!found) return null
+      const threadRootMessageId = found.threadRootMessageId ?? null
+      return { createdAt: found.createdAt, insertedAt: timeline(conversationId, found.threadRootMessageId).indexOf(found), threadRootMessageId }
     },
+    'collaboration/rooms:pinnedMessages': [],
+    'collaboration/rooms:search': ({ conversationId, query }: { conversationId: string; query: string }) => ({
+      cursor: null,
+      matches: (roomById(conversationId)?.messages ?? []).filter((entry) => entry.content.toLowerCase().includes(query.toLowerCase())).slice(-10).reverse().map((entry) => ({
+        messageId: entry.id, turnId: entry.turnId, role: entry.authorKind === 'agent' ? 'assistant' : 'user',
+        authorPrincipalId: entry.authorPrincipalId, authorName: null, createdAt: entry.createdAt, excerpt: entry.content.slice(0, 160),
+      })),
+    }),
     'collaboration/rooms:message': ({ conversationId, messageId }: { conversationId: string; messageId: string }) => roomById(conversationId)?.messages.find((entry) => entry.id === messageId) ?? null,
     'collaboration/rooms:activePublicStreams': [],
     'collaboration/rooms:runLiveness': null,
-    'collaboration/rooms:access': ({ conversationId }: { conversationId: string }) => (roomById(conversationId) ? { canRead: true, canWrite: true, canManage: true } : null),
+    'collaboration/rooms:access': ({ conversationId }: { conversationId: string }) => {
+      const room = roomById(conversationId)
+      return room ? { title: room.title, conversationType: room.kind === 'channel' ? 'channel' : 'dm', externalPlatform: null, isAgentThread: room.kind === 'agent' } : null
+    },
     'collaboration/rooms:compatibility': { compatibility: { readOnly: false } },
     'collaboration/rooms:scope': ({ conversationId }: { conversationId: string }) => { const room = ROOMS.find((entry) => entry.id === conversationId); return room ? { conversationType: room.kind === 'channel' ? 'channel' : 'dm', scope: room.agentId === 'agent_chief' ? 'personal' : 'workspace' } : null },
   })

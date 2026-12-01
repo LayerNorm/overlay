@@ -521,7 +521,7 @@ There is no connection polling in the browser.
 
 Convex list queries for conversations, notes, and automations now accept `limit` and cursor parameters (`beforeLastModified` for conversations, `beforeUpdatedAt` for others). The default page size is 100 (down from unbounded/200/300). Over-fetch is bounded at 3x the page limit to account for in-memory filters. The BFF `paginateArray` helper still handles final client-facing pagination on the merged result.
 
-`watchMessages` now accepts an optional `limit` parameter. When provided, it watches only the most recent N messages (the "tail") instead of the entire transcript. The client passes `limit=200` by default; older history is loaded on demand via `getRecentMessages`.
+No message read is unbounded. Clients page threads through `messagePage` ([Long threads](./long-threads.md)). `GET /api/v1/conversations?messages=true` always returns one page of at most 100, with `hasMore` and `earliestCreatedAt` (the next page's `beforeCreatedAt`). Server code that needs one exchange reads `chat/conversations:getTurnMessages`.
 
 ## One-time migrations
 
@@ -574,11 +574,9 @@ Relative links in markdown files resolve through `files/browse:children`, which 
 
 ## Agent and workflow efficiency (Phase D)
 
-### Summary + unsummarized tail context loading
+### Thread history
 
-`ActContextService.buildMessagesForModel` now loads the conversation context summary first (via `getContextSummary`), then loads only messages at or after `summarizedThroughCreatedAt` using the new `getMessagesSince` Convex query. This replaces the previous behavior of loading the full conversation history via `getMessages` every turn and then compacting it. The summary is injected by `compactMessagesForContext` as before, but the initial load is bounded to the unsummarized tail.
-
-New Convex query: `chat/conversations:getMessagesSince` — accepts `sinceCreatedAt` and returns only messages at or after that timestamp. Falls back to full history when no cursor is provided.
+Every cloud turn sends a saved summary plus the newest messages that fit its model's context window, read in bounded pages. See `thread-memory.md`.
 
 ### Token-budgeted memory and skill context
 

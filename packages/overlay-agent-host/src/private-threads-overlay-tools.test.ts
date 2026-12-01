@@ -10,7 +10,7 @@ test('Stop while the tool list is loading ends the wait and closes the connectio
   const stop = new AbortController()
   const reasons: string[] = []
   const pending = connectOverlayTools(access, {
-    signal: stop.signal,
+    signal: stop.signal, fetch,
     onUnavailable: (reason) => reasons.push(reason),
     connect: (async () => client) as never,
   })
@@ -26,7 +26,7 @@ test('a connection that finishes after Stop is closed', async () => {
   const client = { tools: async () => ({}), close: async () => { closed++ }, instructions: '' }
   const stop = new AbortController()
   const pending = connectOverlayTools(access, {
-    signal: stop.signal,
+    signal: stop.signal, fetch,
     connect: (() => new Promise((resolve) => { finish = resolve })) as never,
   })
   stop.abort(new Error('stopped'))

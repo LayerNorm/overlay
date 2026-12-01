@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import type { LanguageModelV4Prompt } from '@ai-sdk/provider'
-import { compactHarnessPrompt } from '@/server/chat/context-compaction'
+import { compactHarnessPrompt } from '@/server/chat/context-compaction-core'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/server/observability/logger', () => ({ logger: { warn: vi.fn() } }))

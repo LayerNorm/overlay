@@ -30,6 +30,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePanelScopeState } from '@/hooks/use-panel-scope'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
+import { NO_THREAD_SEARCH, type ThreadSearch } from './thread-search'
 import { NO_TIMELINE_PAGING, type TimelinePaging } from './timeline-paging'
 import { TranscriptCacheScopeProvider } from './transcript-cache-client'
 import { PersonalChatErrorBoundary } from './personal-chat-error-boundary'
@@ -69,6 +70,9 @@ type PersonalChatTranscript = {
   paging: TimelinePaging
   /** Loads the page around a turn. False when it isn't in this chat. */
   openTurn(turnId: string): Promise<boolean>
+  /** Reads the whole chat a page at a time, oldest first, without keeping it loaded. Fails rather than miss a page. */
+  readAll(): Promise<PersonalTranscriptRow[]>
+  search: ThreadSearch
 }
 
 type PersonalChatExecution = NativePersonalExecutionState
@@ -115,6 +119,8 @@ const emptyTranscript: PersonalChatTranscript = {
   status: 'disabled',
   paging: NO_TIMELINE_PAGING,
   openTurn: async () => false,
+  readAll: async () => [],
+  search: NO_THREAD_SEARCH,
 }
 
 const emptyExecution: PersonalChatExecution = { status: 'disabled', value: null }

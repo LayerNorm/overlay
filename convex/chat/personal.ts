@@ -3,6 +3,7 @@ import { convexToJson, v } from 'convex/values'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { deleteChunksForSource } from '../knowledge/knowledge'
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetSummariesOf } from '../lib/threadSummaries'
 import { generatedUiData } from './conversations'
 import { normalizeGeneratedUiData } from '../../packages/overlay-chat-core/src/generated-ui'
 import { nativePersonalChatScope, requireNativePersonalChat, requireNativeWorkspace } from '../lib/nativeViewer'
@@ -20,11 +21,13 @@ import { ACTIVE_AGENT_RUN_STATUSES } from '@/shared/agents/agent-run'
 import { publicPersonalRun } from '../lib/nativePersonalExecution'
 import { publicStreamCursorValidator, readActivePublicStreamUpdates, readActivePublicStreams } from '../lib/publicStreamRead'
 import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
+import { comparePositions } from '@/shared/chat/message-position'
+import { copyBranchPage } from './branchCopy'
+import { searchThread } from '../lib/threadSearch'
 import { resolveChatActivity } from '@/shared/agents/thread-activity'
 
 const resourceArgs = { workspaceId: v.string(), conversationId: v.id('conversations') }
 const chatScope = v.union(v.literal('personal'), v.literal('workspace'))
-const MAX_BRANCH_MESSAGES = 500
 type Access = Awaited<ReturnType<typeof requireNativePersonalChat>>
 
 const summaryValidator = v.object({
@@ -193,6 +196,13 @@ export const messagePage = query({
     const page = await readMessagePage(ctx, { timeline: 'all', conversationId: args.conversationId }, args)
     return { ...page, messages: await personalMessageRows(ctx, args, access, page.messages) }
   },
+})
+
+/** Searches a chat's messages, including ones that aren't loaded. */
+export const search = query({
+  args: { ...resourceArgs, query: v.string(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => await optionalMessageAccess(ctx, args)
+    ? await searchThread(ctx, args.conversationId, args) : { matches: [], cursor: null },
 })
 
 /** Where a message, or a turn's first message, is, so its page can be opened. Null if it can't be read. */
@@ -484,6 +494,7 @@ export const deleteTurn = mutation({
     for (const message of messages) {
       await assertNativeThreadWritable(ctx, access.conversation, message.threadRootMessageId ?? message._id)
     }
+    await forgetSummariesOf(ctx, messages)
     // Remove knowledge chunks in the same transaction so deleted text is not retrievable.
     await Promise.all(messages.flatMap(message => [
       deleteChunksForSource(ctx.db, 'message', message._id),
@@ -518,6 +529,7 @@ export const setGeneratedUi = mutation({
     if (!changed) throw new Error('GENERATED_UI_NOT_FOUND')
     await admitWrite(ctx, access.userId)
     const now = Date.now()
+    await forgetSummariesOf(ctx, [message])
     await ctx.db.patch(args.messageId, { parts, updatedAt: now })
     await ctx.db.patch(args.conversationId, { lastModified: now, updatedAt: now })
     return null
@@ -542,6 +554,7 @@ export const addAssistantNote = mutation({
     const now = Date.now()
     const existing = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', turnId).eq('role', 'assistant')).first()
+    if (existing) await forgetSummariesOf(ctx, [existing])
     const payload = { content: text, parts: [{ type: 'text' as const, text }], status: 'completed' as const, updatedAt: now }
     const messageId = existing
       ? (await ctx.db.patch(existing._id, payload), existing._id)
@@ -561,12 +574,11 @@ export const branch = mutation({
   handler: async (ctx, args) => {
     const access = await requireNativePersonalChat(ctx, args)
     await requireNativeCapability(ctx, access.userId, 'conversations.read')
-    const rows = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', args.conversationId))
-      .order('asc').take(MAX_BRANCH_MESSAGES + 1)
-    const lastIndex = rows.findLastIndex(message => message.turnId === args.turnId)
-    if (lastIndex < 0) throw new Error('TURN_NOT_FOUND')
-    if (rows.length > MAX_BRANCH_MESSAGES) throw new Error('BRANCH_TOO_LONG')
+    const turn = await ctx.db.query('conversationMessages')
+      .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', args.turnId))
+      .collect()
+    const last = turn.map(messagePosition).sort(comparePositions).at(-1)
+    if (!last) throw new Error('TURN_NOT_FOUND')
     const { conversation } = access
     const conversationId = await createPersonalConversation(ctx, {
       workspaceId: args.workspaceId, clientId: args.clientId,
@@ -578,19 +590,10 @@ export const branch = mutation({
     const copied = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversationId)).first()
     if (copied) return conversationId
-    const now = Date.now()
-    for (const message of await hydrateRemoteMessages(ctx, rows.slice(0, lastIndex + 1))) {
-      if (message.role !== 'user' && message.role !== 'assistant') continue
-      const parts = message.parts?.filter(part => part.type === 'text' || part.type === 'file')
-      const content = message.content?.trim() || (message.role === 'assistant' ? '[Response]' : '[Message]')
-      const messageId = await ctx.db.insert('conversationMessages', {
-        conversationId, userId: access.userId, turnId: message.turnId, role: message.role, mode: message.mode ?? 'act',
-        content, contentType: message.contentType ?? 'text', parts: parts?.length ? parts : [{ type: 'text', text: content }],
-        modelId: message.modelId, variantIndex: message.variantIndex, replyToTurnId: message.replyToTurnId,
-        replySnippet: message.replySnippet, status: 'completed', createdAt: message.createdAt, updatedAt: now,
-      })
-      await ctx.scheduler.runAfter(0, internal.knowledge.knowledge.reindexMessageInternal, { messageId })
-    }
+    await copyBranchPage(ctx, {
+      sourceId: args.conversationId, branchId: conversationId, userId: access.userId, kind: 'personal',
+      newest: { ...last, inclusive: true },
+    })
     return conversationId
   },
 })

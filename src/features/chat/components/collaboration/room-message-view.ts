@@ -53,6 +53,8 @@ export type RoomMessageRecord = {
   parts?: RoomMessagePart[]
   agentPlan?: RoomMessageView['plan']
   createdAt: number
+  /** When the server saved it, which orders messages with the same `createdAt`. An unsaved message has none. */
+  insertedAt?: number
   updatedAt?: number
   eventSequence?: number
   editedAt?: number
@@ -79,8 +81,11 @@ export function isRoomAgentResponding(messages: readonly Pick<RoomMessageRecord,
 }
 
 /** Stable ordering and optimistic reconciliation for room messages. */
-export function compareRoomMessageRecords(left: Pick<RoomMessageRecord, 'id' | 'createdAt'>, right: Pick<RoomMessageRecord, 'id' | 'createdAt'>): number {
-  return left.createdAt - right.createdAt || left.id.localeCompare(right.id)
+type OrderedRecord = Pick<RoomMessageRecord, 'id' | 'createdAt' | 'insertedAt'>
+export function compareRoomMessageRecords(left: OrderedRecord, right: OrderedRecord): number {
+  if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt
+  if (left.insertedAt === right.insertedAt) return left.id.localeCompare(right.id)
+  return (left.insertedAt ?? Number.POSITIVE_INFINITY) - (right.insertedAt ?? Number.POSITIVE_INFINITY)
 }
 
 function isNewerRoomMessage(message: RoomMessageRecord, existing: RoomMessageRecord): boolean {
@@ -337,23 +342,39 @@ export function createRoomScrollIntent() {
 /**
  * Centres a room message in its scroller. Off-screen rows keep estimated heights
  * until they render, so keep the target centred through bounded layout settling
- * unless the user takes over.
+ * unless the user takes over. `instant` skips the animation, for a message that
+ * was far enough away to need loading. `onSettled` runs once, when it ends.
  */
-export function scrollRoomMessageIntoView(element: HTMLElement): void {
-  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+export function scrollRoomMessageIntoView(element: HTMLElement, { instant = false, find, onSettled = () => {} }: {
+  instant?: boolean
+  /** Finds the row again, for one without an id. */
+  find?: () => Element | null
+  onSettled?: () => void
+} = {}): void {
+  element.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'center' })
   const view = element.ownerDocument.defaultView
   const scroller = view ? scrollParent(element, view) : null
-  if (!view || !scroller) return
+  if (!view || !scroller) {
+    onSettled()
+    return
+  }
   let frame: number | undefined
+  let settled = false
   const cleanup = () => {
+    if (settled) return
+    settled = true
     view.clearTimeout(timer)
     if (frame !== undefined) view.cancelAnimationFrame(frame)
     scroller.removeEventListener('scrollend', start)
     for (const type of JUMP_CANCEL_EVENTS) view.removeEventListener(type, cleanup, { capture: true })
+    onSettled()
   }
+  // The row's element is replaced when it starts or stops rendering, so find it again each time.
+  const { id } = element
   const correct = () => {
-    if (element.isConnected && Math.abs(centerOffset(element, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
-      element.scrollIntoView({ behavior: 'instant', block: 'center' })
+    const row = element.isConnected ? element : find ? find() : id ? element.ownerDocument.getElementById(id) : null
+    if (row?.isConnected && Math.abs(centerOffset(row as HTMLElement, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
+      row.scrollIntoView({ behavior: 'instant', block: 'center' })
     }
   }
   const settle = () => {
@@ -365,7 +386,8 @@ export function scrollRoomMessageIntoView(element: HTMLElement): void {
     settle()
   }
   for (const type of JUMP_CANCEL_EVENTS) view.addEventListener(type, cleanup, { capture: true, passive: true })
-  scroller.addEventListener('scrollend', start)
+  if (instant) settle()
+  else scroller.addEventListener('scrollend', start)
   const timer = view.setTimeout(() => { correct(); cleanup() }, JUMP_SETTLE_TIMEOUT_MS)
 }
 

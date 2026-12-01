@@ -1,0 +1,39 @@
+import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES } from './private-threads-limits.js'
+import { jsonWithoutImages } from './private-threads-messages.js'
+import { IMAGE_NOT_KEPT, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
+import type { PrivateUIMessage } from './private-threads-protocol.js'
+
+/**
+ * Drops screenshots and viewed images from finished turns; the tool row keeps its size and the model is told to take a new one.
+ * `keepLast` keeps the images of a turn that is continuing (an approval answered mid-turn).
+ */
+export function withoutToolImages(messages: PrivateUIMessage[], options: { keepLast: boolean }): PrivateUIMessage[] {
+  return messages.map((message, index) => {
+    if (message.role !== 'assistant' || (options.keepLast && index === messages.length - 1)) return message
+    let changed = false
+    const parts = message.parts.map((part) => {
+      const output = (part as { type: string; output?: unknown }).output
+      if ((part.type !== 'tool-computer_screenshot' && part.type !== 'tool-computer_view_image') || !output || typeof output !== 'object' || !('imageBase64' in output)) return part
+      changed = true
+      const { imageBase64: _image, ...rest } = output as Record<string, unknown>
+      void _image
+      return { ...part, output: { ...rest, message: part.type === 'tool-computer_screenshot' ? SCREENSHOT_NOT_KEPT : IMAGE_NOT_KEPT } }
+    })
+    return changed ? { ...message, parts } as PrivateUIMessage : message
+  })
+}
+
+export function withoutImages(message: PrivateUIMessage): PrivateUIMessage {
+  return withoutToolImages([message], { keepLast: false })[0]!
+}
+
+/** How big the open part of a reply is, and whether the next step belongs in a new one. */
+export function partSize(parts: unknown) {
+  let bytes = 0
+  let images = 0
+  const add = (content: unknown) => {
+    bytes += Buffer.byteLength(jsonWithoutImages(content, (characters) => { images += characters }))
+  }
+  add(parts)
+  return { add, full: () => bytes >= REPLY_PART_BYTES || images >= REPLY_PART_IMAGE_BYTES }
+}

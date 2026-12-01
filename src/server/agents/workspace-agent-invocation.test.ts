@@ -113,8 +113,9 @@ test('agent turns carry role-tagged messages and loaded context, not a flattened
     readFile(`${root}/src/server/agents/workspace-agent-preparation.ts`, 'utf8'),
   ])
 
-  assert.match(workflowInput, /messages: withCurrentTab\(prepared\.turnContext\.messages,/)
-  assert.match(workflowInput, /instructions: buildAgentSystemPrompt/)
+  assert.match(workflowInput, /loadAgentRoomHistory\(/)
+  assert.match(workflowInput, /messages: withCurrentTab\(messages,/)
+  assert.match(workflowInput, /instructions = buildAgentSystemPrompt/)
   assert.match(preparation, /buildAgentTurnContext/)
   assert.match(preparation, /latestUserText: room\.latestUserText/)
   assert.doesNotMatch(workflowInput, /^\s*prompt: \[/m)

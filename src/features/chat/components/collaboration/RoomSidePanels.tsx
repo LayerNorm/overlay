@@ -6,6 +6,7 @@ import { Button, Textarea } from '@overlay/ui/primitives'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import type { ConversationParticipant, ConversationPresence } from '@overlay/workspace-contracts'
 import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import { NearbyRows } from '../timeline/NearbyRow'
 import { TimelineLoader } from './TimelineLoader'
 import { useTimelineScroll } from './timeline-scroll'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
@@ -151,7 +152,7 @@ export function RoomThreadPanel({
             <TimelineLoader label="Load earlier replies" loadingLabel="Loading earlier replies…"
               loading={paging.loadingOlder} onLoad={loadOlder} />
           ) : null}
-          {messages}
+          <NearbyRows scrollerRef={ref}>{messages}</NearbyRows>
         </div>
       </div>
       {readOnlyFooter ?? (readOnlyNotice ? (
