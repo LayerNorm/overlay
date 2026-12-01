@@ -2,6 +2,8 @@
 
 Every surface builds its tools through one pipeline (`prepareActTooling`, `src/server/app-api/v1/conversations/act/tooling.ts`), then narrows them. Overlay's own tools are defined in `src/server/tools/tools/build.ts` and registered in `packages/overlay-tools-core/src/policy.ts` (`OVERLAY_TOOL_IDS`); an agent holds them through **tool groups** (`src/shared/agents/tool-groups.ts`).
 
+The + menu's **Web search**, **Computer browser** and **Generate media** ask for a tool; they never add to an agent's grant. In agent threads the request is added to the run's instructions (`agentToolRequestsPrompt`). In personal chat, Computer browser and Generate media also offer their tools for that turn, and workspace policy is still applied on every step.
+
 ## Overlay tools, by group
 
 One toggle per thing a person would recognise. Reading and writing the same kind of thing share a group (files and notes are both workspace files), as do images and video, and asking and editing agents. Access levels that need a read-only cut, such as outside-app Read only, list read tools explicitly (`READ_TOOL_IDS` in `src/shared/mcp/access.ts`) instead of relying on group boundaries.

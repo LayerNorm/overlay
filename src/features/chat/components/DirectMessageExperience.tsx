@@ -311,7 +311,7 @@ export function DirectMessageExperience({
   )
   const threadFolderMenuItems = useMemo(
     () => threadWorkEnabled
-      ? (close: () => void) => <ThreadFolderMenuItems controls={threadWorkControls} close={close} />
+      ? () => <ThreadFolderMenuItems controls={threadWorkControls} />
       : undefined,
     [threadWorkControls, threadWorkEnabled],
   )
@@ -444,6 +444,8 @@ export function DirectMessageExperience({
                 participantsHaveAgent: roster.participants.some((participant) => participant.principalType === 'agent'),
                 memoryEnabled: room.memoryEnabled,
                 setMemoryEnabled: room.setMemoryEnabled,
+                requestedToolIds: room.requestedToolIds,
+                setRequestedToolIds: room.setRequestedToolIds,
                 setMentions: room.setMentions,
                 onOpenAttachmentPreview: panels.openAttachmentPreview,
                 onOpenFilePreview: panels.openFilePreview,

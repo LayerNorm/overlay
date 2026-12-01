@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
-import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationBody, ConfirmationIcon, ConfirmationRequest, ConfirmationTitle } from '@overlay/chat-react'
+import { Confirmation, ConfirmationBody, ConfirmationIcon, ConfirmationRequest, ConfirmationTitle, ToolApproval } from '@overlay/chat-react'
 import { toast } from '@overlay/ui/primitives'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import type { NativeRunCommandScope, useNativePersonalRunLifecycle } from './native-personal-lifecycle'
@@ -80,27 +80,16 @@ export function useWorkApproval({
 
   const workApprovalContent = agentRunLifecycle.run?.status === 'waiting_for_approval' && agentRunLifecycle.run.approval
     ? (
-        <Confirmation className="mb-2">
-          <ConfirmationIcon running={approvalSubmitting || nativeApprovalSubmitting} />
-          <ConfirmationBody>
-            <ConfirmationTitle>{agentRunLifecycle.run.approval.title ?? 'Approval needed'}</ConfirmationTitle>
-            <ConfirmationRequest>
-              {agentRunLifecycle.run.approval.requests.map((request) => request.toolName).join(', ')}
-            </ConfirmationRequest>
-            <ConfirmationActions>
-              <ConfirmationAction tone="primary" disabled={nativeScope?.enabled
-                ? !approvalAllowed || nativeApprovalSubmitting || nativeApprovalConsumed
-                : approvalSubmitting} onClick={() => void submitWorkApproval(true)}>
-                Approve
-              </ConfirmationAction>
-              <ConfirmationAction disabled={nativeScope?.enabled
-                ? !approvalAllowed || nativeApprovalSubmitting || nativeApprovalConsumed
-                : approvalSubmitting} onClick={() => void submitWorkApproval(false)}>
-                Deny
-              </ConfirmationAction>
-            </ConfirmationActions>
-          </ConfirmationBody>
-        </Confirmation>
+        <ToolApproval
+          className="mb-2"
+          requests={agentRunLifecycle.run.approval.requests.map((request) => ({
+            id: request.approvalId, toolName: request.toolName, input: request.input,
+          }))}
+          disabled={nativeScope?.enabled
+            ? !approvalAllowed || nativeApprovalSubmitting || nativeApprovalConsumed
+            : approvalSubmitting}
+          onDecideAll={(approved) => void submitWorkApproval(approved)}
+        />
       )
     : agentRunLifecycle.run?.status === 'waiting_for_input' && agentRunLifecycle.run.inputRequest && activeChatId
       ? (

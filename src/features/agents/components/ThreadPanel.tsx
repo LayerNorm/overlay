@@ -11,7 +11,7 @@ import { LinkPreviewTab, linkTabLabel, useChatFilesHost } from '@overlay/chat-re
 import { checkLinkEmbeddable } from '@/shared/web/link-preview'
 import type { ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
 import {
-  activeTab as activeTabOf, closeTab, openPanel, replaceLauncher, selectTab, type ThreadPanelTab, type ThreadPanelTabs,
+  activeTab as activeTabOf, closeTab, openPanel, replaceLauncher, selectTab, tabsShowing, type ThreadPanelTab, type ThreadPanelTabs,
 } from '../lib/thread-panel-tabs'
 import { ChangesPanel, ProgressPanel } from './ThreadPanel.parts'
 
@@ -32,6 +32,8 @@ export type ThreadComputerStatus = 'running' | 'starting' | 'asleep' | 'unavaila
 
 export type ThreadPanelProps = {
   agentName: string
+  /** The panels this thread has, in order. */
+  panels: readonly ThreadPanelKind[]
   hero: { avatar: ReactNode; title: ReactNode; titleText: string; subtitle?: ReactNode }
   agent: ReactNode
   /** The conversation's assignments, grouped by the response that made them. */
@@ -51,7 +53,8 @@ export type ThreadPanelProps = {
 
 /** Everything beside an agent thread as tabs in one docked panel; "+" opens the agent's home as a new tab. */
 export function ThreadPanel(props: ThreadPanelProps) {
-  const { tabs, onTabsChange, expanded } = props
+  const { onTabsChange, expanded } = props
+  const tabs = tabsShowing(props.tabs, props.panels)
   const active = activeTabOf(tabs)
   const close = (id: string) => onTabsChange((current) => closeTab(current, id))
   const home = tabs.tabs.length === 0
@@ -159,7 +162,10 @@ const COMPUTER_STATUS: Record<ThreadComputerStatus, { label: string; dot: string
 }
 
 /** The panels in the order they are listed: the agent's settings first, then the computer and the thread's panels. */
-const PANEL_ORDER: readonly ThreadPanelKind[] = ['agent', 'computer', 'assignments', 'progress', 'changes', 'files']
+export const THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'assignments', 'progress', 'changes', 'files']
+
+/** A private thread has no cloud conversation, which is where assignments and files are kept. */
+export const PRIVATE_THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'progress', 'changes']
 
 /**
  * With no tabs open the panel is the agent's home: who it is, and the panels it can open. "+" opens the same view as
@@ -177,16 +183,20 @@ function Home({ launcherId, ...props }: ThreadPanelProps & { launcherId?: string
         <h2 aria-label={hero.titleText} className="mt-[14px] max-w-full text-lg font-medium leading-6 text-(--foreground)">{hero.title}</h2>
         {hero.subtitle ? <div className="mt-0.5 max-w-full text-[13px] leading-5 text-(--muted)">{hero.subtitle}</div> : null}
       </div>
-      <PanelPicker computerStatus={props.computerStatus} onOpen={open} />
+      <PanelPicker panels={props.panels} computerStatus={props.computerStatus} onOpen={open} />
     </div>
   )
 }
 
-function PanelPicker({ computerStatus, onOpen }: { computerStatus: ThreadComputerStatus; onOpen(kind: ThreadPanelKind): void }) {
+function PanelPicker({ panels, computerStatus, onOpen }: {
+  panels: readonly ThreadPanelKind[]
+  computerStatus: ThreadComputerStatus
+  onOpen(kind: ThreadPanelKind): void
+}) {
   const status = COMPUTER_STATUS[computerStatus]
   return (
     <div className="flex flex-col">
-      {PANEL_ORDER.map((kind) => {
+      {panels.map((kind) => {
         const { icon: Icon, label, hint } = PANEL_META[kind]
         return (
           <Button key={kind} variant="ghost" type="button" onClick={() => onOpen(kind)}

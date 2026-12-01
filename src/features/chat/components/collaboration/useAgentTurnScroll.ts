@@ -12,10 +12,14 @@ export function agentTurnSpacerHeight(viewportHeight: number, turnHeight: number
   return Math.max(0, viewportHeight - turnHeight)
 }
 
+/** The parts of a message that turn scrolling reads. */
+export type TurnScrollMessage = Pick<RoomMessageRecord,
+  'id' | 'turnId' | 'authorKind' | 'threadRootMessageId' | 'delivery' | 'clientNonce'>
+
 export function useAgentTurnScroll({ enabled, conversationId, messages, listRef }: {
   enabled: boolean
   conversationId: string
-  messages: RoomMessageRecord[]
+  messages: readonly TurnScrollMessage[]
   listRef: RefObject<HTMLDivElement | null>
 }) {
   const spacerRef = useRef<HTMLDivElement>(null)

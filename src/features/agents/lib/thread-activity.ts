@@ -39,7 +39,7 @@ export function threadActivity(messages: readonly ActivityMessage[]): ThreadActi
   const agentMessages = messages.filter(isAgent)
   const planned = agentMessages.findLast((message) => message.agentPlan?.length)
   const calls = agentMessages.flatMap((message) =>
-    buildAssistantVisualSequence(message.parts).filter((block): block is ToolVisualBlock => block.kind === 'tool'))
+    buildAssistantVisualSequence(message.parts, { approvalsClosed: message.status !== 'generating' }).filter((block): block is ToolVisualBlock => block.kind === 'tool'))
   const edits = new Map<string, ThreadEdit>()
   for (const call of calls) {
     if (call.state !== 'output-available') continue

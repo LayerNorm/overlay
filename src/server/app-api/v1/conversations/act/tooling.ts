@@ -445,15 +445,17 @@ export function logActTooling(tooling: Pick<ActTooling,
   )
 }
 
+const MEDIA_TOOL_IDS = [
+  'generate_image',
+  'generate_video',
+  'animate_image',
+  'generate_video_with_reference',
+  'apply_motion_control',
+  'edit_video',
+] as const
+
 function exposedMediaToolIds(webToolSet: ToolSet): string[] {
-  return [
-    'generate_image',
-    'generate_video',
-    'animate_image',
-    'generate_video_with_reference',
-    'apply_motion_control',
-    'edit_video',
-  ].filter((toolId) => toolId in webToolSet)
+  return MEDIA_TOOL_IDS.filter((toolId) => toolId in webToolSet)
 }
 
 const NOTEBOOK_TOOL_IDS = ['get_note', 'edit_note', 'replace_note_section', 'append_to_note', 'update_note'] as const
@@ -462,7 +464,7 @@ function withNotebookToolIds(toolIds: string[], notebookNoteId: string | undefin
   return notebookNoteId ? [...new Set([...toolIds, ...NOTEBOOK_TOOL_IDS])] : toolIds
 }
 
-function withRequestedOverlayToolIds(
+export function withRequestedOverlayToolIds(
   baseToolIds: string[],
   requestedToolIds: readonly ChatToolRequestId[],
   memoryEnabled: boolean,
@@ -490,6 +492,7 @@ function withRequestedOverlayToolIds(
       allowed.add('computer_open_url')
       allowed.add('computer_screenshot')
     }
+    if (toolId === 'media') MEDIA_TOOL_IDS.forEach((id) => allowed.add(id))
   }
 
   return Array.from(allowed)

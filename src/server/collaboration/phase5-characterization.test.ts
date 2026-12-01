@@ -76,7 +76,7 @@ test('Phase 5 ships agent creation and explicit mention-first copy', async () =>
   // agents are created from the agent conversation workspace.
   const [form, workspace] = await Promise.all([
     readFile(`${root}/src/features/agents/components/AgentEditorForm.tsx`, 'utf8'),
-    readFile(`${root}/src/features/agents/components/AgentConversationWorkspace.tsx`, 'utf8'),
+    readFile(`${root}/src/features/agents/components/AgentConversationWorkspace.parts.tsx`, 'utf8'),
   ])
   assert.match(workspace, /Create agent/)
   assert.doesNotMatch(form, /Bring your own agent/)

@@ -46,6 +46,26 @@
   --font-serif: var(--font-serif);
 }
 
+/* The message box stands out from the page it sits on, and its menus stand out over the box. Both are mixed from the
+   theme's own colors, so every preset keeps the same steps (internal/develop/interface-design.md). */
+:root {
+  --menu-fill: var(--surface-elevated);
+}
+
+[data-theme='dark'] {
+  --menu-fill: color-mix(in srgb, var(--foreground) 17%, var(--surface-elevated));
+}
+
+[data-slot='prompt-input'] {
+  background: color-mix(in srgb, var(--foreground) 5%, var(--shell-panel, var(--background)));
+  border-color: var(--shell-outline, var(--border));
+}
+
+[data-theme='dark'] [data-slot='prompt-input'] {
+  background: color-mix(in srgb, var(--foreground) 10%, var(--shell-panel, var(--background)));
+  border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
   so we've added these compatibility styles to make sure everything still

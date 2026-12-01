@@ -1,5 +1,6 @@
 import 'server-only'
 import { withCurrentTab, type CurrentTab } from '@/shared/chat/current-tab'
+import { agentToolRequestsPrompt, type ChatToolRequestId } from '@/shared/chat/tool-requests'
 import { includedItemsOfMessage, includedItemsPrompt } from '@/shared/agents/included-items'
 
 import type { NativeHarnessWorkflowInput } from './native-workflow-input'
@@ -30,6 +31,8 @@ type NativeInputArgs = {
   memoryEnabled: boolean
   /** The browser tab shared with the message this run answers. */
   currentTab?: CurrentTab
+  /** Tools the person chose for this message. They ask for a tool and never grant one. */
+  requestedToolIds?: readonly ChatToolRequestId[]
   parentRunId?: string
   threadRootMessageId?: string
 }
@@ -106,6 +109,7 @@ function buildNativeWorkflowInput(
   })
   const settings = nativeWorkflowSettingsForReasoning(prepared.agent.reasoning)
   const included = includedItemsPrompt(includedItemsOfMessage(room.history.find(message => message._id === run.userMessageId)))
+  const requested = args.parentRunId ? '' : agentToolRequestsPrompt(args.requestedToolIds ?? [])
   return {
     access: {
       actorUserId: run.userId,
@@ -136,7 +140,7 @@ function buildNativeWorkflowInput(
       hasTools: prepared.toolDefinitions.length > 0,
       instructions: prepared.agent.instructions,
       isDefaultMaster: Boolean(prepared.agent.isDefault),
-    }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : ''),
+    }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : ''),
     // Never in a room others can read, where the agent's reply could reveal what the person is browsing.
     messages: withCurrentTab(prepared.turnContext.messages, sharedRoom || args.parentRunId ? null : args.currentTab,
       (content): (typeof prepared.turnContext.messages)[number] => ({ role: 'user', content })),

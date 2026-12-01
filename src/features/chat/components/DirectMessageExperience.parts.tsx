@@ -24,6 +24,7 @@ import { AgentCreature } from '@/components/orb/Creature'
 import { AttachmentPreviewDialog } from '@overlay/chat-react'
 import type { AttachmentPreview } from '@overlay/chat-react'
 import type { ConversationParticipant } from '@overlay/workspace-contracts'
+import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { MentionCategory, MentionItem } from '@/shared/knowledge/mention-types'
 import type { CapabilityCheck } from '@overlay/app-core'
 import { ChatComposer } from './ChatComposer'
@@ -762,6 +763,8 @@ export function RoomComposer({
   participantsHaveAgent,
   memoryEnabled,
   setMemoryEnabled,
+  requestedToolIds,
+  setRequestedToolIds,
   setMentions,
   onOpenAttachmentPreview,
   onOpenFilePreview,
@@ -777,6 +780,8 @@ export function RoomComposer({
   participantsHaveAgent: boolean
   memoryEnabled: boolean
   setMemoryEnabled: Dispatch<SetStateAction<boolean>>
+  requestedToolIds: ChatToolRequestId[]
+  setRequestedToolIds: Dispatch<SetStateAction<ChatToolRequestId[]>>
   setMentions: Dispatch<SetStateAction<MentionItem[]>>
   onOpenAttachmentPreview: RoomMessageContext['onOpenAttachmentPreview']
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
@@ -784,7 +789,7 @@ export function RoomComposer({
   /** Shown under the message box instead of the disclaimer: an agent thread's computer and folder pickers. */
   footer?: ReactNode
   /** Rows for the + menu: an agent thread's folder on the web. */
-  attachMenuExtra?: (close: () => void) => ReactNode
+  attachMenuExtra?: () => ReactNode
   queue?: ReturnType<typeof useRoomComposerQueue>
   /** Set only in a thread with one person and one agent, where nobody else can read what the agent says. */
   currentTabScope?: string
@@ -842,21 +847,20 @@ export function RoomComposer({
         hasComposerText: guided ? Boolean(guided.value.trim()) : composer.hasComposerText,
       }}
       toolState={{
-        showAttachMenu: composer.showAttachMenu,
-        setShowAttachMenu: composer.setShowAttachMenu,
-        attachMenuRef: composer.attachMenuRef,
-        selectedToolIds: [],
+        selectedToolIds: requestedToolIds,
+        canRequestTools: !guided && participantsHaveAgent,
         memoryEnabled: guided ? false : memoryEnabled,
         capabilities: !guided && participantsHaveAgent
           ? capabilities
           : { ...capabilities, memory: false, vectorSearch: false },
-        onToggleTool: () => {},
+        onToggleTool: (toolId) => setRequestedToolIds((current) => (
+          current.includes(toolId) ? current.filter((id) => id !== toolId) : [...current, toolId]
+        )),
         onToggleMemory: () => setMemoryEnabled((current) => !current),
-        onRemoveTool: () => {},
+        onRemoveTool: (toolId) => setRequestedToolIds((current) => current.filter((id) => id !== toolId)),
         ...(attachMenuExtra && !guided ? { attachMenuExtra } : {}),
       }}
       modeState={{
-        onModeChange: () => {},
         generationChip: null,
         setGenerationChip: () => {},
         showModeMenu: composer.showModeMenu,

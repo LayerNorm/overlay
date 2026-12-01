@@ -41,6 +41,7 @@ function fixture(
   const failureRows: Array<{ content: string; failure?: { code: string; message: string; retryable: boolean } }> = []
   const turnInputs: Array<Record<string, unknown>> = []
   const harnessStarts: string[] = []
+  const requestedTools: unknown[] = []
   const admissions: boolean[] = []
   const collaboration = {
     async enqueueMemoryExtraction() {},
@@ -74,16 +75,18 @@ function fixture(
     resolveInvocations: async () => invocations,
     startNative: async (input) => {
       harnessStarts.push(input.runId)
+      requestedTools.push(input.requestedToolIds)
       if (options.nativeStartFails) throw new Error('native start failed')
     },
   }
   return {
-    run: (strictErrors = false) => startWorkspaceAgentTurns({ ...args, ...(strictErrors ? { strictErrors } : {}) }, dependencies),
+    run: (strictErrors = false) => startWorkspaceAgentTurns({ ...args, requestedToolIds: ['browser'], ...(strictErrors ? { strictErrors } : {}) }, dependencies),
     nativeStarts,
     failures,
     failureRows,
     turnInputs,
     harnessStarts,
+    requestedTools,
     admissions,
   }
 }
@@ -123,6 +126,7 @@ test('every agent, including one set up for a removed third-party harness, start
   await fresh.run()
   assert.deepEqual(fresh.nativeStarts, ['one', 'two'])
   assert.deepEqual(fresh.harnessStarts, ['run-1', 'run-1'])
+  assert.deepEqual(fresh.requestedTools, [['browser'], ['browser']])
   assert.deepEqual(fresh.failures, [])
 
   const resumed = fixture([invocation('native')], { resumed: true })

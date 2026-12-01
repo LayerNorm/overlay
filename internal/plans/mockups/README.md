@@ -56,6 +56,10 @@ proposed feature; navigation, framing, spacing, typography and light/dark tokens
 come from production. Compare desktop and narrow layouts in both themes before
 sharing.
 
+Open the built file with no address in a fresh browser and reach every screen by
+clicking, in Workspace and Personal. Links straight to a screen hide broken
+navigation. The mockup should open on what it is meant to show.
+
 Keep the 60px primary icon rail, resizable contextual panel (272px default), scope/title/search/add controls, nested agents and threads, framed main surface, and separately framed right panel. Never invent a single-sidebar shell or put agents/threads in tabs above the workspace. Preserve production typography, semantic light/dark colors, spacing, breadcrumbs, and shared UI primitives; change only the proposed feature. At narrow widths use sidebar/drawer navigation. Render-check both themes and desktop/narrow layouts before sharing. Retained branding, onboarding, and component previews are not shell references. This mockup rule does not remove the production UnifiedSidebar setting.
 
 When the proposal belongs inside a production component, put it in
@@ -77,6 +81,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 
 - `overlay-app/features/local-and-cloud`: the shipped Local and Cloud controls
   with sample data, kept for visual QA (`internal/develop/thread-folders.md`).
+- `overlay-app/features/private-thread`: the shipped private thread, its agent panel
+  and approvals with sample data and a slow reply, kept for visual QA
+  (`internal/develop/private-threads.md`).
 - `overlay-app/features/local-cloud-continuity`: the original project handoff and
   delegation design. `LOCAL_CLOUD_CONTINUITY_PLAN.md` still has delegation open.
   Its composer patch no longer matches production, so update it before building.
