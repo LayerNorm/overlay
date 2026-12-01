@@ -23,7 +23,8 @@ export const capabilities = [
   "modelRelay",
   /**
    * Private threads are read in pages and a send carries only what is new. `localThreads.get` takes `page`,
-   * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity` and `edits` exist.
+   * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity`, `edits`, `search`, `pieces` and
+   * `part` exist.
    */
   "localThreadPages",
   "updates",
@@ -58,6 +59,7 @@ export const localModelSources = [
 export type LocalModelSource = (typeof localModelSources)[number];
 /** A page's `older`, `newer` or `next` value, sent back unchanged. */
 const cursor = z.string().min(1).max(250);
+const count = z.number().int().min(0);
 const localTurn = {
   ...thread,
   turnId: id,
@@ -177,7 +179,10 @@ export const methodSchemas = {
   "localThreads.list": z
     .object({ owner, page: z.object({ after: cursor.optional() }).strict().optional() })
     .strict(),
-  /** Without `page`, every message. With it (`localThreadPages`), the latest page or the one it names. */
+  /**
+   * Without `page`, every message. With it (`localThreadPages`), the latest page or the one it names. A page `around`
+   * a message that isn't in the thread is empty.
+   */
   "localThreads.get": z
     .object({
       ...thread,
@@ -191,6 +196,28 @@ export const methodSchemas = {
         .optional(),
     })
     .strict(),
+  /** Needs `localThreadPages`: more of a message listed in a page's `shortened`. */
+  "localThreads.pieces": z
+    .object({
+      ...thread,
+      messageId: id,
+      revision: count,
+      from: z.union([
+        z.object({ before: cursor }).strict(),
+        z.object({ after: cursor }).strict(),
+      ]),
+    })
+    .strict(),
+  /** Needs `localThreadPages`: some of the JSON of one `large` piece. */
+  "localThreads.part": z
+    .object({
+      ...thread,
+      messageId: id,
+      revision: count,
+      part: count,
+      from: count,
+    })
+    .strict(),
   /** Needs `localThreadPages`: totals for the whole thread, with its newest tool calls or the ones before a cursor. */
   "localThreads.activity": z
     .object({ ...thread, before: cursor.optional() })
@@ -198,6 +225,14 @@ export const methodSchemas = {
   /** Needs `localThreadPages`: a page of the files the thread changed. */
   "localThreads.edits": z
     .object({ ...thread, after: cursor.optional() })
+    .strict(),
+  /** Needs `localThreadPages`: what was said in one thread that contains every word, newest first. */
+  "localThreads.search": z
+    .object({
+      ...thread,
+      words: z.string().trim().min(1).max(500),
+      after: cursor.optional(),
+    })
     .strict(),
   /** Choosing "Not synced" before the first message creates the thread on this computer only. */
   "localThreads.create": z
@@ -365,6 +400,33 @@ export type LocalThreadMessage = {
   parts: Array<{ type: string } & Record<string, unknown>>;
   metadata?: unknown;
 };
+/** A whole part, a slice of a long text part (`slice` counts them), or a placeholder for another large part (`large`). */
+export type LocalThreadMessagePiece = {
+  /** The part's place in the message. */
+  part: number;
+  slice?: number;
+  large?: true;
+  /** The size of what this piece stands for. */
+  bytes: number;
+  value: LocalThreadMessage["parts"][number];
+};
+/** `older` and `newer` are the places to continue from, or null at that end of the message. */
+export type LocalThreadMessagePieces = {
+  pieces: LocalThreadMessagePiece[];
+  older: string | null;
+  newer: string | null;
+};
+/** A message too large to send whole. Its `parts` are only these pieces, in order. */
+export type LocalThreadShortened = {
+  messageId: string;
+  /** Send back with every request for more. It changes when the message does. */
+  revision: number;
+  /** The size of the whole message. */
+  bytes: number;
+  pieces: Omit<LocalThreadMessagePiece, "value">[];
+  older: string | null;
+  newer: string | null;
+};
 export type LocalThreadToolCall = {
   messageId: string;
   toolCallId: string;
@@ -389,6 +451,22 @@ export type LocalThreadActivity = {
 export type LocalThreadEdits = {
   edits: { path: string; added: number; removed: number }[];
   next: string | null;
+};
+export type LocalThreadSearch = {
+  /** One for each message, newest first. `number` counts messages from 1. */
+  results: {
+    messageId: string;
+    number: number;
+    from: "person" | "agent";
+    excerpt: string;
+  }[];
+  /** Send back as `after` for older results. */
+  next: string | null;
+  /**
+   * False while older messages are still being indexed, so these are not all the results. `next` then continues with
+   * them, even after a page without results: ask again in a moment.
+   */
+  complete: boolean;
 };
 export type LocalThreadTurnState = "running" | "finished" | "stopped" | "error";
 export type LocalModelKeys = Record<LocalModelProvider, boolean>;
@@ -488,9 +566,16 @@ export type Results = {
     /** The message ids to ask for pages `before` and `after`, or null at that end. Only for a page. */
     older?: string | null;
     newer?: string | null;
+    /** Only for a page. A reply that is running or waiting for approval is never shortened. */
+    shortened?: LocalThreadShortened[];
   };
+  /** Null when the message changed or is gone: read its page again. */
+  "localThreads.pieces": LocalThreadMessagePieces | null;
+  /** `next` is where to continue, or null at the end. */
+  "localThreads.part": { json: string; next: number | null } | null;
   "localThreads.activity": LocalThreadActivity;
   "localThreads.edits": LocalThreadEdits;
+  "localThreads.search": LocalThreadSearch;
   "localThreads.create": { thread: LocalThread };
   "localThreads.send": { turnId: string };
   "localThreads.stop": { stopped: boolean };

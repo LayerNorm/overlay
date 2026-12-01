@@ -22,6 +22,7 @@ import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
+import { formatBytes } from '@/shared/storage/storage-limits'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
 import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from '../timeline/NearbyRow'
@@ -33,6 +34,7 @@ import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
 import { pendingPrivateApprovals, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
+import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
 import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
@@ -145,14 +147,25 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const running = status === 'submitted' || status === 'streaming' || hostRunning
 
   const checkRef = useRef(NOOP)
-  const { listRef, spacerRef, hasContentBelow, isFollowing, onScroll, jumpToLatest } = usePrivateThreadScroll({
+  const { listRef, spacerRef, hasContentBelow, isFollowing, onScroll, jumpToLatest, startJump, isJumping } = usePrivateThreadScroll({
     threadId, messages, sending: status === 'submitted' && messages.at(-1)?.role === 'user',
     onScrolled: useCallback(() => checkRef.current(), []),
   })
+  const rereadRef = useRef<(messageId: string) => Promise<void>>(async () => undefined)
+  const shortened = useShortenedMessages({
+    bridge, owner, threadId, reread: useCallback((messageId: string) => rereadRef.current(messageId), []),
+  }, initial)
+  const { note: noteShortened, keep: keepShortened } = shortened
   const threadWindow = usePrivateThreadWindow({
     bridge, owner, threadId, paged, initial, tail: messages, setTail: setMessages, running, listRef, isFollowing,
+    startJump, isJumping,
+    onRead: useCallback((page: LoadedThread) => noteShortened(page.messages, page.shortened), [noteShortened]),
   })
-  const { pages, hasOlder, hasGap, loading, load, check, refresh, showLatest } = threadWindow
+  const { pages, hasOlder, hasGap, loading, load, check, refresh, reread, highlighted, showLatest } = threadWindow
+  useEffect(() => {
+    const loadedIds = new Set([...pages, ...messages].map((message) => message.id))
+    keepShortened((messageId) => loadedIds.has(messageId))
+  }, [keepShortened, messages, pages])
   const showEnd = useCallback(() => {
     showLatest()
     jumpToLatest()
@@ -209,7 +222,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     resumeRef.current = resumeStream
     restoreUnsentRef.current = restoreUnsent
     checkRef.current = check
-  }, [check, restoreUnsent, resumeStream])
+    rereadRef.current = reread
+  }, [check, reread, restoreUnsent, resumeStream])
 
   const transcript = useMemo(() => ({
     messages: privateTranscript([...pages, ...messages], running),
@@ -217,6 +231,18 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     privateThread: { workspaceId: owner.workspaceId, threadId },
   }), [messages, owner.workspaceId, pages, running, threadId])
   const { rows, gapBefore } = privateThreadWindowRows(pages, messages, { running, hasGap })
+  const shownRows = rows.map((row) => {
+    const rest = shortened.rest(row.message.id)
+    return {
+      ...row,
+      message: shortened.view(row.message),
+      rest,
+      more: rest ? (
+        <ShowMore bytes={rest.bytes} loading={shortened.loading === row.message.id}
+          onLoad={() => void shortened.loadMore(row.message.id)} />
+      ) : null,
+    }
+  })
   const started = rows.length > 0
   const footer = (
     <PrivateThreadFooter
@@ -287,16 +313,18 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                 )}
                 {hasOlder ? <LoadMessages label="earlier" loading={loading === 'older'} onLoad={() => load('older')} /> : null}
                 <NearbyRows scrollerRef={listRef}>
-                {rows.map(({ key, message, continues }, index) => (
+                {shownRows.map(({ key, message, continues, rest, more }, index) => (
                   <Fragment key={key}>
                     {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
-                    <PrivateRow message={message} keep={index >= rows.length - 2}>
+                    <PrivateRow message={message} keep={index >= rows.length - 2} highlighted={message.id === highlighted}>
+                      {rest?.before ? more : null}
                       {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
                         <PrivateAgentMessage message={message} agent={agent} continues={continues}
                           streaming={running && index === rows.length - 1}
                           latest={index === rows.length - 1}
                           onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
                       )}
+                      {rest?.before ? null : more}
                     </PrivateRow>
                   </Fragment>
                 ))}
@@ -376,6 +404,17 @@ function LoadMessages({ label, loading, onLoad }: { label: 'earlier' | 'newer'; 
   )
 }
 
+/** Loads the next part of a message too large to load at once. It sits where that part will appear, or below. */
+function ShowMore({ bytes, loading, onLoad }: { bytes: number; loading: boolean; onLoad(): void }) {
+  return (
+    <div className="flex justify-center py-1">
+      <Button variant="ghost" size="sm" type="button" disabled={loading} onClick={onLoad}>
+        {loading ? 'Loading…' : `Show more of this message (${formatBytes(bytes)} left)`}
+      </Button>
+    </div>
+  )
+}
+
 function AddKeyNotice({ text }: { text: string }) {
   const router = useRouter()
   return (
@@ -390,12 +429,17 @@ function AddKeyNotice({ text }: { text: string }) {
 }
 
 /** Renders a message only near the screen. The live exchange always stays. */
-function PrivateRow({ message, keep, children }: { message: UIMessage; keep: boolean; children: ReactNode }) {
+function PrivateRow({ message, keep, highlighted, children }: {
+  message: UIMessage
+  keep: boolean
+  highlighted: boolean
+  children: ReactNode
+}) {
   const rowProps = { id: roomMessageDomId(message.id), 'data-room-message': message.id }
   const text = message.parts.find((part) => part.type === 'text')?.text ?? ''
   return (
     <NearbyRow rowProps={rowProps} label={text.slice(0, ROW_LABEL_CHARS) || 'Message'} keep={keep}>
-      <div {...rowProps}>{children}</div>
+      <div {...rowProps} className={highlighted ? 'rounded-xl ring-2 ring-(--foreground) ring-offset-4 ring-offset-(--background)' : undefined}>{children}</div>
     </NearbyRow>
   )
 }

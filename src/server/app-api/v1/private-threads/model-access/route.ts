@@ -4,6 +4,7 @@ import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { issuePrivateModelToken } from '@/server/private-threads/model-relay'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { catalogContextWindow, privateModelAccessRefusal } from '@/server/private-threads/model-relay-runtime'
+import { privateThreadRenewalRefusal, privateThreadRenewalSchema } from '@/server/private-threads/renewal'
 import { logger } from '@/server/observability/logger'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -11,6 +12,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const bodySchema = z.object({
   workspaceId: z.string().min(1).max(256),
   agentId: z.string().min(1).max(256),
+  renewal: privateThreadRenewalSchema.optional(),
 }).strict()
 
 /**
@@ -24,12 +26,13 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
   try {
     const parsed = bodySchema.safeParse(context.parsedJson)
     if (!parsed.success) return NextResponse.json({ error: 'Choose a workspace and an agent.', code: 'invalid_request' }, { status: 400, headers: NO_STORE })
-    const { workspaceId, agentId } = parsed.data
+    const { workspaceId, agentId, renewal } = parsed.data
     const userId = context.auth.userId
     const server = getOverlayServerContext()
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
-    const refused = await privateModelAccessRefusal({ userId, workspaceId })
+    const refused = (renewal && await privateThreadRenewalRefusal({ renewal, userId, workspaceId, tier: 'model' }))
+      ?? await privateModelAccessRefusal({ userId, workspaceId })
     if (refused) return NextResponse.json({ error: refused.message, code: refused.code }, { status: refused.status, headers: NO_STORE })
     const issued = issuePrivateModelToken({ userId, workspaceId, agentId: agent.id })
     if (!issued) return NextResponse.json({ error: 'Overlay’s models are not configured on this server.', code: 'unavailable' }, { status: 503, headers: NO_STORE })

@@ -112,6 +112,13 @@ export type WebApiExcludedRouteDefinition = {
   reason: string
 }
 
+/** A turn that outlives its token also says who and which tier it started with (src/server/private-threads/renewal.ts). */
+const PrivateThreadAccessRequest = z.object({
+  workspaceId: z.string().min(1).max(256),
+  agentId: z.string().min(1).max(256),
+  renewal: z.object({ userId: z.string().min(1).max(256), tier: z.enum(['paid', 'free', 'none']).optional() }).strict().optional(),
+}).strict()
+
 const ModelCatalogQuery = z.object({
   refresh: z.enum(['1']).optional(),
 })
@@ -791,13 +798,13 @@ export const webApiBoundaryDefinitions = [
   { method: 'DELETE', path: '/api/v1/mcp/connections', schema: { query: z.object({ id: z.string().min(1) }), response: UnknownResponse }, summary: 'Disconnect an AI app or revoke a token', tag: 'MCP access', publicReference: false },
   {
     method: 'POST', path: '/api/v1/mcp/private-thread',
-    schema: { json: z.object({ workspaceId: z.string().min(1).max(256), agentId: z.string().min(1).max(256) }).strict(), response: UnknownResponse },
+    schema: { json: PrivateThreadAccessRequest, response: UnknownResponse },
     summary: 'Get a short-lived MCP token for one private thread turn on Overlay Desktop', tag: 'MCP access',
     publicReference: false,
   },
   {
     method: 'POST', path: '/api/v1/private-threads/model-access',
-    schema: { json: z.object({ workspaceId: z.string().min(1).max(256), agentId: z.string().min(1).max(256) }).strict(), response: UnknownResponse },
+    schema: { json: PrivateThreadAccessRequest, response: UnknownResponse },
     summary: 'Get a short-lived token for Overlay-billed model calls in one private thread turn on Overlay Desktop', tag: 'MCP access',
     publicReference: false,
   },

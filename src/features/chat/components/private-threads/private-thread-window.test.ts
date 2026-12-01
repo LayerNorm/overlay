@@ -4,7 +4,7 @@ import type { UIMessage } from 'ai'
 import { CHAT_MESSAGES_KEPT, CHAT_MESSAGES_MAX } from '@/shared/chat/transcript-limits'
 import { privateThreadWindowRows } from './private-thread-view'
 import {
-  addNewer, addOlder, applyLatest, keepPages, onlyTail, openWindow, pageMessages, shortenTail, type ThreadWindow,
+  addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, type ThreadWindow,
 } from './private-thread-window'
 
 const message = (n: number): UIMessage => ({ id: `m${n}`, role: n % 2 ? 'user' : 'assistant', parts: [{ type: 'text', text: `${n}` }] })
@@ -55,6 +55,21 @@ test('scrolling to the first message and back keeps a few pages, misses nothing 
   assert.equal(reached, 970)
   assert.deepEqual(ids(view, tail), range(Number(view.pages[0]![0]!.id.slice(1)), 1_000), 'joined to the tail without a gap or repeat')
   assert.equal(view.older, view.pages[0]![0]!.id)
+})
+
+test('opening around a message replaces the pages, keeps the tail, and joins it when they meet', () => {
+  const tail = between(971, 1_000)
+  const around = (n: number) => ({ messages: between(n - 15, n + 14), older: n > 16 ? `m${n - 15}` : null, newer: n < 986 ? `m${n + 14}` : null })
+  const middle = openAround(around(500), tail)
+  assert.deepEqual([middle.older, middle.gapAfter], ['m485', 'm514'])
+  assert.deepEqual(ids(middle, tail), [...range(485, 514), ...range(971, 1_000)])
+  const meeting = openAround(around(965), tail)
+  assert.deepEqual([meeting.older, meeting.gapAfter], ['m950', null])
+  assert.deepEqual(ids(meeting, tail), range(950, 1_000))
+  // Either way loads on from there.
+  const saved = thread(1_000)
+  const both = addNewer(addOlder(middle, saved.before(middle.older!)), saved.after(middle.gapAfter!), tail)
+  assert.deepEqual(pageMessages(both, tail).map(({ id }) => id), range(455, 544))
 })
 
 test('going back to the latest starts again from the tail', () => {

@@ -19,10 +19,10 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Context | Before each step, `compactHarnessPrompt` (bridge protocol `agent-context.ts`, shared with the cloud harness) folds older history into a summary written by the thread's model once the prompt passes 80% of the model's context window; the summary and the last message it covers are saved on the thread, so later turns read and send only what follows it | `private-threads-context.ts` |
 | Overlay tools | Overlay's MCP server `/api/mcp`, called from the host with `@ai-sdk/mcp` for the length of one turn | host `private-threads-overlay-tools.ts`; server `src/server/mcp/private-thread-tools.ts` |
 | Local MCP servers | stdio servers the person runs on this computer: the list in `private-threads/local-mcp-servers.json` (name, command, arguments, folder, names of environment values), the values in one keychain entry per server (`local-mcp-env-<id>.enc`). The host starts them with the official MCP SDK's `StdioClientTransport` and `@ai-sdk/mcp`, shares a running server between turns, stops it after 10 idle minutes, when it is removed or changed, and on quit | desktop `local-mcp-servers.ts`, `private-threads-service.ts`; host `private-threads-local-mcp.ts` |
-| Overlay tools token | `POST /api/v1/mcp/private-thread` `{workspaceId, agentId}`, asked for by the desktop main process with its own signed-in session before each turn; sealed `ovmcu_t_` value naming person, workspace and agent, valid one hour, no grant row | desktop `overlayToolsAccess`; `McpAccessService.issuePrivateThreadToken` |
+| Overlay tools token | `POST /api/v1/mcp/private-thread` `{workspaceId, agentId, renewal?}`, asked for by the desktop main process with its own signed-in session before each turn and to renew it during one; sealed `ovmcu_t_` value naming person, workspace and agent, valid one hour, no grant row | desktop `private-threads-access.ts`; `McpAccessService.issuePrivateThreadToken` |
 | Model keys | System keychain through Electron `safeStorage` (`secure-storage/private-model-key-<provider>.enc`); passed to the host per run, in memory | desktop `src/main/services/private-threads-service.ts` |
 | Through Overlay's servers | `POST /api/v1/private-threads/model-access` gives the desktop a one-hour `ovmcu_m_` token (paid workspaces only); the host sends each model call to `POST /api/private-threads/model`, which runs it on Overlay's model gateway or on the agent's provider connection, like a cloud agent call, and streams the parts back. Overlay Desktop says it can do this with the bridge capability `modelRelay` (0.7.1) | host `private-threads-overlay-model.ts`; bridge protocol `private-model-relay.ts`; server `src/server/private-threads/model-relay*.ts` |
-| Bridge | Capability `localThreads` (macOS only for now): `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; with `localThreadPages`, pages for `list` and `get`, `send` with only what is new, `activity` and `edits`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
+| Bridge | Capability `localThreads` (macOS only for now): `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; with `localThreadPages`, pages for `list` and `get`, `send` with only what is new, `activity`, `edits` and `search`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
 | UI | The agent page renders `private_…` ids with `PrivateThreadExperience` (AI SDK `useChat` over `DesktopChatTransport`), never querying Convex with them | `src/features/chat/components/private-threads/` |
 
 The desktop app bans AI SDKs in its own source (`check:no-provider-sdks`), so every model and provider call lives in
@@ -36,8 +36,21 @@ A thread has no maximum. Every limit is on one operation, is listed with its rea
 or `private-thread-limits.ts` (web), and has a next page, part or batch.
 
 - **Pages.** `get` returns the latest 30 messages, or those before, after or around a message id. A page also stops at
-  1 MB, but always has at least one message. `older` and `newer` are the ids to continue from. The thread list pages
+  1 MB, but always has at least one message. A message larger than that comes alone, as its first pieces (next rule). `older` and `newer` are the ids to continue from. The thread list pages
   by time, then id; the sidebar loads every page, then reads only the first one after a change.
+- **Very large messages load in pieces, only for showing.** A reply opens at its end, with the answer, and what the
+  person wrote opens at its start. `private-threads-pieces.ts` splits a message the same way every time. Parts up to
+  128 KB are whole, longer text is cut into slices, and any other large part, such as a tool result, is a placeholder
+  with its call and, if small, its input. A page lists such messages in `shortened`. **Show more** loads the next run of
+  pieces (`localThreads.pieces`, 1 MB). Once they're all loaded, each click loads one placeholder's JSON
+  (`localThreads.part`, slices of 262,144 characters). Nothing is left out except model data kept beside long text,
+  which isn't shown. Each message has a `revision` that changes whenever it does. A request with an old one returns
+  null, and the page reads the message again, so two versions never mix.
+  - *The full message is always used for everything else.* Saving, approvals, summaries, search and the model all read the
+    database. The host never shortens the latest reply while it runs or waits for approval. The page keeps pieces
+    outside `useChat` (`useShortenedMessages`) and can't send a message back, so a partial copy is never saved. Older
+    pages, which can't load pieces, still get whole messages.
+  - The host reads and parses the whole message for each request, so its cost grows with that one message's size.
 - **Only new content is sent and saved.** `send` takes `input`: `{message: {id, text}}`, or `{approvals}`. The host reads
   the rest from SQLite and never takes history, roles or tool inputs from the page. Answers must match, exactly and
   once each, the actions the latest saved reply is waiting for. Forged, stale, partial and repeated answers change
@@ -68,6 +81,17 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   messages come in 4,000-character pieces. Each thread has its own search table, made when its first summary is written
   or it is first searched. Search matches whole words, so it can miss text in languages written without spaces; reading always works. Images
   and the recall tools' own results aren't indexed.
+- **People can search a thread.** `localThreads.search` finds what the person or agent said, not tool calls. Every
+  whole word must match, in any order and case. Synced thread search puts the best match first. This puts the newest
+  first, with one result for each message, because that stays fast and its pages can't change while a reply is
+  saved. The store indexes newest first, in batches of at most 100 messages or 1 MB, with other threads running in
+  between. A search waits up to 400 ms, then answers with `complete: false`, and indexing goes on. It only looks at
+  messages newer than the first one not indexed yet, so `next` continues without skipping any. `searchPrivateThread` calls
+  it, and `openMessage` in `usePrivateThreadWindow` opens a result.
+- **Opening a message works as in rooms.** `openMessage` loads the page `around` it if needed, centres it and
+  highlights it for 2 seconds. It returns false if the message isn't in the thread, and throws if the page can't
+  load. Until the jump ends, pages don't load or unload and nothing else moves the reader. The newest messages stay, with the live
+  reply or a waiting request. After a jump, the list follows the end again only once the reader scrolls there.
 - **Deleting is complete.** The thread, its title and its summary leave their owner at once, and its search table is
   dropped. Its messages and activity then go in batches of 500, so other threads keep running, before `delete` returns. The
   host finishes a deletion cut off by quitting when it next starts.
@@ -184,9 +208,28 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 - **Runs have no step limit.** A run ends when the model is done, on Stop, on an error or when it's stuck. Through
   Overlay's servers, the relay still refuses a call when less than 2% of the workspace budget is left, and the turn
   ends and says so. With the person's own key there is no Overlay budget to check, so only Stop, stuck-run detection and
-  the provider's own limits bound it. The tokens for Overlay's models and tools last an hour and aren't renewed during
-  a turn. After that, a run on Overlay's models or a connection stops and asks for the message again, and Overlay tools
-  return errors. Everything finished is kept.
+  the provider's own limits bound it. A run can outlast its one-hour tokens
+  (next rule).
+- **Tokens are renewed during a turn, never extended.** `TurnAccess` (host `private-threads-access.ts`) holds a turn's
+  model or tools token in memory. From 5 minutes before it expires, the next request first asks Overlay Desktop for a
+  new one. Requests that need one at the same time share one renewal. The host sends only the turn's name and which
+  token. `TurnRenewals` (desktop `private-threads-access.ts`) knows the person, workspace, agent and server from when
+  the turn started. It asks with the app's own session, and a name in use can't be reused. Each token is new, is trusted for an hour at most by the
+  server's clock, and goes only to the address the turn started with. It's never logged, saved or shown to the page.
+  - *Checks:* renewing makes every check again that the first token needed. It also sends `renewal`
+    (`src/server/private-threads/renewal.ts`), which checks that the same person is signed in, a paid workspace has at
+    least 2% of its budget left and, for tools, the plan hasn't changed. A 401, 402, 403 or 404 answer ends the turn at once and shows
+    the reason, even if the old token still works. Finished steps are kept. Switching to another workspace in the app
+    doesn't end a turn or change whose it is; leaving the turn's workspace does.
+  - *Nothing runs twice:* a POST is sent again, once, only when Overlay's own token check refused it with a 401. Both
+    servers make that check before reading the request. The model relay's answer has `code: "unauthorized"`, and
+    `/api/mcp` sends `error="invalid_token"`. After any other answer, or a lost connection, the request isn't sent
+    again, because it may have run. If the new token is also refused, the turn ends.
+  - *When Overlay can't be reached,* requests use the token until it expires and try to renew it every 30 seconds.
+    After that, model calls end the turn, and Overlay tools return errors without running. A server without `renewal`
+    answers 400, which counts the same way, so turns there still have one hour.
+  - *Stopping:* Stop, quitting, signing out or the turn ending cancels a renewal, and a late answer is dropped.
+  - A tools token refused while first connecting leaves the turn without Overlay's tools, as before.
 - **A stuck run pauses and asks.** A run is stuck when its last 24 steps are one cycle of up to 6 steps with identical
   calls and results (`private-threads-progress.ts`). A cycle that checks a terminal command still running gets 120
   steps, about 20 minutes with the longest waits, because waiting for a silent build isn't being stuck. Any new input
@@ -239,8 +282,8 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   runs the fixture stdio server `src/fixtures/local-mcp-server.mjs`: start and tool list, approval in Ask mode, one
   process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
   `private-threads-store.test.ts` covers updating older databases (including a failed update and going back to an
-  older host), page edges, equal times, oversized messages, one write per save, activity, search, reading back and
-  deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
+  older host), page edges, equal times, oversized messages, one write per save, activity, search (also before
+  indexing finishes), large messages in pieces, reading back and deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
   and continuing after a pause. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
   `private-threads-model-sources.test.ts`
@@ -249,7 +292,11 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
   its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
 - Web: the tests in `private-threads/` cover the window from the newest message to the first and back, the stream for
-  each part (using the AI SDK's own chat), old and new desktop contracts, and activity.
+  each part (using the AI SDK's own chat), old and new desktop contracts, and activity. `shortened-messages.test.ts`
+  uses the host's own splitting and checks that showing everything gives exactly the saved message.
+- Token renewal: the host's `private-threads-access.test.ts` uses a fake clock and server, whole turns through the real
+  relay client and the real MCP client, and counts every model and tool call. The desktop's has the same name and covers whose turn
+  it is, refusals and cancelling. `src/server/private-threads/renewal.test.ts` covers the account, plan and budget.
 - Server: `McpAccessService.test.ts` (the token), `private-thread-allowance.test.ts` (the free grant) and
   `convex/privateThreadAllowances.convex.test.ts` (the monthly counter).
 - Free tier on This computer: a workspace that never set up billing gets the free connected-computer limits (one

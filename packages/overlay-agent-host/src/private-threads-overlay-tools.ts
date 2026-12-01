@@ -14,14 +14,14 @@ export type OverlayToolsConnection = {
   close: () => Promise<void>
 }
 
-export type OverlayToolsAccess = { url: string; token: string }
+export type OverlayToolsAccess = { url: string; token: string; expiresAt?: number }
 
 const CONNECT_TIMEOUT_MS = 15_000
 
 /** Never fails the turn: without Overlay's tools the thread still has this computer's. */
 export async function connectOverlayTools(
   access: OverlayToolsAccess | undefined,
-  options: { signal: AbortSignal; onUnavailable?: (reason: string) => void; connect?: typeof createMCPClient },
+  options: { signal: AbortSignal; fetch: typeof fetch; onUnavailable?: (reason: string) => void; connect?: typeof createMCPClient },
 ): Promise<OverlayToolsConnection | null> {
   if (!access) return null
   let client: MCPClient | null = null
@@ -29,7 +29,8 @@ export async function connectOverlayTools(
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(CONNECT_TIMEOUT_MS)])
   try {
     const connecting = (options.connect ?? createMCPClient)({
-      transport: { type: 'http', url: access.url, headers: { Authorization: `Bearer ${access.token}` }, redirect: 'error' },
+      // `fetch` adds the turn's token, which can be renewed while the connection is open.
+      transport: { type: 'http', url: access.url, fetch: options.fetch, redirect: 'error' },
       // Overlay's server is stateless and answers `initialize` directly.
       protocolVersionDiscovery: false,
       clientName: 'overlay-private-thread',

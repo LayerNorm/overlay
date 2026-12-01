@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
-import { setImmediate } from 'node:timers/promises'
+import { setImmediate, setTimeout as wait } from 'node:timers/promises'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
@@ -21,6 +21,7 @@ import {
 import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
+import { TurnAccess, modelTokenRefused, toolsTokenRefused, type RenewAccess } from './private-threads-access.js'
 import { listProviderModels, modelContextWindow } from './private-threads-models.js'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import {
@@ -29,7 +30,7 @@ import {
   instructionsWithSummary,
   loadThreadContext,
 } from './private-threads-context.js'
-import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES } from './private-threads-limits.js'
+import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES, SEARCH_WAIT_MS } from './private-threads-limits.js'
 import { answerApprovals, closeOpenCalls, jsonWithoutImages, pendingApprovals } from './private-threads-messages.js'
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
@@ -41,6 +42,7 @@ import { PrivateThreadStore } from './private-threads-store.js'
 import {
   privateRequestSchema,
   type ParsedPrivateRequest,
+  type PrivateAccessKind,
   type PrivateEvent,
   type PrivateRequest,
   type PrivateTurnModel,
@@ -61,7 +63,9 @@ export type PrivateThreadServiceOptions = {
   stateDirectory: string
   emit: (event: PrivateEvent) => void
   /** Tests replace the model; production builds it from the person's key or Overlay's relay. */
-  createModel?: (model: PrivateTurnModel) => LanguageModel
+  createModel?: (model: PrivateTurnModel, fetch?: typeof globalThis.fetch) => LanguageModel
+  /** Asks Overlay Desktop for a new token for a running turn. Without it, a turn's tokens aren't renewed. */
+  renewAccess?: (request: { turnId: string; kind: PrivateAccessKind }, signal: AbortSignal) => ReturnType<RenewAccess>
   listModels?: typeof listProviderModels
   /** Tests replace the connection to Overlay's MCP server. */
   connectOverlayTools?: typeof connectOverlayTools
@@ -86,6 +90,8 @@ export class PrivateThreadService {
   /** Earlier parts of replies that are still going, whose images are dropped when the reply ends. */
   private readonly openReplies = new Map<string, string[]>()
   private readonly localMcp: LocalMcpServers
+  /** Threads whose text is being indexed, one batch at a time. */
+  private readonly indexing = new Map<string, Promise<void>>()
   /** Deletions that were cut off when the host last quit. */
   private readonly resumedDeletes: Promise<unknown>
   private closing = false
@@ -110,10 +116,20 @@ export class PrivateThreadService {
       }
       case 'get': {
         const thread = this.owned(request)
-        return { thread, ...store.page(thread.id, request.page), running: this.runs.has(thread.id) }
+        const running = this.runs.has(thread.id)
+        // A reply that can still go on must be complete: the page adds to it, and its requests can be answered.
+        const whole = (message: PrivateUIMessage, latest: boolean) =>
+          request.whole === true || (latest && (running || pendingApprovals(message).length > 0))
+        return { thread, ...store.page(thread.id, request.page, whole), running }
       }
+      case 'pieces':
+        return store.pieces(this.owned(request).id, request.messageId, request.revision, request.from)
+      case 'part':
+        return store.partSlice(this.owned(request).id, request.messageId, request.revision, request.part, request.from)
       case 'activity':
         return store.activity(this.owned(request).id, request.before)
+      case 'search':
+        return await this.search(this.owned(request).id, request)
       case 'edits':
         return store.edits(this.owned(request).id, request.after)
       case 'create': {
@@ -217,7 +233,7 @@ export class PrivateThreadService {
     return message
   }
 
-  private async execute(request: SendRequest, signal: AbortSignal): Promise<void> {
+  private async execute(request: SendRequest, stopped: AbortSignal): Promise<void> {
     const { emit, store } = this.options
     const { threadId, turnId } = request
     emit({ kind: 'turn', threadId, turnId, state: 'running' })
@@ -226,13 +242,30 @@ export class PrivateThreadService {
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
     })
     let failure: string | undefined
+    // Losing access to Overlay ends the turn like Stop does, but says why.
+    const refused = new AbortController()
+    const signal = AbortSignal.any([stopped, refused.signal])
+    const access = (kind: PrivateAccessKind, given: { url: string; token: string; expiresAt?: number }) => new TurnAccess({
+      ...given, signal,
+      renew: renewSignal => this.options.renewAccess
+        ? this.options.renewAccess({ turnId, kind }, renewSignal)
+        : Promise.reject(new Error('This turn’s access can’t be renewed.')),
+      // A server that refuses the first connection leaves the turn without Overlay's tools, as before.
+      refusedToken: (headers, body) => kind === 'model' ? modelTokenRefused(headers, body) : overlay !== null && toolsTokenRefused(headers),
+      onRefused: (error) => {
+        failure = publicError(error)
+        refused.abort(error)
+      },
+    })
     let overlay: OverlayToolsConnection | null = null
+    const modelAccess = request.model.provider === 'overlay' ? access('model', request.model.relay) : null
     let localMcp: LocalMcpTurn | null = null
     let contextWindow: number
     try {
       ;[overlay, localMcp, contextWindow] = await Promise.all([
         (this.options.connectOverlayTools ?? connectOverlayTools)(request.overlay, {
           signal,
+          fetch: request.overlay ? access('tools', request.overlay).fetch : fetch,
           onUnavailable: (reason) => this.options.log?.(`Overlay tools unavailable for this turn: ${publicError(reason)}`),
         }),
         request.localMcp?.length ? this.localMcp.open(request.localMcp, { signal, approvalMode: request.approvalMode }) : null,
@@ -244,14 +277,14 @@ export class PrivateThreadService {
       })
       await this.reply({
         threadId, contextWindow, signal,
-        model: withImageRecovery((this.options.createModel ?? createModel)(request.model)),
+        model: withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch)),
         instructions: instructionsFor(request, overlay, localMcp),
-        tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId) }, overlay), localMcp),
+        tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }, overlay), localMcp),
         emit: chunk => emit({ kind: 'chunk', threadId, turnId, chunk }),
-        onError: (error) => { failure = publicError(error); return failure },
+        onError: (error) => failure ??= publicError(error),
       })
     } catch (error) {
-      if (!signal.aborted) failure = publicError(error)
+      if (!signal.aborted) failure ??= publicError(error)
     } finally {
       localMcp?.release()
       // An approval ends this turn and continues in the next one, which may type into a session started here.
@@ -267,7 +300,7 @@ export class PrivateThreadService {
     }
     // Before the page hears, so it can send again at once.
     this.runs.delete(threadId)
-    emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
+    emit({ kind: 'turn', threadId, turnId, state: stopped.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
   }
 
   /**
@@ -417,6 +450,30 @@ export class PrivateThreadService {
     while (!this.closing && this.options.store.deleteNext(threadId)) await setImmediate()
   }
 
+  /** Indexes everything not indexed yet. Batches let other threads run in between, and quitting or deleting stops them. */
+  private indexText(threadId: string): Promise<void> {
+    const running = this.indexing.get(threadId)
+    if (running) return running
+    const run = async () => {
+      while (!this.closing && this.options.store.indexNextText(threadId)) await setImmediate()
+    }
+    const done = run().finally(() => { this.indexing.delete(threadId) })
+    this.indexing.set(threadId, done)
+    return done
+  }
+
+  /** Waits briefly for indexing, which goes on afterwards, and says when it isn't finished. */
+  private async search(threadId: string, request: { owner: PrivateThreadOwner; words: string; after?: string }): Promise<PrivateResults['search']> {
+    const timer = new AbortController()
+    await Promise.race([this.indexText(threadId), wait(SEARCH_WAIT_MS, undefined, { signal: timer.signal }).catch(() => undefined)])
+    timer.abort()
+    const { store } = this.options
+    // The thread may have been deleted meanwhile, or a running reply saved again, which the first of these picks up.
+    this.owned({ owner: request.owner, threadId })
+    store.indexNextText(threadId)
+    return store.searchMessages(threadId, request.words, request.after)
+  }
+
   private async stopTitle(threadId: string): Promise<void> {
     const title = this.titles.get(threadId)
     title?.controller.abort()
@@ -438,7 +495,7 @@ export class PrivateThreadService {
   /** Stops every run; their transcripts are already saved up to the last step. */
   async shutdown(): Promise<void> {
     this.closing = true
-    await this.resumedDeletes
+    await Promise.allSettled([this.resumedDeletes, ...this.indexing.values()])
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
     await Promise.all([...this.titles.keys()].map(threadId => this.stopTitle(threadId)))
@@ -447,13 +504,14 @@ export class PrivateThreadService {
   }
 }
 
-export function createModel(model: PrivateTurnModel): LanguageModel {
+/** `relayFetch` adds the turn's access to Overlay's relay and renews it. */
+export function createModel(model: PrivateTurnModel, relayFetch?: typeof fetch): LanguageModel {
   switch (model.provider) {
     case 'anthropic': return createAnthropic({ apiKey: model.apiKey })(model.modelId)
     case 'openai': return createOpenAI({ apiKey: model.apiKey })(model.modelId)
     case 'google': return createGoogleGenerativeAI({ apiKey: model.apiKey })(model.modelId)
     case 'openrouter': return createOpenRouter({ apiKey: model.apiKey })(model.modelId)
-    case 'overlay': return createOverlayRelayModel(model.modelId, model.relay)
+    case 'overlay': return createOverlayRelayModel(model.modelId, model.relay, relayFetch)
   }
 }
 

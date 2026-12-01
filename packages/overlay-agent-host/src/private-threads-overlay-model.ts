@@ -16,7 +16,7 @@ import {
  * each call is sent to Overlay's metered relay with a short-lived token Overlay Desktop got for this person, workspace
  * and agent. Overlay runs the call, charges the workspace, and keeps nothing of it.
  */
-export type OverlayRelayAccess = { url: string; token: string }
+export type OverlayRelayAccess = { url: string; token: string; expiresAt?: number }
 
 export class OverlayRelayError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) {

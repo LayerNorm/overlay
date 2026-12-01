@@ -73,15 +73,19 @@ function record(value: unknown): Record<string, unknown> {
 export const RECALL_TOOLS = { search: 'search_this_thread', read: 'read_this_thread' } as const
 const RECALL_TOOL_NAMES = new Set<string>(Object.values(RECALL_TOOLS))
 
-/** A message as text, for search, reading back and summaries: what was said and every tool call with its result. */
-export function messageText(message: PrivateUIMessage): string {
-  return message.parts.flatMap((part) => {
-    if (part.type === 'text') return part.text.trim() ? [part.text.trim()] : []
+/** A message's text in order: what was said, and every tool call with its result. */
+export function messageSections(message: PrivateUIMessage): { said: boolean; text: string }[] {
+  return message.parts.flatMap((part): { said: boolean; text: string }[] => {
+    if (part.type === 'text') return part.text.trim() ? [{ said: true, text: part.text.trim() }] : []
     const call = toolPart(part)
     if (!call || RECALL_TOOL_NAMES.has(toolName(call))) return []
     const result = call.state === 'output-available' ? jsonWithoutImages(call.output) : call.errorText ?? call.state
-    return [`[${toolName(call)}] ${jsonWithoutImages(call.input)}\nResult: ${result}`]
-  }).join('\n\n')
+    return [{ said: false, text: `[${toolName(call)}] ${jsonWithoutImages(call.input)}\nResult: ${result}` }]
+  })
+}
+
+export function messageText(message: PrivateUIMessage): string {
+  return messageSections(message).map(({ text }) => text).join('\n\n')
 }
 
 /** Splits text without losing any of it, between words where it can. */

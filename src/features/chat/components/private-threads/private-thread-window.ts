@@ -24,6 +24,11 @@ export function addOlder(view: ThreadWindow, page: MessagePage): ThreadWindow {
   return { ...view, pages: page.messages.length ? [page.messages, ...view.pages] : view.pages, older: page.older ?? null }
 }
 
+/** The page around one message in place of the other pages. Without unloaded messages after it, it joins the tail. */
+export function openAround(page: MessagePage, tail: readonly UIMessage[]): ThreadWindow {
+  return addNewer({ pages: [], older: page.older ?? null, gapAfter: null }, page, tail)
+}
+
 /** Adds messages after the gap, until they reach the tail. */
 export function addNewer(view: ThreadWindow, page: MessagePage, tail: readonly UIMessage[]): ThreadWindow {
   const reached = page.messages.findIndex(message => message.id === tail[0]?.id)
