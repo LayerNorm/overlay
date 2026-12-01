@@ -701,7 +701,7 @@
   }
 }
 :where(.overlay-chat-surface) .md-block-appear {
-  animation: overlayChatMdBlockAppear 0.3s ease-out forwards;
+  animation: overlayChatMdBlockAppear 0.3s ease-out;
 }
 :where(.overlay-chat-surface) .table-wrapper {
   overflow-x: auto;
@@ -931,7 +931,7 @@
   }
 }
 :where(.overlay-chat-surface) .message-appear {
-  animation: overlayChatMessageAppear 0.18s ease-out forwards;
+  animation: overlayChatMessageAppear 0.18s ease-out;
 }
 @keyframes overlayChatToolLineShimmer {
   0% {
@@ -2027,6 +2027,9 @@ body {
   .min-h-6 {
     min-height: calc(var(--spacing) * 6);
   }
+  .min-h-7 {
+    min-height: calc(var(--spacing) * 7);
+  }
   .min-h-8 {
     min-height: calc(var(--spacing) * 8);
   }
@@ -2486,6 +2489,9 @@ body {
   .grid-cols-\[4rem_1fr\] {
     grid-template-columns: 4rem 1fr;
   }
+  .grid-cols-\[auto_minmax\(0\,1fr\)\] {
+    grid-template-columns: auto minmax(0,1fr);
+  }
   .grid-rows-\[auto_auto\] {
     grid-template-rows: auto auto;
   }
@@ -2613,6 +2619,9 @@ body {
   }
   .gap-y-0\.5 {
     row-gap: calc(var(--spacing) * 0.5);
+  }
+  .gap-y-1 {
+    row-gap: var(--spacing);
   }
   :where(.divide-y > :not(:last-child)) {
     --tw-divide-y-reverse: 0;
@@ -3441,6 +3450,9 @@ body {
     --tw-tracking: var(--tracking-wider);
     letter-spacing: var(--tracking-wider);
   }
+  .\[overflow-wrap\:anywhere\] {
+    overflow-wrap: anywhere;
+  }
   .break-words {
     overflow-wrap: break-word;
   }
@@ -4241,6 +4253,14 @@ body {
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-\(--foreground\)\/5:hover {
         background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+      }
+    }
+    .hover\:bg-\(--foreground\)\/8:hover {
+      background-color: var(--foreground);
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-\(--foreground\)\/8:hover {
+        background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
       }
     }
     .hover\:bg-\(--surface-elevated\):hover {
@@ -5202,6 +5222,9 @@ body {
     }
     .sm\:w-\[calc\(100\%-2rem\)\] {
       width: calc(100% - 2rem);
+    }
+    .sm\:max-w-72 {
+      max-width: calc(var(--spacing) * 72);
     }
     .sm\:max-w-\[75\%\] {
       max-width: 75%;

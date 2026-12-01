@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Stop channels, DMs and agent threads from jumping when people scroll up past a tall reply. An older browser setting that also hid off-screen messages kept the wrong height for them, then changed it without keeping the reader's place.
+- Stop threads from jumping when people scroll up and an older reply above changes height. Entrance animations kept a transform after they finished, which could stop Chrome from keeping the reader's place, and an older setting for off-screen messages kept outdated heights.
 - Log a safe code, the provider's status and the step when a cloud computer can't be stopped or deleted. Logs hid the cause, so repeated cleanup failures couldn't be explained; provider messages stay hidden.
 - Prepare Desktop 0.9.0 with Agent Host 0.10.0, which is now on npm. It lets private threads be any length, adds search and memory of older messages on this computer, and lets runs continue past 60 steps and one hour.
 - Prepare Agent Host and its bridge protocol 0.10.0, and use 0.10.0 in new computer setup commands. It brings paged private threads of any length, search, agent memory, longer runs and renewed access to the next desktop release; existing private thread databases upgrade without changing saved text.
