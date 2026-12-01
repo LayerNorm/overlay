@@ -88,6 +88,8 @@ export type SandboxCommandResult = {
   stderr: string
   startedAt: number
   endedAt: number
+  /** Some output is missing. Never treat what isn't in it as gone. */
+  truncated?: boolean
 }
 
 export interface SandboxCommandHandle {

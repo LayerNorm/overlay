@@ -1,8 +1,8 @@
 # Better coding tools for Overlay agents
 
-Status: phases 1–3 approved and built on `codex/coding-tools`. Tests pass on macOS and Linux.
-Edits, stale edits, images and typed input, approved and denied, worked on a preview's cloud Computer. Not merged,
-deployed, released in an Agent Host, or accepted. Signed Desktop checks and the real-task comparison are still to do.
+Status: phases 1–3 merged in PR 747 (2026-11-30) and are in Agent Host 0.9.0 on npm. Tests pass on macOS and Linux.
+Edits, stale edits, images and typed input, approved and denied, worked on a preview's cloud Computer. Not yet
+accepted. Signed Desktop checks and the real-task comparison are still to do.
 Phase 4 was measured and isn't recommended. Based on Codex's source at `ae78265f0`, which was read but not run.
 
 ## Goal

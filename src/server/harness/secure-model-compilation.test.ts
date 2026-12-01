@@ -11,7 +11,7 @@ import type { HarnessLanguageModel } from './secure-model'
 test.each([
   ['model-preparation.ts', ['preparePersonalHarnessModel', 'readHarnessModelLimits']],
   ['native-model-preparation.ts', ['prepareNativeHarnessModel']],
-  ['native-tool-steps.ts', ['nativeHarnessToolNeedsApproval', 'executeNativeHarnessTool', 'dispatchNativeHarnessAgentRequest']],
+  ['native-tool-steps.ts', ['readNativeHarnessJob', 'nativeHarnessToolNeedsApproval', 'executeNativeHarnessTool', 'dispatchNativeHarnessAgentRequest']],
   ['native-named-child-launch.ts', ['startNativeHarnessNamedChild']],
   ['native-child-steps.ts', ['admitNativeHarnessChild']],
   ['native-assignment-steps.ts', ['readNativeAssignmentIssues', 'readNativeAssignmentChild']],

@@ -75,3 +75,23 @@ export function formatRunAnswers(questions: readonly RunQuestion[], answers: Rea
   if (questions.length === 1) return (answers[0] ?? []).join(', ') || (questions[0]?.optional ? '(skipped)' : '')
   return questions.map((question, index) => `${question.prompt}\n${answers[index]?.join(', ') || '(skipped)'}`).join('\n\n')
 }
+
+/** Questions and answers travel as plain text; these limits are the same for cloud runs and private threads. */
+export const MAX_RUN_QUESTIONS_LENGTH = 2_000
+export const MAX_RUN_ANSWER_LENGTH = 32_000
+
+/** Why a set of questions can't be asked, or null when it can. */
+export function runQuestionsIssue(questions: readonly RunQuestion[]): string | null {
+  return runQuestionIssue(questions)
+    ?? (encodeRunQuestions(questions).length > MAX_RUN_QUESTIONS_LENGTH ? 'These questions are too long. Shorten them or ask fewer.' : null)
+}
+
+/** The answer to a question tool call in a private thread: one object with the text `formatRunAnswers` wrote. */
+export function readRunAnswer(output: unknown): { answer: string } | null {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return null
+  const keys = Object.keys(output)
+  const { answer } = output as { answer?: unknown }
+  if (keys.length !== 1 || typeof answer !== 'string') return null
+  const text = answer.trim()
+  return text && text.length <= MAX_RUN_ANSWER_LENGTH ? { answer: text } : null
+}

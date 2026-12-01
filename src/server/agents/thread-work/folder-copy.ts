@@ -23,7 +23,7 @@ export type WorkMachine = {
   maxFileBytes: number
   maxTotalBytes: number
   maxFiles: number
-  run(script: string, cwd?: string): Promise<{ exitCode: number; stdout: string; stderr: string }>
+  run(script: string, cwd?: string): Promise<{ exitCode: number; stdout: string; stderr: string; truncated?: boolean }>
   write(files: Array<{ path: string; contents: Uint8Array }>): Promise<void>
   read(path: string): Promise<Uint8Array | null>
 }
@@ -198,8 +198,8 @@ export function listingScript(): string {
 const LISTING_END = '__overlay_listing_end__'
 
 /** True only when the listing arrived in full. An incomplete listing must never be read as files being deleted. */
-export function isCompleteListing(stdout: string): boolean {
-  return stdout.trimEnd().endsWith(LISTING_END)
+export function isCompleteListing({ stdout, truncated }: { stdout: string; truncated?: boolean }): boolean {
+  return !truncated && stdout.trimEnd().endsWith(LISTING_END)
 }
 
 export function parseListing(stdout: string): Map<string, { size: number; sha256: string }> {
@@ -432,7 +432,7 @@ export async function saveFolderBack(args: {
     const changes = diffFolderCopy(copy.entries, parseListing(listed.stdout))
     for (const { entry, size } of changes.changed) await saveChanged(context, entry, size)
     for (const { path, size } of changes.added) await saveAdded(context, path, size)
-    if (isCompleteListing(listed.stdout)) {
+    if (isCompleteListing(listed)) {
       for (const entry of changes.deleted) await saveDeleted(context, entry)
     } else if (changes.deleted.length > 0) {
       summary.failed.push({ path: '', reason: 'The folder was too large to check for deleted files, so nothing was deleted from Files.' })

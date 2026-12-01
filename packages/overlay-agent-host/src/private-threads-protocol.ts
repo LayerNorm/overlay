@@ -104,8 +104,11 @@ const newInput = z.union([
   }).strict(),
   z.object({
     approvals: z.array(z.object({ id, approved: z.boolean(), reason: z.string().max(10_000).optional() }).strict())
-      .min(1).max(MAX_APPROVAL_ANSWERS),
-  }).strict(),
+      .max(MAX_APPROVAL_ANSWERS),
+    /** Answers to the reply's questions, checked again against the saved reply. */
+    answers: z.array(z.object({ toolCallId: z.string().min(1).max(500), answer: z.string().max(32_000) }).strict())
+      .max(MAX_APPROVAL_ANSWERS).optional(),
+  }).strict().refine(value => value.approvals.length > 0 || (value.answers?.length ?? 0) > 0, 'There is nothing to answer.'),
 ])
 export type PrivateTurnInput = z.output<typeof newInput>
 
@@ -158,6 +161,8 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     /** The folders this run may use: the thread's folder, or the person's work folder. */
     roots: z.array(folder).min(1).max(20),
     approvalMode: z.enum(['ask', 'auto']).default('ask'),
+    /** The page can show a question and send back its answer. Without it the agent isn't offered the question tool. */
+    questions: z.boolean().optional(),
     /**
      * The agent's Overlay tools for this turn: Overlay's MCP server and a short-lived token Overlay Desktop got for
      * this person, workspace and agent. Absent when the desktop could not get one; the turn then has only this

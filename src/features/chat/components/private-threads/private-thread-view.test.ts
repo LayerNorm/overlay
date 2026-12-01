@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { UIMessage } from 'ai'
-import { pendingPrivateApprovals, privateApprovalMode, privateThreadRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import {
+  createAnswerContinuation, pendingPrivateApprovals, pendingPrivateQuestions, privateApprovalMode, privateReplyAnswered,
+  privateThreadRows, privateTranscript, waitsForPerson, withUnsavedAsk,
+} from './private-thread-view'
 
 const user = (id: string): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text: id }] })
 const agent = (id: string, parts: unknown[] = []): UIMessage => ({ id, role: 'assistant', parts: parts as UIMessage['parts'] })
@@ -53,4 +56,52 @@ test('the panel reads the last running reply as still working', () => {
   const messages = [user('u1'), agent('a1'), user('u2'), agent('a2')]
   assert.deepEqual(privateTranscript(messages, true).map(({ status }) => status), ['completed', 'completed', 'completed', 'generating'])
   assert.deepEqual(privateTranscript(messages, false).map(({ authorKind }) => authorKind), ['human', 'agent', 'human', 'agent'])
+})
+
+const step = { type: 'step-start' }
+const asked = { type: 'tool-harness_report_blocker', toolCallId: 'q', state: 'input-available', input: { questions: [{ prompt: 'Which account?' }] } }
+const answered = { ...asked, state: 'output-available', output: { answer: 'Team' } }
+const approval = { type: 'tool-computer_exec', toolCallId: 'x', state: 'approval-requested', input: {}, approval: { id: 'ap' } }
+const approved = { ...approval, state: 'approval-responded', approval: { id: 'ap', approved: true } }
+
+test('only unanswered questions are shown', () => {
+  assert.deepEqual(pendingPrivateQuestions(agent('a', [asked])), [{ toolCallId: 'q', questions: [{ prompt: 'Which account?' }] }])
+  for (const part of [answered, { ...asked, state: 'input-streaming' }, { ...asked, input: {} }, { ...asked, state: 'output-error' }]) {
+    assert.deepEqual(pendingPrivateQuestions(agent('a', [part])), [])
+  }
+})
+
+test('a reply continues only when every question and approval in its last step is answered', () => {
+  const ready = (...parts: unknown[]) => privateReplyAnswered({ messages: [user('u'), agent('a', [step, ...parts])] })
+  assert.equal(ready(answered), true)
+  assert.equal(ready(approved), true)
+  assert.equal(ready(answered, approved), true)
+  assert.equal(ready(answered, approval), false)
+  assert.equal(ready(asked, approved), false)
+  // A reply paused at the step limit has finished tools but no answer, so it must not start itself again.
+  assert.equal(ready({ type: 'tool-computer_exec', toolCallId: 'y', state: 'output-available' }), false)
+  assert.equal(ready(answered, step, { type: 'text', text: 'done' }), false)
+  assert.equal(privateReplyAnswered({ messages: [agent('a', [step, answered]), user('u')] }), false)
+})
+
+test('answers continue a reply once, so a stopped turn does not restart', () => {
+  const { answered: answer, shouldContinue } = createAnswerContinuation()
+  const messages = [user('u'), agent('a', [step, answered])]
+  assert.equal(shouldContinue({ messages }), false)
+  answer()
+  assert.equal(shouldContinue({ messages: [user('u'), agent('a', [step, answered, approval])] }), false)
+  assert.equal(shouldContinue({ messages }), true)
+  assert.equal(shouldContinue({ messages }), false)
+})
+
+test('the transcript for Progress carries the newest plan, and whether it waits for the person', () => {
+  const plan = (status: string) => ({
+    type: 'tool-harness_update_step', toolCallId: status, state: 'output-available', output: { plan: [{ id: 's', title: 'Ship', status }] },
+  })
+  const read = (parts: unknown[], running = false) => privateTranscript([user('u'), agent('a', parts)], running)[1]!
+  assert.deepEqual(read([plan('pending'), plan('running')]).agentPlan, [{ id: 's', title: 'Ship', status: 'running' }])
+  assert.equal(read([{ ...plan('done'), output: { plan: [{ id: 's' }] } }]).agentPlan, undefined)
+  assert.equal(read([plan('running'), asked]).waiting, true)
+  assert.equal(read([plan('running')]).waiting, undefined)
+  assert.equal(waitsForPerson(agent('a', [answered, approved])), false)
 })

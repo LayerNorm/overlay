@@ -154,3 +154,14 @@ test('past 60 steps, Stop and a budget refusal still end the run and keep every 
     } finally { await f.service.shutdown(); await f.cleanup() }
   }
 })
+
+test('a saved log name or a wait\'s exact length does not hide a stuck run', () => {
+  assert.deepEqual(stuckAt(n => ran('computer_exec', { command: 'test' }, { stdout: 'failed', exitCode: 1, outputPath: `/logs/${n}.log` })), [STUCK_WINDOW_STEPS, 1])
+  assert.deepEqual(stuckAt(n => ran('harness_wait', { seconds: 20 }, { status: 'time_passed', waitedSeconds: 20 + (n % 3) })), [STUCK_WINDOW_STEPS, 1])
+  assert.equal(stuckAt(n => ran('other', {}, { outputPath: n }), 1_000), null, 'another tool\'s path may be the change')
+})
+
+test('waiting for a job that still runs gets the longer window', () => {
+  const waiting = (n: number) => ran('harness_wait', { seconds: 60, terminalId: 't' }, { status: 'time_passed', waitedSeconds: 60 + (n % 2), jobRunning: true })
+  assert.deepEqual(stuckAt(waiting), [STUCK_WAITING_WINDOW_STEPS, 1])
+})

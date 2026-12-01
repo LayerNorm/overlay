@@ -1,4 +1,6 @@
 import type { UIMessage } from 'ai'
+import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-plan'
+import type { RunQuestion } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
 import type { ToolApprovalRequest } from '@overlay/chat-react'
 import type { RoomTranscriptMessage } from '@/components/providers/RoomTranscriptProvider'
 import type { WorkspaceAgentLike } from './private-thread-types'
@@ -26,6 +28,44 @@ export function pendingPrivateApprovals(message: Pick<UIMessage, 'parts'>): Tool
       ? [{ id: part.approval.id, toolName: part.type.slice('tool-'.length), input: part.input }]
       : []
   ))
+}
+
+export const QUESTION_PART = 'tool-harness_report_blocker'
+type CallPart = { type: string; toolCallId: string; state?: string; input?: unknown }
+
+/** Questions still waiting for an answer. The desktop app checked their shape before asking. */
+export function pendingPrivateQuestions(message: Pick<UIMessage, 'parts'>): Array<{ toolCallId: string; questions: RunQuestion[] }> {
+  return (message.parts as unknown as CallPart[]).flatMap((part) => {
+    const questions = (part.input as { questions?: unknown } | undefined)?.questions
+    return part.type === QUESTION_PART && part.state === 'input-available' && Array.isArray(questions)
+      ? [{ toolCallId: part.toolCallId, questions: questions as RunQuestion[] }] : []
+  })
+}
+
+/** Whether the latest reply has everything it waited for. A step with no answer never continues by itself. */
+export function privateReplyAnswered({ messages }: { messages: readonly UIMessage[] }): boolean {
+  const last = messages.at(-1)
+  if (last?.role !== 'assistant') return false
+  const step = last.parts.slice(last.parts.findLastIndex((part) => part.type === 'step-start') + 1) as unknown as CallPart[]
+  const calls = step.filter((part) => part.type.startsWith('tool-') || part.type === 'dynamic-tool')
+  return calls.some((part) => part.state === 'approval-responded' || (part.type === QUESTION_PART && part.state === 'output-available'))
+    && calls.every((part) => ['output-available', 'output-error', 'output-denied', 'approval-responded'].includes(part.state ?? ''))
+}
+
+/**
+ * Continues a reply once per set of answers. useChat also checks when a turn ends, so without this a turn stopped
+ * before its first step would start again by itself.
+ */
+export function createAnswerContinuation() {
+  let fresh = false
+  return {
+    answered: () => { fresh = true },
+    shouldContinue: (state: { messages: readonly UIMessage[] }) => {
+      if (!fresh || !privateReplyAnswered(state)) return false
+      fresh = false
+      return true
+    },
+  }
 }
 
 export type PrivateThreadRow = {
@@ -71,13 +111,23 @@ export function privateThreadRows(messages: readonly UIMessage[], running: boole
   return rows
 }
 
+export function waitsForPerson(message: Pick<UIMessage, 'parts'>): boolean {
+  return pendingPrivateApprovals(message).length > 0 || pendingPrivateQuestions(message).length > 0
+}
+
 /** The thread's messages as the panel's Progress and Changes read them. They stay in the page. */
 export function privateTranscript(messages: readonly UIMessage[], running: boolean): RoomTranscriptMessage[] {
-  return messages.map((message, index) => ({
-    id: message.id,
-    authorKind: message.role === 'assistant' ? 'agent' : 'human',
-    createdAt: index,
-    status: running && message.role === 'assistant' && index === messages.length - 1 ? 'generating' : 'completed',
-    parts: message.parts,
-  }))
+  return messages.map((message, index) => {
+    const latestReply = message.role === 'assistant' && index === messages.length - 1
+    const plan = message.role === 'assistant' ? runPlanFromParts(message.parts) : null
+    return {
+      id: message.id,
+      authorKind: message.role === 'assistant' ? 'agent' : 'human',
+      createdAt: index,
+      status: running && latestReply ? 'generating' : 'completed',
+      parts: message.parts,
+      ...(plan ? { agentPlan: plan } : {}),
+      ...(latestReply && waitsForPerson(message) ? { waiting: true } : {}),
+    }
+  })
 }

@@ -12,6 +12,7 @@ import {
   runComputerDriverCommand,
   runBrowserAction,
   saveCloudComputerFile,
+  stopComputerBrowserDebug,
 } from './ComputerDesktopDriver'
 
 const PNG = new Uint8Array([137, 80, 78, 71])
@@ -82,6 +83,13 @@ test('computer_open_url falls back to xdg-open only for desktop_unsupported', as
   assert.deepEqual(result, { openedWith: 'xdg-open' })
   assert.equal(computer.commands.some((request) => request.command === 'xdg-open'), true)
   assert.equal(computer.requests.some((request) => request.command === 'browser'), false)
+})
+
+test('stopping browser debugging blocks late actions only when a person takes control, and needs no desktop', async () => {
+  const computer = fakeComputer(false)
+  await stopComputerBrowserDebug(computer.instance, { block: true, control: 'user:1' })
+  await stopComputerBrowserDebug(computer.instance, { block: false, control: 'user:1' })
+  assert.deepEqual(computer.requests.filter(request => request.command === 'browser_debug_stop').map(request => [request.blockId, request.blockSeconds]), [['user:1', 300], ['user:1', 0]])
 })
 
 test('browser snapshot is formatted as text with refs and bounds', async () => {

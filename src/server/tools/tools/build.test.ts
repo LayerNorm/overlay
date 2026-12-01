@@ -408,6 +408,11 @@ test('computer takeover blocks input but keeps screenshot and browser snapshot a
     { success: true },
   )
   assert.equal(operateCalls, 2)
+  for (const action of ['console', 'network', 'viewport']) {
+    const blocked = await executeComputerActionWithTakeover('user-1', 'computer_browser', { action }, operate)
+    assert.equal('error' in blocked && blocked.error, 'user_in_control', action)
+  }
+  assert.equal(operateCalls, 2)
 })
 
 test('computer_input click resolves its computer once', async () => {

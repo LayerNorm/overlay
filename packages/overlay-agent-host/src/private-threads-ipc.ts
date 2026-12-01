@@ -1,6 +1,7 @@
 import { PrivateThreadService, privateThreadsDatabasePath } from './private-threads.js'
 import { AccessRefusedError, type RenewedAccess } from './private-threads-access.js'
 import { PrivateThreadStore } from './private-threads-store.js'
+import { PRIVATE_QUESTIONS_FEATURE } from './private-threads-control.js'
 import { LOCAL_MCP_FEATURE } from './private-threads-local-mcp.js'
 import {
   PRIVATE_MODEL_SOURCES,
@@ -51,7 +52,7 @@ export async function servePrivateThreads(stateDirectory: string): Promise<void>
   process.on('disconnect', () => void close())
   process.once('SIGTERM', () => void close())
   process.once('SIGINT', () => void close())
-  post({ type: 'ready', protocolVersion: PRIVATE_THREADS_PROTOCOL_VERSION, modelSources: PRIVATE_MODEL_SOURCES, features: [LOCAL_MCP_FEATURE, THREAD_PAGES_FEATURE] })
+  post({ type: 'ready', protocolVersion: PRIVATE_THREADS_PROTOCOL_VERSION, modelSources: PRIVATE_MODEL_SOURCES, features: [LOCAL_MCP_FEATURE, THREAD_PAGES_FEATURE, PRIVATE_QUESTIONS_FEATURE] })
   await new Promise<never>(() => undefined)
 }
 

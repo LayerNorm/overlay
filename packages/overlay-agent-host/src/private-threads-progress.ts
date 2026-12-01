@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { RUN_WAIT_TOOL } from '@layernorm/overlay-agent-bridge-protocol'
 
 /**
  * Notices when a run repeats itself without getting anywhere, so the number of steps needs no limit. A step is its tool
@@ -9,6 +10,7 @@ import { createHash } from 'node:crypto'
  * - 24 steps: a stuck run costs less than half the 60 steps every run was once limited to.
  * - 120 steps when the cycle checks a terminal command that is still running. Waiting for a silent build isn't being
  *   stuck, but a command that hangs must not be checked forever. With the longest wait (10 seconds each), that is 20 minutes.
+ *   `harness_wait` counts the same way while its job runs, so short waits for a slow build aren't mistaken for being stuck.
  * - Cycles of up to 6 steps: even the longest repeats four times, and chance or a retry doesn't look like that.
  *
  * Only short fingerprints of the last 120 steps are kept, in memory and for one turn. After a pause, the person's
@@ -17,6 +19,11 @@ import { createHash } from 'node:crypto'
 export const STUCK_WINDOW_STEPS = 24
 export const STUCK_WAITING_WINDOW_STEPS = 120
 export const STUCK_MAX_CYCLE_STEPS = 6
+
+const HOST_FIELDS: Record<string, readonly string[] | undefined> = {
+  computer_exec: ['startedAt', 'endedAt', 'outputPath'],
+  [RUN_WAIT_TOOL]: ['waitedSeconds'],
+}
 
 type StepContent = readonly { type: string; toolCallId?: string; toolName?: string; input?: unknown; output?: unknown; error?: unknown }[]
 
@@ -40,8 +47,9 @@ export class ProgressCheck {
   }
 }
 
-/** A look at a terminal command that hasn't ended. */
+/** A look at, or a wait for, a terminal command that hasn't ended. */
 function isRunningCommand(part: StepContent[number]): boolean {
+  if (part.type === 'tool-result' && part.toolName === RUN_WAIT_TOOL) return (part.output as { jobRunning?: unknown } | null)?.jobRunning === true
   return part.type === 'tool-result' && part.toolName === 'computer_terminal' && (part.output as { running?: unknown } | null)?.running === true
 }
 
@@ -64,15 +72,13 @@ function fingerprint(content: StepContent): string {
 }
 
 /**
- * A command's result without its start and end times. The host adds these itself, so they differ even when nothing else
- * does. Nothing else is ignored: a time in a command's output or another tool's result can be the very change it waits for.
+ * A command's result without its start and end times or the name of its saved log, and a wait's without its exact
+ * length. The host adds these itself, so they differ even when nothing else does. Nothing else is ignored: a time in a command's output or another tool's result can be the very change it waits for.
  */
 function lasting(toolName: string | undefined, output: unknown): unknown {
-  if (toolName !== 'computer_exec' || !output || typeof output !== 'object') return output
-  const { startedAt: _startedAt, endedAt: _endedAt, ...rest } = output as Record<string, unknown>
-  void _startedAt
-  void _endedAt
-  return rest
+  const added = HOST_FIELDS[toolName ?? '']
+  if (!added || !output || typeof output !== 'object') return output
+  return Object.fromEntries(Object.entries(output).filter(([key]) => !added.includes(key)))
 }
 
 function errorText(error: unknown): string {

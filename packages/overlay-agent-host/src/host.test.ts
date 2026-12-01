@@ -144,7 +144,7 @@ test('the runtime registers its local tools, stays online and stops cleanly', as
       localTools: new LocalToolExecutor({ stateDirectory: directory, grant: () => ({ mode: 'all_user_files' }), platform: 'linux' }),
       logger: { info() {}, warn() {}, error() {} } as never,
     }).run(controller.signal)
-    assert.deepEqual(calls.slice(0, 3), ['capabilities:exec,files,terminal,file_replace,terminal_input' + (calls[0]?.includes('browser') ? ',browser' : ''), 'heartbeat', 'poll'])
+    assert.deepEqual(calls.slice(0, 3), ['capabilities:exec,files,terminal,file_replace,exec_output,terminal_input' + (calls[0]?.includes('browser') ? ',browser,browser_debug' : ''), 'heartbeat', 'poll'])
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 

@@ -13,7 +13,9 @@ import {
   type ToolSet,
   type UIMessageChunk,
 } from 'ai'
+import { localProjectInstructions } from './local-project-instructions.js'
 import { LocalToolExecutor } from './local-tools.js'
+import { deleteThreadOutput, keepCommandLogsPruned, threadOutputDirectory } from './local-tools-output.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { TurnAccess, modelTokenRefused, toolsTokenRefused, type RenewAccess } from './private-threads-access.js'
 import { listProviderModels, modelContextWindow } from './private-threads-models.js'
@@ -23,8 +25,9 @@ import {
   instructionsWithSummary,
   loadThreadContext,
 } from './private-threads-context.js'
+import { PrivatePlan, privateControlTools } from './private-threads-control.js'
 import { SEARCH_WAIT_MS } from './private-threads-limits.js'
-import { answerApprovals, closeOpenCalls, pendingApprovals } from './private-threads-messages.js'
+import { answerReply, closeOpenCalls, waitsForPerson } from './private-threads-messages.js'
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
@@ -79,7 +82,7 @@ export type PrivateThreadServiceOptions = {
  */
 export class PrivateThreadService {
   private readonly runs = new Map<string, Run>()
-  /** Terminal sessions each thread started, kept while it waits for an approval. */
+  /** Terminal sessions each thread started, kept while it waits for an approval or an answer. */
   private readonly terminals = new Map<string, Set<string>>()
   /** Titles being written. They run beside the reply, so neither waits for the other. */
   private readonly titles = new Map<string, { controller: AbortController; done: Promise<void> }>()
@@ -90,10 +93,12 @@ export class PrivateThreadService {
   private readonly indexing = new Map<string, Promise<void>>()
   /** Deletions that were cut off when the host last quit. */
   private readonly resumedDeletes: Promise<unknown>
+  private readonly stopPruning: () => void
   private closing = false
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
     this.localMcp = options.localMcp ?? new LocalMcpServers({ log: options.log })
+    this.stopPruning = keepCommandLogsPruned(options.stateDirectory)
     this.resumedDeletes = Promise.all(options.store.deleting().map(threadId => this.finishDelete(threadId)))
   }
 
@@ -115,7 +120,7 @@ export class PrivateThreadService {
         const running = this.runs.has(thread.id)
         // A reply that can still go on must be complete: the page adds to it, and its requests can be answered.
         const whole = (message: PrivateUIMessage, latest: boolean) =>
-          request.whole === true || (latest && (running || pendingApprovals(message).length > 0))
+          request.whole === true || (latest && (running || waitsForPerson(message)))
         return { thread, ...store.page(thread.id, request.page, whole), running }
       }
       case 'pieces':
@@ -123,7 +128,7 @@ export class PrivateThreadService {
       case 'part':
         return store.partSlice(this.owned(request).id, request.messageId, request.revision, request.part, request.from)
       case 'activity':
-        return store.activity(this.owned(request).id, request.before)
+        return store.activity(this.owned(request).id, request.before, this.runs.has(request.threadId))
       case 'search':
         return await this.search(this.owned(request).id, request)
       case 'edits':
@@ -228,7 +233,7 @@ export class PrivateThreadService {
     const { store } = this.options
     const latest = store.latest(threadId)
     if ('approvals' in input) {
-      store.saveMessage(threadId, answerApprovals(latest, input.approvals))
+      store.saveMessage(threadId, answerReply(latest, input.approvals, input.answers))
       return null
     }
     const message: PrivateUIMessage = { id: input.message.id, role: 'user', parts: [{ type: 'text', text: input.message.text }] }
@@ -251,6 +256,7 @@ export class PrivateThreadService {
     emit({ kind: 'turn', threadId, turnId, state: 'running' })
     const executor = new LocalToolExecutor({
       stateDirectory: this.options.stateDirectory,
+      outputDirectory: threadOutputDirectory(this.options.stateDirectory, threadId),
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
     })
     let failure: string | undefined
@@ -273,8 +279,9 @@ export class PrivateThreadService {
     const modelAccess = request.model.provider === 'overlay' ? access('model', request.model.relay) : null
     let localMcp: LocalMcpTurn | null = null
     let contextWindow: number
+    let project: string
     try {
-      ;[overlay, localMcp, contextWindow] = await Promise.all([
+      ;[overlay, localMcp, contextWindow, project] = await Promise.all([
         (this.options.connectOverlayTools ?? connectOverlayTools)(request.overlay, {
           signal,
           fetch: request.overlay ? access('tools', request.overlay).fetch : fetch,
@@ -282,25 +289,34 @@ export class PrivateThreadService {
         }),
         request.localMcp?.length ? this.localMcp.open(request.localMcp, { signal, approvalMode: request.approvalMode }) : null,
         (this.options.contextWindow ?? modelContextWindow)(request.model),
+        localProjectInstructions(request.roots),
       ])
       const computerTools = privateComputerTools({
         executor, approvalMode: request.approvalMode, abortSignal: signal,
         onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
       })
+      const plan = new PrivatePlan(store.plan(threadId), steps => store.savePlan(threadId, steps))
+      const controls = privateControlTools({ plan, questions: request.questions === true })
+      const ownTools = { ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }
       await this.reply({
-        threadId, contextWindow, signal,
+        threadId, contextWindow, signal, plan,
         model: withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch)),
-        instructions: instructionsFor(request, overlay, localMcp),
-        tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }, overlay), localMcp),
-        emit: chunk => emit({ kind: 'chunk', threadId, turnId, chunk }),
-        onError: (error) => failure ??= publicError(error),
+        instructions: instructionsFor(request, overlay, localMcp, project),
+        // Last, so no other tool can take their names.
+        tools: { ...withLocalMcpTools(withOverlayTools(ownTools, overlay), localMcp), ...controls },
+        emit: (chunk) => {
+          if (chunk.type === 'error') failure ??= chunk.errorText
+          emit({ kind: 'chunk', threadId, turnId, chunk })
+        },
+        // Also called for a refused tool input, which the model can correct. Only an error chunk fails the turn.
+        onError: publicError,
       })
     } catch (error) {
       if (!signal.aborted) failure ??= publicError(error)
     } finally {
       localMcp?.release()
-      // An approval ends this turn and continues in the next one, which may type into a session started here.
-      const waiting = !signal.aborted && !failure && pendingApprovals(store.latest(threadId)).length > 0
+      // An approval or question ends this turn and continues in the next one, which may type into a session started here.
+      const waiting = !signal.aborted && !failure && waitsForPerson(store.latest(threadId))
       await Promise.all([waiting ? undefined : this.stopTerminals(threadId), overlay?.close()])
       try {
         if (!waiting) this.closeReply(threadId)
@@ -327,11 +343,12 @@ export class PrivateThreadService {
     model: LanguageModel
     instructions: string
     tools: ToolSet
+    plan: PrivatePlan
     emit: (chunk: UIMessageChunk) => void
     onError: (error: unknown) => string
   }): Promise<void> {
     const { store } = this.options
-    const { threadId, signal, model, tools, onError } = turn
+    const { threadId, signal, model, tools, plan, onError } = turn
     const context = await loadThreadContext({ store, threadId, model, contextWindow: turn.contextWindow, abortSignal: signal })
     const last = context.messages.at(-1)
     let continuing = last?.role === 'assistant' ? last : undefined
@@ -342,7 +359,8 @@ export class PrivateThreadService {
     const boundary = new SummaryBoundary(closed.map(({ id, parts }) => ({ id, modelMessages: parts.some(part => part.type !== 'step-start') ? 1 : 0 })))
     let summary = context.summary
     const compact = createContextCompaction({
-      model, tools, contextWindow: turn.contextWindow, instructions: turn.instructions, previousSummary: summary, abortSignal: signal,
+      model, tools, contextWindow: turn.contextWindow, instructions: turn.instructions, previousSummary: summary,
+      planNote: () => plan.note(), abortSignal: signal,
       onCompacted: (written, kept, steps) => {
         summary = written
         store.saveSummary(threadId, { summary, throughMessageId: boundary.after(kept, steps) ?? store.summary(threadId)?.throughMessageId ?? null })
@@ -365,7 +383,7 @@ export class PrivateThreadService {
       let partSteps = 0
       const { stream: chunks } = streamText({
         model,
-        instructions: instructionsWithSummary(turn.instructions, summary),
+        instructions: instructionsWithSummary(turn.instructions, summary, plan.note()),
         messages: carried,
         tools,
         abortSignal: signal,
@@ -459,7 +477,10 @@ export class PrivateThreadService {
 
   /** One batch at a time, so other threads keep running. Quitting leaves the rest for the next start. */
   private async finishDelete(threadId: string): Promise<void> {
-    while (!this.closing && this.options.store.deleteNext(threadId)) await setImmediate()
+    // Logs can hold secrets. If they can't be deleted, the messages still are, and the next start tries the logs again.
+    const logsLeft = !await deleteThreadOutput(this.options.stateDirectory, threadId)
+    if (logsLeft) this.options.log?.('Saved command logs of a deleted thread could not be deleted yet.')
+    while (!this.closing && this.options.store.deleteNext(threadId, logsLeft)) await setImmediate()
   }
 
   /** Indexes everything not indexed yet. Batches let other threads run in between, and quitting or deleting stops them. */
@@ -507,6 +528,7 @@ export class PrivateThreadService {
   /** Stops every run; their transcripts are already saved up to the last step. */
   async shutdown(): Promise<void> {
     this.closing = true
+    this.stopPruning()
     await Promise.allSettled([this.resumedDeletes, ...this.indexing.values()])
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
@@ -524,7 +546,7 @@ function withLocalMcpTools(tools: ToolSet, localMcp: LocalMcpTurn | null): ToolS
   return merged
 }
 
-function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null): string {
+function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null, project: string): string {
   const os = platform() === 'darwin' ? 'macOS' : platform() === 'win32' ? 'Windows' : 'Linux'
   return [
     `You are ${request.agent.name}, an agent in Overlay.`,
@@ -537,6 +559,7 @@ function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection |
       RECALL_INSTRUCTIONS,
       'Work step by step, check your results, and finish with a short summary of what you did.',
     ].join('\n'),
+    project,
     overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
     localMcp?.instructions ?? '',
   ].filter(Boolean).join('\n\n')

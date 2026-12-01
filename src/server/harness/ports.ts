@@ -7,6 +7,7 @@ import type {
 import type { ModelMessage, StepResult, ToolSet } from 'ai'
 import type { HarnessChild, HarnessEvidence, HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { HarnessOperation } from '@overlay/agent-runtime/harness-store'
+import type { RunJobStatus } from '@layernorm/overlay-agent-bridge-protocol'
 import type { HarnessModelReference } from './secure-model'
 import type { AssignmentChildHandle, AssignmentResultView } from '@/shared/agents/assignment-result'
 import type { HarnessInstructionContext } from './context'
@@ -14,6 +15,9 @@ import type { HarnessToolApprovalGrant } from './tool-approvals'
 import type { AuthenticatedToolDenial, ObservedToolOutcome } from './tool-outcome-persistence'
 
 export type HarnessModelSettings = Pick<WorkflowAgentOptions, 'maxOutputTokens' | 'temperature' | 'reasoning' | 'providerOptions'>
+
+/** A terminal session, and the computer it runs on when the agent named one. */
+export type HarnessJob = { terminalId: string; target?: 'cloud' | 'local' }
 
 export type HarnessDelegationRejection = { rejected: true; reason: string }
 
@@ -94,6 +98,8 @@ export interface HarnessExecutionPorts {
   recordModelStep(step: Parameters<WorkflowAgentOnStepEndCallback<ToolSet>>[0], receiptId: string): Promise<void>
   /** The error is present when the call threw rather than settling with a failed response. */
   recoverModelFailure?(receiptId: string, error?: unknown, options?: { internalFault?: boolean }): Promise<boolean>
+  /** Checks a terminal session with the same authorization as the tool. Never wakes a stopped computer. */
+  readJob?(job: HarnessJob): Promise<RunJobStatus>
   /** A durable pause between attempts. Absent outside a workflow. */
   pause?(milliseconds: number): Promise<void>
   recordToolResult(event: WorkflowAgentToolExecutionEndEvent<ToolSet>): Promise<void>

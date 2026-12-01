@@ -245,6 +245,7 @@ export function getDescriptiveToolLabel(
     computer_browser: 'Controlling the browser on the computer',
     chrome_browser: 'Using your browser',
     computer_terminal: 'Managing a terminal session on the computer',
+    harness_wait: 'Waiting',
     computer_recording: 'Recording the computer screen',
   }
   if (map[toolName]) return map[toolName]!

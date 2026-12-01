@@ -33,6 +33,13 @@ test('a plan whose run asked a question is waiting for the answer', () => {
   assert.equal(activity.plan?.phase, 'waiting')
 })
 
+test('a finished reply that waits for the person shows its plan as waiting', () => {
+  const steps = [{ id: 'a', title: 'Ship', status: 'running' }]
+  const reply = { id: '1', authorKind: 'agent', createdAt: 1, status: 'completed' as const, agentPlan: steps }
+  assert.equal(threadActivity([{ ...reply, waiting: true }]).plan?.phase, 'waiting')
+  assert.equal(threadActivity([reply]).plan?.phase, 'ended')
+})
+
 test('edits to the same file add up their line counts', () => {
   const activity = threadActivity([{
     id: '1', authorKind: 'agent', createdAt: 1, parts: [

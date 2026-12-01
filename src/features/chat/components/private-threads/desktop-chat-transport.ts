@@ -2,9 +2,10 @@ import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
 import type { DesktopBridge, Input } from '@overlay/desktop-bridge'
 import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { legacyTurnMessages } from './legacy-desktop'
+import { QUESTION_PART } from './private-thread-view'
 import { PrivateTurnStream } from './private-turn-stream'
 
-export type PrivateTurnSettings = Pick<Input<'localThreads.send'>, 'model' | 'agent' | 'approvalMode'>
+export type PrivateTurnSettings = Pick<Input<'localThreads.send'>, 'model' | 'agent' | 'approvalMode' | 'questions'>
 type TurnInput = Extract<Input<'localThreads.send'>, { input: unknown }>['input']
 
 /** The desktop app didn't take the turn, so the page has to go back to what is saved. */
@@ -97,7 +98,15 @@ export function turnInput(last: UIMessage | undefined): TurnInput {
   if (last.role === 'user') {
     return { message: { id: last.id, text: last.parts.map(part => part.type === 'text' ? part.text : '').join('') } }
   }
+  // Answered questions from earlier steps are already saved, so only the last step's are sent.
+  const step = last.parts.slice(last.parts.findLastIndex(part => part.type === 'step-start') + 1)
+  const answers = step.flatMap((part) => {
+    const { type, state, toolCallId, output } = part as { type: string; state?: string; toolCallId?: string; output?: { answer?: unknown } }
+    return type === QUESTION_PART && state === 'output-available' && toolCallId && typeof output?.answer === 'string'
+      ? [{ toolCallId, answer: output.answer }] : []
+  })
   return {
+    ...(answers.length ? { answers } : {}),
     approvals: last.parts.flatMap((part) => {
       const { state, approval } = part as { state?: string; approval?: { id: string; approved?: boolean; reason?: string } }
       if (state !== 'approval-responded' || !approval) return []

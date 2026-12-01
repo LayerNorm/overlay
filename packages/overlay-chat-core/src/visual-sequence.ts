@@ -17,7 +17,8 @@ export type TerminalAssistantState = 'completed' | 'error' | 'cancelled' | 'inte
 
 /** Plans and questions have their own UI, so their tool calls aren't work to show. */
 function isHarnessControlTool(toolName: string | undefined): boolean {
-  return Boolean(toolName?.startsWith('harness_'))
+  // A wait can last an hour, so it shows as a row. Cloud transcripts never include it.
+  return Boolean(toolName?.startsWith('harness_')) && toolName !== 'harness_wait'
 }
 
 export function buildAssistantVisualSequence(

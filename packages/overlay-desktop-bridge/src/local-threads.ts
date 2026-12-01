@@ -41,6 +41,8 @@ const localTurn = {
     })
     .strict(),
   approvalMode: z.enum(["ask", "auto"]),
+  /** The page can show questions. Send it only to a desktop app with `threadQuestions`. */
+  questions: z.boolean().optional(),
 };
 /** About a million tokens, more than models can read at once. Longer text can go in a file in the thread's folder. */
 export const MAX_LOCAL_MESSAGE_CHARACTERS = 4_000_000;
@@ -141,10 +143,26 @@ export const localThreadSchemas = {
                     })
                     .strict(),
                 )
-                .min(1)
                 .max(1_000),
+              /** Needs `threadQuestions`: answers to the reply's questions, which the host checks again. */
+              answers: z
+                .array(
+                  z
+                    .object({
+                      toolCallId: z.string().min(1).max(500),
+                      answer: z.string().max(32_000),
+                    })
+                    .strict(),
+                )
+                .max(1_000)
+                .optional(),
             })
-            .strict(),
+            .strict()
+            .refine(
+              (value) =>
+                value.approvals.length > 0 || (value.answers?.length ?? 0) > 0,
+              "There is nothing to answer.",
+            ),
         ]),
       })
       .strict(),

@@ -254,6 +254,28 @@ test('parallel lanes preserve complete test discovery, runtime-specific contract
   assert.equal(workflow('docs').on.push.paths, undefined, 'docs health must still run for every main push')
 })
 
+test('changes are audited against their base, and main is audited in full every day', () => {
+  const base = /github\.event\.pull_request\.base\.sha \|\| github\.event\.before/
+  const audit = workflow('security').jobs.static.steps.find(step => step.run === 'bun run security:audit')
+  assert.match(audit.env.AUDIT_BASE_SHA, base)
+  assert.match(audit.env.AUDIT_BASE_SHA, /github\.event\.merge_group\.base_sha/)
+  assert.equal(audit['continue-on-error'], undefined)
+  assert.match(workflow('desktop').jobs.verify.steps.find(step => step.run?.includes('check:dependencies:prod')).env.AUDIT_BASE_SHA, base)
+
+  const daily = workflow('dependency-audit')
+  assert.deepEqual(Object.keys(daily.on).sort(), ['schedule', 'workflow_dispatch'])
+  assert.match(daily.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/)
+  assert.deepEqual(daily.permissions, { contents: 'read' })
+  const { steps } = daily.jobs.audit
+  assert.equal(steps[0].with.ref, 'main')
+  assert.deepEqual(steps.map(step => step.run).filter(Boolean), [
+    'bun run security:audit', 'bun scripts/ci/security-audit.mjs --workspace apps/desktop',
+  ])
+  assert.equal(steps.at(-1).if, '${{ !cancelled() }}')
+  assert.ok(steps.every(step => step['continue-on-error'] === undefined))
+  assert.ok(!JSON.stringify(daily).includes('AUDIT_BASE_SHA'), 'the daily audit must never compare with a base')
+})
+
 test('dependency installs come from the frozen Bun lockfile without lifecycle scripts by default', () => {
   const action = parse(readFileSync(new URL('../../.github/actions/ci-dependencies/action.yml', import.meta.url), 'utf8'))
   const cache = action.runs.steps.find(step => step.id === 'dependencies')

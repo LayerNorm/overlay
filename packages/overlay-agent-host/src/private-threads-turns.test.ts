@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
@@ -292,6 +293,11 @@ test('the summary boundary never covers a message that was kept word for word', 
   assert.equal(empty.after(2, 0), null)
 })
 
+/** Deleting files takes real time, longest on Windows. */
+async function until(done: () => boolean): Promise<void> {
+  for (const end = Date.now() + 10_000; !done() && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 10))
+}
+
 test('a deletion cut off by quitting is finished when the host starts again', async () => {
   const f = await fixture(scripted([reply('hi')]))
   try {
@@ -299,11 +305,36 @@ test('a deletion cut off by quitting is finished when the host starts again', as
     assert.equal(f.store.startDelete(owner, 'p1'), true)
     assert.equal(f.store.deleteNext('p1'), true)
     const again = new PrivateThreadService({ store: f.store, stateDirectory: join(f.base, 'state'), emit: () => undefined })
-    for (let n = 0; n < 100 && f.store.deleting().length; n++) await new Promise(resolve => setImmediate(resolve))
+    // Shut down even if this takes too long, because the deletion uses the database that the test closes.
+    try { await until(() => f.store.deleting().length === 0) } finally { await again.shutdown() }
     assert.deepEqual(f.store.deleting(), [])
     assert.equal(f.store.hasMessages('p1'), false)
-    await again.shutdown()
   } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a thread being deleted is named until its command logs are gone, and its messages go either way', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const f = await fixture(scripted([reply('hi')]))
+  const state = join(f.base, 'state')
+  const parent = join(state, 'local-tools', 'command-output')
+  const logs = join(parent, createHash('sha256').update('p1').digest('hex'))
+  const start = () => new PrivateThreadService({ store: f.store, stateDirectory: state, emit: () => undefined })
+  try {
+    await mkdir(logs, { recursive: true })
+    await writeFile(join(logs, 'secret.log'), 'secret')
+    f.store.saveMessage('p1', said('m1', 'user', 'x'))
+    f.store.startDelete(owner, 'p1')
+    await chmod(logs, 0o500)
+    const blocked = start()
+    try { await until(() => !f.store.hasMessages('p1')) } finally { await blocked.shutdown() }
+    assert.equal(f.store.hasMessages('p1'), false)
+    assert.deepEqual(f.store.deleting(), ['p1'])
+
+    await chmod(logs, 0o700)
+    const again = start()
+    try { await until(() => f.store.deleting().length === 0) } finally { await again.shutdown() }
+    assert.deepEqual(f.store.deleting(), [])
+    assert.deepEqual(await readdir(parent), [])
+  } finally { await chmod(logs, 0o700).catch(() => undefined); await f.service.shutdown(); await f.cleanup() }
 })
 
 test('a search answers while a long thread is still being indexed, other threads keep working, and it finishes by itself', async () => {
