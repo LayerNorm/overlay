@@ -337,23 +337,37 @@ export function createRoomScrollIntent() {
 /**
  * Centres a room message in its scroller. Off-screen rows keep estimated heights
  * until they render, so keep the target centred through bounded layout settling
- * unless the user takes over.
+ * unless the user takes over. `instant` skips the animation, for a message that
+ * was far enough away to need loading. `onSettled` runs once, when it ends.
  */
-export function scrollRoomMessageIntoView(element: HTMLElement): void {
-  element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+export function scrollRoomMessageIntoView(element: HTMLElement, { instant = false, onSettled = () => {} }: {
+  instant?: boolean
+  onSettled?: () => void
+} = {}): void {
+  element.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'center' })
   const view = element.ownerDocument.defaultView
   const scroller = view ? scrollParent(element, view) : null
-  if (!view || !scroller) return
+  if (!view || !scroller) {
+    onSettled()
+    return
+  }
   let frame: number | undefined
+  let settled = false
   const cleanup = () => {
+    if (settled) return
+    settled = true
     view.clearTimeout(timer)
     if (frame !== undefined) view.cancelAnimationFrame(frame)
     scroller.removeEventListener('scrollend', start)
     for (const type of JUMP_CANCEL_EVENTS) view.removeEventListener(type, cleanup, { capture: true })
+    onSettled()
   }
+  // The row's element is replaced when it starts or stops rendering, so find it again each time.
+  const { id } = element
   const correct = () => {
-    if (element.isConnected && Math.abs(centerOffset(element, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
-      element.scrollIntoView({ behavior: 'instant', block: 'center' })
+    const row = element.isConnected || !id ? element : element.ownerDocument.getElementById(id)
+    if (row?.isConnected && Math.abs(centerOffset(row as HTMLElement, scroller)) > JUMP_CENTER_TOLERANCE_PX) {
+      row.scrollIntoView({ behavior: 'instant', block: 'center' })
     }
   }
   const settle = () => {
@@ -365,7 +379,8 @@ export function scrollRoomMessageIntoView(element: HTMLElement): void {
     settle()
   }
   for (const type of JUMP_CANCEL_EVENTS) view.addEventListener(type, cleanup, { capture: true, passive: true })
-  scroller.addEventListener('scrollend', start)
+  if (instant) settle()
+  else scroller.addEventListener('scrollend', start)
   const timer = view.setTimeout(() => { correct(); cleanup() }, JUMP_SETTLE_TIMEOUT_MS)
 }
 

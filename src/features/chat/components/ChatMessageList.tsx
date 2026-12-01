@@ -10,6 +10,7 @@ import type { ReactNode, RefCallback, RefObject } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NO_TIMELINE_PAGING, type TimelinePaging } from '@/components/providers/timeline-paging'
 import { scrollToExchangeTurn } from '../lib/scroll-to-exchange-turn'
+import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from './timeline/NearbyRow'
 import { TimelineLoader } from './collaboration/TimelineLoader'
 import { useTimelineScroll } from './collaboration/timeline-scroll'
 import { useTranscriptCacheScope } from '@/components/providers/transcript-cache-client'
@@ -167,6 +168,7 @@ export function ChatMessageList({
               <ChatMessageListSkeleton />
             ) : (
               <ChatMessages
+                scrollerRef={messagesScrollRef}
                 state={state}
                 runtime={runtime}
                 actions={actions}
@@ -187,10 +189,11 @@ export function ChatMessageList({
 }
 
 function ChatMessages({
+  scrollerRef,
   state,
   runtime,
   actions: incomingActions,
-}: Pick<ChatMessageListProps, 'state' | 'runtime' | 'actions'>) {
+}: Pick<ChatMessageListProps, 'state' | 'runtime' | 'actions'> & { scrollerRef: ChatMessageListProps['messagesScrollRef'] }) {
   const actions = useChatRowCallbacks(incomingActions)
   recordRender('ChatMessages(list)')
   const userMessages = useMemo(
@@ -362,14 +365,24 @@ function ChatMessages({
       </div>
     )
   }, [actions, runtime, selectedResponseIds, state, userMessages])
-  const transcriptActions = useMemo(() => ({ renderExchange }), [renderExchange])
+  const lastIndex = transcriptView.exchanges.length - 1
+  const transcriptActions = useMemo(() => ({
+    renderExchange: (exchange: ChatTranscriptExchangeView, presentation: ChatTranscriptPresentation) => (
+      <NearbyRow rowProps={{ 'data-exchange-turn': exchange.turnId }} keep={exchange.index >= lastIndex}
+        label={exchange.user.text.slice(0, ROW_LABEL_CHARS) || 'Message'}>
+        {renderExchange(exchange, presentation)}
+      </NearbyRow>
+    ),
+  }), [lastIndex, renderExchange])
 
   return (
+    <NearbyRows scrollerRef={scrollerRef}>
     <ChatTranscript
       scrollItems
       view={transcriptView}
       actions={transcriptActions}
     />
+    </NearbyRows>
   )
 }
 

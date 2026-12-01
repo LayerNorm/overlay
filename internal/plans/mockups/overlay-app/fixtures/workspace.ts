@@ -1,3 +1,5 @@
+import type { MessagePageRange } from '@/shared/chat/message-position'
+import { pageOf } from './pages'
 import { memoriesToClientListRows } from '@/shared/knowledge/memory-display-segments'
 import { defineQueries } from './convex'
 import { route } from './fetch'
@@ -11,7 +13,7 @@ const DAY = 24 * HOUR
 const USER = 'user_mercedes'
 
 /** Personal chats: the Chats surface's own conversations with models. */
-type ChatMessage = Record<string, unknown>
+type ChatMessage = Record<string, unknown> & { createdAt: number }
 const chats = [
   { id: 'k17chatokr0000000000000000000000', title: 'Draft Q1 OKRs for the product team', ago: 40 * MIN, scope: 'personal' },
   { id: 'k17chatboard00000000000000000000', title: 'Board deck outline', ago: 5 * HOUR, scope: 'personal' },
@@ -37,7 +39,7 @@ const OKR_REPLY = `Here are three objectives with measurable key results for Q1.
 
 Want me to turn these into tasks in Work and assign owners?`
 
-function chatMessage(conversationId: string, turnId: string, role: 'user' | 'assistant', content: string, ago: number, extra: ChatMessage = {}): ChatMessage {
+function chatMessage(conversationId: string, turnId: string, role: 'user' | 'assistant', content: string, ago: number, extra: Record<string, unknown> = {}): ChatMessage {
   return { _id: conversationId + '_' + role + '_' + turnId, _creationTime: NOW - ago, conversationId, userId: USER, turnId, role, mode: 'ask', content, contentType: 'text', createdAt: NOW - ago, updatedAt: NOW - ago, status: 'completed', ...(role === 'assistant' ? { modelId: 'anthropic/claude-sonnet-5.5', variantIndex: 0, parts: [{ type: 'text', text: content }] } : {}), ...extra }
 }
 
@@ -222,7 +224,15 @@ export function installWorkspaceFixtures() {
     'collaboration/activity:notifications': NOTIFICATIONS,
     'chat/personal:list': ({ scope, archived, workspaceId }: { scope?: string; archived?: boolean; workspaceId: string }) => ({ page: archived ? [] : chats.filter((chat) => !scope || chat.scope === scope).map((chat) => chatSummary(chat, workspaceId)), isDone: true, continueCursor: '' }),
     'chat/personal:getSummary': ({ conversationId, workspaceId }: { conversationId: string; workspaceId: string }) => { const chat = chats.find((entry) => entry.id === conversationId); return chat ? chatSummary(chat, workspaceId) : null },
-    'chat/personal:getMessages': ({ conversationId }: { conversationId: string }) => ({ page: (chatMessages[conversationId] ?? []).slice().reverse().map((message) => ({ message, contextUser: null, outputs: [] })), isDone: true, continueCursor: '' }),
+    'chat/personal:messagePage': ({ conversationId, ...range }: { conversationId: string } & MessagePageRange) => {
+      const page = pageOf(chatMessages[conversationId] ?? [], range)
+      return { ...page, messages: page.messages.map((message) => ({ message, contextUser: null, outputs: [] })) }
+    },
+    'chat/personal:messagePlace': ({ conversationId, turnId }: { conversationId: string; turnId?: string }) => {
+      const messages = chatMessages[conversationId] ?? []
+      const index = messages.findIndex((message) => message.turnId === turnId)
+      return index < 0 ? null : { createdAt: messages[index]!.createdAt, insertedAt: index }
+    },
     'chat/personal:getExecution': ({ conversationId, workspaceId }: { conversationId: string; workspaceId: string }) => ({ conversationId, workspaceId, userId: USER, compatibility: { readOnly: false }, run: null }),
     'collaboration/roomList:list': ({ kind }: { kind: string }) => ({
       rooms: ROOMS.filter((room) => room.kind !== 'agent' && (kind === 'all' || room.kind === kind)).sort((a, b) => b.lastModified - a.lastModified).map((room) => ({

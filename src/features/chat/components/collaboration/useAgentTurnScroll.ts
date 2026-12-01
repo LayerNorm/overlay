@@ -53,12 +53,15 @@ export function useAgentTurnScroll({ enabled, conversationId, messages, listRef 
     const message = messages.find(row => row.turnId === turnRef.current)
     const node = listRef.current
     const spacer = spacerRef.current
-    const target = message && document.getElementById(roomMessageDomId(message.id))
-    if (!anchored.current || !node || !spacer || !target) {
+    // Found again each time, because a row's element is replaced when it starts or stops rendering.
+    const findTarget = () => message && document.getElementById(roomMessageDomId(message.id))
+    if (!anchored.current || !node || !spacer || !findTarget()) {
       if (anchored.current && !message) release()
       return
     }
     const resize = () => {
+      const target = findTarget()
+      if (!target) return null
       const top = target.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop - TURN_TOP_GAP
       const turnHeight = node.scrollHeight - top - spacer.offsetHeight
       spacer.style.height = `${agentTurnSpacerHeight(node.clientHeight, turnHeight)}px`
@@ -72,6 +75,7 @@ export function useAgentTurnScroll({ enabled, conversationId, messages, listRef 
       if (!scrollToTurn && !pulledUp) return
       // The spacer moves a short, bottom-aligned transcript to the top, so measure again before scrolling.
       const top = resize()
+      if (top === null) return
       node.scrollTop = top
       heldTop.current = top
     }
