@@ -21,6 +21,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
+| This thread (every cloud run in a conversation, never granted; see `thread-memory.md`) | `search_thread_history`, `read_thread_history` |
 
 Not tool ids but granted as capabilities:
 
