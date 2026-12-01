@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LanguageModelV4CallOptions, LanguageModelV4Prompt } from '@ai-sdk/provider'
-import { retryWithoutToolImages, withoutToolResultImages } from './image-rejection-retry'
+import { retryWithoutToolImages, withoutToolResultImages } from '@layernorm/overlay-agent-bridge-protocol'
 
 const image = { type: 'file', mediaType: 'image/png', data: { type: 'data', data: 'aGVsbG8=' } }
 const prompt = [

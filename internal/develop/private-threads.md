@@ -42,7 +42,7 @@ bumped.
   the next turn as soon as it is chosen, even if it can't be saved (`withUnsavedAsk`), and closing the panel saves at
   once. An action denied before or after it never
   runs. Anyone who can edit a shared agent can set it to Auto, as for synced threads on this computer. In Ask,
-  `computer_exec`, starting a `computer_terminal` session, typing and keys, and clicks
+  `computer_exec`, starting a `computer_terminal` session or typing into one, typing and keys, and clicks
   marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered. Tool names and inputs match the
   cloud computer tools so tool rows look the same.
 - **The same panel as synced threads, without its cloud conversation.** `AgentRightSidebar` gets a null
@@ -99,8 +99,12 @@ bumped.
 - **Keys from the shell are offered, not taken.** Desktop setup lists model keys set in the login shell (`localSetup`,
   `internal/develop/desktop-web-shell.md`) by variable name and last four characters; *Use this key* checks one with
   the provider and stores it exactly like `setKey`.
-- **Screenshots are not kept.** A finished turn's screenshot images are dropped from the saved transcript and from what
-  later turns send; the tool row stays and the model is told to take a new one.
+- **Terminal sessions.** An approval ends the turn, so a thread's sessions stay open while one is pending. They stop when
+  a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. A thread never stops another's sessions.
+- **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
+  (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
+- **Images are not kept.** A finished turn's screenshots and viewed images are dropped from the saved transcript and from what
+  later turns send; the tool row stays and the model is told to take or view it again.
 - **Stop and quit.** Stop aborts the turn; quitting or signing out stops runs, and the transcript keeps everything up to
   the last finished step. Signing out keeps threads on disk.
 - **The conversation is never stored by Overlay.** With a key on the computer, a private turn sends its transcript only
@@ -138,7 +142,7 @@ bumped.
 - Host: `bun run test:agent-host` (Node 24 or newer on `PATH`) runs `private-threads.test.ts` with a mock model:
   tool call and saved transcript, approval then run, Stop, owner isolation, request validation, Overlay tools joining
   a turn and closing, a turn without them, compaction and the saved summary, quitting mid-turn and reopening,
-  screenshot images dropped, and the tool list and approval rules per platform. `private-threads-local-mcp.test.ts`
+  images dropped, file edits, refused images, typed input approved and denied across turns, and the tool list and approval rules per platform. `private-threads-local-mcp.test.ts`
   runs the fixture stdio server `src/fixtures/local-mcp-server.mjs`: start and tool list, approval in Ask mode, one
   process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
   `private-threads-model-sources.test.ts`

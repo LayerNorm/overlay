@@ -285,9 +285,9 @@ export const upsertByServer = mutation({
       && args.stripeSubscriptionId === existing.providerSubscriptionId && args.currentPeriodStart < existing.currentPeriodStart) return { billingAccountId, applied: false }
     if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId
       && (args.status === 'canceled' || existing.status !== 'canceled')) return { billingAccountId, applied: false }
-    if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) {
-      return { billingAccountId, applied: false }
-    }
+    // A subscription saved as canceled (or Stripe's "unpaid") never comes back; a new one has its own id.
+    if (existing?.providerSubscriptionId && existing.status === 'canceled' && args.status !== undefined && args.status !== 'canceled'
+      && args.stripeSubscriptionId === existing.providerSubscriptionId) return { billingAccountId, applied: false }
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
     const planKind = args.planKind ?? existing?.planKind ?? 'free'
@@ -821,7 +821,9 @@ export const upsertFromStripeInternal = internalMutation({
       && args.stripeSubscriptionId === existing.providerSubscriptionId && args.currentPeriodStart < existing.currentPeriodStart) return { applied: false }
     if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId
       && (args.status === 'canceled' || existing.status !== 'canceled')) return { applied: false }
-    if (existing?.status === 'canceled' && args.status === 'active' && args.stripeSubscriptionId === existing.providerSubscriptionId) return { applied: false }
+    // A subscription saved as canceled (or Stripe's "unpaid") never comes back, even from a late event; a new one has its own id.
+    if (existing?.providerSubscriptionId && existing.status === 'canceled' && args.status !== 'canceled'
+      && args.stripeSubscriptionId === existing.providerSubscriptionId) return { applied: false }
     const sameSubscription = existing?.providerSubscriptionId === args.stripeSubscriptionId
     // A late trial event never reopens a plan that ended or has been paid for.
     if (args.status === 'trialing' && sameSubscription && existing && (existing.status === 'canceled' || existing.paidPeriodStart !== undefined)) return { applied: false }

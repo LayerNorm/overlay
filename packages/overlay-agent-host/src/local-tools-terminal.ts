@@ -1,8 +1,15 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { constants } from 'node:fs'
+import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { FilesystemGrant } from '@layernorm/overlay-agent-bridge-protocol'
+import {
+  COMPUTER_TERMINAL_INPUT_MAX_BYTES,
+  COMPUTER_TERMINAL_WAIT_MAX_MS,
+  type FilesystemGrant,
+} from '@layernorm/overlay-agent-bridge-protocol'
+import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { localShell } from './local-tools-exec.js'
 import { resolveLocalWorkingDirectory } from './local-tools-paths.js'
@@ -16,6 +23,12 @@ const LIMIT = 8
 const DEFAULT_READ_BYTES = 32 * 1024
 const MAX_READ_BYTES = 64 * 1024
 const CANCEL_WAIT_MS = 1_000
+const READ_POLL_MS = 100
+const run = promisify(execFile)
+
+export function localTerminalsRoot(stateDirectory: string): string {
+  return join(stateDirectory, 'local-tools', 'terminals')
+}
 
 export class LocalTerminals {
   private starting: Promise<unknown> = Promise.resolve()
@@ -60,6 +73,9 @@ export class LocalTerminals {
       throw new LocalToolFailure('invalid_input', 'command must contain between 1 and 100000 characters.')
     }
     if (request.cwd !== undefined && typeof request.cwd !== 'string') throw new LocalToolFailure('invalid_input', 'cwd must be a valid path.')
+    if (request.interactive !== undefined && typeof request.interactive !== 'boolean') throw new LocalToolFailure('invalid_input', 'interactive must be true or false.')
+    const interactive = request.interactive === true
+    if (interactive && process.platform === 'win32') throw new LocalToolFailure('terminal_input_unsupported', 'Typing into a command is not supported on Windows.')
     const cwd = await resolveLocalWorkingDirectory(grant, request.cwd as string | undefined)
     // Serialize starts so two calls cannot both pass the eight-session limit.
     const work = this.starting.then(async () => {
@@ -77,9 +93,17 @@ export class LocalTerminals {
       const output = await open(join(directory, 'out.log'), 'a', 0o600)
       const shell = localShell()
       const wrapper = `${shell.command} -l -c "$1"; status=$?; printf "%s\\n" "$status" > "$2/exit.tmp" && mv "$2/exit.tmp" "$2/exit"`
+      let input: Awaited<ReturnType<typeof open>> | undefined
       try {
+        if (interactive) {
+          // A named pipe, because each call may run in a different process. The command holds both ends, so opening it
+          // never blocks and its input never ends between writes.
+          await run('mkfifo', ['-m', '600', join(directory, 'stdin')])
+          await writeFile(join(directory, 'input_offset'), '0', { mode: 0o600 })
+          input = await open(join(directory, 'stdin'), constants.O_RDWR)
+        }
         const child = spawn('/bin/sh', ['-c', wrapper, 'overlay-terminal', command, directory], {
-          cwd, detached: true, stdio: ['ignore', output.fd, output.fd], env: process.env,
+          cwd, detached: true, stdio: [input?.fd ?? 'ignore', output.fd, output.fd], env: process.env,
         })
         const pid = await new Promise<number>((resolvePromise, reject) => {
           child.once('error', reject)
@@ -87,11 +111,11 @@ export class LocalTerminals {
         })
         child.unref()
         await writeFile(join(directory, 'pid'), String(pid), { mode: 0o600 })
-        return { id, pid }
+        return { id, pid, ...(interactive ? { inputOffset: 0 } : {}) }
       } catch (_error) {
         await rm(directory, { recursive: true, force: true })
         throw new LocalToolFailure('terminal_start_failed', 'The terminal command could not be started.')
-      } finally { await output.close() }
+      } finally { await input?.close(); await output.close() }
     })
     this.starting = work.catch(() => undefined)
     return await work
@@ -101,8 +125,18 @@ export class LocalTerminals {
     const { directory, pid } = await this.load(request.id)
     const offset = integer(request.offset ?? 0, 'offset', 0, Number.MAX_SAFE_INTEGER)
     const maxBytes = Math.min(integer(request.maxBytes ?? DEFAULT_READ_BYTES, 'maxBytes', 1, 2 ** 31 - 1), MAX_READ_BYTES)
+    const deadline = Date.now() + integer(request.waitMs ?? 0, 'waitMs', 0, COMPUTER_TERMINAL_WAIT_MAX_MS)
     const path = join(directory, 'out.log')
-    const size = (await stat(path).catch(() => { throw new LocalToolFailure('terminal_not_found', 'The terminal session output was not found.') })).size
+    const outputSize = async () => (await stat(path).catch(() => { throw new LocalToolFailure('terminal_not_found', 'The terminal session output was not found.') })).size
+    let size = await outputSize()
+    while (size <= offset && Date.now() < deadline && await this.running(directory, pid)) {
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, Math.min(READ_POLL_MS, Math.max(1, deadline - Date.now()))))
+      size = await outputSize()
+    }
+    const running = await this.running(directory, pid)
+    // Output written just before the command ended must not be missed.
+    if (!running) size = await outputSize()
+    const inputOffset = await this.inputOffset(directory)
     const start = Math.min(offset, size)
     const handle = await open(path, 'r')
     try {
@@ -112,11 +146,67 @@ export class LocalTerminals {
       return {
         output: buffer.subarray(0, bytesRead).toString('utf8'),
         nextOffset: next,
-        running: await this.running(directory, pid),
+        running,
         exitCode: await this.exitCode(directory),
         truncated: next < size,
+        ...(inputOffset === null ? {} : { inputOffset }),
       }
     } finally { await handle.close() }
+  }
+
+  /** Bytes of input this session has accepted, or null when it doesn't take input. */
+  private async inputOffset(directory: string): Promise<number | null> {
+    const raw = await readFile(join(directory, 'input_offset'), 'utf8').catch(() => null)
+    if (raw === null) return null
+    if (!/^\d{1,15}$/.test(raw)) throw new LocalToolFailure('terminal_driver_failed', 'The terminal session input state is invalid.')
+    return Number(raw)
+  }
+
+  private async saveInputOffset(directory: string, offset: number): Promise<void> {
+    await writeFile(join(directory, 'input_offset.tmp'), String(offset), { mode: 0o600 })
+    await rename(join(directory, 'input_offset.tmp'), join(directory, 'input_offset'))
+  }
+
+  /**
+   * Types into an interactive session, at most once. The new offset is saved before the text is sent, so after a crash
+   * the text may be lost but a repeated call is refused. It is put back only when nothing can have been sent.
+   */
+  async write(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const text = request.text
+    if (typeof text !== 'string' || !text || text.includes('\0') || Buffer.byteLength(text) > COMPUTER_TERMINAL_INPUT_MAX_BYTES) {
+      throw new LocalToolFailure('invalid_input', `text must be between 1 and ${COMPUTER_TERMINAL_INPUT_MAX_BYTES} bytes, without NUL.`)
+    }
+    const expected = integer(request.inputOffset, 'inputOffset', 0, Number.MAX_SAFE_INTEGER)
+    const bytes = Buffer.from(text, 'utf8')
+    return await withKeyedLock(`terminal:${this.directory(request.id)}`, async () => {
+      const { directory, pid } = await this.load(request.id)
+      const offset = await this.inputOffset(directory)
+      if (offset === null) throw new LocalToolFailure('terminal_not_interactive', 'This session does not take input. Start a new one with interactive: true.')
+      if (!await this.running(directory, pid)) throw notRunning()
+      if (offset !== expected) {
+        throw new LocalToolFailure('stale_input_offset', 'This session has already accepted other input, so nothing was sent. Read its output before deciding what to send.', [], { inputOffset: offset })
+      }
+      const pipe = await open(join(directory, 'stdin'), constants.O_WRONLY | constants.O_NONBLOCK).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENXIO') throw notRunning()
+        throw error
+      })
+      try {
+        const nextInputOffset = offset + bytes.length
+        await this.saveInputOffset(directory, nextInputOffset)
+        let written: number
+        try {
+          written = (await pipe.write(bytes)).bytesWritten
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code
+          if (code !== 'EAGAIN' && code !== 'EPIPE') throw inputUncertain()
+          await this.saveInputOffset(directory, offset)
+          if (code === 'EPIPE') throw notRunning()
+          throw new LocalToolFailure('input_busy', 'The command is not reading its input yet, so nothing was sent. Read its output, then try again.', [], { inputOffset: offset })
+        }
+        if (written !== bytes.length) throw inputUncertain()
+        return { id: request.id, acceptedBytes: written, nextInputOffset }
+      } finally { await pipe.close() }
+    })
   }
 
   async cancel(request: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -159,12 +249,20 @@ export class LocalTerminals {
     return { sessions: sessions.slice(0, 20) }
   }
 
-  /** Stop every running session, for host shutdown and sign-out. */
-  async stopAll(): Promise<void> {
-    for (const id of await this.ids()) {
+  /** Stop the given sessions, or every one for host shutdown and sign-out. */
+  async stopAll(ids?: Iterable<string>): Promise<void> {
+    for (const id of ids ?? await this.ids()) {
       try { const { pid } = await this.load(id); if (LocalTerminals.groupRunning(pid)) process.kill(-pid, 'SIGTERM') } catch (_error) { /* gone */ }
     }
   }
+}
+
+function notRunning() {
+  return new LocalToolFailure('terminal_not_running', 'This command has ended, so nothing was sent. Read its output.')
+}
+
+function inputUncertain() {
+  return new LocalToolFailure('input_uncertain', 'Some or all of this text may have been sent. Read the output and do not send it again.')
 }
 
 function integer(value: unknown, name: string, min: number, max: number): number {

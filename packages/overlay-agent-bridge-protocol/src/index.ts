@@ -4,6 +4,8 @@ import { localToolsCapabilitySchema } from './local-tools.js'
 export * from './browser-tools.js'
 export * from './local-tools.js'
 export * from './computer-tools.js'
+export * from './computer-files.js'
+export * from './tool-image-retry.js'
 export * from './agent-context.js'
 export * from './private-model-relay.js'
 

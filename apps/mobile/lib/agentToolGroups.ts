@@ -14,8 +14,16 @@ export const COMPUTER_TOOL_IDS = [
   'computer_exec',
   'computer_read_file',
   'computer_write_file',
+  'computer_edit_file',
+  'computer_view_image',
   'computer_list_files',
   'computer_open_url',
+  'computer_screenshot',
+  'computer_input',
+  'computer_browser',
+  'computer_terminal',
+  'computer_publish_file',
+  'computer_recording',
 ] as const
 
 export interface AgentToolGroup {
@@ -151,11 +159,17 @@ export function agentToolCapabilityGrantId(capability: AgentToolCapability): str
  */
 const LEGACY_MEMORY_WRITE_TOOL_IDS = ['save_memory', 'save_memory_batch', 'update_memory', 'delete_memory']
 
+/** Mirrors the Computer entry in web's `LATER_GROUP_MEMBERS`: these five came first, and the rest joined later. */
+const ORIGINAL_COMPUTER_TOOL_IDS = [
+  'computer_exec', 'computer_read_file', 'computer_write_file', 'computer_list_files', 'computer_open_url',
+]
+
 export function normalizeAgentToolGrant(allowedToolIds: readonly string[]): string[] {
   const granted = new Set(allowedToolIds)
   if (!granted.has('search_memory') && LEGACY_MEMORY_WRITE_TOOL_IDS.some((id) => granted.has(id))) {
     granted.add('search_memory')
   }
+  if (ORIGINAL_COMPUTER_TOOL_IDS.every((id) => granted.has(id))) COMPUTER_TOOL_IDS.forEach((id) => granted.add(id))
   return [...granted]
 }
 

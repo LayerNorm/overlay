@@ -27,6 +27,19 @@ test('titles say the action, and only what they say is left out', () => {
     { title: 'Use computer_input', details: [{ label: 'Action', value: 'unknown' }, { label: 'X', value: '1' }] })
 })
 
+test('text typed into a terminal says when it presses Enter, and shows every new line', () => {
+  const write = (text: string, submit: boolean) => describeToolApproval('computer_terminal', { action: 'write', id: 't-1', text, submit, inputOffset: 0 })
+  assert.deepEqual(write('yes', true), {
+    title: 'Type into the terminal and press Enter',
+    details: [{ label: 'Id', value: 't-1' }, { label: 'Text', value: '"yes"' }, { label: 'Input offset', value: '0' }],
+  })
+  assert.equal(write('yes', false).title, 'Type into the terminal')
+  assert.equal(write('', true).title, 'Press Enter in the terminal')
+  const hidden = write('y\n\n', false)
+  assert.equal(hidden.title, 'Type into the terminal and press Enter')
+  assert.equal(hidden.details[1]?.value, '"y\\n\\n"')
+})
+
 test('tools without their own title name the tool and show every input', () => {
   assert.equal(describeToolApproval('linear__create_issue', {}).title, 'Use create_issue from linear')
   assert.deepEqual(describeToolApproval('call_mcp_tool', { toolName: 'delete', arguments: { id: 7 } }).details,

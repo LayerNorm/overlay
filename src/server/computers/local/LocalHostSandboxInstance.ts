@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
+import type { ComputerFileRead, LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import type {
   SandboxCapabilities,
   SandboxCommandHandle,
@@ -8,7 +8,7 @@ import type {
   SandboxFileEntry,
   SandboxInstance,
 } from '@overlay/sandbox-runtime'
-import type { LocalComputer, LocalComputerService } from './LocalComputerService'
+import { LocalComputerError, type LocalComputer, type LocalComputerService } from './LocalComputerService'
 
 const READ_MAX_BYTES = 512 * 1024
 const DRIVER_ACTION_TIMEOUT_MS = 45_000
@@ -58,6 +58,12 @@ export class LocalHostSandboxInstance implements SandboxInstance {
 
   /** A desktop or terminal command on the Mac's native driver. */
   async driver(command: LocalDriverCommand, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    // An older host would ignore `interactive`, and a command name it doesn't know would break its request loop.
+    if ((command === 'terminal_write' || (command === 'terminal_start' && args.interactive === true))
+      && !this.computer.capability.features.includes('terminal_input')) {
+      throw new LocalComputerError('terminal_input_unsupported',
+        `${this.name} can't type into commands yet. Ask the user to update Overlay Desktop on it. Commands that need no input still work.`)
+    }
     return await this.send({ kind: 'driver', command, args }, DRIVER_ACTION_TIMEOUT_MS)
   }
 
@@ -86,9 +92,31 @@ export class LocalHostSandboxInstance implements SandboxInstance {
     }
   }
 
-  async readFile(path: string): Promise<Uint8Array | null> {
+  /** The start of a file and its full size. The bytes are the whole file only when the two sizes match. */
+  async readFilePart(path: string): Promise<ComputerFileRead | null> {
     const result = await this.send({ kind: 'read_file', path, maxBytes: READ_MAX_BYTES }, 30_000) as unknown as LocalReadFileResult
-    return result.found ? new Uint8Array(Buffer.from(result.contentsBase64, 'base64')) : null
+    return result.found ? { bytes: new Uint8Array(Buffer.from(result.contentsBase64, 'base64')), totalBytes: result.bytes } : null
+  }
+
+  /** A whole file. A larger one throws, so a caller can never mistake part of a file for all of it. */
+  async readFile(path: string): Promise<Uint8Array | null> {
+    const file = await this.readFilePart(path)
+    if (file && file.bytes.length !== file.totalBytes) {
+      throw new LocalComputerError('file_too_large', `${path} is too large to read whole from this computer.`)
+    }
+    return file?.bytes ?? null
+  }
+
+  /** Saves a file only if it still has the revision that was read. */
+  async replaceFile(input: { path: string; contents: Uint8Array; expectedRevision: string }): Promise<void> {
+    if (!this.computer.capability.features.includes('file_replace')) {
+      throw new LocalComputerError('edit_unsupported',
+        `${this.name} can't save edits yet, so nothing was changed. Ask the user to update Overlay Desktop on it.`)
+    }
+    await this.send({
+      kind: 'replace_file', path: input.path, contentsBase64: Buffer.from(input.contents).toString('base64'),
+      expectedRevision: input.expectedRevision,
+    }, 30_000)
   }
 
   async listFiles(path: string): Promise<SandboxFileEntry[]> {

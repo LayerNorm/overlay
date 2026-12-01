@@ -1,28 +1,27 @@
 # Chrome Web Store submission
 
-Status: Draft. The consent screen is implemented on `codex/chrome-store-consent`, not merged. Nothing has been uploaded. The privacy policy text below is not published and needs the owner's or a lawyer's approval.
+Status: In progress. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is implemented on `codex/chrome-store-id`, not merged. Nothing has been submitted for review. The privacy policy text below is not published and needs the owner's or a lawyer's approval.
 
-Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. Ask the owner before uploading a draft, and again before submitting it
-for review. Never put reviewer credentials in this repository.
+Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and submits it for review. Never put reviewer credentials in this repository.
 
 ## Before submitting
 
 | Step | Who | State |
 | --- | --- | --- |
-| Consent before anything is read from a tab | Agent | Built, not merged |
+| Consent before anything is read from a tab | Agent | Done (PR 741) |
 | Approve and publish the privacy policy changes | Owner or lawyer | Draft below |
 | Settle the unfinished notes in the live legal pages | Owner or lawyer | Open |
-| Developer account: fee, 2-Step Verification, publisher name, verified email, and an address if required | Owner | Open |
-| Upload an unpublished draft; get its ID and public key | Agent, after the owner says yes | Open |
-| Use that ID and key, allow that origin to frame the app, and release the web app first | Agent | Open |
+| Developer account: fee, 2-Step Verification, publisher name, verified email, and an address if required | Owner | Account created; organization verification was open when last checked |
+| Upload an unpublished draft; get its ID and public key | Owner (Chrome blocks extensions on the dashboard) | Done |
+| Use that ID and key, allow that origin to frame the app, and release the web app first | Agent | Built, not merged |
+| Upload the 0.4.1 ZIP (`bun run package`) to the same item; it adds the license file | Owner | Open |
 | Reviewer test account and steps | Owner creates the account | Open |
-| Screenshots (1280x800, made-up data only) and a 440x280 tile | Agent | Open |
-| Submit with publishing held, so the launch date is ours | Agent, after the owner says yes | Open |
+| Two screenshots (1280x800, made-up data only) | Agent | Made and sent to the owner, not uploaded |
+| A 440x280 tile (optional) | Agent | Open |
+| Submit with publishing held, so the launch date is ours | Owner | Open |
 
-**The ID.** The private key for `hcbjdhncedoncldgcodomajeogigipml` was not kept, so the Store will probably assign
-another ID. Google's pages do not say whether an upload may contain the manifest's `key`. Check this with the
-unpublished draft. If the ID changes, everyone using an unpacked build reinstalls it, agrees again and turns browser
-control back on.
+**The ID.** Google assigned `ifocbjfegpmkblekhpldamegcplaklln`. The public key from the dashboard produces that ID. The
+draft was uploaded without the manifest's `key`. Unpacked builds now use the Store's key, so every build has this ID.
 
 ## Rules that shaped this
 

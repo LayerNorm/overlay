@@ -17,9 +17,9 @@ import {
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
-import { listLocalFiles, readLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
+import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
-import { LocalTerminals } from './local-tools-terminal.js'
+import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import type { StructuredLogger } from './logger.js'
 import { nextReconnectDelay } from './transport.js'
 
@@ -48,12 +48,13 @@ export class LocalToolExecutor {
 
   constructor(private readonly options: LocalToolsOptions) {
     this.platform = options.platform ?? process.platform
-    this.terminals = new LocalTerminals(join(options.stateDirectory, 'local-tools', 'terminals'))
+    this.terminals = new LocalTerminals(localTerminalsRoot(options.stateDirectory))
     this.browser = options.browser ?? new LocalBrowser(join(options.stateDirectory, 'local-tools', 'browser-profile'))
   }
 
   async capability(): Promise<LocalToolsCapability> {
-    const features: LocalToolFeature[] = ['exec', 'files', 'terminal']
+    const features: LocalToolFeature[] = ['exec', 'files', 'terminal', 'file_replace']
+    if (this.platform !== 'win32') features.push('terminal_input')
     if (this.platform === 'darwin') features.push('screenshot', 'input')
     if (await LocalBrowser.findBinary()) features.push('browser')
     return {
@@ -98,6 +99,7 @@ export class LocalToolExecutor {
       case 'exec': return await runLocalExec(grant, request, signal)
       case 'read_file': return await readLocalFile(grant, request)
       case 'write_file': return await writeLocalFile(grant, request)
+      case 'replace_file': return await replaceLocalFile(grant, request)
       case 'list_files': return await listLocalFiles(grant, request)
       case 'driver': return await this.driver(request.command, request.args, grant)
       // Only the Chrome extension serves these; the server never sends one to a machine.
@@ -126,6 +128,7 @@ export class LocalToolExecutor {
       case 'open_url': return await this.openUrl(args.url)
       case 'terminal_start': return await this.terminals.start(grant, args)
       case 'terminal_read': return await this.terminals.read(args)
+      case 'terminal_write': return await this.terminals.write(args)
       case 'terminal_cancel': return await this.terminals.cancel(args)
       case 'terminal_list': return await this.terminals.list()
       default: throw new LocalToolFailure('invalid_input', 'Unsupported local tool command.')

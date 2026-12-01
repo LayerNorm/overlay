@@ -1,5 +1,5 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
-import { unpaidTrialFor } from '../billing/lib/unpaidTrial'
+import { hasLiveClosingPlan } from '../billing/lib/closingPlans'
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
 import type { Id, TableNames } from '../_generated/dataModel'
@@ -390,15 +390,15 @@ export const deleteUserAccountByServer = mutation({
 
     if (!userId.trim()) throw new Error('userId is required')
 
-    // The caller cancels it first; one that started since then must be canceled too, or it would charge their card.
-    if (await unpaidTrialFor(ctx, { userId })) throw new Error('account_has_unpaid_trial')
+    // The caller cancels them first; one that started since then must be canceled too, or nobody could stop its charges.
+    if (await hasLiveClosingPlan(ctx, { userId })) throw new Error('account_has_live_plan')
 
     let deletedRowCount = 0
     const r2Keys: string[] = []
     const storageIds: string[] = []
 
-    // Plans belong to workspaces, so a person has no subscription of their own to cancel; workspace plans are
-    // handled with the workspace.
+    // Plans belong to workspaces, so a person has no subscription of their own to cancel; the check above covers
+    // the plans nobody else could cancel.
     const subscription = await ctx.db
       .query('subscriptions')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
@@ -582,7 +582,21 @@ export const deleteUserAccountByServer = mutation({
         .withIndex('by_userId', (q) => q.eq('userId', userId))
         .collect(),
     )
-    // 4. The person's own row last. After this, the user has no rows left in Convex.
+    // 4. Their place in each workspace, for good. A session that is still open can write their own row below again,
+    //    and some sign-in providers keep the account, so nothing may link this user id to their old workspaces. If
+    //    they return, they start fresh. What they wrote keeps its author.
+    const principals = await ctx.db.query('workspacePrincipals').withIndex('by_userId', (q) => q.eq('userId', userId)).collect()
+    const now = Date.now()
+    await Promise.all(principals.map(async (row) => {
+      const membership = await ctx.db.query('workspaceMemberships').withIndex('by_workspaceId_principalId', (q) =>
+        q.eq('workspaceId', row.workspaceId).eq('principalId', row.principalId)).unique()
+      if (membership?.status === 'active') await ctx.db.patch(membership._id, { status: 'suspended', updatedAt: now })
+      await ctx.db.patch(row._id, { userId: undefined, archivedAt: row.archivedAt ?? now, updatedAt: now })
+    }))
+    const personal = await ctx.db.query('workspaces').withIndex('by_personalOwnerUserId', (q) => q.eq('personalOwnerUserId', userId)).collect()
+    await Promise.all(personal.map((row) => ctx.db.patch(row._id, { personalOwnerUserId: undefined, updatedAt: now })))
+
+    // 5. The person's own row last. After this, the user has no rows left in Convex.
     if (subscription) {
       await ctx.db.delete(subscription._id)
       deletedRowCount += 1

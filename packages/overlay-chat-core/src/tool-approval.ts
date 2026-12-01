@@ -58,6 +58,12 @@ function titleFor(toolName: string, input: Record<string, unknown>): { title: st
   const action = typeof input.action === 'string' ? input.action : ''
   if (toolName === 'computer_exec') return { title: 'Run a command', said: [] }
   if (toolName === 'computer_terminal' && action === 'start') return { title: 'Start a command in the terminal', said: ['action'] }
+  if (toolName === 'computer_terminal' && action === 'write' && typeof input.text === 'string') {
+    // A new line presses Enter too, so it is in the title even when `submit` is false.
+    if (input.submit === true && input.text === '') return { title: 'Press Enter in the terminal', said: ['action', 'text', 'submit'] }
+    const enter = input.submit === true || /[\r\n]/.test(input.text)
+    return { title: enter ? 'Type into the terminal and press Enter' : 'Type into the terminal', said: ['action', 'submit'] }
+  }
   if (toolName === 'computer_recording' && action === 'stop' && input.public === true) {
     return { title: 'Make the screen recording public', said: ['action', 'public'] }
   }
@@ -88,6 +94,10 @@ export function describeToolApproval(toolName: string, toolInput: unknown): Tool
     ...(code === undefined ? {} : { code }),
     details: Object.entries(input)
       .filter(([key, value]) => value !== undefined && !said.includes(key) && !(key === 'command' && code !== undefined))
-      .map(([key, value]) => ({ label: labelFor(key), value: valueText(key, value) })),
+      .map(([key, value]) => ({
+        label: labelFor(key),
+        // Quoted, so every new line typed into a terminal, even one at the end, can be seen.
+        value: toolName === 'computer_terminal' && key === 'text' ? visibleText(JSON.stringify(value)) : valueText(key, value),
+      })),
   }
 }

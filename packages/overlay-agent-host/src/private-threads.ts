@@ -9,11 +9,14 @@ import {
   createAgentUIStream,
   isStepCount,
   readUIMessageStream,
+  wrapLanguageModel,
   type LanguageModel,
   type ToolSet,
   type UIMessageChunk,
 } from 'ai'
+import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools.js'
+import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { listProviderModels } from './private-threads-models.js'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import {
@@ -25,7 +28,7 @@ import {
 } from './private-threads-context.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
-import { privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
+import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
 import { PrivateThreadStore } from './private-threads-store.js'
 import {
   privateRequestSchema,
@@ -67,6 +70,8 @@ export type PrivateThreadServiceOptions = {
  */
 export class PrivateThreadService {
   private readonly runs = new Map<string, Run>()
+  /** Terminal sessions each thread started, kept while it waits for an approval. */
+  private readonly terminals = new Map<string, Set<string>>()
   private readonly localMcp: LocalMcpServers
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
@@ -123,6 +128,7 @@ export class PrivateThreadService {
         const run = this.runs.get(request.threadId)
         if (run) { run.controller.abort(); await run.done }
         const deleted = store.delete(request.owner, request.threadId)
+        if (deleted) await this.stopTerminals(request.threadId)
         if (deleted) this.options.emit({ kind: 'threads', owner: request.owner })
         return { deleted }
       }
@@ -140,7 +146,7 @@ export class PrivateThreadService {
     const thread = store.get(request.owner, request.threadId)
     if (!thread) throw new Error('This private thread is not on this computer.')
     if (this.runs.has(thread.id)) throw new Error('This thread is already running. Stop it first.')
-    const messages = withoutScreenshotImages(request.messages as PrivateUIMessage[], { keepLast: true })
+    const messages = withoutToolImages(request.messages as PrivateUIMessage[], { keepLast: true })
     store.saveMessages(thread.id, messages)
     const model = `${request.model.provider}/${request.model.modelId}`
     const title = thread.title === DEFAULT_TITLE ? titleFrom(messages) : null
@@ -177,9 +183,12 @@ export class PrivateThreadService {
         }),
         request.localMcp?.length ? this.localMcp.open(request.localMcp, { signal, approvalMode: request.approvalMode }) : null,
       ])
-      const model = (this.options.createModel ?? createModel)(request.model)
+      const model = withImageRecovery((this.options.createModel ?? createModel)(request.model))
       const instructions = instructionsFor(request, overlay, localMcp)
-      const tools = withLocalMcpTools(withOverlayTools(privateComputerTools({ executor, approvalMode: request.approvalMode, abortSignal: signal }), overlay), localMcp)
+      const tools = withLocalMcpTools(withOverlayTools(privateComputerTools({
+        executor, approvalMode: request.approvalMode, abortSignal: signal,
+        onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
+      }), overlay), localMcp)
       const saved = this.options.store.summary(threadId)
       const agent = new ToolLoopAgent({
         model,
@@ -216,9 +225,23 @@ export class PrivateThreadService {
       if (!signal.aborted) failure = publicError(error)
     } finally {
       localMcp?.release()
-      await Promise.all([executor.shutdown().catch(() => undefined), overlay?.close()])
+      // An approval ends this turn and continues in the next one, which may type into a session started here.
+      const waiting = !signal.aborted && !failure && waitsForApproval(this.options.store.messages(threadId))
+      await Promise.all([waiting ? undefined : this.stopTerminals(threadId), overlay?.close()])
     }
     emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
+  }
+
+  private rememberTerminal(threadId: string, id: string): void {
+    const ids = this.terminals.get(threadId) ?? new Set<string>()
+    this.terminals.set(threadId, ids.add(id))
+  }
+
+  /** Stops the sessions one thread started. Sessions of other threads keep running. */
+  private async stopTerminals(threadId: string): Promise<void> {
+    const ids = this.terminals.get(threadId)
+    this.terminals.delete(threadId)
+    if (ids) await new LocalTerminals(localTerminalsRoot(this.options.stateDirectory)).stopAll(ids).catch(() => undefined)
   }
 
   /** Saves the transcript at every finished step and once more at the end. */
@@ -244,13 +267,14 @@ export class PrivateThreadService {
     }
     await counting
     // The turn is over: its screenshots have been seen, and keeping them would resend every image on each turn.
-    if (latest) this.options.store.saveMessages(threadId, withoutScreenshotImages([...base, latest], { keepLast: false }))
+    if (latest) this.options.store.saveMessages(threadId, withoutToolImages([...base, latest], { keepLast: false }))
   }
 
   /** Stops every run; their transcripts are already saved up to the last step. */
   async shutdown(): Promise<void> {
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
+    await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
     await this.localMcp.shutdown()
   }
 }
@@ -263,6 +287,19 @@ export function createModel(model: PrivateTurnModel): LanguageModel {
     case 'openrouter': return createOpenRouter({ apiKey: model.apiKey })(model.modelId)
     case 'overlay': return createOverlayRelayModel(model.modelId, model.relay)
   }
+}
+
+/** A provider can refuse a request because of an image a tool returned. Send it once more without those images. */
+export function withImageRecovery(model: LanguageModel): LanguageModel {
+  if (typeof model === 'string') return model
+  return wrapLanguageModel({
+    model: model as Parameters<typeof wrapLanguageModel>[0]['model'],
+    middleware: {
+      specificationVersion: 'v4',
+      wrapGenerate: ({ params, model: inner }) => retryWithoutToolImages(params, next => inner.doGenerate(next)),
+      wrapStream: ({ params, model: inner }) => retryWithoutToolImages(params, next => inner.doStream(next)),
+    },
+  })
 }
 
 /** Local MCP tools are named `server__tool`, so they never take the name of a computer or Overlay tool. */
@@ -291,23 +328,28 @@ function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection |
 }
 
 /**
- * Drops screenshot images from finished turns; the tool row keeps its size and the model is told to take a new one.
+ * Drops screenshots and viewed images from finished turns; the tool row keeps its size and the model is told to take a new one.
  * `keepLast` keeps the images of a turn that is continuing (an approval answered mid-turn).
  */
-export function withoutScreenshotImages(messages: PrivateUIMessage[], options: { keepLast: boolean }): PrivateUIMessage[] {
+export function withoutToolImages(messages: PrivateUIMessage[], options: { keepLast: boolean }): PrivateUIMessage[] {
   return messages.map((message, index) => {
     if (message.role !== 'assistant' || (options.keepLast && index === messages.length - 1)) return message
     let changed = false
     const parts = message.parts.map((part) => {
       const output = (part as { type: string; output?: unknown }).output
-      if (part.type !== 'tool-computer_screenshot' || !output || typeof output !== 'object' || !('imageBase64' in output)) return part
+      if ((part.type !== 'tool-computer_screenshot' && part.type !== 'tool-computer_view_image') || !output || typeof output !== 'object' || !('imageBase64' in output)) return part
       changed = true
       const { imageBase64: _image, ...rest } = output as Record<string, unknown>
       void _image
-      return { ...part, output: { ...rest, message: SCREENSHOT_NOT_KEPT } }
+      return { ...part, output: { ...rest, message: part.type === 'tool-computer_screenshot' ? SCREENSHOT_NOT_KEPT : IMAGE_NOT_KEPT } }
     })
     return changed ? { ...message, parts } as PrivateUIMessage : message
   })
+}
+
+function waitsForApproval(messages: PrivateUIMessage[]): boolean {
+  const last = messages.at(-1)
+  return last?.role === 'assistant' && last.parts.some(part => (part as { state?: unknown }).state === 'approval-requested')
 }
 
 function titleFrom(messages: PrivateUIMessage[]): string | null {

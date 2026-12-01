@@ -1,9 +1,17 @@
 import { spawn } from 'node:child_process'
-import { mkdir, readdir, lstat, open, rename, writeFile } from 'node:fs/promises'
-import { dirname, join, basename } from 'node:path'
-import type { FilesystemGrant, LocalExecResult, LocalListFilesResult, LocalReadFileResult } from '@layernorm/overlay-agent-bridge-protocol'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, lstat, open, rename, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import {
+  COMPUTER_TEXT_MAX_BYTES,
+  type FilesystemGrant,
+  type LocalExecResult,
+  type LocalListFilesResult,
+  type LocalReadFileResult,
+} from '@layernorm/overlay-agent-bridge-protocol'
+import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
-import { resolveLocalToolPath, resolveLocalWorkingDirectory } from './local-tools-paths.js'
+import { realLocation, resolveLocalToolPath, resolveLocalWorkingDirectory, unresolvedLocalToolPath } from './local-tools-paths.js'
 
 export const LOCAL_EXEC_MAX_OUTPUT_BYTES = 256 * 1024
 const LIST_LIMIT = 500
@@ -88,17 +96,68 @@ export async function readLocalFile(grant: FilesystemGrant, input: { path: strin
   } finally { await handle.close() }
 }
 
+export function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+/** One lock per real file, so two spellings of a path (or a linked folder) cannot be saved at the same time. */
+async function withFileLock<T>(path: string, work: () => Promise<T>): Promise<T> {
+  return await withKeyedLock(`file:${await realLocation(path)}`, work)
+}
+
+/** Writes beside the target and renames, so a failed write never leaves a half-written file. */
+async function saveFile(path: string, bytes: Uint8Array, mode: number, beforeRename?: () => Promise<void>): Promise<void> {
+  const temporary = join(dirname(path), `.overlay-${randomUUID()}.tmp`)
+  try {
+    const handle = await open(temporary, 'wx', 0o600)
+    try {
+      await handle.writeFile(bytes)
+      await handle.chmod(mode)
+    } finally { await handle.close() }
+    await beforeRename?.()
+    await rename(temporary, path)
+  } finally { await rm(temporary, { force: true }) }
+}
+
 export async function writeLocalFile(grant: FilesystemGrant, input: { path: string; contentsBase64: string }): Promise<{ path: string; bytes: number }> {
   const path = await resolveLocalToolPath(grant, input.path, 'write')
-  const existing = await lstat(path).catch(() => null)
-  if (existing && !existing.isFile()) throw new LocalToolFailure('invalid_input', `${input.path} is not a file.`)
   const bytes = Buffer.from(input.contentsBase64, 'base64')
-  await mkdir(dirname(path), { recursive: true })
-  // Write beside the target and rename, so a failed write never leaves a half-written file.
-  const temporary = join(dirname(path), `.${basename(path)}.overlay-${process.pid}-${Date.now()}.tmp`)
-  await writeFile(temporary, bytes, { mode: existing ? existing.mode & 0o777 : 0o644 })
-  await rename(temporary, path)
-  return { path, bytes: bytes.length }
+  return await withFileLock(path, async () => {
+    const existing = await lstat(path).catch(() => null)
+    if (existing && !existing.isFile()) throw new LocalToolFailure('invalid_input', `${input.path} is not a file.`)
+    await mkdir(dirname(path), { recursive: true })
+    await saveFile(path, bytes, existing ? existing.mode & 0o777 : 0o644)
+    return { path, bytes: bytes.length }
+  })
+}
+
+/**
+ * Saves a file only if it still has the revision the caller read. The lock covers Overlay's own file tools; another
+ * program can still save in the moment between the last check and the rename.
+ */
+export async function replaceLocalFile(
+  grant: FilesystemGrant,
+  input: { path: string; contentsBase64: string; expectedRevision: string },
+): Promise<{ path: string; bytes: number }> {
+  const bytes = Buffer.from(input.contentsBase64, 'base64')
+  const resolved = await resolveLocalToolPath(grant, input.path, 'write')
+  return await withFileLock(resolved, async () => {
+    // Resolved again under the lock: a folder may have become a link to somewhere that isn't approved.
+    const path = await resolveLocalToolPath(grant, input.path, 'write')
+    if (path !== resolved) throw new LocalToolFailure('stale_revision', `${input.path} changed since it was read.`)
+    const named = await lstat(unresolvedLocalToolPath(grant, input.path)).catch(() => null)
+    const existing = await lstat(path).catch(() => null)
+    if (!named || !existing) throw new LocalToolFailure('not_found', `No file at ${input.path}.`)
+    if (!named.isFile() || !existing.isFile()) throw new LocalToolFailure('invalid_input', `${input.path} is a link or is not a regular file. Edit the real file instead.`)
+    await saveFile(path, bytes, existing.mode & 0o777, async () => {
+      const current = await lstat(path).catch(() => null)
+      if (!current?.isFile() || current.size > COMPUTER_TEXT_MAX_BYTES
+        || sha256(await readFile(path)) !== input.expectedRevision) {
+        throw new LocalToolFailure('stale_revision', `${input.path} changed since it was read.`)
+      }
+    })
+    return { path, bytes: bytes.length }
+  })
 }
 
 export async function listLocalFiles(grant: FilesystemGrant, input: { path: string }): Promise<LocalListFilesResult> {

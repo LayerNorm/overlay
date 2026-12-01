@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
-import { tool } from 'ai'
+import { generateText, tool } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { z } from 'zod'
-import { PrivateThreadService, withoutScreenshotImages } from './private-threads'
-import { privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools'
+import { PrivateThreadService, withImageRecovery, withoutToolImages } from './private-threads'
+import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools'
 import { LocalMcpServers } from './private-threads-local-mcp'
-import type { LocalToolExecutor } from './local-tools'
+import { LocalToolExecutor } from './local-tools'
 import { PrivateThreadStore } from './private-threads-store'
 import type { PrivateEvent, PrivateUIMessage } from './private-threads-protocol'
 
@@ -389,10 +389,10 @@ test('screenshot images of finished turns are not kept or sent again', () => {
     output: { width: 10, height: 10, mediaType: 'image/jpeg', imageBase64: 'AAAA' } }
   const turn = (id: string): PrivateUIMessage => ({ id, role: 'assistant', parts: [shot as never] })
   const messages = [f_user('look'), turn('a1'), f_user('again'), turn('a2')]
-  const stripped = withoutScreenshotImages(messages, { keepLast: true })
+  const stripped = withoutToolImages(messages, { keepLast: true })
   assert.deepEqual((stripped[1]!.parts[0] as { output: object }).output, { width: 10, height: 10, mediaType: 'image/jpeg', message: SCREENSHOT_NOT_KEPT })
   assert.equal(stripped[3], messages[3], 'a turn that is continuing keeps its images')
-  assert.ok(!JSON.stringify(withoutScreenshotImages(messages, { keepLast: false })).includes('AAAA'))
+  assert.ok(!JSON.stringify(withoutToolImages(messages, { keepLast: false })).includes('AAAA'))
 })
 
 function f_user(text: string): PrivateUIMessage {
@@ -403,7 +403,7 @@ test('computer tools follow the platform and the shared approval rules', async (
   const executor = {} as LocalToolExecutor
   const tools = (platform: NodeJS.Platform, approvalMode: 'ask' | 'auto' = 'ask') =>
     privateComputerTools({ executor, approvalMode, abortSignal: new AbortController().signal, platform })
-  const base = ['computer_exec', 'computer_list_files', 'computer_read_file', 'computer_terminal', 'computer_write_file']
+  const base = ['computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_terminal', 'computer_view_image', 'computer_write_file']
   assert.deepEqual(Object.keys(tools('win32')).sort(), base)
   assert.deepEqual(Object.keys(tools('linux')).sort(), [...base, 'computer_browser', 'computer_open_url'].sort())
   assert.deepEqual(Object.keys(tools('darwin')).sort(),
@@ -421,5 +421,101 @@ test('computer tools follow the platform and the shared approval rules', async (
   assert.equal(await asks(mac, 'computer_input', { action: 'click', x: 1, y: 1, confirm: true }), true)
   assert.equal(await asks(mac, 'computer_terminal', { action: 'read', id: 't-0123456789ab' }), false)
   assert.equal(await asks(mac, 'computer_exec', { command: 'ls' }), true)
+  const typed = { action: 'write', id: 't-0123456789ab', text: 'y', submit: true, inputOffset: 0 }
+  assert.equal(await asks(mac, 'computer_terminal', typed), true)
+  assert.equal(await asks(tools('darwin', 'auto'), 'computer_terminal', typed), false)
+  assert.equal(await asks(mac, 'computer_edit_file', {}), false)
   assert.equal(await asks(tools('darwin', 'auto'), 'computer_exec', { command: 'ls' }), false)
 })
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+test('a private thread reads, edits and views files, and refuses a repeated edit', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'overlay-private-files-')))
+  try {
+    const executor = new LocalToolExecutor({ stateDirectory: join(base, 'state'), grant: () => ({ mode: 'selected_roots', roots: [base] }) })
+    const tools = privateComputerTools({ executor, approvalMode: 'ask', abortSignal: new AbortController().signal })
+    const callTool = async (name: string, input: unknown) =>
+      await tools[name]!.execute!(input as never, { toolCallId: name, messages: [] } as never) as Record<string, unknown>
+    const path = join(base, 'a.txt')
+    await writeFile(path, 'one\ntwo\n')
+    const read = await callTool('computer_read_file', { path, startLine: 2, lineCount: 1 })
+    assert.deepEqual([read.contents, read.totalLines], ['two\n', 2])
+    const edit = { path, expectedRevision: read.revision, edits: [{ oldText: 'two', newText: 'two\ntwo' }] }
+    assert.equal((await callTool('computer_edit_file', edit)).success, true)
+    assert.equal((await callTool('computer_edit_file', edit)).code, 'stale_revision')
+    assert.equal(await readFile(path, 'utf8'), 'one\ntwo\ntwo\n')
+    assert.equal((await callTool('computer_read_file', { path: '/etc/hosts' })).code, 'outside_approved_folders')
+
+    await writeFile(join(base, 'shot.txt'), PNG)
+    const viewed = await callTool('computer_view_image', { path: join(base, 'shot.txt') })
+    assert.deepEqual([viewed.mediaType, viewed.width, 'image' in viewed], ['image/png', 1, false])
+    const toModel = (output: unknown) => tools.computer_view_image!.toModelOutput!({ output, input: {}, toolCallId: 'v' } as never)
+    assert.equal(((await toModel(viewed)) as { type: string }).type, 'content')
+    const saved = withoutToolImages([{ id: 'a', role: 'assistant', parts: [
+      { type: 'tool-computer_view_image', toolCallId: 'v', state: 'output-available', input: {}, output: viewed } as never,
+    ] }], { keepLast: false })
+    assert.ok(!JSON.stringify(saved).includes(PNG.toString('base64')))
+    const kept = (saved[0]!.parts[0] as { output: unknown }).output
+    assert.deepEqual(await toModel(kept), { type: 'text', value: IMAGE_NOT_KEPT })
+  } finally { await rm(base, { recursive: true, force: true }) }
+})
+
+test('a provider that refuses a tool image is asked again without it', async () => {
+  const prompts: string[] = []
+  const model = new MockLanguageModelV4({ doGenerate: async ({ prompt }) => {
+    prompts.push(JSON.stringify(prompt))
+    if (prompts.length === 1) throw Object.assign(new Error('no images'), { name: 'AI_APICallError', statusCode: 400 })
+    return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+  } })
+  const result = await generateText({ model: withImageRecovery(model), maxRetries: 0, messages: [
+    { role: 'user', content: 'look' },
+    { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'v', toolName: 'computer_view_image', input: {} }] },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'v', toolName: 'computer_view_image', output: { type: 'content', value: [
+      { type: 'file', data: { type: 'data', data: PNG.toString('base64') }, mediaType: 'image/png' },
+    ] } }] },
+  ] })
+  assert.equal(result.text, 'ok')
+  assert.equal(prompts.length, 2)
+  assert.match(prompts[1]!, /An image this tool returned was removed/)
+})
+
+for (const approved of [true, false]) {
+  test(`a session waits for typed input to be ${approved ? 'approved, then gets it once' : 'denied, and gets nothing'}`, { skip: process.platform === 'win32' }, async () => {
+    let id = ''
+    let step = 0
+    let base = ''
+    const model = new MockLanguageModelV4({ doStream: async ({ prompt }) => {
+      step++
+      if (step === 2) id = /t-[0-9a-f]{12}/.exec(JSON.stringify(prompt))![0]
+      const parts = step === 1 ? toolCall('computer_terminal', { action: 'start', interactive: true, command: `read answer; echo "$answer" > '${join(base, 'answer.txt')}'; sleep 30` })
+        : step === 2 ? toolCall('computer_terminal', { action: 'write', id, text: 'yes', submit: true, inputOffset: 0 }).map(part => part.type === 'tool-call' ? { ...part, toolCallId: 'typed' } : part)
+          : step === 3 && approved ? toolCall('computer_terminal', { action: 'read', id, waitMs: 500 }).map(part => part.type === 'tool-call' ? { ...part, toolCallId: 'read' } : part)
+            : reply('Done.')
+      return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
+    } })
+    const f = await fixture(model)
+    base = f.base
+    const running = async () => {
+      const probe = new LocalToolExecutor({ stateDirectory: join(f.base, 'state'), grant: () => ({ mode: 'selected_roots', roots: [f.base] }) })
+      return (await probe.terminals.read({ id })).running
+    }
+    const answer = async (toolCallId: string, allow: boolean) => {
+      const { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
+      const last = messages.at(-1)!
+      return await f.send([...messages.slice(0, -1), { ...last, parts: last.parts.map(part => (part as { toolCallId?: string }).toolCallId === toolCallId
+        ? { ...part, state: 'approval-responded', approval: { ...(part as unknown as { approval: object }).approval, approved: allow } } as never : part) }])
+    }
+    try {
+      await f.send([f.user('Answer the prompt')])
+      await answer('call-computer_terminal', true)
+      assert.equal(await running(), true, 'the session outlives the turn that is waiting for approval')
+      const last = await answer('typed', approved)
+      assert.deepEqual(last.kind === 'turn' && [last.state, last.error], ['finished', undefined])
+      const written = await readFile(join(f.base, 'answer.txt'), 'utf8').catch(() => null)
+      assert.equal(written, approved ? 'yes\n' : null)
+      for (let attempt = 0; attempt < 40 && await running(); attempt++) await new Promise(resolve => setTimeout(resolve, 50))
+      assert.equal(await running(), false, 'the session stops when the thread is done')
+    } finally { await f.service.shutdown(); await f.cleanup() }
+  })
+}
