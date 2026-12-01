@@ -521,7 +521,7 @@ There is no connection polling in the browser.
 
 Convex list queries for conversations, notes, and automations now accept `limit` and cursor parameters (`beforeLastModified` for conversations, `beforeUpdatedAt` for others). The default page size is 100 (down from unbounded/200/300). Over-fetch is bounded at 3x the page limit to account for in-memory filters. The BFF `paginateArray` helper still handles final client-facing pagination on the merged result.
 
-`watchMessages` now accepts an optional `limit` parameter. When provided, it watches only the most recent N messages (the "tail") instead of the entire transcript. The client passes `limit=200` by default; older history is loaded on demand via `getRecentMessages`.
+No message read is unbounded. Clients page threads through `messagePage` ([Long threads](./long-threads.md)). `GET /api/v1/conversations?messages=true` always returns one page of at most 100, with `hasMore` and `earliestCreatedAt` (the next page's `beforeCreatedAt`). Server code that needs one exchange reads `chat/conversations:getTurnMessages`.
 
 ## One-time migrations
 
