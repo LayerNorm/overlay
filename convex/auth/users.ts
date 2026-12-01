@@ -1,9 +1,10 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { messageBytes } from '../lib/messagePages'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { hasLiveClosingPlan } from '../billing/lib/closingPlans'
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
-import type { Id, TableNames } from '../_generated/dataModel'
+import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { requireAccessToken, requireServerSecret } from '../lib/auth'
 import { logAuthDebug, summarizeJwtForLog } from '../lib/authDebug'
 
@@ -375,6 +376,44 @@ export const setChatStartersByServer = mutation({
  *
  * Server-secret-gated; never expose to the client.
  */
+/** Enough to finish quickly, and few enough that a batch of the largest messages stays within Convex's limits. */
+const DELETE_MESSAGES_BATCH = 100
+const DELETE_MESSAGES_BATCH_BYTES = 4 * 1024 * 1024
+
+/**
+ * Deletes the next batch of a person's messages. Call until `done`, then `deleteUserAccountByServer`, which could never
+ * read them all at once. Each batch is saved on its own, so a deletion that was cut off continues where it stopped.
+ */
+export const deleteUserMessagesByServer = mutation({
+  args: { serverSecret: v.string(), userId: v.string() },
+  returns: v.object({ deletedRowCount: v.number(), done: v.boolean() }),
+  handler: async (ctx, { serverSecret, userId }) => {
+    requireServerSecret(serverSecret)
+    if (!userId.trim()) throw new Error('userId is required')
+    if (await hasLiveClosingPlan(ctx, { userId })) throw new Error('account_has_live_plan')
+    const batch: Doc<'conversationMessages'>[] = []
+    let bytes = 0
+    let done = true
+    for await (const message of ctx.db.query('conversationMessages').withIndex('by_userId', q => q.eq('userId', userId))) {
+      const size = messageBytes(message)
+      if (batch.length && (batch.length >= DELETE_MESSAGES_BATCH || bytes + size > DELETE_MESSAGES_BATCH_BYTES)) {
+        done = false
+        break
+      }
+      batch.push(message)
+      bytes += size
+    }
+    for (const message of batch) {
+      await deleteRemoteMessageText(ctx, message)
+      await ctx.db.delete(message._id)
+    }
+    let deletedRowCount = batch.length
+    // Their messages are also in rooms that stay, so those rooms' summaries go too.
+    for (const id of new Set(batch.map(message => message.conversationId))) deletedRowCount += await forgetThreadSummaries(ctx, id)
+    return { deletedRowCount, done }
+  },
+})
+
 export const deleteUserAccountByServer = mutation({
   args: {
     serverSecret: v.string(),

@@ -147,9 +147,8 @@ export function useChatTurnActions({
       })
       await loadChat(branchChatId)
       toast.success('Branch created.')
-    } catch (error) {
-      const tooLong = error instanceof Error && error.message.includes('BRANCH_TOO_LONG')
-      toast.error(tooLong ? 'This chat is too long to branch.' : 'Could not create branch')
+    } catch {
+      toast.error('Could not create branch')
       setIsSwitchingChat(false)
     }
   }

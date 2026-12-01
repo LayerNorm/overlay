@@ -21,12 +21,13 @@ import { ACTIVE_AGENT_RUN_STATUSES } from '@/shared/agents/agent-run'
 import { publicPersonalRun } from '../lib/nativePersonalExecution'
 import { publicStreamCursorValidator, readActivePublicStreamUpdates, readActivePublicStreams } from '../lib/publicStreamRead'
 import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
+import { comparePositions } from '@/shared/chat/message-position'
+import { copyBranchPage } from './branchCopy'
 import { searchThread } from '../lib/threadSearch'
 import { resolveChatActivity } from '@/shared/agents/thread-activity'
 
 const resourceArgs = { workspaceId: v.string(), conversationId: v.id('conversations') }
 const chatScope = v.union(v.literal('personal'), v.literal('workspace'))
-const MAX_BRANCH_MESSAGES = 500
 type Access = Awaited<ReturnType<typeof requireNativePersonalChat>>
 
 const summaryValidator = v.object({
@@ -573,12 +574,11 @@ export const branch = mutation({
   handler: async (ctx, args) => {
     const access = await requireNativePersonalChat(ctx, args)
     await requireNativeCapability(ctx, access.userId, 'conversations.read')
-    const rows = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', args.conversationId))
-      .order('asc').take(MAX_BRANCH_MESSAGES + 1)
-    const lastIndex = rows.findLastIndex(message => message.turnId === args.turnId)
-    if (lastIndex < 0) throw new Error('TURN_NOT_FOUND')
-    if (rows.length > MAX_BRANCH_MESSAGES) throw new Error('BRANCH_TOO_LONG')
+    const turn = await ctx.db.query('conversationMessages')
+      .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', args.turnId))
+      .collect()
+    const last = turn.map(messagePosition).sort(comparePositions).at(-1)
+    if (!last) throw new Error('TURN_NOT_FOUND')
     const { conversation } = access
     const conversationId = await createPersonalConversation(ctx, {
       workspaceId: args.workspaceId, clientId: args.clientId,
@@ -590,19 +590,10 @@ export const branch = mutation({
     const copied = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversationId)).first()
     if (copied) return conversationId
-    const now = Date.now()
-    for (const message of await hydrateRemoteMessages(ctx, rows.slice(0, lastIndex + 1))) {
-      if (message.role !== 'user' && message.role !== 'assistant') continue
-      const parts = message.parts?.filter(part => part.type === 'text' || part.type === 'file')
-      const content = message.content?.trim() || (message.role === 'assistant' ? '[Response]' : '[Message]')
-      const messageId = await ctx.db.insert('conversationMessages', {
-        conversationId, userId: access.userId, turnId: message.turnId, role: message.role, mode: message.mode ?? 'act',
-        content, contentType: message.contentType ?? 'text', parts: parts?.length ? parts : [{ type: 'text', text: content }],
-        modelId: message.modelId, variantIndex: message.variantIndex, replyToTurnId: message.replyToTurnId,
-        replySnippet: message.replySnippet, status: 'completed', createdAt: message.createdAt, updatedAt: now,
-      })
-      await ctx.scheduler.runAfter(0, internal.knowledge.knowledge.reindexMessageInternal, { messageId })
-    }
+    await copyBranchPage(ctx, {
+      sourceId: args.conversationId, branchId: conversationId, userId: access.userId, kind: 'personal',
+      newest: { ...last, inclusive: true },
+    })
     return conversationId
   },
 })

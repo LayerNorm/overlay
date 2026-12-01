@@ -64,6 +64,7 @@ import type * as billing_stripeWebhooks from "../billing/stripeWebhooks.js";
 import type * as billing_subscriptions from "../billing/subscriptions.js";
 import type * as billing_usageTotals from "../billing/usageTotals.js";
 import type * as billing_workspacePayer from "../billing/workspacePayer.js";
+import type * as chat_branchCopy from "../chat/branchCopy.js";
 import type * as chat_conversations from "../chat/conversations.js";
 import type * as chat_personal from "../chat/personal.js";
 import type * as chat_threadMemory from "../chat/threadMemory.js";
@@ -290,6 +291,7 @@ declare const fullApi: ApiFromModules<{
   "billing/subscriptions": typeof billing_subscriptions;
   "billing/usageTotals": typeof billing_usageTotals;
   "billing/workspacePayer": typeof billing_workspacePayer;
+  "chat/branchCopy": typeof chat_branchCopy;
   "chat/conversations": typeof chat_conversations;
   "chat/personal": typeof chat_personal;
   "chat/threadMemory": typeof chat_threadMemory;
