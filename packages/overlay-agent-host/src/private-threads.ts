@@ -21,6 +21,7 @@ import {
 import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
+import { TurnAccess, modelTokenRefused, toolsTokenRefused, type RenewAccess } from './private-threads-access.js'
 import { listProviderModels, modelContextWindow } from './private-threads-models.js'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import {
@@ -41,6 +42,7 @@ import { PrivateThreadStore } from './private-threads-store.js'
 import {
   privateRequestSchema,
   type ParsedPrivateRequest,
+  type PrivateAccessKind,
   type PrivateEvent,
   type PrivateRequest,
   type PrivateTurnModel,
@@ -61,7 +63,9 @@ export type PrivateThreadServiceOptions = {
   stateDirectory: string
   emit: (event: PrivateEvent) => void
   /** Tests replace the model; production builds it from the person's key or Overlay's relay. */
-  createModel?: (model: PrivateTurnModel) => LanguageModel
+  createModel?: (model: PrivateTurnModel, fetch?: typeof globalThis.fetch) => LanguageModel
+  /** Asks Overlay Desktop for a new token for a running turn. Without it, a turn's tokens aren't renewed. */
+  renewAccess?: (request: { turnId: string; kind: PrivateAccessKind }, signal: AbortSignal) => ReturnType<RenewAccess>
   listModels?: typeof listProviderModels
   /** Tests replace the connection to Overlay's MCP server. */
   connectOverlayTools?: typeof connectOverlayTools
@@ -221,7 +225,7 @@ export class PrivateThreadService {
     return message
   }
 
-  private async execute(request: SendRequest, signal: AbortSignal): Promise<void> {
+  private async execute(request: SendRequest, stopped: AbortSignal): Promise<void> {
     const { emit, store } = this.options
     const { threadId, turnId } = request
     emit({ kind: 'turn', threadId, turnId, state: 'running' })
@@ -230,13 +234,30 @@ export class PrivateThreadService {
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
     })
     let failure: string | undefined
+    // Losing access to Overlay ends the turn like Stop does, but says why.
+    const refused = new AbortController()
+    const signal = AbortSignal.any([stopped, refused.signal])
+    const access = (kind: PrivateAccessKind, given: { url: string; token: string; expiresAt?: number }) => new TurnAccess({
+      ...given, signal,
+      renew: renewSignal => this.options.renewAccess
+        ? this.options.renewAccess({ turnId, kind }, renewSignal)
+        : Promise.reject(new Error('This turn’s access can’t be renewed.')),
+      // A server that refuses the first connection leaves the turn without Overlay's tools, as before.
+      refusedToken: (headers, body) => kind === 'model' ? modelTokenRefused(headers, body) : overlay !== null && toolsTokenRefused(headers),
+      onRefused: (error) => {
+        failure = publicError(error)
+        refused.abort(error)
+      },
+    })
     let overlay: OverlayToolsConnection | null = null
+    const modelAccess = request.model.provider === 'overlay' ? access('model', request.model.relay) : null
     let localMcp: LocalMcpTurn | null = null
     let contextWindow: number
     try {
       ;[overlay, localMcp, contextWindow] = await Promise.all([
         (this.options.connectOverlayTools ?? connectOverlayTools)(request.overlay, {
           signal,
+          fetch: request.overlay ? access('tools', request.overlay).fetch : fetch,
           onUnavailable: (reason) => this.options.log?.(`Overlay tools unavailable for this turn: ${publicError(reason)}`),
         }),
         request.localMcp?.length ? this.localMcp.open(request.localMcp, { signal, approvalMode: request.approvalMode }) : null,
@@ -248,14 +269,14 @@ export class PrivateThreadService {
       })
       await this.reply({
         threadId, contextWindow, signal,
-        model: withImageRecovery((this.options.createModel ?? createModel)(request.model)),
+        model: withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch)),
         instructions: instructionsFor(request, overlay, localMcp),
         tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }, overlay), localMcp),
         emit: chunk => emit({ kind: 'chunk', threadId, turnId, chunk }),
-        onError: (error) => { failure = publicError(error); return failure },
+        onError: (error) => failure ??= publicError(error),
       })
     } catch (error) {
-      if (!signal.aborted) failure = publicError(error)
+      if (!signal.aborted) failure ??= publicError(error)
     } finally {
       localMcp?.release()
       // An approval ends this turn and continues in the next one, which may type into a session started here.
@@ -271,7 +292,7 @@ export class PrivateThreadService {
     }
     // Before the page hears, so it can send again at once.
     this.runs.delete(threadId)
-    emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
+    emit({ kind: 'turn', threadId, turnId, state: stopped.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
   }
 
   /**
@@ -475,13 +496,14 @@ export class PrivateThreadService {
   }
 }
 
-export function createModel(model: PrivateTurnModel): LanguageModel {
+/** `relayFetch` adds the turn's access to Overlay's relay and renews it. */
+export function createModel(model: PrivateTurnModel, relayFetch?: typeof fetch): LanguageModel {
   switch (model.provider) {
     case 'anthropic': return createAnthropic({ apiKey: model.apiKey })(model.modelId)
     case 'openai': return createOpenAI({ apiKey: model.apiKey })(model.modelId)
     case 'google': return createGoogleGenerativeAI({ apiKey: model.apiKey })(model.modelId)
     case 'openrouter': return createOpenRouter({ apiKey: model.apiKey })(model.modelId)
-    case 'overlay': return createOverlayRelayModel(model.modelId, model.relay)
+    case 'overlay': return createOverlayRelayModel(model.modelId, model.relay, relayFetch)
   }
 }
 

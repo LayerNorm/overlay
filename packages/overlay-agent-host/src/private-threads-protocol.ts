@@ -44,6 +44,8 @@ const folder = z.string().trim().min(1).max(4096).refine(isAbsolute, 'Folders mu
 const modelId = z.string().trim().min(1).max(200)
 const overlayOrigin = (message: string) => z.string().url().max(2_048)
   .refine(value => /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(value), message)
+/** When a token expires, by this computer's clock. */
+const tokenExpiry = z.number().int().positive().optional()
 /**
  * How this turn calls its model. Secrets are read by Overlay Desktop for this run only and never stored by the host:
  * a key from the Keychain, or a short-lived token for Overlay's model relay.
@@ -54,7 +56,9 @@ const turnModel = z.union([
     provider: z.literal('overlay'),
     /** An Overlay catalog id (`anthropic/claude-sonnet-4.6`) or the agent's connection (`byok/<connection>/<model>`). */
     modelId,
-    relay: z.object({ url: overlayOrigin('Overlay models need https.'), token: z.string().min(1).max(4_096) }).strict(),
+    relay: z.object({
+      url: overlayOrigin('Overlay models need https.'), token: z.string().min(1).max(4_096), expiresAt: tokenExpiry,
+    }).strict(),
     /** The model's context window in Overlay's catalog, when it lists one. */
     contextWindow: z.number().int().positive().optional(),
   }).strict(),
@@ -148,6 +152,7 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     overlay: z.object({
       url: overlayOrigin('Overlay tools need https.'),
       token: z.string().min(1).max(4_096),
+      expiresAt: tokenExpiry,
     }).strict().optional(),
     /** MCP servers on this computer whose tools join this turn, when the agent's grant includes MCP servers. */
     localMcp: z.array(localMcpServerSchema).max(20).optional(),
@@ -227,9 +232,18 @@ export type PrivateEvent =
   | { kind: 'turn'; threadId: string; turnId: string; state: PrivateTurnState; error?: string }
   | { kind: 'threads'; owner: PrivateThreadOwner; deletedThreadId?: string }
 
-export type PrivateIpcInbound = { type: 'request'; id: number; request: PrivateRequest }
+/** Which of the turn's tokens the host asks Overlay Desktop to renew. The desktop app knows whom the turn belongs to. */
+export type PrivateAccessKind = 'model' | 'tools'
+
+export type PrivateIpcInbound =
+  | { type: 'request'; id: number; request: PrivateRequest }
+  | { type: 'renewed'; id: number; ok: true; token: string; expiresAt: number }
+  /** `refused`: Overlay said no, which ends the turn. Otherwise it couldn't be asked. */
+  | { type: 'renewed'; id: number; ok: false; refused: boolean; error: string }
 export type PrivateIpcOutbound =
   | { type: 'ready'; protocolVersion: typeof PRIVATE_THREADS_PROTOCOL_VERSION; modelSources: typeof PRIVATE_MODEL_SOURCES; features?: string[] }
   | { type: 'response'; id: number; ok: true; result: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   | { type: 'event'; event: PrivateEvent }
+  | { type: 'renew'; id: number; turnId: string; kind: PrivateAccessKind }
+  | { type: 'cancelRenew'; id: number }
