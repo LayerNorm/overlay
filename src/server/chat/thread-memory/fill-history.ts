@@ -97,8 +97,42 @@ export async function fillThreadHistory<M>(input: {
   const available = Math.max(1, budget - estimateTextTokens(summary) - estimateTextTokens(lookupNote(canLookUp)) - 100)
   const request = input.request ? fitMessage(input.request, converter, available, canLookUp) : null
 
-  const newestFirst: M[] = []
+  const window = createWindow({ converter, canLookUp, available, saved, request: request && { ...request, id: input.request!.id } })
+  let page = first
+  let pagesRead = 1
+  let rowsRead = first.rowsRead
+  while (page.rows.every(window.add) && page.next) {
+    if (pagesRead >= THREAD_TURN_MAX_PAGES) {
+      window.stopAt(page.next)
+      break
+    }
+    page = await input.readPage(page.next)
+    pagesRead += 1
+    rowsRead += page.rowsRead
+  }
+  const { messages, unseen, gap, summarizeUntil, used } = window.finish()
+  return {
+    messages,
+    note: unseen ? historyNote({ summary, gap, canLookUp }) : null,
+    summarizeUntil: first.summaryClaimed ? null : summarizeUntil,
+    tokens: used + estimateTextTokens(summary),
+    pagesRead,
+    rowsRead,
+    complete: !unseen,
+  }
+}
+
+/** Collects messages, newest first, until the space for them is full. */
+function createWindow<M>(input: {
+  converter: HistoryConverter<M>
+  canLookUp: boolean
+  available: number
+  saved: { through: ThreadPosition } | null
+  request: { id: string; message: M; tokens: number } | null
+}) {
+  const { converter, canLookUp, available, saved, request } = input
   const messageLimit = Math.floor(available * MAX_MESSAGE_SHARE)
+  const newestFirst: M[] = []
   let used = request?.tokens ?? 0
   // What the next turn would still hold after the boundary. By then this request is an ordinary message.
   let afterBoundary = Math.min(used, messageLimit)
@@ -106,61 +140,52 @@ export async function fillThreadHistory<M>(input: {
   let cut: ThreadPosition | null = null
   /** The newest message left out, if any. */
   let unseen: ThreadPosition | null = null
-  let page = first
-  let pagesRead = 1
-  let rowsRead = first.rowsRead
 
-  reading: for (;;) {
-    for (const row of page.rows) {
-      const isAfter = !saved || compareThreadPositions(row.position, saved.through) > 0
+  const isAfterBoundary = (position: ThreadPosition) => !saved || compareThreadPositions(position, saved.through) > 0
+  const stopAt = (position: ThreadPosition): false => {
+    unseen = position
+    return false
+  }
+  /** The message if it fits. One too long to send whole is shortened to the room left when that is still useful. */
+  const fit = (row: ThreadHistoryRow, whole: { message: M; tokens: number }) => {
+    const room = available - used
+    if (whole.tokens <= room) return whole
+    if (whole.tokens < messageLimit * 0.9 || room < MIN_CLIPPED_TOKENS) return null
+    const shortened = fitMessage(row, converter, room, canLookUp)
+    return shortened && shortened.tokens <= room ? shortened : null
+  }
+
+  return {
+    stopAt,
+    /** Returns false when no older message should be read. */
+    add(row: ThreadHistoryRow): boolean {
+      const isAfter = isAfterBoundary(row.position)
       // The summary covers this and everything older, and enough of the budget is already full.
-      if (!isAfter && afterBoundary >= available * ENOUGH_AFTER_BOUNDARY) {
-        unseen = row.position
-        break reading
-      }
-      if (request && input.request!.id === row.id) {
+      if (!isAfter && afterBoundary >= available * ENOUGH_AFTER_BOUNDARY) return stopAt(row.position)
+      if (request?.id === row.id) {
         newestFirst.push(request.message)
         requestPlaced = true
-        continue
+        return true
       }
       const whole = fitMessage(row, converter, messageLimit, canLookUp)
-      if (!whole) continue
-      const room = available - used
-      const oversized = whole.tokens >= messageLimit * 0.9
-      const entry = whole.tokens <= room ? whole
-        : oversized && room >= MIN_CLIPPED_TOKENS ? fitMessage(row, converter, room, canLookUp) : null
-      if (!entry || entry.tokens > room) {
-        unseen = row.position
-        break reading
-      }
+      if (!whole) return true
+      const entry = fit(row, whole)
+      if (!entry) return stopAt(row.position)
       newestFirst.push(entry.message)
       used += entry.tokens
-      if (isAfter) {
-        afterBoundary += entry.tokens
-        if (!cut && afterBoundary > available * KEEP) cut = row.position
+      if (isAfter) afterBoundary += entry.tokens
+      if (isAfter && afterBoundary > available * KEEP) cut ??= row.position
+      return true
+    },
+    finish() {
+      if (request && !requestPlaced) newestFirst.push(request.message)
+      const gap = unseen !== null && isAfterBoundary(unseen)
+      const full = afterBoundary > available * FOLD_AT
+      return {
+        messages: newestFirst.reverse(), unseen, gap, used,
+        summarizeUntil: gap ? cut ?? unseen : full ? cut : null,
       }
-    }
-    if (!page.next) break
-    if (pagesRead >= THREAD_TURN_MAX_PAGES) {
-      unseen = page.next
-      break
-    }
-    page = await input.readPage(page.next)
-    pagesRead += 1
-    rowsRead += page.rowsRead
-  }
-  if (request && !requestPlaced) newestFirst.push(request.message)
-
-  const gap = unseen !== null && (!saved || compareThreadPositions(unseen, saved.through) > 0)
-  const summarizeUntil = gap ? cut ?? unseen : afterBoundary > available * FOLD_AT ? cut : null
-  return {
-    messages: newestFirst.reverse(),
-    note: unseen === null ? null : historyNote({ summary, gap, canLookUp }),
-    summarizeUntil: first.summaryClaimed ? null : summarizeUntil,
-    tokens: used + estimateTextTokens(summary),
-    pagesRead,
-    rowsRead,
-    complete: unseen === null,
+    },
   }
 }
 

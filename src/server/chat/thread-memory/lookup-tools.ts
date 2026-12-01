@@ -98,3 +98,16 @@ export function createThreadHistoryTools(
     }),
   }
 }
+
+/** The lookup tools for a run in a conversation, or none when the run has no thread to look back through. */
+export function threadHistoryToolsFor(run: {
+  conversationId?: string
+  threadHistory?: { threadRootMessageId?: string }
+  userId: string
+  workspaceId?: string
+}): ToolSet {
+  const { conversationId, threadHistory, userId, workspaceId } = run
+  return threadHistory && conversationId && workspaceId
+    ? createThreadHistoryTools({ actorUserId: userId, workspaceId, conversationId, ...threadHistory })
+    : {}
+}

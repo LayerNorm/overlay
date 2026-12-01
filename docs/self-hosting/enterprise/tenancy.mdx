@@ -96,6 +96,7 @@ These user-owned tables intentionally do **not** have `tenantId` today because t
 | `conversations` | `userId` | Deployment boundary | Add `tenantId`; share tokens need explicit cross-tenant policy. |
 | `conversationMessages` | `userId` | Deployment boundary | Add `tenantId`; conversation/message indexes must include tenant context. |
 | `conversationContextSummaries` | `userId` | Deployment boundary | Add `tenantId`; context summary indexes must include tenant context. |
+| `threadSummaries` | `conversationId` | Deployment boundary; every read and write checks conversation access. | Add `tenantId`; summary indexes must include tenant context. |
 | `memories` | `userId` | Deployment boundary | Add `tenantId`; memory extraction and search must enforce tenant context. |
 | `knowledgeChunks` | `userId` | Deployment boundary | Add `tenantId`; search indexes must include `tenantId` as a filter field. |
 | `knowledgeChunkEmbeddings` | `userId` | Deployment boundary | Add `tenantId`; vector indexes must include `tenantId` as a filter field. |

@@ -346,6 +346,18 @@ test('act context service pages the thread instead of loading the whole chat, an
   }])
 })
 
+test('a history failure stops a personal turn, with either backend, instead of sending less', async () => {
+  const fail = async () => { throw new Error('history unavailable') }
+  const service = new ActContextService({ repository: repository({ getMessages: fail }), threadMemory: { readHistory: fail } })
+  const latest: UIMessage = { id: 'latest', role: 'user', parts: [{ type: 'text', text: 'hello' }] }
+  const turn = {
+    conversationId: 'conversation_1' as Id<'conversations'>, latestUserMessage: latest, requestMessages: [latest],
+    userId: 'user_1', workspaceId: 'ws',
+  }
+  await assert.rejects(service.buildMessagesForModel(turn), /history unavailable/)
+  await assert.rejects(service.buildMessagesForModel({ ...turn, budgetTokens: 10_000 }), /history unavailable/)
+})
+
 test('act context service keeps auto retrieval enabled when external provider context is disabled', async () => {
   let retrievalArgs: Record<string, unknown> | undefined
   const service = new ActContextService({

@@ -31,7 +31,7 @@ import {
   allowedOverlayToolIdsForTurn,
   REQUEST_ONLY_TOOL_IDS,
 } from '@/server/tools/tools/exposure-policy'
-import { createThreadHistoryTools } from '@/server/chat/thread-memory/lookup-tools'
+import { threadHistoryToolsFor } from '@/server/chat/thread-memory/lookup-tools'
 import { createWebTools } from '@/server/web/web-tools'
 import type { ComputerTarget } from '@/server/tools/tools/types'
 import {
@@ -343,12 +343,7 @@ export async function prepareActTooling(params: {
     enabledConnectorSlugs: params.accountAllowedConnectorIds?.map(normalizeIntegrationProviderKey),
   })
 
-  if (params.threadHistory && params.conversationId && params.workspaceId) {
-    Object.assign(tooling.tools, createThreadHistoryTools({
-      actorUserId: params.userId, workspaceId: params.workspaceId, conversationId: params.conversationId,
-      ...params.threadHistory,
-    }))
-  }
+  Object.assign(tooling.tools, threadHistoryToolsFor(params))
   tooling.ttft = { mcpCatalogMs: +mcpCatalogMs.toFixed(1) }
 
   const compatible = await filterGatewayCompatibleToolSet(tooling.tools)
