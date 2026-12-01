@@ -28,3 +28,16 @@ export const MAX_API_PAGE_MESSAGES = 100
 export function transcriptPageMessages(thread: 'ai' | 'channel'): number {
   return thread === 'ai' ? AI_THREAD_PAGE_MESSAGES : CHANNEL_PAGE_MESSAGES
 }
+
+// Private threads. The Agent Host sets their page size: 30 messages or 1 MB.
+
+/** `useChat` copies its list on every update, so it keeps only the newest messages: one to two pages of 30. Older
+ * ones move to the pages before them. */
+export const CHAT_MESSAGES_KEPT = 30
+export const CHAT_MESSAGES_MAX = 60
+
+/** Loads the next page this many screens before its edge, so it is usually there when the reader is. */
+export const LOAD_PAGE_WITHIN_SCREENS = 1.5
+/** Unloads a page once all of it is this many screens away. More than the distance pages load at, so an unloaded page
+ * doesn't load again at once; row heights decide how many pages that keeps. */
+export const UNLOAD_PAGE_BEYOND_SCREENS = 5

@@ -1,13 +1,20 @@
 import type { UIMessage, UIMessageChunk } from 'ai'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { MAX_APPROVAL_ANSWERS, MAX_USER_MESSAGE_CHARACTERS } from './private-threads-limits.js'
 
 /**
  * The private-thread service speaks this protocol with Overlay Desktop over the
  * Node.js IPC channel of `overlay-agent-host private`. Nothing here goes to the network:
  * the only outbound calls are to the model provider the person chose.
  */
-export const PRIVATE_THREADS_PROTOCOL_VERSION = 1 as const
+export const PRIVATE_THREADS_PROTOCOL_VERSION = 2 as const
+
+/**
+ * Marks a host that returns pages, takes only new messages and reports activity (protocol version 2). Overlay Desktop
+ * looks for it in the bundled host before it offers them to the page.
+ */
+export const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
 
 export type PrivateUIMessage = UIMessage
 export type PrivateThreadOwner = { userId: string; workspaceId: string }
@@ -48,6 +55,8 @@ const turnModel = z.union([
     /** An Overlay catalog id (`anthropic/claude-sonnet-4.6`) or the agent's connection (`byok/<connection>/<model>`). */
     modelId,
     relay: z.object({ url: overlayOrigin('Overlay models need https.'), token: z.string().min(1).max(4_096) }).strict(),
+    /** The model's context window in Overlay's catalog, when it lists one. */
+    contextWindow: z.number().int().positive().optional(),
   }).strict(),
 ])
 export type PrivateTurnModel = z.output<typeof turnModel>
@@ -67,9 +76,42 @@ export const localMcpServerSchema = z.object({
 }).strict()
 export type LocalMcpServer = z.output<typeof localMcpServerSchema>
 
+/** Opaque: a page's `older`, `newer`, `next` value. The store checks its shape. */
+const cursor = z.string().min(1).max(250)
+const pageRequest = z.union([
+  z.object({ before: id }).strict(),
+  z.object({ after: id }).strict(),
+  z.object({ around: id }).strict(),
+])
+export type PrivatePageRequest = z.output<typeof pageRequest> | Record<string, never>
+
+/**
+ * All a page may add to a thread: one new message from the person, or their answers to the actions the latest saved
+ * reply is waiting for. Everything else in the thread comes from this computer's database.
+ */
+const newInput = z.union([
+  z.object({
+    message: z.object({
+      id,
+      text: z.string().min(1).refine(value => value.trim().length > 0, 'Write a message first.')
+        .refine(value => value.length <= MAX_USER_MESSAGE_CHARACTERS, 'This message is too long. Put the text in a file in the thread\'s folder instead.'),
+    }).strict(),
+  }).strict(),
+  z.object({
+    approvals: z.array(z.object({ id, approved: z.boolean(), reason: z.string().max(10_000).optional() }).strict())
+      .min(1).max(MAX_APPROVAL_ANSWERS),
+  }).strict(),
+])
+export type PrivateTurnInput = z.output<typeof newInput>
+
 export const privateRequestSchema = z.discriminatedUnion('method', [
-  z.object({ method: z.literal('list'), owner }).strict(),
-  z.object({ method: z.literal('get'), owner, threadId: id }).strict(),
+  z.object({ method: z.literal('list'), owner, after: cursor.optional() }).strict(),
+  /** The latest page of messages, or another one. */
+  z.object({ method: z.literal('get'), owner, threadId: id, page: pageRequest.optional() }).strict(),
+  /** The thread's totals and its newest tool calls, or the ones before a cursor. */
+  z.object({ method: z.literal('activity'), owner, threadId: id, before: cursor.optional() }).strict(),
+  /** A page of the files the thread changed. */
+  z.object({ method: z.literal('edits'), owner, threadId: id, after: cursor.optional() }).strict(),
   z.object({
     method: z.literal('create'),
     owner,
@@ -84,8 +126,7 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     owner,
     threadId: id,
     turnId: id,
-    /** The whole transcript as the page holds it, ending with the new user message or approval answers. */
-    messages: z.array(z.custom<PrivateUIMessage>(value => Boolean(value && typeof value === 'object'))).min(1).max(2_000),
+    input: newInput,
     model: turnModel,
     agent: z.object({
       name: z.string().trim().min(1).max(200),
@@ -128,9 +169,33 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
 export type PrivateRequest = z.input<typeof privateRequestSchema>
 export type ParsedPrivateRequest = z.output<typeof privateRequestSchema>
 
+/** Oldest message first. `older` and `newer` are the ids to ask for pages `before` and `after`, or null at that end. */
+export type PrivateMessagePage = { messages: PrivateUIMessage[]; older: string | null; newer: string | null }
+export type PrivateToolCall = {
+  messageId: string
+  toolCallId: string
+  name: string
+  /** The AI SDK's tool part state. */
+  state: string
+  input?: unknown
+  /** Without the images tools return. */
+  output?: unknown
+}
+export type PrivateActivity = {
+  plan: { steps: { id: string; title: string; status: string }[]; phase: 'active' | 'waiting' | 'ended' } | null
+  /** For the whole thread, not just this page. */
+  totals: { calls: number; files: number; added: number; removed: number }
+  /** Oldest first. `older` continues before them. */
+  calls: PrivateToolCall[]
+  older: string | null
+}
+export type PrivateEditPage = { edits: { path: string; added: number; removed: number }[]; next: string | null }
+
 export type PrivateResults = {
-  list: { threads: PrivateThread[]; running: string[] }
-  get: { thread: PrivateThread; messages: PrivateUIMessage[]; running: boolean }
+  list: { threads: PrivateThread[]; running: string[]; next: string | null }
+  get: { thread: PrivateThread; running: boolean } & PrivateMessagePage
+  activity: PrivateActivity
+  edits: PrivateEditPage
   create: { thread: PrivateThread }
   send: { turnId: string }
   stop: { stopped: boolean }
@@ -145,7 +210,7 @@ export type PrivateTurnState = 'running' | 'finished' | 'stopped' | 'error'
 export type PrivateEvent =
   | { kind: 'chunk'; threadId: string; turnId: string; chunk: UIMessageChunk }
   | { kind: 'turn'; threadId: string; turnId: string; state: PrivateTurnState; error?: string }
-  | { kind: 'threads'; owner: PrivateThreadOwner }
+  | { kind: 'threads'; owner: PrivateThreadOwner; deletedThreadId?: string }
 
 export type PrivateIpcInbound = { type: 'request'; id: number; request: PrivateRequest }
 export type PrivateIpcOutbound =

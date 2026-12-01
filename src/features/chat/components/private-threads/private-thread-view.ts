@@ -28,6 +28,30 @@ export function pendingPrivateApprovals(message: Pick<UIMessage, 'parts'>): Tool
   ))
 }
 
+export type PrivateThreadRow = {
+  key: string
+  message: UIMessage
+  /** Goes on from the reply above it: a long reply is saved as several messages but reads as one. */
+  continues: boolean
+}
+
+/**
+ * Every loaded message as a flat list of rows, so a virtual list can take them as they are. `gapBefore` is the row
+ * after the unloaded messages, or -1. Only the newest messages get a reply's shared key: what comes before a page's
+ * first message isn't known until the page before it loads.
+ */
+export function privateThreadWindowRows(
+  pages: readonly UIMessage[], tail: readonly UIMessage[], options: { running: boolean; hasGap: boolean },
+): { rows: PrivateThreadRow[]; gapBefore: number } {
+  const older = pages.filter(message => message.role !== 'system').map(message => ({ key: message.id, message }))
+  const gapBefore = options.hasGap ? older.length : -1
+  const rows = [...older, ...privateThreadRows(tail, options.running)].map((row, index, all) => ({
+    ...row,
+    continues: index !== gapBefore && row.message.role === 'assistant' && all[index - 1]?.message.role === 'assistant',
+  }))
+  return { rows, gapBefore }
+}
+
 /**
  * The messages to show. From the moment a message is sent its reply has a row, empty until the first part arrives.
  * A reply's key comes from the message it answers, so the real reply takes over that row instead of remounting it.

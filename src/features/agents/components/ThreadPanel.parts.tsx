@@ -5,7 +5,7 @@ import { ExternalLink, FileText, GitCompare, ListChecks, type LucideIcon } from 
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
 import { RunPlan, SingleToolCallRow } from '@overlay/chat-react/exchange'
-import { useThreadActivity } from '../lib/useThreadActivity'
+import { useThreadActivity, type PagedThreadActivity } from '../lib/useThreadActivity'
 
 function SectionTitle({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
   return (
@@ -26,12 +26,18 @@ function EmptyPanel({ icon: Icon, title, body }: { icon: LucideIcon; title: stri
   )
 }
 
-function ShowEarlier({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+function ShowMore({ pager, label }: { pager: PagedThreadActivity['olderCalls']; label: string }) {
+  const { hasMore, loading, load: onLoad } = pager
+  if (!hasMore) return null
   return (
     <Button variant="ghost" size="xs" className="self-start text-xs text-(--muted)" disabled={loading} onClick={onLoad}>
-      {loading ? 'Loading earlier work…' : 'Show earlier work'}
+      {loading ? 'Loading…' : label}
     </Button>
   )
+}
+
+function ActivityError({ error }: { error: string | null }) {
+  return error ? <p role="alert" className="px-1 text-[12px] text-destructive">{error}</p> : null
 }
 
 function LineCounts({ added, removed }: { added: number; removed: number }) {
@@ -45,17 +51,19 @@ function LineCounts({ added, removed }: { added: number; removed: number }) {
 
 /** The newest plan and every tool call in the thread, in the transcript's row style. */
 export function ProgressPanel({ agentName }: { agentName: string }) {
-  const { plan, calls, hasOlder, loadingOlder, loadOlder } = useThreadActivity()
-  if (!plan && calls.length === 0 && !hasOlder) {
+  const { plan, calls, totals, error, olderCalls } = useThreadActivity()
+  const count = totals?.calls ?? calls.length
+  if (!plan && calls.length === 0 && !olderCalls.hasMore && !error) {
     return <EmptyPanel icon={ListChecks} title="Nothing yet" body={`${agentName}'s plan and the steps it takes show up here.`} />
   }
   return (
     <div className="flex flex-col gap-5 px-4 pb-8 pt-3">
       {plan ? <RunPlan steps={plan.steps} phase={plan.phase} /> : null}
-      {hasOlder ? <ShowEarlier loading={loadingOlder} onLoad={loadOlder} /> : null}
+      <ActivityError error={error} />
+      <ShowMore pager={olderCalls} label="Show earlier work" />
       {calls.length ? (
         <section>
-          <SectionTitle meta={`${calls.length}${hasOlder ? '+' : ''} ${calls.length === 1 ? 'step' : 'steps'}`}>Activity</SectionTitle>
+          <SectionTitle meta={`${count}${!totals && olderCalls.hasMore ? '+' : ''} ${count === 1 ? 'step' : 'steps'}`}>Activity</SectionTitle>
           <div className="flex flex-col">
             {calls.map((call) => <SingleToolCallRow key={call.key} block={call} />)}
           </div>
@@ -74,12 +82,13 @@ const PR_STATE: Record<WorkspaceThreadPullRequest['state'], { label: string; col
 
 /** The thread's pull requests and the files it changed on its computer, with line counts. */
 export function ChangesPanel({ pullRequests }: { pullRequests: readonly WorkspaceThreadPullRequest[] }) {
-  const { edits, hasOlder, loadingOlder, loadOlder } = useThreadActivity()
-  if (pullRequests.length === 0 && edits.length === 0 && !hasOlder) {
+  const { edits, totals, error, moreEdits } = useThreadActivity()
+  if (pullRequests.length === 0 && edits.length === 0 && !moreEdits.hasMore && !error) {
     return <EmptyPanel icon={GitCompare} title="No changes" body="Files this thread edits and its pull requests show up here." />
   }
-  const added = edits.reduce((sum, edit) => sum + edit.added, 0)
-  const removed = edits.reduce((sum, edit) => sum + edit.removed, 0)
+  const files = totals?.files ?? edits.length
+  const added = totals?.added ?? edits.reduce((sum, edit) => sum + edit.added, 0)
+  const removed = totals?.removed ?? edits.reduce((sum, edit) => sum + edit.removed, 0)
   return (
     <div className="flex flex-col gap-5 px-4 pb-8 pt-4">
       {pullRequests.length ? (
@@ -105,7 +114,7 @@ export function ChangesPanel({ pullRequests }: { pullRequests: readonly Workspac
       {edits.length ? (
         <section>
           <SectionTitle meta={<LineCounts added={added} removed={removed} />}>
-            {`${edits.length}${hasOlder ? '+' : ''} ${edits.length === 1 ? 'file' : 'files'} changed`}
+            {`${files}${!totals && moreEdits.hasMore ? '+' : ''} ${files === 1 ? 'file' : 'files'} changed`}
           </SectionTitle>
           <ul className="overflow-hidden rounded-xl border border-(--border)">
             {edits.map((edit) => (
@@ -119,7 +128,8 @@ export function ChangesPanel({ pullRequests }: { pullRequests: readonly Workspac
           </ul>
         </section>
       ) : null}
-      {hasOlder ? <ShowEarlier loading={loadingOlder} onLoad={loadOlder} /> : null}
+      <ActivityError error={error} />
+      <ShowMore pager={moreEdits} label={totals ? 'Show more files' : 'Show earlier work'} />
     </div>
   )
 }

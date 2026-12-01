@@ -3,7 +3,7 @@ import { z } from 'zod/v3'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { issuePrivateModelToken } from '@/server/private-threads/model-relay'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { privateModelAccessRefusal } from '@/server/private-threads/model-relay-runtime'
+import { catalogContextWindow, privateModelAccessRefusal } from '@/server/private-threads/model-relay-runtime'
 import { logger } from '@/server/observability/logger'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -17,7 +17,7 @@ const bodySchema = z.object({
  * Overlay Desktop asks for this before a private thread turn that runs on Overlay's models or the
  * agent's provider connection
  * (internal/develop/private-threads.md): a one-hour token for `/api/private-threads/model` naming this person,
- * workspace and agent. Paid workspaces only; the free tier uses keys saved on the computer. Nothing about the
+ * workspace and agent, and the context window of the agent's model when the catalog lists it. Paid workspaces only; the free tier uses keys saved on the computer. Nothing about the
  * conversation is sent.
  */
 export async function POST(_request: NextRequest, context: AppApiRouteContext) {
@@ -33,7 +33,10 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     if (refused) return NextResponse.json({ error: refused.message, code: refused.code }, { status: refused.status, headers: NO_STORE })
     const issued = issuePrivateModelToken({ userId, workspaceId, agentId: agent.id })
     if (!issued) return NextResponse.json({ error: 'Overlay’s models are not configured on this server.', code: 'unavailable' }, { status: 503, headers: NO_STORE })
-    return NextResponse.json(issued, { headers: NO_STORE })
+    const contextWindow = await catalogContextWindow(agent.modelId)
+    return NextResponse.json({
+      ...issued, ...(contextWindow ? { model: { id: agent.modelId, contextWindow } } : {}),
+    }, { headers: NO_STORE })
   } catch (error) {
     logger.error('[private-thread-model] access failed', { error: error instanceof Error ? error.name : 'unknown' })
     return NextResponse.json({ error: 'Could not complete the request', code: 'internal_error' }, { status: 500, headers: NO_STORE })
