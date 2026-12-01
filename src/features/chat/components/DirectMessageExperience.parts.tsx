@@ -522,7 +522,7 @@ function RoomRow({ message, latest, children }: { message: RoomMessageRecord; la
       rowProps={{ id: roomMessageDomId(message.id), 'data-room-message': message.id }}
       label={message.content.slice(0, ROW_LABEL_CHARS) || 'Message'}
       keep={latest || message.status === 'generating' || Boolean(message.delivery)}
-      className="overlay-room-row min-w-0"
+      className="min-w-0"
     >
       {children}
     </NearbyRow>
