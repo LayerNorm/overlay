@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Log a safe code, the provider's status and the step when a cloud computer can't be stopped or deleted. Logs hid the cause, so repeated cleanup failures couldn't be explained; provider messages stay hidden.
 - Prepare Desktop 0.9.0 with Agent Host 0.10.0, which is now on npm. It lets private threads be any length, adds search and memory of older messages on this computer, and lets runs continue past 60 steps and one hour.
 - Prepare Agent Host and its bridge protocol 0.10.0, and use 0.10.0 in new computer setup commands. It brings paged private threads of any length, search, agent memory, longer runs and renewed access to the next desktop release; existing private thread databases upgrade without changing saved text.
 - Open long threads quickly in the mobile app, from its next release. Chats, agent threads, channels, DMs and reply threads load a page at a time, unload pages far away without moving the reader, and show pinned and saved messages from anywhere in a room's history.

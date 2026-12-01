@@ -101,7 +101,7 @@ Boat seconds are already size-weighted billable seconds, not ordinary wall-clock
 
 This accounting checkpoint does not complete Phase 2. Scoped provider inventory reconciliation and inventory alerts, storage accounting, recovery of legacy unrecorded Cloud Agent allocations, and Phase 3 harness/preview QA remain follow-up work. Host viewer activity is not supervised by this Computer action-token integration.
 
-Metering alerts are emitted once per sweep for each running lease whose last meter time is older than 15 minutes. Meter tick, idle-stop, pre-delete stop, and cleanup failures also emit alerts. Alert context is restricted to lease, environment, Computer, workspace, provider, and redacted reason fields; Sentry extras contain only identifiers.
+Metering alerts are emitted once per sweep for each running lease whose last meter time is older than 15 minutes. Meter tick, idle-stop, pre-delete stop, and cleanup failures also emit alerts. Alert context is restricted to lease, environment, Computer, workspace, provider, and redacted reason fields; Sentry extras contain only identifiers. Failed cleanup also logs `failureCode`, `failureStatus` (the provider's HTTP status) and `failureStep` (`reconnect`, `stop`, `confirm_stop` or `delete`), and Sentry gets `failure_code` as a tag. The codes come only from the fixed list in `sandbox-failure.ts`, because a provider's own codes and messages can hold private details. `reason` and `error` stay hidden in logs.
 
 ### Isolated Computer preview QA
 
