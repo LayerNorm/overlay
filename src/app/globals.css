@@ -556,19 +556,20 @@ html:has([data-desktop-panel]), html:has([data-desktop-panel]) body, html:has([d
    moving the pointer across rows while scrolling does not toggle containment.
    Rows with an open picker or author card stay uncontained so it is not
    clipped. Do not toggle on :focus-within: Chromium hangs when a click moves
-   focus out of such a row. */
-[data-room-message] {
+   focus out of such a row. It is set on the wrapper, which stays while the
+   message inside isn't rendered, so the browser still knows its height. */
+.overlay-room-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 6rem;
   overflow-clip-margin: 1rem;
 }
 
-[data-room-message]:has([role='dialog']) {
+.overlay-room-row:has([role='dialog']) {
   content-visibility: visible;
 }
 
 @supports not (overflow-clip-margin: 1rem) {
-  [data-room-message]:hover {
+  .overlay-room-row:hover {
     content-visibility: visible;
   }
 }

@@ -27,9 +27,9 @@ Important native and model components include:
   `native-artifacts.json` and downloaded by `scripts/build-agent-host-bundle.mjs`.
   It runs the bundled Agent Host. Its license, which also covers the libraries
   compiled into it, is preserved as `third_party/licenses/Node-LICENSE`.
-- Overlay Agent Host (`@layernorm/overlay-agent-host`) — version 0.8.0 is
-  AGPL-3.0-only, pinned by `agent-host-bundle/package-lock.json`. Its license is
-  preserved as `third_party/licenses/Overlay-Agent-Host-LICENSE`.
+- Overlay Agent Host (`@layernorm/overlay-agent-host`) — first-party, under the
+  same Business Source License 1.1 as the app (`LICENSE`), and pinned by
+  `agent-host-bundle/package-lock.json`.
 - Native npm dependencies — licenses recorded in their package metadata and the
   generated SBOM.
 

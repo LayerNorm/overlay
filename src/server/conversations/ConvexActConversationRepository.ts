@@ -1,4 +1,6 @@
 import 'server-only'
+
+import type { MessagePageRange } from '@/shared/chat/message-position'
 import { readCompatibleAgentRun } from './compatible-agent-run-read'
 
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
@@ -17,7 +19,6 @@ import {
   type ActUsageEvent,
   type SharedConversationRow,
 } from './ActConversationRepository'
-import type { ContextSummarySnapshot } from '@/server/chat/context-compaction'
 import type { AppSettings, Entitlements } from '@/shared/app/app-contracts'
 import type { Doc, Id } from '../../../convex/_generated/dataModel'
 import type {
@@ -103,11 +104,12 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     }) ?? []
   }
 
-  async getConversationMessages(args: {
+  async getTurnMessages(args: {
     conversationId: ConversationId
     userId: string
+    turnId: string
   }): Promise<ConversationMessageRow[]> {
-    return await convex.query<ConversationMessageRow[]>('chat/conversations:getMessages', {
+    return await convex.query<ConversationMessageRow[]>('chat/conversations:getTurnMessages', {
       ...args,
       serverSecret: this.serverSecret,
     }, { throwOnError: true }) ?? []
@@ -163,21 +165,6 @@ export class ConvexActConversationRepository implements ActConversationRepositor
       conversationId: args.conversationId,
       userId: args.userId,
       serverSecret: this.serverSecret,
-    }, { throwOnError: true }) ?? []
-  }
-
-  async getMessagesSince(args: {
-    conversationId: ConversationId
-    userId: string
-    sinceCreatedAt?: number
-    compactToolPayloads?: boolean
-  }): Promise<ActPersistedMessage[]> {
-    return await convex.query<ActPersistedMessage[]>('chat/conversations:getMessagesSince', {
-      conversationId: args.conversationId,
-      userId: args.userId,
-      serverSecret: this.serverSecret,
-      ...(args.sinceCreatedAt !== undefined ? { sinceCreatedAt: args.sinceCreatedAt } : {}),
-      ...(args.compactToolPayloads ? { compactToolPayloads: true } : {}),
     }, { throwOnError: true }) ?? []
   }
 
@@ -273,39 +260,6 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     return await convex.query<ActConversationRow | null>('chat/conversations:get', {
       conversationId: args.conversationId,
       userId: args.userId,
-      serverSecret: this.serverSecret,
-    })
-  }
-
-  async getContextSummary(args: {
-    conversationId: ConversationId
-    scope: string
-    userId: string
-  }): Promise<ContextSummarySnapshot | null> {
-    return await convex.query<ContextSummarySnapshot | null>('chat/conversations:getContextSummary', {
-      conversationId: args.conversationId,
-      scope: args.scope,
-      userId: args.userId,
-      serverSecret: this.serverSecret,
-    })
-  }
-
-  async upsertContextSummary(args: {
-    contextWindow: number
-    conversationId: ConversationId
-    scope: string
-    sourceEstimatedTokens: number
-    sourceMessageCount: number
-    summarizedThroughCreatedAt?: number
-    summarizedThroughMessageId?: string
-    summarizerModelId: string
-    summary: string
-    summaryEstimatedTokens: number
-    targetModelId: string
-    userId: string
-  }): Promise<void> {
-    await convex.mutation('chat/conversations:upsertContextSummary', {
-      ...args,
       serverSecret: this.serverSecret,
     })
   }
@@ -453,8 +407,8 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     }, { throwOnError: true })
   }
 
-  async getPublicConversationByToken(args: { token: string }): Promise<SharedConversationRow | null> {
-    return await convex.query<SharedConversationRow | null>('chat/conversations:getPublicByToken', args)
+  async getPublicConversationPage(args: MessagePageRange & { token: string }): Promise<SharedConversationRow | null> {
+    return await convex.query<SharedConversationRow | null>('chat/conversations:getPublicPage', args)
   }
 
   async getConversationEventCursor(_args: { userId: string }): Promise<number> {

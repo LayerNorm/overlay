@@ -1,7 +1,7 @@
 /**
  * Room (DM/channel) message model — native port of the web's
  * `room-message-view.ts` semantics: author attribution, optimistic delivery,
- * merge-by-clientNonce ordering, and the Slack-style flat-row view model.
+ * clientNonce reconciliation, and the Slack-style flat-row view model.
  *
  * The server shape extends `ConversationMessage` with collaboration fields
  * (`authorKind`, `authorPrincipalId`, `eventSequence`, `editedAt`, `deletedAt`,
@@ -76,33 +76,23 @@ export interface RoomMessageView {
   streaming?: boolean
 }
 
-/** Stable ordering — same as web `compareRoomMessageRecords`. */
-export function compareRoomMessageRecords(
-  left: Pick<RoomMessageRecord, 'id' | 'createdAt'>,
-  right: Pick<RoomMessageRecord, 'id' | 'createdAt'>,
-): number {
-  return left.createdAt - right.createdAt || left.id.localeCompare(right.id)
-}
+/** Set on a message this device is still sending. The saved message has its own id. */
+export const LOCAL_MESSAGE_ID = 'optimistic-'
 
 /**
- * Merge freshly persisted rows into the current list without dropping
- * optimistic sends. Server echoes `clientNonce` back, so nonce is the
- * reconciliation key — same semantics as web `mergeRoomMessages`.
+ * The loaded messages, oldest first, with the ones still being sent in their places by time. Only those are kept from
+ * `current`, so messages from unloaded pages go. The server echoes `clientNonce` back, which says one has arrived.
  */
-export function mergeRoomMessages(
-  persisted: RoomMessageRecord[],
-  current: RoomMessageRecord[],
+export function withLocalMessages(
+  loaded: readonly RoomMessageRecord[],
+  current: readonly RoomMessageRecord[],
 ): RoomMessageRecord[] {
-  const merged = new Map<string, RoomMessageRecord>()
-  for (const message of persisted) {
-    merged.set(message.clientNonce ? `nonce:${message.clientNonce}` : `id:${message.id}`, message)
-  }
-  for (const message of current) {
-    const key = message.clientNonce ? `nonce:${message.clientNonce}` : `id:${message.id}`
-    const existing = merged.get(key)
-    if (!existing || (existing.delivery && !message.delivery)) merged.set(key, message)
-  }
-  return [...merged.values()].sort(compareRoomMessageRecords)
+  const arrived = new Set(loaded.map((message) => message.clientNonce))
+  const local = current.filter(
+    (message) => message.id.startsWith(LOCAL_MESSAGE_ID) && !arrived.has(message.clientNonce),
+  )
+  // A stable sort keeps the server's order for messages with the same time.
+  return [...loaded, ...local].sort((left, right) => left.createdAt - right.createdAt)
 }
 
 const ATTACHMENT_SUMMARY = /\[Attached [^\]]*\]/g

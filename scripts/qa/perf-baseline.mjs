@@ -388,15 +388,25 @@ async function dmScroll({ browser, origin, storageState, runs, throttleName }) {
       }))
       const history = [await domSize()]
       lastStage = 'dm-history-pagination'
-      for (let i = 0; history.at(-1).loaded < requiredMessages && i < pages; i += 1) {
-        const before = history.at(-1).loaded
-        const loadOlder = page.getByRole('button', { name: 'Load older messages', exact: true })
-        await loadOlder.click({ timeout: TIMEOUT })
-        await page.waitForFunction((count) => Number(document.querySelector('[data-chat-transcript]')
-          ?.getAttribute('data-loaded-message-count')) > count, before, { timeout: TIMEOUT })
+      // Far pages unload, so this counts the different messages reached, not how many are loaded at once.
+      const seen = new Set()
+      const collect = async () => {
+        for (const id of await rows.evaluateAll(elements => elements.map(element => element.id))) seen.add(id)
+      }
+      await collect()
+      for (let i = 0; seen.size < requiredMessages && i < pages; i += 1) {
+        const before = seen.size
+        const oldest = await rows.first().getAttribute('id')
+        await scroller.evaluate(element => { element.scrollTop = 0 })
+        await page.waitForFunction((id) => document.querySelector('[id^="room-message-"]')?.id !== id, oldest, { timeout: TIMEOUT })
+        await collect()
+        if (seen.size === before) throw new Error('Scrolling up reached no new messages')
         history.push(await domSize())
       }
-      if (history.at(-1).loaded < requiredMessages) throw new Error('Required DM history was not loaded')
+      if (seen.size < requiredMessages) throw new Error('Required DM history was not reached')
+      const jumpToLatest = page.getByTestId('jump-to-latest')
+      if (await jumpToLatest.isVisible()) await jumpToLatest.click()
+      await page.waitForTimeout(1_000)
       lastStage = 'dm-scroll-frames'
       await scroller.evaluate(element => { element.scrollTop = element.scrollHeight })
       await page.evaluate(() => {

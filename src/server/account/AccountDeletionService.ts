@@ -64,6 +64,18 @@ export class AccountDeletionService {
     await this.deleteStoredCredentials(args.userId)
 
     const { convex } = await import('@/server/database/convex')
+    // There can be any number of messages, so they go first, a batch at a time.
+    let deletedMessages = 0
+    for (;;) {
+      const batch = await convex.mutation<{ deletedRowCount: number; done: boolean }>(
+        'auth/users:deleteUserMessagesByServer',
+        { serverSecret: getInternalApiSecret(), userId: args.userId },
+        { throwOnError: true },
+      )
+      if (!batch) throw new Error('Message deletion did not return a result')
+      deletedMessages += batch.deletedRowCount
+      if (batch.done) break
+    }
     const convexResult = await convex.mutation<AccountDeletionResult>(
       'auth/users:deleteUserAccountByServer',
       {
@@ -81,7 +93,7 @@ export class AccountDeletionService {
       logger.error(`[account/delete] Auth user deletion failed for ${args.userId}:`, error)
     })
 
-    return convexResult
+    return { ...convexResult, deletedRowCount: convexResult.deletedRowCount + deletedMessages }
   }
 
   private async revokeSubscriptionConnections(userId: string): Promise<void> {

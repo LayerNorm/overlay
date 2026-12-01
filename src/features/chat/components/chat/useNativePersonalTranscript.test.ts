@@ -9,6 +9,7 @@ import { nativePendingTurnsForScope } from './native-personal-lifecycle'
 import {
   buildNativeTranscriptView,
   nativeTitleRecoverySeed,
+  personalExportMessages,
   projectScopedNativeTranscript,
   useNativePersonalTranscript,
 } from './useNativePersonalTranscript'
@@ -61,6 +62,20 @@ test('canonical observer view does not need SDK history and preserves orphan IDs
   assert.deepEqual(view.primaryMessages[1].parts, [{ type: 'text', text: 'Original message unavailable' }])
   assert.equal(view.generationResults.get(0)?.[0].outputId, 'output')
   assert.equal(view.generationResults.get(0)?.[0].status, 'completed')
+})
+
+test('an export has every reply, not only what the person wrote', () => {
+  const row = (id: string, role: 'user' | 'assistant', content: string, createdAt: number, variantIndex?: number) => ({
+    contextUser: null, message: { _id: id, _creationTime: createdAt, conversationId: 'chat', userId: 'owner', turnId: `t${id[1]}`,
+      role, mode: 'ask', contentType: 'text', content, createdAt, variantIndex } as HydratedRemoteMessage,
+  })
+  const exported = personalExportMessages([
+    row('u1', 'user', 'Question 1', 1), row('a1', 'assistant', 'Answer 1', 2, 0), row('b1', 'assistant', 'Other model 1', 3, 1),
+    row('u2', 'user', 'Question 2', 4), row('a2', 'assistant', 'Answer 2', 5),
+  ])
+  assert.deepEqual(exported.map(({ role, content }) => `${role}: ${content}`), [
+    'user: Question 1', 'assistant: Answer 1', 'assistant: Other model 1', 'user: Question 2', 'assistant: Answer 2',
+  ])
 })
 
 test('mounted transcript reconciliation updates the authoritative journal and settles', async () => {

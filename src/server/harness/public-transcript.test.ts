@@ -24,19 +24,28 @@ test('full stored payload survives gzip and digest verification, including long 
     .rejects.toThrow('unavailable')
 })
 
-test('streams all historical pages in order, marks legacy storage and rejects a repeated cursor', async () => {
-  const step = (sequence: number) => ({ sequence, persistence: { content: `Step ${sequence}`, parts: [{ type: 'text', text: `Step ${sequence}` }] } })
-  const firstPage = { steps: Array.from({ length: 10 }, (_, index) => step(index)), nextSequence: 9, resultSummary: 'Finished.' }
-  const loadPage = vi.fn().mockResolvedValue({ steps: [step(10)], nextSequence: null })
-  const stream = createPublicTranscriptStream({ firstPage, loadPage, signal: new AbortController().signal })
-  const records = (await new Response(stream).text()).trim().split('\n').map(line => JSON.parse(line))
-  expect(records.filter(record => record.type === 'step').map(record => record.sequence)).toEqual(Array.from({ length: 11 }, (_, index) => index))
-  expect(records.at(-1)).toEqual({ type: 'done', legacy: true, resultSummary: 'Finished.' })
-  expect(loadPage).toHaveBeenCalledExactlyOnceWith(9)
-  const invalid = createPublicTranscriptStream({ firstPage, loadPage: async () => firstPage, signal: new AbortController().signal })
-  const invalidRecords = (await new Response(invalid).text()).trim().split('\n').map(line => JSON.parse(line))
-  expect(invalidRecords.at(-1).type).toBe('error')
-  expect(invalidRecords.some(record => record.type === 'done')).toBe(false)
+test('streams one page in order, says where the page above it starts and rejects a wrong cursor', async () => {
+  const step = (sequence: number) => ({ sequence, persistence: { content: `Step ${sequence}`, parts: [
+    { type: 'text', text: 'word '.repeat(2_000) },
+    { type: 'tool-invocation', toolInvocation: { toolCallId: `call-${sequence}`, toolName: 'computer_write_file', state: 'output-available',
+      toolInput: { path: 'a/report.md', contents: 'line\n'.repeat(4_000) }, toolOutput: { success: true, created: true } } },
+  ] } })
+  const read = async (page: Parameters<typeof createPublicTranscriptStream>[0]['page']) => {
+    const stream = createPublicTranscriptStream({ page, signal: new AbortController().signal })
+    return (await new Response(stream).text()).trim().split('\n').map(line => JSON.parse(line))
+  }
+  const steps = Array.from({ length: 10 }, (_, index) => step(index + 5))
+  const records = await read({ steps, nextSequence: 5, resultSummary: 'Finished.' })
+  expect(records.filter(record => record.type === 'step').map(record => record.sequence)).toEqual(steps.map(item => item.sequence))
+  expect(records.at(-1)).toEqual({ type: 'done', legacy: true, earlier: 5, resultSummary: 'Finished.' })
+  // Text is whole. A long tool value is short, with the details its row shows.
+  const [text, tool] = records[0].persistence.parts
+  expect(text.text).toBe('word '.repeat(2_000))
+  expect(tool.toolInvocation.toolInput.path).toBe('a/report.md')
+  expect(tool.toolInvocation.toolOutput).toMatchObject({ created: true, linesAdded: 4_000, linesRemoved: 0 })
+  expect(JSON.stringify(tool).length).toBeLessThan(6_000)
+  expect((await read({ steps, nextSequence: 14 })).at(-1).type).toBe('error')
+  expect((await read({ steps: [...steps].reverse(), nextSequence: null })).at(-1).type).toBe('error')
 })
 
 test('delivery snapshot fits the byte limit even with large Unicode values and retains its last answer', () => {

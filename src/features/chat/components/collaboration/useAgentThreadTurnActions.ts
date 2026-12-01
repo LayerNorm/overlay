@@ -28,7 +28,6 @@ export function agentReplyTriggerId(turnId: string | undefined, agentId: string)
 function turnErrorMessage(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message : ''
   if (message.includes('TURN_IN_PROGRESS')) return 'Wait for the reply to finish first.'
-  if (message.includes('BRANCH_TOO_LONG')) return 'This thread is too long to branch.'
   return fallback
 }
 

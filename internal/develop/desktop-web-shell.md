@@ -92,7 +92,8 @@ Private threads (bridge capability `localThreads`, macOS only for now) run a thr
 the person's own model keys or, in a paid workspace (bridge capability `modelRelay`), through Overlay's servers on the
 agent's provider connection or Overlay's metered models. The app starts the bundled host as
 `overlay-agent-host private` over Node.js IPC, keeps keys in the keychain, hands the host only what one run needs, and
-relays the reply stream as `localThreads.chunk` events. Settings → Desktop has a Model keys section; subscriptions are
+relays the reply stream as `localThreads.chunk` events. With `localThreadPages`, threads are read in pages and a send
+carries only what is new; the app offers it only when the bundled host does, and still answers the older calls. Settings → Desktop has a Model keys section; subscriptions are
 connected once, in Settings → Providers. `internal/develop/private-threads.md` has the contract and rules.
 First-run setup (bridge capability `localSetup`, macOS only for now) runs before the onboarding conversation for a
 new account: the server sets `desktopSetup` on `GET /api/v1/onboarding/session` when setup has not started and the

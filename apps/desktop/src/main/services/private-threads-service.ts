@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { randomUUID } from 'node:crypto'
 import { join, resolve, sep } from 'node:path'
 import { app, session } from 'electron'
 import {
@@ -18,6 +17,8 @@ import { createLocalHelperEnvironment } from './security/local-helper-process'
 import { safeStorageService } from './security/safe-storage-service'
 import { ensureLocalComputerWorkFolder } from './local-computer'
 import { LocalMcpStore, type LocalMcpInput, type LocalMcpLaunch } from './local-mcp-servers'
+import { requestAccess, TurnRenewals, type Access, type AccessKind, type AccessServer } from './private-threads-access'
+import { hasPages, legacyInput, wholeList, wholeThread } from './private-threads-legacy'
 import { loginShellPath } from './login-shell'
 import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
 
@@ -31,31 +32,43 @@ import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
  */
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void }
 type HostMessage =
-  | { type: 'ready'; modelSources?: string[] }
+  | { type: 'ready'; protocolVersion?: number; modelSources?: string[]; features?: string[] }
   | { type: 'response'; id: number; ok: true; result: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   | { type: 'event'; event: HostEvent }
+  | { type: 'renew'; id: number; turnId: string; kind: AccessKind }
+  | { type: 'cancelRenew'; id: number }
 type HostEvent =
   | ({ kind: 'chunk' } & Events['localThreads.chunk'])
   | ({ kind: 'turn' } & Events['localThreads.turn'])
-  | { kind: 'threads'; owner: Events['localThreads.threads'] }
+  | { kind: 'threads'; owner: Input<'localThreads.list'>['owner']; deletedThreadId?: string }
 
 const KEY_PREFIX = 'private-model-key-'
 /** The bundled host's ready message names this when it can run MCP servers on this computer. */
 const LOCAL_MCP_FEATURE = 'overlay-private-local-mcp-servers'
+/** The bundled host's ready message names this when it returns pages and keeps the history itself (protocol 2, 0.10.0 and later). */
+const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
+const MAX_PROTOCOL_VERSION = 2
 const START_TIMEOUT_MS = 15_000
-const OVERLAY_TOOLS_TIMEOUT_MS = 15_000
+/** This app's own server, with its own signed-in session. */
+const accessServer: AccessServer = {
+  origin: getWebShellOrigin,
+  fetch: (url, init) => session.fromPartition(WEB_SHELL_PARTITION).fetch(url, init)
+}
 
 class PrivateThreadsService {
   private supported: boolean | null = null
-  private localMcpSupported: boolean | null = null
+  private readonly features = new Map<string, boolean>()
   private mcpStore: LocalMcpStore | null = null
   /** What the Agent Host says it can call when it starts (0.8.0 and later); older hosts run keys only. */
   private modelSources: string[] = ['key']
   private child: ChildProcess | null = null
   private ready: Promise<void> | null = null
   private nextId = 1
+  /** Counts sign-outs, so a send that was getting ready during one doesn't start a run after it. */
+  private stops = 0
   private readonly pending = new Map<number, Pending>()
+  private readonly renewals = new TurnRenewals(accessServer)
 
   /** Advertised only when the bundled Agent Host has the `private` command (0.6.0 and later). */
   isSupported(): boolean {
@@ -75,18 +88,31 @@ class PrivateThreadsService {
 
   /** Local MCP servers need a bundled Agent Host that runs them (the release after 0.7.0). */
   supportsLocalMcp(): boolean {
-    if (this.localMcpSupported !== null) return this.localMcpSupported
+    return this.hostHas(LOCAL_MCP_FEATURE)
+  }
+
+  /** Pages, sends without history and activity need a bundled Agent Host with protocol 2 (0.10.0 and later). */
+  supportsPages(): boolean {
+    return this.hostHas(THREAD_PAGES_FEATURE)
+  }
+
+  /** Read from the bundled file, because the page asks before the host starts. */
+  private hostHas(feature: string): boolean {
+    const known = this.features.get(feature)
+    if (known !== undefined) return known
     const runtime = this.isSupported() ? resolveEmbeddedHostRuntime({
       packaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
       appPath: app.getAppPath()
     }) : null
+    let supported = false
     try {
-      this.localMcpSupported = Boolean(runtime && readFileSync(runtime.cliPath, 'utf8').includes(LOCAL_MCP_FEATURE))
+      supported = Boolean(runtime && readFileSync(runtime.cliPath, 'utf8').includes(feature))
     } catch {
-      this.localMcpSupported = false
+      /* Not there to read. */
     }
-    return this.localMcpSupported
+    this.features.set(feature, supported)
+    return supported
   }
 
   private localMcpStore(): LocalMcpStore {
@@ -132,10 +158,15 @@ class PrivateThreadsService {
       child.on('message', (message: HostMessage) => {
         if (message?.type === 'ready') {
           clearTimeout(timer)
+          // Stop before the first request, so a host this app doesn't understand can't change a thread.
+          if ((message.protocolVersion ?? 1) > MAX_PROTOCOL_VERSION || this.supportsPages() !== (message.features ?? []).includes(THREAD_PAGES_FEATURE)) {
+            rejectReady(new Error('This version of Overlay and its Agent Host don’t match. Update or reinstall Overlay. Your threads were not changed.'))
+            return
+          }
           this.modelSources = Array.isArray(message.modelSources) ? message.modelSources : ['key']
           resolveReady()
         }
-        else this.receive(message)
+        else this.receive(message, child)
       })
       child.once('exit', () => { clearTimeout(timer); rejectReady(new Error('Private threads stopped unexpectedly.')) })
       child.once('error', (error) => { clearTimeout(timer); rejectReady(error) })
@@ -144,6 +175,7 @@ class PrivateThreadsService {
       if (this.child !== child) return
       this.child = null
       this.ready = null
+      this.renewals.endAll()
       for (const [id, pending] of this.pending) {
         pending.reject(new Error('Private threads stopped. Try again.'))
         this.pending.delete(id)
@@ -155,20 +187,30 @@ class PrivateThreadsService {
     return this.ready
   }
 
-  private receive(message: HostMessage): void {
+  private receive(message: HostMessage, child: ChildProcess): void {
     if (message?.type === 'response') {
       const pending = this.pending.get(message.id)
       if (!pending) return
       this.pending.delete(message.id)
       if (message.ok) pending.resolve(message.result)
       else pending.reject(new Error(message.error))
+    } else if (message?.type === 'renew') {
+      void this.renewals.renew(message.id, message.turnId, message.kind).then((answer) => {
+        // Only to the host that asked, and not once it has been told to stop.
+        if (answer && this.child === child && child.connected) child.send({ type: 'renewed', id: message.id, ...answer })
+      })
+    } else if (message?.type === 'cancelRenew') {
+      this.renewals.cancel(message.id)
     } else if (message?.type === 'event') {
       const { event } = message
+      if (event.kind === 'turn' && event.state !== 'running') this.renewals.end(event.turnId)
       if (event.kind === 'chunk') emitDesktopEvent('localThreads.chunk', { threadId: event.threadId, turnId: event.turnId, chunk: event.chunk })
       else if (event.kind === 'turn') emitDesktopEvent('localThreads.turn', {
         threadId: event.threadId, turnId: event.turnId, state: event.state, ...(event.error ? { error: event.error } : {})
       })
-      else if (event.kind === 'threads') emitDesktopEvent('localThreads.threads', event.owner)
+      else if (event.kind === 'threads') emitDesktopEvent('localThreads.threads', {
+        ...event.owner, ...(event.deletedThreadId ? { deletedThreadId: event.deletedThreadId } : {})
+      })
     }
   }
 
@@ -187,12 +229,51 @@ class PrivateThreadsService {
     })
   }
 
-  list(input: Input<'localThreads.list'>) {
-    return this.request<Results['localThreads.list']>({ method: 'list', owner: input.owner })
+  async list({ owner, page }: Input<'localThreads.list'>): Promise<Results['localThreads.list']> {
+    const read = (after?: string) => this.request<Results['localThreads.list']>({ method: 'list', owner, ...(after ? { after } : {}) })
+    if (page) this.requirePages()
+    return page || !this.supportsPages() ? await read(page?.after) : await wholeList(read)
   }
 
-  get(input: Input<'localThreads.get'>) {
-    return this.request<Results['localThreads.get']>({ method: 'get', owner: input.owner, threadId: input.threadId })
+  async get({ owner, threadId, page }: Input<'localThreads.get'>): Promise<Results['localThreads.get']> {
+    const read = (named?: object) => this.request<Results['localThreads.get']>({
+      method: 'get', owner, threadId, ...(named && Object.keys(named).length ? { page: named } : {})
+    })
+    if (page) this.requirePages()
+    if (page || !this.supportsPages()) return await read(page)
+    // A page that doesn't know about pieces needs every message complete.
+    return await wholeThread(named => this.request({
+      method: 'get', owner, threadId, whole: true, ...(named ? { page: named } : {})
+    }))
+  }
+
+  async activity(input: Input<'localThreads.activity'>): Promise<Results['localThreads.activity']> {
+    this.requirePages()
+    return await this.request({ method: 'activity', ...input })
+  }
+
+  async edits(input: Input<'localThreads.edits'>): Promise<Results['localThreads.edits']> {
+    this.requirePages()
+    return await this.request({ method: 'edits', ...input })
+  }
+
+  async pieces(input: Input<'localThreads.pieces'>): Promise<Results['localThreads.pieces']> {
+    this.requirePages()
+    return await this.request({ method: 'pieces', ...input })
+  }
+
+  async part(input: Input<'localThreads.part'>): Promise<Results['localThreads.part']> {
+    this.requirePages()
+    return await this.request({ method: 'part', ...input })
+  }
+
+  async search(input: Input<'localThreads.search'>): Promise<Results['localThreads.search']> {
+    this.requirePages()
+    return await this.request({ method: 'search', ...input })
+  }
+
+  private requirePages(): void {
+    if (!this.supportsPages()) throw new Error('Update Overlay to open this thread. Nothing was changed.')
   }
 
   async create(input: Input<'localThreads.create'>) {
@@ -207,30 +288,55 @@ class PrivateThreadsService {
   }
 
   async send(input: Input<'localThreads.send'>) {
-    const { thread } = await this.get({ owner: input.owner, threadId: input.threadId })
+    if ('input' in input) this.requirePages()
+    const { stops } = this
+    const { thread } = await this.request<Results['localThreads.get']>({ method: 'get', owner: input.owner, threadId: input.threadId })
     const roots = [thread.folder ?? ensureLocalComputerWorkFolder()]
     // Neither needs the other, so the reply doesn't wait for one and then the other.
-    const [model, overlay] = await Promise.all([
-      this.turnModel(input.model, input.owner.workspaceId, thread.agentId),
-      overlayToolsAccess(input.owner.workspaceId, thread.agentId)
+    const turn = { ...input.owner, agentId: thread.agentId }
+    const [model, tools] = await Promise.all([
+      this.turnModel(input.model, turn),
+      // Without one (signed out, offline, older server) the turn runs with this computer's tools only.
+      requestAccess('tools', turn, accessServer).catch(() => null)
     ])
+    const overlay = tools ? { url: `${getWebShellOrigin()}/api/mcp`, ...this.tokenFor(tools) } : null
     const { localMcp: mayUseLocalMcp, ...agent } = input.agent
     // Only when the agent's grant includes MCP servers; their environment values leave the keychain for this turn only.
     const localMcp = mayUseLocalMcp && this.supportsLocalMcp() ? await withLoginPath(this.localMcpStore().launches()) : []
+    if (stops !== this.stops) throw new Error('Sign in to Overlay first.')
+    const kinds = new Set<AccessKind>([...(input.model.provider === 'overlay' ? ['model' as const] : []), ...(tools ? ['tools' as const] : [])])
+    this.renewals.start(input.turnId, { ...turn, kinds, ...(tools?.tier ? { tier: tools.tier } : {}) })
     return await this.request<Results['localThreads.send']>({
       method: 'send', owner: input.owner, threadId: input.threadId, turnId: input.turnId,
-      messages: input.messages, model, agent,
+      ...(hasPages(input) ? { input: input.input } : this.supportsPages() ? { input: legacyInput(input.messages) } : { messages: input.messages }),
+      model, agent,
       roots, approvalMode: input.approvalMode, ...(overlay ? { overlay } : {}),
       ...(localMcp.length ? { localMcp } : {})
+    }).catch((error: unknown) => {
+      this.renewals.end(input.turnId)
+      throw error
     })
   }
 
+  /** Hosts before 0.10.0 don't renew tokens and take no expiry. */
+  private tokenFor({ token, expiresAt }: Access): { token: string; expiresAt?: number } {
+    return this.supportsPages() ? { token, expiresAt } : { token }
+  }
+
   /** What the host needs to call the chosen model for this one turn; read here, never from the page. */
-  private async turnModel(model: Input<'localThreads.send'>['model'], workspaceId: string, agentId: string): Promise<Record<string, unknown>> {
+  private async turnModel(
+    model: Input<'localThreads.send'>['model'],
+    turn: { userId: string; workspaceId: string; agentId: string }
+  ): Promise<Record<string, unknown>> {
     const { provider, modelId } = model
     if (provider === 'overlay') {
       await this.requireModelRelay()
-      return { provider, modelId, relay: await overlayModelAccess(workspaceId, agentId) }
+      const access = await requestAccess('model', turn, accessServer)
+      const { model: listed } = access
+      const relay = { url: `${getWebShellOrigin()}/api/private-threads/model`, ...this.tokenFor(access) }
+      // Hosts before 0.10.0 take no context window.
+      const contextWindow = this.supportsPages() && listed?.id === modelId ? { contextWindow: listed.contextWindow } : {}
+      return { provider, modelId, relay, ...contextWindow }
     }
     const apiKey = readKey(provider)
     if (!apiKey) throw new Error('Add a key for this model provider in Settings → Desktop first.')
@@ -318,6 +424,8 @@ class PrivateThreadsService {
 
   /** Signing out or quitting stops private runs; their transcripts are kept up to the last step. */
   stopAll(): void {
+    this.stops++
+    this.renewals.endAll()
     const child = this.child
     if (!child) return
     this.child = null
@@ -384,55 +492,3 @@ function folderAllowed(folder: string): boolean {
 }
 
 export const privateThreadsService = new PrivateThreadsService()
-
-/**
- * Overlay's models or the agent's provider connection for one turn (paid workspaces): a short-lived token for
- * Overlay's model relay, asked for with this app's own signed-in session. The relay keeps nothing of a call and
- * charges the workspace only for Overlay's models.
- */
-async function overlayModelAccess(workspaceId: string, agentId: string): Promise<{ url: string; token: string }> {
-  const origin = getWebShellOrigin()
-  let response: Response
-  try {
-    response = await session.fromPartition(WEB_SHELL_PARTITION).fetch(`${origin}/api/v1/private-threads/model-access`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `desktop:${randomUUID()}`, Referer: `${origin}/app` },
-      body: JSON.stringify({ workspaceId, agentId }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(OVERLAY_TOOLS_TIMEOUT_MS)
-    })
-  } catch {
-    throw new Error('Couldn’t reach Overlay to use this model. Check your connection.')
-  }
-  const body = (await response.json().catch(() => ({}))) as { token?: unknown; error?: unknown }
-  if (!response.ok || typeof body.token !== 'string') {
-    throw new Error(typeof body.error === 'string' && body.error ? body.error : 'Couldn’t use this model for this thread.')
-  }
-  // The token only ever goes to this app's own Overlay server.
-  return { url: `${origin}/api/private-threads/model`, token: body.token }
-}
-
-/**
- * The agent's Overlay tools for one turn: a short-lived token for Overlay's MCP server, asked for with this app's own
- * signed-in session so the page never holds it. It names the person, workspace and agent, never the conversation.
- * Without one (signed out, offline, older server) the turn runs with this computer's tools only.
- */
-async function overlayToolsAccess(workspaceId: string, agentId: string): Promise<{ url: string; token: string } | null> {
-  const origin = getWebShellOrigin()
-  try {
-    const response = await session.fromPartition(WEB_SHELL_PARTITION).fetch(`${origin}/api/v1/mcp/private-thread`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `desktop:${randomUUID()}`, Referer: `${origin}/app` },
-      body: JSON.stringify({ workspaceId, agentId }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(OVERLAY_TOOLS_TIMEOUT_MS)
-    })
-    if (!response.ok) return null
-    const body = (await response.json()) as { token?: unknown }
-    if (typeof body.token !== 'string') return null
-    // The token only ever goes to this app's own Overlay server.
-    return { url: `${origin}/api/mcp`, token: body.token }
-  } catch {
-    return null
-  }
-}

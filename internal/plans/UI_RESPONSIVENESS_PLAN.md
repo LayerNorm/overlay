@@ -80,15 +80,9 @@ Acceptance: lower typing latency and unrelated render counts with correct live b
 
 Acceptance: fewer repeated operations in server traces, improved composer-ready time, and unchanged authorization. Keep auth changes separate from session/bootstrap optimizations.
 
-## Phase 5: Long-history performance, measurement-gated
+## Phase 5: Long-history performance
 
-1. Audit actual scroller coverage; the main chat already uses content-visibility through scrollItems. Do not duplicate it.
-2. Stabilize and memoize DM rows where useful.
-3. Introduce variable-height DM virtualization only if representative measurements still justify it. Full agent/personal transcript virtualization needs its own evidence.
-4. Verify prepend anchoring, follow-at-bottom without dragging history readers, unread/deep-link jumps, dividers/grouping, expanding content and media dimensions.
-5. Verify focus and screen-reader behavior, selection and browser find. ARIA attributes alone are not accessibility acceptance.
-
-Acceptance: improved frame delivery, bounded DOM for virtualized views, no anchoring regressions. Check Chrome/Firefox/Safari and desktop webview compatibility on available appropriate environments; explicitly report unavailable platforms rather than implying coverage.
+Replaced by [Unlimited threads](./UNLIMITED_THREADS_PLAN.md).
 
 ## Phase 6A: Remaining optimistic actions
 

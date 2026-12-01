@@ -1,10 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Bell, BellOff, Pin, Send, UserPlus } from 'lucide-react'
 import { Button, Textarea } from '@overlay/ui/primitives'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import type { ConversationParticipant, ConversationPresence } from '@overlay/workspace-contracts'
+import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import { NearbyRows } from '../timeline/NearbyRow'
+import { TimelineLoader } from './TimelineLoader'
+import { useTimelineScroll } from './timeline-scroll'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 
 /**
@@ -90,7 +94,9 @@ export function RoomPeoplePanel({
 export function RoomThreadPanel({
   readOnlyFooter,
   roomLabel,
-  replyCount,
+  replies,
+  paging,
+  root,
   messages,
   input,
   following,
@@ -102,7 +108,11 @@ export function RoomThreadPanel({
 }: {
   readOnlyFooter?: ReactNode
   roomLabel: string
-  replyCount: number
+  /** How many replies are loaded, such as "100+ replies". */
+  replies: string
+  paging: TimelinePaging
+  /** The message the thread started from. */
+  root: ReactNode
   messages: ReactNode
   input: string
   following: boolean
@@ -113,10 +123,13 @@ export function RoomThreadPanel({
   /** Replaces the reply form — used for mirrored surface threads. */
   readOnlyNotice?: string
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // The thread opens at its first message, so earlier replies load only when asked for.
+  const { onScroll, loadOlder } = useTimelineScroll(ref, paging, { loadOlderByItself: false })
   return (
     <AppScreenSidePanel
       title="Thread"
-      description={`${roomLabel} · ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`}
+      description={`${roomLabel} · ${replies}`}
       onClose={onClose}
       bodyClassName="flex flex-col"
     >
@@ -132,8 +145,15 @@ export function RoomThreadPanel({
           {following ? 'Following' : 'Follow thread'}
         </Button>
       </div>
-      <div className="overlay-chat-surface min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="flex flex-col gap-5">{messages}</div>
+      <div ref={ref} onScroll={onScroll} className="overlay-chat-surface min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="flex flex-col gap-5">
+          {root}
+          {paging.hasOlder ? (
+            <TimelineLoader label="Load earlier replies" loadingLabel="Loading earlier replies…"
+              loading={paging.loadingOlder} onLoad={loadOlder} />
+          ) : null}
+          <NearbyRows scrollerRef={ref}>{messages}</NearbyRows>
+        </div>
       </div>
       {readOnlyFooter ?? (readOnlyNotice ? (
         <div className="shrink-0 px-4 py-3 text-center text-xs text-(--muted)">
@@ -183,6 +203,7 @@ export type PinnedMessageSummary = {
   createdAt: number
 }
 
+/** `pinned` is undefined while the pins load. */
 export function RoomPinnedPanel({
   pinned,
   onJump,
@@ -190,7 +211,7 @@ export function RoomPinnedPanel({
   onClose,
   header,
 }: {
-  pinned: PinnedMessageSummary[]
+  pinned: PinnedMessageSummary[] | undefined
   onJump: (messageId: string) => void
   onUnpin: (messageId: string) => void
   onClose: () => void
@@ -200,10 +221,10 @@ export function RoomPinnedPanel({
     <AppScreenSidePanel
       header={header}
       title="Pinned"
-      description={pinned.length ? `${pinned.length} pinned in this room` : undefined}
+      description={pinned?.length ? `${pinned.length} pinned in this room` : undefined}
       onClose={onClose}
     >
-      {pinned.length === 0 ? (
+      {!pinned ? null : pinned.length === 0 ? (
         <p className="px-4 py-6 text-xs text-(--muted)">
           Nothing pinned yet. Pin a message to keep it at hand for everyone in the room.
         </p>

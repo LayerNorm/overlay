@@ -185,10 +185,10 @@ test('pagination subscribes past empty filtered pages, replaces shifted cursors 
 })
 
 function fixture() {
-  const rooms = Object.fromEntries(['state', 'access', 'scope', 'messages', 'message', 'activePublicStreams', 'setReaction', 'setPinned', 'setSaved', 'setThreadFollow', 'editMessage', 'deleteMessage', 'heartbeat', 'updateMyState', 'addParticipant', 'removeParticipant'].map(key => [key, key]))
+  const rooms = Object.fromEntries(['state', 'access', 'scope', 'messagePage', 'message', 'pinnedMessages', 'savedMessages', 'activePublicStreams', 'setReaction', 'setPinned', 'setSaved', 'setThreadFollow', 'editMessage', 'deleteMessage', 'heartbeat', 'updateMyState', 'addParticipant', 'removeParticipant'].map(key => [key, key]))
   const api = {
     collaboration: { rooms, roomList: { list: 'roomList' }, activity: { notifications: 'notifications', markRead: 'markRead' }, management: { view: 'management' } },
-    chat: { personal: Object.fromEntries(['getSummary', 'getMessages', 'activePublicStreams', 'setRead'].map(key => [key, 'personal.' + key])) },
+    chat: { personal: Object.fromEntries(['getSummary', 'messagePage', 'messagePlace', 'activePublicStreams', 'setRead'].map(key => [key, 'personal.' + key])) },
   }
   const calls = []
   const watches = new Map()
@@ -207,10 +207,21 @@ function fixture() {
   const convex = load('services/convexClient.ts', { './appApi': { getRequestWorkspaceId: () => 'workspace-1' }, './convexApi': { api } })
   convex.setMobileConvexClient(client)
   const projection = load('../../src/shared/chat/public-stream-projection.ts', { './transcript-part-identity': load('../../src/shared/chat/transcript-part-identity.ts') })
-  const service = load('services/collaborationService.ts', { './overlayClient': { mobileOverlayAppClient: {} }, './convexClient': convex, '../../../src/shared/chat/public-stream-projection': projection })
+  const position = load('../../src/shared/chat/message-position.ts')
+  const paged = {
+    '../lib/transcriptPaging': load('lib/transcriptPaging.ts'),
+    '../../../src/shared/chat/transcript-limits': load('../../src/shared/chat/transcript-limits.ts'),
+    './messageWindow': load('services/messageWindow.ts', {
+      './convexClient': convex,
+      '../../../src/shared/chat/message-window': load('../../src/shared/chat/message-window.ts', { './message-position': position }),
+      '../../../src/shared/chat/message-position': position,
+    }),
+  }
+  const service = load('services/collaborationService.ts', { ...paged, './openRoomMessage': {}, './overlayClient': { mobileOverlayAppClient: {} }, './convexClient': convex, '../../../src/shared/chat/public-stream-projection': projection })
   const personal = () => load('services/chatStorage.ts', {
+    ...paged,
     '../lib/agentThread': load('lib/agentThread.ts', { '@overlay/chat-core': {}, '../../../src/shared/agents/native-agent-approval': {}, '../../../src/shared/agents/native-agent-input': {}, '../../../src/shared/agents/run-questions': {} }),
-    '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {} } },
+    '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} } },
     '@overlay/chat-core': { normalizeTranscriptAssistantParts: () => ({ blocks: [], sources: [] }) },
     '../lib/toNativeChatMessage': loadNativeChatMessageMapper(),
     './convexClient': convex,
@@ -223,14 +234,16 @@ function fixture() {
   return { service, personal, convex, calls, watches, values, emit }
 }
 
+const page = (messages, complete = true) => ({ messages, positions: messages.map((_, index) => ({ createdAt: 1, insertedAt: 1_000 - index })), complete })
+
 test('personal transcript receives native updates, streams, timestamps and read-through id', async () => {
   const { personal, emit, calls, watches } = fixture()
   const storage = personal()
   const received = []
   const personalChatId = 'personal-conversation-0001'
-  const stop = storage.subscribePersonalChat(personalChatId, chat => received.push(chat))
+  const { stop } = storage.subscribePersonalChat(personalChatId, chat => received.push(chat))
   emit('personal.getSummary', { _id: personalChatId, workspaceId: 'workspace-1', title: 'Hello', createdAt: 1, lastModified: 5, askModelIds: [], actModelId: 'model-1', lastMode: 'act' })
-  emit('personal.getMessages', { page: [{ message: { _id: 'assistant-1', role: 'assistant', content: '', parts: [], createdAt: 123, status: 'generating' }, contextUser: null, outputs: [] }], isDone: true, continueCursor: '' })
+  emit('personal.messagePage', page([{ message: { _id: 'assistant-1', turnId: 'turn-1', role: 'assistant', content: '', parts: [], createdAt: 123, status: 'generating' }, contextUser: null, outputs: [] }]))
   emit('personal.activePublicStreams', [{ assistantMessageId: 'assistant-1', runId: 'run-1', receiptId: 'receipt-1', executionGeneration: 1, invocation: 1, sequence: 1, text: 'Live reply' }])
   assert.equal(received.at(-1).messages[0].content, 'Live reply')
   assert.equal(received.at(-1).messages[0].timestamp, 123)
@@ -238,7 +251,7 @@ test('personal transcript receives native updates, streams, timestamps and read-
   assert.equal(calls.at(-1)[2].throughMessageId, 'assistant-1')
   emit('personal.getSummary', null)
   assert.equal(received.at(-1), null)
-  assert.equal(watches.has('personal.getMessages'), false)
+  assert.equal(watches.has('personal.messagePage'), false)
   assert.equal(watches.has('personal.activePublicStreams'), false)
   stop()
   assert.equal(watches.size, 0)
@@ -283,12 +296,12 @@ test('search and notifications resolve personal chats, rooms and threads without
 test('room public streams project text then settle without duplicate subscription state', () => {
   const { service, emit, watches } = fixture()
   const pages = []
-  const stop = service.subscribeRoomMessages('room-1', {}, page => pages.push(page))
+  const { stop } = service.subscribeRoomMessages('room-1', {}, value => pages.push(value))
   emit('access', { title: 'Product', conversationType: 'channel' })
-  emit('messages', { page: [{ id: 'assistant-1', content: '', parts: [], status: 'generating' }], isDone: true, continueCursor: '' })
+  emit('messagePage', page([{ id: 'assistant-1', content: '', parts: [], status: 'generating' }]))
   emit('activePublicStreams', [{ assistantMessageId: 'assistant-1', runId: 'run-1', receiptId: 'receipt-1', executionGeneration: 1, invocation: 1, sequence: 1, text: 'Live reply' }])
   assert.equal(pages.at(-1).messages[0].content, 'Live reply')
-  emit('messages', { page: [{ id: 'assistant-1', content: 'Settled reply', parts: [], status: 'completed' }], isDone: true, continueCursor: '' })
+  emit('messagePage', page([{ id: 'assistant-1', content: 'Settled reply', parts: [], status: 'completed' }]))
   assert.equal(pages.at(-1).messages[0].content, 'Settled reply')
   assert.equal(watches.has('activePublicStreams'), false)
   stop()
@@ -323,22 +336,42 @@ test('room subscription updates and access revocation do not retain stale state'
   assert.equal(watches.size, 0)
 })
 
-test('room message subscription includes thread root and uses cursor pagination', async () => {
-  const { service, calls, values, emit, watches } = fixture()
+test('room message subscription includes thread root, pages by position and clears without access', async () => {
+  const { service, calls, emit, watches } = fixture()
   const pages = []
-  const stop = service.subscribeRoomMessages('room-1', { threadRootMessageId: 'root-1' }, page => pages.push(page))
+  const room = service.subscribeRoomMessages('room-1', { threadRootMessageId: 'root-1' }, value => pages.push(value))
+  assert.equal(watches.has('messagePage'), false, 'nothing is read before access is known')
   emit('access', { title: 'Product', conversationType: 'channel' })
-  emit('scope', { conversationType: 'channel', scope: 'workspace' })
-  emit('messages', { page: [{ id: 'reply-1' }], isDone: false, continueCursor: 'next-page' })
+  emit('messagePage', page([{ id: 'reply-2' }, { id: 'reply-1' }], false))
   emit('message', { id: 'root-1' })
-  assert.equal(pages.at(-1).messages.length, 2)
-  assert.equal(pages.at(-1).cursor, 'next-page')
-  assert.equal(pages.at(-1).hasMore, true)
-  values.set('messages', { page: [], isDone: true, continueCursor: '' })
-  await service.loadRoomMessages('room-1', { cursor: 'next-page' })
-  assert.equal(calls.findLast(call => call[0] === 'query' && call[1] === 'messages')[2].paginationOpts.cursor, 'next-page')
+  assert.equal(pages.at(-1).messages.map(message => message.id).join(), 'reply-1,reply-2')
+  assert.equal(pages.at(-1).root.id, 'root-1')
+  assert.equal(pages.at(-1).paging.hasOlder, true)
+  room.loadOlder()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.findLast(call => call[1] === 'messagePage')[2])), {
+    workspaceId: 'workspace-1', conversationId: 'room-1', threadRootMessageId: 'root-1',
+    direction: 'older', newest: { createdAt: 1, insertedAt: 999, inclusive: false }, limit: 100,
+  })
+  // Convex refuses arguments a query doesn't take, and live text is read by room, not by reply thread.
+  emit('messagePage', page([{ id: 'reply-3', status: 'generating' }]))
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.findLast(call => call[1] === 'activePublicStreams')[2])), {
+    workspaceId: 'workspace-1', conversationId: 'room-1', messageIds: ['reply-3'],
+  })
   emit('access', null)
-  assert.equal(pages.at(-1).messages.length, 0)
+  assert.equal(pages.at(-1), null)
+  assert.equal(watches.has('messagePage'), false)
+  room.stop()
+  assert.equal(watches.size, 0)
+})
+
+for (const list of ['pinned', 'saved']) test(`${list} messages are read on their own and empty when they cannot be`, () => {
+  const { service, emit, watches } = fixture()
+  const listed = []
+  const stop = service.subscribeListedMessages(list, 'room-1', value => listed.push(value))
+  emit(`${list}Messages`, [{ messageId: 'old', preview: 'From last year' }])
+  assert.equal(listed.at(-1)[0].preview, 'From last year')
+  emit(`${list}Messages`, new Error('denied'))
+  assert.equal(listed.at(-1).length, 0)
   stop()
   assert.equal(watches.size, 0)
 })

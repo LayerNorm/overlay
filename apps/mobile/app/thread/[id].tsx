@@ -7,16 +7,18 @@ import { RoomScreen } from '../../components/chat/RoomScreen'
  * parent room. The room screen renders the thread panel in thread mode.
  */
 export default function ThreadRoute(): React.ReactElement {
-  const { id, conversation, type } = useLocalSearchParams<{
+  const { id, conversation, type, message } = useLocalSearchParams<{
     id: string
     conversation: string
     type?: 'dm' | 'channel'
+    message?: string
   }>()
   return (
     <RoomScreen
       conversationId={conversation}
       conversationType={type ?? 'dm'}
       threadRootMessageId={id}
+      openMessageId={message}
     />
   )
 }

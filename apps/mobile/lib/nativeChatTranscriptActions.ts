@@ -82,6 +82,8 @@ export interface NativeTranscriptCommittedContext {
   mounted: boolean
   allowedActions: readonly NativeTranscriptActionKind[]
   view: ChatTranscriptView
+  /** Part of the chat isn't loaded, so a reply's parent may be missing from `view`. */
+  partial?: boolean
   assets: readonly NativeTranscriptAsset[]
 }
 
@@ -466,16 +468,21 @@ export function createNativeTranscriptActionController(options: NativeTranscript
         ? context.view.exchanges.filter((exchange) => exchange.id !== target.exchange.id && exchange.turnId === replyToTurnId)
         : []
       const parent = parentExchanges.length === 1 ? parentExchanges[0] : null
-      if (!parent || !validDisplayTargetId(parent.id)) return safeError('unknown-target')
+      // An exchange's id is its turn's, so an unloaded parent can be opened by the turn the reply names.
+      const unloadedId = context.partial && !parentExchanges.length && replyToTurnId !== target.exchange.turnId &&
+        validDisplayTargetId(replyToTurnId) ? replyToTurnId : null
+      const parentId = parent?.id ?? unloadedId
+      if (!parentId || !validDisplayTargetId(parentId)) return safeError('unknown-target')
       return {
         request: value,
         context,
         target,
-        replyParentExchangeId: parent.id,
+        replyParentExchangeId: parentId,
         replyParentFingerprint: stableSerialize({
-          id: parent.id,
-          turnId: parent.turnId,
-          userId: parent.user.id,
+          id: parentId,
+          turnId: parent?.turnId ?? unloadedId,
+          // An unloaded parent can load while the app is opening it.
+          userId: context.partial ? null : parent!.user.id,
           replyToTurnId,
         }),
       }

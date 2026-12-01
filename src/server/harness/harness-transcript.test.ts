@@ -1,3 +1,4 @@
+import { assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
 import { expect, test, vi } from 'vitest'
 import type { HarnessExecutionResult } from './runner'
 import { compactTranscriptSnapshot } from '@/shared/chat/compact-transcript-snapshot'
@@ -550,6 +551,8 @@ test('settled transcript reads keep the newest 500 steps and preserve final answ
     actorUserId: 'user', runId: 'run', workflowRunId: 'workflow',
   }, pageReader as never)
   expect(window.truncated).toBe(true)
+  // Without this, a reply whose first steps were left out would look complete.
+  expect(assistantPartsIncomplete(window.persistence.parts)).toBe(true)
   expect(window.steps).toHaveLength(500)
   expect(window.newestSequence).toBe(500)
   expect(window.persistence.content).toContain('Final answer retained.')

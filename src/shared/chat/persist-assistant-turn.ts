@@ -12,9 +12,11 @@ import {
 import { collectWebSourcesFromSingleBlock } from '@overlay/chat-core/sources'
 import type { WebSourceItem } from '@overlay/chat-core/types'
 import { compactPullRequestToolValues } from './persist-pull-request-tool'
+import { describeToolCall } from '@overlay/chat-core'
 import {
   clampNestingDepth,
   compactToolValueForPersistence,
+  lostToolDetails,
   truncateForPersistence,
 } from './persist-storage-values'
 
@@ -104,6 +106,51 @@ export function mapAssistantTextForPersistence(
  * is still readable but safe to store.
  */
 
+/** A new file's line count comes from its contents, so save the count before the contents are cut. */
+function withLineCounts(toolName: string, invocation: Record<string, unknown>): unknown {
+  const { toolInput, toolOutput } = invocation
+  if (invocation.state !== 'output-available' || !toolOutput || typeof toolOutput !== 'object' || Array.isArray(toolOutput)) return toolOutput
+  if ('linesAdded' in toolOutput || !toolInput || typeof toolInput !== 'object') return toolOutput
+  const description = describeToolCall(toolName, toolInput as Record<string, unknown>, toolOutput, 'complete')
+  return description?.added === undefined ? toolOutput
+    : { ...toolOutput, linesAdded: description.added, linesRemoved: description.removed ?? 0 }
+}
+
+const TRUNCATED_TEXT = /\[truncated \d+ chars for storage\]$|^\[Earlier (?:response )?text (?:omitted for storage|stored in full trace)\]|^\[earlier (?:text|transcript content) omitted\]/
+
+/**
+ * Whether a saved reply is missing something its rows show: whole steps, cut text, or tool details saved before
+ * `detailsKept`. Only then is its full trace worth loading.
+ */
+export function assistantPartsIncomplete(parts: readonly unknown[] | undefined): boolean {
+  return (parts ?? []).some((value) => {
+    if (!value || typeof value !== 'object') return false
+    const part = value as Record<string, unknown>
+    if (isAssistantStorageOmission(part)) return true
+    if (part.type === 'text' && typeof part.text === 'string') return TRUNCATED_TEXT.test(part.text)
+    if (part.type !== 'tool-invocation' || !part.toolInvocation || typeof part.toolInvocation !== 'object') return false
+    const { toolInput, toolOutput } = part.toolInvocation as Record<string, unknown>
+    return lostToolDetails(toolInput) || lostToolDetails(toolOutput)
+  })
+}
+
+/** Whether the answer itself was cut, so part of what the reader sees is missing even with the work closed. */
+export function assistantAnswerCut(parts: readonly unknown[] | undefined): boolean {
+  const answer = (parts ?? []).findLast((value) => {
+    const part = value as { type?: unknown; text?: unknown } | null
+    return part?.type === 'text' && typeof part.text === 'string' && part.text.trim() !== ''
+  }) as { text: string } | undefined
+  return answer !== undefined && TRUNCATED_TEXT.test(answer.text)
+}
+
+const omissionText = (omitted: number) => `[${omitted} additional assistant parts omitted for storage]`
+
+/** Marks that steps before these parts were left out, when nothing in them says so already. */
+export function markEarlierOmitted(parts: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  return parts.some(isAssistantStorageOmission) ? parts
+    : [{ type: 'text', text: omissionText(1), storageOmittedParts: 1 }, ...parts]
+}
+
 export function isAssistantStorageOmission(part: Record<string, unknown>): boolean {
   return part.type === 'text' && typeof part.storageOmittedParts === 'number'
     && Number.isSafeInteger(part.storageOmittedParts) && part.storageOmittedParts > 0
@@ -122,6 +169,25 @@ function selectAssistantPartsForPersistence(input: Array<Record<string, unknown>
     selected = [answer, ...selected.slice(1)]
   }
   return { candidates, selected, answer, previousOmissions }
+}
+
+/** A tool call with its input and output cut to their limits, keeping what its row, sources and file cards show. */
+export function compactToolPart(part: Record<string, unknown>): Record<string, unknown> {
+  const invocation = part.toolInvocation && typeof part.toolInvocation === 'object'
+    ? part.toolInvocation as Record<string, unknown>
+    : {}
+  const toolName = typeof invocation.toolName === 'string' ? invocation.toolName : ''
+  const pullRequestValues = compactPullRequestToolValues(invocation)
+  const webSources = compactWebSourcesForPersistence(toolName, invocation.toolOutput)
+  const compactedToolOutput = compactToolValueForPersistence(pullRequestValues?.toolOutput ?? withLineCounts(toolName, invocation))
+  return {
+    ...part,
+    toolInvocation: {
+      ...invocation,
+      toolInput: compactToolValueForPersistence(pullRequestValues?.toolInput ?? invocation.toolInput),
+      toolOutput: attachWebSourcesToToolOutput(compactedToolOutput, webSources),
+    },
+  }
 }
 
 type AssistantPartCompaction = {
@@ -155,26 +221,7 @@ function compactAssistantPartForPersistence(
     }
   }
 
-  if (part.type === 'tool-invocation') {
-    const invocation = part.toolInvocation && typeof part.toolInvocation === 'object'
-      ? part.toolInvocation as Record<string, unknown>
-      : {}
-    const toolName = typeof invocation.toolName === 'string' ? invocation.toolName : ''
-    const pullRequestValues = compactPullRequestToolValues(invocation)
-    const webSources = compactWebSourcesForPersistence(toolName, invocation.toolOutput)
-    const compactedToolOutput = compactToolValueForPersistence(pullRequestValues?.toolOutput ?? invocation.toolOutput)
-    return {
-      part: {
-        ...part,
-        toolInvocation: {
-          ...invocation,
-          toolInput: compactToolValueForPersistence(pullRequestValues?.toolInput ?? invocation.toolInput),
-          toolOutput: attachWebSourcesToToolOutput(compactedToolOutput, webSources),
-        },
-      },
-      consumedTextChars: 0,
-    }
-  }
+  if (part.type === 'tool-invocation') return { part: compactToolPart(part), consumedTextChars: 0 }
 
   if (part.type === 'data' && part.dataType === GENERATED_UI_DATA_TYPE) {
     const normalized = normalizeGeneratedUiData(part.data)
@@ -223,7 +270,7 @@ export function compactAssistantPersistenceForConvex(input: {
     parts.unshift({
       type: 'text',
       ...(typeof omissionId === 'string' && omissionId ? { id: omissionId } : {}),
-      text: `[${omittedParts} additional assistant parts omitted for storage]`,
+      text: omissionText(omittedParts),
       storageOmittedParts: omittedParts,
     })
   }

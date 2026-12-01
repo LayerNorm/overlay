@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys, LocalThread } from '@overlay/desktop-bridge'
 import { useOptionalAuth } from '@/contexts/AuthContext'
 import { useDesktopBridge } from './DesktopProvider'
+import { mergeLocalThreads } from './local-thread-list'
 
 /**
  * Private threads live in the desktop app (internal/develop/private-threads.md). These hooks are empty in a browser
@@ -14,6 +15,13 @@ export function useLocalThreadsBridge(): DesktopBridge | null {
   return desktop?.info.capabilities.includes('localThreads') ? desktop.bridge : null
 }
 
+/** The bridge when the desktop app reads threads in pages (`localThreadPages`), or null. */
+export function useLocalThreadPages(): DesktopBridge | null {
+  const desktop = useDesktopBridge()
+  const threads = useLocalThreadsBridge()
+  return threads && desktop?.info.capabilities.includes('localThreadPages') ? threads : null
+}
+
 export type LocalThreadOwner = { userId: string; workspaceId: string }
 
 export function useLocalThreadOwner(workspaceId: string | null | undefined): LocalThreadOwner | null {
@@ -21,32 +29,66 @@ export function useLocalThreadOwner(workspaceId: string | null | undefined): Loc
   return useMemo(() => (userId && workspaceId ? { userId, workspaceId } : null), [userId, workspaceId])
 }
 
-/** This person's private threads in this workspace, newest first; null while loading or unavailable. */
-export function useLocalThreadList(workspaceId: string | null | undefined): { threads: LocalThread[] | null; running: string[] } {
+type LocalThreadList = { threads: LocalThread[] | null; running: string[] }
+
+/**
+ * This person's private threads in this workspace, newest first; null while loading or unavailable. It loads one page
+ * at a time until it has them all, because the sidebar lists them under their agents. After a change it reads only the
+ * first page, where every changed thread is.
+ */
+export function useLocalThreadList(workspaceId: string | null | undefined): LocalThreadList {
   const bridge = useLocalThreadsBridge()
+  const paged = useLocalThreadPages() !== null
   const owner = useLocalThreadOwner(workspaceId)
-  const [state, setState] = useState<{ threads: LocalThread[] | null; running: string[] }>({ threads: null, running: [] })
+  const [state, setState] = useState<LocalThreadList>(NO_THREADS)
 
   useEffect(() => {
     if (!bridge || !owner) return
-    const refresh = () => bridge.call('localThreads.list', { owner }).then(setState, () => {
-      setState((current) => current.threads ? current : { threads: [], running: [] })
-    })
-    void refresh()
+    let live = true
+    let loadedAll = false
+    let queue: Promise<unknown> = Promise.resolve()
+    const read = async () => {
+      if (!paged) {
+        const all = await bridge.call('localThreads.list', { owner })
+        if (live) setState(all)
+        return
+      }
+      let after: string | undefined
+      do {
+        const page = await bridge.call('localThreads.list', { owner, page: after ? { after } : {} })
+        if (!live) return
+        const start = after === undefined && !loadedAll
+        setState(current => ({ threads: mergeLocalThreads(start ? [] : current.threads ?? [], page.threads), running: page.running }))
+        after = page.next ?? undefined
+      } while (after && !loadedAll)
+      loadedAll = true
+    }
+    const refresh = () => {
+      queue = queue.then(read).catch(() => {
+        if (live) setState((current) => current.threads ? current : { threads: [], running: [] })
+      })
+    }
+    refresh()
     const offThreads = bridge.on('localThreads.threads', (changed) => {
-      if (changed.userId === owner.userId && changed.workspaceId === owner.workspaceId) void refresh()
+      if (changed.userId !== owner.userId || changed.workspaceId !== owner.workspaceId) return
+      const { deletedThreadId } = changed
+      if (deletedThreadId) {
+        queue = queue.then(() => setState(current => ({ ...current, threads: current.threads?.filter(({ id }) => id !== deletedThreadId) ?? null })))
+      }
+      refresh()
     })
-    const offTurn = bridge.on('localThreads.turn', () => void refresh())
+    const offTurn = bridge.on('localThreads.turn', refresh)
     return () => {
+      live = false
       offThreads()
       offTurn()
     }
-  }, [bridge, owner])
+  }, [bridge, owner, paged])
 
   return bridge && owner ? state : NO_THREADS
 }
 
-const NO_THREADS: { threads: LocalThread[] | null; running: string[] } = { threads: null, running: [] }
+const NO_THREADS: LocalThreadList = { threads: null, running: [] }
 
 /** Which model providers have a key in this computer's keychain. */
 export function useLocalModelKeys() {

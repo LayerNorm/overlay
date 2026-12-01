@@ -1,76 +1,156 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@overlay/chat-core'
 import { Button } from '@overlay/ui/primitives'
+import { assistantAnswerCut, assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { readPublicTrace, type PublicTrace } from './public-trace'
+import { mergeTrace, readPublicTrace } from './public-trace'
 
-type TraceState = { messageId: string; enabled: boolean; status: 'error' | 'ready'; trace?: PublicTrace | null }
-type TraceCacheKey = { messageId?: string | null; enabled: boolean }
+type Trace = {
+  /** Every page loaded so far, oldest first. */
+  parts: readonly unknown[]
+  legacy: boolean
+  /** The next page up, or null when the whole trace is loaded. */
+  earlier: number | null
+}
+type TraceState = { key: string; status: 'ready' | 'error'; trace: Trace | null }
 
-export function publicTraceCacheKeyChanged(previous: TraceCacheKey, next: TraceCacheKey) {
-  return previous.messageId !== next.messageId || previous.enabled !== next.enabled
+function loadedTrace(state: TraceState | null, key: string): Trace | null {
+  return state?.key === key ? state.trace : null
 }
 
-export function usePublicTrace({ messageId, enabled, blocks, terminalState = 'completed' }: {
+/** Adds the page before what is loaded. Without one, there is nothing earlier. */
+function withPage(loaded: Trace | null, page: Trace | null): Trace | null {
+  if (!page) return loaded && { ...loaded, earlier: null }
+  return {
+    parts: [...page.parts, ...(loaded?.parts ?? [])],
+    legacy: page.legacy || loaded?.legacy === true,
+    earlier: page.earlier,
+  }
+}
+
+/** Whether another page is needed: to make the saved steps whole, or because the reader `asked` for earlier ones. */
+function needsPage(state: TraceState | null, merged: { parts: readonly unknown[]; reachedSaved: boolean }, asked: boolean): boolean {
+  if (!state) return true
+  const { status, trace } = state
+  if (status === 'error' || !trace || trace.earlier === null) return false
+  // Once the saved steps are whole, more pages only matter if whole steps were left out, and only when asked for.
+  return asked || (!merged.reachedSaved && assistantPartsIncomplete(merged.parts))
+}
+
+/**
+ * What a finished reply shows when its work is opened. A reply saved in full shows at once and asks the server for
+ * nothing. One that was shortened loads its stored steps newest first, a page at a time: they replace their shortened
+ * copies without asking, and steps from before the saved ones load when the reader asks for them.
+ */
+export function usePublicTrace({ messageId, enabled, parts, blocks, terminalState = 'completed' }: {
   messageId?: string | null
   enabled: boolean
+  /** The reply as it was saved. */
+  parts: readonly unknown[] | undefined
   blocks: AssistantVisualBlock[]
   terminalState?: 'completed' | 'error' | 'cancelled' | 'interrupted'
 }) {
   const [expanded, setExpanded] = useState(false)
-  const [retry, setRetry] = useState(0)
+  /** The reader asked for the rest of an answer that was cut. */
+  const [wholeReply, setWholeReply] = useState(false)
+  const showing = expanded || wholeReply
   const [state, setState] = useState<TraceState | null>(null)
-  const nextCacheKey = { messageId, enabled }
-  const [cacheKey, setCacheKey] = useState<TraceCacheKey>(nextCacheKey)
-  if (publicTraceCacheKeyChanged(cacheKey, nextCacheKey)) {
-    setCacheKey(nextCacheKey)
+  /** The reader asked for the next page of steps from before the saved ones. */
+  const [asked, setAsked] = useState(false)
+  const saved = useMemo(() => parts ?? [], [parts])
+  const incomplete = useMemo(() => Boolean(enabled && messageId && assistantPartsIncomplete(saved)), [enabled, messageId, saved])
+  // A reply that runs again keeps its id, so its steps must load again.
+  const key = incomplete ? messageId! : ''
+  const [shownKey, setShownKey] = useState(key)
+  if (shownKey !== key) {
+    setShownKey(key)
     setState(null)
+    setAsked(false)
+    setWholeReply(false)
   }
-  const loaded = state?.messageId === messageId && state?.enabled === enabled && state?.status === 'ready'
-  useEffect(() => {
-    if (!expanded || !enabled || !messageId || loaded) return
-    const controller = new AbortController()
-    void overlayAppClient.request(`/api/v1/conversations/trace?messageId=${encodeURIComponent(messageId)}`, {
-      signal: controller.signal,
-    }).then(readPublicTrace).then(trace => {
-      if (!controller.signal.aborted) setState({ messageId, enabled, status: 'ready', trace })
-    }).catch(() => {
-      if (!controller.signal.aborted) setState({ messageId, enabled, status: 'error' })
-    })
-    return () => controller.abort()
-  }, [enabled, expanded, messageId, loaded, retry])
+  const current = state?.key === key ? state : null
+  const trace = current?.trace ?? null
+  const merged = useMemo(() => trace
+    ? mergeTrace(saved, trace.parts, trace.earlier === null)
+    : { parts: saved, reachedSaved: false }, [saved, trace])
+  const loading = showing && incomplete && needsPage(current, merged, asked)
+  const before = trace?.earlier ?? null
 
-  const normalized = useMemo(() => normalizeTranscriptAssistantParts(state?.trace?.parts, { terminalState }), [state?.trace, terminalState])
-  const full = expanded && enabled && loaded && normalized.blocks.length > 0
-  const currentUi = new Map(blocks.flatMap(block => block.kind === 'generated-ui' ? [[block.part.id, block] as const] : []))
-  const fullBlocks = normalized.blocks.map(block => block.kind === 'generated-ui' ? currentUi.get(block.part.id) ?? block : block)
-  const supplemental = blocks.filter(block => (
-    block.kind === 'source' && !fullBlocks.some(fullBlock => fullBlock.kind === 'source' && fullBlock.id === block.id)
-    || block.kind === 'file' && !fullBlocks.some(fullBlock => fullBlock.kind === 'file' && fullBlock.url === block.url)
-    || block.kind === 'generated-ui' && !fullBlocks.some(fullBlock => fullBlock.kind === 'generated-ui' && fullBlock.part.id === block.part.id)
-  ))
-  const currentState = state?.messageId === messageId && state?.enabled === enabled ? state : null
-  const retryTrace = () => {
-    setState(null)
-    setRetry(value => value + 1)
-  }
-  const workDetails = !expanded || !enabled || !messageId
-    ? null
-    : !loaded && currentState?.status !== 'error'
-      ? <p role="status" className="text-xs text-(--muted)">Loading full trace…</p>
-      : currentState?.status === 'error'
-        ? <p role="status" className="text-xs text-(--muted)">Could not load the full trace.{' '}
-          <Button variant="link" className="h-auto p-0 text-xs" onClick={retryTrace}>Retry</Button>
-        </p>
-        : full && state?.trace?.legacy
-          ? <p className="text-xs text-(--muted)">Historical tool payloads may be truncated.</p>
-          : null
+  useEffect(() => {
+    if (!loading) return
+    const controller = new AbortController()
+    const query = `messageId=${encodeURIComponent(key)}${before === null ? '' : `&before=${before}`}`
+    void overlayAppClient.request(`/api/v1/conversations/trace?${query}`, { signal: controller.signal })
+      .then(readPublicTrace).then((page) => {
+        if (controller.signal.aborted) return
+        setState((previous) => ({ key, status: 'ready', trace: withPage(loadedTrace(previous, key), page) }))
+        setAsked(false)
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setState((previous) => ({ key, status: 'error', trace: loadedTrace(previous, key) }))
+        }
+      })
+    return () => controller.abort()
+  }, [before, key, loading])
+
+  const normalized = useMemo(() => trace && merged.parts !== saved
+    ? normalizeTranscriptAssistantParts(merged.parts, { terminalState }) : null, [merged.parts, saved, terminalState, trace])
+  const full = showing && incomplete && normalized !== null && normalized.blocks.length > 0
+  const shown = useMemo(() => full ? withSavedExtras(normalized.blocks, blocks) : blocks, [blocks, full, normalized])
+
+  const workDetails = showing && incomplete ? traceDetails({
+    failed: current?.status === 'error', loading, full, trace, reachedSaved: merged.reachedSaved,
+    onRetry: () => setState(trace ? { key, status: 'ready', trace } : null),
+    onEarlier: () => setAsked(true),
+  }) : null
+  const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
   return {
-    blocks: full ? [...fullBlocks, ...supplemental] : blocks,
+    /** Shown with the reply whether or not its work is open. */
+    replyDetails: wholeReply && !expanded ? workDetails : cut && !showing ? (
+      <Button variant="link" className="h-auto justify-start p-0 text-xs"
+        onClick={() => setWholeReply(true)}>Show the full reply</Button>
+    ) : null,
+    blocks: shown,
     sources: full ? normalized.sources : undefined,
     onWorkExpandedChange: setExpanded,
     workDetails,
   }
+}
+
+/** What is loading, missing or still to load, shown above the steps. */
+function traceDetails({ failed, loading, full, trace, reachedSaved, onRetry, onEarlier }: {
+  failed: boolean
+  loading: boolean
+  full: boolean
+  trace: Trace | null
+  reachedSaved: boolean
+  onRetry: () => void
+  onEarlier: () => void
+}): ReactNode {
+  if (failed) {
+    return (
+      <p role="status" className="text-xs text-(--muted)">Couldn’t load the earlier steps.{' '}
+        <Button variant="link" className="h-auto p-0 text-xs" onClick={onRetry}>Retry</Button>
+      </p>
+    )
+  }
+  if (loading) return <p role="status" className="text-xs text-(--muted)">Loading earlier steps…</p>
+  if (trace && trace.earlier !== null && reachedSaved) {
+    return <Button variant="link" className="h-auto justify-start p-0 text-xs" onClick={onEarlier}>Show earlier steps</Button>
+  }
+  return full && trace?.legacy ? <p className="text-xs text-(--muted)">Some older tool results weren’t saved in full.</p> : null
+}
+
+/** The loaded steps, plus sources and files only the saved reply has. An edited draft keeps its saved version. */
+function withSavedExtras(loaded: AssistantVisualBlock[], saved: AssistantVisualBlock[]): AssistantVisualBlock[] {
+  const savedUi = new Map(saved.flatMap(block => block.kind === 'generated-ui' ? [[block.part.id, block] as const] : []))
+  const blocks = loaded.map(block => block.kind === 'generated-ui' ? savedUi.get(block.part.id) ?? block : block)
+  const extras = saved.filter(block => (
+    block.kind === 'source' && !blocks.some(other => other.kind === 'source' && other.id === block.id)
+    || block.kind === 'file' && !blocks.some(other => other.kind === 'file' && other.url === block.url)
+    || block.kind === 'generated-ui' && !blocks.some(other => other.kind === 'generated-ui' && other.part.id === block.part.id)
+  ))
+  return [...blocks, ...extras]
 }

@@ -24,35 +24,40 @@ export function UserMessageBubble({
   contentClassName?: string
   tone?: 'default' | 'room-self'
 }) {
+  const clampRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [collapsible, setCollapsible] = useState(false)
   const [collapsedHeight, setCollapsedHeight] = useState<number | null>(null)
 
   useEffect(() => {
-    const el = contentRef.current
-    if (!el) return
-    const contentEl = el
+    const clamp = clampRef.current
+    const content = contentRef.current
+    if (!clamp || !content) return
+    const clampEl = clamp
 
     function measure() {
-      const styles = window.getComputedStyle(contentEl)
+      const styles = window.getComputedStyle(clampEl)
       const lineHeight = Number.parseFloat(styles.lineHeight)
       const maxHeight = Math.ceil((Number.isFinite(lineHeight) ? lineHeight : 22) * COLLAPSED_LINE_COUNT)
       setCollapsedHeight(maxHeight)
-      setCollapsible(contentEl.scrollHeight > maxHeight + 1)
+      setCollapsible(clampEl.scrollHeight > maxHeight + 1)
     }
 
-    measure()
-
     if (typeof ResizeObserver === 'undefined') {
+      measure()
       window.addEventListener('resize', measure)
       return () => window.removeEventListener('resize', measure)
     }
 
+    // Watch the content inside the clamp: it still changes size when a collapsed message is edited, and nothing is
+    // measured on an ordinary render. Measuring on every render made each streamed chunk cost another render of
+    // every message, until React stopped with "Maximum update depth exceeded" (error 185). The first callback
+    // measures the message when it mounts.
     const observer = new ResizeObserver(measure)
-    observer.observe(contentEl)
+    observer.observe(content)
     return () => observer.disconnect()
-  }, [children])
+  }, [])
 
   const clamped = collapsible && !expanded
 
@@ -68,7 +73,7 @@ export function UserMessageBubble({
       >
       <div className="relative">
         <div
-          ref={contentRef}
+          ref={clampRef}
           className={cx(
             'min-w-0 whitespace-pre-wrap',
             clamped && 'overflow-hidden',
@@ -76,7 +81,7 @@ export function UserMessageBubble({
           )}
           style={clamped && collapsedHeight ? { maxHeight: collapsedHeight } : undefined}
         >
-          {children}
+          <div ref={contentRef}>{children}</div>
         </div>
         {clamped ? (
           <div className={cx(

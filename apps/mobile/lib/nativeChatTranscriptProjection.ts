@@ -64,6 +64,15 @@ export interface NativeTranscriptPresentationMedia {
   omittedResultCount: number
 }
 
+/** What the transcript can load next. Page ids stay in the native app. */
+export interface NativeTranscriptPaging {
+  hasOlder: boolean
+  loadingOlder: boolean
+  /** The last exchange before an unloaded part of the chat. */
+  gapAfterExchangeId: string | null
+  loadingGap: boolean
+}
+
 export interface NativeTranscriptDomSnapshot {
   version: 1
   deliveryEpoch: number
@@ -76,6 +85,7 @@ export interface NativeTranscriptDomSnapshot {
   supportedActions: readonly NativeTranscriptActionKind[]
   publicModelLabels: readonly { id: string; name: string }[]
   query: string
+  paging: NativeTranscriptPaging
   scrollIntent: NativeTranscriptScrollIntent | null
   assets: readonly NativeTranscriptPresentationAsset[]
   media: readonly NativeTranscriptPresentationMedia[]
@@ -93,6 +103,7 @@ export interface NativeTranscriptProjectionInput {
   supportedActions: readonly NativeTranscriptActionKind[]
   publicModelLabels?: readonly { id: string; name: string }[]
   query: string
+  paging?: NativeTranscriptPaging
   scrollIntent: NativeTranscriptScrollIntent | null
   assets: readonly NativeTranscriptProjectionAsset[]
 }
@@ -645,6 +656,12 @@ export function createNativeTranscriptDomSnapshot(input: NativeTranscriptProject
     version: 1, deliveryEpoch, workspaceId: input.workspaceId === null ? null : safeScopeId(input.workspaceId), conversationId: safeScopeId(input.conversationId),
     mountNonce: safeScopeId(input.mountNonce), focusNonce, theme: input.theme === 'dark' ? 'dark' : 'light', view, supportedActions,
     publicModelLabels, query: boundedText(input.query, 512), scrollIntent,
+    paging: {
+      hasOlder: input.paging?.hasOlder === true,
+      loadingOlder: input.paging?.loadingOlder === true,
+      gapAfterExchangeId: view.exchanges.find(({ id }) => id === input.paging?.gapAfterExchangeId)?.id ?? null,
+      loadingGap: input.paging?.loadingGap === true,
+    },
     assets, media, unavailablePreviews,
   }
 }

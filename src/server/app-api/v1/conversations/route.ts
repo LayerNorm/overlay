@@ -1,3 +1,4 @@
+import { MAX_API_PAGE_MESSAGES } from '@/shared/chat/transcript-limits'
 import { logger } from '@/server/observability/logger'
 import { NextRequest, NextResponse } from 'next/server'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
@@ -45,7 +46,8 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
     const updatedSinceParam = searchParams.get('updatedSince')
     const updatedSince = updatedSinceParam ? Number(updatedSinceParam) : undefined
     const includeDeleted = readBooleanParam(searchParams.get('includeDeleted'))
-    const messageLimit = readPositiveIntParam(searchParams.get('limit'), 100)
+    // Every read is one page: the newest one, or the one before `beforeCreatedAt`.
+    const pageLimit = readPositiveIntParam(searchParams.get('limit'), MAX_API_PAGE_MESSAGES) ?? MAX_API_PAGE_MESSAGES
     const beforeCreatedAtParam = searchParams.get('beforeCreatedAt')
     const beforeCreatedAt = beforeCreatedAtParam ? Number(beforeCreatedAtParam) : undefined
     const compactToolPayloads = readBooleanParam(searchParams.get('compactToolPayloads')) === true
@@ -97,35 +99,19 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
           actorUserId: auth.userId,
           conversationId,
           workspaceId: context.workspace.workspace.id,
-          limit: messageLimit ?? 100,
+          limit: pageLimit,
           ...(Number.isFinite(beforeCreatedAt) ? { beforeCreatedAt } : {}),
           ...(mainOnly ? { mainOnly: true } : {}),
           ...(messageId ? { messageId } : {}),
           ...(threadRootMessageId ? { threadRootMessageId } : {}),
         })
-      } else if (messageLimit) {
-        try {
-          messages = await repository.getRecentMessages({
-            conversationId: asConversationId(conversationId),
-            userId: auth.userId,
-            limit: messageLimit,
-            ...(Number.isFinite(beforeCreatedAt) ? { beforeCreatedAt } : {}),
-            compactToolPayloads,
-          })
-        } catch (error) {
-          logger.warn('[conversations GET] Falling back to full message load after recent load failed', {
-            conversationId,
-            error: error instanceof Error ? error.message : String(error),
-          })
-          messages = await repository.getConversationMessages({
-            conversationId: asConversationId(conversationId),
-            userId: auth.userId,
-          })
-        }
       } else {
-        messages = await repository.getConversationMessages({
+        messages = await repository.getRecentMessages({
           conversationId: asConversationId(conversationId),
           userId: auth.userId,
+          limit: pageLimit,
+          ...(Number.isFinite(beforeCreatedAt) ? { beforeCreatedAt } : {}),
+          compactToolPayloads,
         })
       }
 
@@ -144,11 +130,9 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
           externalThreadId: conv.externalThreadId,
           surfaceBindingId: conv.surfaceBindingId,
         } : {}),
-        ...(messageLimit ? {
-          limit: messageLimit,
-          hasMore: messages.length >= messageLimit,
-          earliestCreatedAt,
-        } : {}),
+        limit: pageLimit,
+        hasMore: messages.length >= pageLimit,
+        earliestCreatedAt,
         messages: messages.map(serializeConversationMessage),
       })
     }

@@ -12,8 +12,7 @@ const failures: string[] = []
 for (const relative of [
   'LICENSE',
   'TRADEMARKS.md',
-  'THIRD_PARTY_NOTICES.md',
-  'third_party/licenses/Overlay-Agent-Host-LICENSE'
+  'THIRD_PARTY_NOTICES.md'
 ]) {
   if (!fs.existsSync(path.join(root, relative))) failures.push(`missing ${relative}`)
 }

@@ -88,6 +88,8 @@ export type RoomMessageView = {
   text: string
   /** Ordered tool/text/file blocks for messages rendered as agent output. */
   blocks: AssistantVisualBlock[]
+  /** An agent reply exactly as saved, to tell whether its work is all here. */
+  parts?: readonly unknown[]
   images: RoomMessageAttachment[]
   documentNames: string[]
   /** Room members named in the body, so `@name` renders as a chip. */
@@ -717,7 +719,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
 }) {
   const collapseAgentWork = useOptionalAppSettings()?.settings.collapseAgentWork !== false
   const trace = usePublicTrace({ messageId: message.id, enabled: !message.streaming && (!message.planPhase || message.planPhase === 'ended'),
-    blocks: message.blocks, terminalState: message.generationError ? 'error' : 'completed' })
+    parts: message.parts, blocks: message.blocks, terminalState: message.generationError ? 'error' : 'completed' })
   return (
     <>
       {message.askedBy ? (
@@ -740,6 +742,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
         blocks={trace.blocks}
         onWorkExpandedChange={trace.onWorkExpandedChange}
         workDetails={trace.workDetails}
+        replyDetails={trace.replyDetails}
         blockKeyPrefix={message.id}
         markdownKeyPrefix={message.id}
         workedDurationMs={message.workedDurationMs}
