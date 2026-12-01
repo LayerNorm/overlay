@@ -15,6 +15,9 @@ must retain all previous exchanges in the continuous scrollable transcript.
 Newly sent agent exchanges start near the viewport top using a shrinking bottom
 spacer, not a filtered transcript. Streaming does not pull readers away from
 history. Jump to latest releases the turn anchor and resumes bottom following.
+A new turn starts 4px below the header, so a day divider above it is hidden. If the
+reply row shrinks and the browser pulls the list up, `useAgentTurnScroll` restores
+that position until the reader scrolls, clicks or presses a key in the transcript.
 
 PR metadata is optional on the conversation and returned through the existing
 caller-owned agent thread bundle. Associations come from successful structured

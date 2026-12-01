@@ -2,7 +2,7 @@
   "name": "@overlay/chat-react",
   "version": "0.0.1",
   "private": true,
-  "license": "AGPL-3.0-only",
+  "license": "BUSL-1.1",
   "sideEffects": [
     "./src/styles/chat-surface.css",
     "./src/styles/overlay-theme.css"

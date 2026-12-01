@@ -10,7 +10,7 @@ import { buildHarnessStepInstructions } from './context'
 import { createHarnessTools } from './tools'
 import { getLanguageModel } from '@/server/ai/model-runtime'
 import { executePersonalChatWorkToolResult } from '@/server/conversations/personal-chat-work-tools'
-import { HARNESS_CUT_OFF_CONTINUATION_MESSAGE, internalFaultPauseMs, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
+import { HARNESS_CUT_OFF_CONTINUATION_MESSAGE, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import { publicHarnessStepPersistence } from './harness-transcript'
 import { buildNativeHarnessDelivery } from './native-tool-metrics'
@@ -19,6 +19,7 @@ import type { HarnessToolExecutionOptions } from './tool-approvals'
 import { buildPersonalHarnessDelivery } from './personal-delivery'
 import { harnessModelResponseFailure } from './model-usage'
 import { HarnessWaitRollover } from './waits'
+import { harnessRetryPauseMs } from './observed-usage'
 import { joinStepTranscripts } from '@/shared/chat/step-text-join'
 
 vi.mock('server-only', () => ({}))
@@ -325,7 +326,7 @@ test('a permanent failure is not replayed as a temporary fault', async () => {
 })
 
 test('replays pause longer each time, up to five minutes', () => {
-  expect([0, 1, 2, 6, 40].map(internalFaultPauseMs)).toEqual([5_000, 10_000, 20_000, 300_000, 300_000])
+  expect([0, 1, 2, 6, 40].map(harnessRetryPauseMs)).toEqual([5_000, 10_000, 20_000, 300_000, 300_000])
 })
 
 test('a replayed step tells the model which interrupted tools may have run, and to split work that keeps failing', () => {
@@ -1955,6 +1956,22 @@ test('overlapping calls renew the lease and authorize one at a time', async () =
   expect(overlapped).toBe(false)
 })
 
+test('a run stopped while a tool is being authorized never runs that tool', async () => {
+  const f = fixture(false)
+  const execute = vi.fn(async () => 'records')
+  f.ports.renewLease = vi.fn(async () => {})
+  f.ports.authorizeTool = vi.fn(async () => {
+    f.setSnapshot(state.terminateHarness(await f.ports.read(), 'cancelled', 'Stopped by the person.', Date.now()))
+  })
+  model(index => index === 0 ? [call('read', 'read-1')] : 'Done.')
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool(execute) } }, f.ports)
+  expect(result.snapshot.status).toBe('cancelled')
+  expect(f.ports.authorizeTool).toHaveBeenCalledOnce()
+  // Authorizing the tool renewed the lease already.
+  expect(f.ports.renewLease).not.toHaveBeenCalled()
+  expect(execute).not.toHaveBeenCalled()
+})
+
 test('a model call adds no lease renewal of its own: preparing it and dispatching it each refresh access', async () => {
   const f = fixture(false)
   f.ports.renewLease = vi.fn(async () => {})
@@ -1962,4 +1979,75 @@ test('a model call adds no lease renewal of its own: preparing it and dispatchin
   const result = await runOverlayHarness({ ...input, tools: {} }, f.ports)
   expect(result.snapshot.status).toBe('completed')
   expect(f.ports.renewLease).not.toHaveBeenCalled()
+})
+
+/** Fails the first `failures` saves, and recovers like the real port: an open call is closed with zero usage. */
+function failingUsageFixture(failures: number, shouldFail: (receiptId: string) => boolean = () => true) {
+  const base = fixture(false)
+  const save = base.ports.recordModelStep
+  let remaining = failures
+  const attempts: string[] = []
+  const pause = vi.fn(async () => undefined)
+  const ports: HarnessExecutionPorts = {
+    ...base.ports,
+    pause,
+    recordModelStep: async (step, receiptId) => {
+      attempts.push(receiptId)
+      if (shouldFail(receiptId) && remaining > 0) {
+        remaining--
+        throw new Error('Billing is unavailable.')
+      }
+      await save(step, receiptId)
+    },
+    recoverModelFailure: vi.fn(async (receiptId, _error, options) => {
+      const current = await base.ports.read()
+      if (options?.internalFault !== true || current.modelReservation?.id !== receiptId) return false
+      base.setSnapshot(state.recordHarnessReceipt(current, {
+        id: receiptId, modelId: 'fixture/model', provider: 'interrupted', inputTokens: 0, outputTokens: 0,
+        reasoningTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, contextWindow: null, costMicros: 0,
+        costSource: 'catalog', responseFailure: 'provider_error',
+      }, Date.now()))
+      return true
+    }),
+  }
+  return { ...base, ports, attempts, pause }
+}
+
+const recordsTool = (execute: () => Promise<string> = async () => 'records') =>
+  tool({ inputSchema: z.object({}), execute })
+
+test('the final answer finishes only after its usage is saved', async () => {
+  model(() => 'The records are ready.')
+  // The SDK reports the step in onStepEnd and again in onEnd, and hides an error from both.
+  const run = failingUsageFixture(2)
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool() } }, run.ports)
+  expect(result.outcome).toBe('finished')
+  expect(result.snapshot.modelReservation).toBeUndefined()
+  expect(result.snapshot.usage).toMatchObject({ inputTokens: 10, outputTokens: 1 })
+  expect(run.attempts).toEqual(['model:0', 'model:0', 'model:0'])
+})
+
+test('a step whose usage failed to save is saved before the next model call, never as zero', async () => {
+  const provider = model(index => index === 0 ? [call('read', 'read-1')] : 'The records are ready.')
+  const run = failingUsageFixture(1)
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool() } }, run.ports)
+  expect(result.outcome).toBe('finished')
+  expect(provider.doStreamCalls).toHaveLength(2)
+  expect([...run.receipts]).toEqual(['model:0', 'model:1'])
+  expect(result.snapshot.usage).toMatchObject({ inputTokens: 20, outputTokens: 2 })
+  expect(run.ports.recoverModelFailure).not.toHaveBeenCalled()
+})
+
+test('usage that keeps failing to save is retried with a pause and an alert, without repeating the work', async () => {
+  alerts.retrying.mockReset()
+  const read = vi.fn(async () => 'records')
+  const provider = model(index => index === 0 ? [call('read', 'read-1')] : 'The records are ready.')
+  const run = failingUsageFixture(7, receiptId => receiptId === 'model:0')
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool(read) } }, run.ports)
+  expect(result.outcome).toBe('finished')
+  expect(read).toHaveBeenCalledOnce()
+  expect(provider.doStreamCalls).toHaveLength(2)
+  expect(result.snapshot.usage).toMatchObject({ inputTokens: 20, outputTokens: 2 })
+  expect(run.pause.mock.calls.length).toBeGreaterThanOrEqual(5)
+  expect(alerts.retrying).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run', attempts: 5, kind: 'usage' }))
 })

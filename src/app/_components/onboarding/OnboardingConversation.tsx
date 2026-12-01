@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { useAuth } from '@/contexts/AuthContext'
@@ -18,9 +19,12 @@ import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contrac
 import { OnboardingEmployees } from './OnboardingEmployees'
 import { OnboardingTools } from './OnboardingTools'
 import { OnboardingDots } from './OnboardingDots'
+import { OnboardingSubscriptions } from './OnboardingSubscriptions'
+import { trackOnboarding } from './onboarding-analytics'
 import styles from './onboarding.module.css'
 
 const PLACEHOLDERS: Partial<Record<OnboardingSession['step'], string>> = {
+  heard: 'Or tell me where',
   name: 'Your name',
   about: 'Or describe it in your own words',
   team: 'Or tell me about your team',
@@ -45,11 +49,13 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
   const working = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [pendingAnswer, setPendingAnswer] = useState<{ text: string; clientNonce: string } | null>(null)
-  // Controls can grow after they mount (availability checks, inline edits); keep them in view.
+  // Controls can grow after they mount (availability checks, inline edits), and Overlay's message can arrive after them
+  // and push them down. Watch the conversation as well as the controls, and keep the controls in view.
   const replyRef = useCallback((node: HTMLDivElement | null) => {
     if (!node || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => node.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
     observer.observe(node)
+    if (node.parentElement) observer.observe(node.parentElement)
     return () => observer.disconnect()
   }, [])
   if (previousStep !== session.step) {
@@ -93,6 +99,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       })
       return
     }
+    trackOnboarding('onboarding_question_answered', { step: session.step, flow: session.flowVersion ?? 0 })
     replaceInput('')
     setPendingAnswer({ text, clientNonce: `onboarding:${user.id}:${session.runId}:${session.revision + 1}:user` })
     void perform(async () => {
@@ -150,8 +157,9 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
   }
   const startTask = () => perform(async () => {
     const prepared = await prepareTask()
-    await overlayAppClient.work.update(prepared.taskId!, { assigneePrincipalId: prepared.agentPrincipalId }, onboardingRequestInit(prepared, 'start-first-task'))
+    await overlayAppClient.work.update(prepared.taskId!, { assigneePrincipalId: prepared.taskAgentPrincipalId ?? prepared.agentPrincipalId }, onboardingRequestInit(prepared, 'start-first-task'))
     await act({ action: 'finish', runId: prepared.runId, revision: prepared.revision, taskId: prepared.taskId! })
+    trackOnboarding('onboarding_task_started', { flow: prepared.flowVersion ?? 0, solo: prepared.taskAgentPrincipalId !== undefined && prepared.taskAgentPrincipalId !== prepared.agentPrincipalId })
   })
 
   const openDraft = () => perform(async () => {
@@ -169,8 +177,8 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
   const firstName = user?.firstName?.trim()
   const controls = (): ReactNode => {
     switch (session.step) {
-      case 'name': return <>{firstName ? <SingleChoices choices={[firstName]} disabled={busy} onPick={answer} /> : null}<p className="mt-3 text-xs text-muted-foreground">{nameHint}</p></>
-      case 'about': case 'team': case 'website': return <SingleChoices choices={labels} disabled={busy} onPick={answer} />
+      case 'name': return <>{firstName ? <SingleChoices choices={[firstName]} disabled={busy} onPick={answer} /> : null}{session.flowVersion === 4 ? null : <p className="mt-3 text-xs text-muted-foreground">{nameHint}</p>}</>
+      case 'heard': case 'about': case 'team': case 'website': return <SingleChoices choices={labels} disabled={busy} onPick={answer} />
       case 'daily': return <MultiChoices choices={labels} selected={picked} disabled={busy} onContinue={answerPicked}
         onToggle={(label) => setPicked((current) => { const next = new Set(current); if (!next.delete(label)) next.add(label); return next })} />
       case 'employees': return <OnboardingEmployees suggested={session.employees} disabled={busy} onConfirm={createEmployees} onSkip={() => { void perform(() => advance()) }} />
@@ -178,7 +186,15 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       case 'external': return <OnboardingTools session={session} disabled={busy} onContinue={({ agentIds }) => { void perform(() => advance({ agentIds })) }} />
       case 'memories': return <OnboardingContext disabled={busy} onSave={saveMemories} onSkip={skip} />
       case 'teammates': return <OnboardingInvites disabled={busy} onInvite={invite} onSkip={skip} />
-      case 'task': return taskDraft
+      case 'task': return taskDraft && session.flowVersion === 4 && billingSummary.executionAccess?.canExecute
+        ? <div>
+          <OnboardingSubscriptions disabled={busy} scope={session.taskAgentId && session.taskAgentId !== session.agentId ? 'personal' : 'workspace'} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => void startTask()}>Start my task<ArrowRight className="size-3.5" /></Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => { replaceInput(taskDraft); setTaskDraft(null) }}>Edit task</Button>
+          </div>
+        </div>
+        : taskDraft
         ? <OnboardingPayment
           key={requestKey}
           workspaceId={session.workspaceId}

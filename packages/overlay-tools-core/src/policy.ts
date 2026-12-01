@@ -26,6 +26,8 @@ export const COMPUTER_TOOL_IDS = [
   'computer_exec',
   'computer_read_file',
   'computer_write_file',
+  'computer_edit_file',
+  'computer_view_image',
   'computer_list_files',
   'computer_open_url',
   'computer_screenshot',

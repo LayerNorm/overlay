@@ -94,7 +94,6 @@ export async function refreshAutomationHarnessSource(
   access: PersonalHarnessAccess,
   context: Pick<PersonalChatWorkToolingContext,
     'accountAllowedToolIds' | 'accountAllowedConnectorIds' | 'integrationToolIds' | 'approvalMode' | 'turnId'>,
-  options: { requireDelivery?: boolean } = {},
 ): Promise<AutomationSourceGrant> {
   const server = getOverlayServerContext()
   const authority = access.authentication
@@ -105,7 +104,7 @@ export async function refreshAutomationHarnessSource(
     server.appData.repositories.conversations.getConversationById({
       conversationId: access.conversationId as never, userId: access.actorUserId, workspaceId: access.workspaceId,
     }),
-    options.requireDelivery === false ? Promise.resolve(null) : server.appData.repositories.conversations.getLatestAgentRun({
+    server.appData.repositories.conversations.getLatestAgentRun({
       conversationId: access.conversationId as never, userId: access.actorUserId, agentRunId: access.agentRunId,
     }),
   ])
@@ -113,7 +112,7 @@ export async function refreshAutomationHarnessSource(
   assertRefreshSourceBinding({ authority, access, automation, run, targetConversationId, turnId: context.turnId })
   assertRefreshWorkspaceBinding(access, workspace.workspace.id, workspace.principal.id)
   assertConversation(conversation, access.actorUserId, access.workspaceId)
-  assertRefreshDeliveryBinding(options.requireDelivery, agentRun, access, context.turnId)
+  assertRefreshDeliveryBinding(agentRun, access, context.turnId)
   return await resolveAutomationSourceGrant(server.workspaceAgentService, automation, access, context)
 }
 
@@ -147,15 +146,13 @@ function assertRefreshWorkspaceBinding(
 }
 
 function assertRefreshDeliveryBinding(
-  requireDelivery: boolean | undefined,
   agentRun: Awaited<ReturnType<ServerContext['appData']['repositories']['conversations']['getLatestAgentRun']>> | null,
   access: PersonalHarnessAccess,
   turnId: string,
 ) {
-  if (requireDelivery !== false
-    && (!agentRun || agentRun.id !== access.agentRunId || agentRun.userId !== access.actorUserId
+  if (!agentRun || agentRun.id !== access.agentRunId || agentRun.userId !== access.actorUserId
       || agentRun.conversationId !== access.conversationId || agentRun.turnId !== turnId
-      || agentRun.runner !== 'workflow' || agentRun.executionEngine !== 'overlay_harness' || agentRun.mode === 'room')) {
+      || agentRun.runner !== 'workflow' || agentRun.executionEngine !== 'overlay_harness' || agentRun.mode === 'room') {
     throw new FatalError('Automation delivery ownership changed.')
   }
 }
@@ -227,113 +224,4 @@ export async function workspaceChiefMemoryOwnerId(
   const { agents } = await agentService.list({ actorUserId: access.actorUserId, workspaceId: access.workspaceId })
   const chief = agents.find(agent => agent.agentRole === 'workspace_chief' && !agent.archivedAt)
   return chief ? agentMemoryOwnerId(chief.id) : undefined
-}
-
-type AutomationAdmissionInput = {
-  automationId: string
-  runId?: string
-  originWorkflowRunId: string
-  actorUserId: string
-  workspaceId?: string
-  conversationId?: string
-}
-
-type AutomationAdmissionSource = {
-  automation: AutomationRecord
-  run: AutomationRun
-}
-
-async function readAutomationAdmissionSource(
-  input: AutomationAdmissionInput,
-  server: ServerContext,
-): Promise<AutomationAdmissionSource> {
-  if (!input.runId) throw new FatalError('Automation run identity is required.')
-  const payload = await server.appData.repositories.automations.getRunForExecution({ runId: input.runId })
-  if (!payload) throw new FatalError('Automation run is not available.')
-  assertAdmissionRunOwner(input, payload.automation as AutomationRecord, payload.run)
-  return { automation: payload.automation as AutomationRecord, run: payload.run }
-}
-
-function assertAdmissionRunOwner(
-  input: AutomationAdmissionInput,
-  automation: AutomationRecord,
-  run: AutomationRun,
-): void {
-  if (run._id !== input.runId || run.automationId !== input.automationId || run.userId !== input.actorUserId
-    || !['queued', 'running'].includes(run.status) || isDeleted(automation)) {
-    throw new FatalError('Automation run is not executable.')
-  }
-  if (!run.workflowRunId) throw new RetryableError('Automation workflow ownership is not acknowledged yet.')
-  if (run.workflowRunId !== input.originWorkflowRunId) throw new FatalError('Automation workflow ownership changed.')
-}
-
-function assertAdmissionRecordBinding(
-  input: AutomationAdmissionInput,
-  automation: AutomationRecord,
-  run: AutomationRun,
-  targetConversationId: string | undefined,
-  canonicalTurnId: string,
-): void {
-  if (automation._id !== input.automationId || automation.userId !== input.actorUserId
-    || (automation.workspaceId && input.workspaceId && automation.workspaceId !== input.workspaceId)
-    || (targetConversationId && input.conversationId && targetConversationId !== input.conversationId)
-    || (run.conversationId && targetConversationId && run.conversationId !== targetConversationId)
-    || (run.conversationId && run.conversationId === automation.sourceConversationId)
-    || (run.conversationId && input.conversationId && run.conversationId !== input.conversationId)) {
-    throw new FatalError('Automation source binding changed.')
-  }
-  if (run.turnId && run.turnId !== canonicalTurnId) {
-    throw new FatalError('Automation run turn binding changed.')
-  }
-}
-
-async function resolveAdmissionWorkspace(
-  input: AutomationAdmissionInput,
-  server: ServerContext,
-  automation: AutomationRecord,
-) {
-  const canonicalWorkspaceId = automation.workspaceId ?? input.workspaceId
-  const workspace = await server.workspaceService.resolveActiveWorkspace(input.actorUserId, canonicalWorkspaceId)
-  if ((canonicalWorkspaceId && workspace.workspace.id !== canonicalWorkspaceId)
-    || (input.workspaceId && workspace.workspace.id !== input.workspaceId)) {
-    throw new FatalError('Automation workspace ownership changed.')
-  }
-  return workspace
-}
-
-async function validateAdmissionConversation(
-  input: AutomationAdmissionInput,
-  server: ServerContext,
-  conversationId: string | undefined,
-  workspaceId: string,
-): Promise<void> {
-  if (!conversationId) return
-  const conversation = await server.appData.repositories.conversations.getConversationById({
-    conversationId: conversationId as never, userId: input.actorUserId, workspaceId,
-  })
-  assertConversation(conversation, input.actorUserId, workspaceId)
-}
-
-export async function assertAutomationAdmissionSource(input: AutomationAdmissionInput): Promise<{
-  workspaceId: string
-  principalId: string
-  conversationId?: string
-  turnId: string
-  automationRunId: string
-}> {
-  const server = getOverlayServerContext()
-  const { automation, run } = await readAutomationAdmissionSource(input, server)
-  const targetConversationId = ownedConversationId(automation)
-  const canonicalTurnId = automationRunTurnId(run._id)
-  assertAdmissionRecordBinding(input, automation, run, targetConversationId, canonicalTurnId)
-  const workspace = await resolveAdmissionWorkspace(input, server, automation)
-  const conversationId = targetConversationId ?? run.conversationId
-  await validateAdmissionConversation(input, server, conversationId, workspace.workspace.id)
-  return {
-    workspaceId: workspace.workspace.id,
-    principalId: workspace.principal.id,
-    conversationId,
-    turnId: canonicalTurnId,
-    automationRunId: run._id,
-  }
 }

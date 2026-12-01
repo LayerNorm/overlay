@@ -81,6 +81,9 @@ async function ensureLegacyPersonalScope(ctx: MutationCtx, userId: string) {
   const token = stableToken(userId)
   const workspaceId = `personal-${token}`
   const principalId = `human-${token}`
+  // Deleting an account keeps its old personal workspace, detached. Never make a second one with the same ids.
+  const detached = await ctx.db.query('workspaces').withIndex('by_workspaceId', (q) => q.eq('workspaceId', workspaceId)).first()
+  if (detached) throw new Error('PERSONAL_WORKSPACE_DETACHED')
   const slug = `personal-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`
   await claimWorkspaceHandle(ctx, {
     handle: slug,

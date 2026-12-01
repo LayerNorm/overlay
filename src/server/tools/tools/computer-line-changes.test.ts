@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { lineChanges } from './overlay-executes'
+import { lineChanges } from '@layernorm/overlay-agent-bridge-protocol'
 
 test('a computer file rewrite reports lines added and removed', () => {
   assert.deepEqual(lineChanges('a\nb\nc\n', 'a\nB\nc\nd\n'), { linesAdded: 2, linesRemoved: 1 })

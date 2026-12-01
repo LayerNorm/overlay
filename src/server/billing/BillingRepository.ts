@@ -62,7 +62,14 @@ export type BillingSubscriptionRecord = {
   offSessionConsentAt?: number
   currentPeriodStart?: number
   currentPeriodEnd?: number
+  cancelAtPeriodEnd?: boolean
+  trialEndsAt?: number
+  trialRefused?: WorkspaceTrialRefusal
+  /** This subscription's card was checked and its trial credit added. */
+  trialStarted?: boolean
 }
+
+export type WorkspaceTrialRefusal = 'card_used' | 'person_used' | 'prepaid_card' | 'not_card'
 
 export type BillingAccountEntitlementsRecord = BillingEntitlementsRecord & {
   billingAccountId: string
@@ -152,6 +159,12 @@ export interface BillingRepository {
   upsertBillingAccountSubscription(args: Record<string, unknown> & {
     billingAccountId: string
   }): Promise<unknown>
+  /** Whether checkout may offer this person a free trial in this workspace. */
+  workspaceTrialAvailable(args: { workspaceId: string; userId: string }): Promise<boolean>
+  /** Checks the card behind a new trial, then adds its credit, or cancels the trial before anything is charged. */
+  activateWorkspaceTrial(args: { billingAccountId: string; stripeSubscriptionId: string }): Promise<{
+    outcome: 'started' | 'refused' | 'ended'; reason?: WorkspaceTrialRefusal
+  }>
   /** PR previews only: a paid test plan with a small synthetic allowance, so QA needs no card. */
   grantPreviewTestPlan?(args: { workspaceId: string }): Promise<{ granted: boolean }>
   recordBillingAccountTopUp(args: {

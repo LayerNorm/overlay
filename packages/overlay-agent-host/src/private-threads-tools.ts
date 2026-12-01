@@ -1,23 +1,37 @@
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod/v3'
 import {
+  COMPUTER_EDIT_FILE_DESCRIPTION,
+  COMPUTER_TERMINAL_INPUT_DESCRIPTION,
+  COMPUTER_VIEW_IMAGE_DESCRIPTION,
   browserActionText,
   computerBrowserFields,
   computerBrowserUrlSchema,
   computerBrowserVariants,
+  computerEditFileFields,
   computerInputDriverCommand,
   computerInputFields,
   computerInputVariants,
+  computerReadFileFields,
+  computerTerminalDriverArgs,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
   computerToolRequiresApproval,
+  computerViewImageFields,
+  editComputerTextFile,
+  readComputerTextFile,
+  viewComputerImageFile,
   type ComputerBrowserAction,
+  type ComputerFileAccess,
   type ComputerInputAction,
+  type LocalReadFileResult,
   type LocalToolCall,
   type LocalToolRequest,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import type { LocalToolExecutor } from './local-tools.js'
+import { LocalToolFailure } from './local-tools-errors.js'
+import { sha256 } from './local-tools-exec.js'
 
 /**
  * The computer tools of a private thread. Names, inputs, approval rules and browser result text come from the bridge
@@ -32,6 +46,8 @@ export function privateComputerTools(options: {
   approvalMode: 'ask' | 'auto'
   abortSignal: AbortSignal
   platform?: NodeJS.Platform
+  /** Told about each terminal session these tools start, so its thread can stop it later. */
+  onTerminalStarted?: (id: string) => void
 }): ToolSet {
   const platform = options.platform ?? process.platform
   const needsApproval = (toolName: string) => (input: unknown) =>
@@ -52,6 +68,27 @@ export function privateComputerTools(options: {
   }
   const driver = async (command: string, args: Record<string, unknown> = {}) =>
     await run({ kind: 'driver', command, args } as LocalToolRequest)
+  const runOrThrow = async (request: LocalToolRequest): Promise<Record<string, unknown>> => {
+    const result = await run(request)
+    if (typeof result.error === 'string') throw new LocalToolFailure(result.error, String(result.message ?? 'The action failed on this computer.'))
+    return result
+  }
+  const files: ComputerFileAccess = {
+    read: async (path, maxBytes) => {
+      const result = await runOrThrow({ kind: 'read_file', path, maxBytes }) as unknown as LocalReadFileResult
+      return result.found ? { bytes: Buffer.from(result.contentsBase64, 'base64'), totalBytes: result.bytes } : null
+    },
+    replace: async ({ path, contents, expectedRevision }) => {
+      await runOrThrow({ kind: 'replace_file', path, contentsBase64: Buffer.from(contents).toString('base64'), expectedRevision })
+    },
+    sha256,
+  }
+  const fileAction = async <T>(work: () => Promise<T>) => {
+    try { return await work() } catch (error) {
+      if (!(error instanceof LocalToolFailure)) throw error
+      return { success: false as const, code: error.code, error: error.message }
+    }
+  }
 
   const tools: ToolSet = {
     computer_exec: tool({
@@ -70,12 +107,40 @@ export function privateComputerTools(options: {
       },
     }),
     computer_read_file: tool({
-      description: 'Read a text file on this computer (up to 256KB).',
-      inputSchema: z.object({ path: z.string().min(1).max(4096).describe('Absolute path of the file to read') }),
-      execute: async ({ path }) => await run({ kind: 'read_file', path, maxBytes: 256 * 1024 }),
+      description: 'Read a text file on this computer, or some of its lines (up to 256KB). Returns the revision that computer_edit_file needs. ' +
+        'Search with rg in computer_exec when it is installed.',
+      inputSchema: z.object(computerReadFileFields),
+      execute: async (input) => await fileAction(() => readComputerTextFile(files, input)),
+    }),
+    computer_edit_file: tool({
+      description: `${COMPUTER_EDIT_FILE_DESCRIPTION} Works on files on this computer.`,
+      inputSchema: z.object(computerEditFileFields).strict(),
+      execute: async (input) => await fileAction(() => editComputerTextFile(files, input)),
+    }),
+    computer_view_image: tool({
+      description: `${COMPUTER_VIEW_IMAGE_DESCRIPTION} Works on files on this computer.`,
+      inputSchema: z.object(computerViewImageFields).strict(),
+      execute: async (input) => await fileAction(async () => {
+        const viewed = await viewComputerImageFile(files, input)
+        if (!viewed.success) return viewed
+        const { image, ...rest } = viewed
+        return { ...rest, imageBase64: Buffer.from(image).toString('base64') }
+      }),
+      toModelOutput: ({ output }) => {
+        if (!output.success) return { type: 'text', value: output.error }
+        // Absent once the turn is over: see `withoutToolImages`.
+        if (typeof output.imageBase64 !== 'string') return { type: 'text', value: IMAGE_NOT_KEPT }
+        return {
+          type: 'content',
+          value: [
+            { type: 'text', text: `${output.path}: ${output.width} by ${output.height} pixels.` },
+            { type: 'file', data: { type: 'data', data: output.imageBase64 }, mediaType: output.mediaType },
+          ],
+        }
+      },
     }),
     computer_write_file: tool({
-      description: 'Write text contents to a file on this computer, creating or overwriting it.',
+      description: 'Write a whole text file on this computer, creating or overwriting it. To change part of an existing file, use computer_edit_file.',
       inputSchema: z.object({
         path: z.string().min(1).max(4096).describe('Absolute path of the file to write'),
         contents: z.string().describe('Full text contents to write'),
@@ -91,12 +156,16 @@ export function privateComputerTools(options: {
     computer_terminal: tool({
       description:
         'Run long-running commands on this computer, such as servers, watchers or long builds. ' +
-        'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval.',
+        'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval. ' +
+        COMPUTER_TERMINAL_INPUT_DESCRIPTION,
       inputSchema: computerToolInputSchema(computerTerminalFields, computerTerminalVariants),
       needsApproval: needsApproval('computer_terminal'),
       execute: async (input) => {
-        const { action, ...args } = input as { action: string } & Record<string, unknown>
-        return await driver(`terminal_${action}`, args)
+        const parsed = computerTerminalVariants.parse(input)
+        const { action } = parsed
+        const result = await driver(`terminal_${action}`, computerTerminalDriverArgs(parsed))
+        if (action === 'start' && typeof result.id === 'string') options.onTerminalStarted?.(result.id)
+        return result
       },
     }),
   }
@@ -179,4 +248,5 @@ export function privateComputerTools(options: {
   return tools
 }
 
+export const IMAGE_NOT_KEPT = 'An image viewed earlier; it is not kept. View the file again to see it.'
 export const SCREENSHOT_NOT_KEPT = 'An earlier screenshot; its image is not kept. Take a new one to see the screen.'

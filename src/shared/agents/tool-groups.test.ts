@@ -92,6 +92,7 @@ test('the computer group maps to all computer tool ids', () => {
   const computer = AGENT_TOOL_GROUPS.find((g) => g.id === 'computer')!
   assert.deepEqual([...computer.toolIds].sort(), [
     'computer_browser',
+    'computer_edit_file',
     'computer_exec',
     'computer_input',
     'computer_list_files',
@@ -101,6 +102,7 @@ test('the computer group maps to all computer tool ids', () => {
     'computer_recording',
     'computer_screenshot',
     'computer_terminal',
+    'computer_view_image',
     'computer_write_file',
   ])
   assert.deepEqual(
@@ -157,6 +159,11 @@ test('grants saved before a group grew still hold the tools that joined it', () 
   assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_browser'))
   assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_terminal'))
   assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_publish_file'))
+  for (const id of ['computer_edit_file', 'computer_view_image']) {
+    assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes(id))
+    assert.ok(!normalizeAgentToolGrant(['computer_read_file', 'computer_write_file']).includes(id), 'a narrow grant gains nothing')
+    assert.ok(!normalizeAgentToolGrant([]).includes(id))
+  }
 })
 
 test('tool presets never include computer and are recognised from their groups', () => {

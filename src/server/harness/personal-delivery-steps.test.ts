@@ -1,11 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { attachPersonalHarnessDelivery, finishPersonalHarnessDelivery } from './personal-delivery-steps'
+import { attachPersonalDelivery } from './personal-delivery-attach'
+import { finishPersonalHarnessDelivery } from './personal-delivery-steps'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), delivery: vi.fn(), attach: vi.fn(), complete: vi.fn(), fail: vi.fn(), progress: vi.fn(), transition: vi.fn(), write: vi.fn(), release: vi.fn() }))
+const mocks = vi.hoisted(() => ({ get: vi.fn(), delivery: vi.fn(), attach: vi.fn(), complete: vi.fn(), fail: vi.fn(), progress: vi.fn(), transition: vi.fn() }))
 vi.mock('server-only', () => ({}))
-vi.mock('workflow', () => ({ FatalError: class extends Error {}, getWritable: () => ({
-  getWriter: () => ({ write: mocks.write, releaseLock: mocks.release }),
-}) }))
+vi.mock('workflow', () => ({ FatalError: class extends Error {} }))
 vi.mock('./ConvexHarnessRepository', () => ({ ConvexHarnessRepository: class { get = mocks.get } }))
 vi.mock('@/server/bootstrap', () => ({ getOverlayServerContext: () => ({ appData: { repositories: { conversations: {
   getLatestAgentRun: mocks.delivery, transitionAgentRun: mocks.transition,
@@ -29,11 +28,11 @@ beforeEach(() => {
 })
 
 test('only the owning root workflow can attach and complete a personal transcript', async () => {
-  await attachPersonalHarnessDelivery(access)
+  await attachPersonalDelivery(access)
   await finishPersonalHarnessDelivery(access, delivery, { emitWebhook: false, turnId: 'turn' })
   expect(mocks.complete).toHaveBeenCalledExactlyOnceWith({ ...delivery, runId: 'delivery', userId: 'user' })
   mocks.get.mockResolvedValue({ ...state, parentRunId: 'parent' })
-  await expect(attachPersonalHarnessDelivery(access)).rejects.toThrow('root delivery authority')
+  await expect(attachPersonalDelivery(access)).rejects.toThrow('root delivery authority')
   await expect(finishPersonalHarnessDelivery(access, delivery, { emitWebhook: false, turnId: 'turn' })).rejects.toThrow('root delivery authority')
   expect(mocks.attach).toHaveBeenCalledOnce()
   expect(mocks.complete).toHaveBeenCalledOnce()
@@ -49,7 +48,7 @@ test('stale delivery ownership and an explicit stop never become successful comp
 
 test('a delivery bound to another harness root cannot attach or finish', async () => {
   mocks.delivery.mockResolvedValue({ ...run, harnessRunId: 'other-root' })
-  await expect(attachPersonalHarnessDelivery(access)).rejects.toThrow('personal delivery')
+  await expect(attachPersonalDelivery(access)).rejects.toThrow('personal delivery')
   await expect(finishPersonalHarnessDelivery(access, delivery, { emitWebhook: false, turnId: 'turn' })).rejects.toThrow('ownership changed')
   expect(mocks.attach).not.toHaveBeenCalled()
   expect(mocks.complete).not.toHaveBeenCalled()
@@ -57,7 +56,7 @@ test('a delivery bound to another harness root cannot attach or finish', async (
 
 test('an unmarked legacy Workflow delivery cannot be attached or finalized as personal Harness', async () => {
   mocks.delivery.mockResolvedValue({ ...run, executionEngine: undefined })
-  await expect(attachPersonalHarnessDelivery(access)).rejects.toThrow('Invalid personal delivery run.')
+  await expect(attachPersonalDelivery(access)).rejects.toThrow('Invalid personal delivery run.')
   await expect(finishPersonalHarnessDelivery(access, delivery, { emitWebhook: false, turnId: 'turn' })).rejects.toThrow('ownership changed')
   expect(mocks.attach).not.toHaveBeenCalled()
   expect(mocks.complete).not.toHaveBeenCalled()

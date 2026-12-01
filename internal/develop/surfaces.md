@@ -62,6 +62,8 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   and recreate it, then publish within 2 days or it expires. A refused sign-in shows as a 404
   on the upload; the reason is the `oidc` line in the publish step's verbose log. npm reviews an
   upload before it is public, so wait for it before rerunning the workflow or moving the desktop pin.
+- **New host features ship web first.** Deploy the web version that accepts a new `LOCAL_TOOL_FEATURES` name before
+  publishing a host that reports it, then move the desktop pin. An older server rejects all of that host's local tools.
 - **Desktop host lockfile:** `apps/desktop/agent-host-bundle/package-lock.json` is npm's, so Bun's
   7-day rule does not cover it. After a relock, check publish dates and lock anything younger
   (except our own packages) to an older allowed version.
@@ -118,6 +120,8 @@ releases install without a restored cache.
   settle (`waitForSettledViewport`) before reading pointer targets or scroll baselines.
 
 ## Feature parity
+
+Update the availability table in the root `README.md` when a surface is released or withdrawn.
 
 Mobile is a companion for workspaces that already exist (owner decision, 2026-11-27). It
 does not create workspaces, run the setup conversation or offer paid features: no plan

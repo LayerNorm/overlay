@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { extractOnboardingName, onboardingChoices, onboardingEmployeesFor, onboardingList, onboardingTasksFor } from './session'
+import { extractOnboardingName, onboardingChoices, onboardingEmployeesFor, onboardingList, onboardingTasksFor, onboardingThread, type OnboardingSession } from './session'
 
 test('onboarding name does not offer an auth-derived draft choice', () => {
   assert.deepEqual(onboardingChoices({ step: 'name', suggestions: [] }), [])
@@ -33,4 +33,13 @@ test('lists join the way a person would', () => {
   assert.equal(onboardingList(['A']), 'A')
   assert.equal(onboardingList(['A', 'B']), 'A and B')
   assert.equal(onboardingList(['A', 'B', 'C']), 'A, B and C')
+})
+
+test('setup opens the first task thread, or its own thread when no task started', () => {
+  const session = { agentId: 'overlay', conversationId: 'setup' } as OnboardingSession
+  assert.deepEqual(onboardingThread(session), { agentId: 'overlay', conversationId: 'setup', scope: 'workspace' })
+  // A saved draft names its agent but has no thread yet.
+  assert.deepEqual(onboardingThread({ ...session, taskAgentId: 'chief' }), { agentId: 'overlay', conversationId: 'setup', scope: 'workspace' })
+  assert.deepEqual(onboardingThread({ ...session, taskAgentId: 'chief', taskConversationId: 'task' }), { agentId: 'chief', conversationId: 'task', scope: 'personal' })
+  assert.deepEqual(onboardingThread({ ...session, taskAgentId: 'overlay', taskConversationId: 'task' }), { agentId: 'overlay', conversationId: 'task', scope: 'workspace' })
 })

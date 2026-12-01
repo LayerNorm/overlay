@@ -51,7 +51,7 @@ export function NativeAgentApprovalContent({ approval, canApprove, submitting, s
       <ConfirmationBody>
         <ConfirmationTitle>Agent needs your approval</ConfirmationTitle>
         <ConfirmationRequest>{approval.requests.map((request) => request.toolName).join(', ')}</ConfirmationRequest>
-        <details className="mt-2 text-xs text-(--muted)">
+        <details open={approval.requests.some((request) => request.toolName === 'computer_terminal')} className="mt-2 text-xs text-(--muted)">
           <summary className="cursor-pointer">Action details</summary>
           {approval.requests.map((request) => (
             <pre key={request.approvalId} className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">

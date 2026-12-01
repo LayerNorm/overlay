@@ -29,10 +29,12 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 
 - **Frame the web app instead of porting it.** A native side panel had to chase every web
   change (it stopped building when `MessageList` was removed). Framing gives parity for free.
-- **Fixed extension id.** The manifest `key` pins the id `hcbjdhncedoncldgcodomajeogigipml`
-  (`CHROME_EXTENSION_ID`, checked by `apps/chrome/tests/manifest.test.ts`). Only the public
-  key is committed; unpacked builds need no private key. The Chrome Web Store id (Phase 5)
-  must be added to `CHROME_EXTENSION_FRAME_ANCESTORS`.
+- **One extension id, the Store's.** The Chrome Web Store assigned `ifocbjfegpmkblekhpldamegcplaklln`
+  (`CHROME_EXTENSION_ID`). The manifest `key` is that item's public key, so unpacked and preview builds use
+  the same id as the Store version, and the web app needs to allow only one
+  (`apps/chrome/tests/manifest.test.ts` checks they match). Google keeps the private key. The Store ZIP leaves
+  out `key`, because the Store adds its own. Chrome stores data by id, so anyone with a build from before
+  0.4.1 loads it again, answers the consent screen, and turns browser control back on.
 - **Framing.** `src/proxy.ts` sends `frame-ancestors 'self' chrome-extension://<id>`. When the
   full policy is report-only (development), a separate enforced policy carries just that
   directive, because CSP `frame-ancestors` is what makes browsers ignore the static
@@ -195,6 +197,10 @@ the tool tells the agent to ask the person to press Play. When testing this, do 
   `VITE_OVERLAY_APP_ORIGIN=https://pr-<n>.preview.overlay.works bun run build` (or
   `http://localhost:3000`), then load `apps/chrome/dist` unpacked from `chrome://extensions`.
   Any other `http:` origin is refused.
+- **Store ZIP:** raise the version in `package.json` and `public/manifest.json`, then run `bun run package` in
+  `apps/chrome`. It makes a fresh production build without `key`, stops if the build would use any server but
+  overlay.works, and writes the ZIP to the gitignored `release/`. It never touches `dist/`. Chrome blocks
+  extensions on the developer dashboard, so the owner uploads the ZIP.
 - Branded Chrome no longer accepts `--load-extension`; automated checks use Playwright's
   Chromium with `launchPersistentContext` and `--load-extension=apps/chrome/dist`. An extension
   page opened as a tab (`chrome-extension://<id>/sidepanel.html`) behaves like the panel.

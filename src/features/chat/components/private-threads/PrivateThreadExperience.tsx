@@ -22,6 +22,7 @@ import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
+import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, type PrivateTurnSettings } from './desktop-chat-transport'
@@ -192,7 +193,14 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions }: {
         />
         <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
           <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-[896px] flex-col gap-4 px-3 py-6 lg:px-0">
+            <div className={`mx-auto flex min-h-full w-full max-w-[896px] flex-col gap-4 px-3 py-6 lg:px-0 ${started ? '' : 'justify-center'}`}>
+              {started ? null : (
+                <ConversationEmptyHero
+                  avatar={<AgentCreature agent={agent} isDefault={agent.isDefault} size={64} animated />}
+                  title={agent.name}
+                  description={agent.description}
+                />
+              )}
               {messages.map((message) => message.role === 'user'
                 ? <PrivateUserMessage key={message.id} message={message} />
                 : message.role === 'assistant'
@@ -319,7 +327,7 @@ function PrivateAgentMessage({ message, agent, streaming, onApprove }: {
             <ConfirmationBody>
               <ConfirmationTitle>Agent needs your approval</ConfirmationTitle>
               <ConfirmationRequest>{part.type.slice('tool-'.length)}</ConfirmationRequest>
-              <details className="mt-2 text-xs text-(--muted)">
+              <details open={part.type === 'tool-computer_terminal'} className="mt-2 text-xs text-(--muted)">
                 <summary className="cursor-pointer">Action details</summary>
                 <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(part.input, null, 2)}</pre>
               </details>

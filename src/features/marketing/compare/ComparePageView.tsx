@@ -115,7 +115,7 @@ export function CompareIndexView({ pages }: { pages: Pick<ComparePage, "slug" | 
         <MarketingPageHead
           label="Compare"
           title="Overlay compared"
-          lead="How Overlay, the open-source control plane for AI employees, compares with Devin, OpenHands, Lindy and other AI agent platforms."
+          lead="How Overlay, the source-available control plane for AI employees, compares with Devin, OpenHands, Lindy and other AI agent platforms."
         />
         <section className="sec">
           <div className="doc-body" style={{ margin: "0 auto" }}>

@@ -76,5 +76,6 @@ test('billing reuses execution eligibility without budget gating', async () => {
     { subscription: { ...paid, paidPeriodEnd: 100 } },
   ]) assert.equal((await service(options).get('invite_1')).workspaceBilling, 'free')
   assert.equal((await service().get('invite_1')).workspaceBilling, 'paid')
+  assert.equal((await service({ subscription: { ...paid, status: 'trialing', trialStarted: true } }).get('invite_1')).workspaceBilling, 'paid')
   assert.equal((await service({ billingEnabled: false, account: null }).get('invite_1')).workspaceBilling, 'paid')
 })

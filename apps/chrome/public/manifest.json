@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Overlay",
   "description": "Overlay in Chrome's side panel: your agents, chats and files next to the page you're on.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "minimum_chrome_version": "137",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0TjrhOKax+6n/ZjHpiBWLjRvjEX5y9NJWn1HtU14e76/0ClnC2rODj+IURCav2kt1x+w3OsmNP+gX7xyFQxZONn7fnuATqHZQU+hV9SHUp2OGJnbnJDrOzysaS1+CRHoSOwl4BUVOdrR3zx9+Nxq4XqPhFbUvpJn80kcM9tpviaKiH/JaBRI0bWuMPdoDYdFtZe1nU4b/5+JeI4MwC45OZ4kViIiKhXwT61BLnY97x5hrsgxnkGEI5MWdzSl8cmELMP1jon73Bms4LdTN8H8RdUsKVIc5vQHEHhhK2rogzaYhCmS+1y19XPl/uLQcAFM0NSaPXxGWP7DX2xvmK6eLQIDAQAB",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAku5JL1XaGTOrG9Ld6krsmfm4i/3u4tOAxoY3DwICZmwePba8cAv8OtjGQEbT4nJsNJit19CTLZ/casTKBjkTMfhxRCqivuRfJBwM0OIw0mUz+03hmY9AwiH/qXdnzEuLAQ3RTo4zWcPichtgar58PlLotAnQ6dOrRla9b/76lHIdCtxtPLCVLsoXpldzzdlScrph0UlXUHaUZBjMJ8Y7GK6zrW3/J1kpFGl+6kTHiU6bBc6/m3hIvOqjvML5HRPu42zfuVkN1nwqHkl5c5zhOGxR0JmV9JZTTvMhqT5yTwsLWWvnEo7SFc8DXY8EU2d90FPOBLBv0/Iredehl0U3SwIDAQAB",
   "permissions": ["sidePanel", "scripting", "storage", "alarms", "tabGroups"],
   "host_permissions": ["https://*/*", "http://*/*"],
   "background": {

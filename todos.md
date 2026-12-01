@@ -1,5 +1,9 @@
 # Todos
 
+## Agent speed
+
+- [ ] **Find out why each cloud Computer call takes about 4 seconds** (added 2026-11-30). On a preview, a 2 ms command started about 4 seconds after the one before it. Measure each part: access checks (`authorized-tools.ts`, `native-tool-steps.ts`), the Workflow step, the Computer lease, and the provider starting the command and checking for its result (Box checks every 750 ms, `packages/overlay-sandbox-runtime/src/box.ts`). Don't weaken access checks. Background: Phase 4 in `internal/plans/CODING_TOOLS_PLAN.md`.
+
 ## Overlay in Slack (needs Divyansh)
 
 Plan: `internal/plans/SLACK_WORKSPACE_OVERLAY_PLAN.md`. Setup and status: `internal/develop/slack-integration.md`.
@@ -118,7 +122,7 @@ These plans' main work merged and the plans were deleted. Git history has the fu
 
 ### Automations and connectors
 
-- [ ] **Remove the old automation runner.** `automation-run.ts`, `automation-agent-turn.ts`, `automation-harness-steps.ts`, the automation branch of `automation-turn-runner.ts`, the approve, stream and events routes, and the graph and run-visualization fields. The plan says runs no longer reach them, but tests and other harness code still refer to them, so trace the callers first. Update `internal/develop/tool-catalog.md` and the API route catalog.
+- [ ] **Remove the old automation runner.** This is now Phase 2 of `internal/plans/HARNESS_SIMPLIFICATION_PLAN.md`, which lists its callers, the code to keep, the old fee and the checks to run first.
 - [ ] **Keep the user's words in chat-drafted automations.** `draft_automation_from_chat` rewrote requests into generic steps and defaulted to 14:00 UTC.
 - [ ] **Mark scheduled messages.** Show "Scheduled · 9:00 AM" on the message, and tell agent threads, not only chats, that it was scheduled.
 - [ ] **Create the default role before API-only accounts run automations.** Without it, every run failed with `authorization_denied models.use`. The role is created when the app shell loads.

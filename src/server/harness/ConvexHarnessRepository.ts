@@ -194,6 +194,7 @@ export class ConvexHarnessRepository extends ConvexHarnessAssignments implements
     if (!response.ok) throw new Error('Harness transcript upload failed.')
     const uploaded = await response.json() as { storageId?: string }
     if (typeof uploaded.storageId !== 'string') throw new Error('Harness transcript upload returned no storage identity.')
+    let persisted = false
     try {
       const result = await convex.mutation<{ persisted: boolean }>('harness/runs:writeTranscriptStep', {
         ...input, serverSecret: this.serverSecret,
@@ -202,10 +203,11 @@ export class ConvexHarnessRepository extends ConvexHarnessAssignments implements
         fullPersistenceDigest: createHash('sha256').update(serialized).digest('hex'),
       }, { throwOnError: true })
       if (!result) throw new Error('Harness transcript persistence returned no result.')
+      persisted = result.persisted
       return result
     } finally {
-      // Also cleans up a duplicate upload after an idempotent workflow replay.
-      await convex.mutation('harness/runs:discardTranscriptUpload', {
+      // A saved upload belongs to its step. Only a failed save, or a duplicate after a replay, leaves one to clean up.
+      if (!persisted) await convex.mutation('harness/runs:discardTranscriptUpload', {
         ...identity, storageId: uploaded.storageId,
       }, { throwOnError: true }).catch((_error) => undefined)
     }

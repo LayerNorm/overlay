@@ -101,6 +101,7 @@ import {
 import { buildTextTurnPayload } from './chat/chat-send-body-builders'
 import { useComposerQueue, useComposerQueueControls } from './chat/useComposerQueue'
 import type { QueuedMessage } from '@/shared/chat/conversation-queue'
+import { usesOverlayMark } from '@/shared/agents/chief-identity'
 import { roomScrollReadKey } from './room-scroll-read-key'
 import { createHandoffConversation } from './chat/chat-send-create'
 import { useAgentThreadTurnActions, type AgentThreadTurnActions } from './collaboration/useAgentThreadTurnActions'
@@ -618,6 +619,7 @@ type AgentDirectoryEntry = {
   isDefault?: boolean
   id?: string
   name: string
+  description?: string
   avatarColor?: string
   avatarShape?: string
   harness?: string
@@ -637,7 +639,9 @@ export function useAgentDirectory({
           name: agent.name,
           avatarColor: agent.avatarColor,
           avatarShape: agent.avatarShape,
-          isDefault: agent.isDefault,
+          // A personal chief can keep the old default flag but is always a creature, so settle the mark by role here.
+          isDefault: usesOverlayMark(agent),
+          description: agent.description,
           harness: agent.harness,
         }])
       : [],
@@ -657,6 +661,7 @@ export function useAgentDirectory({
       merged.set(principalId, {
         id: existing?.id,
         isDefault: existing?.isDefault,
+        description: existing?.description,
         harness: existing?.harness,
         name: draft.name,
         avatarColor: draft.avatarColor ?? existing?.avatarColor,

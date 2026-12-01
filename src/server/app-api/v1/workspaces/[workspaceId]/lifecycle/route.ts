@@ -3,6 +3,7 @@ import type { WorkspaceArchiveResponse } from '@overlay/workspace-contracts'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { workspaceErrorResponse } from '@/server/app-api/v1/workspaces/route'
+import { closePlans } from '@/server/account/AccountDeletionService'
 import { requiredWorkspaceParam } from '@/server/app-api/v1/workspaces/inputs'
 
 export async function PATCH(request: Request, context: AppApiRouteContext) {
@@ -21,10 +22,14 @@ export async function PATCH(request: Request, context: AppApiRouteContext) {
 
 export async function DELETE(_request: Request, context: AppApiRouteContext) {
   try {
-    const workspace = await getOverlayServerContext().workspaceService.archiveWorkspace({
-      actorUserId: context.auth.userId,
-      workspaceId: requiredWorkspaceParam(await context.params, 'workspaceId'),
-    })
+    const { workspaceService } = getOverlayServerContext()
+    const target = { actorUserId: context.auth.userId, workspaceId: requiredWorkspaceParam(await context.params, 'workspaceId') }
+    const access = await workspaceService.resolveActiveWorkspace(target.actorUserId, target.workspaceId)
+    // Billing can't be opened once the workspace is archived, so end its plan or trial first. If that fails, don't archive.
+    if (access.membership.role === 'owner' && access.workspace.kind !== 'personal') {
+      await closePlans({ workspaceId: access.workspace.id })
+    }
+    const workspace = await workspaceService.archiveWorkspace(target)
     const response: WorkspaceArchiveResponse = { workspace }
     return NextResponse.json(response)
   } catch (error) {

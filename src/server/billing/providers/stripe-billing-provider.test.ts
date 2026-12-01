@@ -16,6 +16,7 @@ test('workspace customer synchronization sends only accepted subscription fields
     else process.env.VERCEL_ENV = previousEnv
   })
   t.mock.method(stripe.customers, 'create', async () => ({ id: 'cus_workspace' }))
+  t.mock.method(stripe.checkout.sessions, 'list', async () => ({ data: [] }))
   const checkout = t.mock.method(stripe.checkout.sessions, 'create', async () => ({
     id: 'cs_workspace', url: 'https://stripe.test/checkout',
   }))

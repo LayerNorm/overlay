@@ -95,7 +95,6 @@ export async function projectNativeHarnessToolProgress(
     const store = getOverlayServerContext().appData.repositories.conversationCollaboration
     const finalState = progress.state !== 'input-available'
     const accessOptions = finalState ? { allowCancelledToolProgress: true } : undefined
-    const before = await refreshNativeHarnessAccess(access, context, progress.toolName, accessOptions)
     const [message] = await store.listMessages({
       actorUserId: access.actorUserId,
       conversationId: access.conversationId,
@@ -109,10 +108,11 @@ export async function projectNativeHarnessToolProgress(
     const existing = (message.parts ?? []).find(part => sameToolCall(part, progress.toolCallId))
     const canFinalizeCancelledCall = isCancelledFinalToolCall(progress, existing)
     if (message.status !== 'generating' && !canFinalizeCancelledCall) return
-    if (before.runStatus === 'cancelled' && !canFinalizeCancelledCall) return
 
-    const after = await refreshNativeHarnessAccess(access, context, progress.toolName, accessOptions)
-    const cancelled = before.runStatus === 'cancelled' || after.runStatus === 'cancelled'
+    // One check, right before the write. Reading the message and both writes also check access in Convex, and a stopped
+    // run stays stopped, so this sees a stop from any point before it.
+    const current = await refreshNativeHarnessAccess(access, context, progress.toolName, accessOptions)
+    const cancelled = current.runStatus === 'cancelled'
     if (cancelled && !canFinalizeCancelledCall) return
     if (cancelled) {
       await completeCancelledToolInvocation(store, access, progress, nextPart)

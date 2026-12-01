@@ -130,3 +130,36 @@ export function mapSubscriptionStatus(
       return 'past_due'
   }
 }
+
+function readBooleanMetadata(value: string | undefined): boolean | undefined {
+  if (value === 'true') return true
+  if (value === 'false') return false
+  return undefined
+}
+
+function readNumberMetadata(value: string | undefined): number | undefined {
+  if (!value) return undefined
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
+}
+
+/** A Stripe subscription as the billing account stores it. */
+export function stripeSubscriptionFields(subscription: Stripe.Subscription) {
+  const plan = extractPlanFromSubscription(subscription)
+  return {
+    stripeCustomerId: typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id,
+    stripeSubscriptionId: subscription.id,
+    stripePriceId: plan.stripePriceId,
+    stripeQuantity: plan.stripeQuantity,
+    planKind: plan.planKind,
+    planAmountCents: plan.planAmountCents,
+    autoTopUpEnabled: readBooleanMetadata(subscription.metadata?.autoTopUpEnabled),
+    autoTopUpAmountCents: readNumberMetadata(subscription.metadata?.topUpAmountCents),
+    offSessionConsentAt: readNumberMetadata(subscription.metadata?.offSessionConsentAt),
+    status: mapSubscriptionStatus(subscription.status),
+    ...getSubscriptionPeriodMs(subscription),
+    // The billing portal sets either one.
+    cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end || subscription.cancel_at),
+    trialEndsAt: typeof subscription.trial_end === 'number' ? subscription.trial_end * 1000 : undefined,
+  }
+}

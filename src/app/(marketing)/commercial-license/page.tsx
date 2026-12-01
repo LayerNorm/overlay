@@ -1,22 +1,25 @@
 import type { Metadata } from 'next'
 import { LegalPageTemplate } from '@/features/marketing/components/LegalPageTemplate'
-import { LEGAL_EFFECTIVE_DATE } from '@/shared/legal/legal-documents'
 
 export const metadata: Metadata = {
   title: 'Commercial Licensing',
   description:
-    'Commercial licensing for Overlay: terms outside AGPL-3.0 for proprietary modifications, private distribution, and enterprise requirements.',
+    'Who can self-host Overlay for free, and when an organization needs an Overlay self-host license.',
   alternates: { canonical: '/commercial-license' },
 }
 
+const LICENSE_UPDATED = 'November 29, 2026'
 
 const sections = [
-  { title: 'Open-source option', body: 'First-party material in the public repository is available under AGPL-3.0-only, subject to repository notices, third-party licenses, and trademark rules. Network use of a modified version may require offering Corresponding Source under AGPL section 13.' },
-  { title: 'Commercial option', body: 'LayerNorm may offer paid terms for proprietary modifications, private distribution, embedded products, support, maintenance, warranties, indemnities, service levels, or negotiated enterprise requirements.' },
-  { title: 'No rights from this page', body: 'This page is not a license or offer. Commercial rights exist only in a definitive written agreement signed by LayerNorm Inc. Scope, affiliates, environments, users, duration, fees, audit rights, restrictions, support, and termination are negotiated.' },
-  { title: 'Request terms', body: 'Contact divyansh@layernorm.co with the intended deployment model, distribution, number of users or customers, source-modification plan, support needs, and required procurement terms.' },
+  { title: 'Free use', body: 'Overlay is source-available under the Business Source License 1.1. Non-production use is free for everyone. Production use is free for individuals using Overlay for personal purposes, and for internal use by organizations that, counting affiliates, have fewer than 10 people and less than US$100,000 in revenue over the previous 12 months. Work for an employer or client is not personal use.' },
+  { title: 'Trials and growing organizations', body: 'Any organization can try Overlay in production for its own internal use for 30 days in a row. An organization and its affiliates share one trial. A small organization that passes either limit has 60 days to get a license or stop using Overlay in production.' },
+  { title: 'When you need a license', body: 'Other production use by organizations over either limit requires an Overlay self-host license. This includes nonprofits, schools and government bodies. Selling, renting or sublicensing Overlay, or offering it to third parties as a hosted, managed or embedded product, requires an agreement at any size.' },
+  { title: 'Hosted Overlay and official apps', body: 'You do not need a self-host license to use Overlay\'s hosted service, or to use its official desktop, mobile and Chrome apps and Agent Host with that service. The service\'s terms apply.' },
+  { title: 'Other versions and terms', body: 'Each version becomes available under GPL-3.0-or-later four years after its first release under the Business Source License. Versions already released under AGPL-3.0 stay under that license. Third-party licenses and trademark rules also apply. This page is a summary; the LICENSE file in the public repository takes priority.' },
+  { title: 'Commercial agreements', body: 'This page is not a license or offer. Commercial rights exist only in a definitive written agreement signed by LayerNorm Inc. An agreement can also cover support, maintenance, warranties, indemnities, service levels, or negotiated enterprise requirements.' },
+  { title: 'Request a license', body: 'Contact divyansh@layernorm.co with the size of your organization, how you plan to deploy Overlay, the number of users, any plans to offer it to others, and your support and procurement needs.' },
 ]
 
 export default function CommercialLicensePage() {
-  return <LegalPageTemplate label="Licensing" title="Commercial Licensing" updated={LEGAL_EFFECTIVE_DATE} intro="Organizations that need terms outside AGPL-3.0-only can request a separate paid commercial agreement from LayerNorm." sections={sections} crossLink={{ href: 'https://github.com/LayerNorm/overlay', label: 'open-source repository' }} />
+  return <LegalPageTemplate label="Licensing" title="Commercial Licensing" updated={LICENSE_UPDATED} intro="Overlay is free for personal use and for small organizations. Larger organizations need an Overlay self-host license for production use." sections={sections} crossLink={{ href: 'https://github.com/LayerNorm/overlay/blob/main/LICENSE', label: 'full license' }} />
 }

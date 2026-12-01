@@ -1,16 +1,13 @@
 import 'server-only'
 
-import { finalWorkspaceModelRefusal } from './workspace-model-refusal'
+import { assertHarnessCapabilities, assertHarnessModelAllowed } from './shared-access-checks'
 import { FatalError } from 'workflow'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { WorkspaceAccess } from '@overlay/workspace-contracts'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import type { ThreadWork } from '@/shared/agents/thread-work'
 import { isSharedRoom } from '@/shared/agents/room-access'
-import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { assertUserCanUseByokModel } from '@/server/ai/model-runtime'
-import { resolveAuthorizedModelIds } from '@/server/ai/model-policy-authority'
 import { directRequestAt } from '@/server/agents/direct-request'
 import { loadRoomTurnContext } from '@/server/agents/workspace-agent-invocation'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
@@ -38,25 +35,6 @@ export type NativeHarnessContext = {
   memoryEnabled: boolean
   sharedRoom: boolean
   requestFingerprint: string
-}
-
-async function assertNativeModelAllowed(
-  modelId: string,
-  actorUserId: string,
-  workspaceId: string,
-  entitlements: Parameters<typeof resolveAuthorizedModelIds>[0]['entitlements'],
-  sharedRoom: boolean,
-): Promise<void> {
-  if (isByokModelId(modelId)) {
-    // A shared room or workspace automation spends only workspace connections (P6).
-    try {
-      await assertUserCanUseByokModel(modelId, actorUserId, workspaceId, { workspaceOnly: sharedRoom })
-    } catch (error) {
-      finalWorkspaceModelRefusal(error)
-    }
-  } else if (!(await resolveAuthorizedModelIds({ entitlements })).chat.has(modelId)) {
-    throw new FatalError('The native model is no longer allowed by server policy.')
-  }
 }
 
 function nativeOwnerMatches(access: NativeHarnessAccess, state: HarnessSnapshot): boolean {
@@ -271,22 +249,6 @@ function assertRoomIdentity(
   return { agent, sharedRoom: shared }
 }
 
-async function assertNativeCapabilities(access: NativeHarnessAccess, context: NativeHarnessContext, toolName?: string): Promise<void> {
-  const authorization = getOverlayServerContext().authorizationService
-  const subject = await authorization.resolveSubject(access.actorUserId)
-  const required: Array<Parameters<typeof authorization.checkResolvedCapability>[1]> = ['conversations.edit']
-  if (toolName) required.push('tools.use')
-  if (context.memoryEnabled) required.push('memory.use')
-  if (toolName && ['web_search', 'web_fetch', 'deep_search'].includes(toolName)) required.push('web_search.use')
-  if (toolName && ['search_mcp_tools', 'call_mcp_tool'].includes(toolName)) required.push('mcp.use')
-  for (const capability of required) {
-    if (!authorization.checkResolvedCapability(subject, capability).allowed) throw new FatalError('Native harness permissions were revoked.')
-  }
-  if (!(await authorization.checkResolvedCatalogResourceAccess({
-    capability: 'models.use', resourceId: context.modelId, resourceType: 'model', subject,
-  })).allowed) throw new FatalError('Native harness model permission was revoked.')
-}
-
 // This returns fresh, in-process authority, never a durable permission snapshot.
 export async function refreshNativeHarnessAccess(
   access: NativeHarnessAccess,
@@ -298,10 +260,6 @@ export async function refreshNativeHarnessAccess(
   if (options.renewLease && !options.renewalMode) throw new FatalError('Invalid lease renewal mode.')
   const { state, delivery } = await readNativeAuthority(access, toolName, allowCancelledToolProgress, options.renewalMode)
   const server = getOverlayServerContext()
-  const root = state.rootRunId === state.runId
-    ? state
-    : await new ConvexHarnessRepository().get({ actorUserId: access.actorUserId, runId: state.rootRunId })
-  if (!root) throw new FatalError('Native harness root is unavailable.')
   const [room, workspace, run, roomRestrictions] = await Promise.all([
     loadRoomTurnContext({ actorUserId: access.actorUserId, workspaceId: access.workspaceId,
       conversationId: access.conversationId, messageId: access.userMessageId }),
@@ -314,11 +272,20 @@ export async function refreshNativeHarnessAccess(
   const humanPrincipalId = await resolveHumanPrincipalId(access, state, workspace, room)
   assertNativeDelivery(access, state, delivery, run, allowCancelledToolProgress)
   const { agent, sharedRoom } = assertRoomIdentity(access, context, room, humanPrincipalId, roomRestrictions.inheritedSharedRoom)
-  await assertNativeCapabilities(access, context, toolName)
+  await assertHarnessCapabilities({
+    authorization: server.authorizationService,
+    subject: await server.authorizationService.resolveSubject(access.actorUserId),
+    modelId: context.modelId, memoryEnabled: context.memoryEnabled, toolName,
+    refusal: 'Native harness permissions were revoked.', modelRefusal: 'Native harness model permission was revoked.',
+  })
   const billingProgrammaticSubjectId = `agent:${access.agentId}`
   const gate = await actEntitlementService.gateModelPolicy({ effectiveModelId: context.modelId,
     userId: access.actorUserId, workspaceId: access.workspaceId, programmaticSubjectId: billingProgrammaticSubjectId })
-  await assertNativeModelAllowed(context.modelId, access.actorUserId, access.workspaceId, gate.runtimeEntitlements, sharedRoom)
+  await assertHarnessModelAllowed({
+    modelId: context.modelId, userId: access.actorUserId, workspaceId: access.workspaceId,
+    entitlements: gate.runtimeEntitlements, workspaceOnly: sharedRoom,
+    refusal: 'The native model is no longer allowed by server policy.',
+  })
   if (options.renewLease) {
     const repository = new ConvexHarnessRepository()
     const renewal = await repository.renewOwnedLease({

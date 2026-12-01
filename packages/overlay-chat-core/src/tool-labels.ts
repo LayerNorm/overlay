@@ -234,6 +234,8 @@ export function getDescriptiveToolLabel(
     computer_exec: 'Running a command on the computer',
     computer_read_file: 'Reading a file on the computer',
     computer_write_file: 'Writing a file on the computer',
+    computer_edit_file: 'Editing a file on the computer',
+    computer_view_image: 'Viewing an image on the computer',
     computer_list_files: 'Listing files on the computer',
     computer_open_url: 'Opening a URL on the computer',
     computer_screenshot: 'Taking a screenshot of the computer',

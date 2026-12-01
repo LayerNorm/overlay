@@ -24,12 +24,22 @@ export interface AccountSubscriptionRevoker {
   revokeAllForUser(userId: string): Promise<void>
 }
 
+/** Ends every plan and open checkout nobody could cancel afterwards, so Stripe never charges for an account or workspace that's gone. */
+export async function closePlans(target: { userId: string } | { workspaceId: string }): Promise<void> {
+  const { convex } = await import('@/server/database/convex')
+  const result = await convex.action<{ closed: number }>('billing/planClosingNode:closeByServer', {
+    ...target, serverSecret: getInternalApiSecret(),
+  }, { throwOnError: true })
+  if (!result) throw new Error('The plans could not be checked')
+}
+
 export class AccountDeletionService {
   private readonly subscriptionRevoker: AccountSubscriptionRevoker
 
   constructor(
     private readonly ctx: OverlayServerContext,
     subscriptionRevoker?: AccountSubscriptionRevoker,
+    private readonly closeLivePlans: typeof closePlans = closePlans,
   ) {
     this.subscriptionRevoker = subscriptionRevoker ?? new SubscriptionService(
       new ConvexSubscriptionRepository(),
@@ -38,6 +48,8 @@ export class AccountDeletionService {
   }
 
   async deleteAccount(args: { userId: string; request?: Request }): Promise<AccountDeletionResult> {
+    // First, and a failure stops the deletion: a plan left running would keep charging with nobody able to cancel it.
+    await this.closeLivePlans({ userId: args.userId })
     await this.revokeSubscriptionConnections(args.userId)
     await this.deleteIntegrationConnectionsBestEffort(args.userId)
     // Ends every other-AI-app connection the person made; their tokens stop working at once.

@@ -5,12 +5,11 @@ import type { PersonalHarnessWorkflowInput } from './personal-workflow-input'
 import { personalHarnessChildInput, personalHarnessWorkflow } from '@/server/workflows/personal-harness'
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), readAndClaim: vi.fn(), apply: vi.fn(), run: vi.fn(), ports: vi.fn(),
-  tools: vi.fn(), waits: vi.fn(), admission: vi.fn(), finish: vi.fn(), close: vi.fn(), notify: vi.fn(),
+  tools: vi.fn(), waits: vi.fn(), admission: vi.fn(), finish: vi.fn(), notify: vi.fn(),
   child: vi.fn(), admit: vi.fn(), start: vi.fn(), get: vi.fn(), progress: vi.fn(), conflict: vi.fn(), dispose: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('workflow', () => ({
   FatalError: class extends Error {}, getWorkflowMetadata: () => ({ workflowRunId: 'workflow' }),
-  getWritable: () => undefined,
   createHook: () => ({ getConflict: mocks.conflict, [Symbol.dispose]: mocks.dispose,
     [Symbol.asyncIterator]: () => ({ next: async () => ({ value: {}, done: false }) }) }),
 }))
@@ -22,7 +21,7 @@ vi.mock('./personal-tools', () => ({ createPersonalHarnessTools: mocks.tools }))
 vi.mock('./personal-waits', () => ({ createPersonalHarnessWaitPorts: mocks.waits }))
 vi.mock('./personal-child-steps', () => ({ admitPersonalHarnessChild: mocks.admit }))
 vi.mock('./personal-delivery-steps', () => ({
-  finishPersonalHarnessDelivery: mocks.finish, closePersonalHarnessStream: mocks.close }))
+  finishPersonalHarnessDelivery: mocks.finish }))
 vi.mock('./personal-wait-steps', () => ({ harnessWakeToken: (id: string) => `harness:wake:${id}`,
   notifyHarnessAncestors: mocks.notify, readHarnessChild: mocks.child }))
 vi.mock('./ConvexHarnessRepository', () => ({ ConvexHarnessRepository: class { get = mocks.get } }))
@@ -71,10 +70,9 @@ test('serialized personal failures retain their cause without retrying the run',
   })
   expect(mocks.run).toHaveBeenCalledOnce()
   expect(mocks.finish).toHaveBeenCalledOnce()
-  expect(mocks.close).toHaveBeenCalledWith(reason)
 })
 
-test('SDK streaming failures close personal delivery descriptively without retry or fallback', async () => {
+test('SDK streaming failures finish personal delivery with a clear reason, without retry or fallback', async () => {
   const reason = 'The model provider encountered a server error. Any partial response is incomplete. (AI_StreamProviderError, HTTP 503)'
   mocks.run.mockRejectedValue({ name: 'AI_StreamProviderError', statusCode: 503, isRetryable: true, message: 'private payload' })
   mocks.apply.mockResolvedValue({ ...state, status: 'failed', terminalReason: reason })
@@ -84,10 +82,9 @@ test('SDK streaming failures close personal delivery descriptively without retry
   })
   expect(mocks.run).toHaveBeenCalledOnce()
   expect(mocks.finish).toHaveBeenCalledOnce()
-  expect(mocks.close).toHaveBeenCalledWith(reason)
 })
 
-test('root registers wakeups before executing and persists authoritative delivery before closing', async () => {
+test('root registers wakeups before executing and persists authoritative delivery', async () => {
   expect(await personalHarnessWorkflow(input)).toEqual({ runId: 'root', status: 'completed' })
   expect(mocks.conflict.mock.invocationCallOrder[0]).toBeLessThan(mocks.run.mock.invocationCallOrder[0])
   expect(mocks.admission).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ context: input.context }), { attachDelivery: true })
@@ -97,7 +94,6 @@ test('root registers wakeups before executing and persists authoritative deliver
   expect(mocks.ports.mock.calls[0][2]).toBe(state)
   expect(mocks.finish).toHaveBeenCalledWith(expect.objectContaining({ workflowRunId: 'workflow' }),
     expect.objectContaining({ content: 'Verified result.' }), { emitWebhook: true, turnId: 'turn' })
-  expect(mocks.finish.mock.invocationCallOrder[0]).toBeLessThan(mocks.close.mock.invocationCallOrder[0])
   expect(mocks.notify).not.toHaveBeenCalled()
   expect(mocks.dispose).toHaveBeenCalledOnce()
 })

@@ -205,6 +205,15 @@ export type WorkspaceBillingSummaryResponse = {
     topUpBalance: number
   }
   subscription: WorkspaceBillingSubscription
+  /** Free trials, which need a card. Only owners and admins are offered one. */
+  trial?: {
+    /** Checkout would start with a free trial for this person. */
+    available: boolean
+    /** A running trial: when it ends, and whether it has been canceled (so the plan won't start). */
+    running?: { endsAt: number; canceled: boolean }
+    /** Why the last trial checkout didn't start one. It was canceled and nothing was charged. */
+    refused?: 'card_used' | 'person_used' | 'prepaid_card' | 'not_card'
+  }
   storage?: { usedBytes: number; limitBytes: number }
   /**
    * What happens when the workspace's credit runs out: a hard stop (`enabled: false`, the default) or an automatic
@@ -244,6 +253,8 @@ export type WorkspaceBillingUsage = {
 }
 
 export type WorkspaceBillingCheckoutInput = {
+  /** The person accepted the free trial's terms. Without it, checkout charges today; it never switches between them. */
+  trial?: boolean
   returnTo?: 'onboarding'
   acceptedLegalTerms: true
   privacyVersion: string

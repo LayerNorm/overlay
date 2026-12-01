@@ -17,7 +17,8 @@ import { settleHarnessModelUsage } from './settle-model-step'
 import { applyHarnessOperation, readHarnessState, type HarnessExecutionReference } from './state-steps'
 import { estimateHarnessPromptTokens } from './artifact-context'
 import { recordPublicStreamMetric } from './public-stream-metrics'
-import { harnessDiagnosticForFailure, INTERRUPTED_MODEL_CALL_PROVIDER } from './harness-diagnostics'
+import { harnessDiagnosticForFailure } from './harness-diagnostics'
+import { canCloseInterruptedCall, closeInterruptedCall } from './interrupted-call'
 
 export type { HarnessModelPurpose, PreparedHarnessModel } from './model-port-types'
 import { HarnessYield, waitForHarnessModelRecovery } from './model-recovery'
@@ -155,22 +156,15 @@ export function createHarnessModelPorts(input: {
   return {
     recoverModelFailure: async (receiptId, error, options) => {
       let state = await readHarnessState(reference)
-      const reserved = state.modelReservation?.id === receiptId
-      const dispatch = reserved ? state.modelReservation?.dispatch : undefined
       // The call threw before the provider reported usage: after it was sent, or
       // before it was sent at all (a dropped connection while claiming it). No
       // billing hold exists (billingReservationId is always null), so settle it as a
       // failed zero-usage receipt. That closes the reservation and starts the normal
       // retry; a real hold would still need reconciliation.
-      if (state.status === 'running' && reserved && (!dispatch || dispatch.billingReservationId === null)) {
+      if (state.status === 'running' && canCloseInterruptedCall(state, receiptId)) {
         try {
-          state = await applyHarnessOperation(reference, `interrupted:${receiptId}`, {
-            type: 'record_receipt', receipt: {
-              id: receiptId, modelId: dispatch?.modelId ?? input.modelId, provider: INTERRUPTED_MODEL_CALL_PROVIDER,
-              inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
-              contextWindow: preparedCalls.get(receiptId)?.contextWindow ?? null,
-              costMicros: 0, costSource: 'catalog', responseFailure: 'provider_error',
-            },
+          state = await closeInterruptedCall(reference, state, {
+            receiptId, modelId: input.modelId, contextWindow: preparedCalls.get(receiptId)?.contextWindow ?? null,
           })
         } catch (_recordError) {
           return false

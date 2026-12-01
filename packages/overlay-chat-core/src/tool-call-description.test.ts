@@ -49,6 +49,10 @@ test('file writes show created or edited with line counts', () => {
     { created: false, linesAdded: 20, linesRemoved: 6 }),
   { verb: 'Edited', target: 'WorkTaskComposer.tsx', title: 'x/WorkTaskComposer.tsx', added: 20, removed: 6 })
   assert.equal(describeToolCall('computer_write_file', { path: 'a.ts', contents: 'x' })?.verb, 'Writing')
+  assert.deepEqual(done('computer_edit_file', { path: '/w/a.ts' }, { success: true, created: false, linesAdded: 3, linesRemoved: 1 }),
+    { verb: 'Edited', target: 'a.ts', title: '/w/a.ts', added: 3, removed: 1 })
+  assert.equal(describeToolCall('computer_edit_file', { path: 'a.ts' })?.verb, 'Editing')
+  assert.deepEqual(done('computer_view_image', { path: '/w/shot.png' }, { success: true }), { verb: 'Viewed', target: 'shot.png', title: '/w/shot.png' })
 })
 
 test('created Overlay files carry their id so the row can open them', () => {
