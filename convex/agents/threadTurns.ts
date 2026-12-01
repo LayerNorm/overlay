@@ -3,6 +3,7 @@ import type { MutationCtx } from '../_generated/server'
 import { internal } from '../_generated/api'
 import { assertNativeThreadWritable } from '../lib/nativeThreadCompatibility'
 import { hydrateRemoteMessages } from '../lib/remoteMessageText'
+import { forgetSummariesOf } from '../lib/threadSummaries'
 import { ACTIVE_AGENT_RUN_STATUSES } from '../../src/shared/agents/agent-run'
 import { createAgentThread } from './agentThreads'
 
@@ -89,6 +90,7 @@ export async function deleteAgentThreadTurn(ctx: MutationCtx, args: TurnArgs) {
     if (run && ACTIVE_RUN_STATUSES.has(run.status)) throw new Error('TURN_IN_PROGRESS')
   }
   const now = Date.now()
+  await forgetSummariesOf(ctx, rows)
   for (const row of rows) {
     await ctx.db.patch(row._id, { content: '', parts: [], deletedAt: now, updatedAt: now })
     await ctx.runMutation(internal.knowledge.knowledge.purgeKnowledgeSource, {

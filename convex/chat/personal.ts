@@ -3,6 +3,7 @@ import { convexToJson, v } from 'convex/values'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { deleteChunksForSource } from '../knowledge/knowledge'
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetSummariesOf } from '../lib/threadSummaries'
 import { generatedUiData } from './conversations'
 import { normalizeGeneratedUiData } from '../../packages/overlay-chat-core/src/generated-ui'
 import { nativePersonalChatScope, requireNativePersonalChat, requireNativeWorkspace } from '../lib/nativeViewer'
@@ -452,6 +453,7 @@ export const deleteTurn = mutation({
     for (const message of messages) {
       await assertNativeThreadWritable(ctx, access.conversation, message.threadRootMessageId ?? message._id)
     }
+    await forgetSummariesOf(ctx, messages)
     // Remove knowledge chunks in the same transaction so deleted text is not retrievable.
     await Promise.all(messages.flatMap(message => [
       deleteChunksForSource(ctx.db, 'message', message._id),
@@ -486,6 +488,7 @@ export const setGeneratedUi = mutation({
     if (!changed) throw new Error('GENERATED_UI_NOT_FOUND')
     await admitWrite(ctx, access.userId)
     const now = Date.now()
+    await forgetSummariesOf(ctx, [message])
     await ctx.db.patch(args.messageId, { parts, updatedAt: now })
     await ctx.db.patch(args.conversationId, { lastModified: now, updatedAt: now })
     return null
@@ -510,6 +513,7 @@ export const addAssistantNote = mutation({
     const now = Date.now()
     const existing = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', turnId).eq('role', 'assistant')).first()
+    if (existing) await forgetSummariesOf(ctx, [existing])
     const payload = { content: text, parts: [{ type: 'text' as const, text }], status: 'completed' as const, updatedAt: now }
     const messageId = existing
       ? (await ctx.db.patch(existing._id, payload), existing._id)

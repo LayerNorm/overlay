@@ -1,4 +1,5 @@
 import { hydrateRemoteMessages, deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
 import { cleanupTerminalPublicStreams } from '../lib/publicStreamRead'
 import { readActivePublicStreams, readRetainedPublicStream } from '../lib/publicStreamRead'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
@@ -596,6 +597,7 @@ export const remove = mutation({
       throw new Error('Unauthorized')
     }
     const now = Date.now()
+    await forgetThreadSummaries(ctx, conversationId)
     await ctx.db.patch(conversationId, {
       deletedAt: now,
       updatedAt: now,
@@ -898,6 +900,7 @@ export const addMessage = mutation({
         modelId: match.modelId, replyToTurnId: match.replyToTurnId, replySnippet: match.replySnippet,
       } : {}),
     }
+    if (match) await forgetSummariesOf(ctx, [match])
     const msgId = match
       ? (await ctx.db.patch(match._id, payload), match._id)
       : await ctx.db.insert('conversationMessages', payload)
@@ -1738,6 +1741,7 @@ export const updateMessageUiPart = mutation({
     })
     if (!changed) throw new Error('Generated UI part not found')
     const now = Date.now()
+    await forgetSummariesOf(ctx, [message])
     await ctx.db.patch(args.messageId, {
       parts: nextParts,
       updatedAt: now,
@@ -1986,6 +1990,7 @@ export const deleteTurn = mutation({
     for (const message of turnMessages) {
       await assertNativeThreadWritable(ctx, conv, message.threadRootMessageId ?? message._id)
     }
+    await forgetSummariesOf(ctx, turnMessages)
     // Purge the message's knowledge chunks in the same transaction —
     // orphaned sourceKind:'message' chunks would stay retrievable.
     await Promise.all(turnMessages.flatMap((m) => [
@@ -2035,6 +2040,7 @@ export const addMessages = mutation({
       .collect()
     await assertNativeThreadWritable(ctx, conversation)
     const requestedTurnIds = new Set(rows.map(row => row.turnId))
+    await forgetSummariesOf(ctx, existing.filter(message => requestedTurnIds.has(message.turnId)))
     for (const message of existing) {
       if (requestedTurnIds.has(message.turnId)) {
         await assertNativeThreadWritable(ctx, conversation, message.threadRootMessageId ?? message._id)

@@ -1,4 +1,5 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { hasLiveClosingPlan, managers } from '../billing/lib/closingPlans'
 import { v } from 'convex/values'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -1639,8 +1640,9 @@ export const purgeArchivedWorkspaceByServer = mutation({
         deleteRemoteMessageText(ctx, m),
         ctx.db.delete(m._id),
       ]))
+      const summaries = await forgetThreadSummaries(ctx, conversation._id)
       await ctx.db.delete(conversation._id)
-      return reactions.length + pins.length + savedMessages.length + convoMessages.length + 1
+      return reactions.length + pins.length + savedMessages.length + convoMessages.length + summaries + 1
     }))
     deletedRows += perConversationCounts.reduce((total, count) => total + count, 0)
     await deleteRows(await ctx.db.query('workspaceResourceGrants')
