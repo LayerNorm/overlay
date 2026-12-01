@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix "Maximum update depth exceeded" (React error 185), which stopped replies from showing in private threads when text arrived quickly. Your messages are now measured only when their size changes, and private threads update at the same steady pace as chats.
+- Add an approved plan for threads with no length limit: they will open with the latest 30 messages (100 in channels and DMs) and load more as people scroll up. Expanding "Worked for" will fetch only missing details, so long histories don't slow the app.
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.
 - Prepare Agent Host and its bridge protocol 0.9.0, and use 0.9.0 in new computer setup commands. It brings file edits, image viewing, terminal typing and written private thread titles to people's own computers, and is the first Agent Host under the Business Source License.
 - Start the message box at one line and let it grow, in a color that stands out from the page. Its controls, computer, folder, sync and @ menus now share one simple style, with explanations in tooltips, sync on the right below the box, and a single Generate media option.
