@@ -3,6 +3,7 @@ import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { internalMutation, mutation, query, type MutationCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
+import { forgetSummariesOf } from '../lib/threadSummaries'
 import type { Id } from '../_generated/dataModel'
 
 /**
@@ -78,6 +79,7 @@ async function deleteMessage(ctx: MutationCtx, messageId: Id<'conversationMessag
   const chunks = await ctx.db.query('remoteMessageTextChunks')
     .withIndex('by_messageId_partIndex_chunkIndex', (q) => q.eq('messageId', message._id)).take(1_000)
   for (const chunk of chunks) await ctx.db.delete(chunk._id)
+  await forgetSummariesOf(ctx, [message])
   await ctx.db.delete(message._id)
 }
 

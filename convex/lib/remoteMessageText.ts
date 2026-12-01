@@ -5,7 +5,7 @@ type Message = Doc<'conversationMessages'>
 export type HydratedRemoteMessage = Message & { eventSequence?: number }
 type Parts = NonNullable<Message['parts']>
 type Chunk = Doc<'remoteMessageTextChunks'>
-const CHUNK_CHARS = 32 * 1024
+export const REMOTE_TEXT_CHUNK_CHARS = 32 * 1024
 const PREVIEW_CHARS = 2048
 const REF_TYPE = 'data-remote-text'
 
@@ -18,7 +18,7 @@ function boundary(text: string, end: number): number {
 function splitText(text: string): string[] {
   const chunks: string[] = []
   for (let start = 0; start < text.length;) {
-    const end = boundary(text, Math.min(text.length, start + CHUNK_CHARS))
+    const end = boundary(text, Math.min(text.length, start + REMOTE_TEXT_CHUNK_CHARS))
     chunks.push(text.slice(start, end))
     start = end
   }
@@ -54,6 +54,21 @@ export async function hydrateRemoteMessage(ctx: Pick<QueryCtx, 'db'>, message: M
   const content = message.remoteTextStored.contentSource === 'separate' ? segment(chunks, -1)
     : parts.map(part => 'text' in part && typeof part.text === 'string' ? part.text : '').join('')
   return { ...message, ...revision, content, parts }
+}
+
+/** A message's text, reading only as many stored chunks as `maxChars` needs. Call only after the access check. */
+export async function readMessageContent(ctx: Pick<QueryCtx, 'db'>, message: Message, maxChars: number): Promise<string> {
+  if (!message.remoteTextStored) return message.content.slice(0, boundary(message.content, maxChars))
+  const separate = message.remoteTextStored.contentSource === 'separate'
+  let text = ''
+  for await (const chunk of ctx.db.query('remoteMessageTextChunks')
+    .withIndex('by_messageId_partIndex_chunkIndex', q => separate
+      ? q.eq('messageId', message._id).eq('partIndex', -1)
+      : q.eq('messageId', message._id).gte('partIndex', 0))) {
+    text += chunk.text
+    if (text.length >= maxChars) break
+  }
+  return text.slice(0, boundary(text, maxChars))
 }
 
 /** Persist only changed chunks; refs and the preview remain stable while an existing text part grows. */
