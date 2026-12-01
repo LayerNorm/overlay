@@ -51,7 +51,7 @@ async function fixture() {
 test('participants page the full main timeline, and old threads stay reachable', async () => {
   const { as, ids } = await fixture()
   const args = { workspaceId: 'ws', conversationId: ids.channel }
-  expect(await as('alice').query(access, args)).toEqual({ title: 'general', conversationType: 'channel', externalPlatform: null })
+  expect(await as('alice').query(access, args)).toEqual({ title: 'general', conversationType: 'channel', externalPlatform: null, isAgentThread: false })
   const first = await as('alice').query(messages, { ...args, paginationOpts: page(50) }) as Page
   expect(first.page[0]?.content).toBe('alice latest')
   expect(first.page.every(row => !row.threadRootMessageId)).toBe(true)

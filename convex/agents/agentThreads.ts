@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { threadPullRequestValidator } from '../lib/threadPullRequests'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { resolveThreadActivity } from '../../src/shared/agents/thread-activity'
 
@@ -571,6 +572,7 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
     }
   }
   const now = Date.now()
+  await forgetThreadSummaries(ctx, args.conversationId)
   await ctx.db.patch(args.conversationId, { deletedAt: now, updatedAt: now })
   return null
 }

@@ -20,6 +20,7 @@ import { resolveIdentityDisplayName, versionedIdentityUrl } from '../../src/shar
 import { mergeHarnessFailureTranscript } from '../lib/harnessFailureTranscript'
 import { enqueueNativeTurn } from './nativeTurnQueue'
 import { cleanupTerminalPublicStreams, readActivePublicStreams } from '../lib/publicStreamRead'
+import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
 import { transcriptPartIdentity } from '../../src/shared/chat/transcript-part-identity'
 import { mergeAgentToolProgressPart } from '../../src/shared/chat/agent-tool-progress'
@@ -471,22 +472,23 @@ export const listMessages = query({
   },
   handler: async (ctx, args) => {
     await requireConversationAccess(ctx, args)
-    const rows = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId_createdAt', (q) => {
-        const conversationRows = q.eq('conversationId', args.conversationId)
-        return args.beforeCreatedAt === undefined
-          ? conversationRows
-          : conversationRows.lt('createdAt', args.beforeCreatedAt)
-      })
-      .order('desc')
-      .take(500)
-    const selected = rows
-      .filter((message) => args.messageId === undefined || message._id === args.messageId)
-      .filter((message) => args.threadRootMessageId === undefined || message.threadRootMessageId === args.threadRootMessageId)
-      .filter((message) => args.mainOnly !== true || !message.threadRootMessageId)
-      .slice(0, Math.max(1, Math.min(100, Math.floor(args.limit))))
-      .reverse()
-    return hydrateRemoteMessages(ctx, selected)
+    const limit = Math.max(1, Math.min(100, Math.floor(args.limit)))
+    const before = args.beforeCreatedAt ?? Infinity
+    if (args.messageId !== undefined) {
+      // One exact message, however far back it is.
+      const message = await ctx.db.get(args.messageId)
+      const matches = message?.conversationId === args.conversationId && message.createdAt < before
+        && (args.threadRootMessageId === undefined || message.threadRootMessageId === args.threadRootMessageId)
+        && (args.mainOnly !== true || !message.threadRootMessageId)
+      return matches ? hydrateRemoteMessages(ctx, [message]) : []
+    }
+    if (args.threadRootMessageId !== undefined && args.mainOnly === true) return []
+    const rows = args.threadRootMessageId !== undefined || args.mainOnly === true
+      ? ctx.db.query('conversationMessages').withIndex('by_conversationId_threadRootMessageId_createdAt', q => q
+        .eq('conversationId', args.conversationId).eq('threadRootMessageId', args.threadRootMessageId).lt('createdAt', before))
+      : ctx.db.query('conversationMessages').withIndex('by_conversationId_createdAt', q => q
+        .eq('conversationId', args.conversationId).lt('createdAt', before))
+    return hydrateRemoteMessages(ctx, (await rows.order('desc').take(limit)).reverse())
   },
 })
 
@@ -1879,6 +1881,7 @@ export const deleteConversationForEveryone = mutation({
     const access = await requireConversationAccess(ctx, args)
     if (access.conversation.deletedAt) return false
     const now = Date.now()
+    await forgetThreadSummaries(ctx, args.conversationId)
     await ctx.db.patch(args.conversationId, {
       deletedAt: now,
       lastModified: now,
@@ -2426,6 +2429,7 @@ export async function editRoomMessage(
     ? await prepareRemoteMessageText(ctx, message, { content, parts })
     : { content, parts }
   const now = Date.now()
+  await forgetSummariesOf(ctx, [message])
   await ctx.db.patch(message._id, {
     content: textPatch.content,
     parts: textPatch.parts,
@@ -2455,6 +2459,7 @@ export async function deleteRoomMessage(
   ) return false
   await assertNativeThreadWritable(ctx, access.conversation, message.threadRootMessageId ?? message._id)
   const now = Date.now()
+  await forgetSummariesOf(ctx, [message])
   await ctx.db.patch(message._id, { content: '', parts: [], deletedAt: now, updatedAt: now })
   await ctx.runMutation(internal.knowledge.knowledge.purgeKnowledgeSource, {
     sourceKind: 'message',

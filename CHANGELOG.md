@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare the database for threads of any length, before the web update that uses it. It can read messages a page at a time, search whole threads, save agents' summaries of older messages, and copy or delete long threads in steps. The current web app keeps working.
 - Fix "Maximum update depth exceeded" (React error 185), which stopped replies from showing in private threads when text arrived quickly. Your messages are now measured only when their size changes, and private threads update at the same steady pace as chats.
 - Add an approved plan for threads with no length limit: they will open with the latest 30 messages (100 in channels and DMs) and load more as people scroll up. Expanding "Worked for" will fetch only missing details, so long histories don't slow the app.
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.

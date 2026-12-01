@@ -2,11 +2,12 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { internal } from '../_generated/api'
 import { assertNativeThreadWritable } from '../lib/nativeThreadCompatibility'
-import { hydrateRemoteMessages } from '../lib/remoteMessageText'
+import { messagePosition } from '../lib/messagePages'
+import { copyBranchPage } from '../chat/branchCopy'
+import { forgetSummariesOf } from '../lib/threadSummaries'
 import { ACTIVE_AGENT_RUN_STATUSES } from '../../src/shared/agents/agent-run'
 import { createAgentThread } from './agentThreads'
 
-const MAX_BRANCH_MESSAGES = 500
 const ACTIVE_RUN_STATUSES = new Set<string>(ACTIVE_AGENT_RUN_STATUSES)
 
 type TurnArgs = {
@@ -89,6 +90,7 @@ export async function deleteAgentThreadTurn(ctx: MutationCtx, args: TurnArgs) {
     if (run && ACTIVE_RUN_STATUSES.has(run.status)) throw new Error('TURN_IN_PROGRESS')
   }
   const now = Date.now()
+  await forgetSummariesOf(ctx, rows)
   for (const row of rows) {
     await ctx.db.patch(row._id, { content: '', parts: [], deletedAt: now, updatedAt: now })
     await ctx.runMutation(internal.knowledge.knowledge.purgeKnowledgeSource, {
@@ -106,17 +108,6 @@ export async function deleteAgentThreadTurn(ctx: MutationCtx, args: TurnArgs) {
  */
 export async function branchAgentThread(ctx: MutationCtx, args: TurnArgs) {
   const { conversation, message } = await requireOwnThreadMessage(ctx, args)
-  const rows = await ctx.db.query('conversationMessages')
-    .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversation._id))
-    .order('asc').take(MAX_BRANCH_MESSAGES + 1)
-  const lastIndex = rows.findIndex(row => row._id === message._id)
-  if (lastIndex < 0) throw new Error(rows.length > MAX_BRANCH_MESSAGES ? 'BRANCH_TOO_LONG' : 'MESSAGE_NOT_FOUND')
-  const kept = rows.slice(0, lastIndex + 1).filter(row => (
-    !row.threadRootMessageId
-    && !row.deletedAt
-    && row.status !== 'generating'
-    && (row.authorKind === 'human' || row.authorKind === 'agent')
-  ))
   const branch = await createAgentThread(ctx, {
     workspaceId: args.workspaceId,
     agentId: args.agentId,
@@ -124,29 +115,10 @@ export async function branchAgentThread(ctx: MutationCtx, args: TurnArgs) {
     title: `${conversation.title.trim() || 'Thread'} branch`,
   })
   const now = Date.now()
-  for (const row of await hydrateRemoteMessages(ctx, kept)) {
-    const parts = row.parts?.filter(part => part.type === 'text' || part.type === 'file')
-    const content = row.content?.trim() || (row.authorKind === 'agent' ? '[Response]' : '[Message]')
-    const messageId = await ctx.db.insert('conversationMessages', {
-      conversationId: branch.conversationId,
-      userId: args.userId,
-      authorKind: row.authorKind,
-      authorPrincipalId: row.authorPrincipalId,
-      turnId: row.turnId,
-      role: row.role,
-      mode: row.mode ?? 'act',
-      content,
-      contentType: row.contentType ?? 'text',
-      parts: parts?.length ? parts : [{ type: 'text', text: content }],
-      modelId: row.modelId,
-      replyToTurnId: row.replyToTurnId,
-      replySnippet: row.replySnippet,
-      status: 'completed',
-      createdAt: row.createdAt,
-      updatedAt: now,
-    })
-    await ctx.scheduler.runAfter(0, internal.knowledge.knowledge.reindexMessageInternal, { messageId })
-  }
+  await copyBranchPage(ctx, {
+    sourceId: conversation._id, branchId: branch.conversationId, userId: args.userId, kind: 'agent',
+    newest: { ...messagePosition(message), inclusive: true },
+  })
   await ctx.db.patch(branch.conversationId, { lastModified: now, updatedAt: now })
   return branch
 }
