@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { MESSAGE_PAGE_BYTES, MESSAGE_PAGE_SIZE, RECALL_RESULT_CHARACTERS, THREAD_PAGE_SIZE, TOOL_CALL_PAGE_SIZE } from './private-threads-limits'
+import { INDEX_BATCH_BYTES, MESSAGE_PAGE_BYTES, MESSAGE_PAGE_SIZE, MESSAGE_SEARCH_RESULTS, RECALL_RESULT_CHARACTERS, THREAD_PAGE_SIZE, TOOL_CALL_PAGE_SIZE } from './private-threads-limits'
 import { answerApprovals, closeOpenCalls, textPieces } from './private-threads-messages'
 import { PrivateThreadStore } from './private-threads-store'
 import type { PrivateThread, PrivateUIMessage } from './private-threads-protocol'
@@ -198,6 +198,7 @@ test('pages meet without gaps or repeats in both directions, and around a messag
   assert.deepEqual(ids(store.page('p1', { around: 'm1' })).slice(0, 2), ['m1', 'm2'])
   assert.deepEqual([ids(store.page('p1', { around: 'm95' })).at(-1), store.page('p1', { around: 'm95' }).newer], ['m95', null])
   assert.deepEqual(store.page('p1', { before: 'm1' }), { messages: [], older: null, newer: null })
+  assert.deepEqual(store.page('p1', { around: 'missing' }), { messages: [], older: null, newer: null })
   assert.throws(() => store.page('p1', { before: 'missing' }), /no longer in this thread/)
   store.close()
 })
@@ -337,6 +338,64 @@ test('search and reading back find the first message of a long thread, in one th
   const second = store.read('p1', first.next!)
   assert.equal(store.read('p1', second.previous!).messages[0]!.number, 1)
   store.close()
+})
+
+test('a person’s search finds what was said, newest first, one result for each message', () => {
+  const store = filled(0)
+  store.create(thread('other'))
+  store.saveMessage('other', said('o1', 'user', 'lisbon for someone else'))
+  for (let n = 1; n <= 45; n++) store.saveMessage('p1', said(`m${n}`, n % 2 ? 'user' : 'assistant', `LISBON trip ${n} ${'lisbon trip filler '.repeat(n === 45 ? 1_000 : 1)}`))
+  store.saveMessage('p1', { id: 'tool', role: 'assistant', parts: [write('c1', '/a', 'lisbon trip in a tool call'), { type: 'text', text: 'All done' }] })
+  index(store)
+  index(store, 'other')
+  const seen: string[] = []
+  let after: string | null | undefined
+  do {
+    const page = store.searchMessages('p1', 'lisbon trip', after ?? undefined)
+    assert.ok(page.complete && page.results.length <= MESSAGE_SEARCH_RESULTS)
+    seen.push(...page.results.map(result => result.messageId))
+    after = page.next
+  } while (after)
+  assert.deepEqual(seen, Array.from({ length: 45 }, (_, n) => `m${45 - n}`))
+  const [first] = store.searchMessages('p1', 'trip 45').results
+  assert.deepEqual([first!.messageId, first!.number, first!.from], ['m45', 45, 'person'])
+  assert.ok(first!.excerpt.length < 700 && /lisbon/i.test(first!.excerpt))
+  assert.equal(store.searchMessages('p1', 'lisb').results.length, 0, 'whole words only')
+  assert.deepEqual(store.searchMessages('p1', '!!!'), { results: [], next: null, complete: true })
+  for (const words of ['done : lisbon', 'x OR lisbon) OR (done : tool', '" OR done : "lisbon']) {
+    assert.ok(!store.searchMessages('p1', words).results.some(result => result.messageId === 'tool'), words)
+  }
+  assert.equal(store.search('p1', 'lisbon tool call').results[0]?.number, 46, 'the agent also finds tool calls')
+  assert.throws(() => store.searchMessages('p1', 'x', 'bad'), /no longer valid/)
+})
+
+test('a search before indexing finishes says so, and its pages never skip a result', () => {
+  const store = filled(350)
+  assert.deepEqual(store.searchMessages('p1', 'message'), { results: [], next: '350:0', complete: false })
+  assert.equal(store.indexNextText('p1'), true)
+  const seen: number[] = []
+  let page = store.searchMessages('p1', 'message')
+  assert.equal(page.complete, false)
+  seen.push(...page.results.map(result => result.number))
+  // A saved reply that isn't indexed again yet doesn't hide what comes before it from later pages.
+  for (let pages = 0; page.next && pages < 100; pages++) {
+    if (page.results.length === 0) store.indexNextText('p1')
+    page = store.searchMessages('p1', 'message', page.next)
+    seen.push(...page.results.map(result => result.number))
+  }
+  assert.equal(page.complete, true)
+  assert.deepEqual(seen, Array.from({ length: 350 }, (_, n) => 350 - n))
+})
+
+test('a batch for search is small, and a thread being deleted is never indexed again', () => {
+  const store = filled(0)
+  for (let n = 1; n <= 4; n++) store.saveMessage('p1', said(`m${n}`, 'user', 'x'.repeat(INDEX_BATCH_BYTES * 0.4)))
+  assert.equal(store.indexNextText('p1'), true)
+  assert.equal(store.searchMessages('p1', 'missing').next, '2:0', 'two fit in a batch')
+  store.startDelete(owner, 'p1')
+  assert.equal(store.indexNextText('p1'), false)
+  const db = (store as unknown as { db: DatabaseSync }).db
+  assert.equal((db.prepare('SELECT count(*) AS n FROM searches').get() as { n: number }).n, 0)
 })
 
 test('a very long message is read back in full, in parts', () => {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
-import { setImmediate } from 'node:timers/promises'
+import { setImmediate, setTimeout as wait } from 'node:timers/promises'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
@@ -29,7 +29,7 @@ import {
   instructionsWithSummary,
   loadThreadContext,
 } from './private-threads-context.js'
-import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES } from './private-threads-limits.js'
+import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES, SEARCH_WAIT_MS } from './private-threads-limits.js'
 import { answerApprovals, closeOpenCalls, jsonWithoutImages, pendingApprovals } from './private-threads-messages.js'
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
@@ -86,6 +86,8 @@ export class PrivateThreadService {
   /** Earlier parts of replies that are still going, whose images are dropped when the reply ends. */
   private readonly openReplies = new Map<string, string[]>()
   private readonly localMcp: LocalMcpServers
+  /** Threads whose text is being indexed, one batch at a time. */
+  private readonly indexing = new Map<string, Promise<void>>()
   /** Deletions that were cut off when the host last quit. */
   private readonly resumedDeletes: Promise<unknown>
   private closing = false
@@ -114,6 +116,8 @@ export class PrivateThreadService {
       }
       case 'activity':
         return store.activity(this.owned(request).id, request.before)
+      case 'search':
+        return await this.search(this.owned(request).id, request)
       case 'edits':
         return store.edits(this.owned(request).id, request.after)
       case 'create': {
@@ -246,7 +250,7 @@ export class PrivateThreadService {
         threadId, contextWindow, signal,
         model: withImageRecovery((this.options.createModel ?? createModel)(request.model)),
         instructions: instructionsFor(request, overlay, localMcp),
-        tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId) }, overlay), localMcp),
+        tools: withLocalMcpTools(withOverlayTools({ ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }, overlay), localMcp),
         emit: chunk => emit({ kind: 'chunk', threadId, turnId, chunk }),
         onError: (error) => { failure = publicError(error); return failure },
       })
@@ -417,6 +421,30 @@ export class PrivateThreadService {
     while (!this.closing && this.options.store.deleteNext(threadId)) await setImmediate()
   }
 
+  /** Indexes everything not indexed yet. Batches let other threads run in between, and quitting or deleting stops them. */
+  private indexText(threadId: string): Promise<void> {
+    const running = this.indexing.get(threadId)
+    if (running) return running
+    const run = async () => {
+      while (!this.closing && this.options.store.indexNextText(threadId)) await setImmediate()
+    }
+    const done = run().finally(() => { this.indexing.delete(threadId) })
+    this.indexing.set(threadId, done)
+    return done
+  }
+
+  /** Waits briefly for indexing, which goes on afterwards, and says when it isn't finished. */
+  private async search(threadId: string, request: { owner: PrivateThreadOwner; words: string; after?: string }): Promise<PrivateResults['search']> {
+    const timer = new AbortController()
+    await Promise.race([this.indexText(threadId), wait(SEARCH_WAIT_MS, undefined, { signal: timer.signal }).catch(() => undefined)])
+    timer.abort()
+    const { store } = this.options
+    // The thread may have been deleted meanwhile, or a running reply saved again, which the first of these picks up.
+    this.owned({ owner: request.owner, threadId })
+    store.indexNextText(threadId)
+    return store.searchMessages(threadId, request.words, request.after)
+  }
+
   private async stopTitle(threadId: string): Promise<void> {
     const title = this.titles.get(threadId)
     title?.controller.abort()
@@ -438,7 +466,7 @@ export class PrivateThreadService {
   /** Stops every run; their transcripts are already saved up to the last step. */
   async shutdown(): Promise<void> {
     this.closing = true
-    await this.resumedDeletes
+    await Promise.allSettled([this.resumedDeletes, ...this.indexing.values()])
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
     await Promise.all([...this.titles.keys()].map(threadId => this.stopTitle(threadId)))

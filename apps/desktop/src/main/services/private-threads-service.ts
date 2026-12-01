@@ -235,6 +235,11 @@ class PrivateThreadsService {
     return await this.request({ method: 'edits', ...input })
   }
 
+  async search(input: Input<'localThreads.search'>): Promise<Results['localThreads.search']> {
+    this.requirePages()
+    return await this.request({ method: 'search', ...input })
+  }
+
   private requirePages(): void {
     if (!this.supportsPages()) throw new Error('Update Overlay to open this thread. Nothing was changed.')
   }

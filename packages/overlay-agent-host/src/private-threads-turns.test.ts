@@ -148,7 +148,7 @@ test('every call checks who owns the thread', async () => {
       const refused: PrivateRequest[] = [
         { method: 'get', ...thread }, { method: 'get', ...thread, page: { before: 'u1' } }, { method: 'get', ...thread, page: { after: 'u1' } },
         { method: 'get', ...thread, page: { around: 'u1' } }, { method: 'activity', ...thread }, { method: 'activity', ...thread, before: '9:0' },
-        { method: 'edits', ...thread }, { method: 'update', ...thread, title: 'Mine' }, { method: 'update', ...thread, folder: null },
+        { method: 'edits', ...thread }, { method: 'search', ...thread, words: 'secret' }, { method: 'update', ...thread, title: 'Mine' }, { method: 'update', ...thread, folder: null },
         { method: 'send', ...thread, ...turn, input: { message: { id: 'x', text: 'hi' } } },
         { method: 'send', ...thread, ...turn, input: { approvals: [{ id: approval!, approved: true }] } },
       ]
@@ -301,5 +301,37 @@ test('a deletion cut off by quitting is finished when the host starts again', as
     assert.deepEqual(f.store.deleting(), [])
     assert.equal(f.store.hasMessages('p1'), false)
     await again.shutdown()
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a search answers while a long thread is still being indexed, other threads keep working, and it finishes by itself', async () => {
+  const f = await fixture(scripted([reply('hi')]))
+  try {
+    await f.service.handle({ method: 'create', owner, threadId: 'p2', agentId: 'a', title: 'Other', folder: null, model: null })
+    for (let n = 1; n <= 1_500; n++) f.store.saveMessage('p1', said(`m${n}`, 'user', `needle ${n}`))
+    const indexNext = f.store.indexNextText.bind(f.store)
+    let batches = 0
+    let busy = true
+    // Each batch takes 60 ms, so the search can't wait for them all.
+    f.store.indexNextText = (id) => {
+      batches++
+      const until = performance.now() + (busy ? 60 : 0)
+      while (performance.now() < until);
+      return indexNext(id)
+    }
+    const searching = f.service.handle({ method: 'search', owner, threadId: 'p1', words: 'needle' })
+    const asked = performance.now()
+    await f.service.handle({ method: 'get', owner, threadId: 'p2' })
+    assert.ok(performance.now() - asked < 300, 'another thread opens meanwhile')
+    const first = await searching
+    assert.deepEqual([first.complete, first.results[0]!.messageId], [false, 'm1500'])
+    busy = false
+    let last = first
+    for (let n = 0; n < 200 && !last.complete; n++) {
+      await new Promise(resolve => setTimeout(resolve, 5))
+      last = await f.service.handle({ method: 'search', owner, threadId: 'p1', words: 'needle 1' })
+    }
+    assert.deepEqual(last.results.map(result => result.messageId), ['m1'])
+    assert.ok(batches < 60, `${batches} batches: one indexer, however many searches`)
   } finally { await f.service.shutdown(); await f.cleanup() }
 })

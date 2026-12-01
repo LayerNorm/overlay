@@ -584,6 +584,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localThreads.get': async (input) => { await authenticated(); return privateThreadsService.get(input) },
   'localThreads.activity': async (input) => { await authenticated(); return privateThreadsService.activity(input) },
   'localThreads.edits': async (input) => { await authenticated(); return privateThreadsService.edits(input) },
+  'localThreads.search': async (input) => { await authenticated(); return privateThreadsService.search(input) },
   'localThreads.create': async (input) => { await authenticated(); return privateThreadsService.create(input) },
   'localThreads.send': async (input) => { await authenticated(); return privateThreadsService.send(input) },
   'localThreads.stop': (input) => privateThreadsService.stop(input),

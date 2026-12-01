@@ -1,7 +1,7 @@
 import type { UIMessage, UIMessageChunk } from 'ai'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { MAX_APPROVAL_ANSWERS, MAX_USER_MESSAGE_CHARACTERS } from './private-threads-limits.js'
+import { MAX_APPROVAL_ANSWERS, MAX_SEARCH_CHARACTERS, MAX_USER_MESSAGE_CHARACTERS } from './private-threads-limits.js'
 
 /**
  * The private-thread service speaks this protocol with Overlay Desktop over the
@@ -110,6 +110,11 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('get'), owner, threadId: id, page: pageRequest.optional() }).strict(),
   /** The thread's totals and its newest tool calls, or the ones before a cursor. */
   z.object({ method: z.literal('activity'), owner, threadId: id, before: cursor.optional() }).strict(),
+  /** The person's search of one thread. */
+  z.object({
+    method: z.literal('search'), owner, threadId: id,
+    words: z.string().trim().min(1).max(MAX_SEARCH_CHARACTERS), after: cursor.optional(),
+  }).strict(),
   /** A page of the files the thread changed. */
   z.object({ method: z.literal('edits'), owner, threadId: id, after: cursor.optional() }).strict(),
   z.object({
@@ -191,11 +196,21 @@ export type PrivateActivity = {
 }
 export type PrivateEditPage = { edits: { path: string; added: number; removed: number }[]; next: string | null }
 
+export type PrivateMessageSearch = {
+  /** Newest message first. `number` counts messages from 1. */
+  results: { messageId: string; number: number; from: 'person' | 'agent'; excerpt: string }[]
+  /** Send back as `after` for older results. */
+  next: string | null
+  /** False while older messages are still being indexed. `next` then continues with them, even after a page without results. */
+  complete: boolean
+}
+
 export type PrivateResults = {
   list: { threads: PrivateThread[]; running: string[]; next: string | null }
   get: { thread: PrivateThread; running: boolean } & PrivateMessagePage
   activity: PrivateActivity
   edits: PrivateEditPage
+  search: PrivateMessageSearch
   create: { thread: PrivateThread }
   send: { turnId: string }
   stop: { stopped: boolean }

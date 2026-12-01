@@ -145,14 +145,15 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const running = status === 'submitted' || status === 'streaming' || hostRunning
 
   const checkRef = useRef(NOOP)
-  const { listRef, spacerRef, hasContentBelow, isFollowing, onScroll, jumpToLatest } = usePrivateThreadScroll({
+  const { listRef, spacerRef, hasContentBelow, isFollowing, onScroll, jumpToLatest, startJump, isJumping } = usePrivateThreadScroll({
     threadId, messages, sending: status === 'submitted' && messages.at(-1)?.role === 'user',
     onScrolled: useCallback(() => checkRef.current(), []),
   })
   const threadWindow = usePrivateThreadWindow({
     bridge, owner, threadId, paged, initial, tail: messages, setTail: setMessages, running, listRef, isFollowing,
+    startJump, isJumping,
   })
-  const { pages, hasOlder, hasGap, loading, load, check, refresh, showLatest } = threadWindow
+  const { pages, hasOlder, hasGap, loading, load, check, refresh, highlighted, showLatest } = threadWindow
   const showEnd = useCallback(() => {
     showLatest()
     jumpToLatest()
@@ -290,7 +291,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                 {rows.map(({ key, message, continues }, index) => (
                   <Fragment key={key}>
                     {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
-                    <PrivateRow message={message} keep={index >= rows.length - 2}>
+                    <PrivateRow message={message} keep={index >= rows.length - 2} highlighted={message.id === highlighted}>
                       {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
                         <PrivateAgentMessage message={message} agent={agent} continues={continues}
                           streaming={running && index === rows.length - 1}
@@ -390,12 +391,17 @@ function AddKeyNotice({ text }: { text: string }) {
 }
 
 /** Renders a message only near the screen. The live exchange always stays. */
-function PrivateRow({ message, keep, children }: { message: UIMessage; keep: boolean; children: ReactNode }) {
+function PrivateRow({ message, keep, highlighted, children }: {
+  message: UIMessage
+  keep: boolean
+  highlighted: boolean
+  children: ReactNode
+}) {
   const rowProps = { id: roomMessageDomId(message.id), 'data-room-message': message.id }
   const text = message.parts.find((part) => part.type === 'text')?.text ?? ''
   return (
     <NearbyRow rowProps={rowProps} label={text.slice(0, ROW_LABEL_CHARS) || 'Message'} keep={keep}>
-      <div {...rowProps}>{children}</div>
+      <div {...rowProps} className={highlighted ? 'rounded-xl ring-2 ring-(--foreground) ring-offset-4 ring-offset-(--background)' : undefined}>{children}</div>
     </NearbyRow>
   )
 }

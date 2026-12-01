@@ -22,7 +22,7 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Overlay tools token | `POST /api/v1/mcp/private-thread` `{workspaceId, agentId}`, asked for by the desktop main process with its own signed-in session before each turn; sealed `ovmcu_t_` value naming person, workspace and agent, valid one hour, no grant row | desktop `overlayToolsAccess`; `McpAccessService.issuePrivateThreadToken` |
 | Model keys | System keychain through Electron `safeStorage` (`secure-storage/private-model-key-<provider>.enc`); passed to the host per run, in memory | desktop `src/main/services/private-threads-service.ts` |
 | Through Overlay's servers | `POST /api/v1/private-threads/model-access` gives the desktop a one-hour `ovmcu_m_` token (paid workspaces only); the host sends each model call to `POST /api/private-threads/model`, which runs it on Overlay's model gateway or on the agent's provider connection, like a cloud agent call, and streams the parts back. Overlay Desktop says it can do this with the bridge capability `modelRelay` (0.7.1) | host `private-threads-overlay-model.ts`; bridge protocol `private-model-relay.ts`; server `src/server/private-threads/model-relay*.ts` |
-| Bridge | Capability `localThreads` (macOS only for now): `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; with `localThreadPages`, pages for `list` and `get`, `send` with only what is new, `activity` and `edits`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
+| Bridge | Capability `localThreads` (macOS only for now): `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; with `localThreadPages`, pages for `list` and `get`, `send` with only what is new, `activity`, `edits` and `search`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
 | UI | The agent page renders `private_…` ids with `PrivateThreadExperience` (AI SDK `useChat` over `DesktopChatTransport`), never querying Convex with them | `src/features/chat/components/private-threads/` |
 
 The desktop app bans AI SDKs in its own source (`check:no-provider-sdks`), so every model and provider call lives in
@@ -68,6 +68,17 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   messages come in 4,000-character pieces. Each thread has its own search table, made when its first summary is written
   or it is first searched. Search matches whole words, so it can miss text in languages written without spaces; reading always works. Images
   and the recall tools' own results aren't indexed.
+- **People can search a thread.** `localThreads.search` finds what the person or agent said, not tool calls. Every
+  whole word must match, in any order and case. Synced thread search puts the best match first. This puts the newest
+  first, with one result for each message, because that stays fast and its pages can't change while a reply is
+  saved. The store indexes newest first, in batches of at most 100 messages or 1 MB, with other threads running in
+  between. A search waits up to 400 ms, then answers with `complete: false`, and indexing goes on. It only looks at
+  messages newer than the first one not indexed yet, so `next` continues without skipping any. `searchPrivateThread` calls
+  it, and `openMessage` in `usePrivateThreadWindow` opens a result.
+- **Opening a message works as in rooms.** `openMessage` loads the page `around` it if needed, centres it and
+  highlights it for 2 seconds. It returns false if the message isn't in the thread, and throws if the page can't
+  load. Until the jump ends, pages don't load or unload and nothing else moves the reader. The newest messages stay, with the live
+  reply or a waiting request. After a jump, the list follows the end again only once the reader scrolls there.
 - **Deleting is complete.** The thread, its title and its summary leave their owner at once, and its search table is
   dropped. Its messages and activity then go in batches of 500, so other threads keep running, before `delete` returns. The
   host finishes a deletion cut off by quitting when it next starts.
@@ -239,8 +250,8 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   runs the fixture stdio server `src/fixtures/local-mcp-server.mjs`: start and tool list, approval in Ask mode, one
   process shared by turns, idle stop, restart on change, stop on removal and quit, start failures with hidden values.
   `private-threads-store.test.ts` covers updating older databases (including a failed update and going back to an
-  older host), page edges, equal times, oversized messages, one write per save, activity, search, reading back and
-  deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
+  older host), page edges, equal times, oversized messages, one write per save, activity, search (also before
+  indexing finishes), reading back and deletion. `private-threads-progress.test.ts` covers stuck runs, polls, long waits
   and continuing after a pause. `private-threads-turns.test.ts` covers sends without history, forged, stale and repeated approvals, ownership
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
   `private-threads-model-sources.test.ts`

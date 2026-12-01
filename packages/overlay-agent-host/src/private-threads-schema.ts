@@ -32,7 +32,8 @@ const TABLES = `
 /**
  * A thread's text is searched in its own table, `search_<searches.id>`, made when it is first needed. Dropping one
  * table deletes a thread's text and every word of it at once, however long it was, and a search can't reach another
- * thread.
+ * thread. Each row is a piece of what was `said`, or of a tool call the agent has `done`: people search only what was
+ * said, and agents search both.
  *
  * `unindexed` is 0 when a message's tool calls and text are indexed, 1 when its text isn't yet and 2 when neither is.
  * SQLite keeps 0, 1 and "nothing" in the start of a row, so reading it or `from_user` doesn't read the message.
@@ -158,7 +159,7 @@ export function searchTable(db: DatabaseSync, threadId: string, create = false):
   const find = () => db.prepare('SELECT id FROM searches WHERE thread_id = ?').get(threadId) as { id: number } | undefined
   if (!find() && create) {
     const { lastInsertRowid } = db.prepare('INSERT INTO searches (thread_id) VALUES (?)').run(threadId)
-    db.exec(`CREATE VIRTUAL TABLE search_${Number(lastInsertRowid)} USING fts5(text)`)
+    db.exec(`CREATE VIRTUAL TABLE search_${Number(lastInsertRowid)} USING fts5(said, done)`)
   }
   const found = find()
   return found ? `search_${Number(found.id)}` : null

@@ -23,7 +23,7 @@ export const capabilities = [
   "modelRelay",
   /**
    * Private threads are read in pages and a send carries only what is new. `localThreads.get` takes `page`,
-   * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity` and `edits` exist.
+   * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity`, `edits` and `search` exist.
    */
   "localThreadPages",
   "updates",
@@ -177,7 +177,10 @@ export const methodSchemas = {
   "localThreads.list": z
     .object({ owner, page: z.object({ after: cursor.optional() }).strict().optional() })
     .strict(),
-  /** Without `page`, every message. With it (`localThreadPages`), the latest page or the one it names. */
+  /**
+   * Without `page`, every message. With it (`localThreadPages`), the latest page or the one it names. A page `around`
+   * a message that isn't in the thread is empty.
+   */
   "localThreads.get": z
     .object({
       ...thread,
@@ -198,6 +201,14 @@ export const methodSchemas = {
   /** Needs `localThreadPages`: a page of the files the thread changed. */
   "localThreads.edits": z
     .object({ ...thread, after: cursor.optional() })
+    .strict(),
+  /** Needs `localThreadPages`: what was said in one thread that contains every word, newest first. */
+  "localThreads.search": z
+    .object({
+      ...thread,
+      words: z.string().trim().min(1).max(500),
+      after: cursor.optional(),
+    })
     .strict(),
   /** Choosing "Not synced" before the first message creates the thread on this computer only. */
   "localThreads.create": z
@@ -390,6 +401,22 @@ export type LocalThreadEdits = {
   edits: { path: string; added: number; removed: number }[];
   next: string | null;
 };
+export type LocalThreadSearch = {
+  /** One for each message, newest first. `number` counts messages from 1. */
+  results: {
+    messageId: string;
+    number: number;
+    from: "person" | "agent";
+    excerpt: string;
+  }[];
+  /** Send back as `after` for older results. */
+  next: string | null;
+  /**
+   * False while older messages are still being indexed, so these are not all the results. `next` then continues with
+   * them, even after a page without results: ask again in a moment.
+   */
+  complete: boolean;
+};
 export type LocalThreadTurnState = "running" | "finished" | "stopped" | "error";
 export type LocalModelKeys = Record<LocalModelProvider, boolean>;
 /** What an AI tool keeps on this computer, and what it becomes in Overlay when imported. */
@@ -491,6 +518,7 @@ export type Results = {
   };
   "localThreads.activity": LocalThreadActivity;
   "localThreads.edits": LocalThreadEdits;
+  "localThreads.search": LocalThreadSearch;
   "localThreads.create": { thread: LocalThread };
   "localThreads.send": { turnId: string };
   "localThreads.stop": { stopped: boolean };

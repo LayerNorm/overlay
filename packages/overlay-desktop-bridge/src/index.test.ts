@@ -80,6 +80,10 @@ test('private thread pages name one place, and reads without a page still work',
   for (const page of [{ before: 'm', after: 'm' }, { limit: 1000 }, { before: '' }]) assert.equal(get.safeParse({ ...thread, page }).success, false)
   assert.equal(methodSchemas['localThreads.list'].safeParse({ owner: thread.owner, page: { after: '1:a' } }).success, true)
   assert.equal(methodSchemas['localThreads.activity'].safeParse({ ...thread, before: 'x'.repeat(251) }).success, false)
+  const search = methodSchemas['localThreads.search']
+  assert.equal(search.safeParse({ ...thread, words: 'two words', after: '3:0' }).success, true)
+  for (const words of ['', '  ', 'x'.repeat(501)]) assert.equal(search.safeParse({ ...thread, words }).success, false)
+  assert.equal(search.safeParse({ ...thread, words: 'x', allThreads: true }).success, false)
   assert.equal(methodSchemas['localThreads.edits'].safeParse({ threadId: thread.threadId }).success, false)
 })
 

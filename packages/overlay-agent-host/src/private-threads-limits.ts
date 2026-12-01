@@ -36,7 +36,14 @@ export const RECALL_RESULT_CHARACTERS = 12_000
 export const RECALL_PAGE_PIECES = 40
 export const RECALL_SEARCH_RESULTS = 10
 export const RECALL_EXCERPT_CHARACTERS = 600
-/** Older messages are added to the search index this many at a time, so other threads keep running. */
+/** Messages are added to search in batches of this many or this size (but at least one), so other threads keep running
+ * while a long one is indexed for the first time. */
 export const INDEX_BATCH_SIZE = 100
+export const INDEX_BATCH_BYTES = 1024 * 1024
+/** The person's search waits this long for indexing, then returns what it has and says it isn't finished. */
+export const SEARCH_WAIT_MS = 400
+/** A page of the person's search: one excerpt for each message. */
+export const MESSAGE_SEARCH_RESULTS = 20
+export const MAX_SEARCH_CHARACTERS = 500
 /** A thread's messages are deleted this many at a time (a few milliseconds each), so other threads keep running. */
 export const DELETE_BATCH_SIZE = 500
