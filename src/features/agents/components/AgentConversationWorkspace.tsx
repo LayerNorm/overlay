@@ -23,7 +23,7 @@ import {
   setAgentEditorPanelMode,
 } from '@/shared/agents/agent-editor-presentation'
 import { openLauncher } from '../lib/thread-panel-tabs'
-import { nextLauncherId } from './ThreadPanel'
+import { nextLauncherId, PRIVATE_THREAD_PANELS, THREAD_PANELS } from './ThreadPanel'
 import { useThreadPanel } from './use-thread-panel'
 import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 import { AgentRightSidebar } from './AgentRightSidebar'
@@ -206,7 +206,8 @@ function useRequestedAgentScopeRedirect(args: {
 /** A private thread lives only in the desktop app; its id never reaches a Convex query. */
 function threadIdsFrom(requestedThreadId: string | null) {
   const privateThreadId = isPrivateThreadId(requestedThreadId) ? requestedThreadId : null
-  return { requestedThreadId, privateThreadId, conversationId: privateThreadId ? null : requestedThreadId }
+  const conversationId = privateThreadId ? null : requestedThreadId
+  return { requestedThreadId, privateThreadId, conversationId, panels: conversationId ? THREAD_PANELS : PRIVATE_THREAD_PANELS }
 }
 
 /** The private thread on screen, once its agent is known; null for any other thread. */
@@ -272,10 +273,8 @@ function AgentConversationWorkspaceContent() {
   const searchParams = useSearchParams()
   const { activeWorkspaceId } = useWorkspace()
   const agentId = searchParams?.get('agent') ?? searchParams?.get('agentId') ?? null
-  const { requestedThreadId, privateThreadId, conversationId } = threadIdsFrom(searchParams?.get('id') ?? null)
-  const panel = useThreadPanel({
-    threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), hasFiles: !privateThreadId,
-  })
+  const { requestedThreadId, privateThreadId, conversationId, panels } = threadIdsFrom(searchParams?.get('id') ?? null)
+  const panel = useThreadPanel({ threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), panels })
   const [editorMode, setEditorMode] = useState<EditorMode>(null)
   const [panelMode, setPanelModeState] = useState<'dialog' | 'side'>(() => getAgentEditorPanelMode())
   const setPanelMode = useCallback((next: 'dialog' | 'side') => {
@@ -447,6 +446,7 @@ function AgentConversationWorkspaceContent() {
   const agentSidebar = agentId && panel.open ? (
     <AgentRightSidebar
       conversationId={conversationId}
+      panels={panels}
       tabs={panel.tabs}
       onTabsChange={panel.updateTabs}
       onOpenLauncher={() => panel.updateTabs((tabs) => openLauncher(tabs, nextLauncherId()))}

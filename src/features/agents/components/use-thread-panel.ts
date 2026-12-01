@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import {
   THREAD_PANEL_MIN_WIDTH,
+  type ThreadPanelKind,
   getAgentRightSidebarPreferences,
   setAgentRightSidebarPreferences,
 } from '@/shared/agents/agent-right-sidebar-preferences'
@@ -14,6 +15,7 @@ import {
   openPanel,
   panelsOf,
   tabsFromPanels,
+  tabsShowing,
   withoutFileTabs,
   type ThreadPanelTabs,
 } from '../lib/thread-panel-tabs'
@@ -37,12 +39,14 @@ function threadPanelWidth({ width, expanded }: ThreadPanelState): number {
  * An agent thread's right panel: open state, tabs, width and expansion, remembered across visits, plus its
  * shortcuts while a thread is open (⌥T opens a launcher and ⌥F the Files panel).
  */
-export function useThreadPanel({ threadId, threadOpen, hasFiles }: {
+export function useThreadPanel({ threadId, threadOpen, panels }: {
   /** A synced or private thread. It only tells threads apart here, so it is never sent anywhere. */
   threadId: string | null
   threadOpen: boolean
-  hasFiles: boolean
+  /** The panels this thread has. Pass the same ones to the sidebar, so both agree on which tab is showing. */
+  panels: readonly ThreadPanelKind[]
 }) {
+  const hasFiles = panels.includes('files')
   const [panel, setPanel] = useState<ThreadPanelState>(initialThreadPanel)
   // Opened files belong to one thread, so switching threads closes their tabs.
   const [panelThreadId, setPanelThreadId] = useState(threadId)
@@ -77,7 +81,7 @@ export function useThreadPanel({ threadId, threadOpen, hasFiles }: {
     tabs: panel.tabs,
     expanded: panel.expanded,
     width: threadPanelWidth(panel),
-    shownTab: panel.open ? activeTab(panel.tabs) : null,
+    shownTab: panel.open ? activeTab(tabsShowing(panel.tabs, panels)) : null,
     setOpen: (open: boolean) => setPanel((current) => ({ ...current, open })),
     updateTabs: (update: TabsUpdate) => setPanel((current) => ({ ...current, tabs: update(current.tabs) })),
     openFile: (fileId: string) => setPanel((current) => ({ ...current, open: true, tabs: openFile(current.tabs, fileId) })),

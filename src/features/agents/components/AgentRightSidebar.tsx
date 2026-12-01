@@ -7,17 +7,19 @@ import type { useAgentEditorController } from './AgentEditorPage'
 import { AgentComputerTabView } from './AgentComputerTab.parts'
 import { AgentSidebarDetails } from './AgentSidebarDetails'
 import { AgentLibraryTab } from './AgentRightSidebar.parts'
-import { PRIVATE_THREAD_PANELS, THREAD_PANELS, ThreadPanel, type ThreadComputerStatus } from './ThreadPanel'
+import { ThreadPanel, type ThreadComputerStatus } from './ThreadPanel'
 import { openFile, openPanel, type ThreadPanelTabs } from '../lib/thread-panel-tabs'
 import { AgentLibraryPreview } from './AgentLibraryPreview'
 import { AgentSidebarHero } from './AgentSidebarHero.parts'
 import type { useAgentSidebarComputer } from './use-agent-sidebar-computer'
 import { createAgentAutosaveScheduler } from '../lib/agent-autosave-scheduler'
 import { isAgentEditSaveFailure } from '../lib/agent-edit-save-result'
+import type { ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
 import { usesOverlayMark } from '@/shared/agents/chief-identity'
 
 export function AgentRightSidebar({
   conversationId,
+  panels,
   tabs,
   onTabsChange,
   onOpenLauncher,
@@ -34,6 +36,7 @@ export function AgentRightSidebar({
 }: {
   /** null in a private thread, whose id must never reach a Convex query. */
   conversationId: string | null
+  panels: readonly ThreadPanelKind[]
   tabs: ThreadPanelTabs
   onTabsChange(update: (tabs: ThreadPanelTabs) => ThreadPanelTabs): void
   onOpenLauncher(): void
@@ -91,7 +94,7 @@ export function AgentRightSidebar({
   return (
     <ThreadPanel
       agentName={agentName}
-      panels={conversationId ? THREAD_PANELS : PRIVATE_THREAD_PANELS}
+      panels={panels}
       hero={hero}
       agent={
         <AgentSidebarDetails
