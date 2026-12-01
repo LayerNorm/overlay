@@ -91,11 +91,11 @@ export function ConvexRoomMessageSubscription({
   const loadedMessages = useMemo(() => {
     const seen = new Set<string>()
     const rows: RoomMessageRecord[] = []
-    for (const { message } of [...mainRows, ...threadRows]) {
+    for (const { message, position } of [...mainRows, ...threadRows]) {
       // Deleted rows stay: the room renders them as tombstones.
       if ((message.conversationId && message.conversationId !== conversationId) || seen.has(message.id)) continue
       seen.add(message.id)
-      rows.push(message as RoomMessageRecord)
+      rows.push({ ...message as RoomMessageRecord, insertedAt: position.insertedAt })
     }
     if (root && !seen.has(root.id)) rows.push({ ...root as RoomMessageRecord, outsideTimeline: true })
     return rows

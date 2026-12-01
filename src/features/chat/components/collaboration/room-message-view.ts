@@ -53,6 +53,8 @@ export type RoomMessageRecord = {
   parts?: RoomMessagePart[]
   agentPlan?: RoomMessageView['plan']
   createdAt: number
+  /** When the server saved it, which orders messages with the same `createdAt`. An unsaved message has none. */
+  insertedAt?: number
   updatedAt?: number
   eventSequence?: number
   editedAt?: number
@@ -79,8 +81,11 @@ export function isRoomAgentResponding(messages: readonly Pick<RoomMessageRecord,
 }
 
 /** Stable ordering and optimistic reconciliation for room messages. */
-export function compareRoomMessageRecords(left: Pick<RoomMessageRecord, 'id' | 'createdAt'>, right: Pick<RoomMessageRecord, 'id' | 'createdAt'>): number {
-  return left.createdAt - right.createdAt || left.id.localeCompare(right.id)
+type OrderedRecord = Pick<RoomMessageRecord, 'id' | 'createdAt' | 'insertedAt'>
+export function compareRoomMessageRecords(left: OrderedRecord, right: OrderedRecord): number {
+  if (left.createdAt !== right.createdAt) return left.createdAt - right.createdAt
+  if (left.insertedAt === right.insertedAt) return left.id.localeCompare(right.id)
+  return (left.insertedAt ?? Number.POSITIVE_INFINITY) - (right.insertedAt ?? Number.POSITIVE_INFINITY)
 }
 
 function isNewerRoomMessage(message: RoomMessageRecord, existing: RoomMessageRecord): boolean {
