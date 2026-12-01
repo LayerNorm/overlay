@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Keep private thread IDs out of analytics, error reports and performance data, and turn off PostHog screen recording in the desktop app, where it could record private messages. Native crash dumps, sent only with diagnostics on, aren't covered.
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.
 - Prepare Agent Host and its bridge protocol 0.9.0, and use 0.9.0 in new computer setup commands. It brings file edits, image viewing, terminal typing and written private thread titles to people's own computers, and is the first Agent Host under the Business Source License.
 - Start the message box at one line and let it grow, in a color that stands out from the page. Its controls, computer, folder, sync and @ menus now share one simple style, with explanations in tooltips, sync on the right below the box, and a single Generate media option.
