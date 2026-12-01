@@ -10,6 +10,7 @@ import {
   panelsOf,
   replaceLauncher,
   selectTab,
+  tabsShowing,
   tabsFromPanels,
   withoutFileTabs,
 } from './thread-panel-tabs'
@@ -59,4 +60,14 @@ test('a link opens as its own tab, is focused when opened again, and closes with
   assert.equal(openLink(linked, 'https://example.com/a').tabs.length, 3)
   assert.deepEqual(panelsOf(linked).tabs, ['progress', 'computer'])
   assert.deepEqual(withoutFileTabs(linked).tabs.map((tab) => tab.id), ['progress', 'computer'])
+})
+
+test('a private thread hides panels it does not have without forgetting them', () => {
+  const state = openFile(openPanel(openPanel({ tabs: [], active: null }, 'agent'), 'files'), 'f1')
+  const onFiles = selectTab(state, 'files')
+  const shown = tabsShowing(onFiles, ['agent', 'computer', 'progress', 'changes'])
+  assert.deepEqual(shown.tabs.map((tab) => tab.kind), ['agent', 'file'])
+  assert.equal(activeTab(shown)?.id, 'agent')
+  assert.deepEqual(panelsOf(onFiles), { tabs: ['agent', 'files'], active: 'files' })
+  assert.equal(tabsShowing(onFiles, ['agent', 'files']), onFiles)
 })

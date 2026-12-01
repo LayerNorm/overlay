@@ -127,6 +127,8 @@ function requestedToolsNote(
         : '- Memory: the user selected memory, but memory is off for this turn. Do not use memory tools or memory context.')
     } else if (toolId === 'browser') {
       lines.push('- Computer browser: use computer_browser on a connected Computer for UI interaction, authenticated browsing, screenshots, or a JS-heavy page. If none is available, explain that the user can connect a Computer to personal chat.')
+    } else if (toolId === 'media') {
+      lines.push('- Generate media: the user asked for an image or video. Create it with the matching media-generation tool.')
     }
   }
   return lines.length > 0

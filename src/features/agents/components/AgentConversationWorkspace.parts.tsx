@@ -1,6 +1,7 @@
 'use client'
 
-import { Bot } from 'lucide-react'
+import { unstyledButton } from '@overlay/ui/control-reset'
+import { Bot, Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
@@ -111,5 +112,25 @@ export function AgentDirectoryScreen({
         </div>
       </AppScreenBody>
     </AppScreenShell>
+  )
+}
+
+export function AgentSettingsButton({ hasAgent, active, onClick }: {
+  hasAgent: boolean
+  active: boolean
+  onClick(): void
+}) {
+  return (
+    <Button variant="ghost"
+      type="button"
+      aria-label={hasAgent ? 'Agent settings' : 'Create agent'}
+      title={hasAgent ? 'Agent settings' : 'Create agent'}
+      onClick={onClick}
+      className={unstyledButton(`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground) ${
+        active ? 'bg-(--surface-subtle) text-(--foreground)' : 'text-(--muted)'
+      }`)}
+    >
+      <Settings size={15} />
+    </Button>
   )
 }

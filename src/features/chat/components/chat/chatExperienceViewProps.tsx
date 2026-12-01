@@ -254,9 +254,6 @@ export function buildChatExperienceViewProps(
               hasComposerText: c.hasComposerText,
             },
             toolState: {
-              showAttachMenu: c.showAttachMenu,
-              setShowAttachMenu: c.setShowAttachMenu,
-              attachMenuRef: c.attachMenuRef,
               selectedToolIds: c.selectedToolIds,
               memoryEnabled: c.memoryEnabled,
               capabilities: c.capabilities,
@@ -265,7 +262,6 @@ export function buildChatExperienceViewProps(
               onRemoveTool: c.removeComposerTool,
             },
             modeState: {
-              onModeChange: c.handleGenerationModeChange,
               generationChip: c.generationChip,
               setGenerationChip: c.handleGenerationChipChange,
               showModeMenu: c.showModeMenu,

@@ -13,6 +13,7 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Agent loop | `overlay-agent-host private --state-dir <userData>/private-threads`, started by Overlay Desktop with a Node.js IPC channel (no port) | `packages/overlay-agent-host/src/private-threads*.ts` |
 | Transcript | `private-threads.sqlite` in that folder (`node:sqlite`, Node 24), AI SDK UI messages saved after every step | `private-threads-store.ts` |
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
+| Titles | One call to the thread's own model after its first message | `private-threads-title.ts` |
 | Context | Before each step, `compactHarnessPrompt` (bridge protocol `agent-context.ts`, shared with the cloud harness) folds older history into a summary written by the thread's model once the prompt passes 80% of the model's context window; the summary and the last message it covers are saved on the thread, so later turns send only what follows it | `private-threads-context.ts` |
 | Overlay tools | Overlay's MCP server `/api/mcp`, called from the host with `@ai-sdk/mcp` for the length of one turn | host `private-threads-overlay-tools.ts`; server `src/server/mcp/private-thread-tools.ts` |
 | Local MCP servers | stdio servers the person runs on this computer: the list in `private-threads/local-mcp-servers.json` (name, command, arguments, folder, names of environment values), the values in one keychain entry per server (`local-mcp-env-<id>.enc`). The host starts them with the official MCP SDK's `StdioClientTransport` and `@ai-sdk/mcp`, shares a running server between turns, stops it after 10 idle minutes, when it is removed or changed, and on quit | desktop `local-mcp-servers.ts`, `private-threads-service.ts`; host `private-threads-local-mcp.ts` |
@@ -37,9 +38,29 @@ bumped.
 - **Folders the page cannot invent.** `create` and `update` accept only `~/Overlay Files`, folders chosen in the system
   folder dialog (`localComputer.chooseFolder`, remembered in `private-threads/folders.json`) and folders already
   approved for this computer's host connection.
-- **Approvals as in cloud threads.** `computer_exec`, starting a `computer_terminal` session or typing into one, typing and keys, and clicks
-  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues. Tool names and inputs match the
+- **Approvals as in cloud threads.** The agent's saved Permissions apply (`privateApprovalMode`): Auto runs everything
+  without asking, anything else asks. Auto applies from the next turn once saved; Ask applies from
+  the next turn as soon as it is chosen, even if it can't be saved (`withUnsavedAsk`), and closing the panel saves at
+  once. An action denied before or after it never
+  runs. Anyone who can edit a shared agent can set it to Auto, as for synced threads on this computer. In Ask,
+  `computer_exec`, starting a `computer_terminal` session or typing into one, typing and keys, and clicks
+  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered. Tool names and inputs match the
   cloud computer tools so tool rows look the same.
+- **The same panel as synced threads, without its cloud conversation.** `AgentRightSidebar` gets a null
+  `conversationId`, so it shows Settings, Cloud computer, Progress and Changes, and leaves out Assignments and Files,
+  which are stored with a cloud conversation. Progress and Changes read the transcript in the page
+  (`privateTranscript`). A private thread id must never reach a Convex query. Settings saves the agent itself. Its
+  model, instructions and Permissions apply to the next turn and its tools decide which Overlay tools and local MCP
+  servers join. Turning off Local computer does not remove this computer's tools, and the reasoning level is not sent,
+  because the desktop app's `localThreads.send` has no field for either.
+- **The agent shows at once.** `privateThreadRows` adds the reply's row when a message is sent, before the desktop app
+  has connected tools or called the model, and the real reply takes over the same row. Scrolling follows synced threads
+  (`usePrivateThreadScroll`): a sent message moves to the top and a streaming reply never moves the reader. The desktop
+  app asks for model and tool access at the same time.
+- **The thread's own model writes its title.** On the first message the host saves the start of it as the title, then
+  makes one extra call to the same model, through the same route, beside the reply (`private-threads-title.ts`). The
+  message never goes to Overlay's title API. It is one small extra call, paid for like the thread's other calls. A failed, late (20 seconds) or unusable answer keeps
+  the first title, and a name the person chose is never replaced. Deleting the thread or quitting stops the call.
 - **Keys are checked, never read back.** `setKey` lists the provider's models with the key before storing it; the page
   only learns which providers have a key. Keys are per computer, not per Overlay account.
 - **Which source runs the model.** The agent's own model (`src/shared/agents/private-model.ts`). An agent on a provider
@@ -93,8 +114,8 @@ bumped.
   the last finished step. Signing out keeps threads on disk.
 - **The conversation is never stored by Overlay.** With a key on the computer, a private turn sends its transcript only
   to the chosen model provider. With a provider connection or Overlay's models, each call (messages and any file
-  contents the agent sends) passes through Overlay's servers to the provider and is not stored. The Cloud sync menu,
-  Settings → Desktop → Model keys and desktop setup say so.
+  contents the agent sends) passes through Overlay's servers to the provider and is not stored. The Cloud sync menu
+  (in the info tip beside Not synced), Settings → Desktop → Model keys and desktop setup say so.
   Overlay tools are called over `/api/mcp` with the arguments of each call; the page never holds the token, and the
   desktop sends it only to its own server's `/api/mcp`. Without a token (signed out, offline) the turn runs with this
   computer's tools only.
@@ -113,7 +134,7 @@ bumped.
   every server, with its environment values from the keychain and the login shell's `PATH` (where `npx` and `uvx`
   live) unless the server sets its own. Servers start with only the basic environment (home, user, `PATH`…) plus their
   own values, in their folder or the home folder. Tools are named `<server>__<tool>`, static tools so the page shows
-  the same row and approval card; in Ask mode every call asks first, since a local server can do anything its command
+  the same tool and approval rows; in Ask mode every call asks first, since a local server can do anything its command
   can. A server that fails to start is left out of the turn and named in the model's instructions, with the end of its
   error output and its environment values hidden. The page never receives environment values; `check` starts a server
   and returns its tool names. Importing again updates the same server (by scan item, or by identical command,

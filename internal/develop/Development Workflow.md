@@ -32,11 +32,13 @@ record; do not keep a separate PR ledger.
 
 ## Branches and worktrees
 
-One task owns one `codex/<slug>` branch and worktree from the latest `origin/main`:
+One task owns one `<agent>/<slug>` branch and worktree from the latest `origin/main`.
+`<agent>` is the agent that creates the branch, in lowercase: `claude`, `codex`,
+`devin` and so on. Keep the name if another agent takes over. For example, Claude runs:
 
 ```bash
 git fetch origin
-git worktree add ../overlay-worktrees/<slug> -b codex/<slug> origin/main
+git worktree add --no-track ../overlay-worktrees/<slug> -b claude/<slug> origin/main
 ```
 
 One worktree covers every surface ([Surfaces](./surfaces.md)). Preserve other

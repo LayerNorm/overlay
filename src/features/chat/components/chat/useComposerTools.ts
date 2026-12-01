@@ -20,7 +20,6 @@ export function useComposerTools({
   setAttachmentError: AttachmentsApi['setAttachmentError']
   setComposerNotice: Dispatch<SetStateAction<string | null>>
 }) {
-  const [showAttachMenu, setShowAttachMenu] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
   const [selectedToolIds, setSelectedToolIds] = useState<ChatToolRequestId[]>(() =>
     defaultChatToolRequestIds({ temporary: false }),
@@ -33,7 +32,6 @@ export function useComposerTools({
     bodyForModel: string
     replyToTurnId?: string
   } | null>(null)
-  const attachMenuRef = useRef<HTMLDivElement>(null)
   const modeMenuRef = useRef<HTMLDivElement>(null)
 
   const clearTransientComposerState = useCallback(() => {
@@ -62,16 +60,6 @@ export function useComposerTools({
   }, [])
 
   useEffect(() => {
-    if (!showAttachMenu) return
-    function handleOutside(e: MouseEvent) {
-      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target as Node))
-        setShowAttachMenu(false)
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [showAttachMenu])
-
-  useEffect(() => {
     if (!showModeMenu) return
     function handleOutside(e: MouseEvent) {
       if (modeMenuRef.current && !modeMenuRef.current.contains(e.target as Node))
@@ -82,8 +70,6 @@ export function useComposerTools({
   }, [showModeMenu])
 
   return {
-    showAttachMenu,
-    setShowAttachMenu,
     showModeMenu,
     setShowModeMenu,
     selectedToolIds,
@@ -92,7 +78,6 @@ export function useComposerTools({
     setMemoryEnabled,
     replyContext,
     setReplyContext,
-    attachMenuRef,
     modeMenuRef,
     clearTransientComposerState,
     resetComposerToolIds,

@@ -13,6 +13,7 @@ export {
 } from './components/ChatExperienceHeader'
 export * from './components/ai-elements/prompt-input'
 export * from './components/ai-elements/confirmation'
+export * from './components/ai-elements/tool-approval'
 export * from './components/ai-elements/context-meter'
 export * from './components/ChatComposer'
 export * from './components/ComprehensiveModelPicker'

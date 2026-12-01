@@ -200,6 +200,18 @@ function participantsFor(room: Room) {
   })
 }
 
+let newThreads = 0
+/** An empty thread with this agent, as "New thread" creates. */
+function createThread(agentId: string): Room {
+  newThreads += 1
+  const room = agentRoom(`k17convnew${newThreads}x`.padEnd(32, '0'), agentId, 'New thread', 0, 'idle', () => [])
+  rooms.push(room)
+  return room
+}
+
+const opened = (room: Room) => ({ conversationId: room.id, title: room.title })
+const threadsOf = (agentId: string) => rooms.filter((room) => room.agentId === agentId)
+
 const roomById = (id: unknown) => rooms.find((room) => room.id === id)
 
 export function installRoomFixtures() {
@@ -238,13 +250,18 @@ export function installRoomFixtures() {
     'collaboration/rooms:runLiveness': null,
     'collaboration/rooms:access': ({ conversationId }: { conversationId: string }) => (roomById(conversationId) ? { canRead: true, canWrite: true, canManage: true } : null),
     'collaboration/rooms:compatibility': { compatibility: { readOnly: false } },
-    'collaboration/rooms:scope': ({ conversationId }: { conversationId: string }) => { const room = ROOMS.find((entry) => entry.id === conversationId); return room ? { conversationType: room.kind === 'channel' ? 'channel' : 'dm', scope: 'workspace' } : null },
+    'collaboration/rooms:scope': ({ conversationId }: { conversationId: string }) => { const room = ROOMS.find((entry) => entry.id === conversationId); return room ? { conversationType: room.kind === 'channel' ? 'channel' : 'dm', scope: room.agentId === 'agent_chief' ? 'personal' : 'workspace' } : null },
   })
   defineMutations({
     'agents/threads:resolveMain': ({ agentId }: { agentId: string }) => {
-      const threads = rooms.filter((room) => room.agentId === agentId).sort((a, b) => a.createdAt - b.createdAt)
-      return { conversationId: threads[0]?.id ?? 'k17convlaunch0000000000000000000', title: threads[0]?.title ?? 'Agent thread' }
+      const threads = threadsOf(agentId).sort((a, b) => a.createdAt - b.createdAt)
+      return opened(threads[0] ?? createThread(agentId))
     },
+    'agents/threads:resolveLatestActivity': ({ agentId }: { agentId: string }) => {
+      const threads = threadsOf(agentId).sort((a, b) => b.lastModified - a.lastModified)
+      return opened(threads[0] ?? createThread(agentId))
+    },
+    'agents/threads:create': ({ agentId }: { agentId: string }) => opened(createThread(agentId)),
   })
   route('POST', /^\/api\/v1\/conversations\/direct-messages$/, () => ({ directMessage: { conversationId: 'k17convdmsam00000000000000000000' } }))
 }

@@ -307,8 +307,6 @@ export function useChatExperienceController({
   } = useChatAttachments()
 
   const {
-    showAttachMenu,
-    setShowAttachMenu,
     showModeMenu,
     setShowModeMenu,
     selectedToolIds,
@@ -317,7 +315,6 @@ export function useChatExperienceController({
     setMemoryEnabled,
     replyContext,
     setReplyContext,
-    attachMenuRef,
     modeMenuRef,
     clearTransientComposerState,
     resetComposerToolIds,
@@ -1300,9 +1297,6 @@ export function useChatExperienceController({
     composerNotice,
     nativeThreadSafety,
     startNewNativeThread,
-    showAttachMenu,
-    setShowAttachMenu,
-    attachMenuRef,
     showModeMenu,
     setShowModeMenu,
     modeMenuRef,

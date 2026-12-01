@@ -106,6 +106,10 @@ use Option only, so they never take a browser or text-editing command, and they
 do nothing while a dialog is open. There is no Terminal tab: commands the agent
 ran are tool rows in the transcript and in Progress. With four or more tabs, inactive tabs shrink to their icons.
 
+A private thread (not synced) has the same panel without Assignments and Files, which need a cloud conversation
+(`PRIVATE_THREAD_PANELS`). `tabsShowing` hides those tabs there but keeps them for synced threads, and ⌥F does
+nothing. See `private-threads.md`.
+
 ## Assignments
 
 `collaboration/agentAssignments:forConversation` returns, for each assignment,

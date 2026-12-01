@@ -71,7 +71,7 @@ import {
   takePendingCollaborationMessage,
 } from '../lib/pending-collaboration-message'
 import { shouldRenameAgentThread } from '../lib/agent-thread-title'
-import { defaultMemoryEnabled } from '@/shared/chat/tool-requests'
+import { defaultMemoryEnabled, type ChatToolRequestId } from '@/shared/chat/tool-requests'
 import { prefetchTitle } from '@/features/chat/lib/generate-title'
 import {
   compareRoomMessageRecords,
@@ -972,6 +972,7 @@ export function useSendMessage({
   soloAgentParticipant,
   messagesRef,
   memoryEnabled,
+  requestedToolIds,
   commitDraftConversation,
   setAgentResponding,
   messages,
@@ -998,6 +999,7 @@ export function useSendMessage({
   soloAgentParticipant: ConversationParticipant | null
   messagesRef: RefObject<OptimisticMessage[]>
   memoryEnabled: boolean
+  requestedToolIds: ChatToolRequestId[]
   commitDraftConversation: () => void
   setAgentResponding: Dispatch<SetStateAction<string | null>>
   messages: OptimisticMessage[]
@@ -1249,6 +1251,8 @@ export function useSendMessage({
         clientNonce,
         mentionedPrincipalIds,
         memoryEnabled,
+        // Chosen in the main message box, so a reply in a side thread doesn't use them.
+        ...(requestedToolIds.length && !threadRootMessageId ? { requestedToolIds } : {}),
         threadRootMessageId,
         ...(options?.includedItems?.length ? { includedItems: options.includedItems } : {}),
         ...(options?.currentTab ? { currentTab: options.currentTab } : {}),
@@ -1362,12 +1366,10 @@ export function useRoomComposer({
 }) {
   // ── composer state (identical wiring to the personal chat composer) ─────────
   const [isDragging, setIsDragging] = useState(false)
-  const [showAttachMenu, setShowAttachMenu] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
   const [replyContext, setReplyContext] = useState<
     { snippet: string; bodyForModel: string; replyToTurnId?: string } | null
   >(null)
-  const attachMenuRef = useRef<HTMLDivElement>(null)
   const modeMenuRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<import('./chat-interface/MentionInput').MentionInputHandle>(null)
   const lastTypingSentAt = useRef(0)
@@ -1427,17 +1429,6 @@ export function useRoomComposer({
 
     queueMicrotask(() => setInput(readDraft({ workspaceId: activeWorkspaceId, conversationId })))
   }, [activeWorkspaceId, conversationId, setInput, ])
-
-  useEffect(() => {
-    if (!showAttachMenu) return
-    function handleOutside(event: MouseEvent) {
-      if (attachMenuRef.current && !attachMenuRef.current.contains(event.target as Node)) {
-        setShowAttachMenu(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [showAttachMenu])
 
   /**
    * Reads the agent's reply as it is written. The server persists the finished
@@ -1586,13 +1577,10 @@ export function useRoomComposer({
 
   return {
     isDragging,
-    showAttachMenu,
-    setShowAttachMenu,
     showModeMenu,
     setShowModeMenu,
     replyContext,
     setReplyContext,
-    attachMenuRef,
     modeMenuRef,
     composerRef,
     handleComposerInputChange,
@@ -2295,6 +2283,12 @@ export function useDirectMessageRoom({
   const [memoryEnabled, setMemoryEnabled] = useState(() =>
     defaultMemoryEnabled({ temporary: false }),
   )
+  const [requestedToolIds, setRequestedToolIds] = useState<ChatToolRequestId[]>([])
+  const [toolsConversationId, setToolsConversationId] = useState(conversationId)
+  if (toolsConversationId !== conversationId) {
+    setToolsConversationId(conversationId)
+    setRequestedToolIds([])
+  }
   const [mentions, setMentions] = useState<MentionItem[]>([])
 
   const room = useRoomState(activeWorkspaceId, conversationId)
@@ -2414,6 +2408,7 @@ export function useDirectMessageRoom({
     soloAgentParticipant: vm.soloAgentParticipant,
     messagesRef: transcript.messagesRef,
     memoryEnabled,
+    requestedToolIds,
       commitDraftConversation,
     setAgentResponding,
     messages: transcript.messages,
@@ -2606,6 +2601,8 @@ export function useDirectMessageRoom({
     shareOpen,
     setShareOpen,
     memoryEnabled,
+    requestedToolIds,
+    setRequestedToolIds,
     setMemoryEnabled,
     mentions,
     setMentions,

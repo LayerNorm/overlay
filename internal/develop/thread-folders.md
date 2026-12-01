@@ -50,7 +50,8 @@ workspace computers) is in `todos.md`.
   (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. The UI shows plain labels instead of menus.
 - **Where the choice is made.** The desktop app shows "Runs on" and the folder under the message box; a new thread
   defaults to this computer once it has connected, and to the cloud before that. The web shows nothing under the
-  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder"); a
+  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which
+  opens the same folder rows as the desktop app); a
   chosen folder shows as a small removable label.
 - **A local thread continues only on its computer.** It is saved to the cloud like every thread, so it can be read
   anywhere, but in a browser or on another computer a notice naming its computer replaces the message box. This is a

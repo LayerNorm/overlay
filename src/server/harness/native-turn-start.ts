@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { start } from 'workflow/api'
+import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { CurrentTab } from '@/shared/chat/current-tab'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import { ActEntitlementService } from '@/server/conversations/ActEntitlementService'
@@ -20,6 +21,8 @@ type NativeTurnStartInput = {
   runId: string
   memoryEnabled: boolean
   currentTab?: CurrentTab
+  /** Tools the person chose for this message. They ask for a tool and never grant one. */
+  requestedToolIds?: readonly ChatToolRequestId[]
   threadRootMessageId?: string
 }
 
