@@ -87,9 +87,9 @@ test('computer_open_url falls back to xdg-open only for desktop_unsupported', as
 
 test('stopping browser debugging blocks late actions only when a person takes control, and needs no desktop', async () => {
   const computer = fakeComputer(false)
-  await stopComputerBrowserDebug(computer.instance, { block: true })
-  await stopComputerBrowserDebug(computer.instance, { block: false })
-  assert.deepEqual(computer.requests.filter(request => request.command === 'browser_debug_stop').map(request => request.blockSeconds), [300, 0])
+  await stopComputerBrowserDebug(computer.instance, { block: true, control: 'user:1' })
+  await stopComputerBrowserDebug(computer.instance, { block: false, control: 'user:1' })
+  assert.deepEqual(computer.requests.filter(request => request.command === 'browser_debug_stop').map(request => [request.blockId, request.blockSeconds]), [['user:1', 300], ['user:1', 0]])
 })
 
 test('browser snapshot is formatted as text with refs and bounds', async () => {

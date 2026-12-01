@@ -24,13 +24,10 @@ export class PrivatePlan {
   constructor(private steps: RunPlanItem[], private readonly save: (steps: readonly RunPlanItem[]) => void) {}
 
   set(steps: readonly Pick<RunPlanItem, 'id' | 'title'>[]): RunPlanItem[] {
-    // A plan after a finished one may be a new plan that reuses its IDs, so only unchanged steps stay finished.
-    const finished = this.finished
     const before = new Map(this.steps.map(step => [step.id, step]))
-    this.steps = steps.map(({ id, title }) => {
-      const step = before.get(id)
-      return { id, title, status: step && (!finished || step.title === title) ? step.status : 'pending' }
-    })
+    // After a finished plan, a reused ID with another title means this is a new plan, so nothing in it is done yet.
+    const fresh = this.finished && steps.some(({ id, title }) => before.has(id) && before.get(id)!.title !== title)
+    this.steps = steps.map(({ id, title }) => ({ id, title, status: fresh ? 'pending' : before.get(id)?.status ?? 'pending' }))
     this.save(this.steps)
     return this.steps
   }

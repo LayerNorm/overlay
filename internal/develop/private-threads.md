@@ -217,15 +217,16 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   doesn't count.
 - **Plans** are optional and saved with the thread, in the `plan` column. It is added without a new database version, so
   hosts from before plans can still open the file. After compaction, an unfinished plan is added to the instructions
-  word for word. A changed step keeps its status while the plan is unfinished. After a finished plan, only steps with the
-  same ID and title do, because a new plan may reuse IDs. Deleting a thread clears its plan. Its command logs go before
+  word for word. A changed step keeps its status while the plan is unfinished. After a finished plan, a reused
+  ID with another title means a new plan, so every step starts as pending. Deleting a thread clears its plan. Its command logs go before
   its database row, so if they can't be deleted, the next start tries again.
 - **Versions.** The page sends `questions: true` only to a desktop app with both `threadQuestions` and
   `localThreadPages`. The app reports `threadQuestions` when its bundled host has `overlay-private-thread-questions` and
   thread pages. Otherwise agents aren't offered the tool.
 - **Terminal sessions.** An approval or question ends the turn, so a thread's sessions stay open while one is pending. They stop, by force if needed, when
   a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. Before stopping one, the host
-  checks its start time, because after a session ends or the computer restarts, its process number can belong to another program. A thread never stops another's sessions.
+  compares the process with the one it started (`process-identity.ts`), because after a session ends or the computer restarts, its
+  process number can belong to another program. If it can't tell, it stops the command. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
 - **Runs have no step limit.** A run ends when the model is done, on Stop, on an error or when it's stuck. Through

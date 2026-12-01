@@ -40,6 +40,10 @@ test('a wait continues while the Mac is offline, but ends when access is lost', 
   await expect(readPersonalHarnessJob(input, job)).rejects.toThrow('failed')
   mocks.refresh.mockRejectedValueOnce(new Error('revoked'))
   await expect(readPersonalHarnessJob(input, job)).rejects.toThrow('revoked')
+  mocks.execute.mockClear()
+  mocks.refresh.mockResolvedValueOnce({ ...input.context, accountAllowedToolIds: ['read_file'] })
+  await expect(readPersonalHarnessJob(input, job)).rejects.toThrow('can no longer use')
+  expect(mocks.execute).not.toHaveBeenCalled()
 })
 
 test('transcript or argument approval cannot bypass a fresh personal approval requirement', async () => {

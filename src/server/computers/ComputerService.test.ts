@@ -58,7 +58,7 @@ function service(overrides: {
   agents?: Record<string, { visibility: 'workspace' | 'creator'; createdByPrincipalId: string; personalChiefOwnerUserId?: string }>
   assertCanRun?: () => Promise<void>
   requireExecution?: typeof requireWorkspaceExecution
-  stopBrowserDebug?: (input: { block: boolean }) => Promise<void>
+  stopBrowserDebug?: (input: { block: boolean; control: string }) => Promise<void>
 } = {}) {
   const repository = overrides.repository ?? new MemoryRepository()
   const agents = overrides.agents ?? {}
@@ -135,6 +135,31 @@ test('computer control can be taken and released by an authorized workspace memb
   const released = await svc.releaseControl({ actor: otherMember, workspaceId: 'ws-1', computerId: computer.id })
   assert.equal(released.controlledByUserId, undefined)
   assert.equal(released.controlTakenAt, undefined)
+})
+
+test('handing back never ends a takeover that came after it, or removes its recording block', async () => {
+  const calls: { block: boolean; control: string }[] = []
+  let duringHandback: (() => Promise<unknown>) | undefined
+  const { svc, repository } = service({
+    stopBrowserDebug: async (input: { block: boolean; control: string }) => {
+      calls.push(input)
+      if (!input.block) { const take = duringHandback; duringHandback = undefined; await take?.() }
+    },
+  })
+  await repository.create({
+    id: 'handed', workspaceId: 'ws-1', ownerType: 'user', ownerId: 'user-1', provider: 'box',
+    providerRef: 'provider-ref', size: 'default', status: 'ready', name: null, createdBy: 'user-1',
+    createdAt: 1, updatedAt: 1, lastActiveAt: 1, controlledByUserId: 'earlier', controlTakenAt: 5,
+  })
+  const args = { actor: member, workspaceId: 'ws-1', computerId: 'handed' }
+  duringHandback = () => svc.takeControl(args)
+  const result = await svc.releaseControl(args)
+  assert.equal(result.controlledByUserId, member.userId)
+  const row = await repository.get('handed')
+  assert.equal(row?.controlledByUserId, member.userId)
+  assert.deepEqual(calls.map(({ block, control }) => [block, control]), [
+    [false, 'earlier:5'], [true, `${member.userId}:${row?.controlTakenAt}`],
+  ])
 })
 
 test('a takeover that fails leaves one that succeeded at the same time alone', async () => {

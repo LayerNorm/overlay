@@ -6,7 +6,8 @@
 import { startOfText } from '@layernorm/overlay-agent-bridge-protocol'
 
 export const HIDDEN = '[hidden]'
-const MAX_INPUT = 4_000
+/** Callers that cut text first keep one character more, so a value cut in the middle is still noticed and dropped. */
+export const MAX_INPUT = 4_000
 const MAX_URL = 500
 const MAX_TEXT = 1_000
 

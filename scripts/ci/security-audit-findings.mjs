@@ -23,8 +23,8 @@ function affectedPackages(report, installed, satisfies) {
  * - `existing`: the base already has the problem, so this change is not blocked. The daily audit of main fails for it.
  * - `allowed`: covered by a valid exception.
  *
- * Replacing one affected version with another adds nothing. An extra affected version does, and so does replacing one
- * with a valid exception, because the exception was reviewed only for that version.
+ * Any affected version the base doesn't have is added, even if it replaces another one: exceptions and past decisions
+ * cover single versions.
  */
 export function auditFindings({ report, installed, base, exceptions, today, satisfies }) {
   const findings = { failures: [], existing: [], allowed: [] }
@@ -32,15 +32,12 @@ export function auditFindings({ report, installed, base, exceptions, today, sati
   for (const [key, ids] of affectedPackages(report, installed, satisfies)) {
     const advisory = key.split(' ')[1]
     const earlier = before.get(key) ?? new Set()
-    const added = [...ids].filter((id) => !earlier.has(id))
-    const exceptionFor = (id) => exceptions.find((entry) => entry.package === id && entry.advisories.includes(advisory))
-    const removed = [...earlier].filter((id) => !ids.has(id) && !(exceptionFor(id)?.expires >= today))
     for (const id of ids) {
-      const exception = exceptionFor(id)
+      const exception = exceptions.find((entry) => entry.package === id && entry.advisories.includes(advisory))
       const finding = { id, advisory, chains: installed.get(id).chains, expired: exception?.expires }
       if (exception && exception.expires >= today) findings.allowed.push(finding)
       // Without a base, nothing was there earlier, so everything else is a failure.
-      else if (earlier.has(id) || added.length <= removed.length) findings.existing.push(finding)
+      else if (earlier.has(id)) findings.existing.push(finding)
       else findings.failures.push(finding)
     }
   }

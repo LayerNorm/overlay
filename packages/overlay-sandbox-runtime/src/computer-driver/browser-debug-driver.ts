@@ -87,7 +87,8 @@ def debug_console_entry(method, params):
     if method == "Runtime.consoleAPICalled":
         kind = debug_text(params.get("type"))
         frame = debug_first_frame(params)
-        arguments = [debug_remote_value(value)[:DEBUG_MAX_INPUT] for value in (params.get("args") or [])[:20]]
+        # One character over the limit, so a value cut in the middle is still noticed and dropped.
+        arguments = [debug_remote_value(value)[:DEBUG_MAX_INPUT + 1] for value in (params.get("args") or [])[:20]]
         level = "error" if kind in ("error", "assert") else kind if kind in ("warning", "debug", "info") else "log"
         return (params.get("timestamp"), level, join_debug_arguments(arguments), frame.get("url"), debug_line(frame.get("lineNumber")))
     if method == "Runtime.exceptionThrown":
@@ -340,13 +341,20 @@ def browser_debug_call(request):
     return response
 
 
+def browser_debug_blocks():
+    """Each takeover's own block and when it ends, without the ones that ended."""
+    with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
+        with open(browser_debug_path("blocks.json"), "r", encoding="utf-8") as handle:
+            return {name: until for name, until in json.load(handle).items() if time.time() < until}
+    return {}
+
+
 def browser_debug_start():
-    blocked_until = 0
-    with contextlib.suppress(OSError, ValueError):
-        with open(browser_debug_path("blocked_until"), "r", encoding="utf-8") as handle:
-            blocked_until = float(handle.read())
-    if time.time() < blocked_until:
-        raise DriverError("user_in_control", "The user has taken control of this Computer. Wait for them to hand it back.")
+    if browser_debug_blocks():
+        raise DriverError(
+            "user_in_control",
+            "A person is taking control of this Computer, or just had it. Wait for them to hand it back, or try again in a few minutes.",
+        )
     child = subprocess.Popen(
         [sys.executable, os.path.abspath(__file__), json.dumps({"command": "browser_debug_serve"})],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -402,10 +410,20 @@ def browser_viewport_changed():
 
 
 def browser_debug_stop(request):
-    """Ends the session and forgets its entries. blockSeconds keeps actions already under way from starting another."""
+    """
+    Ends the session and forgets its entries. blockSeconds keeps actions already under way from starting another, and 0
+    removes the block. Each takeover has its own (blockId), so handing one back never removes another's.
+    """
     block_seconds = required_integer(request.get("blockSeconds", 0), "blockSeconds", 0, 600)
+    block_id = request.get("blockId")
+    if not isinstance(block_id, str) or not block_id or len(block_id) > 500:
+        raise DriverError("invalid_input", "blockId must be between 1 and 500 characters.")
     with browser_debug_lock():
-        terminal_write_text(browser_debug_path("blocked_until"), str(time.time() + block_seconds if block_seconds else 0))
+        blocks = browser_debug_blocks()
+        blocks.pop(block_id, None)
+        if block_seconds:
+            blocks[block_id] = time.time() + block_seconds
+        terminal_write_text(browser_debug_path("blocks.json"), json.dumps(blocks))
         if not browser_debug_running():
             return {"success": True}
         with contextlib.suppress(OSError, ValueError, DriverError):

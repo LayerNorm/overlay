@@ -33,5 +33,5 @@ test('a new plan after a finished one starts fresh, but a finished step keeps it
   plan.update('2', 'done')
   assert.deepEqual(plan.set([{ id: '2', title: 'Fix it' }, { id: '3', title: 'Test it' }]).map(step => step.status), ['done', 'pending'])
   plan.update('3', 'skipped')
-  assert.deepEqual(plan.set([{ id: '2', title: 'Design billing' }, { id: '3', title: 'Deploy' }]).map(step => step.status), ['pending', 'pending'])
+  assert.deepEqual(plan.set([{ id: '2', title: 'Design billing' }, { id: '3', title: 'Test it' }]).map(step => step.status), ['pending', 'pending'])
 })

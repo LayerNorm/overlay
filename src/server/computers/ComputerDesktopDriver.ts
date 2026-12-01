@@ -455,10 +455,12 @@ const BROWSER_DEBUG_BLOCK_SECONDS = 300
 
 /**
  * Ends network recording and the changed viewport on a cloud Computer, and deletes what was recorded. `block` keeps
- * an action that is already under way from starting a new recording.
+ * an action that is already under way from starting a new recording. `control` names one takeover: only its own
+ * block is added or removed.
  */
-export async function stopComputerBrowserDebug(instance: SandboxInstance, input: { block: boolean }): Promise<void> {
+export async function stopComputerBrowserDebug(instance: SandboxInstance, input: { block: boolean; control: string }): Promise<void> {
   await runComputerDriverCommand(instance, 'browser_debug_stop', {
+    blockId: input.control,
     blockSeconds: input.block ? BROWSER_DEBUG_BLOCK_SECONDS : 0,
   }, { requireDesktop: false })
 }

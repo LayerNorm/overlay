@@ -3,7 +3,6 @@ import { constants } from 'node:fs'
 import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { uptime } from 'node:os'
 import { join } from 'node:path'
 import {
   COMPUTER_TERMINAL_INPUT_MAX_BYTES,
@@ -14,6 +13,7 @@ import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { localShell } from './local-tools-exec.js'
 import { resolveLocalWorkingDirectory } from './local-tools-paths.js'
+import { groupStartTimes, processIdentity, type ProcessIdentity } from './process-identity.js'
 
 /**
  * Machine-owned terminal sessions with the same ids, limits and result shapes
@@ -25,8 +25,6 @@ const DEFAULT_READ_BYTES = 32 * 1024
 const MAX_READ_BYTES = 64 * 1024
 const CANCEL_WAIT_MS = 1_000
 const READ_POLL_MS = 100
-/** `ps` shows whole seconds, and a busy computer can be slow to start a command. */
-const START_TOLERANCE_MS = 30_000
 const KEEP_AWAKE_MAX_SECONDS = 12 * 60 * 60
 const run = promisify(execFile)
 
@@ -115,6 +113,7 @@ export class LocalTerminals {
         })
         child.unref()
         await writeFile(join(directory, 'pid'), String(pid), { mode: 0o600 })
+        await writeFile(join(directory, 'identity'), JSON.stringify(await processIdentity(pid)), { mode: 0o600 })
         keepAwakeFor(pid)
         return { id, pid, ...(interactive ? { inputOffset: 0 } : {}) }
       } catch (_error) {
@@ -255,18 +254,23 @@ export class LocalTerminals {
   }
 
   /**
-   * Whether a session's process group is running and still its own. Old sessions stay on disk, and after they end, or
-   * the computer restarts, their number can belong to another program. While any process of a group lives, its number
-   * can't be reused, so only a group whose first process is running needs a closer look.
+   * Whether a session's process group is running and still its own. Old sessions stay on disk, and once one has ended,
+   * or the computer has restarted, its number can belong to another program. When that can't be told, it counts as the
+   * session's own, so Stop doesn't leave a command running.
    */
   private async stillOwned(id: string): Promise<boolean> {
     const { directory, pid } = await this.load(id)
     if (!LocalTerminals.groupRunning(pid)) return false
-    const startedAt = Number.parseFloat(await readFile(join(directory, 'started_at'), 'utf8')) * 1000
-    if (startedAt < Date.now() - uptime() * 1000 - START_TOLERANCE_MS) return false
-    const leader = await run('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } })
-      .then(({ stdout }) => Date.parse(stdout.trim()), () => Number.NaN)
-    return Number.isNaN(leader) || Math.abs(leader - startedAt) <= START_TOLERANCE_MS
+    const saved = await readFile(join(directory, 'identity'), 'utf8').then(text => JSON.parse(text) as ProcessIdentity).catch(() => null)
+    const current = await processIdentity(pid)
+    if (saved?.boot && current.boot && saved.boot !== current.boot) return false
+    const ended = await stat(join(directory, 'exit')).then(file => file.mtimeMs, () => null)
+    // The first process writes its exit status last, so one still running after that is another program.
+    if (current.start) return saved?.start ? saved.start === current.start : ended === null
+    if (ended === null) return true
+    // The command ended, but what it left running keeps its group. That began before the command ended.
+    const started = await groupStartTimes(pid)
+    return started === null || started.some(time => time <= ended)
   }
 
   /**

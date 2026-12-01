@@ -1,4 +1,4 @@
-import { joinDebugArguments, sanitizeDebugText, sanitizeDebugUrl } from './browser-debug-sanitize.js'
+import { MAX_INPUT, joinDebugArguments, sanitizeDebugText, sanitizeDebugUrl } from './browser-debug-sanitize.js'
 import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 
@@ -47,7 +47,7 @@ function consoleEntry(method: string, params: Params): ConsoleEntry | null {
   if (method === 'Runtime.consoleAPICalled') {
     const kind = text(params.type)
     const frame = firstFrame(params)
-    const values = (Array.isArray(params.args) ? params.args : []).slice(0, 20).map(value => remoteValue(value).slice(0, 4_000))
+    const values = (Array.isArray(params.args) ? params.args : []).slice(0, 20).map(value => remoteValue(value).slice(0, MAX_INPUT + 1))
     const level = kind === 'error' || kind === 'assert' ? 'error' : ['warning', 'debug', 'info'].includes(kind) ? kind : 'log'
     return { at: at(params.timestamp), level, text: joinDebugArguments(values), url: text(frame.url), line: lineOf(frame.lineNumber) }
   }

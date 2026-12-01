@@ -16,6 +16,7 @@ import {
 import { LocalToolExecutor, LocalToolLoop, type LocalToolClient } from './local-tools'
 import { jpegSize } from './local-tools-macos'
 import { resolveLocalToolPath } from './local-tools-paths'
+import { processIdentity } from './process-identity'
 
 async function fixture() {
   const base = await realpath(await mkdtemp(join(tmpdir(), 'overlay-local-tools-')))
@@ -163,24 +164,46 @@ test('expired logs are removed from every folder, even where no other command ru
 
 test('shutdown stops its own commands, never a program that got an old session\'s number', { skip: posixShellOnly }, async () => {
   const f = await fixture()
-  const other = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
   const root = join(f.base, 'state', 'local-tools', 'terminals')
-  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const alive = (pid: number) => { try { process.kill(-pid, 0); return true } catch { return false } }
+  const zone = process.env.TZ
+  const other = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
+  // Its first process has ended, but the one it left running keeps the group.
+  const leaderless = spawn('/bin/sh', ['-c', 'sleep 30 & exit'], { detached: true, stdio: 'ignore' })
+  const oldSession = async (id: string, pid: number, files: Record<string, string>) => {
+    await mkdir(join(root, id), { recursive: true })
+    for (const [name, text] of Object.entries({ pid: String(pid), started_at: '1', ...files })) await writeFile(join(root, id, name), text)
+    if ('exit' in files) await utimes(join(root, id, 'exit'), new Date(1_000), new Date(1_000))
+  }
   try {
-    await new Promise(resolve => other.once('spawn', resolve))
-    // An hour ago, and before this computer last started.
-    for (const [id, startedAt] of [['t-000000000001', Date.now() / 1000 - 3_600], ['t-000000000002', 1_000]] as const) {
-      await mkdir(join(root, id), { recursive: true })
-      await writeFile(join(root, id, 'pid'), String(other.pid))
-      await writeFile(join(root, id, 'started_at'), String(startedAt))
+    await Promise.all([new Promise(resolve => other.once('spawn', resolve)), new Promise(resolve => leaderless.once('exit', resolve))])
+    const now = await processIdentity(other.pid!)
+    assert.ok(now.boot && now.start)
+    await oldSession('t-000000000001', other.pid!, { identity: JSON.stringify({ ...now, start: 'earlier' }) })
+    await oldSession('t-000000000002', other.pid!, { identity: JSON.stringify({ ...now, boot: 'earlier' }) })
+    await oldSession('t-000000000003', other.pid!, { exit: '0' })
+    await oldSession('t-000000000004', leaderless.pid!, { exit: '0', identity: JSON.stringify({ ...now, start: 'earlier' }) })
+
+    const start = async (command: string) => {
+      const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: { command } }))
+      assert.ok(started.ok)
+      return Number(started.result.pid)
     }
-    const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: { command: 'sleep 30' } }))
-    assert.ok(started.ok)
+    process.env.TZ = 'America/New_York'
+    const own = [await start('sleep 30'), await start('sleep 30 > /dev/null 2>&1 & exit 0')]
+    process.env.TZ = 'Asia/Tokyo'
+    await new Promise(resolve => setTimeout(resolve, 1_500))
+    assert.deepEqual(own.map(alive), [true, true])
     await f.executor.shutdown()
-    assert.equal(alive(other.pid!), true)
-    const list = await f.executor.execute(call({ kind: 'driver', command: 'terminal_read', args: { id: started.result.id } }))
-    assert.equal(list.ok && list.result.running, false)
-  } finally { other.kill('SIGKILL'); await f.executor.shutdown(); await f.cleanup() }
+    assert.deepEqual(own.map(alive), [false, false], 'its own commands, and what one left running')
+    assert.deepEqual([other.pid!, leaderless.pid!].map(alive), [true, true], 'other programs')
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+    for (const child of [other, leaderless]) try { process.kill(-child.pid!, 'SIGKILL') } catch { /* already gone */ }
+    await f.executor.shutdown()
+    await f.cleanup()
+  }
 })
 
 test('files are written atomically, read back with limits and listed', async () => {

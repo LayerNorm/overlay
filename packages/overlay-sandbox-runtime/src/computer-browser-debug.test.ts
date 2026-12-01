@@ -198,13 +198,16 @@ test('taking control ends recording, deletes it and keeps late actions from star
   const chrome = await fakeChrome(t)
   const { browser, run } = createDriver(t, chrome.port)
   await browser('network')
-  assert.deepEqual(await run('browser_debug_stop', { blockSeconds: 150 }), { success: true })
+  assert.deepEqual(await run('browser_debug_stop', { blockId: 'first', blockSeconds: 300 }), { success: true })
   assert.ok(await until(() => chrome.sockets.size === 0))
   for (const result of [await browser('network'), await browser('viewport', { width: 375, height: 812 })]) {
     assert.equal((result.error as { code?: string }).code, 'user_in_control')
   }
   assert.equal(chrome.opened(), 1)
-  assert.deepEqual(await run('browser_debug_stop', {}), { success: true })
+  await run('browser_debug_stop', { blockId: 'second', blockSeconds: 300 })
+  assert.deepEqual(await run('browser_debug_stop', { blockId: 'first' }), { success: true })
+  assert.equal(((await browser('network')).error as { code?: string }).code, 'user_in_control', 'the second takeover is still blocking')
+  assert.deepEqual(await run('browser_debug_stop', { blockId: 'second' }), { success: true })
   assert.equal((await browser('network')).recording, 'started')
 })
 
@@ -213,7 +216,7 @@ test('a session that ignores the stop request is ended anyway', { skip }, async 
   const { browser, run, root } = createDriver(t, chrome.port)
   await browser('network')
   rmSync(join(root, 'session.sock'))
-  assert.deepEqual(await run('browser_debug_stop', {}), { success: true })
+  assert.deepEqual(await run('browser_debug_stop', { blockId: 'any' }), { success: true })
   assert.ok(await until(() => chrome.sockets.size === 0))
 })
 

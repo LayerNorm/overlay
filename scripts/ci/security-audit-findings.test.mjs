@@ -38,22 +38,22 @@ test('a change that adds a vulnerable package fails', () => {
   assert.deepEqual(audit(packages('match@4.0.7'), new Map()).failures, ['match@4.0.7 GHSA-match'], 'a new workspace has no earlier packages')
 })
 
-test('replacing an affected version adds only its new problems, but a second affected copy is added', () => {
+test('an affected version the base does not have is added, whether it replaces another or not', () => {
   const replaced = audit(packages('spawn@7.0.6'), packages('spawn@7.0.5'))
-  assert.deepEqual(replaced, { failures: ['spawn@7.0.6 GHSA-second'], existing: ['spawn@7.0.6 GHSA-spawn'], allowed: [] })
+  assert.deepEqual(replaced.failures, ['spawn@7.0.6 GHSA-spawn', 'spawn@7.0.6 GHSA-second'])
   const copied = audit(packages('spawn@7.0.5', 'spawn@7.0.6'), packages('spawn@7.0.5'))
   assert.deepEqual(copied.failures, ['spawn@7.0.6 GHSA-spawn', 'spawn@7.0.6 GHSA-second'])
   assert.deepEqual(copied.existing, ['spawn@7.0.5 GHSA-spawn'])
 })
 
-test('replacing a version that has an exception needs a new review', () => {
+test('a version that replaces one with an exception fails, even if the change also removes the exception', () => {
   const ranges = { match: [advisory('GHSA-match', '4.0.6,4.0.7')] }
-  const replace = (expires) => auditFindings({
-    report: ranges, installed: packages('match@4.0.6'), base: packages('match@4.0.7'), today, satisfies,
-    exceptions: [{ package: 'match@4.0.7', advisories: ['GHSA-match'], expires }],
-  })
-  assert.deepEqual(replace(today).failures.map(({ id }) => id), ['match@4.0.6'])
-  assert.deepEqual(replace('2026-12-01').existing.map(({ id }) => id), ['match@4.0.6'], 'an expired one was already a problem')
+  for (const exceptions of [[{ package: 'match@4.0.7', advisories: ['GHSA-match'], expires: today }], []]) {
+    const found = auditFindings({
+      report: ranges, installed: packages('match@4.0.6'), base: packages('match@4.0.7'), today, satisfies, exceptions,
+    })
+    assert.deepEqual(found.failures.map(({ id }) => id), ['match@4.0.6'])
+  }
 })
 
 test('moving a vulnerable development package into production adds the problem', () => {

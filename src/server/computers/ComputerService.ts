@@ -55,6 +55,11 @@ export class ComputerServiceError extends Error {
   }
 }
 
+/** Names one takeover, so handing back can only end that one. */
+function controlOf(computer: Pick<Computer, 'controlledByUserId' | 'controlTakenAt'>): string {
+  return `${computer.controlledByUserId ?? ''}:${computer.controlTakenAt ?? ''}`
+}
+
 export class ComputerService {
   constructor(private readonly dependencies: {
     repository: ComputerRepository
@@ -66,7 +71,7 @@ export class ComputerService {
     limits?: ((input: { workspaceId: string; ownerType: ComputerOwnerType }) => Promise<ComputerLimits | undefined> | ComputerLimits | undefined) | ComputerLimits
     lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation' | 'peek'>
     /** Ends browser debugging on a machine and deletes what it recorded (`stopComputerBrowserDebug`). */
-    stopBrowserDebug: (instance: SandboxInstance, input: { block: boolean }) => Promise<void>
+    stopBrowserDebug: (instance: SandboxInstance, input: { block: boolean; control: string }) => Promise<void>
   }) {}
 
   /**
@@ -141,12 +146,9 @@ export class ComputerService {
     }
     // Recording stops first, and can't restart for longer than any agent action already under way when control is
     // saved. If that can't be confirmed, nothing was saved, so there is nothing to undo that another takeover relies on.
-    await this.stopBrowserDebug(computer, args.actor.userId, true)
-    const updated = await this.dependencies.repository.takeControl(
-      computer.id,
-      args.actor.userId,
-      Date.now(),
-    )
+    const controlTakenAt = Date.now()
+    await this.stopBrowserDebug({ ...computer, controlledByUserId: args.actor.userId, controlTakenAt }, args.actor.userId, true)
+    const updated = await this.dependencies.repository.takeControl(computer.id, args.actor.userId, controlTakenAt)
     if (!updated) {
       throw new ComputerServiceError('not_ready', 'Only ready computers can be taken over', 409)
     }
@@ -164,6 +166,9 @@ export class ComputerService {
     if (computer.controlledByUserId && computer.status === 'ready') {
       await this.stopBrowserDebug(computer, args.actor.userId, false)
     }
+    // That takes a moment. If someone else took control meanwhile, it is theirs now.
+    const current = await this.dependencies.repository.get(computer.id)
+    if (current && controlOf(current) !== controlOf(computer)) return current
     return await this.dependencies.repository.releaseControl(computer.id, Date.now()) ?? computer
   }
 
@@ -174,7 +179,7 @@ export class ComputerService {
         await this.dependencies.lifecycle.withOwnerOperation({
           actorUserId, workspaceId: computer.workspaceId, ownerType: computer.ownerType, ownerId: computer.ownerId,
           actionDeadlineMs: 60_000,
-          operation: async (_current, instance) => await this.dependencies.stopBrowserDebug(instance, { block }),
+          operation: async (_current, instance) => await this.dependencies.stopBrowserDebug(instance, { block, control: controlOf(computer) }),
         })
         return
       } catch (error) {

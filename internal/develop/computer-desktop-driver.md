@@ -47,8 +47,10 @@ Browser-writing actions share the desktop input lock. Snapshot and tab listing a
   because the control under the pointer is unknown. macOS screen input has never had this check.
 - **Takeover blocks all three.** Recording is stopped and deleted first, and can't restart for 300 seconds. Only then is
   control saved. The block outlasts any agent action already under way (up to 120 seconds) and the takeover itself. If
-  it can't be confirmed, the takeover returns 503 and saves nothing, so it can't undo another one. Handing back checks
-  again first. Both make one machine call, so they are slower. Chromium's own console history can still include messages
+  it can't be confirmed, the takeover returns 503 and saves nothing, so it can't undo another one. Each takeover has its
+  own block, named by the person and time saved with it. Handing back checks again first and removes only its own
+  block. If someone else took control meanwhile, handing back leaves theirs alone. That check and the release are two
+  steps, so a takeover saved between them can still be released. Both make one machine call, so they are slower. Chromium's own console history can still include messages
   from the takeover.
 - **Older hosts** (no `browser_debug` feature) get `browser_debug_unsupported` before anything is sent.
 

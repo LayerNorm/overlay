@@ -55,6 +55,10 @@ export async function readPersonalHarnessJob(
   ])
   const toolName = 'computer_terminal'
   const context = await refreshPersonalHarnessAccess(input.access, input.context, toolName, { renewalMode: true, renewLease: true })
+  // Refreshing access only takes a lost tool off this list, so a wait must stop here.
+  if (context.accountAllowedToolIds && !context.accountAllowedToolIds.includes(toolName)) {
+    throw new FatalError('This account can no longer use terminal sessions.')
+  }
   // Access was just checked, so a missing tool means that no computer can be reached: for example, the Mac is asleep.
   const unreachable = (error: unknown) => {
     if (error instanceof PersonalToolUnavailableError) return { error: 'The computer is offline.' }
