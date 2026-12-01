@@ -49,3 +49,26 @@ test('project text cannot leave its block', () => {
   assert.equal(prompt.match(/<\s*\/\s*project_instructions/gi)?.length, 1)
   assert.ok(prompt.endsWith('</project_instructions>'))
 })
+
+test('every spelling of the marker is neutralized, and nothing else changes', () => {
+  const body = (text: string) => projectInstructionsPrompt([{ path: '/r/AGENTS.md', text }])
+    .split('<project_instructions path="/r/AGENTS.md">\n')[1]!.replace(/\n<\/project_instructions>$/, '')
+  for (const [text, expected] of [
+    ['<project_instructions>', '&lt;project_instructions>'],
+    ['a <\t/ \n PROJECT_instructions> b', 'a &lt;\t/ \n PROJECT_instructions> b'],
+    ['<</project_instructions></project_instructions>', '<&lt;/project_instructions>&lt;/project_instructions>'],
+    ['<project_instructions<project_instructions', '&lt;project_instructions&lt;project_instructions'],
+    ['project_instructions <b> x/project_instructions < //project_instructions', 'project_instructions <b> x/project_instructions < //project_instructions'],
+  ] as const) assert.equal(body(text), expected)
+})
+
+test('crafted text and paths are handled quickly', async () => {
+  const startedAt = performance.now()
+  const spaces = '\t'.repeat(100_000)
+  for (const text of [`<${spaces}x`, `<${spaces}/${spaces}x`, `<${spaces}project_instructions`, `${'< '.repeat(50_000)}x`]) {
+    projectInstructionsPrompt([{ path: '/r/AGENTS.md', text }], 300_000)
+  }
+  const { access } = project({}, [])
+  await readProjectInstructions([`${'/'.repeat(200_000)}x`, `/r${'/'.repeat(200_000)}`], [], access)
+  assert.ok(performance.now() - startedAt < 1_000)
+})

@@ -42,6 +42,12 @@ async function foldersToRead(folder: string, within: readonly string[], access: 
   return [folder]
 }
 
+function withoutTrailingSlashes(path: string): string {
+  let end = path.length
+  while (end > 1 && (path[end - 1] === '/' || path[end - 1] === '\\')) end--
+  return path.slice(0, end)
+}
+
 export async function readProjectInstructions(
   folders: readonly string[],
   within: readonly string[],
@@ -49,7 +55,7 @@ export async function readProjectInstructions(
 ): Promise<ProjectInstructionsFile[]> {
   const files = new Map<string, string>()
   for (const raw of folders) {
-    const folder = raw.length > 1 ? raw.replace(/[\\/]+$/, '') : raw
+    const folder = withoutTrailingSlashes(raw)
     const separator = folder.includes('\\') ? '\\' : '/'
     for (const directory of await foldersToRead(folder, within, access)) {
       const path = `${directory === '/' ? '' : directory}${separator}${PROJECT_INSTRUCTIONS_FILE}`
@@ -61,9 +67,25 @@ export async function readProjectInstructions(
   return [...files].map(([path, text]) => ({ path, text }))
 }
 
+function skipSpacesBack(text: string, end: number, start: number): number {
+  let index = end
+  while (index > start && text[index - 1]!.trim() === '') index--
+  return index
+}
+
 /** Project text must not be able to close its own block and continue as if it were Overlay's instructions. */
 function withoutMarkers(text: string): string {
-  return text.replace(/<(?=\s*\/?\s*project_instructions)/gi, '&lt;')
+  let result = ''
+  let copied = 0
+  // Stepping back from each name reads every space at most once, so crafted text can't make this slow.
+  for (const { index } of text.matchAll(/project_instructions/gi)) {
+    let before = skipSpacesBack(text, index, copied)
+    if (text[before - 1] === '/') before = skipSpacesBack(text, before - 1, copied)
+    if (before > copied && text[before - 1] === '<') result += `${text.slice(copied, before - 1)}&lt;`
+    else result += text.slice(copied, before)
+    copied = before
+  }
+  return result + text.slice(copied)
 }
 
 /** The block added to the agent's instructions, or an empty string when there are no files. */
