@@ -22,6 +22,9 @@ export const MAX_PAGE_MESSAGES = CHANNEL_PAGE_MESSAGES * 2
  * takes about a second on a 4 Mbps connection. A single larger message still loads alone, so paging never stops. */
 export const MAX_PAGE_BYTES = 512 * 1024
 
+/** The most turns or messages the conversations API returns at once. Its response says whether there are more. */
+export const MAX_API_PAGE_MESSAGES = 100
+
 export function transcriptPageMessages(thread: 'ai' | 'channel'): number {
   return thread === 'ai' ? AI_THREAD_PAGE_MESSAGES : CHANNEL_PAGE_MESSAGES
 }
