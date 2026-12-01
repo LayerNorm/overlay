@@ -36,39 +36,36 @@ function server() {
 }
 
 const ARGS = { threadId: 't' }
-let renders = 0
-let latest: ReturnType<typeof useMessageWindow<PageQuery>>
-function Thread({ open }: { open: boolean }) {
-  renders += 1
+type View = ReturnType<typeof useMessageWindow<PageQuery>>
+function Thread({ open, onRender }: { open: boolean; onRender: (view: View) => void }) {
   // As in the app, read from the API on every render. Each read makes a new reference.
-  latest = useMessageWindow<PageQuery>({ query: anyApi.rooms!.page as PageQuery, args: open ? ARGS : null, threadKey: 't', pageSize: 30 })
+  onRender(useMessageWindow<PageQuery>({ query: anyApi.rooms!.page as PageQuery, args: open ? ARGS : null, threadKey: 't', pageSize: 30 }))
   return null
 }
 
-beforeEach(() => {
-  renders = 0
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-})
+beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true) })
 afterEach(() => vi.unstubAllGlobals())
 
 test('a new API reference on every render neither renders forever nor reads a page again', () => {
   expect(anyApi.rooms!.page).not.toBe(anyApi.rooms!.page)
   const { client, watched } = server()
-  const view = (open: boolean) => <ConvexProvider client={client}><Thread open={open} /></ConvexProvider>
+  const onRender = vi.fn<(view: View) => void>()
+  const latest = () => onRender.mock.lastCall![0]
+  const view = (open: boolean) => <ConvexProvider client={client}><Thread open={open} onRender={onRender} /></ConvexProvider>
   let root!: ReactTestRenderer
   act(() => { root = create(view(false)) })
-  expect(latest.loadingFirst).toBe(true)
+  expect(latest().loadingFirst).toBe(true)
   expect(watched).toEqual([])
 
   act(() => root.update(view(true)))
-  expect(latest.rows.map(row => row.message.id)).toEqual(Array.from({ length: 30 }, (_, index) => `m${100 - index}`))
+  expect(latest().rows.map(row => row.message.id)).toEqual(Array.from({ length: 30 }, (_, index) => `m${100 - index}`))
   expect(new Set(watched.map(({ name }) => name))).toEqual(new Set(['rooms:page']))
 
-  act(() => latest.loadOlder())
-  expect(latest.rows).toHaveLength(60)
+  act(() => latest().loadOlder())
+  expect(latest().rows).toHaveLength(60)
   const reads = watched.length
   for (let again = 0; again < 3; again++) act(() => root.update(view(true)))
   expect(watched).toHaveLength(reads)
-  expect(renders).toBeLessThan(30)
+  expect(onRender.mock.calls.length).toBeLessThan(30)
   act(() => root.unmount())
 })
