@@ -44,6 +44,7 @@ type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }
 export interface ChatExchangeProps {
   onWorkExpandedChange?: (expanded: boolean) => void
   workDetails?: import('react').ReactNode
+  replyDetails?: import('react').ReactNode
   userMsgId: string
   userBodyText: string
   userDocumentNames: string[]
@@ -105,7 +106,7 @@ export function ChatExchange({
   responseInProgress, status, sourceCitations,
   turnIdForActions, modelLabel, onDeleteTurn, onReply, onBranch, interrupted = false, actionsLocked, isExiting = false, replyThreadMeta, onJumpToReply,
   onOpenDraft, onCreateAutomationDraft, onOpenSources, isSourcesOpenForThis, onRetry, retryDisabled = true, onOpenFilePreview, onOpenAttachmentPreview, userMentions, onContinue,
-  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails,
+  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails, replyDetails,
 }: ChatExchangeProps) {
     recordRender(isStreaming ? 'ChatExchange(streaming)' : 'ChatExchange')
     const assistantPlainText = assistantBlocksToPlainText(assistantVisualBlocks)
@@ -172,6 +173,7 @@ export function ChatExchange({
               onGeneratedUiChange={onGeneratedUiChange}
               onWorkExpandedChange={onWorkExpandedChange}
               workDetails={workDetails}
+              replyDetails={replyDetails}
             />
 
             {!errorMessage ? <ExchangeLoadingState presentation={loadingPresentation} blocks={assistantVisualBlocks} /> : null}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@overlay/chat-core'
 import { Button } from '@overlay/ui/primitives'
-import { assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
+import { assistantAnswerCut, assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { mergeTrace, readPublicTrace } from './public-trace'
 
@@ -30,6 +30,9 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
   terminalState?: 'completed' | 'error' | 'cancelled' | 'interrupted'
 }) {
   const [expanded, setExpanded] = useState(false)
+  /** The reader asked for the rest of an answer that was cut. */
+  const [wholeReply, setWholeReply] = useState(false)
+  const showing = expanded || wholeReply
   const [state, setState] = useState<TraceState | null>(null)
   /** The reader asked for the next page of steps from before the saved ones. */
   const [asked, setAsked] = useState(false)
@@ -42,6 +45,7 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
     setShownKey(key)
     setState(null)
     setAsked(false)
+    setWholeReply(false)
   }
   const current = state?.key === key ? state : null
   const trace = current?.trace ?? null
@@ -51,7 +55,7 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
   const hasMore = !current || (trace !== null && trace.earlier !== null)
   // Once the saved steps are whole, more pages only matter if whole steps were left out, and only when asked for.
   const repairing = !merged.reachedSaved && (!trace || assistantPartsIncomplete(merged.parts))
-  const loading = expanded && incomplete && hasMore && current?.status !== 'error'
+  const loading = showing && incomplete && hasMore && current?.status !== 'error'
     && (repairing || asked)
   const before = trace?.earlier ?? null
 
@@ -82,11 +86,11 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
 
   const normalized = useMemo(() => trace && merged.parts !== saved
     ? normalizeTranscriptAssistantParts(merged.parts, { terminalState }) : null, [merged.parts, saved, terminalState, trace])
-  const full = expanded && incomplete && normalized !== null && normalized.blocks.length > 0
+  const full = showing && incomplete && normalized !== null && normalized.blocks.length > 0
   const shown = useMemo(() => full ? withSavedExtras(normalized.blocks, blocks) : blocks, [blocks, full, normalized])
 
   let workDetails: ReactNode = null
-  if (expanded && incomplete) {
+  if (showing && incomplete) {
     if (current?.status === 'error') {
       workDetails = (
         <p role="status" className="text-xs text-(--muted)">Couldn’t load the earlier steps.{' '}
@@ -105,7 +109,13 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
       workDetails = <p className="text-xs text-(--muted)">Some older tool results weren’t saved in full.</p>
     }
   }
+  const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
   return {
+    /** Shown with the reply whether or not its work is open. */
+    replyDetails: wholeReply && !expanded ? workDetails : cut && !showing ? (
+      <Button variant="link" className="h-auto justify-start p-0 text-xs text-(--muted)"
+        onClick={() => setWholeReply(true)}>Show the full reply</Button>
+    ) : null,
     blocks: shown,
     sources: full ? normalized.sources : undefined,
     onWorkExpandedChange: setExpanded,

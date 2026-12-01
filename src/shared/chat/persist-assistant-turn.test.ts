@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { StepResult, ToolSet } from 'ai'
 import { describeToolCall } from '@overlay/chat-core'
-import { assistantPartsIncomplete, buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex } from './persist-assistant-turn'
+import { assistantAnswerCut, assistantPartsIncomplete, markEarlierOmitted, buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex } from './persist-assistant-turn'
 import { summarizeToolResultForTranscript } from '@/shared/tools/tool-result-summary'
 import { MAX_PERSISTED_TOOL_ERROR_CHARS, reconcileToolInvocationOutcomes } from './tool-outcomes'
 
@@ -513,4 +513,23 @@ test('only a reply missing steps, text or row details needs its full trace', () 
   assert.equal(assistantPartsIncomplete([{ type: 'text', text: '[3 additional assistant parts omitted for storage]', storageOmittedParts: 3 }]), true)
   assert.equal(assistantPartsIncomplete([{ type: 'text', text: `Cut${marker}` }]), true)
   assert.equal(assistantPartsIncomplete([tool({ truncated: true, summary: `{"path":"a"${marker}` })]), true)
+})
+
+test('steps left out before the saved ones are marked once, and saving again keeps the mark', () => {
+  const parts = [{ type: 'text', text: 'Answer.' }]
+  const marked = markEarlierOmitted(parts)
+  assert.equal(assistantPartsIncomplete(marked), true)
+  assert.equal(markEarlierOmitted(marked), marked)
+  assert.deepEqual(compactAssistantPersistenceForConvex({ content: 'Answer.', parts: marked }).parts, marked)
+})
+
+test('only a cut answer counts as cut, however its start or end was removed', () => {
+  const says = (text: string) => ({ type: 'text', text })
+  assert.equal(assistantAnswerCut(undefined), false)
+  assert.equal(assistantAnswerCut([says('[earlier text omitted]\n\nnarration'), says('Whole answer.')]), false)
+  for (const cut of ['[earlier text omitted]\n\nthe end', '[earlier transcript content omitted]\n\nthe end',
+    '[Earlier text stored in full trace]\n\nthe end', 'the start\n\n[truncated 12 chars for storage]']) {
+    assert.equal(assistantAnswerCut([says('Narration.'), says(cut), { type: 'tool-invocation' }]), true, cut)
+    assert.equal(assistantPartsIncomplete([says(cut)]), true, cut)
+  }
 })

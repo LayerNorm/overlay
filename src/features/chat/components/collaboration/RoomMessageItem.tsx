@@ -742,6 +742,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
         blocks={trace.blocks}
         onWorkExpandedChange={trace.onWorkExpandedChange}
         workDetails={trace.workDetails}
+        replyDetails={trace.replyDetails}
         blockKeyPrefix={message.id}
         markdownKeyPrefix={message.id}
         workedDurationMs={message.workedDurationMs}

@@ -41,7 +41,7 @@ async function mount(t: TestContext, props: Props) {
   function Probe({ input }: { input: Props }) {
     const trace = usePublicTrace(input)
     useEffect(() => { result = trace }, [trace])
-    return React.createElement('div', null, trace.workDetails)
+    return React.createElement('div', null, trace.workDetails, trace.replyDetails)
   }
   let renderer!: Renderer
   await act(async () => { renderer = create(React.createElement(Probe, { input: props })) })
@@ -179,4 +179,16 @@ test('retry clears the error and shows loading until the new trace arrives', asy
   await act(async () => { resolveRetry(response()) })
   await settle()
   assert.equal(mounted.renderer.root.findAllByType('p').length, 0)
+})
+
+test('a cut answer with no work to open can still be shown in full', async t => {
+  const request = t.mock.method(overlayAppClient, 'request', async () => page([{ type: 'text', text: 'The whole answer.' }], null))
+  const cut = [{ type: 'text', text: '[earlier text omitted]\n\nanswer.' }]
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: cut, blocks: [{ kind: 'text', text: cut[0]!.text }] })
+  assert.equal(request.mock.callCount(), 0)
+  await act(async () => { (button(mounted, 'Show the full reply')!.props.onClick as () => void)() })
+  await settle()
+  assert.equal(request.mock.callCount(), 1)
+  assert.deepEqual(mounted.result.blocks.map(block => block.kind === 'text' && block.text), ['The whole answer.'])
+  assert.equal(button(mounted, 'Show the full reply'), undefined)
 })
