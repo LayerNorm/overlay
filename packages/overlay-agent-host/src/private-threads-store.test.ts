@@ -188,7 +188,7 @@ test('a version 2 database saved before plans gets them, and keeps its threads',
     assert.equal((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 2)
     db.close()
 
-    const steps = [{ id: 'read', title: 'Read the code', status: 'in_progress' as const }]
+    const steps = [{ id: 'read', title: 'Read the code', status: 'running' as const }]
     const updated = new PrivateThreadStore(path)
     assert.deepEqual(ids(updated.page('p1')), ['m1'])
     updated.savePlan('p1', steps)
