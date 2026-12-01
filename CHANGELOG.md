@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Keep the end of long command output, where test and build failures usually appear. Agents now see the start and end, can choose how much to see, and can open the full log on that computer. Large results from tools that ran together also stay readable.
+- Keep the end of long command output, where test and build failures usually appear. Agents now see the start and end, can choose how much to see, and can open the full log on that computer. Saved replies and later turns keep both ends too, and large results from tools that ran together stay readable.
 - Follow a project's `AGENTS.md` automatically in folder threads, from the project root down to the folder. Agents no longer miss a project's rules, and those files can't change permissions, approvals or safety rules.
 - Let agents in private threads ask questions with the same card as other threads, and show a plan, from the next Agent Host and desktop release. A long turn now pauses after 200 steps and says so, instead of stopping silently after 60.
 - Let agents check web apps by reading console messages and network requests and changing the page size, with sign-in details and other recognized secrets hidden. Recording stops before a person takes control of a cloud computer.

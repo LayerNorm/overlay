@@ -442,6 +442,22 @@ test('compacting a large tool output again leaves it unchanged, however many sav
   assert.equal(input.summary.match(/chars for storage\]/g)?.length, 1)
 })
 
+test('a long command result keeps both ends, its exit code and its log path, however many save stages run', () => {
+  for (const line of ['ok line\n', '"\\\u0001\n']) {
+    const toolOutput = {
+      success: false, exitCode: 3, stdout: `FIRST\n${line.repeat(6_000)}1 test failed`, stderr: 'oops',
+      truncated: true, outputPath: '/tmp/overlay-computer/command-output/a.log',
+    }
+    const part = { type: 'tool-invocation', toolInvocation: { toolCallId: 'c', toolName: 'computer_exec', state: 'output-available', toolInput: {}, toolOutput } }
+    const once = compactAssistantPersistenceForConvex({ content: 'ok', parts: [part, { type: 'text', text: 'ok' }] })
+    assert.deepEqual(compactAssistantPersistenceForConvex(once), once)
+    const stored = (once.parts[0].toolInvocation as { toolOutput: typeof toolOutput }).toolOutput
+    assert.ok(stored.stdout.startsWith('FIRST') && stored.stdout.endsWith('1 test failed'))
+    assert.deepEqual([stored.exitCode, stored.stderr, stored.outputPath], [3, 'oops', toolOutput.outputPath])
+    assert.ok(JSON.stringify(stored).length <= 4_000)
+  }
+})
+
 test('a long string tool output is cut once', () => {
   const part = { type: 'tool-invocation', toolInvocation: { toolCallId: 'c', toolName: 'computer_exec', state: 'output-available', toolInput: {}, toolOutput: 'x'.repeat(10_000) } }
   const once = compactAssistantPersistenceForConvex({ content: 'ok', parts: [part, { type: 'text', text: 'ok' }] })

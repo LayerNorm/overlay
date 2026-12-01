@@ -110,6 +110,8 @@ The rules are in the bridge protocol (`command-output.ts`), shared by the server
   `computer_read_file` can read one by its exact path. Deleting a private thread deletes its logs.
 - **Older hosts** (no `exec_output` feature) aren't sent `maxOutputChars`. They still cut off the end past 256 KB, and
   the server shortens what they return.
+- **Saved replies and later turns** (`command-output-value.ts`): the copy stored with a reply (4,000 characters) and the
+  history sent to later turns (20,000) shorten only stdout and stderr. Both ends, the exit code and `outputPath` stay.
 - **Saved results** (`artifact-context.ts`): excerpts of large results also keep both ends. Large results from the
   latest step stay in full while they fit 16,000 tokens together, whichever finished last.
 
