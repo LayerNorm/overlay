@@ -1,4 +1,6 @@
 import 'server-only'
+
+import type { MessagePageRange } from '@/shared/chat/message-position'
 import { readCompatibleAgentRun } from './compatible-agent-run-read'
 
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
@@ -103,11 +105,12 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     }) ?? []
   }
 
-  async getConversationMessages(args: {
+  async getTurnMessages(args: {
     conversationId: ConversationId
     userId: string
+    turnId: string
   }): Promise<ConversationMessageRow[]> {
-    return await convex.query<ConversationMessageRow[]>('chat/conversations:getMessages', {
+    return await convex.query<ConversationMessageRow[]>('chat/conversations:getTurnMessages', {
       ...args,
       serverSecret: this.serverSecret,
     }, { throwOnError: true }) ?? []
@@ -453,8 +456,8 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     }, { throwOnError: true })
   }
 
-  async getPublicConversationByToken(args: { token: string }): Promise<SharedConversationRow | null> {
-    return await convex.query<SharedConversationRow | null>('chat/conversations:getPublicByToken', args)
+  async getPublicConversationPage(args: MessagePageRange & { token: string }): Promise<SharedConversationRow | null> {
+    return await convex.query<SharedConversationRow | null>('chat/conversations:getPublicPage', args)
   }
 
   async getConversationEventCursor(_args: { userId: string }): Promise<number> {

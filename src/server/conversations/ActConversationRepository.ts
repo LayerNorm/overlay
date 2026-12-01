@@ -1,3 +1,4 @@
+import type { MessagePageRange, MessagePosition } from '@/shared/chat/message-position'
 import 'server-only'
 import type { IncludedItem } from '@/shared/agents/included-items'
 
@@ -169,6 +170,10 @@ export type SharedConversationRow = {
   title: string
   createdAt: number
   sharedAt: number
+  newest: MessagePosition | null
+  oldest: MessagePosition | null
+  complete: boolean
+  /** Oldest first. */
   messages: ConversationMessageRow[]
 }
 
@@ -210,9 +215,11 @@ export interface ActConversationRepository {
     limit: number
     userId: string
   }): Promise<ConversationMessageRow[]>
-  getConversationMessages(args: {
+  /** One turn's messages: the question, then its replies. */
+  getTurnMessages(args: {
     conversationId: ConversationId
     userId: string
+    turnId: string
   }): Promise<ConversationMessageRow[]>
   updateConversation(args: {
     actModelId?: string
@@ -419,9 +426,8 @@ export interface ActConversationRepository {
     userId: string
     visibility: 'private' | 'public'
   }): Promise<{ token: string | null; visibility: 'private' | 'public' } | null>
-  getPublicConversationByToken(args: {
-    token: string
-  }): Promise<SharedConversationRow | null>
+  /** One page of a publicly shared conversation. */
+  getPublicConversationPage(args: MessagePageRange & { token: string }): Promise<SharedConversationRow | null>
   getConversationEventCursor(args: {
     userId: string
   }): Promise<number>

@@ -1,16 +1,12 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { SharedChatView } from '@/features/share/components/SharedChatView'
-import { loadSharedConversation } from '@/server/conversations/load-shared-conversation'
+import { loadSharedConversation, type SharedPageQuery } from '@/server/conversations/load-shared-conversation'
 import type { SharedConversation } from '@/shared/chat/shared-conversation'
 
 // TODO: Cache Components adoption. Refactor this route so this opt-out can be removed.
 // See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
 export const instant = false;
-
-async function loadShared(token: string): Promise<SharedConversation | null> {
-  return await loadSharedConversation(token)
-}
 
 function firstUserSnippet(conv: SharedConversation): string {
   const firstUser = conv.messages.find((m) => m.role === 'user')
@@ -29,7 +25,7 @@ export async function generateMetadata(
   { params }: { params: Promise<{ token: string }> },
 ): Promise<Metadata> {
   const { token } = await params
-  const conv = await loadShared(token)
+  const conv = await loadSharedConversation(token)
   if (!conv) {
     return { title: 'Shared chat', robots: { index: false } }
   }
@@ -52,10 +48,10 @@ export async function generateMetadata(
 }
 
 export default async function SharedChatPage(
-  { params }: { params: Promise<{ token: string }> },
+  { params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<SharedPageQuery> },
 ) {
   const { token } = await params
-  const conv = await loadShared(token)
+  const conv = await loadSharedConversation(token, await searchParams)
   if (!conv) notFound()
   return <SharedChatView conversation={conv} />
 }

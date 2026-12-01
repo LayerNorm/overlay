@@ -145,6 +145,14 @@ function AssistantMessage({ message }: { message: Message }) {
   )
 }
 
+function PageLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} className="rounded-full bg-(--surface-subtle) px-3 py-1.5 text-(--foreground) transition-colors hover:bg-(--surface-muted)">
+      {children}
+    </Link>
+  )
+}
+
 export function SharedChatView({
   conversation,
 }: {
@@ -211,6 +219,12 @@ export function SharedChatView({
             })()}
           </div>
         )}
+        {conversation.earlierHref || conversation.laterHref ? (
+          <nav aria-label="Pages" className="mt-8 flex justify-between text-sm">
+            {conversation.earlierHref ? <PageLink href={conversation.earlierHref}>Earlier</PageLink> : <span />}
+            {conversation.laterHref ? <PageLink href={conversation.laterHref}>Later</PageLink> : null}
+          </nav>
+        ) : null}
       </main>
 
       <footer className="mx-auto max-w-3xl px-5 pb-10">

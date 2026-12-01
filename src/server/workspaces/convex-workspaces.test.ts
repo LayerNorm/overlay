@@ -217,7 +217,8 @@ test('Convex workspace repository matches the Phase 1 lifecycle contract', {
         content: 'Scoped message',
         contentType: 'text',
       })
-      const [message] = await conversations.getConversationMessages({
+      const [message] = await conversations.getRecentMessages({
+        limit: 100,
         workspaceId: personalWorkspaceId,
         conversationId: personalId,
         userId: ownerUserId,
@@ -343,7 +344,8 @@ test('Convex workspace repository matches the Phase 1 lifecycle contract', {
         contentType: 'text',
         threadRootMessageId: rootMessageId!,
       })
-      assert.equal((await conversations.getConversationMessages({
+      assert.equal((await conversations.getRecentMessages({
+        limit: 100,
         workspaceId: orgWorkspaceId,
         conversationId: channel.conversationId as never,
         userId: ownerUserId,
