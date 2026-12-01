@@ -1,6 +1,6 @@
 # Unlimited threads
 
-Status: approved 2026-12-01. Phase 0 built and browser-tested; others not started. Replaces Phase 5 of `UI_RESPONSIVENESS_PLAN.md`.
+Status: approved 2026-12-01. Phase 0 deployed; Phases 1–6 built, not released. Replaces Phase 5 of `UI_RESPONSIVENESS_PLAN.md`.
 
 ## Goal
 

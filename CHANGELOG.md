@@ -4,6 +4,14 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Open threads of any length quickly. AI threads load 30 messages at a time and channels and DMs 100, loading more as people scroll and unloading pages far away, so a thread with 100,000 messages scrolls like one with 100.
+- Open links, search results, pins and replies at any message, even one that isn't loaded, without showing the wrong place or moving the page. Reply threads, pins, Progress and Changes no longer stop at a fixed number of messages.
+- Add Search in thread to chats, agent threads, channels and DMs (⌘F or Ctrl+F). Private threads get it with the next desktop release. It searches the whole thread, because the browser's find can't see messages that aren't loaded.
+- Make "Worked for" open without a request when the saved reply is complete, and fetch only what's missing when it isn't. Shortened replies keep file names, line counts and links, and say that they were shortened and how to see the rest.
+- Let agents remember whole threads. They get as much recent history as the model has room for, plus a summary that updates as the thread grows, and can search and read older messages. Very long threads can send more text to the model than before, and updating summaries uses the workspace's budget.
+- Branch, export, share and delete threads of any length. Branches copy every message, exports fail rather than leave messages out, shared threads open one page at a time, and account deletion works in batches.
+- Remove the 2,000-message limit in private threads and save only new content, from the next Agent Host and desktop release. Very large messages load in parts, and the thread list no longer hides threads past 500.
+- Let private thread runs go past 60 steps and one hour, from the next Agent Host and desktop release. A run stops to ask when it keeps repeating itself. Overlay checks the account, plan and budget each time it renews access, and no model or tool call runs twice.
 - Fix "Maximum update depth exceeded" (React error 185), which stopped replies from showing in private threads when text arrived quickly. Your messages are now measured only when their size changes, and private threads update at the same steady pace as chats.
 - Add an approved plan for threads with no length limit: they will open with the latest 30 messages (100 in channels and DMs) and load more as people scroll up. Expanding "Worked for" will fetch only missing details, so long histories don't slow the app.
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.
