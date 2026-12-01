@@ -20,6 +20,7 @@ import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadsBridge, type Loc
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
+import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
@@ -123,6 +124,7 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
     id: threadId,
     messages: initial.messages,
     transport,
+    throttle: STREAM_RENDER_THROTTLE_MS,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onError: (error) => toast.error(error.message || 'The model call failed.'),
   })

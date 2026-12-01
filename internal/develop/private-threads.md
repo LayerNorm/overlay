@@ -57,6 +57,9 @@ bumped.
   has connected tools or called the model, and the real reply takes over the same row. Scrolling follows synced threads
   (`usePrivateThreadScroll`): a sent message moves to the top and a streaming reply never moves the reader. The desktop
   app asks for model and tool access at the same time.
+- **Streamed text renders at a steady pace.** `useChat` uses `STREAM_RENDER_THROTTLE_MS`, like chats, and
+  `UserMessageBubble` measures a message only when its size changes. Without these, chunks that arrive together can
+  pass React's limit on updates in a row (error 185), which stops the reply from showing.
 - **The thread's own model writes its title.** On the first message the host saves the start of it as the title, then
   makes one extra call to the same model, through the same route, beside the reply (`private-threads-title.ts`). The
   message never goes to Overlay's title API. It is one small extra call, paid for like the thread's other calls. A failed, late (20 seconds) or unusable answer keeps
