@@ -414,7 +414,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
   const responseMessageId = response.responseMessageId
   const { plan, planPhase } = exchangePlan(getUserTurnId(message), response.responseMsg, instLoading, props.liveRun)
   const trace = usePublicTrace({ messageId: responseMessageId, enabled: !instLoading && planPhase === 'ended',
-    blocks: assistantVisualBlocks, terminalState: persistedError ? 'error' : turn.interruptedHere ? 'interrupted' : 'completed' })
+    parts: response.responseParts, blocks: assistantVisualBlocks, terminalState: persistedError ? 'error' : turn.interruptedHere ? 'interrupted' : 'completed' })
 
   return (
     <ChatToolSurface

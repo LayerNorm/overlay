@@ -578,8 +578,11 @@ export const webApiBoundaryDefinitions = [
   {
     method: 'GET',
     path: '/api/v1/conversations/trace',
-    schema: { query: z.object({ messageId: z.string().trim().min(1).max(256) }) },
-    summary: 'Stream the complete public transcript of an assistant message',
+    schema: { query: z.object({
+      messageId: z.string().trim().min(1).max(256),
+      before: z.coerce.number().int().nonnegative().optional(),
+    }) },
+    summary: 'Stream one page of the steps behind an assistant message, newest page first',
     tag: 'Conversations',
   },
   {

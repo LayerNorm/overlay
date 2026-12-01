@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test'
 import { createRequire } from 'node:module'
 import React, { act, type ReactElement, useEffect } from 'react'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { publicTraceCacheKeyChanged, usePublicTrace } from './usePublicTrace'
+import { usePublicTrace } from './usePublicTrace'
 
 type Props = Parameters<typeof usePublicTrace>[0]
 type TraceResult = ReturnType<typeof usePublicTrace>
@@ -21,13 +21,18 @@ function text(node: Instance | string): string {
   return typeof node === 'string' ? node : node.children.map(text).join('')
 }
 
-function response() {
+const tool = (id: string) => ({ type: 'tool-invocation', toolInvocation: { toolCallId: id, toolName: 'x', state: 'output-available', toolInput: {}, toolOutput: {} } })
+const omitted = { type: 'text', text: '[2 additional assistant parts omitted for storage]', storageOmittedParts: 2 }
+const shortened = [omitted, tool('c'), { type: 'text', text: 'Answer.' }]
+
+function page(parts: unknown[], earlier: number | null) {
   return new Response([
-    JSON.stringify({ type: 'step', sequence: 0, persistence: { content: 'Complete answer.', parts: [{ type: 'text', text: 'Complete answer.' }] } }),
-    JSON.stringify({ type: 'done', legacy: false, resultSummary: '' }),
+    JSON.stringify({ type: 'step', sequence: (earlier ?? -1) + 1, persistence: { content: '', parts } }),
+    JSON.stringify({ type: 'done', legacy: false, earlier, resultSummary: '' }),
     '',
   ].join('\n'), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } })
 }
+const response = () => page([tool('a'), tool('b'), tool('c'), { type: 'text', text: 'Answer.' }], null)
 
 async function mount(t: TestContext, props: Props) {
   const previousAct = Object.getOwnPropertyDescriptor(globalThis, 'IS_REACT_ACT_ENVIRONMENT')
@@ -58,11 +63,59 @@ async function settle() {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
 }
 
-test('public trace cache keys change with the message or enabled phase', () => {
-  const key = { messageId: 'message-1', enabled: true }
-  assert.equal(publicTraceCacheKeyChanged(key, key), false)
-  assert.equal(publicTraceCacheKeyChanged(key, { ...key, enabled: false }), true)
-  assert.equal(publicTraceCacheKeyChanged(key, { ...key, messageId: 'message-2' }), true)
+const button = (mounted: { renderer: Renderer }, label: string) =>
+  mounted.renderer.root.findAllByType('button').find(candidate => text(candidate) === label)
+const calls = (result: TraceResult) => result.blocks.flatMap(block => block.kind === 'tool' ? [block.key] : [])
+
+test('a reply saved in full opens without a request or a loading message', async t => {
+  const request = t.mock.method(overlayAppClient, 'request', async () => response())
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: [tool('a'), { type: 'text', text: 'Answer.' }], blocks: [] })
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  await settle()
+  assert.equal(request.mock.callCount(), 0)
+  assert.equal(mounted.result.workDetails, null)
+})
+
+test('a shortened reply loads its saved steps, then earlier ones only when asked', async t => {
+  const urls: string[] = []
+  const pages = [page([tool('b'), tool('c')], 7), page([tool('a')], null)]
+  t.mock.method(overlayAppClient, 'request', async (url: string) => { urls.push(url); return pages.shift()! })
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: shortened, blocks: [] })
+  await settle()
+  assert.equal(urls.length, 0)
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  await settle()
+  await settle()
+  assert.deepEqual(urls, ['/api/v1/conversations/trace?messageId=message-1'])
+  assert.deepEqual(calls(mounted.result), ['b', 'c'])
+  await act(async () => { (button(mounted, 'Show earlier steps')!.props.onClick as () => void)() })
+  await settle()
+  assert.equal(urls[1], '/api/v1/conversations/trace?messageId=message-1&before=7')
+  assert.deepEqual(calls(mounted.result), ['a', 'b', 'c'])
+  assert.equal(button(mounted, 'Show earlier steps'), undefined)
+})
+
+test('a page that does not reach the first saved step is followed by the next one by itself', async t => {
+  const pages = [page([tool('d')], 9), page([tool('b'), tool('c')], 3)]
+  const request = t.mock.method(overlayAppClient, 'request', async () => pages.shift()!)
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: [omitted, tool('c'), tool('d')], blocks: [] })
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  await settle()
+  await settle()
+  assert.equal(request.mock.callCount(), 2)
+  assert.deepEqual(calls(mounted.result), ['b', 'c', 'd'])
+})
+
+test('a shortened reply with no stored trace stays as saved and asks once', async t => {
+  const request = t.mock.method(overlayAppClient, 'request', async () => new Response(null, { status: 404 }))
+  const blocks: Props['blocks'] = [{ kind: 'text', text: 'Saved.' }]
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: shortened, blocks })
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  await settle()
+  await settle()
+  assert.equal(request.mock.callCount(), 1)
+  assert.equal(mounted.result.blocks, blocks)
+  assert.equal(mounted.result.workDetails, null)
 })
 
 test('completed traces stay cached across collapse and reopen', async t => {
@@ -71,7 +124,7 @@ test('completed traces stay cached across collapse and reopen', async t => {
     requests++
     return response()
   })
-  const mounted = await mount(t, { messageId: 'message-1', enabled: true, blocks: [] })
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: shortened, blocks: [] })
 
   await act(async () => mounted.result.onWorkExpandedChange(true))
   await settle()
@@ -90,7 +143,7 @@ test('same-message traces refetch after the enabled phase changes', async t => {
     requests++
     return response()
   })
-  const props = { messageId: 'message-1', enabled: true, blocks: [] }
+  const props = { messageId: 'message-1', enabled: true, parts: shortened, blocks: [] }
   const mounted = await mount(t, props)
 
   await act(async () => mounted.result.onWorkExpandedChange(true))
@@ -111,17 +164,17 @@ test('retry clears the error and shows loading until the new trace arrives', asy
     if (requests === 1) throw new Error('Network unavailable.')
     return new Promise<Response>(resolve => { resolveRetry = resolve })
   })
-  const mounted = await mount(t, { messageId: 'message-1', enabled: true, blocks: [] })
+  const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: shortened, blocks: [] })
   await act(async () => mounted.result.onWorkExpandedChange(true))
   await settle()
-  assert.match(mounted.renderer.root.findAllByType('p').map(text).join(' '), /Could not load the full trace/)
+  assert.match(mounted.renderer.root.findAllByType('p').map(text).join(' '), /Couldn’t load the earlier steps/)
 
   const retry = mounted.renderer.root.findAllByType('button').find(button => text(button) === 'Retry')
   assert.ok(retry)
   await act(async () => { (retry.props.onClick as () => void)() })
   assert.equal(requests, 2)
-  assert.match(mounted.renderer.root.findAllByType('p').map(text).join(' '), /Loading full trace/)
-  assert.doesNotMatch(mounted.renderer.root.findAllByType('p').map(text).join(' '), /Could not load the full trace/)
+  assert.match(mounted.renderer.root.findAllByType('p').map(text).join(' '), /Loading earlier steps/)
+  assert.doesNotMatch(mounted.renderer.root.findAllByType('p').map(text).join(' '), /Couldn’t load the earlier steps/)
 
   await act(async () => { resolveRetry(response()) })
   await settle()

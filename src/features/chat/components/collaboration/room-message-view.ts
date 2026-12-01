@@ -263,6 +263,7 @@ export function toRoomMessageView({
     deliveryError: message.deliveryError,
     text: bodyText,
     blocks,
+    ...(isAgent ? { parts: message.parts } : {}),
     images: imageAttachments(message.parts),
     documentNames: docNames,
     mentions,

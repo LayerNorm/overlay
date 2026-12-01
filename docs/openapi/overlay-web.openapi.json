@@ -3248,7 +3248,7 @@
     "/api/v1/conversations/trace": {
       "get": {
         "operationId": "getConversationsTrace",
-        "summary": "Stream the complete public transcript of an assistant message",
+        "summary": "Stream one page of the steps behind an assistant message, newest page first",
         "tags": [
           "Conversations"
         ],
@@ -3311,6 +3311,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         ]
