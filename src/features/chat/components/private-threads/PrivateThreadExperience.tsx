@@ -24,6 +24,7 @@ import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
+import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from '../timeline/NearbyRow'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
@@ -285,19 +286,21 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                   />
                 )}
                 {hasOlder ? <LoadMessages label="earlier" loading={loading === 'older'} onLoad={() => load('older')} /> : null}
+                <NearbyRows scrollerRef={listRef}>
                 {rows.map(({ key, message, continues }, index) => (
                   <Fragment key={key}>
                     {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
-                    <div id={roomMessageDomId(message.id)} data-room-message={message.id}>
+                    <PrivateRow message={message} keep={index >= rows.length - 2}>
                       {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
                         <PrivateAgentMessage message={message} agent={agent} continues={continues}
                           streaming={running && index === rows.length - 1}
                           latest={index === rows.length - 1}
                           onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
                       )}
-                    </div>
+                    </PrivateRow>
                   </Fragment>
                 ))}
+                </NearbyRows>
                 {status === 'error' && chat.error ? <p role="alert" className="text-sm text-destructive">{chat.error.message}</p> : null}
                 <div ref={spacerRef} aria-hidden className="shrink-0" />
               </div>
@@ -383,6 +386,17 @@ function AddKeyNotice({ text }: { text: string }) {
         <Button variant="ghost" size="xs" className="shrink-0 text-xs" onClick={() => router.push('/app/settings?section=desktop')}>Set up</Button>
       </div>
     </div>
+  )
+}
+
+/** Renders a message only near the screen. The live exchange always stays. */
+function PrivateRow({ message, keep, children }: { message: UIMessage; keep: boolean; children: ReactNode }) {
+  const rowProps = { id: roomMessageDomId(message.id), 'data-room-message': message.id }
+  const text = message.parts.find((part) => part.type === 'text')?.text ?? ''
+  return (
+    <NearbyRow rowProps={rowProps} label={text.slice(0, ROW_LABEL_CHARS) || 'Message'} keep={keep}>
+      <div {...rowProps}>{children}</div>
+    </NearbyRow>
   )
 }
 
