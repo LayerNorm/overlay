@@ -73,8 +73,9 @@ export async function loadThreadContext(options: {
   // The newest message is always sent, even if an older host's summary says it covers it.
   let boundary = Math.min(through ?? -1, last - 1)
   const fits = contextBytes(contextWindow, CONTEXT_TRIGGER_RATIO)
-  let { start, complete } = store.newestThatFit(threadId, boundary, fits, PRESERVED_RECENT_MESSAGES)
-  if (!complete) {
+  const newest = store.newestThatFit(threadId, boundary, fits, PRESERVED_RECENT_MESSAGES)
+  let { start } = newest
+  if (!newest.complete) {
     // Room for the summary, the tools and this turn's work, so the next turns don't have to fold again at once.
     start = store.newestThatFit(threadId, boundary, fits / 2, PRESERVED_RECENT_MESSAGES).start
     const request = store.requestBefore(threadId, boundary + 1)

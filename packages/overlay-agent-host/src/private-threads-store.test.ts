@@ -108,18 +108,34 @@ test('an update that fails halfway changes nothing and works next time', async (
     old.create('p1')
     old.save('p1', [said('', 'user', 'hello')])
     // A table in the way makes the update fail after it has already added columns and indexes.
-    old.db.exec('CREATE TABLE message_text (other TEXT)')
+    old.db.exec('CREATE TABLE searches (other TEXT)')
     const schema = old.db.prepare('SELECT sql FROM sqlite_schema ORDER BY name').all()
     old.db.close()
-    assert.throws(() => new PrivateThreadStore(path), /message_text/)
+    assert.throws(() => new PrivateThreadStore(path), /searches/)
     assert.deepEqual(rows(path, 'SELECT sql FROM sqlite_schema ORDER BY name'), schema)
     assert.deepEqual(rows(path, 'SELECT id FROM messages').map(row => ({ ...row })), [{ id: '' }])
     const db = new DatabaseSync(path)
-    db.exec('DROP TABLE message_text')
+    db.exec('DROP TABLE searches')
     db.close()
     const store = new PrivateThreadStore(path)
     assert.equal(store.page('p1').messages.length, 1)
     store.close()
+  })
+})
+
+test('a thread deleted by an older host leaves no search table behind', async () => {
+  await inFile((path) => {
+    const store = new PrivateThreadStore(path)
+    store.create(thread('p1'))
+    store.saveMessage('p1', said('m1', 'user', 'forgettable'))
+    index(store)
+    store.close()
+    const old = oldHost(path, { summary: true })
+    old.db.exec("DELETE FROM threads WHERE id = 'p1'")
+    old.db.close()
+    new PrivateThreadStore(path).close()
+    assert.deepEqual(rows(path, "SELECT name FROM sqlite_schema WHERE name GLOB 'search_[0-9]*'"), [])
+    assert.deepEqual(rows(path, 'SELECT * FROM searches'), [])
   })
 })
 
@@ -299,7 +315,7 @@ test('search and reading back find the first message of a long thread, in one th
   const found = store.search('p1', 'vault marigold-4471')
   assert.deepEqual(found.results.map(result => [result.number, result.from]), [[1, 'person']])
   assert.match(found.results[0]!.text, /marigold-4471/)
-  for (const words of ['" OR scope : *', 'marigold" OR "belongs', 'NOT vault', '***', 'scope:t6f74686572 belongs']) {
+  for (const words of ['" OR scope : *', 'marigold" OR "belongs', 'NOT vault', '***', 'text : belongs']) {
     assert.ok(!JSON.stringify(store.search('p1', words)).includes('someone else'), words)
   }
 
@@ -353,19 +369,22 @@ test('deleting a thread deletes everything derived from it, and only its own', a
       store.saveSummary(id, { summary: 'zebrafinch', throughMessageId: 'm1' })
       index(store, id)
     }
-    assert.equal(store.delete({ ...owner, userId: 'user-2' }, 'p1'), false)
-    assert.equal(store.delete(owner, 'p1'), true)
+    assert.equal(store.startDelete({ ...owner, userId: 'user-2' }, 'p1'), false)
+    assert.equal(store.startDelete(owner, 'p1'), true)
+    assert.equal(store.get(owner, 'p1'), null, 'gone for its owner at once')
+    assert.deepEqual([store.deleting(), store.deleteNext('p1'), store.deleting()], [['p1'], false, []])
     const db = (store as unknown as { db: DatabaseSync }).db
-    for (const table of ['threads', 'messages', 'tool_calls', 'edits', 'activity', 'message_text']) {
+    for (const table of ['threads', 'messages', 'tool_calls', 'edits', 'activity', 'searches']) {
       const left = db.prepare(`SELECT DISTINCT ${table === 'threads' ? 'id' : 'thread_id'} AS thread FROM ${table}`).all() as { thread: string }[]
       assert.deepEqual(left.map(row => row.thread), ['p2'], table)
     }
-    db.exec("CREATE VIRTUAL TABLE temp.words USING fts5vocab(main, 'message_search', 'row')")
-    assert.equal((db.prepare("SELECT cnt FROM temp.words WHERE term = 'zebrafinch'").get() as { cnt: number }).cnt, 1)
-    db.exec("INSERT INTO message_search (message_search, rank) VALUES ('integrity-check', 1)")
+    const searchTables = () => (db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name LIKE 'search\\_%' ESCAPE '\\'").get() as { n: number }).n
+    const each = searchTables()
+    assert.ok(each > 0)
     assert.equal(store.search('p2', 'zebrafinch').results.length, 1)
-    store.delete(owner, 'p2')
-    assert.equal(db.prepare("SELECT cnt FROM temp.words WHERE term = 'zebrafinch'").get(), undefined)
+    assert.equal(store.search('p1', 'zebrafinch').results.length, 0)
+    store.startDelete(owner, 'p2')
+    assert.equal(searchTables(), 0)
     store.close()
   })
 })

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
@@ -85,9 +86,13 @@ export class PrivateThreadService {
   /** Earlier parts of replies that are still going, whose images are dropped when the reply ends. */
   private readonly openReplies = new Map<string, string[]>()
   private readonly localMcp: LocalMcpServers
+  /** Deletions that were cut off when the host last quit. */
+  private readonly resumedDeletes: Promise<unknown>
+  private closing = false
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
     this.localMcp = options.localMcp ?? new LocalMcpServers({ log: options.log })
+    this.resumedDeletes = Promise.all(options.store.deleting().map(threadId => this.finishDelete(threadId)))
   }
 
   async handle<M extends PrivateRequest['method']>(input: PrivateRequest & { method: M }): Promise<PrivateResults[M]> {
@@ -148,8 +153,8 @@ export class PrivateThreadService {
         const run = this.runs.get(request.threadId)
         if (run) { run.controller.abort(); await run.done }
         await this.stopTitle(request.threadId)
-        const deleted = store.delete(request.owner, request.threadId)
-        if (deleted) await this.stopTerminals(request.threadId)
+        const deleted = store.startDelete(request.owner, request.threadId)
+        if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId)])
         this.openReplies.delete(request.threadId)
         if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
         return { deleted }
@@ -186,9 +191,7 @@ export class PrivateThreadService {
     const controller = new AbortController()
     const run: Run = { turnId: request.turnId, owner: request.owner, controller, done: Promise.resolve() }
     this.runs.set(thread.id, run)
-    run.done = this.execute(request, controller.signal).finally(() => {
-      if (this.runs.get(thread.id) === run) this.runs.delete(thread.id)
-    })
+    run.done = this.execute(request, controller.signal)
     return { turnId: request.turnId }
   }
 
@@ -256,12 +259,14 @@ export class PrivateThreadService {
       await Promise.all([waiting ? undefined : this.stopTerminals(threadId), overlay?.close()])
       try {
         if (!waiting) this.closeReply(threadId)
-        // Ready for search before the next turn needs it; what it doesn't reach is indexed then.
-        store.indexNextText(threadId)
+        // This turn's messages, so a later search doesn't wait. Anything left is indexed then.
+        if (store.keepsSearch(threadId)) store.indexNextText(threadId)
       } catch (error) {
         failure ??= publicError(error)
       }
     }
+    // Before the page hears, so it can send again at once.
+    this.runs.delete(threadId)
     emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
   }
 
@@ -392,6 +397,11 @@ export class PrivateThreadService {
     this.titles.set(threadId, { controller, done })
   }
 
+  /** One batch at a time, so other threads keep running. Quitting leaves the rest for the next start. */
+  private async finishDelete(threadId: string): Promise<void> {
+    while (!this.closing && this.options.store.deleteNext(threadId)) await setImmediate()
+  }
+
   private async stopTitle(threadId: string): Promise<void> {
     const title = this.titles.get(threadId)
     title?.controller.abort()
@@ -412,6 +422,8 @@ export class PrivateThreadService {
 
   /** Stops every run; their transcripts are already saved up to the last step. */
   async shutdown(): Promise<void> {
+    this.closing = true
+    await this.resumedDeletes
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
     await Promise.all([...this.titles.keys()].map(threadId => this.stopTitle(threadId)))

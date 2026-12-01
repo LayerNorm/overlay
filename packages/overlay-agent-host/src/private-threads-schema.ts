@@ -30,9 +30,13 @@ const TABLES = `
 `
 
 /**
+ * A thread's text is searched in its own table, `search_<searches.id>`, made when it is first needed. Dropping one
+ * table deletes a thread's text and every word of it at once, however long it was, and a search can't reach another
+ * thread.
+ *
  * `unindexed` is 0 when a message's tool calls and text are indexed, 1 when its text isn't yet and 2 when neither is.
  * SQLite keeps 0, 1 and "nothing" in the start of a row, so reading it or `from_user` doesn't read the message.
- * Every table here is derived from `messages` and deleted with it.
+ * Everything else here is derived from `messages`.
  */
 const DERIVED = `
   CREATE INDEX threads_page ON threads (user_id, workspace_id, updated_at, id);
@@ -90,24 +94,7 @@ const DERIVED = `
     UPDATE activity SET files = files - 1 WHERE thread_id = old.thread_id;
   END;
 
-  CREATE TABLE message_text (
-    id INTEGER PRIMARY KEY,
-    thread_id TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    piece INTEGER NOT NULL,
-    scope TEXT NOT NULL,
-    text TEXT NOT NULL,
-    UNIQUE (thread_id, position, piece),
-    FOREIGN KEY (thread_id, position) REFERENCES messages(thread_id, position) ON DELETE CASCADE
-  );
-  CREATE VIRTUAL TABLE message_search USING fts5(scope, text, content = 'message_text', content_rowid = 'id');
-  INSERT INTO message_search (message_search, rank) VALUES ('secure-delete', 1);
-  CREATE TRIGGER message_text_added AFTER INSERT ON message_text BEGIN
-    INSERT INTO message_search (rowid, scope, text) VALUES (new.id, new.scope, new.text);
-  END;
-  CREATE TRIGGER message_text_removed AFTER DELETE ON message_text BEGIN
-    INSERT INTO message_search (message_search, rowid, scope, text) VALUES ('delete', old.id, old.scope, old.text);
-  END;
+  CREATE TABLE searches (id INTEGER PRIMARY KEY, thread_id TEXT NOT NULL UNIQUE);
 `
 
 /**
@@ -146,12 +133,41 @@ export function openPrivateThreadsDatabase(path: string): DatabaseSync {
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       }
       db.exec(REPAIR_IDS)
+      repairSearch(db)
     })
     return db
   } catch (error) {
     db.close()
     throw error
   }
+}
+
+/** An older host doesn't know about search tables: drop those of threads it deleted or wrote to. The latter are made again. */
+function repairSearch(db: DatabaseSync): void {
+  const written = 'SELECT thread_id FROM messages WHERE unindexed > 0 AND unindexed = 2'
+  const stale = db.prepare(`SELECT id, thread_id FROM searches WHERE thread_id NOT IN (SELECT id FROM threads) OR thread_id IN (${written})`)
+    .all() as { id: number; thread_id: string }[]
+  for (const search of stale) {
+    dropSearch(db, search.thread_id)
+    db.prepare('UPDATE messages SET unindexed = 1 WHERE thread_id = ? AND unindexed = 0').run(search.thread_id)
+  }
+}
+
+/** The table a thread's text is searched in, or null. `create` makes it. */
+export function searchTable(db: DatabaseSync, threadId: string, create = false): string | null {
+  const find = () => db.prepare('SELECT id FROM searches WHERE thread_id = ?').get(threadId) as { id: number } | undefined
+  if (!find() && create) {
+    const { lastInsertRowid } = db.prepare('INSERT INTO searches (thread_id) VALUES (?)').run(threadId)
+    db.exec(`CREATE VIRTUAL TABLE search_${Number(lastInsertRowid)} USING fts5(text)`)
+  }
+  const found = find()
+  return found ? `search_${Number(found.id)}` : null
+}
+
+export function dropSearch(db: DatabaseSync, threadId: string): void {
+  const table = searchTable(db, threadId)
+  if (table) db.exec(`DROP TABLE ${table}`)
+  db.prepare('DELETE FROM searches WHERE thread_id = ?').run(threadId)
 }
 
 function addColumn(db: DatabaseSync, table: 'threads' | 'messages', name: string, definition: string): void {

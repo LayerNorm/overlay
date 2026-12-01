@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ThreadSummary } from './private-threads-context.js'
 import {
+  DELETE_BATCH_SIZE,
   EDIT_PAGE_SIZE,
   INDEX_BATCH_SIZE,
   MESSAGE_PAGE_BYTES,
@@ -25,7 +26,7 @@ import type {
   PrivateToolCall,
   PrivateUIMessage,
 } from './private-threads-protocol.js'
-import { inTransaction, openPrivateThreadsDatabase } from './private-threads-schema.js'
+import { dropSearch, inTransaction, openPrivateThreadsDatabase, searchTable } from './private-threads-schema.js'
 
 /** A saved message and its place in the thread, which never changes. */
 export type StoredMessage = { position: number; message: PrivateUIMessage }
@@ -81,10 +82,35 @@ export class PrivateThreadStore {
     return next
   }
 
-  /** Deletes the thread with everything derived from it: its summary, activity, text and search index. */
-  delete(owner: PrivateThreadOwner, id: string): boolean {
-    return Number(this.db.prepare('DELETE FROM threads WHERE id = ? AND user_id = ? AND workspace_id = ?')
-      .run(id, owner.userId, owner.workspaceId).changes) > 0
+  /**
+   * Takes the thread away from its owner at once, with its title, summary and search. `deleteNext` then deletes the
+   * rest. If the host quits first, `deleting` names the thread when it starts again.
+   */
+  startDelete(owner: PrivateThreadOwner, id: string): boolean {
+    return inTransaction(this.db, () => {
+      const found = Number(this.db.prepare(`
+        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL
+        WHERE id = ? AND user_id = ? AND workspace_id = ?
+      `).run(id, owner.userId, owner.workspaceId).changes) > 0
+      if (found) dropSearch(this.db, id)
+      return found
+    })
+  }
+
+  /** Deletes the next batch of a thread's messages and their activity. False once nothing of the thread is left. */
+  deleteNext(id: string): boolean {
+    return inTransaction(this.db, () => {
+      const last = this.lastPosition(id)
+      this.db.prepare('DELETE FROM messages WHERE thread_id = ? AND position > ?').run(id, last - DELETE_BATCH_SIZE)
+      if (last >= DELETE_BATCH_SIZE) return true
+      this.db.prepare('DELETE FROM threads WHERE id = ?').run(id)
+      return false
+    })
+  }
+
+  /** Threads whose deletion was cut off. No owner has an empty id. */
+  deleting(): string[] {
+    return (this.db.prepare("SELECT id FROM threads WHERE user_id = '' AND workspace_id = ''").all() as { id: string }[]).map(row => row.id)
   }
 
   summary(id: string): ThreadSummary | null {
@@ -313,67 +339,76 @@ export class PrivateThreadStore {
 
   // Search and reading back
 
+  /**
+   * Whether the thread's text is kept ready to search: once something has been summarized, or searched before. Shorter
+   * threads are sent to the model whole, so they don't need it.
+   */
+  keepsSearch(threadId: string): boolean {
+    return this.summary(threadId) !== null || searchTable(this.db, threadId) !== null
+  }
+
   /** Adds the next batch of unindexed messages to search. False when everything is indexed. */
   indexNextText(threadId: string): boolean {
     this.indexToolCalls(threadId)
     const rows = this.db.prepare('SELECT position, id, body FROM messages WHERE thread_id = ? AND unindexed > 0 ORDER BY position LIMIT ?')
       .all(threadId, INDEX_BATCH_SIZE) as MessageRow[]
     if (rows.length === 0) return false
-    const scope = searchScope(threadId)
     inTransaction(this.db, () => {
-      const remove = this.db.prepare('DELETE FROM message_text WHERE thread_id = ? AND position = ?')
-      const insert = this.db.prepare('INSERT INTO message_text (thread_id, position, piece, scope, text) VALUES (?, ?, ?, ?, ?)')
+      const table = searchTable(this.db, threadId, true)
+      const remove = this.db.prepare(`DELETE FROM ${table} WHERE rowid BETWEEN ? AND ?`)
+      const insert = this.db.prepare(`INSERT INTO ${table} (rowid, text) VALUES (?, ?)`)
       const done = this.db.prepare('UPDATE messages SET unindexed = 0 WHERE thread_id = ? AND position = ?')
       for (const row of rows) {
         const { position, message } = toMessage(row)
-        remove.run(threadId, position)
-        textPieces(messageText(message)).forEach((text, piece) => insert.run(threadId, position, piece, scope, text))
+        remove.run(pieceRow(position, 0), pieceRow(position, PIECES_PER_MESSAGE - 1))
+        textPieces(messageText(message)).forEach((text, piece) => insert.run(pieceRow(position, piece), text))
         done.run(threadId, position)
       }
     })
     return rows.length === INDEX_BATCH_SIZE
   }
 
-  /** Pieces of this thread's messages that contain every word. Index the thread first. */
+  /** Pieces of this thread's messages that contain every word, in thread order. Index the thread first. */
   search(threadId: string, words: string, options: { oldestFirst?: boolean; after?: string } = {}): RecallSearch {
     const terms = words.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).slice(0, 20)
-    if (terms.length === 0) return { results: [], next: null }
+    const table = searchTable(this.db, threadId)
     const { oldestFirst = false } = options
-    const after = options.after === undefined ? (oldestFirst ? 0 : Number.MAX_SAFE_INTEGER) : numberCursor(options.after)
-    // Quoted words can't change the query; the thread is also checked on every row.
-    const query = `scope : ${searchScope(threadId)} AND text : (${terms.map(word => `"${word.replaceAll('"', '""')}"`).join(' AND ')})`
+    const after = options.after === undefined ? (oldestFirst ? -1n : 2n ** 62n) : pieceRow(...pairCursor(options.after))
+    if (!table || terms.length === 0) return { results: [], next: null }
+    // Quoted words can't change the query.
+    const query = terms.map(word => `"${word.replaceAll('"', '""')}"`).join(' ')
     const rows = this.db.prepare(`
-      SELECT t.id, t.position, t.piece, t.text, m.id AS message_id, m.from_user
-      FROM message_search s JOIN message_text t ON t.id = s.rowid
-        JOIN messages m ON m.thread_id = t.thread_id AND m.position = t.position
-      WHERE message_search MATCH ? AND s.rowid ${oldestFirst ? '>' : '<'} ? AND t.thread_id = ?
-      ORDER BY s.rowid ${oldestFirst ? 'ASC' : 'DESC'} LIMIT ?
-    `).all(query, after, threadId, RECALL_SEARCH_RESULTS + 1) as (PieceRow & { id: number })[]
-    const page = rows.slice(0, RECALL_SEARCH_RESULTS)
-    return {
-      results: page.map(row => ({ ...toPiece(row), text: excerpt(row.text, terms[0]!) })),
-      next: rows.length > RECALL_SEARCH_RESULTS ? String(page.at(-1)!.id) : null,
-    }
+      SELECT rowid AS piece_row, text FROM ${table} WHERE ${table} MATCH ? AND rowid ${oldestFirst ? '>' : '<'} ?
+      ORDER BY rowid ${oldestFirst ? 'ASC' : 'DESC'} LIMIT ?
+    `).all(query, after, RECALL_SEARCH_RESULTS + 1) as PieceRow[]
+    const results = rows.slice(0, RECALL_SEARCH_RESULTS).map(row => ({ ...this.toPiece(threadId, row), text: excerpt(row.text, terms[0]!) }))
+    return { results, next: rows.length > RECALL_SEARCH_RESULTS ? results.at(-1)!.at : null }
   }
 
   /** Reads this thread's messages in order from a place, or from the first message. Index the thread first. */
   read(threadId: string, from = '0:0'): RecallPage {
-    const [position, piece] = pairCursor(from)
-    const select = (compare: '>=' | '<', order: 'ASC' | 'DESC') => this.db.prepare(`
-      SELECT t.position, t.piece, t.text, m.id AS message_id, m.from_user
-      FROM message_text t JOIN messages m ON m.thread_id = t.thread_id AND m.position = t.position
-      WHERE t.thread_id = ? AND (t.position, t.piece) ${compare} (?, ?) ORDER BY t.position ${order}, t.piece ${order} LIMIT ?
-    `).all(threadId, position, piece, RECALL_PAGE_PIECES + 1) as PieceRow[]
-    const forward = select('>=', 'ASC')
+    const start = pieceRow(...pairCursor(from))
+    const table = searchTable(this.db, threadId)
+    if (!table) return { messages: [], next: null, previous: null }
+    const forward = this.db.prepare(`SELECT rowid AS piece_row, text FROM ${table} WHERE rowid >= ? ORDER BY rowid LIMIT ?`)
+      .all(start, RECALL_PAGE_PIECES + 1) as PieceRow[]
+    const backward = this.db.prepare(`SELECT rowid AS piece_row, text FROM ${table} WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`)
+      .all(start, RECALL_PAGE_PIECES + 1) as PieceRow[]
     const shown = forward.slice(0, piecesThatFit(forward))
     const following = forward[shown.length]
-    const backward = select('<', 'DESC')
     const previous = backward[piecesThatFit(backward) - 1]
     return {
-      messages: shown.map(toPiece),
-      next: following ? `${following.position}:${following.piece}` : null,
-      previous: previous ? `${previous.position}:${previous.piece}` : null,
+      messages: shown.map(row => this.toPiece(threadId, row)),
+      next: following ? pieceCursor(following) : null,
+      previous: previous ? pieceCursor(previous) : null,
     }
+  }
+
+  private toPiece(threadId: string, row: PieceRow): RecallPiece {
+    const position = Math.floor(Number(row.piece_row) / PIECES_PER_MESSAGE)
+    const { from_user: fromUser } = this.db.prepare('SELECT from_user FROM messages WHERE thread_id = ? AND position = ?')
+      .get(threadId, position) as { from_user: number | null }
+    return { at: pieceCursor(row), number: position + 1, from: Number(fromUser) === 1 ? 'person' : 'agent', text: row.text }
   }
 
   close(): void {
@@ -398,7 +433,13 @@ type ThreadRow = {
   updated_at: number
 }
 type MessageRow = { position: number; id: string; body: string }
-type PieceRow = { position: number; piece: number; text: string; from_user: number | null }
+type PieceRow = { piece_row: number; text: string }
+
+/** A piece's row in its thread's search table: its message's place, then its own. That leaves room for a 4 GB message. */
+const PIECES_PER_MESSAGE = 2 ** 20
+/** FTS5 only seeks to a row number given as an integer, and JavaScript numbers are sent as decimals. */
+const pieceRow = (position: number, piece: number) => BigInt(position) * BigInt(PIECES_PER_MESSAGE) + BigInt(piece)
+const pieceCursor = ({ piece_row: row }: PieceRow) => `${Math.floor(Number(row) / PIECES_PER_MESSAGE)}:${Number(row) % PIECES_PER_MESSAGE}`
 
 function toThread(row: ThreadRow): PrivateThread {
   return {
@@ -419,13 +460,6 @@ function toMessage(row: MessageRow): StoredMessage {
   return { position: Number(row.position), message: { ...JSON.parse(row.body) as PrivateUIMessage, id: row.id } }
 }
 
-function toPiece(row: PieceRow): RecallPiece {
-  return {
-    at: `${row.position}:${row.piece}`, number: Number(row.position) + 1,
-    from: Number(row.from_user) === 1 ? 'person' : 'agent', text: row.text,
-  }
-}
-
 function piecesThatFit(rows: PieceRow[]): number {
   let characters = 0
   let count = 0
@@ -444,11 +478,6 @@ function excerpt(text: string, word: string): string {
   return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
 }
 
-/** A thread id as one search word. */
-function searchScope(threadId: string): string {
-  return `t${Buffer.from(threadId).toString('hex')}`
-}
-
 const invalidCursor = () => new Error('That place is no longer valid. Start again from the first page.')
 
 function numberCursor(value: string): number {
@@ -458,7 +487,7 @@ function numberCursor(value: string): number {
 
 function pairCursor(value: string): [number, number] {
   const match = /^(\d{1,15}):(\d{1,15})$/.exec(value)
-  if (!match) throw invalidCursor()
+  if (!match || Number(match[1]) > 2 ** 32 || Number(match[2]) >= 2 ** 20) throw invalidCursor()
   return [Number(match[1]), Number(match[2])]
 }
 

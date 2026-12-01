@@ -38,3 +38,5 @@ export const RECALL_SEARCH_RESULTS = 10
 export const RECALL_EXCERPT_CHARACTERS = 600
 /** Older messages are added to the search index this many at a time, so other threads keep running. */
 export const INDEX_BATCH_SIZE = 100
+/** A thread's messages are deleted this many at a time (a few milliseconds each), so other threads keep running. */
+export const DELETE_BATCH_SIZE = 500

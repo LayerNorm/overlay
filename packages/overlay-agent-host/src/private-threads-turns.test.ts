@@ -6,7 +6,8 @@ import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { MockLanguageModelV4 } from 'ai/test'
 import { fixture, finish, owner, reply, scripted, toolCall, usage } from './fixtures/private-thread'
 import { SummaryBoundary } from './private-threads-context'
-import { MAX_USER_MESSAGE_CHARACTERS, REPLY_PART_BYTES } from './private-threads-limits'
+import { PrivateThreadService } from './private-threads'
+import { DELETE_BATCH_SIZE, MAX_USER_MESSAGE_CHARACTERS, REPLY_PART_BYTES } from './private-threads-limits'
 import { pendingApprovals, toolPart } from './private-threads-messages'
 import { privateRequestSchema, type PrivateRequest, type PrivateUIMessage } from './private-threads-protocol'
 
@@ -287,4 +288,18 @@ test('the summary boundary never covers a message that was kept word for word', 
   assert.equal(boundary.after(9, 0), 'part-1', 'it never moves back')
   const empty = new SummaryBoundary([{ id: 'm1', modelMessages: 1 }, { id: 'm2', modelMessages: 1 }, { id: 'empty', modelMessages: 0 }])
   assert.equal(empty.after(2, 0), null)
+})
+
+test('a deletion cut off by quitting is finished when the host starts again', async () => {
+  const f = await fixture(scripted([reply('hi')]))
+  try {
+    for (let n = 0; n < DELETE_BATCH_SIZE * 2 + 1; n++) f.store.saveMessage('p1', said(`m${n}`, 'user', 'x'))
+    assert.equal(f.store.startDelete(owner, 'p1'), true)
+    assert.equal(f.store.deleteNext('p1'), true)
+    const again = new PrivateThreadService({ store: f.store, stateDirectory: join(f.base, 'state'), emit: () => undefined })
+    for (let n = 0; n < 100 && f.store.deleting().length; n++) await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(f.store.deleting(), [])
+    assert.equal(f.store.hasMessages('p1'), false)
+    await again.shutdown()
+  } finally { await f.service.shutdown(); await f.cleanup() }
 })
