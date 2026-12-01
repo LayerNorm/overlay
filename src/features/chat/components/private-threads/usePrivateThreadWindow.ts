@@ -8,6 +8,7 @@ import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import {
   captureRoomScrollAnchor, holdRoomScrollAnchor, roomMessageDomId, scrollRoomMessageIntoView, type RoomScrollAnchor,
 } from '../collaboration/room-message-view'
+import { hasSelection, moveFocusToList } from '../timeline/NearbyRow'
 import { LOAD_PAGE_WITHIN_SCREENS, UNLOAD_PAGE_BEYOND_SCREENS } from '@/shared/chat/transcript-limits'
 import {
   addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, type ThreadWindow,
@@ -115,12 +116,19 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
       const row = message && document.getElementById(roomMessageDomId(message.id))?.getBoundingClientRect()
       return row ? { top: row.top - frame.top, bottom: row.bottom - frame.top } : null
     }
+    /** Unloads pages, unless one that would go has selected text, so it can still be copied. */
+    const keep = (kept: ThreadWindow): boolean => {
+      if (kept === now) return false
+      const rows = now.pages.filter(page => !kept.pages.includes(page)).flat()
+        .flatMap(({ id }) => document.getElementById(roomMessageDomId(id)) ?? [])
+      if (rows.some(hasSelection)) return false
+      if (rows.some(row => row.contains(document.activeElement))) moveFocusToList(node)
+      change(kept)
+      return true
+    }
     const tailTop = place(newest[0])?.top
     // Scrolled past the unloaded messages to the newest ones: start again from there.
-    if (now.gapAfter && tailTop !== undefined && tailTop < 0) {
-      change(onlyTail(now, newest))
-      return
-    }
+    if (now.gapAfter && tailTop !== undefined && tailTop < 0 && keep(onlyTail(now, newest))) return
     const near = (page: UIMessage[]) => {
       // An empty message has no row, so measure from the page's outermost ones that do.
       const rows = page.map(place).filter(row => row !== null)
@@ -129,11 +137,7 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
     }
     const first = now.pages.findIndex(near)
     if (first < 0 ? now.pages.length > 0 : first > 0 || !near(now.pages.at(-1) ?? [])) {
-      const kept = first < 0 ? onlyTail(now, newest) : keepPages(now, first, now.pages.findLastIndex(near) + 1, newest)
-      if (kept !== now) {
-        change(kept)
-        return
-      }
+      if (keep(first < 0 ? onlyTail(now, newest) : keepPages(now, first, now.pages.findLastIndex(near) + 1, newest))) return
     }
     if (busy.current || failed) return
     if (now.gapAfter && (place(now.pages.at(-1)?.at(-1))?.bottom ?? Infinity) < (1 + LOAD_PAGE_WITHIN_SCREENS) * screen) load('newer')

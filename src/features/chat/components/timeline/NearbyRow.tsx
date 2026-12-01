@@ -56,11 +56,25 @@ export function NearbyRows({ scrollerRef, children }: { scrollerRef: RefObject<H
   return <RowObserverContext.Provider value={value}>{children}</RowObserverContext.Provider>
 }
 
+/** Whether some of the reader's selected text is in a row. */
+export function hasSelection(row: Element): boolean {
+  const selection = window.getSelection()
+  return Boolean(selection && !selection.isCollapsed && selection.containsNode(row, true))
+}
+
+/**
+ * Call before a row's page unloads. A row with focus would take it along, and the keyboard would stop scrolling, so
+ * the list gets it instead.
+ */
+export function moveFocusToList(scroller: HTMLElement): void {
+  if (!scroller.hasAttribute('tabindex')) scroller.tabIndex = -1
+  scroller.focus({ preventScroll: true })
+}
+
 /** Whether removing a row would take away something the reader is using. */
 function inUse(row: HTMLElement): boolean {
   if (row.contains(document.activeElement) || row.querySelector('[role="dialog"], [aria-expanded="true"]')) return true
-  const selection = window.getSelection()
-  return Boolean(selection && !selection.isCollapsed && selection.containsNode(row, true))
+  return hasSelection(row)
 }
 
 /**
