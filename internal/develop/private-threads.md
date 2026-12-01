@@ -289,6 +289,25 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   error output and its environment values hidden. The page never receives environment values; `check` starts a server
   and returns its tool names. Importing again updates the same server (by scan item, or by identical command,
   arguments and folder) and adds the imported environment values to the ones it has.
+- **Analytics and error reports never get a private thread ID.** IDs are random, but one could be tied to a person.
+  - *Vercel Analytics and Speed Insights* get the route with its IDs and workspace removed
+    (`/app/w/:workspace/agents`), on first load and in-app navigation. Every query value and hash is dropped, except
+    `utm_*` values on pages outside the app. `cleanVercelEvent` cleans the address. `VercelInsights` sets the route,
+    which `beforeSend` can't change. The script adds referrers by itself and skips ones from this site. Our
+    `Referrer-Policy` gives other sites only our origin, and an event whose outside referrer has a private ID is dropped.
+  - *PostHog* gets the same addresses on every event and on saved person details, plus the referring site without its
+    page (`cleanPostHogEvent`). Browser feature flag requests are off: they send the visit's first address without
+    calling `before_send`. Flags are checked on the server. Session replay, heatmaps and dead click capture are off in
+    the desktop app, because replay records the text on the page. PostHog's own settings can't turn them back on.
+  - *Sentry* removes private IDs from errors (web, server and desktop) and from web and server performance data, which
+    skips `beforeSend` (`sanitizeSentryTrace`). It also drops element labels from performance data, because a thread's
+    row is labeled with its title. Errors already left out breadcrumb messages.
+  - *Still sent:* the page address, including the private ID, goes to Overlay's web host in requests to load the page
+    and in-app page requests. Requests to the same site, including the ones that send Vercel's data, also have it in the
+    `Referer` header. Host logs may keep both. `strict-origin` would shorten that header, but
+    `workspace-route-scope.ts` uses its path to find the workspace for requests without the workspace header, such as
+    images and downloads. Native desktop crash dumps, sent only with diagnostics on, contain app memory, which
+    redaction can't clean.
 - **Memory is the person's.** Tool saves from a private thread go through the outside-app path, which saves to the
   person, not the workspace; nothing is extracted from a private conversation automatically.
 
@@ -307,6 +326,9 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
   `private-threads-model-sources.test.ts`
   covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
+- Analytics and error reports: `VercelInsights.test.tsx` (the real components on first load, in-app navigation and a
+  marketing page), `analytics-privacy.test.ts` (Vercel and PostHog addresses and referrers), `sentry-sanitize.test.ts`
+  and the desktop's `telemetry-redaction.test.ts`.
 - Relay: `src/server/private-threads/model-relay.test.ts` (token kind, streamed and generated calls, one charge,
   refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
   its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).

@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/nextjs'
-import { sanitizeSentryEvent } from '@/shared/security/sentry-sanitize'
+import { sanitizeSentryEvent, sanitizeSentryTrace } from '@/shared/security/sentry-sanitize'
 
 const errorReportingEnabled = !['0', 'false', 'no', 'off'].includes(
   (process.env.OVERLAY_FEATURE_ERROR_REPORTING ?? '').trim().toLowerCase(),
@@ -16,5 +16,6 @@ if (errorReportingEnabled) {
     sendDefaultPii: false,
     tracesSampleRate: process.env.NODE_ENV === 'development' ? 1 : 0.1,
     beforeSend: sanitizeSentryEvent,
+    beforeSendTransaction: sanitizeSentryTrace,
   })
 }

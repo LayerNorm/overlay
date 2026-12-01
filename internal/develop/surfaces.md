@@ -47,6 +47,10 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 - The native typechecker (`scripts/ci/typecheck-native.mjs`) is the same Bun, read from `packageManager`.
 - **Supply chain:** `minimumReleaseAge` (7 days) in `bunfig.toml`; install scripts run only
   for `trustedDependencies` in `package.json`; CI installs with `--frozen-lockfile`.
+  An urgent security fix may skip the wait only with the owner's approval and a review of its code: list only that
+  package in `minimumReleaseAgeExcludes`, pin the exact version in `overrides`, and remove the entry when that version
+  is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others: adding
+  the cross-spawn override downgraded `undici8`.
   Overrides are top-level only (Bun has no nested or range-keyed overrides): pin a
   vulnerable transitive by overriding the package that depends on it, or by an override of
   the package itself when one version fits everyone.
