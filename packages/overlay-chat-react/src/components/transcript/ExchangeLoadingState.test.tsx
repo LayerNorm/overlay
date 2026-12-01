@@ -197,3 +197,11 @@ test('obsolete loading reel styles are gone while generic inline marker styles r
   assert.match(chatSurfaceCss, /\.overlay-stream-marker \{/)
   assert.match(chatSurfaceCss, /\.overlay-stream-marker--standalone \{/)
 })
+
+test('entrance animations leave no transform behind, so Chrome can keep the reader in place', () => {
+  for (const name of ['overlayChatMessageAppear', 'overlayChatMdBlockAppear']) {
+    const animation = chatSurfaceCss.match(new RegExp(`animation: ${name}[^;]*;`))?.[0]
+    assert.ok(animation, `${name} is used`)
+    assert.doesNotMatch(animation, /forwards|both/)
+  }
+})
