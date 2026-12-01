@@ -171,6 +171,7 @@ import type * as lib_slackSchema from "../lib/slackSchema.js";
 import type * as lib_spendLimitCharges from "../lib/spendLimitCharges.js";
 import type * as lib_staging from "../lib/staging.js";
 import type * as lib_threadPullRequests from "../lib/threadPullRequests.js";
+import type * as lib_threadSearch from "../lib/threadSearch.js";
 import type * as lib_threadSummaries from "../lib/threadSummaries.js";
 import type * as lib_threadWork from "../lib/threadWork.js";
 import type * as lib_usageMarkup from "../lib/usageMarkup.js";
@@ -396,6 +397,7 @@ declare const fullApi: ApiFromModules<{
   "lib/spendLimitCharges": typeof lib_spendLimitCharges;
   "lib/staging": typeof lib_staging;
   "lib/threadPullRequests": typeof lib_threadPullRequests;
+  "lib/threadSearch": typeof lib_threadSearch;
   "lib/threadSummaries": typeof lib_threadSummaries;
   "lib/threadWork": typeof lib_threadWork;
   "lib/usageMarkup": typeof lib_usageMarkup;

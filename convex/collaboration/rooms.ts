@@ -5,6 +5,7 @@ import type { QueryCtx } from '../_generated/server'
 import type { Id } from '../_generated/dataModel'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
 import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
+import { searchThread } from '../lib/threadSearch'
 import { nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import {
   addParticipantFor,
@@ -109,6 +110,13 @@ export const access = query({
       isAgentThread: Boolean(room.conversation.agentId),
     }
   },
+})
+
+/** Searches a room's messages and replies, including ones that aren't loaded. */
+export const search = query({
+  args: { ...roomArgs, query: v.string(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => await readableRoom(ctx, args)
+    ? await searchThread(ctx, args.conversationId, args) : { matches: [], cursor: null },
 })
 
 /** The room's pinned messages, for its Pinned panel, wherever they are in the history. */

@@ -3,6 +3,7 @@ import type { Doc, Id } from '../_generated/dataModel'
 import { mutation, query, type QueryCtx } from '../_generated/server'
 import { requireConversationAccess } from '../collaboration/directMessages'
 import { requireServerSecret } from '../lib/auth'
+import { excerptAround, searchWords } from '../lib/threadSearch'
 import { readMessageContent } from '../lib/remoteMessageText'
 import { threadPosition } from '../lib/threadSummaries'
 import { sanitizeUiMessagesForModelApi } from '../../src/shared/chat/sanitize-ui-messages-for-model'
@@ -308,17 +309,6 @@ function lookupText(row: { content: string; files?: ThreadHistoryRow['files'] })
 function canLookUp(message: Message): boolean {
   return !message.deletedAt && message.status !== 'generating'
 }
-
-/** The part of a message around the first search word it contains, or its start. */
-function excerptAround(text: string, terms: readonly string[]): string {
-  const lower = text.toLowerCase()
-  const found = terms.map(term => lower.indexOf(term)).filter(index => index >= 0)
-  const first = found.length ? Math.min(...found) : 0
-  const start = safeTextEnd(text, Math.max(0, first - THREAD_LOOKUP_EXCERPT_CHARS / 4))
-  return text.slice(start, safeTextEnd(text, Math.min(text.length, start + THREAD_LOOKUP_EXCERPT_CHARS)))
-}
-
-const searchWords = (value: string) => value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 
 /** Searches the words of this thread's original messages, best match first. */
 export const search = query({

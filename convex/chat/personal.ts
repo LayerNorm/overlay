@@ -21,6 +21,7 @@ import { ACTIVE_AGENT_RUN_STATUSES } from '@/shared/agents/agent-run'
 import { publicPersonalRun } from '../lib/nativePersonalExecution'
 import { publicStreamCursorValidator, readActivePublicStreamUpdates, readActivePublicStreams } from '../lib/publicStreamRead'
 import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
+import { searchThread } from '../lib/threadSearch'
 import { resolveChatActivity } from '@/shared/agents/thread-activity'
 
 const resourceArgs = { workspaceId: v.string(), conversationId: v.id('conversations') }
@@ -194,6 +195,13 @@ export const messagePage = query({
     const page = await readMessagePage(ctx, { timeline: 'all', conversationId: args.conversationId }, args)
     return { ...page, messages: await personalMessageRows(ctx, args, access, page.messages) }
   },
+})
+
+/** Searches a chat's messages, including ones that aren't loaded. */
+export const search = query({
+  args: { ...resourceArgs, query: v.string(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => await optionalMessageAccess(ctx, args)
+    ? await searchThread(ctx, args.conversationId, args) : { matches: [], cursor: null },
 })
 
 /** Where a message, or a turn's first message, is, so its page can be opened. Null if it can't be read. */
