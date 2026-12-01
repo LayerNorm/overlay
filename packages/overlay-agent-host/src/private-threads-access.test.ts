@@ -9,7 +9,7 @@ import {
 } from './private-threads-access'
 import { AccessRenewals } from './private-threads-ipc'
 import { connectOverlayTools } from './private-threads-overlay-tools'
-import { createModel } from './private-threads'
+import { createModel } from './private-threads-turn-model'
 import type { PrivateIpcOutbound } from './private-threads-protocol'
 
 const url = 'https://overlay.example/api/mcp'

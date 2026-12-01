@@ -2,41 +2,36 @@ import { randomUUID } from 'node:crypto'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate, setTimeout as wait } from 'node:timers/promises'
-import { createAnthropic } from '@ai-sdk/anthropic'
-import { createGoogleGenerativeAI } from '@ai-sdk/google'
-import { createOpenAI } from '@ai-sdk/openai'
-import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import {
   convertToModelMessages,
   createUIMessageStream,
   streamText,
   toUIMessageStream,
   validateUIMessages,
-  wrapLanguageModel,
   type LanguageModel,
   type ModelMessage,
   type ToolSet,
   type UIMessageChunk,
 } from 'ai'
-import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { TurnAccess, modelTokenRefused, toolsTokenRefused, type RenewAccess } from './private-threads-access.js'
 import { listProviderModels, modelContextWindow } from './private-threads-models.js'
-import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import {
   SummaryBoundary,
   createContextCompaction,
   instructionsWithSummary,
   loadThreadContext,
 } from './private-threads-context.js'
-import { REPLY_PART_BYTES, REPLY_PART_IMAGE_BYTES, SEARCH_WAIT_MS } from './private-threads-limits.js'
-import { answerApprovals, closeOpenCalls, jsonWithoutImages, pendingApprovals } from './private-threads-messages.js'
+import { SEARCH_WAIT_MS } from './private-threads-limits.js'
+import { answerApprovals, closeOpenCalls, pendingApprovals } from './private-threads-messages.js'
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
-import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
+import { privateComputerTools } from './private-threads-tools.js'
+import { createModel, withImageRecovery } from './private-threads-turn-model.js'
+import { partSize, withoutImages, withoutToolImages } from './private-threads-images.js'
 import { titleFrom, writeTitle } from './private-threads-title.js'
 import { PrivateThreadStore } from './private-threads-store.js'
 import {
@@ -45,8 +40,8 @@ import {
   type PrivateAccessKind,
   type PrivateEvent,
   type PrivateRequest,
-  type PrivateTurnModel,
   type PrivateResults,
+  type PrivateTurnModel,
   type PrivateThread,
   type PrivateThreadOwner,
   type PrivateUIMessage,
@@ -54,7 +49,8 @@ import {
 
 const DEFAULT_TITLE = 'New thread'
 
-type SendRequest = Extract<ParsedPrivateRequest, { method: 'send' }>
+type Request<M extends ParsedPrivateRequest['method']> = Extract<ParsedPrivateRequest, { method: M }>
+type SendRequest = Request<'send'>
 type Run = { turnId: string; owner: PrivateThreadOwner; controller: AbortController; done: Promise<void> }
 
 export type PrivateThreadServiceOptions = {
@@ -132,49 +128,16 @@ export class PrivateThreadService {
         return await this.search(this.owned(request).id, request)
       case 'edits':
         return store.edits(this.owned(request).id, request.after)
-      case 'create': {
-        if (store.get(request.owner, request.threadId)) throw new Error('A thread with this id already exists.')
-        const now = Date.now()
-        const thread = store.create({
-          ...request.owner, id: request.threadId, agentId: request.agentId, title: request.title,
-          folder: request.folder, model: request.model, createdAt: now, updatedAt: now,
-        })
-        this.options.emit({ kind: 'threads', owner: request.owner })
-        return { thread }
-      }
+      case 'create':
+        return this.create(request)
       case 'send':
         return this.send(request)
-      case 'stop': {
-        const run = this.runs.get(request.threadId)
-        if (!run || !store.get(request.owner, request.threadId)) return { stopped: false }
-        run.controller.abort()
-        await run.done
-        return { stopped: true }
-      }
-      case 'update': {
-        this.owned(request)
-        if (request.folder !== undefined && store.hasMessages(request.threadId)) {
-          throw new Error('The folder is fixed once the thread has a message.')
-        }
-        const thread = store.update(request.owner, request.threadId, {
-          ...(request.title ? { title: request.title } : {}),
-          ...(request.folder !== undefined ? { folder: request.folder } : {}),
-        })
-        if (!thread) throw new Error('This private thread is not on this computer.')
-        this.options.emit({ kind: 'threads', owner: request.owner })
-        return { thread }
-      }
-      case 'delete': {
-        if (!store.get(request.owner, request.threadId)) return { deleted: false }
-        const run = this.runs.get(request.threadId)
-        if (run) { run.controller.abort(); await run.done }
-        await this.stopTitle(request.threadId)
-        const deleted = store.startDelete(request.owner, request.threadId)
-        if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId)])
-        this.openReplies.delete(request.threadId)
-        if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
-        return { deleted }
-      }
+      case 'stop':
+        return await this.stop(request)
+      case 'update':
+        return this.update(request)
+      case 'delete':
+        return await this.delete(request)
       case 'models':
         return { models: await (this.options.listModels ?? listProviderModels)(request.provider, request.apiKey) }
       case 'mcpCheck':
@@ -182,6 +145,55 @@ export class PrivateThreadService {
       case 'mcpStop':
         return { stopped: await this.localMcp.stop(request.serverId) }
     }
+  }
+
+  private create(request: Request<'create'>): PrivateResults['create'] {
+    const { store } = this.options
+    if (store.get(request.owner, request.threadId)) throw new Error('A thread with this id already exists.')
+    const now = Date.now()
+    const thread = store.create({
+      ...request.owner, id: request.threadId, agentId: request.agentId, title: request.title,
+      folder: request.folder, model: request.model, createdAt: now, updatedAt: now,
+    })
+    this.options.emit({ kind: 'threads', owner: request.owner })
+    return { thread }
+  }
+
+  private async stop(request: Request<'stop'>): Promise<PrivateResults['stop']> {
+    const { store } = this.options
+    const run = this.runs.get(request.threadId)
+    if (!run || !store.get(request.owner, request.threadId)) return { stopped: false }
+    run.controller.abort()
+    await run.done
+    return { stopped: true }
+  }
+
+  private update(request: Request<'update'>): PrivateResults['update'] {
+    const { store } = this.options
+    this.owned(request)
+    if (request.folder !== undefined && store.hasMessages(request.threadId)) {
+      throw new Error('The folder is fixed once the thread has a message.')
+    }
+    const thread = store.update(request.owner, request.threadId, {
+      ...(request.title ? { title: request.title } : {}),
+      ...(request.folder !== undefined ? { folder: request.folder } : {}),
+    })
+    if (!thread) throw new Error('This private thread is not on this computer.')
+    this.options.emit({ kind: 'threads', owner: request.owner })
+    return { thread }
+  }
+
+  private async delete(request: Request<'delete'>): Promise<PrivateResults['delete']> {
+    const { store } = this.options
+    if (!store.get(request.owner, request.threadId)) return { deleted: false }
+    const run = this.runs.get(request.threadId)
+    if (run) { run.controller.abort(); await run.done }
+    await this.stopTitle(request.threadId)
+    const deleted = store.startDelete(request.owner, request.threadId)
+    if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId)])
+    this.openReplies.delete(request.threadId)
+    if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
+    return { deleted }
   }
 
   private owned(request: { owner: PrivateThreadOwner; threadId: string }): PrivateThread {
@@ -504,30 +516,6 @@ export class PrivateThreadService {
   }
 }
 
-/** `relayFetch` adds the turn's access to Overlay's relay and renews it. */
-export function createModel(model: PrivateTurnModel, relayFetch?: typeof fetch): LanguageModel {
-  switch (model.provider) {
-    case 'anthropic': return createAnthropic({ apiKey: model.apiKey })(model.modelId)
-    case 'openai': return createOpenAI({ apiKey: model.apiKey })(model.modelId)
-    case 'google': return createGoogleGenerativeAI({ apiKey: model.apiKey })(model.modelId)
-    case 'openrouter': return createOpenRouter({ apiKey: model.apiKey })(model.modelId)
-    case 'overlay': return createOverlayRelayModel(model.modelId, model.relay, relayFetch)
-  }
-}
-
-/** A provider can refuse a request because of an image a tool returned. Send it once more without those images. */
-export function withImageRecovery(model: LanguageModel): LanguageModel {
-  if (typeof model === 'string') return model
-  return wrapLanguageModel({
-    model: model as Parameters<typeof wrapLanguageModel>[0]['model'],
-    middleware: {
-      specificationVersion: 'v4',
-      wrapGenerate: ({ params, model: inner }) => retryWithoutToolImages(params, next => inner.doGenerate(next)),
-      wrapStream: ({ params, model: inner }) => retryWithoutToolImages(params, next => inner.doStream(next)),
-    },
-  })
-}
-
 /** Local MCP tools are named `server__tool`, so they never take the name of a computer or Overlay tool. */
 function withLocalMcpTools(tools: ToolSet, localMcp: LocalMcpTurn | null): ToolSet {
   if (!localMcp) return tools
@@ -552,41 +540,6 @@ function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection |
     overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
     localMcp?.instructions ?? '',
   ].filter(Boolean).join('\n\n')
-}
-
-/**
- * Drops screenshots and viewed images from finished turns; the tool row keeps its size and the model is told to take a new one.
- * `keepLast` keeps the images of a turn that is continuing (an approval answered mid-turn).
- */
-export function withoutToolImages(messages: PrivateUIMessage[], options: { keepLast: boolean }): PrivateUIMessage[] {
-  return messages.map((message, index) => {
-    if (message.role !== 'assistant' || (options.keepLast && index === messages.length - 1)) return message
-    let changed = false
-    const parts = message.parts.map((part) => {
-      const output = (part as { type: string; output?: unknown }).output
-      if ((part.type !== 'tool-computer_screenshot' && part.type !== 'tool-computer_view_image') || !output || typeof output !== 'object' || !('imageBase64' in output)) return part
-      changed = true
-      const { imageBase64: _image, ...rest } = output as Record<string, unknown>
-      void _image
-      return { ...part, output: { ...rest, message: part.type === 'tool-computer_screenshot' ? SCREENSHOT_NOT_KEPT : IMAGE_NOT_KEPT } }
-    })
-    return changed ? { ...message, parts } as PrivateUIMessage : message
-  })
-}
-
-function withoutImages(message: PrivateUIMessage): PrivateUIMessage {
-  return withoutToolImages([message], { keepLast: false })[0]!
-}
-
-/** How big the open part of a reply is, and whether the next step belongs in a new one. */
-function partSize(parts: unknown) {
-  let bytes = 0
-  let images = 0
-  const add = (content: unknown) => {
-    bytes += Buffer.byteLength(jsonWithoutImages(content, (characters) => { images += characters }))
-  }
-  add(parts)
-  return { add, full: () => bytes >= REPLY_PART_BYTES || images >= REPLY_PART_IMAGE_BYTES }
 }
 
 /** Provider errors can echo request details; keep the message and drop anything that looks like a key. */

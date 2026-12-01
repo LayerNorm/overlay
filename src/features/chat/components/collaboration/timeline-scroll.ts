@@ -19,6 +19,33 @@ const READER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 /** Marks the row standing in for an unloaded part of the timeline. */
 export const TIMELINE_GAP_ATTRIBUTE = 'data-timeline-gap'
 
+/** The pages to keep, or null to keep them all. `aboveGap` says which side of the gap the reader is on. */
+function pagesToKeep(scroller: HTMLElement, { pagesOf }: TimelinePaging, itemAttribute: string,
+  gap: { top: number; aboveGap: boolean } | null): ReadonlySet<number> | null {
+  const reach = scroller.clientHeight * KEEP_SCREENS
+  const frame = scroller.getBoundingClientRect()
+  const near = new Set<number>()
+  const selected = new Set<number>()
+  let focused: readonly number[] = []
+  // The newest page never unloads.
+  let newest: readonly number[] = []
+  for (const row of scroller.querySelectorAll<HTMLElement>(`[${itemAttribute}]`)) {
+    const pages = pagesOf.get(row.getAttribute(itemAttribute) ?? '')
+    if (!pages) continue
+    newest = pages
+    if (hasSelection(row)) for (const page of pages) selected.add(page)
+    if (row.contains(document.activeElement)) focused = pages
+    const { top, bottom } = row.getBoundingClientRect()
+    if (bottom < frame.top - reach || top > frame.bottom + reach) continue
+    if (gap && (top < gap.top) !== gap.aboveGap) continue
+    for (const page of pages) near.add(page)
+  }
+  const unloads = (page: number) => !near.has(page) && !newest.includes(page)
+  if (near.size === 0 || [...selected].some(unloads)) return null
+  if (focused.some(unloads)) moveFocusToList(scroller)
+  return near
+}
+
 /**
  * Loads the page the reader is about to reach and drops the ones they have left far behind. Nothing is dropped while a
  * page that would go has selected text, so it can still be copied.
@@ -37,27 +64,8 @@ export function pageNearReader(scroller: HTMLElement, paging: TimelinePaging, {
   const gap = scroller.querySelector<HTMLElement>(`[${TIMELINE_GAP_ATTRIBUTE}]`)?.getBoundingClientRect()
   // Only one side of the gap counts as near: the one the reader is on.
   const aboveGap = gap !== undefined && middle <= gap.top
-  const near = new Set<number>()
-  const selected = new Set<number>()
-  let focused: readonly number[] = []
-  // The newest page never unloads.
-  let newest: readonly number[] = []
-  for (const row of scroller.querySelectorAll<HTMLElement>(`[${itemAttribute}]`)) {
-    const pages = paging.pagesOf.get(row.getAttribute(itemAttribute) ?? '')
-    if (!pages) continue
-    newest = pages
-    if (hasSelection(row)) for (const page of pages) selected.add(page)
-    if (row.contains(document.activeElement)) focused = pages
-    const rect = row.getBoundingClientRect()
-    if (rect.bottom < frame.top - height * KEEP_SCREENS || rect.top > frame.bottom + height * KEEP_SCREENS) continue
-    if (gap && (rect.top < gap.top) !== aboveGap) continue
-    for (const page of pages) near.add(page)
-  }
-  const unloads = (page: number) => !near.has(page) && !newest.includes(page)
-  if (near.size && ![...selected].some(unloads)) {
-    if (focused.some(unloads)) moveFocusToList(scroller)
-    paging.keepPages(near)
-  }
+  const keep = pagesToKeep(scroller, paging, itemAttribute, gap ? { top: gap.top, aboveGap } : null)
+  if (keep) paging.keepPages(keep)
   if (aboveGap && !paging.loadingGap && gap.top < frame.bottom + height * LOAD_AHEAD_SCREENS) paging.loadNewer()
   if (loadOlderByItself && paging.hasOlder && !paging.loadingOlder && (!gap || aboveGap)
     && scroller.scrollTop < height * LOAD_AHEAD_SCREENS) paging.loadOlder()

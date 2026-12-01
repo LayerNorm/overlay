@@ -653,8 +653,21 @@ export function RoomTranscript({
   )
 }
 
-/** Searches a room and its replies. A result opens where it is, in its reply thread if it has one. */
-export function RoomSearch({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
+/** What the side panels read: the room's messages, and which room they are from. */
+export function useRoomPanelTranscript<Message>(messages: Message[], workspaceId: string | null | undefined, conversationId: string) {
+  return useMemo(() => ({ messages, room: workspaceId ? { workspaceId, conversationId } : null }),
+    [conversationId, messages, workspaceId])
+}
+
+/** Searches a room and its replies. A result opens where it is, in its reply thread if it has one. Guided onboarding has none. */
+export function RoomSearch({ guided, workspaceId, ...props }: Omit<Parameters<typeof RoomSearchDialog>[0], 'workspaceId'> & {
+  guided: boolean
+  workspaceId: string | null | undefined
+}) {
+  return workspaceId && !guided ? <RoomSearchDialog workspaceId={workspaceId} {...props} /> : null
+}
+
+function RoomSearchDialog({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   workspaceId: string

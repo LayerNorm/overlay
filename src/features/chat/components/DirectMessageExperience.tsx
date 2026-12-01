@@ -29,6 +29,7 @@ import {
   RoomDialogs,
   RoomHeaderActions,
   RoomSearch,
+  useRoomPanelTranscript,
   RoomHeaderLeading,
   RoomRealtimeSubscriptions,
   RoomSidePanel,
@@ -326,10 +327,7 @@ export function DirectMessageExperience({
   // Guided onboarding writes to this room server-side; the live transcript shows them.
   const pendingMessage = guided?.pendingMessage
   const [searchOpen, setSearchOpen] = useState(false)
-  const panelTranscript = useMemo(() => ({
-    messages: transcript.messages,
-    room: activeWorkspaceId ? { workspaceId: activeWorkspaceId, conversationId } : null,
-  }), [activeWorkspaceId, conversationId, transcript.messages])
+  const panelTranscript = useRoomPanelTranscript(transcript.messages, activeWorkspaceId, conversationId)
 
   const { rightPanel, rightPanelClose } = resolveRoomRightPanel({
     panels,
@@ -386,10 +384,8 @@ export function DirectMessageExperience({
         onPaging={transcript.setPaging}
         onLinkedMessage={room.setLinkedMessageId}
       />
-      {activeWorkspaceId && !guided ? (
-        <RoomSearch open={searchOpen} onOpenChange={setSearchOpen} workspaceId={activeWorkspaceId} conversationId={conversationId}
-          ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
-      ) : null}
+      <RoomSearch open={searchOpen} onOpenChange={setSearchOpen} guided={Boolean(guided)} workspaceId={activeWorkspaceId}
+        conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
       <RoomTranscriptProvider value={panelTranscript}>
       <AppScreenShell

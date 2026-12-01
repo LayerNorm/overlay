@@ -6,7 +6,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { projectActivePublicStreams } from '@/shared/chat/public-stream-projection'
 import { MAX_PAGE_MESSAGES, transcriptPageMessages } from '@/shared/chat/transcript-limits'
-import type { PageEdge } from '@/shared/chat/message-position'
+import type { MessagePosition, PageEdge } from '@/shared/chat/message-position'
 import { useLivePublicStreams } from './useLivePublicStreams'
 import { restoredPageSize, type TranscriptCacheEntry } from '@/shared/chat/transcript-cache'
 import { NO_THREAD_SEARCH, type ThreadSearch } from './thread-search'
@@ -37,6 +37,10 @@ export function isConvexIdShape(id: string): boolean {
 const turnIdOf = (row: PersonalCachedRow) => row.message.turnId
 const NO_TURN = async () => false
 const NO_ROWS = async () => []
+/** What a chat the viewer can't read shows. */
+const NOTHING = {
+  conversationId: null, rows: [], paging: NO_TIMELINE_PAGING, openTurn: NO_TURN, readAll: NO_ROWS, search: NO_THREAD_SEARCH,
+}
 
 /** Read once per conversation visit: later write-backs must not change the page size mid-visit. */
 function useCachedPersonalTranscript(conversationId: string | null, workspaceId: string | null) {
@@ -102,42 +106,12 @@ function usePersonalTranscriptMemory({
   }
 }
 
-/**
- * One personal conversation's summary, saved messages and live reply text, for any
- * surface that shows it: the chat route and a note's assistant panel both read here.
- */
-export function usePersonalConversationTranscript({ workspaceId, conversationId, canQuery, canRead }: {
-  workspaceId: string | null
-  conversationId: string | null
-  canQuery: boolean
-  canRead: boolean
-}) {
-  // A malformed `?id=` would fail the query's id validator and take the chat provider down; treat it as not found.
-  const wellFormed = conversationId !== null && isConvexIdShape(conversationId)
-  const readable = canQuery && canRead && wellFormed
-  const queriedSummary = useQuery(api.chat.personal.getSummary,
-    readable ? { workspaceId: workspaceId!, conversationId: conversationId as Id<'conversations'> } : 'skip')
-  const selectedSummary = canQuery && canRead && conversationId !== null && !wellFormed ? null : queriedSummary
-  const summaryInScope = Boolean(selectedSummary && selectedSummary._id === conversationId
-    && selectedSummary.workspaceId === workspaceId)
-  const canReadMessages = canQuery && canRead && summaryInScope
-  const settings = useQuery(api.platform.uiSettings.mine, canQuery && canRead ? {} : 'skip')
-  const { cacheKey, cached } = useCachedPersonalTranscript(readable ? conversationId : null, workspaceId)
+/** Reads of one chat that aren't live: where a turn is, the whole chat for an export, and search. */
+function usePersonalReads(
+  args: { workspaceId: string; conversationId: Id<'conversations'> } | null,
+  openAround: (position: MessagePosition) => void,
+) {
   const client = useConvex()
-  // Reads alongside the summary: a chat the viewer can't open returns no messages.
-  const args = useMemo(() => readable
-    ? { workspaceId: workspaceId!, conversationId: conversationId as Id<'conversations'> } : null,
-  [conversationId, readable, workspaceId])
-  const pageSize = transcriptPageMessages('ai')
-  const messages = useMessageWindow({
-    query: api.chat.personal.messagePage,
-    args,
-    threadKey: `${workspaceId ?? ''}:${conversationId ?? ''}`,
-    pageSize,
-    firstLimit: restoredPageSize(cached, pageSize),
-  })
-  const { rows: loadedRows, liveCount, openAround } = messages
-  const paging = useTimelinePaging(messages, turnIdOf)
   const openTurn = useCallback(async (turnId: string) => {
     const place = args && await client.query(api.chat.personal.messagePlace, { ...args, turnId })
     if (!place) return false
@@ -167,6 +141,45 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
       excerpt: match.excerpt, createdAt: match.createdAt,
     })) }
   }, [args, client])
+  return { openTurn, readAll, search }
+}
+
+/**
+ * One personal conversation's summary, saved messages and live reply text, for any
+ * surface that shows it: the chat route and a note's assistant panel both read here.
+ */
+export function usePersonalConversationTranscript({ workspaceId, conversationId, canQuery, canRead }: {
+  workspaceId: string | null
+  conversationId: string | null
+  canQuery: boolean
+  canRead: boolean
+}) {
+  // A malformed `?id=` would fail the query's id validator and take the chat provider down; treat it as not found.
+  const wellFormed = conversationId !== null && isConvexIdShape(conversationId)
+  const readable = canQuery && canRead && wellFormed
+  const queriedSummary = useQuery(api.chat.personal.getSummary,
+    readable ? { workspaceId: workspaceId!, conversationId: conversationId as Id<'conversations'> } : 'skip')
+  const selectedSummary = canQuery && canRead && conversationId !== null && !wellFormed ? null : queriedSummary
+  const summaryInScope = Boolean(selectedSummary && selectedSummary._id === conversationId
+    && selectedSummary.workspaceId === workspaceId)
+  const canReadMessages = canQuery && canRead && summaryInScope
+  const settings = useQuery(api.platform.uiSettings.mine, canQuery && canRead ? {} : 'skip')
+  const { cacheKey, cached } = useCachedPersonalTranscript(readable ? conversationId : null, workspaceId)
+  // Reads alongside the summary: a chat the viewer can't open returns no messages.
+  const args = useMemo(() => readable
+    ? { workspaceId: workspaceId!, conversationId: conversationId as Id<'conversations'> } : null,
+  [conversationId, readable, workspaceId])
+  const pageSize = transcriptPageMessages('ai')
+  const messages = useMessageWindow({
+    query: api.chat.personal.messagePage,
+    args,
+    threadKey: `${workspaceId ?? ''}:${conversationId ?? ''}`,
+    pageSize,
+    firstLimit: restoredPageSize(cached, pageSize),
+  })
+  const { rows: loadedRows, liveCount, openAround } = messages
+  const paging = useTimelinePaging(messages, turnIdOf)
+  const { openTurn, readAll, search } = usePersonalReads(args, openAround)
   const generatingMessageIds = loadedRows.map(row => row.message)
     .filter(row => row.message.conversationId === conversationId && row.message.status === 'generating')
     .slice(0, 50).map(row => row.message._id)
@@ -203,15 +216,10 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
   return {
     selectedSummary,
     transcript: {
-      conversationId: canReadMessages ? conversationId : null,
+      ...(canReadMessages ? { conversationId, rows, paging, openTurn, readAll, search } : NOTHING),
       restored: false,
-      rows: canReadMessages ? rows : [],
       status: transcriptStatus(canRead, canQuery, conversationId, selectedSummary !== undefined,
         summaryInScope, messages.loadingFirst),
-      paging: canReadMessages ? paging : NO_TIMELINE_PAGING,
-      openTurn: canReadMessages ? openTurn : NO_TURN,
-      readAll: canReadMessages ? readAll : NO_ROWS,
-      search: canReadMessages ? search : NO_THREAD_SEARCH,
     },
   }
 }

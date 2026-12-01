@@ -16,6 +16,29 @@ type Trace = {
 }
 type TraceState = { key: string; status: 'ready' | 'error'; trace: Trace | null }
 
+function loadedTrace(state: TraceState | null, key: string): Trace | null {
+  return state?.key === key ? state.trace : null
+}
+
+/** Adds the page before what is loaded. Without one, there is nothing earlier. */
+function withPage(loaded: Trace | null, page: Trace | null): Trace | null {
+  if (!page) return loaded && { ...loaded, earlier: null }
+  return {
+    parts: [...page.parts, ...(loaded?.parts ?? [])],
+    legacy: page.legacy || loaded?.legacy === true,
+    earlier: page.earlier,
+  }
+}
+
+/** Whether another page is needed: to make the saved steps whole, or because the reader `asked` for earlier ones. */
+function needsPage(state: TraceState | null, merged: { parts: readonly unknown[]; reachedSaved: boolean }, asked: boolean): boolean {
+  if (!state) return true
+  const { status, trace } = state
+  if (status === 'error' || !trace || trace.earlier === null) return false
+  // Once the saved steps are whole, more pages only matter if whole steps were left out, and only when asked for.
+  return asked || (!merged.reachedSaved && assistantPartsIncomplete(merged.parts))
+}
+
 /**
  * What a finished reply shows when its work is opened. A reply saved in full shows at once and asks the server for
  * nothing. One that was shortened loads its stored steps newest first, a page at a time: they replace their shortened
@@ -52,11 +75,7 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
   const merged = useMemo(() => trace
     ? mergeTrace(saved, trace.parts, trace.earlier === null)
     : { parts: saved, reachedSaved: false }, [saved, trace])
-  const hasMore = !current || (trace !== null && trace.earlier !== null)
-  // Once the saved steps are whole, more pages only matter if whole steps were left out, and only when asked for.
-  const repairing = !merged.reachedSaved && (!trace || assistantPartsIncomplete(merged.parts))
-  const loading = showing && incomplete && hasMore && current?.status !== 'error'
-    && (repairing || asked)
+  const loading = showing && incomplete && needsPage(current, merged, asked)
   const before = trace?.earlier ?? null
 
   useEffect(() => {
@@ -66,19 +85,11 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
     void overlayAppClient.request(`/api/v1/conversations/trace?${query}`, { signal: controller.signal })
       .then(readPublicTrace).then((page) => {
         if (controller.signal.aborted) return
-        setState((previous) => {
-          const loaded = previous?.key === key ? previous.trace : null
-          if (!page) return { key, status: 'ready', trace: loaded ? { ...loaded, earlier: null } : null }
-          return { key, status: 'ready', trace: {
-            parts: [...page.parts, ...(loaded?.parts ?? [])],
-            legacy: page.legacy || loaded?.legacy === true,
-            earlier: page.earlier,
-          } }
-        })
+        setState((previous) => ({ key, status: 'ready', trace: withPage(loadedTrace(previous, key), page) }))
         setAsked(false)
       }).catch(() => {
         if (!controller.signal.aborted) {
-          setState((previous) => ({ key, status: 'error', trace: previous?.key === key ? previous.trace : null }))
+          setState((previous) => ({ key, status: 'error', trace: loadedTrace(previous, key) }))
         }
       })
     return () => controller.abort()
@@ -89,31 +100,16 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
   const full = showing && incomplete && normalized !== null && normalized.blocks.length > 0
   const shown = useMemo(() => full ? withSavedExtras(normalized.blocks, blocks) : blocks, [blocks, full, normalized])
 
-  let workDetails: ReactNode = null
-  if (showing && incomplete) {
-    if (current?.status === 'error') {
-      workDetails = (
-        <p role="status" className="text-xs text-(--muted)">Couldn’t load the earlier steps.{' '}
-          <Button variant="link" className="h-auto p-0 text-xs"
-            onClick={() => setState(trace ? { key, status: 'ready', trace } : null)}>Retry</Button>
-        </p>
-      )
-    } else if (loading) {
-      workDetails = <p role="status" className="text-xs text-(--muted)">Loading earlier steps…</p>
-    } else if (trace && trace.earlier !== null && merged.reachedSaved) {
-      workDetails = (
-        <Button variant="link" className="h-auto justify-start p-0 text-xs text-(--muted)"
-          onClick={() => setAsked(true)}>Show earlier steps</Button>
-      )
-    } else if (full && trace?.legacy) {
-      workDetails = <p className="text-xs text-(--muted)">Some older tool results weren’t saved in full.</p>
-    }
-  }
+  const workDetails = showing && incomplete ? traceDetails({
+    failed: current?.status === 'error', loading, full, trace, reachedSaved: merged.reachedSaved,
+    onRetry: () => setState(trace ? { key, status: 'ready', trace } : null),
+    onEarlier: () => setAsked(true),
+  }) : null
   const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
   return {
     /** Shown with the reply whether or not its work is open. */
     replyDetails: wholeReply && !expanded ? workDetails : cut && !showing ? (
-      <Button variant="link" className="h-auto justify-start p-0 text-xs text-(--muted)"
+      <Button variant="link" className="h-auto justify-start p-0 text-xs"
         onClick={() => setWholeReply(true)}>Show the full reply</Button>
     ) : null,
     blocks: shown,
@@ -121,6 +117,30 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
     onWorkExpandedChange: setExpanded,
     workDetails,
   }
+}
+
+/** What is loading, missing or still to load, shown above the steps. */
+function traceDetails({ failed, loading, full, trace, reachedSaved, onRetry, onEarlier }: {
+  failed: boolean
+  loading: boolean
+  full: boolean
+  trace: Trace | null
+  reachedSaved: boolean
+  onRetry: () => void
+  onEarlier: () => void
+}): ReactNode {
+  if (failed) {
+    return (
+      <p role="status" className="text-xs text-(--muted)">Couldn’t load the earlier steps.{' '}
+        <Button variant="link" className="h-auto p-0 text-xs" onClick={onRetry}>Retry</Button>
+      </p>
+    )
+  }
+  if (loading) return <p role="status" className="text-xs text-(--muted)">Loading earlier steps…</p>
+  if (trace && trace.earlier !== null && reachedSaved) {
+    return <Button variant="link" className="h-auto justify-start p-0 text-xs" onClick={onEarlier}>Show earlier steps</Button>
+  }
+  return full && trace?.legacy ? <p className="text-xs text-(--muted)">Some older tool results weren’t saved in full.</p> : null
 }
 
 /** The loaded steps, plus sources and files only the saved reply has. An edited draft keeps its saved version. */
