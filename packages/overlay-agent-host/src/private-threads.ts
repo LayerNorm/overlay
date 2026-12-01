@@ -6,10 +6,11 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import {
-  ToolLoopAgent,
-  createAgentUIStream,
+  convertToModelMessages,
   createUIMessageStream,
+  streamText,
   toUIMessageStream,
+  validateUIMessages,
   wrapLanguageModel,
   type LanguageModel,
   type ModelMessage,
@@ -298,19 +299,25 @@ export class PrivateThreadService {
       },
     })
 
+    signal.throwIfAborted()
+
     let stepsTaken = 0
-    let carried: ModelMessage[] | null = null
+    let carried = await convertToModelMessages(
+      await validateUIMessages({ messages, tools: tools as never }), { tools },
+    )
     for (;;) {
-      const messageId: string = continuing?.id ?? `msg_${randomUUID()}`
       const original = continuing
+      const messageId = original?.id ?? `msg_${randomUUID()}`
       const size = partSize(original?.parts ?? [])
       let sent: ModelMessage[] = []
       let next: ModelMessage[] | null = null
       let partSteps = 0
-      const agent: ToolLoopAgent<never, ToolSet> = new ToolLoopAgent({
+      const { stream: chunks } = streamText({
         model,
         instructions: instructionsWithSummary(turn.instructions, summary),
+        messages: carried,
         tools,
+        abortSignal: signal,
         // Asked only when the model wants another step.
         stopWhen: ({ steps }) => {
           const step = steps.at(-1)!
@@ -327,20 +334,16 @@ export class PrivateThreadService {
           sent = compacted?.messages ?? step.messages
           return compacted
         },
+        // Errors reach the page through the stream. The default logs them whole, with the conversation that was sent.
+        onError: () => undefined,
       })
-      const chunks = carried
-        ? toUIMessageStream({ stream: (await agent.stream({ messages: carried, abortSignal: signal })).stream, tools, onError })
-        : await createAgentUIStream({
-          agent, uiMessages: messages, abortSignal: signal, onError,
-          originalMessages: (original ? [original] : []) as never,
-        })
       const save = ({ responseMessage }: { responseMessage: PrivateUIMessage }) => {
         if (responseMessage.parts.length > 0) store.saveMessage(threadId, responseMessage)
       }
       const stream = createUIMessageStream({
         originalMessages: original ? [original] : [],
         generateId: () => messageId,
-        execute: ({ writer }) => writer.merge(chunks as never),
+        execute: ({ writer }) => writer.merge(toUIMessageStream({ stream: chunks, tools, onError }) as never),
         onError,
         // Saved before the page sees the step end, so whatever it then reads includes it.
         onStepEnd: save,

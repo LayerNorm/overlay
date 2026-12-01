@@ -13,70 +13,9 @@ import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './pri
 import { LocalMcpServers } from './private-threads-local-mcp'
 import { LocalToolExecutor } from './local-tools'
 import { cleanTitle } from './private-threads-title'
-import { pendingApprovals } from './private-threads-messages'
+import { fixture, finish, owner, reply, scripted, toolCall, usage } from './fixtures/private-thread'
 import { PrivateThreadStore } from './private-threads-store'
-import type { PrivateEvent, PrivateUIMessage } from './private-threads-protocol'
-
-const owner = { userId: 'user-1', workspaceId: 'ws-1' }
-const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
-const finish = (reason: 'stop' | 'tool-calls'): LanguageModelV4StreamPart => ({ type: 'finish', finishReason: { unified: reason, raw: reason }, usage })
-const reply = (text: string): LanguageModelV4StreamPart[] => [
-  { type: 'text-start', id: 't' }, { type: 'text-delta', id: 't', delta: text }, { type: 'text-end', id: 't' }, finish('stop'),
-]
-const toolCall = (toolName: string, input: unknown): LanguageModelV4StreamPart[] => [
-  { type: 'tool-call', toolCallId: `call-${toolName}`, toolName, input: JSON.stringify(input) }, finish('tool-calls'),
-]
-
-/** A model that answers each call with the next scripted step. */
-function scripted(steps: LanguageModelV4StreamPart[][], gate?: Promise<void>) {
-  let index = 0
-  return new MockLanguageModelV4({
-    doStream: async ({ abortSignal }) => {
-      const parts = steps[Math.min(index++, steps.length - 1)]!
-      return { stream: new ReadableStream<LanguageModelV4StreamPart>({
-        async start(controller) {
-          if (gate) await Promise.race([gate, new Promise(resolve => abortSignal?.addEventListener('abort', resolve))])
-          if (abortSignal?.aborted) { controller.error(abortSignal.reason); return }
-          parts.forEach(part => controller.enqueue(part))
-          controller.close()
-        },
-      }) }
-    },
-  })
-}
-
-async function fixture(model: MockLanguageModelV4, extra: Partial<ConstructorParameters<typeof PrivateThreadService>[0]> = {}, sendExtra: Record<string, unknown> = {}) {
-  const base = await realpath(await mkdtemp(join(tmpdir(), 'overlay-private-')))
-  const store = new PrivateThreadStore(join(base, 'private.sqlite'))
-  const events: PrivateEvent[] = []
-  let settle: () => void = () => undefined
-  const turnEnded = () => new Promise<PrivateEvent>(resolve => {
-    settle = () => { const last = events.at(-1); if (last?.kind === 'turn' && last.state !== 'running') resolve(last) }
-  })
-  const service = new PrivateThreadService({
-    store, stateDirectory: join(base, 'state'), createModel: () => model, contextWindow: async () => 200_000,
-    emit: event => { events.push(event); settle() },
-    ...extra,
-  })
-  await service.handle({ method: 'create', owner, threadId: 'p1', agentId: 'agent-1', title: 'New thread', folder: base, model: null })
-  let sent = 0
-  const send = async (input: string | { id: string; approved: boolean }[], approvalMode: 'ask' | 'auto' = 'ask') => {
-    const ended = turnEnded()
-    await service.handle({
-      method: 'send', owner, threadId: 'p1', turnId: `turn-${events.length}`,
-      input: typeof input === 'string' ? { message: { id: `u${++sent}`, text: input } } : { approvals: input },
-      model: { provider: 'anthropic', modelId: 'claude-test', apiKey: 'sk-test' },
-      agent: { name: 'Atlas', instructions: 'Be brief.' }, roots: [base], approvalMode, ...sendExtra,
-    })
-    return await ended
-  }
-  /** The whole thread, which only tests read at once. */
-  const saved = () => store.range('p1', 0, store.lastPosition('p1')).map(entry => entry.message)
-  /** Answers everything the latest reply is waiting for. */
-  const answer = async (approved: boolean, approvalMode: 'ask' | 'auto' = 'ask') =>
-    await send(pendingApprovals(store.latest('p1')).map(id => ({ id, approved })), approvalMode)
-  return { base, store, service, events, send, saved, answer, cleanup: async () => { store.close(); await rm(base, { recursive: true, force: true }) } }
-}
+import type { PrivateUIMessage } from './private-threads-protocol'
 
 /** Streams a reply and answers the separate title call; `title` can wait, fail or be anything the model says. */
 function titled(title: (signal?: AbortSignal) => Promise<string>) {
