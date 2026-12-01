@@ -288,15 +288,15 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   on every call, batched summaries, recalling message 1, long replies in parts and resumed deletions.
   `private-threads-model-sources.test.ts`
   covers turns on a connection and Overlay's relay (streamed and generated calls, the token, refusals).
-- Token renewal: the host's `private-threads-access.test.ts` uses a fake clock and server, whole turns through the real
-  relay client and the real MCP client, and counts every model and tool call. The desktop's has the same name and covers whose turn
-  it is, refusals and cancelling. `src/server/private-threads/renewal.test.ts` covers the account, plan and budget.
 - Relay: `src/server/private-threads/model-relay.test.ts` (token kind, streamed and generated calls, one charge,
   refusals without charge, connections without charge or fallback, paid access before credentials, a token limited to
   its agent's own model, charging after a disconnect, and hostile calls checked against the real provider SDKs) and the bridge protocol's `private-model-relay.test.ts` (the wire format).
 - Web: the tests in `private-threads/` cover the window from the newest message to the first and back, the stream for
   each part (using the AI SDK's own chat), old and new desktop contracts, and activity. `shortened-messages.test.ts`
   uses the host's own splitting and checks that showing everything gives exactly the saved message.
+- Token renewal: the host's `private-threads-access.test.ts` uses a fake clock and server, whole turns through the real
+  relay client and the real MCP client, and counts every model and tool call. The desktop's has the same name and covers whose turn
+  it is, refusals and cancelling. `src/server/private-threads/renewal.test.ts` covers the account, plan and budget.
 - Server: `McpAccessService.test.ts` (the token), `private-thread-allowance.test.ts` (the free grant) and
   `convex/privateThreadAllowances.convex.test.ts` (the monthly counter).
 - Free tier on This computer: a workspace that never set up billing gets the free connected-computer limits (one
