@@ -11,19 +11,16 @@ export function threadPosition(message: Pick<ChangedMessage, 'createdAt' | '_cre
 
 async function summariesContaining(ctx: Pick<MutationCtx, 'db'>, message: ChangedMessage) {
   const summaries = () => ctx.db.query('threadSummaries')
-  if (message.threadRootMessageId) {
-    return await summaries().withIndex('by_conversationId_scopeKey', q => q.eq('conversationId', message.conversationId)
-      .eq('scopeKey', threadSummaryScopeKey({ threadRootMessageId: message.threadRootMessageId }))).collect()
-  }
-  // A main-timeline message is in every main view (`main`, `main:<model>`; ';' sorts just after ':'), and it opens its
-  // own reply thread.
-  const [main, thread] = [
-    await summaries().withIndex('by_conversationId_scopeKey', q => q.eq('conversationId', message.conversationId)
-      .gte('scopeKey', 'main').lt('scopeKey', 'main;')).collect(),
-    await summaries().withIndex('by_conversationId_scopeKey', q => q.eq('conversationId', message.conversationId)
-      .eq('scopeKey', threadSummaryScopeKey({ threadRootMessageId: message._id }))).collect(),
-  ]
-  return [...main, ...thread]
+  const replyThread = (threadRootMessageId: Id<'conversationMessages'>) => summaries()
+    .withIndex('by_conversationId_scopeKey', q => q.eq('conversationId', message.conversationId)
+      .eq('scopeKey', threadSummaryScopeKey({ threadRootMessageId }))).collect()
+  const home = message.threadRootMessageId
+    ? await replyThread(message.threadRootMessageId)
+    // Every main view: `main` and `main:<model>`. ';' sorts just after ':'.
+    : await summaries().withIndex('by_conversationId_scopeKey', q => q.eq('conversationId', message.conversationId)
+      .gte('scopeKey', 'main').lt('scopeKey', 'main;')).collect()
+  // Any message can also open a reply thread of its own.
+  return [...home, ...await replyThread(message._id)]
 }
 
 /**

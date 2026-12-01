@@ -60,7 +60,7 @@ type Thread = {
 
 /**
  * The same rule as reading the thread on screen. A personal chat belongs to its owner, and any other conversation needs
- * an active participant in its workspace. A reply thread must start from a main-timeline message here.
+ * an active participant in its workspace. A reply thread must start from a message in this conversation.
  */
 async function requireThread(ctx: QueryCtx, args: ThreadArgs): Promise<Thread> {
   requireServerSecret(args.serverSecret)
@@ -75,7 +75,7 @@ async function requireThread(ctx: QueryCtx, args: ThreadArgs): Promise<Thread> {
   }
   if (!args.threadRootMessageId) return { conversationId: conversation._id, personal, root: null }
   const root = await ctx.db.get(args.threadRootMessageId)
-  if (!root || root.conversationId !== conversation._id || root.threadRootMessageId) throw new Error('INVALID_THREAD_ROOT')
+  if (!root || root.conversationId !== conversation._id) throw new Error('INVALID_THREAD_ROOT')
   return { conversationId: conversation._id, personal, root }
 }
 
@@ -132,8 +132,11 @@ async function readRow(ctx: Db, thread: Thread, message: Message): Promise<{ con
   }
   const [clean] = sanitizeUiMessagesForModelApi([{ id: message._id, role: message.role, parts: message.parts as never }])
   const content = (clean?.parts ?? []).flatMap(part => part.type === 'text' ? [part.text] : []).join('\n\n')
-  const files = (clean?.parts ?? []).flatMap(part => part.type === 'file'
-    ? [{ url: part.url, mediaType: part.mediaType, ...(part.filename ? { filename: part.filename } : {}) }] : [])
+  const files = (clean?.parts ?? []).flatMap(part => {
+    if (part.type !== 'file') return []
+    const filename = part.filename ?? (part as { fileName?: string }).fileName
+    return [{ url: part.url, mediaType: part.mediaType, ...(filename ? { filename } : {}) }]
+  })
   return { content: content || (files.length ? '' : message.content), ...(files.length ? { files } : {}) }
 }
 

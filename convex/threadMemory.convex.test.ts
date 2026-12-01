@@ -214,7 +214,9 @@ test('the main timeline and each reply thread keep separate history, summaries a
   expect((await t.query(search, { ...thread, query: 'apples' }) as SearchPage).matches.map(match => match.messageId)).toEqual([root.id])
   expect(await t.query(readMessage, { ...main, messageId: reply.id, offset: 0 })).toBeNull()
   expect(await t.query(readMessage, { ...thread, messageId: other.id, offset: 0 })).toBeNull()
-  await expect(t.query(readHistory, args(room, { threadRootMessageId: reply.id }))).rejects.toThrow('INVALID_THREAD_ROOT')
+  // A reply can open a thread of its own, which still shows only that reply and its answers.
+  expect((await t.query(readHistory, args(room, { threadRootMessageId: reply.id })) as ThreadHistoryPage).rows.map(row => row.content))
+    .toEqual(['reply about bananas'])
 
   const summarize = async (scope: typeof main, id: string) => {
     await t.mutation(claimBatch, { ...scope, claimId: id, until: everything, maxChars: 1_000 })
