@@ -12,7 +12,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -36,14 +35,14 @@ import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { borderRadius, spacing } from '../../constants/theme'
 import {
-  compareRoomMessageRecords,
   channelComposerPlaceholder,
   dayLabel,
   isGroupedWithPrevious,
   isSameDay,
-  mergeRoomMessages,
+  LOCAL_MESSAGE_ID,
   resolveMentionTargets,
   toRoomMessageView,
+  withLocalMessages,
   type RoomMessageRecord,
   type RoomMessageView,
 } from '../../lib/roomMessages'
@@ -52,13 +51,7 @@ import {
   addRoomParticipant,
   deleteRoomMessage,
   editRoomMessage,
-  fetchRoomParticipants,
-  fetchRoomPins,
-  fetchRoomPresence,
   COLLABORATION_NATIVE_READY,
-  fetchRoomReactions,
-  fetchSavedMessages,
-  loadRoomMessages,
   markConversationNotificationsRead,
   removeRoomParticipant,
   reportRoomMessage,
@@ -71,11 +64,15 @@ import {
   updateRoomParticipantState,
   subscribeRoomState,
   subscribeRoomMessages,
+  subscribePinnedMessages,
+  type PinnedRoomMessage,
 } from '../../services/collaborationService'
+import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { uploadDocument } from '../../services/aiService'
 import type { ChatMentionItem } from '../../services/chatTypes'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
 import { RoomMessageItem } from './RoomMessageItem'
+import { TranscriptList } from './TranscriptList'
 import { RoomMessageMenu, type RoomAction } from './RoomMessageMenu'
 import { RoomConfirmDialog, RoomMembersSheet, RoomMessagesSheet, type RoomConfirmation } from './RoomSheets'
 import { ChatHeader } from './ChatViews'
@@ -83,13 +80,19 @@ import { useDrawer } from '../../contexts/DrawerContext'
 import { EmptyState } from '../ui/AppChrome'
 import { FeatureGate } from '../ui/FeatureGate'
 
+/** A message keeps its place in the list when the saved one replaces it. */
+const messageKey = (message: RoomMessageRecord) => message.clientNonce ?? message.id
+
 const PRESENCE_HEARTBEAT_MS = 25_000
 const TYPING_THROTTLE_MS = 2_500
 
 interface RoomState {
   title: string
+  /** Oldest first: the loaded messages, and any still being sent. */
   messages: RoomMessageRecord[]
-  hasMore: boolean
+  /** The message a reply thread started from. */
+  root: RoomMessageRecord | null
+  paging: TranscriptPaging
   participants: ConversationParticipant[]
   currentPrincipalId: string
   presence: ConversationPresence[]
@@ -140,15 +143,23 @@ function resolveAuthor(
   }
 }
 
-export function RoomScreen({
-  conversationId,
-  conversationType,
-  threadRootMessageId,
-}: {
+type RoomScreenProps = {
   conversationId: string
   conversationType: 'dm' | 'channel'
   threadRootMessageId?: string
-}): React.ReactElement {
+}
+
+/** Starts again for another room, thread or workspace, so nothing from the last one shows. Signing in restarts the app's tree. */
+export function RoomScreen(props: RoomScreenProps): React.ReactElement {
+  const { activeWorkspaceId } = useWorkspace()
+  return <RoomScreenOwner key={`${activeWorkspaceId}:${props.conversationId}:${props.threadRootMessageId ?? ''}`} {...props} />
+}
+
+function RoomScreenOwner({
+  conversationId,
+  conversationType,
+  threadRootMessageId,
+}: RoomScreenProps): React.ReactElement {
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
@@ -159,14 +170,19 @@ export function RoomScreen({
   const { activeWorkspaceId } = useWorkspace()
   const nativeReady = useNativeDataReady()
   const [accessDenied, setAccessDenied] = useState(false)
-  const olderCursor = useRef<string | undefined>(undefined)
-  const olderSubscriptions = useRef<Array<() => void>>([])
-  const hasOlderPages = useRef(false)
+  const transcript = useRef<ReturnType<typeof subscribeRoomMessages> | null>(null)
+  const [pageActions] = useState(() => ({
+    loadOlder: () => transcript.current?.loadOlder(),
+    loadNewer: () => transcript.current?.loadNewer(),
+    showLatest: () => transcript.current?.showLatest(),
+    keepPages: (near: ReadonlySet<number>) => transcript.current?.keepPages(near),
+  }))
 
   const [state, setState] = useState<RoomState>({
     title: '',
     messages: [],
-    hasMore: false,
+    root: null,
+    paging: NO_TRANSCRIPT_PAGING,
     participants: [],
     currentPrincipalId: '',
     presence: [],
@@ -176,7 +192,8 @@ export function RoomScreen({
     loading: true,
   })
   const [following, setFollowing] = useState(false)
-  const [loadingOlder, setLoadingOlder] = useState(false)
+  /** Goes up with each message sent from here, which takes the reader to the newest messages. */
+  const [sentCount, setSentCount] = useState(0)
 
   // Composer state
   const [input, setInput] = useState('')
@@ -193,14 +210,13 @@ export function RoomScreen({
   // Sheet state
   const [participantsOpen, setParticipantsOpen] = useState(false)
   const [pinsOpen, setPinsOpen] = useState(false)
+  const [pins, setPins] = useState<PinnedRoomMessage[]>([])
   const [savedOpen, setSavedOpen] = useState(false)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const [muted, setMuted] = useState(false)
 
   const sessionIdRef = useRef(`mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
   const lastTypingSentAt = useRef(0)
-  const listRef = useRef<FlatList<RoomMessageRecord>>(null)
-  const nearBottomRef = useRef(true)
   const inputRef = useRef<TextInput | null>(null)
   const mountedRef = useRef(true)
   useEffect(() => {
@@ -212,68 +228,12 @@ export function RoomScreen({
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
-  const loadAll = useCallback(
-    async (mode: 'initial' | 'poll' = 'initial') => {
-      try {
-        const [transcript, participantResult, presenceList, reactionList, pinList, savedList] =
-          await Promise.all([
-            loadRoomMessages(conversationId, {
-              ...(isThread
-                ? { threadRootMessageId, limit: 200 }
-                : { mainOnly: true, limit: 100 }),
-            }),
-            fetchRoomParticipants(conversationId).catch(() => null),
-            fetchRoomPresence(conversationId).catch(() => []),
-            fetchRoomReactions(conversationId).catch(() => []),
-            fetchRoomPins(conversationId).catch(() => []),
-            fetchSavedMessages(conversationId).catch(() => []),
-          ])
-        if (!mountedRef.current) return
-        setState((current) => ({
-          ...current,
-          title: transcript.title?.trim() || current.title,
-          messages: mergeRoomMessages(transcript.messages, current.messages),
-          hasMore: transcript.hasMore,
-          participants: participantResult?.participants ?? current.participants,
-          currentPrincipalId:
-            participantResult?.currentPrincipalId ?? current.currentPrincipalId,
-          presence: presenceList,
-          reactions: groupReactions(reactionList),
-          pinnedIds: new Set(pinList.map((pin) => pin.messageId)),
-          savedIds: new Set(
-            savedList
-              .filter((saved) => saved.conversationId === conversationId)
-              .map((saved) => saved.messageId),
-          ),
-          loading: false,
-        }))
-        const me = participantResult?.participants.find(
-          (participant) => participant.principalId === participantResult.currentPrincipalId,
-        )
-        if (me) setMuted(me.notificationLevel === 'muted')
-        if (mode === 'initial') {
-          // Opening the room clears its notifications + advances read state —
-          // same side effects as the web room view.
-          void markConversationNotificationsRead(conversationId).catch(() => undefined)
-          void updateRoomParticipantState(conversationId, { markRead: true }).catch(() => undefined)
-        }
-      } catch {
-        if (mountedRef.current) {
-          setState((current) => ({ ...current, loading: false }))
-        }
-      }
-    },
-    [conversationId, isThread, threadRootMessageId],
-  )
-
   useFocusEffect(
     useCallback(() => {
       if (!nativeReady || !activeWorkspaceId) return
       let active = true
-      olderCursor.current = undefined
-      hasOlderPages.current = false
       setAccessDenied(false)
-      setState((current) => ({ ...current, messages: [], participants: [], presence: [], reactions: {}, pinnedIds: new Set(), savedIds: new Set(), loading: true }))
+      setState((current) => ({ ...current, messages: [], root: null, paging: NO_TRANSCRIPT_PAGING, participants: [], presence: [], reactions: {}, pinnedIds: new Set(), savedIds: new Set(), loading: true }))
       const stopState = subscribeRoomState(conversationId, value => {
         if (!active) return
         setAccessDenied(value === null)
@@ -282,26 +242,41 @@ export function RoomScreen({
           presence: value?.presence ?? [], reactions: groupReactions(value?.reactions ?? []),
           pinnedIds: new Set(value?.pins.map(pin => pin.messageId) ?? []),
           savedIds: new Set(value?.saved.map(row => row.messageId) ?? []),
-          ...(value === null ? { messages: [], loading: false } : {}),
+          ...(value === null ? { messages: [], root: null, paging: NO_TRANSCRIPT_PAGING, loading: false } : {}),
         }))
         setFollowing(Boolean(value?.follows.some(row => row.threadRootMessageId === threadRootMessageId)))
         const me = value?.participants.find(row => row.principalId === value.currentPrincipalId)
         setMuted(me?.notificationLevel === 'muted')
       })
-      const stopMessages = subscribeRoomMessages(conversationId, { threadRootMessageId }, page => {
+      const messages = subscribeRoomMessages(conversationId, { threadRootMessageId }, page => {
         if (!active) return
-        if (!hasOlderPages.current) olderCursor.current = page.cursor
-        setState(current => ({ ...current, title: page.title ?? current.title,
-          messages: mergeRoomMessages(page.messages, current.messages), hasMore: hasOlderPages.current ? current.hasMore : page.hasMore, loading: false }))
+        if (!page) {
+          setAccessDenied(true)
+          setState(current => ({ ...current, messages: [], root: null, paging: NO_TRANSCRIPT_PAGING, loading: false }))
+          return
+        }
+        setAccessDenied(false)
+        setState(current => ({ ...current, title: page.title || current.title, root: page.root, paging: page.paging,
+          messages: withLocalMessages(page.messages, current.messages), loading: false }))
       })
+      transcript.current = messages
       void markConversationNotificationsRead(conversationId).catch(() => undefined)
       void updateRoomParticipantState(conversationId, { markRead: true }).catch(() => undefined)
       return () => {
-        active = false; stopState(); stopMessages()
-        olderSubscriptions.current.forEach(stop => stop())
-        olderSubscriptions.current = []
+        active = false; stopState(); messages.stop()
+        if (transcript.current === messages) transcript.current = null
       }
     }, [nativeReady, activeWorkspaceId, conversationId, threadRootMessageId]),
+  )
+
+  // Pins can be anywhere in the history, so the sheet reads them itself.
+  useFocusEffect(
+    useCallback(() => {
+      if (!pinsOpen || !nativeReady || !activeWorkspaceId) return
+      let active = true
+      const stop = subscribePinnedMessages(conversationId, (value) => { if (active) setPins(value) })
+      return () => { active = false; stop(); setPins([]) }
+    }, [pinsOpen, nativeReady, activeWorkspaceId, conversationId]),
   )
 
   // Presence heartbeat while the room is open.
@@ -378,19 +353,18 @@ export function RoomScreen({
   }, [state.messages, isThread])
 
   const rootMessage = useMemo(
-    () =>
-      isThread
-        ? messageViews.find((view) => view.id === threadRootMessageId) ?? null
-        : null,
-    [isThread, messageViews, threadRootMessageId],
+    () => state.root && toRoomMessageView({
+      message: state.root,
+      currentPrincipalId: state.currentPrincipalId,
+      authorName: resolveAuthor(state.root, participantsById).name,
+    }),
+    [state.root, state.currentPrincipalId, participantsById],
   )
 
-  const displayRecords = useMemo(
-    () =>
-      isThread
-        ? state.messages.filter((message) => message.id !== threadRootMessageId)
-        : state.messages,
-    [state.messages, isThread, threadRootMessageId],
+  const displayRecords = state.messages
+  const liveIds = useMemo(
+    () => new Set(displayRecords.filter((message) => message.status === 'generating').map(messageKey)),
+    [displayRecords],
   )
 
   const headerSubtitle = useMemo(() => {
@@ -522,7 +496,6 @@ export function RoomScreen({
       resetComposer()
       try {
         await editRoomMessage(conversationId, targetId, text)
-        await loadAll('poll')
       } catch {
         Alert.alert('Could not edit the message', 'Try again in a moment.')
       }
@@ -549,7 +522,7 @@ export function RoomScreen({
     ]
 
     const optimistic: RoomMessageRecord = {
-      id: `optimistic-${clientNonce}`,
+      id: `${LOCAL_MESSAGE_ID}${clientNonce}`,
       turnId,
       authorKind: 'human',
       authorPrincipalId: state.currentPrincipalId,
@@ -562,8 +535,9 @@ export function RoomScreen({
     }
     setState((current) => ({
       ...current,
-      messages: [...current.messages, optimistic].sort(compareRoomMessageRecords),
+      messages: [...current.messages, optimistic],
     }))
+    setSentCount((count) => count + 1)
     resetComposer()
     setSending(true)
     try {
@@ -587,7 +561,6 @@ export function RoomScreen({
           message.clientNonce === clientNonce ? { ...message, delivery: undefined } : message,
         ),
       }))
-      await loadAll('poll')
     } catch {
       setState((current) => ({
         ...current,
@@ -610,7 +583,6 @@ export function RoomScreen({
     state.currentPrincipalId,
     replyContext,
     resetComposer,
-    loadAll,
   ])
 
   const handleRetryMessage = useCallback(
@@ -633,7 +605,6 @@ export function RoomScreen({
         threadRootMessageId,
         parts: record.parts as Array<Record<string, unknown>> | undefined,
       })
-        .then(() => loadAll('poll'))
         .catch(() => {
           setState((current) => ({
             ...current,
@@ -643,7 +614,7 @@ export function RoomScreen({
           }))
         })
     },
-    [state.messages, conversationId, activeParticipants, threadRootMessageId, loadAll],
+    [state.messages, conversationId, activeParticipants, threadRootMessageId],
   )
 
   // ── Message actions ────────────────────────────────────────────────────────
@@ -704,12 +675,11 @@ export function RoomScreen({
         destructive: true,
         run: () => {
           void deleteRoomMessage(conversationId, messageId)
-            .then(() => loadAll('poll'))
             .catch(() => Alert.alert('Could not delete the message', 'Try again in a moment.'))
         },
       })
     },
-    [conversationId, loadAll],
+    [conversationId],
   )
 
   const handleReportMessage = useCallback(
@@ -767,41 +737,14 @@ export function RoomScreen({
     })
   }, [conversationId, threadRootMessageId, following])
 
-  const handleLoadOlder = useCallback(() => {
-    if (loadingOlder || !state.hasMore) return
-    setLoadingOlder(true)
-    try {
-      hasOlderPages.current = true
-      let previousCursor = olderCursor.current
-      const stop = subscribeRoomMessages(conversationId, {
-        threadRootMessageId,
-        limit: 100,
-        cursor: olderCursor.current,
-      }, page => {
-        if (!mountedRef.current) return
-        const isLastPage = olderCursor.current === previousCursor
-        if (isLastPage) { olderCursor.current = page.cursor; previousCursor = page.cursor }
-        setState(current => ({ ...current, messages: mergeRoomMessages(page.messages, current.messages), hasMore: isLastPage ? page.hasMore : current.hasMore }))
-        setLoadingOlder(false)
-      })
-      olderSubscriptions.current.push(stop)
-    } catch {
-      setLoadingOlder(false)
-    }
-  }, [loadingOlder, state.hasMore, conversationId, threadRootMessageId])
-
-  const loadOlderRef = useRef(handleLoadOlder)
-  loadOlderRef.current = handleLoadOlder
-
   // ── Participant actions ────────────────────────────────────────────────────
 
   const handleRemoveParticipant = useCallback(
     (principalId: string) => {
       void removeRoomParticipant(conversationId, principalId)
-        .then(() => loadAll('poll'))
         .catch(() => Alert.alert('Could not remove the member', 'Try again in a moment.'))
     },
-    [conversationId, loadAll],
+    [conversationId],
   )
 
   const handleToggleMute = useCallback(() => {
@@ -832,15 +775,23 @@ export function RoomScreen({
   const canManageParticipants =
     conversationType === 'channel' || activeParticipants.length > 2 || myParticipant?.role === 'moderator'
   const roomLabel = conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : 'this conversation'
-  const messageRows = (ids: Set<string>) =>
+  const pinnedRows = pins
+    .filter((pin) => state.pinnedIds.has(pin.messageId))
+    .map((pin) => ({
+      id: pin.messageId,
+      author: participantsById.get(pin.authorPrincipalId ?? '')?.displayName?.trim() || 'Member',
+      text: pin.preview || 'Attachment',
+    }))
+  const savedRows =
     messageViews
-      .filter((view) => ids.has(view.id))
+      .filter((view) => state.savedIds.has(view.id))
       .map((view) => ({ id: view.id, author: view.authorName, text: view.deletedAt ? 'Message deleted' : view.text || 'Attachment' }))
 
-  const renderItem = ({ item, index }: { item: RoomMessageRecord; index: number }) => {
-    const view = messageViews.find((candidate) => candidate.id === item.id)
+  const renderRow = (item: RoomMessageRecord, index: number) => {
+    const view = messageViews[index]
     if (!view) return null
-    const previous = index > 0 ? displayRecords[index - 1] : undefined
+    const above = index > 0 ? displayRecords[index - 1] : undefined
+    const previous = above?.id === state.paging.gapAfterId ? undefined : above
     const grouped = isGroupedWithPrevious(previous, item)
     const showDaySeparator = !previous || !isSameDay(previous.createdAt, item.createdAt)
     return (
@@ -946,62 +897,36 @@ export function RoomScreen({
               }
             />
           ) : (
-            <FlatList
-              ref={listRef}
-              data={displayRecords}
-              keyExtractor={(item) => item.clientNonce ?? item.id}
-              renderItem={renderItem}
+            <TranscriptList
+              rows={displayRecords}
+              keyOf={messageKey}
+              renderRow={renderRow}
+              paging={state.paging}
+              actions={pageActions}
+              theme={theme}
+              followKey={sentCount}
+              keepMounted={liveIds}
               contentContainerStyle={styles.listContent}
-              onScroll={(event) => {
-                const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
-                nearBottomRef.current =
-                  contentSize.height - contentOffset.y - layoutMeasurement.height < 120
-              }}
-              scrollEventThrottle={120}
-              onContentSizeChange={() => {
-                if (nearBottomRef.current) {
-                  listRef.current?.scrollToEnd({ animated: false })
-                }
-              }}
-              ListHeaderComponent={
-                <View>
-                  {isThread && rootMessage ? (
-                    <View style={[styles.rootMessageWrap, { borderBottomColor: theme.border }]}>
-                      {withMenu(
-                        rootMessage,
-                        <RoomMessageItem
-                          view={rootMessage}
-                          theme={theme}
-                          reactions={state.reactions[rootMessage.id]}
-                          pinned={state.pinnedIds.has(rootMessage.id)}
-                          saved={state.savedIds.has(rootMessage.id)}
-                          onToggleReaction={(emoji) => handleToggleReaction(rootMessage.id, emoji)}
-                        />,
-                      )}
-                      <View style={styles.threadHeaderRow}>
-                        <Text style={[styles.threadHeaderText, { color: theme.textSecondary }]}>
-                          Thread
-                        </Text>
-                      </View>
-                    </View>
-                  ) : null}
-                  {!isThread && state.hasMore ? (
-                    <TouchableOpacity
-                      activeOpacity={0.75}
-                      onPress={() => void loadOlderRef.current()}
-                      style={styles.loadOlderButton}
-                    >
-                      {loadingOlder ? (
-                        <ActivityIndicator size="small" color={theme.textSecondary} />
-                      ) : (
-                        <Text style={[styles.loadOlderText, { color: theme.textSecondary }]}>
-                          Load earlier messages
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  ) : null}
+              header={isThread && rootMessage ? (
+                <View style={[styles.rootMessageWrap, { borderBottomColor: theme.border }]}>
+                  {withMenu(
+                    rootMessage,
+                    <RoomMessageItem
+                      view={rootMessage}
+                      theme={theme}
+                      reactions={state.reactions[rootMessage.id]}
+                      pinned={state.pinnedIds.has(rootMessage.id)}
+                      saved={state.savedIds.has(rootMessage.id)}
+                      onToggleReaction={(emoji) => handleToggleReaction(rootMessage.id, emoji)}
+                    />,
+                  )}
+                  <View style={styles.threadHeaderRow}>
+                    <Text style={[styles.threadHeaderText, { color: theme.textSecondary }]}>
+                      Thread
+                    </Text>
+                  </View>
                 </View>
-              }
+              ) : null}
             />
           )}
         </View>
@@ -1109,7 +1034,7 @@ export function RoomScreen({
         kind="pinned"
         open={pinsOpen}
         onClose={() => setPinsOpen(false)}
-        messages={messageRows(state.pinnedIds)}
+        messages={pinnedRows}
         onRemove={handleTogglePin}
         onCopy={(text) => void Clipboard.setStringAsync(text)}
       />
@@ -1117,7 +1042,7 @@ export function RoomScreen({
         kind="saved"
         open={savedOpen}
         onClose={() => setSavedOpen(false)}
-        messages={messageRows(state.savedIds)}
+        messages={savedRows}
         onRemove={handleToggleSaved}
         onCopy={(text) => void Clipboard.setStringAsync(text)}
       />
@@ -1151,14 +1076,6 @@ const styles = StyleSheet.create({
   },
   dayLabel: {
     fontSize: 11,
-    fontWeight: '600',
-  },
-  loadOlderButton: {
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-  },
-  loadOlderText: {
-    fontSize: 12,
     fontWeight: '600',
   },
   rootMessageWrap: {

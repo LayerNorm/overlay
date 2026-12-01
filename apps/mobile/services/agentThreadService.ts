@@ -5,10 +5,10 @@ import { getRequestWorkspaceId } from './appApi'
 import type { NativeAgentApproval } from '../../../src/shared/agents/native-agent-approval'
 import type { NativeAgentInput } from '../../../src/shared/agents/native-agent-input'
 import type { RoomMessageRecord } from '../lib/roomMessages'
-import {
-  projectActivePublicStreams,
-  type ActivePublicStreamSnapshot,
-} from '../../../src/shared/chat/public-stream-projection'
+import { transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
+import { watchMessageWindow, type MessageWindowHandle } from './messageWindow'
+import { projectActivePublicStreams } from '../../../src/shared/chat/public-stream-projection'
+import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
 
 export type AgentRecord = NonNullable<
   FunctionReturnType<typeof api.agents.directory.get>
@@ -41,57 +41,44 @@ export function watchAgentFiles(
   )
 }
 
+export type AgentMessages = {
+  /** Oldest first. */
+  messages: RoomMessageRecord[]
+  paging: TranscriptPaging
+}
+
+/** The thread's messages, newest page first. Reports null while nothing can be shown. */
 export function watchAgentMessages(
   workspaceId: string,
   conversationId: string,
-  cursor: string | null,
-  value: (messages: RoomMessageRecord[], next: string | null) => void,
+  value: (loaded: AgentMessages | null) => void,
   error: (reason: unknown) => void,
-) {
-  const args = {
-    workspaceId,
-    conversationId: conversationId as Id<'conversations'>,
-  }
-  let rows: RoomMessageRecord[] = []
-  let streams: ActivePublicStreamSnapshot[] = []
-  let next: string | null = null
-  let streamKey = ''
-  let stopStreams: (() => void) | undefined
-  const emit = () => value(projectActivePublicStreams(rows, streams), next)
-  const stop = subscribeConvex(
-    api.collaboration.rooms.messages,
-    { ...args, paginationOpts: { numItems: 50, cursor } },
-    (page) => {
-      rows = page.page
-      next = page.isDone ? null : page.continueCursor
-      const messageIds = rows
-        .filter((row) => row.status === 'generating')
-        .map((row) => row.id as Id<'conversationMessages'>)
-      const key = messageIds.join(',')
-      if (key !== streamKey) {
-        stopStreams?.()
-        streams = []
-        streamKey = key
-        stopStreams = messageIds.length
-          ? subscribeConvex(
-              api.collaboration.rooms.activePublicStreams,
-              { ...args, messageIds },
-              (result) => {
-                streams = result
-                emit()
-              },
-              error,
-            )
-          : undefined
-      }
-      emit()
+): MessageWindowHandle {
+  return watchMessageWindow({
+    query: api.collaboration.rooms.messagePage,
+    args: {
+      workspaceId,
+      conversationId: conversationId as Id<'conversations'>,
     },
-    error,
-  )
-  return () => {
-    stop()
-    stopStreams?.()
-  }
+    pageSize: transcriptPageMessages('ai'),
+    replies: {
+      query: api.collaboration.rooms.activePublicStreams,
+      generatingId: (message) =>
+        message.status === 'generating' ? message.id : null,
+    },
+    onChange: (view) => {
+      if (view.loadingFirst) {
+        if (view.failed) value(null)
+        return
+      }
+      const rows: RoomMessageRecord[] = view.rows.map((row) => row.message)
+      value({
+        messages: projectActivePublicStreams(rows, view.streams).reverse(),
+        paging: transcriptPaging(view, (message) => message.id),
+      })
+    },
+    onError: error,
+  })
 }
 
 export function watchAgent(

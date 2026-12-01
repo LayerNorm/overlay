@@ -30,6 +30,7 @@ import type {
   NativeTranscriptPresentationMediaResult,
 } from '../../lib/nativeChatTranscriptProjection'
 import { validateNativeMarkdownLink } from '../../lib/sharedMarkdownBridge'
+import { requestNearReader, type TranscriptPageRequest } from '../../lib/transcriptPaging'
 import { selectionNeedsReconstruction, textSelectionPoints, type SelectionNodes } from '../../lib/sharedMarkdownSelection'
 import '../../assets/shared-markdown.generated.css'
 
@@ -41,6 +42,7 @@ interface Props {
   snapshot: NativeTranscriptDomSnapshot
   onAction: (request: NativeTranscriptActionRequest) => Promise<NativeTranscriptActionResult>
   onReady: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>) => void | Promise<void>
+  onPage?: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>, request: TranscriptPageRequest) => Promise<void>
   dom?: DOMProps
 }
 
@@ -223,12 +225,63 @@ function safeHref(value: string): string | null {
   }
 }
 
+/** The first exchange on screen and where it starts, so it can be put back after exchanges around it change. */
+interface ReadingPlace {
+  exchangeId: string
+  offset: number
+}
+
+/**
+ * Each exchange's row. Rows off screen aren't drawn, and measuring what is inside one gives a size it doesn't have on
+ * the page, so places are always measured from the row itself.
+ */
+function exchangeRows(viewport: HTMLElement) {
+  return Array.from(viewport.querySelectorAll<HTMLElement>('[data-slot="message-scroller-item"]'))
+}
+
+function readingPlace(viewport: HTMLElement): ReadingPlace | null {
+  const top = viewport.getBoundingClientRect().top
+  for (const row of exchangeRows(viewport)) {
+    const rect = row.getBoundingClientRect()
+    if (rect.bottom > top) return { exchangeId: row.dataset.messageId ?? '', offset: rect.top - top }
+  }
+  return null
+}
+
+/** The exchanges holding the selected text or the focused control, which must stay loaded. */
+function exchangesInUse(viewport: HTMLElement): string[] {
+  const selection = typeof window.getSelection === 'function' ? window.getSelection() : null
+  const selected = selection && !selection.isCollapsed ? [selection.anchorNode, selection.focusNode] : []
+  return [...selected, document.activeElement].flatMap((node) => {
+    const id = node && exchangeForNode(viewport, node)?.dataset.nativeExchange
+    return id ? [id] : []
+  })
+}
+
+function TranscriptLoader({ label, loadingLabel, loading, onLoad }: { label: string; loadingLabel: string; loading: boolean; onLoad: () => void }) {
+  return (
+    <div className="flex justify-center py-1">
+      <Button variant="ghost" size="sm" type="button" disabled={loading} onClick={onLoad} className="text-xs font-normal text-(--muted)">
+        {loading ? loadingLabel : label}
+      </Button>
+    </div>
+  )
+}
+
 function transcriptReplyParent(exchanges: readonly ChatTranscriptExchangeView[], exchangeId: string, userId: string): ChatTranscriptExchangeView | null {
   const source = exchanges.find((exchange) => exchange.id === exchangeId && exchange.user.id === userId)
   const replyToTurnId = source?.user.replyThread?.replyToTurnId
   if (!source || typeof replyToTurnId !== 'string' || !replyToTurnId) return null
   const parents = exchanges.filter((exchange) => exchange.id !== source.id && exchange.turnId === replyToTurnId)
   return parents.length === 1 ? parents[0]! : null
+}
+
+/** A reply to a turn that isn't loaded, which the app can still open. */
+function replyParentIsUnloaded(snapshot: NativeTranscriptDomSnapshot, exchangeId: string): boolean {
+  const { paging, view } = snapshot
+  const turnId = view.exchanges.find((exchange) => exchange.id === exchangeId)?.user.replyThread?.replyToTurnId
+  return Boolean(turnId) && (paging.hasOlder || paging.gapAfterExchangeId !== null) &&
+    !view.exchanges.some((exchange) => exchange.turnId === turnId)
 }
 
 function actionTargetIsCurrent(request: NativeTranscriptActionRequest, snapshot: NativeTranscriptDomSnapshot, selectedIds: Record<string, string>): boolean {
@@ -238,7 +291,8 @@ function actionTargetIsCurrent(request: NativeTranscriptActionRequest, snapshot:
   const exchange = snapshot.view.exchanges.find((item) => item.id === request.exchangeId)
   if (!exchange) return false
   if (request.kind === 'open-asset') return snapshot.assets.some((asset) => asset.handle === request.assetHandle && asset.exchangeId === exchange.id)
-  if (request.kind === 'jump-to-reply') return request.target.kind === 'user' && Boolean(transcriptReplyParent(snapshot.view.exchanges, exchange.id, request.target.userId))
+  if (request.kind === 'jump-to-reply') return request.target.kind === 'user' && exchange.user.id === request.target.userId &&
+    (Boolean(transcriptReplyParent(snapshot.view.exchanges, exchange.id, request.target.userId)) || replyParentIsUnloaded(snapshot, exchange.id))
   const target = request.target
   if (target.kind === 'user') return exchange.user.id === target.userId
   if (target.kind === 'media') return snapshot.media.find((media) => media.exchangeId === exchange.id)?.results.some((result) => result.assetHandle === target.assetHandle && result.status === 'completed') ?? false
@@ -414,14 +468,14 @@ function reconcileSelectedResponseIds(
   return next
 }
 
-type ScrollToMessage = ReturnType<typeof useMessageScroller>['scrollToMessage']
+type Scroller = ReturnType<typeof useMessageScroller>
 
-function MessageScrollerScrollBridge({ bind }: { bind: (scrollToMessage: ScrollToMessage | null) => void }) {
-  const { scrollToMessage } = useMessageScroller()
+function MessageScrollerScrollBridge({ bind }: { bind: (scroller: Scroller | null) => void }) {
+  const scroller = useMessageScroller()
   useLayoutEffect(() => {
-    bind(scrollToMessage)
+    bind(scroller)
     return () => bind(null)
-  }, [bind, scrollToMessage])
+  }, [bind, scroller])
   return null
 }
 
@@ -478,14 +532,18 @@ export default function NativeSharedTranscript(props: Props) {
   return <ScopedNativeSharedTranscript key={key} {...props} />
 }
 
-function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
+function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const scrollToMessageRef = useRef<ScrollToMessage | null>(null)
+  const scrollerRef = useRef<Scroller | null>(null)
   const processedIntents = useRef<string[]>([])
   const pointerDrag = useRef<{ id: number; y: number; fired: boolean } | null>(null)
   const touchScrollStart = useRef<{ x: number; y: number; rearmed: boolean } | null>(null)
   const suppressFollowOnScrollRef = useRef(false)
   const scrollPosition = useRef(0)
+  const place = useRef<ReadingPlace | null>(null)
+  /** The first scroll is done, so what is on screen is what the reader wants to see. */
+  const placed = useRef(false)
+  const lastPageRequest = useRef('')
   const followsLatestRef = useRef(false)
   const [followsLatest, setFollowsLatest] = useState(false)
   const [hasTranscriptBottomGap, setHasTranscriptBottomGap] = useState(false)
@@ -494,8 +552,21 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
   const pendingTextSelectionHold = useRef<PendingTextSelectionHold | null>(null)
   const scopeKey = JSON.stringify([snapshot.workspaceId, snapshot.conversationId, snapshot.mountNonce])
   const readyKey = JSON.stringify([scopeKey, snapshot.focusNonce, snapshot.deliveryEpoch])
-  const bindScrollToMessage = useCallback((scrollToMessage: ScrollToMessage | null) => {
-    scrollToMessageRef.current = scrollToMessage
+  const rememberPlace = useCallback((viewport: HTMLElement) => {
+    scrollPosition.current = viewport.scrollTop
+    place.current = readingPlace(viewport)
+  }, [])
+  /** Puts the reader's exchange back where it was. Browsers on iOS don't do this themselves. */
+  const restorePlace = useCallback((viewport: HTMLElement) => {
+    const saved = place.current
+    const row = saved && exchangeRows(viewport).find((item) => item.dataset.messageId === saved.exchangeId)
+    if (!saved || !row) return
+    const drift = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - saved.offset
+    if (Math.abs(drift) >= 1) viewport.scrollTop += drift
+    scrollPosition.current = viewport.scrollTop
+  }, [])
+  const bindScrollToMessage = useCallback((scroller: Scroller | null) => {
+    scrollerRef.current = scroller
   }, [])
   const requestScrollToLatest = useCallback(() => {
     const hold = pendingTextSelectionHold.current
@@ -545,9 +616,9 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       scrollTop: viewport.scrollTop,
     }
     pendingTextSelectionHold.current = hold
-    scrollPosition.current = viewport.scrollTop
+    rememberPlace(viewport)
     pauseLatestFollow()
-  }, [pauseLatestFollow, scopeKey])
+  }, [pauseLatestFollow, rememberPlace, scopeKey])
   const finishTextSelectionHold = useCallback((input: { pointerId?: number; touchId?: number } = {}) => {
     const hold = pendingTextSelectionHold.current
     if (!hold) return
@@ -784,8 +855,14 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
         if (viewportRef.current === viewport) updateJumpVisibility(viewport)
       })
     }
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((changes) => {
       scheduleVisibilityUpdate()
+      // The scroller takes loaded exchanges for new ones: it goes to one and stays on it as sizes change. Going to the
+      // end is what makes it let go. Both happen before anything is painted.
+      if (!followsLatestRef.current && changes.some(({ target }) => target instanceof Element && target.hasAttribute('data-chat-transcript'))) {
+        scrollerRef.current?.scrollToEnd({ behavior: 'auto' })
+        restorePlace(viewport)
+      }
       const saved = selectionBookmark.current
       if (!saved || !selectionNeedsReconstruction(saved, (node) => node.isConnected && viewport.contains(node))) return
       const anchorRoot = selectionRoot(viewport, saved.anchorExchangeId, saved.anchorRole, saved.anchorTargetId)
@@ -802,7 +879,19 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       observer.disconnect()
       if (visibilityFrame !== null) cancelAnimationFrame(visibilityFrame)
     }
-  }, [rememberSelection, scopeKey, updateJumpVisibility])
+  }, [rememberSelection, restorePlace, scopeKey, updateJumpVisibility])
+
+  // Exchanges off screen have a guessed height until they are drawn, which moves the ones below them.
+  useEffect(() => {
+    const viewport = viewportRef.current
+    const content = viewport?.querySelector('[data-chat-transcript]')
+    if (!viewport || !content || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (!followsLatestRef.current && placed.current) restorePlace(viewport)
+    })
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [restorePlace, scopeKey])
 
   const filteredView = useMemo(() => {
     const query = snapshot.query.trim().toLocaleLowerCase()
@@ -816,6 +905,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
     const intentKey = intent ? JSON.stringify([scopeKey, intent.id]) : ''
     if (!intent || !viewport || readyScopeKey !== readyKey || processedIntents.current.includes(intentKey)) return
     const markIntentProcessed = () => {
+      placed.current = true
       processedIntents.current.push(intentKey)
       if (processedIntents.current.length > 64) processedIntents.current.shift()
     }
@@ -823,11 +913,11 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       if (!viewport.querySelector('[data-chat-transcript]')) return
       requestScrollToLatest()
       viewport.scrollTop = viewport.scrollHeight
-      scrollPosition.current = viewport.scrollTop
+      rememberPlace(viewport)
     } else if (intent.kind === 'restore') {
       if (!viewport.querySelector('[data-chat-transcript]')) return
       viewport.scrollTop = intent.scrollTop
-      scrollPosition.current = viewport.scrollTop
+      rememberPlace(viewport)
       if (isNearTranscriptBottom(viewport)) requestScrollToLatest()
       else pauseLatestFollow()
     } else if (intent.kind === 'reply') {
@@ -838,9 +928,9 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       let frame = 0
       const revealReply = () => {
         if (!lifecycle.current.active || lifecycle.current.scopeKey !== scopeKey || lifecycle.current.focusNonce !== snapshot.focusNonce) return
-        const scrollToMessage = scrollToMessageRef.current
+        const scrollToMessage = scrollerRef.current?.scrollToMessage
         if (scrollToMessage?.(intent.exchangeId, { align: 'start', behavior: 'instant' })) {
-          scrollPosition.current = viewport.scrollTop
+          rememberPlace(viewport)
           markIntentProcessed()
           return
         }
@@ -850,7 +940,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       return () => window.cancelAnimationFrame(frame)
     }
     markIntentProcessed()
-  }, [filteredView.exchanges, pauseLatestFollow, readyKey, readyScopeKey, requestScrollToLatest, scopeKey, snapshot.focusNonce, snapshot.scrollIntent])
+  }, [filteredView.exchanges, pauseLatestFollow, readyKey, readyScopeKey, rememberPlace, requestScrollToLatest, scopeKey, snapshot.focusNonce, snapshot.scrollIntent])
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current
@@ -860,6 +950,9 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       pendingTextSelectionHold.current = null
       selectionBookmark.current = null
       scrollPosition.current = 0
+      place.current = null
+      placed.current = false
+      lastPageRequest.current = ''
       suppressFollowOnScrollRef.current = false
       followsLatestRef.current = false
       setFollowsLatest(false)
@@ -869,9 +962,10 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
     }
     if (followsLatestRef.current) {
       viewport.scrollTop = viewport.scrollHeight
-      scrollPosition.current = viewport.scrollTop
+      rememberPlace(viewport)
     } else {
       viewport.scrollTop = scrollPosition.current
+      restorePlace(viewport)
     }
     const saved = selectionBookmark.current
     if (!saved || !selectionNeedsReconstruction(saved, (node) => node.isConnected && viewport.contains(node))) return
@@ -882,7 +976,58 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
     if (!points || !selection) { selectionBookmark.current = null; return }
     selection.setBaseAndExtent(points.anchor.node, points.anchor.offset, points.focus.node, points.focus.offset)
     rememberSelection()
-  }, [filteredView, rememberSelection, scopeKey, snapshot.theme])
+  }, [filteredView, rememberPlace, rememberSelection, restorePlace, scopeKey, snapshot.theme])
+
+  const pageState = useRef({ onPage, scope, snapshot })
+  useLayoutEffect(() => { pageState.current = { onPage, scope, snapshot } }, [onPage, scope, snapshot])
+  const requestPage = useCallback((request: TranscriptPageRequest) => {
+    const { onPage: send, scope: current } = pageState.current
+    void send?.(current, request).catch(() => {})
+  }, [])
+  const pageNearReader = useCallback(() => {
+    const viewport = viewportRef.current
+    const { paging, query } = pageState.current.snapshot
+    // While searching, the exchanges near each other on screen can be far apart in the chat, so only the buttons load.
+    if (!viewport || !placed.current || query.trim()) return
+    const { top } = viewport.getBoundingClientRect()
+    const rows = exchangeRows(viewport).map((row) => {
+      const rect = row.getBoundingClientRect()
+      return { id: row.dataset.messageId ?? '', top: rect.top - top, bottom: rect.bottom - top }
+    })
+    const request = requestNearReader(rows, { top: 0, height: viewport.clientHeight }, { ...paging, gapAfterId: paging.gapAfterExchangeId })
+    if (request.near.length) request.near = [...new Set([...request.near, ...exchangesInUse(viewport)])]
+    const key = JSON.stringify(request)
+    if (key === lastPageRequest.current) return
+    lastPageRequest.current = key
+    requestPage(request)
+  }, [requestPage])
+  const pageFrame = useRef<number | null>(null)
+  const pageNearReaderSoon = useCallback(() => {
+    if (pageFrame.current !== null || typeof window.requestAnimationFrame !== 'function') return
+    pageFrame.current = window.requestAnimationFrame(() => {
+      pageFrame.current = null
+      pageNearReader()
+    })
+  }, [pageNearReader])
+  useEffect(() => () => {
+    if (pageFrame.current !== null) window.cancelAnimationFrame(pageFrame.current)
+    pageFrame.current = null
+  }, [])
+  // Pages can leave the reader near an edge without scrolling, such as when the newest page fits on one screen.
+  const pagesKey = JSON.stringify([snapshot.paging, snapshot.view.exchanges.map(({ id }) => id), snapshot.query.trim(), snapshot.scrollIntent?.id])
+  useEffect(() => {
+    lastPageRequest.current = ''
+    pageNearReaderSoon()
+  }, [pageNearReaderSoon, pagesKey, readyScopeKey])
+  const jumpToLatest = useCallback(() => {
+    if (pageState.current.snapshot.paging.gapAfterExchangeId !== null) requestPage({ near: [], load: 'latest' })
+    requestScrollToLatest()
+  }, [requestPage, requestScrollToLatest])
+  const gapAfterShownId = useMemo(() => {
+    const { exchanges } = snapshot.view
+    const before = new Set(exchanges.slice(0, exchanges.findIndex(({ id }) => id === snapshot.paging.gapAfterExchangeId) + 1).map(({ id }) => id))
+    return filteredView.exchanges.filter(({ id }) => before.has(id)).pop()?.id ?? null
+  }, [filteredView.exchanges, snapshot.paging.gapAfterExchangeId, snapshot.view])
 
   const openAsset = useCallback((exchangeId: string, handle: string) => {
     void dispatch({ kind: 'open-asset', ...scope, exchangeId, assetHandle: handle }).catch(() => {})
@@ -897,7 +1042,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
     const selected = hasTranscriptSelection(viewport)
     if (selected && hold?.scopeKey === scopeKey) hold.selectionObserved = true
     if (selectionBookmark.current || selected) {
-      scrollPosition.current = viewport.scrollTop
+      rememberPlace(viewport)
       pauseLatestFollow()
       return
     }
@@ -905,24 +1050,28 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       if (viewport.scrollTop !== hold.scrollTop) {
         if (!hold.awayIntent && !hold.endwardIntent) {
           viewport.scrollTop = hold.scrollTop
-          scrollPosition.current = hold.scrollTop
+          rememberPlace(viewport)
           return
         }
         if (viewport.scrollTop < hold.scrollTop) hold.awayIntent = true
         else hold.endwardIntent = true
         hold.scrollTop = viewport.scrollTop
       }
-      scrollPosition.current = viewport.scrollTop
+      rememberPlace(viewport)
       return
     }
-    scrollPosition.current = viewport.scrollTop
+    rememberPlace(viewport)
     if (suppressFollowOnScrollRef.current) return
     if (isNearTranscriptBottom(viewport)) {
       if (!followsLatestRef.current) requestScrollToLatest()
     } else if (viewport.scrollTop < previousScrollTop) {
       pauseLatestFollow()
     }
-  }, [pauseLatestFollow, requestScrollToLatest, scopeKey, updateJumpVisibility])
+  }, [pauseLatestFollow, rememberPlace, requestScrollToLatest, scopeKey, updateJumpVisibility])
+  const handleViewportScroll = useCallback(() => {
+    handleScroll()
+    pageNearReaderSoon()
+  }, [handleScroll, pageNearReaderSoon])
   const handleWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
     const viewport = viewportRef.current
     if (!viewport) return
@@ -1030,22 +1179,22 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       const replyToTurnId = exchange.user.replyThread?.replyToTurnId
       if (!replyToTurnId || turnId !== replyToTurnId) { setNotice('Reply unavailable'); return }
       const parent = transcriptReplyParent(snapshot.view.exchanges, exchange.id, exchange.user.id)
-      if (!parent) { setNotice('Reply unavailable'); return }
-      if (supported('jump-to-reply')) {
+      if (supported('jump-to-reply') && (parent || replyParentIsUnloaded(snapshot, exchange.id))) {
         void dispatch({ kind: 'jump-to-reply', ...scope, exchangeId: exchange.id, target: userTarget }).catch(() => {})
         return
       }
+      if (!parent) { setNotice('Reply unavailable'); return }
       if (!filteredView.exchanges.some((item) => item.id === parent.id)) {
         setNotice(snapshot.query.trim() ? 'Clear search to view this reply' : 'Reply unavailable')
         return
       }
-      const scrollToMessage = scrollToMessageRef.current
+      const scrollToMessage = scrollerRef.current?.scrollToMessage
       if (!scrollToMessage || !scrollToMessage(parent.id, { align: 'start', behavior: 'instant' })) {
         setNotice('Reply unavailable')
         return
       }
       const viewport = viewportRef.current
-      if (viewport) scrollPosition.current = viewport.scrollTop
+      if (viewport) rememberPlace(viewport)
       setNotice('')
     }
     const panelIsOpen = sourcePanel?.exchangeId === exchange.id && sourcePanel.responseId === response?.id
@@ -1105,7 +1254,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
       </div>
     )
 
-    return (
+    return (<>
       <div key={exchange.id} data-native-exchange={exchange.id} data-native-user-id={exchange.user.id} data-native-response-id={mediaPresentation ? '' : response?.id ?? ''} data-native-media={mediaPresentation ? 'true' : 'false'}>
         {mediaPresentation ? (() => {
           const mediaKind = isNativeMediaKind(mediaPresentation.kind) ? mediaPresentation.kind : null
@@ -1168,8 +1317,10 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
           </div>
         )}
       </div>
-    )
-  }, [changeSourcePanel, dispatch, filteredView.exchanges, openAsset, publicModelLabelById, scope, selectedIds, setNotice, snapshot.assets, snapshot.media, snapshot.query, snapshot.unavailablePreviews, snapshot.view.exchanges, sourcePanel, supported])
+      {exchange.id === gapAfterShownId ? <TranscriptLoader label="Load more messages" loadingLabel="Loading more messages…"
+        loading={snapshot.paging.loadingGap} onLoad={() => requestPage({ near: [], load: 'newer' })} /> : null}
+    </>)
+  }, [changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
 
   const dispatchSourceAction = useCallback((action: SourcePanelAction, exchangeId: string, responseId: string) => {
     const target = { kind: 'response' as const, responseId }
@@ -1265,13 +1416,16 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady }: Props) {
     <MessageScrollerProvider defaultScrollPosition="start" autoScroll={followsLatest} scrollEdgeThreshold={SCROLL_EDGE_THRESHOLD}>
       <MessageScrollerScrollBridge bind={bindScrollToMessage} />
       <MessageScroller className="overlay-chat-surface relative h-full min-h-0 w-full overflow-hidden bg-(--background) text-(--foreground)" data-theme={snapshot.theme}>
-        <MessageScrollerViewport ref={viewportRef} aria-label="Conversation" onClickCapture={onClickCapture} onScroll={handleScroll} onWheel={handleWheel} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={handleTouchEnd} onKeyDown={handleScrollKeyDown} onPointerDown={dragStart} onPointerMove={dragMove} className="overflow-x-hidden px-3 py-3 sm:px-4 sm:py-4">
+        <MessageScrollerViewport ref={viewportRef} aria-label="Conversation" onClickCapture={onClickCapture} onScroll={handleViewportScroll} onWheel={handleWheel} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={handleTouchEnd} onKeyDown={handleScrollKeyDown} onPointerDown={dragStart} onPointerMove={dragMove} className="overflow-x-hidden px-3 py-3 sm:px-4 sm:py-4">
+          {/* Outside the content, so the scroller doesn't take it for a message. */}
+          {snapshot.paging.hasOlder ? <TranscriptLoader label="Load earlier messages" loadingLabel="Loading earlier messages…"
+            loading={snapshot.paging.loadingOlder} onLoad={() => requestPage({ near: [], load: 'older' })} /> : null}
           <MessageScrollerContent data-chat-transcript className="mx-auto w-full min-w-0 max-w-4xl gap-5 sm:gap-6">
             <ChatTranscript view={filteredView} actions={{ renderExchange }} presentation={{ density: 'comfortable', actionVisibility: 'always', showActions: true }} scrollItems />
             {notice ? <p className="px-2 text-xs text-(--muted)" role="status" aria-live="polite">{notice}</p> : null}
           </MessageScrollerContent>
         </MessageScrollerViewport>
-        <JumpToLatestControl request={scrollToEndRequest} onJump={requestScrollToLatest} hasTranscriptBottomGap={hasTranscriptBottomGap} />
+        <JumpToLatestControl request={scrollToEndRequest} onJump={jumpToLatest} hasTranscriptBottomGap={hasTranscriptBottomGap} />
         {sourceResponse && sourcePanel ? <div
           data-native-sources
           role="dialog"

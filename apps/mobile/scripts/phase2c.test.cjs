@@ -11,7 +11,7 @@ const clean = value => JSON.parse(JSON.stringify(value))
 function load(file, dependencies = {}, globals = {}) {
   const filename = path.resolve(root, file)
   const source = fs.readFileSync(filename, 'utf8')
-  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023, jsx: ts.JsxEmit.React } })
+  const { outputText } = ts.transpileModule(source, { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023, jsx: ts.JsxEmit.React } })
   const loaded = { exports: {} }
   const requireMock = id => {
     if (Object.hasOwn(dependencies, id)) return dependencies[id]
@@ -27,10 +27,11 @@ function load(file, dependencies = {}, globals = {}) {
 function service() {
   const watches = [], calls = []
   let workspace = 'ws', failure, result = { success: true, ok: true }, failQuery
-  const api = { agents: { directory: { get: 'get' }, threads: { bundle: 'bundle', activity: 'activity', setArchived: 'archive', remove: 'remove' } }, files: { browse: { forConversation: 'files' } }, computers: { browse: { list: 'computers' } }, collaboration: { rooms: { compatibility: 'compatibility', messages: 'messages', activePublicStreams: 'streams' } } }
+  const api = { agents: { directory: { get: 'get' }, threads: { bundle: 'bundle', activity: 'activity', setArchived: 'archive', remove: 'remove' } }, files: { browse: { forConversation: 'files' } }, computers: { browse: { list: 'computers' } }, collaboration: { rooms: { compatibility: 'compatibility', messagePage: 'messages', activePublicStreams: 'streams' } } }
   const adapter = load('services/agentThreadService.ts', {
     './convexClient': {
       api,
+      getMobileConvexClient: () => api,
       subscribeConvex(query, args, value, error) { if (query === failQuery) throw new Error('subscription failed'); const watch = { query, args: clean(args), value, error, stopped: false }; watches.push(watch); return () => { watch.stopped = true } },
       async mutateConvex(query, args) { calls.push([query, clean(args)]); if (failure) throw failure; return result },
     },
@@ -62,17 +63,18 @@ test('directory, compatibility, files and computer subscriptions preserve exact 
 
 test('agent message pages subscribe only active messages to public streams and release old streams', () => {
   const s = service(), values = [], errors = []
-  const stop = s.adapter.watchAgentMessages('ws', 'c', null, (rows, cursor) => values.push([rows, cursor]), error => errors.push(error))
-  assert.deepEqual(s.watches[0].args, { workspaceId: 'ws', conversationId: 'c', paginationOpts: { numItems: 50, cursor: null } })
-  s.watches[0].value({ page: [], isDone: true, continueCursor: 'unused' }); assert.deepEqual(clean(values.pop()), [[], null])
+  const page = (messages, complete) => ({ messages, positions: messages.map((_, index) => ({ createdAt: 1, insertedAt: 9 - index })), complete })
+  const { stop } = s.adapter.watchAgentMessages('ws', 'c', value => values.push(value), error => errors.push(error))
+  assert.deepEqual(s.watches[0].args, { workspaceId: 'ws', conversationId: 'c', direction: 'older', limit: 30 })
+  s.watches[0].value(page([], true)); assert.deepEqual(clean(values.at(-1).messages), []); assert.equal(values.at(-1).paging.hasOlder, false)
   const row = { id: 'reply', authorKind: 'agent', content: '', status: 'generating', parts: [] }
-  s.watches[0].value({ page: [row], isDone: false, continueCursor: 'next' })
+  s.watches[0].value(page([row], false))
   assert.deepEqual(s.watches[1].args.messageIds, ['reply'])
   s.watches[1].value([{ assistantMessageId: 'reply', runId: 'run', executionGeneration: 1, receiptId: 'receipt', invocation: 1, sequence: 1, text: 'Complete paragraph.\n\n', status: 'streaming' }])
-  assert.match(values.at(-1)[0][0].content, /Complete paragraph/); assert.equal(values.at(-1)[1], 'next')
-  s.watches[0].value({ page: [{ ...row, status: 'completed', content: 'Done' }], isDone: true })
+  assert.match(values.at(-1).messages[0].content, /Complete paragraph/); assert.equal(values.at(-1).paging.hasOlder, true)
+  s.watches[0].value(page([{ ...row, status: 'completed', content: 'Done' }], true))
   assert.equal(s.watches[1].stopped, true)
-  s.watches[0].error('offline'); assert.deepEqual(errors, ['offline']); stop(); assert.ok(s.watches.every(watch => watch.stopped))
+  s.watches[0].error('offline'); assert.deepEqual(errors, ['offline']); assert.equal(values.at(-1), null); stop(); assert.ok(s.watches.every(watch => watch.stopped))
 })
 
 test('archive/remove use Convex mutations and preserve backend errors', async () => {
@@ -182,7 +184,7 @@ test('Computer tab renders only status and Open on web with accurate loading/emp
     'react-native': { ...Object.fromEntries(['View', 'Pressable', 'ScrollView', 'TextInput', 'Switch', 'KeyboardAvoidingView', 'Share'].map(key => [key, key])), Platform: { OS: 'ios' } },
     'lucide-react-native': {}, '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' }, '../shell/AgentAvatar': {}, '../work/WorkMarkdown': {},
     '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' }, '@react-navigation/elements': {}, 'expo-clipboard': {}, 'expo-image': {},
-    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {},
+    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {},
   }
   const { AgentDetailsView } = load('components/agents/AgentThreadViews.tsx', dependencies)
   const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []

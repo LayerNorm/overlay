@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -27,13 +27,10 @@ import {
   type AgentRecord,
   type AgentComputer,
   type AgentFiles,
+  type AgentMessages,
   type ThreadBundle,
   type ThreadCompatibility,
 } from '../../services/agentThreadService'
-import {
-  compareRoomMessageRecords,
-  type RoomMessageRecord,
-} from '../../lib/roomMessages'
 import { AgentThreadView, type AgentActions } from './AgentThreadViews'
 import { AgentDirectoryView } from './AgentDirectory'
 import { RoomScreen } from '../chat/RoomScreen'
@@ -210,11 +207,15 @@ function ConnectedAgentThread({
   const [compatibility, setCompatibility] = useState<
     ThreadCompatibility | undefined
   >()
-  const [pages, setPages] = useState<Array<string | null>>([null])
-  const [messages, setMessages] = useState<Record<string, RoomMessageRecord[]>>(
-    {},
-  )
-  const [next, setNext] = useState<string | null>(null)
+  /** Undefined while the first page loads, and null while none can be read. */
+  const [loaded, setLoaded] = useState<AgentMessages | null>()
+  const window = useRef<ReturnType<typeof watchAgentMessages> | null>(null)
+  const [pageActions] = useState(() => ({
+    loadOlder: () => window.current?.loadOlder(),
+    loadNewer: () => window.current?.loadNewer(),
+    showLatest: () => window.current?.showLatest(),
+    keepPages: (near: ReadonlySet<number>) => window.current?.keepPages(near),
+  }))
   const [error, setError] = useState('')
   const [details, setDetails] = useState(false)
   const [computers, setComputers] = useState<AgentComputer[] | null>()
@@ -269,38 +270,37 @@ function ConnectedAgentThread({
   useEffect(() => {
     if (!allowed) return
     let active = true
-    const stops: Array<() => void> = []
+    const fail = (reason: unknown) => {
+      if (active)
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : 'Unable to load messages.',
+        )
+    }
     try {
-      pages.forEach((cursor) =>
-        stops.push(
-          watchAgentMessages(
-            workspaceId,
-            conversationId,
-            cursor,
-            (rows, following) => {
-              if (!active) return
-              setMessages((old) => ({ ...old, [cursor ?? 'first']: rows }))
-              if (cursor === pages[pages.length - 1]) setNext(following)
-            },
-            (reason) => {
-              if (active)
-                setError(
-                  reason instanceof Error
-                    ? reason.message
-                    : 'Unable to load messages.',
-                )
-            },
-          ),
-        ),
+      const messages = watchAgentMessages(
+        workspaceId,
+        conversationId,
+        (value) => {
+          if (active) setLoaded(value)
+        },
+        fail,
       )
+      window.current = messages
+      return () => {
+        active = false
+        messages.stop()
+        if (window.current === messages) window.current = null
+        setLoaded(undefined)
+      }
     } catch (reason) {
-      setError(String(reason))
+      void Promise.resolve().then(() => fail(reason))
     }
     return () => {
       active = false
-      stops.forEach((stop) => stop())
     }
-  }, [workspaceId, conversationId, allowed, pages, attempt])
+  }, [workspaceId, conversationId, allowed, attempt])
   useEffect(() => {
     if (!details) return
     let active = true
@@ -363,18 +363,11 @@ function ConnectedAgentThread({
     }),
     [workspaceId, conversationId, user?.id],
   )
-  const rows = [
-    ...new Map(
-      Object.values(messages)
-        .flat()
-        .map((message) => [message.id, message]),
-    ).values(),
-  ].sort(compareRoomMessageRecords)
   const opening =
     agent === undefined ||
     bundle === undefined ||
     compatibility === undefined ||
-    (allowed && !('first' in messages))
+    (allowed && loaded === undefined)
   if (!user) return <AgentState text="Sign in to continue." />
   if (error && (!agent || opening))
     return (
@@ -481,7 +474,9 @@ function ConnectedAgentThread({
       </ConversationHeader>
       <AgentThreadView
         agent={agent}
-        messages={rows}
+        messages={loaded?.messages ?? []}
+        paging={loaded?.paging}
+        pageActions={pageActions}
         theme={theme}
         dark={isDark}
         userId={user.id}
@@ -497,12 +492,6 @@ function ConnectedAgentThread({
           sendAgentMessage(workspaceId, conversationId, text, nonce)
         }
         onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
-        onOlder={
-          next
-            ? () =>
-                setPages((old) => (old.includes(next) ? old : [...old, next]))
-            : undefined
-        }
       />
       <AgentProfileSheet
         visible={details}

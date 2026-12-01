@@ -62,6 +62,7 @@ import { NativePageSheet } from '../ui/NativePageSheet'
 import { appendPersonalBlock } from '../../lib/personalStream'
 import { useTheme } from '../../hooks/useTheme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
+import { applyPageRequest, NO_TRANSCRIPT_PAGING, type TranscriptPageRequest } from '../../lib/transcriptPaging'
 import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTranscriptScrollIntent, type TrustedReplyTarget } from './NativePersonalChatTranscript'
 import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
@@ -275,6 +276,12 @@ function applyStreamChunk(
   })
 }
 
+/** The chat as loaded, with a turn being sent from here kept as it is shown until it is saved. */
+function withSendingTurn(loaded: Message[], current: Message[], turnId: string | null): Message[] {
+  const sending = turnId ? current.filter((message) => message.turnId === turnId) : []
+  return sending.length ? [...loaded.filter((message) => message.turnId !== turnId), ...sending] : loaded
+}
+
 function buildApiMessages(messages: Message[]) {
   return messages.map((message) => ({
     role: message.role,
@@ -346,6 +353,7 @@ function ChatScreenOwner({
   const keyboardVisible = useAndroidKeyboardVisible()
 
   const [messages, setMessages] = useState<Message[]>([])
+  const [paging, setPaging] = useState(NO_TRANSCRIPT_PAGING)
   const [chatTitle, setChatTitle] = useState('New Chat')
   const [inputValue, setInputValue] = useState('')
   const [imageBase64, setImageBase64] = useState<string | null>(null)
@@ -379,6 +387,8 @@ function ChatScreenOwner({
   const [showingCachedCopy, setShowingCachedCopy] = useState(false)
 
   const chatRef = useRef<Chat | null>(null)
+  /** What is loaded of the open chat. `apply` shows its latest value again once a send ends. */
+  const chatPagesRef = useRef<{ conversationId: string; pages: ReturnType<typeof subscribePersonalChat>; apply: () => void } | null>(null)
   const textInputRef = useRef<TextInput>(null)
   const abortRef = useRef(false)
   const sendLockTurnIdRef = useRef<string | null>(null)
@@ -584,7 +594,10 @@ function ChatScreenOwner({
   const transcriptIntentId = useRef(0)
   const requestTranscriptEnd = useCallback((kind: 'initial-end' | 'submission' = 'submission') => {
     transcriptIntentId.current += 1
-    if (kind === 'submission') hasAutoScrolledRef.current = true
+    if (kind === 'submission') {
+      hasAutoScrolledRef.current = true
+      chatPagesRef.current?.pages.showLatest()
+    }
     setTranscriptScrollIntent({ id: `chat-scroll-${transcriptIntentId.current}`, kind })
   }, [])
   const runtimeTurnId = currentRun?.turnId
@@ -671,8 +684,12 @@ function ChatScreenOwner({
     })
     textInputRef.current?.focus()
   }, [isTranscriptScopeCurrent])
-  const handleTranscriptJump = useCallback((parentExchangeId: string, scope: NativeTranscriptScope) => {
+  const handleTranscriptJump = useCallback(async (parentExchangeId: string, scope: NativeTranscriptScope) => {
     if (!isTranscriptScopeCurrent(scope)) return
+    if (!committedMessagesRef.current.some((message) => message.turnId === parentExchangeId || message.id === parentExchangeId)) {
+      if (!await chatPagesRef.current?.pages.openTurn(parentExchangeId)) throw new Error('This reply is unavailable.')
+      if (!isTranscriptScopeCurrent(scope)) return
+    }
     setSearchQuery('')
     transcriptIntentId.current += 1
     setTranscriptScrollIntent({ id: `chat-reply-${transcriptIntentId.current}`, kind: 'reply', exchangeId: parentExchangeId })
@@ -1101,18 +1118,26 @@ function ChatScreenOwner({
 
   useEffect(() => {
     if (!nativeReady || !activeWorkspaceId || !activeChatId || !/^[0-9a-z]{20,40}$/.test(activeChatId) ||
-      isTemporary || isSending || !routeMatchesCurrentChat) return
+      isTemporary || !routeMatchesCurrentChat) return
     let active = true
     const dataEpoch = dataEpochRef.current
     const workspaceId = activeWorkspaceId
     let lastReadMessageId: string | undefined
-    const stop = subscribePersonalChat(activeChatId, chat => {
-      if (!active || !mountedRef.current || dataEpochRef.current !== dataEpoch ||
+    let latest: Chat | null | undefined
+    const apply = () => {
+      const chat = latest
+      if (chat === undefined || !active || !mountedRef.current || dataEpochRef.current !== dataEpoch ||
         committedWorkspaceRef.current !== workspaceId || getRequestWorkspaceId() !== workspaceId ||
         chatRef.current?.id !== activeChatId || !routeMatchesCurrentChat) return
       if (!chat) {
         chatRef.current = null
         setMessages([])
+        return
+      }
+      // Pages keep loading while a message is sent, so the reader can scroll up through a long reply.
+      const sendingTurnId = sendLockTurnIdRef.current
+      if (sendingTurnId) {
+        setMessages(current => withSendingTurn(chat.messages, current, sendingTurnId))
         return
       }
       chatRef.current = chat
@@ -1131,9 +1156,36 @@ function ChatScreenOwner({
           .catch(() => undefined)
           .finally(() => readOperation.finish())
       }
+    }
+    const pages = subscribePersonalChat(activeChatId, (chat, nextPaging) => {
+      if (!active) return
+      latest = chat
+      setPaging(nextPaging)
+      apply()
     }, workspaceId)
-    return () => { active = false; stop() }
-  }, [beginOperation, nativeReady, activeWorkspaceId, activeChatId, isTemporary, isSending, routeMatchesCurrentChat])
+    const opened = { conversationId: activeChatId, pages, apply }
+    chatPagesRef.current = opened
+    return () => {
+      active = false
+      pages.stop()
+      if (chatPagesRef.current === opened) chatPagesRef.current = null
+      setPaging(NO_TRANSCRIPT_PAGING)
+    }
+  }, [beginOperation, nativeReady, activeWorkspaceId, activeChatId, isTemporary, routeMatchesCurrentChat])
+  useEffect(() => {
+    if (!isSending) chatPagesRef.current?.apply()
+  }, [isSending])
+
+  const handleTranscriptPage = useCallback((request: TranscriptPageRequest) => {
+    const pages = chatPagesRef.current?.pages
+    if (pages) applyPageRequest(request, paging.pagesOf, pages)
+  }, [paging.pagesOf])
+  /** The chat after a send: everything loaded, or the newest page if nothing is loaded yet. */
+  const refreshChat = useCallback(async (chatId: string, turnId: string, workspaceId: string) => {
+    const opened = chatPagesRef.current
+    const loaded = opened?.conversationId === chatId ? await opened.pages.refresh(turnId).catch(() => null) : null
+    return loaded ?? await loadChat(chatId, workspaceId).catch(() => null)
+  }, [])
 
   useEffect(() => {
     if (!nativeReady || !activeWorkspaceId || !activeChatId || !/^[0-9a-z]{20,40}$/.test(activeChatId) ||
@@ -1628,7 +1680,7 @@ function ChatScreenOwner({
             ),
           )
         if (!isTemporary) {
-          const refreshed = await loadChat(sendChat.id, mediaWorkspaceId).catch(() => null)
+          const refreshed = await refreshChat(sendChat.id, turnId, mediaWorkspaceId)
           if (!operation.isCurrent() || pendingTurn.current?.turnId !== turnId) return
           if (refreshed && chatRef.current?.id === sendChat.id) {
             chatRef.current = refreshed
@@ -1693,6 +1745,7 @@ function ChatScreenOwner({
       inputValue,
       isSending,
       isTemporary,
+      refreshChat,
       refreshHistory,
       replyContext,
       scrollToBottom,
@@ -1911,7 +1964,7 @@ function ChatScreenOwner({
       pendingTurn.current = null
 
       if (!isTemporary) {
-        const refreshed = await loadChat(sendChat.id, workspaceAtSend).catch(() => null)
+        const refreshed = await refreshChat(sendChat.id, assistantId, workspaceAtSend)
         if (!operation.isCurrent()) return
         if (refreshed && !pendingTurn.current && chatRef.current?.id === sendChat.id) {
           chatRef.current = refreshed
@@ -1969,6 +2022,7 @@ function ChatScreenOwner({
     mentions,
     messages,
     pendingDocuments,
+    refreshChat,
     refreshHistory,
     replyContext,
     requestMode,
@@ -2057,7 +2111,7 @@ function ChatScreenOwner({
           presetRetryRef.current = null
           pendingTurn.current = null
           if (!isTemporary) {
-            const refreshed = await loadChat(sendChat.id, workspaceId).catch(() => null)
+            const refreshed = await refreshChat(sendChat.id, turnId, workspaceId)
             if (dataOperation.isCurrent() && refreshed && chatRef.current?.id === sendChat.id) {
               chatRef.current = refreshed
               setChatTitle(refreshed.title)
@@ -2084,7 +2138,7 @@ function ChatScreenOwner({
       void work
     })
     await handoff
-  }, [adoptServerConversation, beginOperation, isSending, isTemporary, isTranscriptScopeCurrent, memoryEnabled, messages, requestTranscriptEnd, selectedModel])
+  }, [adoptServerConversation, beginOperation, isSending, isTemporary, isTranscriptScopeCurrent, memoryEnabled, messages, refreshChat, requestTranscriptEnd, selectedModel])
 
   const handleSaveDraft = useCallback(async (state: DraftModalState, scope: NativeTranscriptScope) => {
     if (!isTranscriptScopeCurrent(scope)) throw new Error('This draft is no longer current.')
@@ -2253,6 +2307,8 @@ function ChatScreenOwner({
             ) : (
               <NativePersonalChatTranscript
                 view={transcriptView}
+                paging={paging}
+                onPage={handleTranscriptPage}
                 workspaceId={activeWorkspaceId}
                 conversationId={activeChatId ?? 'new'}
                 query={searchQuery}
