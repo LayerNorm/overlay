@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { getFunctionName } from 'convex/server'
 import { resolveMutation, resolveQuery, subscribeFixtures, fixtureVersion } from '../fixtures/convex'
 
@@ -44,6 +44,9 @@ export function useQuery(ref: unknown, ...rest: unknown[]) {
 
 export function useQueries(queries: Record<string, { query: unknown; args: Record<string, unknown> } | undefined>) {
   const version = useFixtureVersion()
+  // Like Convex, a new `queries` object renders again, so making one on every render fails here too.
+  const [seen, setSeen] = useState(queries)
+  if (seen !== queries) setSeen(queries)
   // Like Convex, a query keeps the same result object until its data changes, however the other queries change.
   const cache = useRef({ version, results: new Map<string, unknown>() })
   const signature = JSON.stringify(Object.entries(queries).map(([key, entry]) => [key, entry ? nameOf(entry.query) : null, entry?.args ?? null]))

@@ -2,7 +2,9 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useQueries } from 'convex/react'
-import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server'
+import {
+  getFunctionName, makeFunctionReference, type FunctionArgs, type FunctionReference, type FunctionReturnType,
+} from 'convex/server'
 import type { MessagePage, MessagePageRange, MessagePosition } from '@/shared/chat/message-position'
 import {
   applyResults, createMessageWindow, keepPages, loadNewer, loadOlder, openAround, showLatest, windowPages, windowStatus,
@@ -41,9 +43,11 @@ export function useMessageWindow<Query extends PageQuery>({ query, args, threadK
   const current = stored.threadKey === threadKey ? stored : start()
 
   const loaded = current.window
+  // `api` makes a new reference each time it is read, and new queries on every render would never stop rendering.
+  const name = getFunctionName(query)
   const queries = useMemo(() => args === null ? {} : Object.fromEntries(windowPages(loaded).map(({ id, range }) => [
-    pageKey(id, range), { query, args: { ...args, ...range } },
-  ])), [args, loaded, query])
+    pageKey(id, range), { query: makeFunctionReference<'query'>(name), args: { ...args, ...range } },
+  ])), [args, loaded, name])
   const answers = useQueries(queries) as Record<string, MessagePage<Message> | Error | undefined>
 
   const results = new Map<number, MessagePage<Message>>()
