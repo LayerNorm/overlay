@@ -1,6 +1,8 @@
 import type { ToolSet } from 'ai'
+import { runJobStatus, type RunJobStatus } from '@layernorm/overlay-agent-bridge-protocol'
 import { FatalError } from 'workflow'
 import type { PersonalChatWorkToolDefinition, PersonalChatWorkToolingContext } from '@/shared/agents/personal-chat-work'
+import type { HarnessJob } from './ports'
 import { createHarnessTools } from './tools'
 import type { PersonalHarnessAccess } from './personal-access'
 
@@ -38,6 +40,24 @@ async function executeAuthorizedTool(args: {
     toolCallId: args.toolCallId,
     artifactPublicationAuthority: { kind: 'personal', access: args.access, context: args.context },
   })
+}
+
+/** A job check for `harness_wait`: the same fresh authorization as the tool itself, without a row in the chat. */
+export async function readPersonalHarnessJob(
+  input: Pick<PersonalHarnessToolsInput, 'access' | 'context'>,
+  job: HarnessJob,
+): Promise<RunJobStatus> {
+  'use step'
+  const [{ refreshPersonalHarnessAccess }, { executePersonalChatWorkTool }] = await Promise.all([
+    import('./personal-access'),
+    import('@/server/conversations/personal-chat-work-tools'),
+  ])
+  const toolName = 'computer_terminal'
+  const context = await refreshPersonalHarnessAccess(input.access, input.context, toolName, { renewalMode: true, renewLease: true })
+  return runJobStatus(await executePersonalChatWorkTool({ action: 'status', id: job.terminalId, ...(job.target ? { target: job.target } : {}) }, {
+    context: { ...context, agentRunId: input.access.agentRunId, harnessRunId: input.access.runId, toolName },
+    messages: [], toolCallId: `job:${job.terminalId}`,
+  }))
 }
 
 async function toolNeedsApproval(args: {

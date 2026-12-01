@@ -13,6 +13,9 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Agent loop | `overlay-agent-host private --state-dir <userData>/private-threads`, started by Overlay Desktop with a Node.js IPC channel (no port) | `packages/overlay-agent-host/src/private-threads*.ts` |
 | Transcript | `private-threads.sqlite` in that folder (`node:sqlite`, Node 24), AI SDK UI messages saved after every step | `private-threads-store.ts` |
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
+| Waiting | `harness_wait`, a timer in the host that Stop ends at once (`tool-catalog.md`) | `private-threads-tools.ts` |
+| Project instructions | `AGENTS.md` from the thread's folders, read again each turn (`thread-folders.md`) | `local-project-instructions.ts` |
+| Questions and plans | `harness_report_blocker`, `harness_set_plan` and `harness_update_step`: the cloud's names, question rules and card | `private-threads-control.ts`; bridge protocol `run-question-tool.ts`, `run-plan.ts` |
 | Titles | One call to the thread's own model after its first message | `private-threads-title.ts` |
 | Context | Before each step, `compactHarnessPrompt` (bridge protocol `agent-context.ts`, shared with the cloud harness) folds older history into a summary written by the thread's model once the prompt passes 80% of the model's context window; the summary and the last message it covers are saved on the thread, so later turns send only what follows it | `private-threads-context.ts` |
 | Overlay tools | Overlay's MCP server `/api/mcp`, called from the host with `@ai-sdk/mcp` for the length of one turn | host `private-threads-overlay-tools.ts`; server `src/server/mcp/private-thread-tools.ts` |
@@ -107,7 +110,22 @@ bumped.
 - **Keys from the shell are offered, not taken.** Desktop setup lists model keys set in the login shell (`localSetup`,
   `internal/develop/desktop-web-shell.md`) by variable name and last four characters; *Use this key* checks one with
   the provider and stores it exactly like `setKey`.
-- **Terminal sessions.** An approval ends the turn, so a thread's sessions stay open while one is pending. They stop when
+- **Questions.** `harness_report_blocker` has no `execute`, so asking ends the turn; the person's answer (up to 32,000
+  characters) becomes its result and the thread continues. Agents can ask in Ask and Auto. A reply continues once, when
+  every question and approval in it has a response. Reloading clears answers that weren't sent. The sidebar doesn't show
+  that a private thread is waiting, for approvals either.
+- **A continued reply comes from its saved copy** (`settlePrivateMessages`), never the page's. The page can add only a
+  matching answer or approval decision, and images from the current turn. Other older history still comes from the page.
+- **A new message instead of an answer** closes unanswered calls and says what is known about each, because one
+  unresolved call would make the model refuse every later turn. A valid unsent answer still counts; an approval that
+  wasn't sent never runs.
+- **Plans** are optional and read from the saved transcript. After compaction, an unfinished plan is added to the
+  instructions word for word.
+- **Versions.** The page sends `questions: true` only to a desktop app with `threadQuestions`, which it reports when its
+  bundled host has `overlay-private-thread-questions`. Otherwise agents aren't offered the tool.
+- **Step limit.** A turn pauses after 200 steps, as a guard against runs that go nowhere, and the reply says so and how
+  to continue. It used to end silently after 60. Cloud runs have no fixed step limit; they check for progress instead.
+- **Terminal sessions.** An approval or question ends the turn, so a thread's sessions stay open while one is pending. They stop, by force if needed, when
   a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).

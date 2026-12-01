@@ -9,7 +9,7 @@ import type { AgentEnvironment } from '@overlay/workspace-contracts'
 import { LocalToolExecutor, LocalToolLoop } from '../../../../packages/overlay-agent-host/src/local-tools'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { ComputerServiceError } from '@/server/computers/ComputerService'
-import { runComputerDriverCommand } from '@/server/computers/ComputerDesktopDriver'
+import { ComputerDesktopDriverError, runBrowserAction, runComputerDriverCommand } from '@/server/computers/ComputerDesktopDriver'
 import { executeComputerExec, executeComputerListFiles, executeComputerReadFile, executeComputerTerminal, executeComputerWriteFile, localComputerUnavailableMessage } from '@/server/tools/tools/overlay-executes'
 import { LocalComputerError, LocalComputerService, type LocalToolCallRepository } from './LocalComputerService'
 import { LocalHostSandboxInstance } from './LocalHostSandboxInstance'
@@ -133,6 +133,43 @@ test('an older host refuses edits and typed input before anything is sent, and n
     const part = (await updated.readFilePart(path))!
     assert.deepEqual([part.bytes.length, part.totalBytes], [512 * 1024, 513 * 1024])
     await assert.rejects(updated.readFile(path), code('file_too_large'))
+  } finally { await mac.close() }
+})
+
+test('only a host that can shorten output is asked to, and the server shortens the rest', async () => {
+  const mac = await connectedMac()
+  try {
+    const computer = (await mac.service.findForUser({ workspaceId: 'ws-1', userId: 'user-1' }))!
+    const run = { command: `head -c 5000 /dev/zero | tr '\\0' x`, timeoutMs: 10_000, maxOutputChars: 2_000 }
+    const sent = () => [...mac.repository.calls.values()].at(-1)!.request as Record<string, unknown>
+    const old = new LocalHostSandboxInstance(computer, mac.service, { userId: 'user-1', toolName: 'computer_exec' })
+    assert.equal((await old.exec(run)).stdout.length, 5_000)
+    assert.equal('maxOutputChars' in sent(), false)
+    const updated = new LocalHostSandboxInstance(
+      { ...computer, capability: { ...computer.capability, features: [...computer.capability.features, 'exec_output'] } },
+      mac.service, { userId: 'user-1', toolName: 'computer_exec' },
+    )
+    const limited = await updated.exec(run)
+    assert.equal(sent().maxOutputChars, 2_000)
+    assert.equal(limited.stdout.length, 2_000)
+    const log = await updated.readFile(limited.outputPath!)
+    assert.equal(log?.length, 5_000)
+  } finally { await mac.close() }
+})
+
+test('an older Mac host is never sent a browser debugging action, or started for one', async () => {
+  const mac = await connectedMac()
+  try {
+    const computer = (await mac.service.findForUser({ workspaceId: 'ws-1', userId: 'user-1' }))!
+    const features = computer.capability.features.filter(feature => feature !== 'browser_debug')
+    const old = new LocalHostSandboxInstance({ ...computer, capability: { ...computer.capability, features } },
+      mac.service, { userId: 'user-1', toolName: 'computer_browser' })
+    for (const action of ['console', 'network', 'viewport']) {
+      await assert.rejects(runBrowserAction(old, action), (error: unknown) => error instanceof ComputerDesktopDriverError
+        && error.code === 'browser_debug_unsupported' && /update Overlay Desktop/.test(error.message))
+      await assert.rejects(old.driver('browser', { action }), /update Overlay Desktop/)
+    }
+    assert.equal(mac.repository.calls.size, 0)
   } finally { await mac.close() }
 })
 

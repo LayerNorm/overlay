@@ -368,6 +368,12 @@ export async function saveCloudComputerFile(
   responseFromResult(result)
 }
 
+function localDriverError(error: unknown): unknown {
+  return error instanceof LocalComputerError
+    ? new ComputerDesktopDriverError(error.code, error.message, error.missing, error.detail)
+    : error
+}
+
 async function runLocalDriverCommand(
   instance: LocalHostSandboxInstance,
   command: string,
@@ -377,8 +383,7 @@ async function runLocalDriverCommand(
   try {
     response = await instance.driver(command as LocalDriverCommand, args)
   } catch (error) {
-    if (error instanceof LocalComputerError) throw new ComputerDesktopDriverError(error.code, error.message, error.missing, error.detail)
-    throw error
+    throw localDriverError(error)
   }
   if (command !== 'screenshot') return response
   const { imageBase64, ...rest } = response
@@ -442,11 +447,27 @@ export async function openUrl(
 }
 
 
+/** Long enough to outlast any browser action that began before a person took control (`executeComputerBrowser`). */
+const BROWSER_DEBUG_BLOCK_SECONDS = 150
+
+/**
+ * Ends network recording and the changed viewport on a cloud Computer, and deletes what was recorded. `block` keeps
+ * an action that is already under way from starting a new recording.
+ */
+export async function stopComputerBrowserDebug(instance: SandboxInstance, input: { block: boolean }): Promise<void> {
+  await runComputerDriverCommand(instance, 'browser_debug_stop', {
+    blockSeconds: input.block ? BROWSER_DEBUG_BLOCK_SECONDS : 0,
+  }, { requireDesktop: false })
+}
+
 export async function runBrowserAction(
   instance: SandboxInstance,
   action: string,
   args: Record<string, unknown> = {},
 ): Promise<{ result: Record<string, unknown>; text: string }> {
+  if (isLocalHostSandboxInstance(instance)) {
+    try { instance.assertBrowserAction(action) } catch (error) { throw localDriverError(error) }
+  }
   await run(instance, 'browser_ensure')
   const result = await run(instance, 'browser', { ...args, action })
   return { result, text: browserActionText(action, args, result) }

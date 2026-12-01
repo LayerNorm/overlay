@@ -21,6 +21,16 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./run-questions": {
+      "types": "./dist/run-questions.d.ts",
+      "import": "./dist/run-questions.js",
+      "default": "./dist/run-questions.js"
+    },
+    "./run-plan": {
+      "types": "./dist/run-plan.d.ts",
+      "import": "./dist/run-plan.js",
+      "default": "./dist/run-plan.js"
     }
   },
   "files": [

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
-import { lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
+import type { UIMessage } from 'ai'
 import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Trash2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
@@ -23,6 +23,8 @@ import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptPro
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
+import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-plan'
+import { RunQuestions } from '../chat/RunQuestions'
 import { ChatComposer } from '../ChatComposer'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
@@ -30,7 +32,10 @@ import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { FolderMenu, folderPlace } from '../ComposerMenus'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, type PrivateTurnSettings } from './desktop-chat-transport'
-import { pendingPrivateApprovals, privateApprovalMode, privateThreadRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import {
+  createAnswerContinuation, pendingPrivateApprovals, pendingPrivateQuestions, privateApprovalMode, privateThreadRows,
+  privateTranscript, waitsForPerson, withUnsavedAsk,
+} from './private-thread-view'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { usePrivateModel } from './usePrivateModel'
 import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
@@ -103,7 +108,9 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const localMcp = useDesktopBridge()?.info.capabilities.includes('localMcp') ?? false
+  const desktopCapabilities = useDesktopBridge()?.info.capabilities
+  const localMcp = desktopCapabilities?.includes('localMcp') ?? false
+  const questions = desktopCapabilities?.includes('threadQuestions') ?? false
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
@@ -116,19 +123,22 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
       ...(localMcp && agentToolCapabilities(agent.allowedToolIds ?? []).has('mcp') ? { localMcp: true } : {}),
     },
     approvalMode,
-  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, resolvedModel])
+    // Only a desktop app that can ask questions accepts the flag.
+    ...(questions ? { questions: true } : {}),
+  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, questions, resolvedModel])
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
+  const [continuation] = useState(createAnswerContinuation)
   const chat = useChat({
     id: threadId,
     messages: initial.messages,
     transport,
     throttle: STREAM_RENDER_THROTTLE_MS,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    sendAutomaticallyWhen: continuation.shouldContinue,
     onError: (error) => toast.error(error.message || 'The model call failed.'),
   })
-  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse } = chat
+  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse, addToolOutput } = chat
   const [runningElsewhere, setRunningElsewhere] = useState(initial.running)
   const running = status === 'submitted' || status === 'streaming' || runningElsewhere
   const runningElsewhereRef = useRef(runningElsewhere)
@@ -240,7 +250,11 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
                     <PrivateAgentMessage key={key} message={message} agent={agent}
                       streaming={running && index === rows.length - 1}
                       latest={index === rows.length - 1}
-                      onApprove={(id, approved) => void addToolApprovalResponse({ id, approved })} />
+                      onApprove={(id, approved) => { continuation.answered(); void addToolApprovalResponse({ id, approved }) }}
+                      onAnswer={(toolCallId, answer) => {
+                        continuation.answered()
+                        void addToolOutput({ tool: 'harness_report_blocker', toolCallId, output: { answer } })
+                      }} />
                   ))}
                 {status === 'error' && chat.error ? <p role="alert" className="text-sm text-destructive">{chat.error.message}</p> : null}
                 <div ref={spacerRef} aria-hidden className="shrink-0" />
@@ -332,18 +346,22 @@ function PrivateUserMessage({ message }: { message: UIMessage }) {
   )
 }
 
-function PrivateAgentMessage({ message, agent, streaming, latest, onApprove }: {
+function PrivateAgentMessage({ message, agent, streaming, latest, onApprove, onAnswer }: {
   message: UIMessage
   agent: WorkspaceAgentLike
   streaming: boolean
-  /** Only the latest reply can still be waiting; an approval a newer message passed by can no longer be answered. */
+  /** Only the latest reply can still be waiting; what a newer message passed by can no longer be answered. */
   latest: boolean
   onApprove(id: string, approved: boolean): void
+  onAnswer(toolCallId: string, answer: string): void
 }) {
   const blocks = useMemo(() => buildAssistantVisualSequence(message.parts), [message.parts])
   const pending = latest ? pendingPrivateApprovals(message) : []
+  const questions = latest ? pendingPrivateQuestions(message) : []
+  const plan = useMemo(() => runPlanFromParts(message.parts), [message.parts])
   // While it waits for the person, the agent isn't working.
-  const working = streaming && pending.length === 0
+  const waiting = latest && waitsForPerson(message)
+  const working = streaming && !waiting
   return (
     <div className="flex gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
@@ -357,6 +375,8 @@ function PrivateAgentMessage({ message, agent, streaming, latest, onApprove }: {
           markdownKeyPrefix={message.id}
           isStreaming={streaming}
           isTextStreaming={streaming}
+          plan={plan ?? undefined}
+          planPhase={waiting ? 'waiting' : streaming ? 'active' : 'ended'}
           suppressTypingIndicator
           onOpenDraft={NOOP}
           onCreateAutomationDraft={NOOP}
@@ -372,6 +392,11 @@ function PrivateAgentMessage({ message, agent, streaming, latest, onApprove }: {
             onDecideAll={(approved) => { for (const request of pending) onApprove(request.id, approved) }}
           />
         ) : null}
+        {streaming ? null : questions.map(({ toolCallId, questions: asked }) => (
+          <div key={toolCallId} className="mt-2">
+            <RunQuestions questions={asked} onAnswer={(answer) => { if (answer) onAnswer(toolCallId, answer) }} />
+          </div>
+        ))}
       </div>
     </div>
   )

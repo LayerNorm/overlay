@@ -97,6 +97,37 @@ The rules are in the bridge protocol (`computer-files.ts`, `computer-tools.ts`),
 
 Searches use `rg` in `computer_exec`, so there are no grep or glob tools.
 
+### Command output
+
+The rules are in the bridge protocol (`command-output.ts`), shared by the server and the Agent Host.
+
+- **Both ends are kept.** `computer_exec` returns the start and end of long output and marks the gap. The end gets two
+  thirds, because failures usually come last. stdout and stderr share one limit: 40,000 characters, or `maxOutputChars`
+  (2,000 to 56,000). The most it allows stays under the 16,000 tokens the cloud harness keeps in full.
+- **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
+  20, at most a day). A log that can't be saved never fails the command. Cloud logs are in
+  `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and
+  `computer_read_file` can read one by its exact path. Deleting a private thread deletes its logs.
+- **Older hosts** (no `exec_output` feature) aren't sent `maxOutputChars`. They still cut off the end past 256 KB, and
+  the server shortens what they return.
+- **Saved results** (`artifact-context.ts`): excerpts of large results also keep both ends. Large results from the
+  latest step stay in full while they fit 16,000 tokens together, whichever finished last.
+
+### Waiting
+
+`harness_wait` (`run-wait.ts`) waits without using model calls, for up to an hour per call or until a
+`computer_terminal` session ends. It is a control tool, so every cloud run has it; private threads have it too.
+
+- **In the cloud** it is a durable sleep. At least once a minute it renews the run, checks access again and notices
+  Stop, so a finished job can take up to a minute to be noticed. Job checks need `computer_terminal` and the same fresh
+  authorization as the tool. `target` names the computer the session runs on.
+- **It never wakes a computer.** `computer_terminal` `status` uses `peek`, which runs nothing unless the provider says
+  the machine is running. A stopped computer returns `computer_stopped`. A check doesn't count as activity.
+- **Cost.** A running session keeps its cloud Computer on, as before. So does a live run, even one waiting only for a
+  time, and the machine is charged for as usual.
+- **On a Mac** each terminal session holds `caffeinate -i` until it ends, or for 12 hours at most. The screen can still
+  turn off, and closing the lid still sleeps. A sleeping Mac can't be checked, so the wait goes on until its time is up.
+
 ## How tool calls appear in chat
 
 Rows describe what a call did, built from its input and result by `describeToolCall`

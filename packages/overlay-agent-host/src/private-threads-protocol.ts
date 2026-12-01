@@ -94,6 +94,8 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     /** The folders this run may use: the thread's folder, or the person's work folder. */
     roots: z.array(folder).min(1).max(20),
     approvalMode: z.enum(['ask', 'auto']).default('ask'),
+    /** The page can show a question and send back its answer. Without it the agent isn't offered the question tool. */
+    questions: z.boolean().optional(),
     /**
      * The agent's Overlay tools for this turn: Overlay's MCP server and a short-lived token Overlay Desktop got for
      * this person, workspace and agent. Absent when the desktop could not get one; the turn then has only this

@@ -58,8 +58,9 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   commands go to the host's native driver instead of the cloud Python driver.
   `readFilePart` returns a file's first 512 KB and its full size. `readFile`
   refuses larger files, so part of a file is never treated as all of it.
-- **Host features.** Edits need `file_replace` and typed input needs
-  `terminal_input`; the server checks before sending anything. The server
+- **Host features.** Edits need `file_replace`, typed input needs
+  `terminal_input` and choosing how much output to return needs `exec_output` and browser
+  debugging needs `browser_debug`; the server checks before sending anything. The server
   rejects all of a host's local tools if it reports an unknown feature. New
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.

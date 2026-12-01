@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { rm } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 import { createAnthropic } from '@ai-sdk/anthropic'
@@ -7,7 +9,6 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import {
   ToolLoopAgent,
   createAgentUIStream,
-  isStepCount,
   readUIMessageStream,
   wrapLanguageModel,
   type LanguageModel,
@@ -15,7 +16,9 @@ import {
   type UIMessageChunk,
 } from 'ai'
 import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
+import { localProjectInstructions } from './local-project-instructions.js'
 import { LocalToolExecutor } from './local-tools.js'
+import { localCommandOutputDirectory } from './local-tools-output.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { listProviderModels } from './private-threads-models.js'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
@@ -26,6 +29,7 @@ import {
   messagesAfterSummary,
   summaryBoundary,
 } from './private-threads-context.js'
+import { createStepLimit, PrivatePlan, privateControlTools, settlePrivateMessages, waitsForPerson } from './private-threads-control.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
 import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
@@ -41,7 +45,8 @@ import {
   type PrivateUIMessage,
 } from './private-threads-protocol.js'
 
-const MAX_STEPS = 60
+/** High enough for long tasks, low enough to stop a run that is going nowhere. Reaching it is shown in the reply. */
+const MAX_STEPS = 200
 const DEFAULT_TITLE = 'New thread'
 
 type SendRequest = Extract<ParsedPrivateRequest, { method: 'send' }>
@@ -59,6 +64,8 @@ export type PrivateThreadServiceOptions = {
   connectOverlayTools?: typeof connectOverlayTools
   /** Tests shrink the context window to exercise compaction. */
   contextWindow?: number
+  /** Tests lower the step limit. */
+  maxSteps?: number
   /** MCP servers on this computer; tests pass one with a fixture server or a fake connection. */
   localMcp?: LocalMcpServers
   log?: (message: string) => void
@@ -71,7 +78,7 @@ export type PrivateThreadServiceOptions = {
  */
 export class PrivateThreadService {
   private readonly runs = new Map<string, Run>()
-  /** Terminal sessions each thread started, kept while it waits for an approval. */
+  /** Terminal sessions each thread started, kept while it waits for an approval or an answer. */
   private readonly terminals = new Map<string, Set<string>>()
   /** Titles being written. They run beside the reply, so neither waits for the other. */
   private readonly titles = new Map<string, { controller: AbortController; done: Promise<void> }>()
@@ -133,6 +140,7 @@ export class PrivateThreadService {
         await this.stopTitle(request.threadId)
         const deleted = store.delete(request.owner, request.threadId)
         if (deleted) await this.stopTerminals(request.threadId)
+        if (deleted) await rm(this.outputDirectory(request.threadId), { recursive: true, force: true }).catch(() => undefined)
         if (deleted) this.options.emit({ kind: 'threads', owner: request.owner })
         return { deleted }
       }
@@ -150,7 +158,8 @@ export class PrivateThreadService {
     const thread = store.get(request.owner, request.threadId)
     if (!thread) throw new Error('This private thread is not on this computer.')
     if (this.runs.has(thread.id)) throw new Error('This thread is already running. Stop it first.')
-    const messages = withoutToolImages(request.messages as PrivateUIMessage[], { keepLast: true })
+    const settled = settlePrivateMessages(store.messages(thread.id), request.messages as PrivateUIMessage[])
+    const messages = withoutToolImages(settled, { keepLast: true })
     store.saveMessages(thread.id, messages)
     const model = `${request.model.provider}/${request.model.modelId}`
     const title = thread.title === DEFAULT_TITLE ? titleFrom(messages) : null
@@ -176,37 +185,44 @@ export class PrivateThreadService {
     emit({ kind: 'turn', threadId, turnId, state: 'running' })
     const executor = new LocalToolExecutor({
       stateDirectory: this.options.stateDirectory,
+      outputDirectory: this.outputDirectory(threadId),
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
     })
     let failure: string | undefined
     let overlay: OverlayToolsConnection | null = null
     let localMcp: LocalMcpTurn | null = null
     try {
-      ;[overlay, localMcp] = await Promise.all([
+      const [project, ...connections] = await Promise.all([
+        localProjectInstructions(request.roots),
         (this.options.connectOverlayTools ?? connectOverlayTools)(request.overlay, {
           signal,
           onUnavailable: (reason) => this.options.log?.(`Overlay tools unavailable for this turn: ${publicError(reason)}`),
         }),
         request.localMcp?.length ? this.localMcp.open(request.localMcp, { signal, approvalMode: request.approvalMode }) : null,
       ])
+      ;[overlay, localMcp] = connections
       const model = withImageRecovery((this.options.createModel ?? createModel)(request.model))
-      const instructions = instructionsFor(request, overlay, localMcp)
-      const tools = withLocalMcpTools(withOverlayTools(privateComputerTools({
+      const instructions = instructionsFor(request, overlay, localMcp, project)
+      const plan = new PrivatePlan(messages)
+      const controls = privateControlTools({ plan, questions: request.questions === true })
+      const tools = { ...withLocalMcpTools(withOverlayTools(privateComputerTools({
         executor, approvalMode: request.approvalMode, abortSignal: signal,
         onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
-      }), overlay), localMcp)
+      }), overlay), localMcp), ...controls }
+      const limit = createStepLimit(this.options.maxSteps ?? MAX_STEPS)
       const saved = this.options.store.summary(threadId)
       const agent = new ToolLoopAgent({
         model,
-        instructions: instructionsWithSummary(instructions, saved?.summary),
+        instructions: instructionsWithSummary(instructions, saved?.summary, plan.note()),
         tools,
-        stopWhen: isStepCount(MAX_STEPS),
+        stopWhen: limit.stopWhen,
         prepareStep: createContextCompaction({
           model,
           contextWindow: this.options.contextWindow ?? contextWindowFor(request.model.provider, request.model.modelId),
           instructions,
           tools,
           previousSummary: saved?.summary,
+          planNote: () => plan.note(),
           abortSignal: signal,
           onCompacted: (summary) => this.options.store.saveSummary(threadId, { summary, throughMessageId: summaryBoundary(messages) }),
         }),
@@ -216,14 +232,16 @@ export class PrivateThreadService {
         uiMessages: messagesAfterSummary(messages, saved),
         abortSignal: signal,
         originalMessages: messages as never,
-        onError: (error) => { failure = publicError(error); return failure },
+        // Also called for a refused tool input, which the model can correct. Only an error chunk ends the turn.
+        onError: publicError,
       })
-      const [forPage, forDisk] = toReadable(stream).tee()
+      const [forPage, forDisk] = toReadable(stream).pipeThrough(limit.withNotice()).tee()
       const saving = this.persist(threadId, messages, forDisk)
       const reader = forPage.getReader()
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
+        if (value.type === 'error') failure = value.errorText
         emit({ kind: 'chunk', threadId, turnId, chunk: value })
       }
       await saving
@@ -231,8 +249,8 @@ export class PrivateThreadService {
       if (!signal.aborted) failure = publicError(error)
     } finally {
       localMcp?.release()
-      // An approval ends this turn and continues in the next one, which may type into a session started here.
-      const waiting = !signal.aborted && !failure && waitsForApproval(this.options.store.messages(threadId))
+      // An approval or a question ends this turn and continues in the next one, which may type into a session started here.
+      const waiting = !signal.aborted && !failure && waitsForPerson(this.options.store.messages(threadId))
       await Promise.all([waiting ? undefined : this.stopTerminals(threadId), overlay?.close()])
     }
     emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
@@ -259,6 +277,11 @@ export class PrivateThreadService {
     const title = this.titles.get(threadId)
     title?.controller.abort()
     await title?.done
+  }
+
+  /** Each thread saves its own command logs, so deleting it deletes them too. */
+  private outputDirectory(threadId: string): string {
+    return join(localCommandOutputDirectory(this.options.stateDirectory), createHash('sha256').update(threadId).digest('hex'))
   }
 
   private rememberTerminal(threadId: string, id: string): void {
@@ -340,7 +363,7 @@ function withLocalMcpTools(tools: ToolSet, localMcp: LocalMcpTurn | null): ToolS
   return merged
 }
 
-function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null): string {
+function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null, project: string): string {
   const os = platform() === 'darwin' ? 'macOS' : platform() === 'win32' ? 'Windows' : 'Linux'
   return [
     `You are ${request.agent.name}, an agent in Overlay.`,
@@ -352,6 +375,7 @@ function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection |
       `Today is ${new Date().toDateString()}.`,
       'Work step by step, check your results, and finish with a short summary of what you did.',
     ].join('\n'),
+    project,
     overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
     localMcp?.instructions ?? '',
   ].filter(Boolean).join('\n\n')
@@ -375,11 +399,6 @@ export function withoutToolImages(messages: PrivateUIMessage[], options: { keepL
     })
     return changed ? { ...message, parts } as PrivateUIMessage : message
   })
-}
-
-function waitsForApproval(messages: PrivateUIMessage[]): boolean {
-  const last = messages.at(-1)
-  return last?.role === 'assistant' && last.parts.some(part => (part as { state?: unknown }).state === 'approval-requested')
 }
 
 /** Provider errors can echo request details; keep the message and drop anything that looks like a key. */

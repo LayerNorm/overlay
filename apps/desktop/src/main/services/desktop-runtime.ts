@@ -396,7 +396,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'localSetup' || process.platform === 'darwin') &&
         (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
-        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported()))
+        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
+        (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions()))
     )
   }),
   'window.openDataFolder': async () => {

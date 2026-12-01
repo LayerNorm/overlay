@@ -43,12 +43,14 @@ type HostEvent =
 const KEY_PREFIX = 'private-model-key-'
 /** The bundled host's ready message names this when it can run MCP servers on this computer. */
 const LOCAL_MCP_FEATURE = 'overlay-private-local-mcp-servers'
+/** The bundled host names this when its private threads can ask questions. */
+const QUESTIONS_FEATURE = 'overlay-private-thread-questions'
 const START_TIMEOUT_MS = 15_000
 const OVERLAY_TOOLS_TIMEOUT_MS = 15_000
 
 class PrivateThreadsService {
   private supported: boolean | null = null
-  private localMcpSupported: boolean | null = null
+  private readonly hostFeatures = new Map<string, boolean>()
   private mcpStore: LocalMcpStore | null = null
   /** What the Agent Host says it can call when it starts (0.8.0 and later); older hosts run keys only. */
   private modelSources: string[] = ['key']
@@ -75,18 +77,28 @@ class PrivateThreadsService {
 
   /** Local MCP servers need a bundled Agent Host that runs them (the release after 0.7.0). */
   supportsLocalMcp(): boolean {
-    if (this.localMcpSupported !== null) return this.localMcpSupported
+    return this.hostHas(LOCAL_MCP_FEATURE)
+  }
+
+  /** Questions need a bundled Agent Host that can ask them and check the answers. */
+  supportsQuestions(): boolean {
+    return this.hostHas(QUESTIONS_FEATURE)
+  }
+
+  private hostHas(feature: string): boolean {
+    const known = this.hostFeatures.get(feature)
+    if (known !== undefined) return known
     const runtime = this.isSupported() ? resolveEmbeddedHostRuntime({
       packaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
       appPath: app.getAppPath()
     }) : null
+    let found = false
     try {
-      this.localMcpSupported = Boolean(runtime && readFileSync(runtime.cliPath, 'utf8').includes(LOCAL_MCP_FEATURE))
-    } catch {
-      this.localMcpSupported = false
-    }
-    return this.localMcpSupported
+      found = Boolean(runtime && readFileSync(runtime.cliPath, 'utf8').includes(feature))
+    } catch { /* An unreadable host has no features. */ }
+    this.hostFeatures.set(feature, found)
+    return found
   }
 
   private localMcpStore(): LocalMcpStore {
@@ -221,7 +233,8 @@ class PrivateThreadsService {
       method: 'send', owner: input.owner, threadId: input.threadId, turnId: input.turnId,
       messages: input.messages, model, agent,
       roots, approvalMode: input.approvalMode, ...(overlay ? { overlay } : {}),
-      ...(localMcp.length ? { localMcp } : {})
+      ...(localMcp.length ? { localMcp } : {}),
+      ...(input.questions && this.supportsQuestions() ? { questions: true } : {})
     })
   }
 

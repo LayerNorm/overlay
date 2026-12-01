@@ -45,6 +45,7 @@ const VERBS = {
   clicked: tense('Clicking', 'Clicked'),
   typed: tense('Typing', 'Typed'),
   chose: tense('Choosing', 'Chose'),
+  waited: tense('Waiting', 'Waited'),
 } as const
 
 function verbFor(word: Tense, phase: ToolLabelPhase): string {
@@ -196,6 +197,11 @@ type CallContext = {
 }
 
 const target = (value: string) => clip(value, TARGET_DISPLAY_LIMIT)
+function waitLength(seconds: number): string {
+  const [count, unit] = seconds < 60 ? [Math.round(seconds), 'second'] as const : [Math.round(seconds / 60), 'minute'] as const
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
+}
+
 const inputString = (call: CallContext, ...keys: string[]) => pickFirstStringFromInput(call.input, keys)
 
 function describeCommandCall(call: CallContext, raw: string | null): ToolCallDescription | null {
@@ -300,6 +306,12 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
   },
   computer_write_file: describeComputerWrite,
   computer_edit_file: describeComputerWrite,
+  harness_wait: (call) => {
+    const waited = call.output?.waitedSeconds
+    if (typeof waited === 'number') return call.make(VERBS.waited, { target: waitLength(waited) })
+    const seconds = call.input?.seconds
+    return call.make(VERBS.waited, typeof seconds === 'number' ? { target: `up to ${waitLength(seconds)}` } : {})
+  },
   computer_view_image: (call) => {
     const path = inputString(call, 'path')
     return path ? call.make(VERBS.viewed, { target: target(basename(path)), title: path }) : null

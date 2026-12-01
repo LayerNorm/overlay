@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { runJobStatus, type RunJobStatus } from '@layernorm/overlay-agent-bridge-protocol'
 import { ActEntitlementService } from '@/server/conversations/ActEntitlementService'
 import { harnessSpendingMode } from './personal-admission-policy'
 import { createHash } from 'node:crypto'
@@ -26,6 +27,7 @@ import { applyHarnessOperation } from './state-steps'
 import { harnessToolOutputEvidence, isToolFailureOutput } from './tool-evidence'
 import type { HarnessToolFailure } from '@overlay/agent-runtime/harness-store'
 import type { NativeHarnessToolsInput } from './native-tools'
+import type { HarnessJob } from './ports'
 import type { HarnessToolCall } from './tools'
 import { nativeToolInputFailure, validateNativeToolInput } from './native-tool-input-validation'
 import {
@@ -82,6 +84,22 @@ async function needsApproval(tooling: WorkspaceAgentToolingResult, call: NativeT
   return dynamic || tooling.toolApproval?.({ toolCall: {
     toolName: call.toolName, input: (call.input && typeof call.input === 'object' ? call.input : {}) as Record<string, unknown>,
   } }) === 'user-approval'
+}
+
+/** A job check for `harness_wait`: the same fresh authorization as the tool itself, without a row in the chat. */
+export async function readNativeHarnessJob(
+  input: Pick<NativeToolCall, 'access' | 'context'>,
+  job: HarnessJob,
+): Promise<RunJobStatus> {
+  'use step'
+  const call = {
+    ...input, toolName: 'computer_terminal', toolCallId: `job:${job.terminalId}`, messages: [],
+    input: { action: 'status', id: job.terminalId, ...(job.target ? { target: job.target } : {}) },
+  }
+  const tooling = await freshTooling(call)
+  return runJobStatus(await tooling.tools.computer_terminal!.execute!(call.input as never, {
+    toolCallId: call.toolCallId, messages: [], context: tooling.toolsContext?.computer_terminal,
+  } as never))
 }
 
 function displayToolResult(result: unknown): unknown {

@@ -4,6 +4,12 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Keep the end of long command output, where test and build failures usually appear. Agents now see the start and end, can choose how much to see, and can open the full log on that computer. Large results from tools that ran together also stay readable.
+- Follow a project's `AGENTS.md` automatically in folder threads, from the project root down to the folder. Agents no longer miss a project's rules, and those files can't change permissions, approvals or safety rules.
+- Let agents in private threads ask questions with the same card as other threads, and show a plan, from the next Agent Host and desktop release. A long turn now pauses after 200 steps and says so, instead of stopping silently after 60.
+- Let agents check web apps by reading console messages and network requests and changing the page size, with sign-in details and other recognized secrets hidden. Recording stops before a person takes control of a cloud computer.
+- Stop terminal commands that ignore a normal stop when a private thread's turn ends or Agent Host shuts down. Before, they could keep running.
+- Let agents wait up to an hour at a time, or until a command ends, without using model calls. Checking a job never starts a stopped computer, and a Mac stays awake while its command runs, for up to 12 hours.
 - Fix "Maximum update depth exceeded" (React error 185), which stopped replies from showing in private threads when text arrived quickly. Your messages are now measured only when their size changes, and private threads update at the same steady pace as chats.
 - Add an approved plan for threads with no length limit: they will open with the latest 30 messages (100 in channels and DMs) and load more as people scroll up. Expanding "Worked for" will fetch only missing details, so long histories don't slow the app.
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.

@@ -9,7 +9,7 @@ import { readNativeAgentInput } from '../../../src/shared/agents/native-agent-in
 export {
   decodeRunQuestions,
   formatRunAnswers,
-} from '../../../src/shared/agents/run-questions'
+} from '../../../packages/overlay-agent-bridge-protocol/src/run-questions'
 
 export function completeMarkdown(text: string, streaming: boolean): string {
   if (!streaming) return text

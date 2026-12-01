@@ -9,6 +9,8 @@ export type RoomTranscriptMessage = {
   createdAt: number
   status?: 'generating' | 'completed' | 'error'
   parts?: unknown[]
+  /** Waits for the person, when no part of the message says so. */
+  waiting?: boolean
   agentPlan?: ReadonlyArray<{ id: string; title: string; status: string }>
 }
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -69,6 +70,53 @@ test('exec runs in an approved folder with output, exit code and timeout', { ski
   } finally { await f.cleanup() }
 })
 
+test('long output keeps its end, and only the saved log can be read outside the approved folders', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  try {
+    // Over 1 MB, so the middle is dropped while the command runs.
+    const command = 'echo FIRST; i=0; while [ $i -lt 20000 ]; do echo "line $i ........................................"; i=$((i+1)); done; echo "1 test failed"; echo oops >&2; exit 1'
+    const long = await f.executor.execute(call({ kind: 'exec', command, timeoutMs: 60_000, maxOutputChars: 4_000 }))
+    assert.ok(long.ok)
+    const { stdout, stderr, exitCode, truncated, outputPath } = long.result as { stdout: string; stderr: string; exitCode: number; truncated: boolean; outputPath: string }
+    assert.ok(stdout.startsWith('FIRST\n') && stdout.endsWith('1 test failed\n') && stdout.includes('left out'))
+    assert.ok(stdout.length + stderr.length <= 4_000)
+    assert.deepEqual([stderr, exitCode, truncated], ['oops\n', 1, true])
+    const log = await readFile(outputPath, 'utf8')
+    assert.ok(log.includes('line 10000 ') && log.includes('1 test failed') && log.includes('oops'))
+    assert.equal((await stat(outputPath)).mode & 0o777, 0o600)
+
+    const read = await f.executor.execute(call({ kind: 'read_file', path: outputPath, maxBytes: 5 }))
+    assert.equal(read.ok && read.result.found, true)
+    const directory = join(outputPath, '..')
+    for (const path of [join(directory, 'other.txt'), `${directory}/../../secret.log`, directory]) {
+      const denied = await f.executor.execute(call({ kind: 'read_file', path, maxBytes: 5 }))
+      assert.equal(denied.ok ? null : denied.error.code, 'outside_approved_folders', path)
+    }
+    const linked = join(directory, '00000000-0000-0000-0000-000000000000.log')
+    await symlink(join(f.outside, 'secret.txt'), linked)
+    const escaped = await f.executor.execute(call({ kind: 'read_file', path: linked, maxBytes: 5 }))
+    assert.equal(escaped.ok ? null : escaped.error.code, 'outside_approved_folders')
+    const overwritten = await f.executor.execute(call({ kind: 'write_file', path: outputPath, contentsBase64: '' }))
+    assert.equal(overwritten.ok ? null : overwritten.error.code, 'outside_approved_folders')
+    await rm(linked)
+
+    // Short output leaves nothing behind.
+    const short = await f.executor.execute(call({ kind: 'exec', command: 'echo hi', timeoutMs: 5_000 }))
+    assert.ok(short.ok && !('outputPath' in short.result))
+    assert.equal((await readdir(directory)).length, 1)
+  } finally { await f.cleanup() }
+})
+
+test('old command logs are removed', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  try {
+    for (let index = 0; index < 23; index++) {
+      await f.executor.execute(call({ kind: 'exec', command: `head -c 5000 /dev/zero | tr '\\0' x`, timeoutMs: 10_000, maxOutputChars: 2_000 }))
+    }
+    assert.equal((await readdir(join(f.base, 'state', 'local-tools', 'command-output'))).length, 20)
+  } finally { await f.cleanup() }
+})
+
 test('files are written atomically, read back with limits and listed', async () => {
   const f = await fixture()
   try {
@@ -84,6 +132,36 @@ test('files are written atomically, read back with limits and listed', async () 
     const outside = await f.executor.execute(call({ kind: 'read_file', path: join(f.outside, 'secret.txt'), maxBytes: 100 }))
     assert.equal(outside.ok ? '' : outside.error.code, 'outside_approved_folders')
   } finally { await f.cleanup() }
+})
+
+test('a Mac stays awake only while a terminal command runs', { skip: process.platform !== 'darwin' && 'caffeinate is macOS only' }, async () => {
+  const f = await fixture()
+  const holders = (pid: number) => new Promise<string>(resolve =>
+    execFile('pgrep', ['-f', `caffeinate -i -t 43200 -w ${pid}$`], (_error, stdout) => resolve(stdout.trim())))
+  const until = async (check: () => Promise<boolean>) => {
+    for (let attempt = 0; attempt < 50 && !await check(); attempt++) await new Promise(resolve => setTimeout(resolve, 100))
+    return await check()
+  }
+  try {
+    const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: { command: 'sleep 60' } }))
+    assert.ok(started.ok)
+    const pid = Number(started.result.pid)
+    assert.ok(await until(async () => await holders(pid) !== ''))
+    await f.executor.execute(call({ kind: 'driver', command: 'terminal_cancel', args: { id: started.result.id, signal: 'KILL' } }))
+    assert.ok(await until(async () => await holders(pid) === ''))
+  } finally { await f.executor.shutdown(); await f.cleanup() }
+})
+
+test('stopping sessions ends a command that ignores TERM', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  try {
+    const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: { command: `trap '' TERM; echo ready; while :; do sleep 1; done` } }))
+    assert.ok(started.ok)
+    const read = () => f.executor.terminals.read({ id: started.result.id, waitMs: 5_000 })
+    assert.match(String((await read()).output), /ready/)
+    await f.executor.terminals.stopAll([String(started.result.id)])
+    assert.equal((await read()).running, false)
+  } finally { await f.executor.shutdown(); await f.cleanup() }
 })
 
 test('terminal sessions start, stream output, list and cancel like the cloud driver', { skip: posixShellOnly }, async () => {
@@ -127,7 +205,7 @@ test('screen control reports unsupported off macOS instead of guessing', async (
     const shot = await f.executor.execute(call({ kind: 'driver', command: 'screenshot', args: {} }))
     assert.equal(shot.ok ? '' : shot.error.code, 'desktop_unsupported')
     const capability = await f.executor.capability()
-    assert.deepEqual(capability.features.filter((feature) => feature !== 'browser'), ['exec', 'files', 'terminal', 'file_replace', 'terminal_input'])
+    assert.deepEqual(capability.features.filter((feature) => !feature.startsWith('browser')), ['exec', 'files', 'terminal', 'file_replace', 'exec_output', 'terminal_input'])
     assert.equal(capability.os, 'linux')
   } finally { await f.cleanup() }
 })

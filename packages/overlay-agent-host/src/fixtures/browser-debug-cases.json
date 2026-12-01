@@ -1,0 +1,40 @@
+{
+  "urls": [
+    ["https://user:pa55@example.com:8443/a/b?q=shoes&token=abc#access_token=zzz", "https://example.com:8443/a/b?q=[hidden]&token=[hidden]"],
+    ["https://example.com/list?", "https://example.com/list?"],
+    ["https://example.com/api/v1/users/42", "https://example.com/api/v1/users/42"],
+    ["https://example.com/_next/static/chunks/4bd1b696-43c25ab3e48ec9c6.js", "https://example.com/_next/static/chunks/4bd1b696-43c25ab3e48ec9c6.js"],
+    ["https://example.com/blog/how-to-build-a-2026-web-app", "https://example.com/blog/how-to-build-a-2026-web-app"],
+    ["https://example.com/session/550e8400-e29b-41d4-a716-446655440000/x", "https://example.com/session/[hidden]/x"],
+    ["https://example.com/reset/Ab12Cd/done", "https://example.com/reset/[hidden]/done"],
+    ["https://example.com/hook/a1b2c3d4e5f6a7b8c9d0/x", "https://example.com/hook/[hidden]/x"],
+    ["https://example.com/a/ghp_abcdefghijklmnop1234.js", "https://example.com/a/[hidden]"],
+    ["https://example.com/app;jsessionid=12345?x=1", "https://example.com/app;jsessionid=[hidden]?x=[hidden]"],
+    ["https://example.com/go/https%3A%2F%2Fx.test%3Ftoken%3Dabc", "https://example.com/go/[hidden]"],
+    ["https://example.com/?eyJhbGciOiJIUzI1NiJ9.e30.c2ln", "https://example.com/?[hidden]"],
+    ["/api/items?id=7&flag", "/api/items?id=[hidden]&flag"],
+    ["data:text/html;base64,c2VjcmV0", "data:[hidden]"],
+    ["blob:https://example.com/550e8400-e29b-41d4-a716-446655440000", "blob:[hidden]"]
+  ],
+  "texts": [
+    ["GET https://u:p@example.com/api?key=abc 500 (Internal Server Error)", "GET https://example.com/api?key=[hidden] 500 (Internal Server Error)"],
+    ["GET /api/items?session=abc(def failed", "GET /api/items?session=[hidden] failed"],
+    ["sent Bearer abc.def-123 ok", "sent Bearer [hidden] ok"],
+    ["Authorization: Basic dXNlcjpwYXNz extra", "Authorization: [hidden]"],
+    ["Set-Cookie: a=1; b=2", "Set-Cookie: [hidden]"],
+    ["jwt is eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl here", "jwt is [hidden] here"],
+    ["keys sk-proj-abcdefghijklmnop and AKIA0189018901890189", "keys [hidden] and [hidden]"],
+    ["keep task-something-long-name", "keep task-something-long-name"],
+    ["{\"accessToken\":\"a b\",\"id\":7}", "{\"accessToken\":[hidden],\"id\":7}"],
+    ["{\\\"password\\\":\\\"hunter2\\\"}", "{\\\"password\\\":[hidden]"],
+    ["client_secret = 'it\\'s, here' next", "client_secret = [hidden] next"],
+    ["password=ab,cd}ef next", "password=[hidden] next"],
+    ["Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON", "Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON"],
+    ["TypeError: x is undefined at (http://localhost:3000/app.js:10:5)", "TypeError: x is undefined at (http://localhost:3000/app.js:10:5)"]
+  ],
+  "arguments": [
+    [["token", "abc123", "done"], "token [hidden] done"],
+    [["apiKey:", "abc123"], "apiKey: [hidden]"],
+    [["loaded", "42"], "loaded 42"]
+  ]
+}

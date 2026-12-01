@@ -14,6 +14,7 @@ import {
 } from '@/server/integrations/github/github-app'
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
+import { threadProjectInstructions } from './project-instructions'
 import { ConvexThreadWorkRepository, type FolderCopyRecord, type ThreadWorkRepository } from './ConvexThreadWorkRepository'
 import {
   copyFolderIn, createOverlayFile, isCompleteListing, listingScript, parseListing, quote, saveFolderBack,
@@ -44,7 +45,7 @@ type Dependencies = { repository: ThreadWorkRepository; files: FolderFiles }
 const defaults = (): Dependencies => ({ repository: new ConvexThreadWorkRepository(), files: fileService })
 
 type MachineAccess =
-  | { ok: true; operate<T>(work: (machine: WorkMachine) => Promise<T>): Promise<T> }
+  | { ok: true; approvedRoots: string[]; operate<T>(work: (machine: WorkMachine) => Promise<T>): Promise<T> }
   | { ok: false; error: string }
 
 /** The computer a thread runs on, reduced to what copying needs. Only the thread owner's own computer is ever used. */
@@ -55,15 +56,19 @@ async function machineFor(run: Pick<ThreadRun, 'actorUserId' | 'workspaceId' | '
   }, { target: computer.kind === 'mac' ? 'local' : 'cloud', toolName: 'folder_copy' })
   if (!resolved.ok) return { ok: false, error: resolved.error }
   let base: string | null = null
+  let approvedRoots: string[] = []
   if (computer.kind === 'mac') {
     const mac = await getOverlayServerContext().localComputerService.findForUser({
       workspaceId: run.workspaceId, userId: run.actorUserId, environmentId: computer.environmentId,
     })
     if (!mac) return { ok: false, error: 'The computer this thread runs on is offline.' }
-    base = localWorkBase(mac.roots?.[0], mac.capability.homeDirectory)
+    const home = mac.capability.homeDirectory
+    base = localWorkBase(mac.roots?.[0], home)
+    approvedRoots = (mac.roots ?? [home]).map(root => root.replace(/^~(?=\/|$)/, home))
   }
   return {
     ok: true,
+    approvedRoots,
     operate: (work) => resolved.operate(async (instance) => {
       // In the cloud the copies live in the home folder: the computer's file API refuses paths outside it and /tmp.
       const root = base ?? `${(await instance.workingDirectory()).replace(/\/$/, '')}/${CLOUD_WORK_FOLDER}`
@@ -172,21 +177,23 @@ async function cloneRepositories(machine: WorkMachine, run: ThreadRun, folders: 
 }
 
 /**
- * Copies the thread's Overlay folders onto its computer and clones its repositories. Returns a short note for the
- * agent with what happened, or an empty string when the thread chose no folders.
+ * Copies the thread's Overlay folders onto its computer, clones its repositories and reads the folders' AGENTS.md
+ * files. Returns a note for the agent, or an empty string when the thread chose no folders.
  */
 export async function prepareThreadWork(args: { run: ThreadRun; work: ThreadWork; agentName: string }, dependencies = defaults()): Promise<string> {
   const { run, work } = args
   const overlay = work.folders.filter((folder): folder is Extract<ThreadFolder, { source: 'overlay' }> => folder.source === 'overlay')
   const github = work.folders.filter((folder): folder is Extract<ThreadFolder, { source: 'github' }> => folder.source === 'github')
-  if (overlay.length === 0 && github.length === 0) return ''
+  if (work.folders.length === 0) return ''
+  const copies = overlay.length > 0 || github.length > 0
   const computer = work.computer ?? { kind: 'cloud' as const }
   const access = await machineFor(run, computer)
-  if (!access.ok) return `Folder setup: the chosen folders couldn't be put on the computer. ${access.error}`
+  if (!access.ok) return copies ? `Folder setup: the chosen folders couldn't be put on the computer. ${access.error}` : ''
   const names = directoryNames(work.folders)
   try {
     return await access.operate(async (machine) => {
       const lines: string[] = []
+      const locations: string[] = work.folders.flatMap(folder => folder.source === 'mac' ? [folder.path] : [])
       for (const folder of overlay) {
         const result = await copyFolderIn({
           ...dependencies, machine,
@@ -196,15 +203,20 @@ export async function prepareThreadWork(args: { run: ThreadRun; work: ThreadWork
           },
           folder: { fileId: folder.fileId, name: folder.name }, directoryName: names.get(folder.fileId) ?? folder.name,
         })
+        if (!('error' in result)) locations.push(result.root)
         if ('error' in result) lines.push(`${folder.name} couldn't be copied: ${result.error}`)
         else if (result.alreadyCopied) lines.push(`${folder.name} is already copied at ${result.root}.`)
         else lines.push(`${folder.name} is copied at ${result.root} (${result.copied} files${result.skipped.length ? `; not copied: ${result.skipped.slice(0, 10).join(', ')}${result.skipped.length > 10 ? ', …' : ''}` : ''}).`)
       }
       if (computer.kind === 'cloud') lines.push(...await cloneRepositories(machine, run, github, names, args.agentName))
-      return lines.length ? `Folder setup for this run:\n${lines.map(line => `- ${line}`).join('\n')}` : ''
+      if (computer.kind === 'cloud') locations.push(...github.map(folder => `${machine.base}/${names.get(folder.repository)}`))
+      const setup = lines.length ? `Folder setup for this run:\n${lines.map(line => `- ${line}`).join('\n')}` : ''
+      const project = await threadProjectInstructions(machine, locations, access.approvedRoots)
+      return [setup, project].filter(Boolean).join('\n\n')
     })
   } catch (error) {
     logger.warn('[thread-work] copy-in failed', { agentRunId: run.agentRunId, error: error instanceof Error ? error.message : String(error) })
+    if (!copies) return ''
     return `Folder setup: the chosen folders couldn't be put on the computer (${error instanceof Error ? error.message : String(error)}).`
   }
 }

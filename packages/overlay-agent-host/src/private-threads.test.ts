@@ -477,7 +477,7 @@ test('computer tools follow the platform and the shared approval rules', async (
   const executor = {} as LocalToolExecutor
   const tools = (platform: NodeJS.Platform, approvalMode: 'ask' | 'auto' = 'ask') =>
     privateComputerTools({ executor, approvalMode, abortSignal: new AbortController().signal, platform })
-  const base = ['computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_terminal', 'computer_view_image', 'computer_write_file']
+  const base = ['computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_terminal', 'computer_view_image', 'computer_write_file', 'harness_wait']
   assert.deepEqual(Object.keys(tools('win32')).sort(), base)
   assert.deepEqual(Object.keys(tools('linux')).sort(), [...base, 'computer_browser', 'computer_open_url'].sort())
   assert.deepEqual(Object.keys(tools('darwin')).sort(),
@@ -593,3 +593,174 @@ for (const approved of [true, false]) {
     } finally { await f.service.shutdown(); await f.cleanup() }
   })
 }
+
+const ASK = { questions: [{ prompt: 'Which account should I use?', choices: [{ label: 'Personal' }, { label: 'Team' }] }] }
+
+/** Answers the scripted question and approves the scripted command, as the page does. */
+function answerAll(message: PrivateUIMessage): PrivateUIMessage {
+  return { ...message, parts: message.parts.map((part) => {
+    const call = part as { type: string; state?: string; approval?: object }
+    if (call.type === 'tool-harness_report_blocker' && call.state === 'input-available') return { ...call, state: 'output-available', output: { answer: 'Team' } }
+    if (call.state === 'approval-requested') return { ...call, state: 'approval-responded', approval: { ...call.approval, approved: true } }
+    return part
+  }) as PrivateUIMessage['parts'] }
+}
+
+for (const approvalMode of ['ask', 'auto'] as const) {
+  test(`a question waits for its answer in ${approvalMode} mode, survives a restart and then continues`, async () => {
+    const model = scripted([toolCall('harness_report_blocker', ASK), reply('Using Team.')])
+    const f = await fixture(model, {}, { questions: true })
+    const reopened = new PrivateThreadStore(join(f.base, 'private.sqlite'))
+    try {
+      const first = await f.send([f.user('Pick one')], approvalMode)
+      assert.deepEqual(first.kind === 'turn' && [first.state, first.error], ['finished', undefined])
+      assert.equal(model.doStreamCalls.length, 1)
+      const [asked, waiting] = reopened.messages('p1')
+      assert.ok(waiting!.parts.some(part => part.type === 'tool-harness_report_blocker' && 'state' in part && part.state === 'input-available'))
+      await assert.rejects(f.send([asked!, waiting!], approvalMode), /Answer every question/)
+      const second = await f.send([asked!, answerAll(waiting!)], approvalMode)
+      assert.deepEqual(second.kind === 'turn' && [second.state, second.error], ['finished', undefined])
+      assert.match(JSON.stringify(model.doStreamCalls[1]!.prompt), /"answer":"Team"/)
+      assert.ok(reopened.messages('p1')[1]!.parts.some(part => part.type === 'text' && part.text === 'Using Team.'))
+    } finally { reopened.close(); await f.cleanup() }
+  })
+}
+
+test('a question and an approval in one reply continue together', async () => {
+  const both: LanguageModelV4StreamPart[] = [
+    { type: 'tool-call', toolCallId: 'q', toolName: 'harness_report_blocker', input: JSON.stringify(ASK) },
+    { type: 'tool-call', toolCallId: 'x', toolName: 'computer_exec', input: JSON.stringify({ command: 'echo both-ok' }) },
+    finish('tool-calls'),
+  ]
+  const model = scripted([both, reply('Done.')])
+  const f = await fixture(model, {}, { questions: true })
+  try {
+    await f.send([f.user('Do both')])
+    const [asked, waiting] = f.store.messages('p1')
+    const ended = await f.send([asked!, answerAll(waiting!)])
+    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    const prompt = JSON.stringify(model.doStreamCalls[1]!.prompt)
+    assert.match(prompt, /"answer":"Team"/)
+    assert.match(prompt, /both-ok/)
+  } finally { await f.cleanup() }
+})
+
+test('a message sent instead of an answer or approval closes it, and the thread keeps working', async () => {
+  for (const [first, closedAs] of [
+    [toolCall('harness_report_blocker', ASK), /Not answered/], [toolCall('computer_exec', { command: 'echo no' }), /Not run/],
+  ] as const) {
+    const model = scripted([first, reply('OK.'), reply('Still here.')])
+    const f = await fixture(model, {}, { questions: true })
+    try {
+      await f.send([f.user('Start')])
+      for (const text of ['Never mind', 'One more thing']) {
+        const ended = await f.send([...f.store.messages('p1'), f.user(text)])
+        assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+        assert.match(JSON.stringify(model.doStreamCalls.at(-1)!.prompt), closedAs)
+      }
+    } finally { await f.cleanup() }
+  }
+})
+
+test('Stop during a command leaves a thread that still takes messages', async () => {
+  const model = scripted([toolCall('computer_exec', { command: 'node -e "setTimeout(() => {}, 20000)"' }), reply('Back.')])
+  const f = await fixture(model)
+  try {
+    const running = f.send([f.user('Wait')], 'auto')
+    await until(() => f.events.some(event => event.kind === 'chunk' && event.chunk.type === 'tool-input-available'))
+    await f.service.handle({ method: 'stop', owner, threadId: 'p1' })
+    const stopped = await running
+    assert.equal(stopped.kind === 'turn' && stopped.state, 'stopped')
+    // The page keeps the call it saw start, even when the stopped step was never saved.
+    const page = { id: 'page', role: 'assistant', parts: [{ type: 'step-start' }, {
+      type: 'tool-computer_exec', toolCallId: 'call-computer_exec', state: 'input-available', input: { command: 'x' },
+    }] } as PrivateUIMessage
+    const ended = await f.send([f.store.messages('p1')[0]!, page, f.user('Are you there?')], 'auto')
+    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    assert.match(JSON.stringify(model.doStreamCalls.at(-1)!.prompt), /may or may not have taken effect/)
+  } finally { await f.cleanup() }
+})
+
+test('the question tool is offered only to a page that can show it, and a bad question goes back to the model', async () => {
+  const names = (model: MockLanguageModelV4) => (model.doStreamCalls[0]!.tools ?? []).map(item => item.name)
+  const older = scripted([reply('Hi.')])
+  const without = await fixture(older)
+  try {
+    await without.send([without.user('Hi')])
+    assert.ok(!names(older).includes('harness_report_blocker'))
+    assert.ok(names(older).includes('harness_set_plan'))
+  } finally { await without.cleanup() }
+
+  const newer = scripted([toolCall('harness_report_blocker', { questions: [{ prompt: 'placeholder' }] }), reply('Never mind.')])
+  const f = await fixture(newer, {}, { questions: true })
+  try {
+    const ended = await f.send([f.user('Hi')])
+    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    assert.ok(names(newer).includes('harness_report_blocker'))
+    assert.match(JSON.stringify(newer.doStreamCalls[1]!.prompt), /not a real question/)
+  } finally { await f.cleanup() }
+})
+
+test('terminal sessions stay open while a question waits and stop after the answered turn', { skip: process.platform === 'win32' }, async () => {
+  const model = scripted([
+    toolCall('computer_terminal', { action: 'start', command: 'sleep 30' }), toolCall('harness_report_blocker', ASK), reply('Done.'),
+  ])
+  const f = await fixture(model, {}, { questions: true })
+  const executor = new LocalToolExecutor({ stateDirectory: join(f.base, 'state'), grant: () => ({ mode: 'selected_roots', roots: [f.base] }) })
+  const running = async () => JSON.stringify(await executor.terminals.list()).includes('"running":true')
+  try {
+    await f.send([f.user('Start it')], 'auto')
+    assert.equal(await running(), true, JSON.stringify(await executor.terminals.list()))
+    const [asked, waiting] = f.store.messages('p1')
+    await f.send([asked!, answerAll(waiting!)], 'auto')
+    assert.equal(await running(), false)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('the plan is sent word for word once older messages are summarized', async () => {
+  const systems: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: 'text', text: 'Earlier work.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [],
+    }),
+    doStream: async ({ prompt }) => {
+      systems.push(prompt.filter(message => message.role === 'system').map(message => String(message.content)).join('\n'))
+      const parts = systems.length === 1
+        ? toolCall('harness_set_plan', { steps: [{ id: 'ship', title: 'Ship the exact thing' }] }) : reply('x'.repeat(4_000))
+      return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
+    },
+  })
+  const f = await fixture(model, { contextWindow: 16_000 })
+  try {
+    await f.send([f.user('Make a plan')])
+    for (let turn = 0; turn < 12 && !f.store.summary('p1'); turn++) {
+      await f.send([...f.store.messages('p1'), f.user('y'.repeat(6_000 + turn))])
+    }
+    assert.ok(f.store.summary('p1'), 'the thread was summarized')
+    await f.send([...f.store.messages('p1'), f.user('Go on')])
+    assert.match(systems.at(-1)!, /Earlier work[\s\S]*Ship the exact thing/)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a turn that reaches the step limit says so, and the next message continues', async () => {
+  const look = (id: string): LanguageModelV4StreamPart[] => [
+    { type: 'tool-call', toolCallId: id, toolName: 'harness_update_step', input: '{"id":"none","status":"done"}' }, finish('tool-calls'),
+  ]
+  const model = scripted([look('1'), look('2'), reply('Carried on.')])
+  const f = await fixture(model, { maxSteps: 2 })
+  try {
+    const ended = await f.send([f.user('Long task')])
+    assert.deepEqual(ended.kind === 'turn' && [ended.state, ended.error], ['finished', undefined])
+    const notice = (parts: readonly unknown[]) => JSON.stringify(parts).includes('Paused after 2 steps')
+    assert.ok(notice(f.store.messages('p1')[1]!.parts))
+    assert.ok(f.events.some(event => event.kind === 'chunk' && event.chunk.type === 'text-delta' && event.chunk.delta.startsWith('Paused after')))
+    assert.equal((await f.send([...f.store.messages('p1'), f.user('Continue')]) as { state?: string }).state, 'finished')
+    assert.ok(!notice(f.store.messages('p1').at(-1)!.parts))
+  } finally { await f.cleanup() }
+
+  const short = await fixture(scripted([look('1'), reply('Finished on the last step.')]), { maxSteps: 2 })
+  try {
+    await short.send([short.user('Short task')])
+    assert.ok(!JSON.stringify(short.store.messages('p1')).includes('Paused after'))
+  } finally { await short.cleanup() }
+})

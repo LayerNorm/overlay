@@ -21,6 +21,7 @@ export type ThreadActivity = {
 }
 
 function planPhase(message: ActivityMessage): ThreadPlan['phase'] {
+  if (message.waiting) return 'waiting'
   if (message.status !== 'generating') return 'ended'
   const asks = message.parts?.some((part) => {
     const { type, data } = part as { type?: string; data?: unknown }

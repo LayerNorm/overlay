@@ -4,10 +4,16 @@ import { localToolsCapabilitySchema } from './local-tools.js'
 export * from './browser-tools.js'
 export * from './local-tools.js'
 export * from './computer-tools.js'
+export * from './command-output.js'
+export * from './project-instructions.js'
+export * from './run-wait.js'
 export * from './computer-files.js'
 export * from './tool-image-retry.js'
 export * from './agent-context.js'
 export * from './private-model-relay.js'
+export * from './run-questions.js'
+export * from './run-question-tool.js'
+export * from './run-plan.js'
 
 /**
  * Contract between Overlay and an Agent Host: enrollment, device-signed host

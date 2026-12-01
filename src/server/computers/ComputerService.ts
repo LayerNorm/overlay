@@ -64,7 +64,9 @@ export class ComputerService {
     /** `personalChiefOwnerUserId` is set when the agent is someone's personal chief. */
     agentOwner?: (workspaceId: string, agentId: string) => Promise<{ visibility: 'workspace' | 'creator'; createdByPrincipalId: string; personalChiefOwnerUserId?: string } | null>
     limits?: ((input: { workspaceId: string; ownerType: ComputerOwnerType }) => Promise<ComputerLimits | undefined> | ComputerLimits | undefined) | ComputerLimits
-    lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation'>
+    lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation' | 'peek'>
+    /** Ends browser debugging on a machine and deletes what it recorded (`stopComputerBrowserDebug`). */
+    stopBrowserDebug: (instance: SandboxInstance, input: { block: boolean }) => Promise<void>
   }) {}
 
   /**
@@ -145,6 +147,15 @@ export class ComputerService {
     if (!updated) {
       throw new ComputerServiceError('not_ready', 'Only ready computers can be taken over', 409)
     }
+    // Control is saved first, so the agent can't start recording again. If recording can't be stopped, the person
+    // doesn't get control: the agent must never record what they do.
+    try {
+      await this.stopBrowserDebug(updated, args.actor.userId, true)
+    } catch (error) {
+      // The app opens a computer the person already controls without asking again, so a retry needs this undone.
+      if (!computer.controlledByUserId) await this.dependencies.repository.releaseControl(computer.id, Date.now())
+      throw error
+    }
     return updated
   }
 
@@ -155,7 +166,35 @@ export class ComputerService {
   }): Promise<Computer> {
     this.assertWorkspace(args.actor, args.workspaceId)
     const computer = await this.getForActor({ actor: args.actor, computerId: args.computerId })
+    // Checked again before the agent can read anything. A computer that isn't ready has nothing to stop.
+    if (computer.controlledByUserId && computer.status === 'ready') {
+      await this.stopBrowserDebug(computer, args.actor.userId, false)
+    }
     return await this.dependencies.repository.releaseControl(computer.id, Date.now()) ?? computer
+  }
+
+  private async stopBrowserDebug(computer: Computer, actorUserId: string, block: boolean): Promise<void> {
+    let failure: unknown
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.dependencies.lifecycle.withOwnerOperation({
+          actorUserId, workspaceId: computer.workspaceId, ownerType: computer.ownerType, ownerId: computer.ownerId,
+          actionDeadlineMs: 60_000,
+          operation: async (_current, instance) => await this.dependencies.stopBrowserDebug(instance, { block }),
+        })
+        return
+      } catch (error) {
+        failure = error
+      }
+    }
+    throw new ComputerServiceError(
+      'provider_error',
+      block
+        ? 'Overlay couldn’t confirm that the agent stopped recording the browser, so you don’t have control yet. Try again, or stop the computer.'
+        : 'Overlay couldn’t clear the agent’s browser recording, so you still have control. Try handing back again.',
+      503,
+      { cause: failure },
+    )
   }
 
   async stop(args: { actor: ComputerActor; computerId: string }): Promise<Computer> {
@@ -230,6 +269,17 @@ export class ComputerService {
       ownerType: args.ownerType, ownerId: args.ownerId, actionDeadlineMs: args.actionDeadlineMs,
       operation: args.operation,
     })
+  }
+
+  /** Reads from the owner's computer only if it is already running; null when it isn't. Same access as using it. */
+  async peekOwner<T>(args: {
+    actor: ComputerActor
+    workspaceId: string
+    ownerType: ComputerOwnerType
+    ownerId: string
+    read: (instance: SandboxInstance) => Promise<T>
+  }): Promise<T | null> {
+    return await this.dependencies.lifecycle.peek(await this.getForOwner(args), args.read)
   }
 
   /** Read one computer for an authorized actor — no provider reconnect. */

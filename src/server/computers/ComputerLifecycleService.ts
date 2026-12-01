@@ -344,6 +344,17 @@ export class ComputerLifecycleService {
     })
   }
 
+  /**
+   * Runs a read on a machine that is already running, or returns null. It never wakes a stopped machine: some
+   * providers resume one for any command, so the provider must say it is running first. It also doesn't count as
+   * activity, so checking on a job never keeps a machine up by itself.
+   */
+  async peek<T>(computer: Computer, read: (instance: SandboxInstance) => Promise<T>): Promise<T | null> {
+    if (!computer.providerRef || computer.status !== 'ready') return null
+    const instance = await this.requireRuntime(computer.provider).reconnect(computer.providerRef, { resume: false })
+    return await instance.status() === 'running' ? await read(instance) : null
+  }
+
   /** Asks the running machine (never waking a stopped one) whether any terminal session is still running. */
   private async hasRunningTerminalSessions(computer: Computer): Promise<boolean> {
     if (!computer.providerRef) return false

@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { commandOutputLimitSchema } from './command-output.js'
 import { computerFileRevisionSchema } from './computer-files.js'
 import { browserToolRequestSchema } from './browser-tools.js'
 
@@ -19,7 +20,7 @@ export const LOCAL_TOOL_POLL_WAIT_MAX_MS = 20_000
  * any released host sends it, and must stay accepted afterwards.
  */
 export const LOCAL_TOOL_FEATURES = [
-  'exec', 'files', 'terminal', 'screenshot', 'input', 'browser', 'file_replace', 'terminal_input',
+  'exec', 'files', 'terminal', 'screenshot', 'input', 'browser', 'file_replace', 'terminal_input', 'exec_output', 'browser_debug',
 ] as const
 export type LocalToolFeature = (typeof LOCAL_TOOL_FEATURES)[number]
 
@@ -48,6 +49,8 @@ export const localToolRequestSchema = z.discriminatedUnion('kind', [
     command: z.string().min(1).max(100_000),
     cwd: localPath.optional(),
     timeoutMs: z.number().int().min(1_000).max(300_000),
+    /** Needs the host's `exec_output` feature: an older host rejects it. */
+    maxOutputChars: commandOutputLimitSchema.optional(),
   }).strict(),
   z.object({ kind: z.literal('read_file'), path: localPath, maxBytes: z.number().int().positive().max(512 * 1024) }).strict(),
   z.object({ kind: z.literal('write_file'), path: localPath, contentsBase64: z.string().max(MAX_LOCAL_TOOL_REQUEST_BYTES) }).strict(),
@@ -109,7 +112,7 @@ export type LocalToolResult = z.infer<typeof localToolResultSchema>
 export type LocalToolOutcome = LocalToolResult['outcome']
 
 /** Exec result shape returned by hosts. */
-export type LocalExecResult = { stdout: string; stderr: string; exitCode: number; startedAt: number; endedAt: number; truncated: boolean }
+export type LocalExecResult = { stdout: string; stderr: string; exitCode: number; startedAt: number; endedAt: number; truncated: boolean; outputPath?: string }
 /** read_file result shape returned by hosts. */
 export type LocalReadFileResult = { found: false } | { found: true; contentsBase64: string; bytes: number; truncated: boolean }
 /** list_files result shape returned by hosts. */

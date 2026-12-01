@@ -18,6 +18,7 @@ import {
 import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
+import { isCommandOutputLog, localCommandOutputDirectory } from './local-tools-output.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import type { StructuredLogger } from './logger.js'
@@ -36,27 +37,31 @@ export type LocalToolsOptions = {
   refreshGrant?: () => Promise<void>
   platform?: NodeJS.Platform
   browser?: LocalBrowser
+  /** Where the full logs of shortened commands are saved. A private thread has its own, deleted with it. */
+  outputDirectory?: string
 }
 
 /** Executes Overlay tool calls on this machine. It needs no ACP adapter or third-party harness. */
 export class LocalToolExecutor {
   private readonly platform: NodeJS.Platform
   readonly terminals: LocalTerminals
+  private readonly outputDirectory: string
   private readonly browser: LocalBrowser
 
   private lastGrantRefresh = 0
 
   constructor(private readonly options: LocalToolsOptions) {
     this.platform = options.platform ?? process.platform
+    this.outputDirectory = options.outputDirectory ?? localCommandOutputDirectory(options.stateDirectory)
     this.terminals = new LocalTerminals(localTerminalsRoot(options.stateDirectory))
     this.browser = options.browser ?? new LocalBrowser(join(options.stateDirectory, 'local-tools', 'browser-profile'))
   }
 
   async capability(): Promise<LocalToolsCapability> {
-    const features: LocalToolFeature[] = ['exec', 'files', 'terminal', 'file_replace']
+    const features: LocalToolFeature[] = ['exec', 'files', 'terminal', 'file_replace', 'exec_output']
     if (this.platform !== 'win32') features.push('terminal_input')
     if (this.platform === 'darwin') features.push('screenshot', 'input')
-    if (await LocalBrowser.findBinary()) features.push('browser')
+    if (await LocalBrowser.findBinary()) features.push('browser', 'browser_debug')
     return {
       version: LOCAL_TOOLS_VERSION,
       os: this.platform === 'darwin' || this.platform === 'win32' ? this.platform : 'linux',
@@ -96,8 +101,8 @@ export class LocalToolExecutor {
     const request = call.request
     const grant = this.options.grant()
     switch (request.kind) {
-      case 'exec': return await runLocalExec(grant, request, signal)
-      case 'read_file': return await readLocalFile(grant, request)
+      case 'exec': return await runLocalExec(grant, request, this.outputDirectory, signal)
+      case 'read_file': return await readLocalFile(this.readGrant(grant, request.path), request)
       case 'write_file': return await writeLocalFile(grant, request)
       case 'replace_file': return await replaceLocalFile(grant, request)
       case 'list_files': return await listLocalFiles(grant, request)
@@ -105,6 +110,11 @@ export class LocalToolExecutor {
       // Only the Chrome extension serves these; the server never sends one to a machine.
       case 'browser': throw new LocalToolFailure('unsupported', 'This computer does not serve browser requests.')
     }
+  }
+
+  /** A saved command log sits outside the approved folders, so reading one by its exact path has its own narrow grant. */
+  private readGrant(grant: FilesystemGrant, path: string): FilesystemGrant {
+    return isCommandOutputLog(this.outputDirectory, path) ? { mode: 'selected_roots', roots: [this.outputDirectory] } : grant
   }
 
   private requireMac(): void {
@@ -150,7 +160,7 @@ export class LocalToolExecutor {
   }
 
   async shutdown(): Promise<void> {
-    await this.terminals.stopAll()
+    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug()])
   }
 }
 

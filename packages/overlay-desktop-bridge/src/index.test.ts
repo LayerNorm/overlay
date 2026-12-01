@@ -97,3 +97,14 @@ test('environment lines become name and value pairs', () => {
   assert.deepEqual(parseEnvironmentLines('# token\nAPI_KEY=abc=def\n\nexport REGION="eu"\n'), { API_KEY: 'abc=def', REGION: 'eu' })
   assert.throws(() => parseEnvironmentLines('not a pair'), /NAME=value/)
 })
+
+test('a private turn can say that its page shows questions', () => {
+  const schema = methodSchemas['localThreads.send']
+  const turn = {
+    owner: { userId: 'u', workspaceId: 'w' }, threadId: 'private_1', turnId: 't', messages: [{ id: 'm', role: 'user', parts: [] }],
+    model: { provider: 'anthropic', modelId: 'm' }, agent: { name: 'Atlas' }, approvalMode: 'ask',
+  }
+  assert.equal(schema.safeParse(turn).success, true)
+  assert.equal(schema.safeParse({ ...turn, questions: true }).success, true)
+  assert.equal(schema.safeParse({ ...turn, questions: 'yes' }).success, false)
+})

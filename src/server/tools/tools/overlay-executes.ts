@@ -23,7 +23,11 @@ import {
   type ComputerFileEdit,
   type ComputerInputAction,
   type ComputerTerminalAction,
+  computerTerminalDriverCommand,
+  computerTerminalStatus,
+  limitCommandOutput,
 } from '@layernorm/overlay-agent-bridge-protocol'
+import { COMMAND_OUTPUT_SAVE_TIMEOUT_MS, saveCloudCommandOutput } from '@/server/computers/command-output-log'
 import { agentGatewayExecEnv } from '@/server/ai/agent-gateway/env'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import {
@@ -1065,17 +1069,9 @@ export async function executeDraftSkillFromChat(
  * `ComputerService` — never a model-supplied computer id — and let the
  * service apply its owner/agent-creator access rules.
  */
-const COMPUTER_EXEC_MAX_OUTPUT_CHARS = 40_000
 const COMPUTER_EXEC_TIMEOUT_DEFAULT_MS = 60_000
 const COMPUTER_EXEC_TIMEOUT_MAX_MS = 300_000
 const COMPUTER_TERMINAL_ENV_TTL_MS = 30 * 60 * 1000
-
-function truncateOutput(value: string): { text: string; truncated: boolean } {
-  if (value.length <= COMPUTER_EXEC_MAX_OUTPUT_CHARS) {
-    return { text: value, truncated: false }
-  }
-  return { text: value.slice(0, COMPUTER_EXEC_MAX_OUTPUT_CHARS), truncated: true }
-}
 
 function computerErrorResult(err: unknown, fallback: string) {
   if (err instanceof LocalComputerError) {
@@ -1176,6 +1172,7 @@ async function localComputerFor(options: OverlayToolsOptions, toolName: string) 
     ok: true as const,
     computer: { id: `local:${computer.environmentId}`, name: computer.name, controlledByUserId: undefined, location: 'local' as const },
     // The person at the Mac is always in control of it; there is no takeover state to re-read.
+    peek: <T>(read: (instance: SandboxInstance) => Promise<T>) => read(instance),
     operate: <T>(operation: (instance: SandboxInstance, current: Pick<Computer, 'controlledByUserId'>) => Promise<T>) =>
       operation(instance, { controlledByUserId: undefined }),
   }
@@ -1215,6 +1212,8 @@ async function cloudComputerInstanceFor(
         operation: (instance: SandboxInstance, computer: Pick<Computer, 'controlledByUserId'>) => Promise<T>,
         actionDeadlineMs?: number,
       ): Promise<T>
+      /** Reads without waking a stopped computer, which returns null. */
+      peek<T>(read: (instance: SandboxInstance) => Promise<T>): Promise<T | null>
     }
   | { ok: false; error: string; unbound?: boolean }
 > {
@@ -1250,6 +1249,7 @@ async function cloudComputerInstanceFor(
         actionDeadlineMs,
         operation: (current, instance) => operation(instance, current),
       }),
+      peek: read => computerService.peekOwner({ actor, workspaceId: options.workspaceId!, ownerType, ownerId, read }),
     }
   } catch (err) {
     // An unbound owner is terminal — every computer tool hits it, so tell the
@@ -1291,7 +1291,7 @@ export async function executeComputerPublishFile(
 
 export async function executeComputerExec(
   options: OverlayToolsOptions,
-  input: { command: string; cwd?: string; timeoutMs?: number; target?: ComputerTarget },
+  input: { command: string; cwd?: string; timeoutMs?: number; maxOutputChars?: number; target?: ComputerTarget },
 ) {
   const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_exec' })
   if (!resolved.ok) return { success: false, error: resolved.error }
@@ -1301,6 +1301,12 @@ export async function executeComputerExec(
       COMPUTER_EXEC_TIMEOUT_MAX_MS,
     )
     const result = await resolved.operate(async (instance) => {
+      if (isLocalHostSandboxInstance(instance)) {
+        // The host shortens the output and saves the log itself. This only shortens the output of older hosts.
+        const ran = await instance.exec({ command: input.command, cwd: input.cwd, timeoutMs, maxOutputChars: input.maxOutputChars })
+        const limited = limitCommandOutput(ran, input.maxOutputChars)
+        return { ...ran, ...limited, truncated: ran.truncated || limited.truncated }
+      }
       const handle = await instance.runCommand({
         command: input.command,
         cwd: input.cwd,
@@ -1312,16 +1318,18 @@ export async function executeComputerExec(
         }),
         timeoutMs,
       })
-      return await handle.wait()
-    }, timeoutMs)
-    const stdout = truncateOutput(result.stdout)
-    const stderr = truncateOutput(result.stderr)
+      const ran = await handle.wait()
+      const limited = limitCommandOutput(ran, input.maxOutputChars)
+      const outputPath = limited.truncated ? await saveCloudCommandOutput(instance, ran) : undefined
+      return { ...ran, ...limited, outputPath }
+    }, timeoutMs + COMMAND_OUTPUT_SAVE_TIMEOUT_MS)
     return {
       success: result.exitCode === 0,
       exitCode: result.exitCode,
-      stdout: stdout.text,
-      stderr: stderr.text,
-      truncated: stdout.truncated || stderr.truncated,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      truncated: result.truncated,
+      ...(result.outputPath ? { outputPath: result.outputPath } : {}),
       durationMs: result.endedAt - result.startedAt,
       computerId: resolved.computer.id,
       computerName: resolved.computer.name,
@@ -1802,6 +1810,24 @@ export async function executeComputerInput(
   }
 }
 
+/** Checks a session without waking a stopped computer, whose sessions ended when it stopped. */
+async function executeComputerTerminalStatus(
+  resolved: Extract<Awaited<ReturnType<typeof computerInstanceFor>>, { ok: true }>,
+  request: Extract<ComputerTerminalAction, { action: 'status' }>,
+) {
+  try {
+    const read = await resolved.peek(instance => runComputerDriverCommand(
+      instance, computerTerminalDriverCommand('status'), computerTerminalDriverArgs(request), { requireDesktop: false },
+    ))
+    return {
+      success: true as const, action: 'status' as const, id: request.id, computerId: resolved.computer.id,
+      ...(read ? computerTerminalStatus(read) : { running: false, exitCode: null, computerStopped: true }),
+    }
+  } catch (err) {
+    return computerErrorResult(err, 'The terminal session could not be checked')
+  }
+}
+
 export async function executeComputerTerminal(
   options: OverlayToolsOptions,
   input: ComputerTerminalAction & { target?: ComputerTarget },
@@ -1811,6 +1837,7 @@ export async function executeComputerTerminal(
   const { target: _target, ...request } = input
   void _target
   const { action } = request
+  if (request.action === 'status') return await executeComputerTerminalStatus(resolved, request)
   const environment = action === 'start'
     ? agentGatewayExecEnv({
         workspaceId: options.workspaceId!,
@@ -1823,7 +1850,7 @@ export async function executeComputerTerminal(
     const result = await resolved.operate(
       (instance) => runComputerDriverCommand(
         instance,
-        `terminal_${action}`,
+        computerTerminalDriverCommand(action),
         computerTerminalDriverArgs(request as ComputerTerminalAction),
         { requireDesktop: false, environment },
       ),

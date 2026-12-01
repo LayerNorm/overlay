@@ -6,6 +6,7 @@ export const HARNESS_CONTROL_TOOLS = [
   'harness_report_blocker',
   'harness_delegate',
   'harness_read_child',
+  'harness_wait',
 ] as const
 
 import type {

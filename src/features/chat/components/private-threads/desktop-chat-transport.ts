@@ -2,7 +2,7 @@ import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
 import type { DesktopBridge, Input } from '@overlay/desktop-bridge'
 import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 
-export type PrivateTurnSettings = Pick<Input<'localThreads.send'>, 'model' | 'agent' | 'approvalMode'>
+export type PrivateTurnSettings = Pick<Input<'localThreads.send'>, 'model' | 'agent' | 'approvalMode' | 'questions'>
 
 /**
  * Sends a private thread's turn to the desktop app and reads its reply back as an AI SDK UI message stream. The reply

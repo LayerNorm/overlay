@@ -58,12 +58,14 @@ function service(overrides: {
   agents?: Record<string, { visibility: 'workspace' | 'creator'; createdByPrincipalId: string; personalChiefOwnerUserId?: string }>
   assertCanRun?: () => Promise<void>
   requireExecution?: typeof requireWorkspaceExecution
+  stopBrowserDebug?: (input: { block: boolean }) => Promise<void>
 } = {}) {
   const repository = overrides.repository ?? new MemoryRepository()
   const agents = overrides.agents ?? {}
   const calls: string[] = []
   let nextId = 0
-  const lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation'> = {
+  const lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation' | 'peek'> = {
+    peek: async () => null,
     async provision(args) {
       calls.push('provision')
       const existing = await repository.findByOwner(args.workspaceId, args.ownerType, args.ownerId)
@@ -97,6 +99,7 @@ function service(overrides: {
     requireExecution: overrides.requireExecution ?? (async () => ({ billingEnabled: true }) as never),
     agentOwner: async (_workspaceId, agentId) => agents[agentId] ?? null,
     lifecycle,
+    stopBrowserDebug: async (_instance, input) => { await overrides.stopBrowserDebug?.(input) },
   })
   return { svc, repository, calls }
 }
@@ -132,6 +135,41 @@ test('computer control can be taken and released by an authorized workspace memb
   const released = await svc.releaseControl({ actor: otherMember, workspaceId: 'ws-1', computerId: computer.id })
   assert.equal(released.controlledByUserId, undefined)
   assert.equal(released.controlTakenAt, undefined)
+})
+
+test('taking and returning control ends browser recording, and never continues if it cannot', async () => {
+  const controlled: Array<string | undefined> = []
+  const blocks: boolean[] = []
+  let failing = false
+  const { svc, repository } = service({
+    stopBrowserDebug: async ({ block }) => {
+      controlled.push((await repository.get('recorded'))?.controlledByUserId)
+      blocks.push(block)
+      if (failing) throw new Error('machine did not answer')
+    },
+  })
+  await repository.create({
+    id: 'recorded', workspaceId: 'ws-1', ownerType: 'user', ownerId: 'user-1', provider: 'box',
+    providerRef: 'provider-ref', size: 'default', status: 'ready', name: null, createdBy: 'user-1',
+    createdAt: 1, updatedAt: 1, lastActiveAt: 1,
+  })
+  const args = { actor: member, workspaceId: 'ws-1', computerId: 'recorded' }
+  const refused = (error: unknown) => error instanceof ComputerServiceError && error.code === 'provider_error' && error.status === 503
+
+  failing = true
+  await assert.rejects(svc.takeControl(args), refused)
+  assert.equal((await repository.get('recorded'))?.controlledByUserId, undefined, 'the person never gets control, and can retry')
+  failing = false
+  await svc.takeControl(args)
+  failing = true
+  await assert.rejects(svc.releaseControl(args), refused)
+  assert.equal((await repository.get('recorded'))?.controlledByUserId, member.userId)
+
+  failing = false
+  await svc.releaseControl(args)
+  assert.equal((await repository.get('recorded'))?.controlledByUserId, undefined)
+  assert.ok(controlled.every(user => user === member.userId), 'it always runs while the agent is blocked')
+  assert.deepEqual(blocks, [true, true, true, false, false, false])
 })
 
 test('computer control can only be taken while ready', async () => {

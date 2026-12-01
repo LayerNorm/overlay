@@ -21,6 +21,8 @@ export const capabilities = [
   "localMcp",
   /** Private threads can call Overlay's models and provider connections through Overlay's servers. */
   "modelRelay",
+  /** Private threads can ask the person questions and continue with the answers. */
+  "threadQuestions",
   "updates",
   "diagnostics",
 ] as const;
@@ -175,6 +177,8 @@ export const methodSchemas = {
         })
         .strict(),
       approvalMode: z.enum(["ask", "auto"]),
+      /** The page can show questions. Send it only to a desktop app with `threadQuestions`. */
+      questions: z.boolean().optional(),
     })
     .strict(),
   "localThreads.stop": z.object(thread).strict(),
