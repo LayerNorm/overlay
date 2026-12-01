@@ -1,3 +1,5 @@
+import { redactPrivateThreadIds } from './safe-url'
+
 const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{10,}\b/g,
   /\bpk_[A-Za-z0-9_-]{10,}\b/g,
@@ -76,7 +78,7 @@ function sanitizeUnknown(
 ): unknown {
   if (key && isSensitiveField(key)) return '[REDACTED]'
   if (typeof value === 'string') {
-    return redactSecrets(value)
+    return redactPrivateThreadIds(redactSecrets(value))
   }
 
   if (Array.isArray(value)) {
@@ -145,6 +147,39 @@ export function sanitizeSentryEvent<T>(event: T): T {
   }
 
   return sanitized
+}
+
+function cleanTraceValue<T>(value: T, seen = new WeakMap<object, unknown>()): T {
+  if (typeof value === 'string') {
+    // Sentry names the element behind a slow interaction with its labels, and a thread's row is labeled with its
+    // title. Cut at the first label: a label can hold any text, so nothing after it can be told apart.
+    return redactPrivateThreadIds(value.replace(/\[(?:aria-label|type|name|title|alt)="[\s\S]*$/, '')) as T
+  }
+  if (typeof value !== 'object' || value === null) return value
+  if (seen.has(value)) return seen.get(value) as T
+  if (Array.isArray(value)) {
+    const output: unknown[] = []
+    seen.set(value, output)
+    for (const entry of value) output.push(cleanTraceValue(entry, seen))
+    return output as T
+  }
+  // Class instances are the SDK's own objects, which are never sent.
+  if (Object.getPrototypeOf(value) !== Object.prototype) return value
+  const output: Record<string, unknown> = {}
+  seen.set(value, output)
+  for (const [key, entry] of Object.entries(value)) {
+    // The SDK reads and removes this before sending. It holds live scopes, so it is passed through as it is.
+    output[key] = key === 'sdkProcessingMetadata' ? entry : cleanTraceValue(entry, seen)
+  }
+  return output as T
+}
+
+/**
+ * For `beforeSendTransaction` and `beforeSendSpan`: Sentry sends performance data without calling `beforeSend`.
+ * Narrower than `sanitizeSentryEvent`, which would remove the names that make traces useful.
+ */
+export function sanitizeSentryTrace<T>(trace: T): T {
+  return cleanTraceValue(trace)
 }
 
 export { redactSecrets }

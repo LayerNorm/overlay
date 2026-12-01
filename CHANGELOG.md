@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare Agent Host and its bridge protocol 0.10.0, and use 0.10.0 in new computer setup commands. It brings paged private threads of any length, search, agent memory, longer runs and renewed access to the next desktop release; existing private thread databases upgrade without changing saved text.
 - Open long threads quickly in the mobile app, from its next release. Chats, agent threads, channels, DMs and reply threads load a page at a time, unload pages far away without moving the reader, and show pinned and saved messages from anywhere in a room's history.
 - Add Search in thread to chats, agent threads, channels and DMs in the mobile app, from its next release. It searches the whole thread and opens a result where it is, even if that part isn't loaded.
 - Open threads of any length quickly. AI threads load 30 messages at a time and channels and DMs 100, loading more as people scroll and unloading pages far away, so a thread with 100,000 messages scrolls like one with 100.
@@ -20,6 +21,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Prepare Desktop 0.8.0 with Agent Host 0.9.0, which is now on npm. It brings written private thread titles, file edits, image viewing and terminal typing to this computer, and replaces the AGPL notice because this Agent Host uses the Business Source License.
 - Prepare Agent Host and its bridge protocol 0.9.0, and use 0.9.0 in new computer setup commands. It brings file edits, image viewing, terminal typing and written private thread titles to people's own computers, and is the first Agent Host under the Business Source License.
 - Start the message box at one line and let it grow, in a color that stands out from the page. Its controls, computer, folder, sync and @ menus now share one simple style, with explanations in tooltips, sync on the right below the box, and a single Generate media option.
+- Update cross-spawn to 7.1.2 to fix a critical Windows command injection bug. The owner approved installing it before it was seven days old, after its code was reviewed; every other package still waits.
+- Keep private thread IDs out of analytics, error reports and performance data, and turn off PostHog screen recording in the desktop app, where it could record private messages. Native crash dumps, sent only with diagnostics on, aren't covered.
 - Make Web search, Computer browser and Generate media in the + menu work in agent threads, where choosing them did nothing. They ask the agent to use a tool but never give it one; in personal chat, Generate media now works the same way, and image and video modes stay in the model menu.
 - Give private threads written titles instead of a copy of the first message, from the next Agent Host and desktop release. The thread's own model writes the title, so the message isn't sent anywhere new; it's one small extra model call per thread.
 - Line up replies, tool rows and approvals with the left edge of the agent's name everywhere on the web and in the desktop app.

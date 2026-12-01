@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/nextjs'
-import { sanitizeSentryEvent } from '@/shared/security/sentry-sanitize'
+import { sanitizeSentryEvent, sanitizeSentryTrace } from '@/shared/security/sentry-sanitize'
 import { clientObservabilityContext, loadPosthog } from '@/components/providers/posthog-client'
 import { preloadWhenIdle } from '@/shared/app/preload-when-idle'
 
@@ -25,6 +25,8 @@ if (envFeatureEnabled('OVERLAY_FEATURE_ERROR_REPORTING') && sentryProviderEnable
     sendDefaultPii: false,
     tracesSampleRate: process.env.NODE_ENV === 'development' ? 1 : 0.1,
     beforeSend: sanitizeSentryEvent,
+    beforeSendTransaction: sanitizeSentryTrace,
+    beforeSendSpan: sanitizeSentryTrace,
   })
 }
 

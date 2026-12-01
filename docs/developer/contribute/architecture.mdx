@@ -280,8 +280,10 @@ rollups.
 
 PostHog keeps a small role:
 
-- `src/components/providers/ObservabilityClient.tsx` — `$pageview` with a
-  redacted URL, and `identify` / `reset` as the session changes.
+- `src/components/providers/ObservabilityClient.tsx` — `$pageview`, and
+  `identify` / `reset` as the session changes. Before any event is sent,
+  `cleanPostHogEvent` removes IDs, query values other than marketing
+  campaigns, and hashes from its addresses.
 - `src/server/observability/posthog-server.ts` — one server event,
   `user.signed_up`, from the `user.created` lifecycle event, so signups can be
   tied to the pages that brought them in. The same client serves feature flags
