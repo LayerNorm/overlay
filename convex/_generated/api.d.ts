@@ -173,6 +173,7 @@ import type * as lib_threadPullRequests from "../lib/threadPullRequests.js";
 import type * as lib_threadWork from "../lib/threadWork.js";
 import type * as lib_usageMarkup from "../lib/usageMarkup.js";
 import type * as lib_userMessageMetadata from "../lib/userMessageMetadata.js";
+import type * as lib_messagePages from "../lib/messagePages.js";
 import type * as lib_mobilePush from "../lib/mobilePush.js";
 import type * as lib_workDependencies from "../lib/workDependencies.js";
 import type * as lib_workItems from "../lib/workItems.js";
@@ -395,6 +396,7 @@ declare const fullApi: ApiFromModules<{
   "lib/threadWork": typeof lib_threadWork;
   "lib/usageMarkup": typeof lib_usageMarkup;
   "lib/userMessageMetadata": typeof lib_userMessageMetadata;
+  "lib/messagePages": typeof lib_messagePages;
   "lib/mobilePush": typeof lib_mobilePush;
   "lib/workDependencies": typeof lib_workDependencies;
   "lib/workItems": typeof lib_workItems;

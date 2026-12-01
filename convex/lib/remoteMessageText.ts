@@ -5,7 +5,7 @@ type Message = Doc<'conversationMessages'>
 export type HydratedRemoteMessage = Message & { eventSequence?: number }
 type Parts = NonNullable<Message['parts']>
 type Chunk = Doc<'remoteMessageTextChunks'>
-const CHUNK_CHARS = 32 * 1024
+export const REMOTE_TEXT_CHUNK_CHARS = 32 * 1024
 const PREVIEW_CHARS = 2048
 const REF_TYPE = 'data-remote-text'
 
@@ -18,7 +18,7 @@ function boundary(text: string, end: number): number {
 function splitText(text: string): string[] {
   const chunks: string[] = []
   for (let start = 0; start < text.length;) {
-    const end = boundary(text, Math.min(text.length, start + CHUNK_CHARS))
+    const end = boundary(text, Math.min(text.length, start + REMOTE_TEXT_CHUNK_CHARS))
     chunks.push(text.slice(start, end))
     start = end
   }

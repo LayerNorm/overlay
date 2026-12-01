@@ -4,6 +4,7 @@ import { mutation, query } from '../_generated/server'
 import type { QueryCtx } from '../_generated/server'
 import type { Id } from '../_generated/dataModel'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
+import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
 import { nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import {
   addParticipantFor,
@@ -123,6 +124,52 @@ export const messages = query({
       .order('desc')
       .paginate({ ...args.paginationOpts, numItems: Math.max(1, Math.min(100, args.paginationOpts.numItems)) })
     return { ...result, page: (await hydrateRemoteMessages(ctx, result.page)).map(roomMessageView) }
+  },
+})
+
+/**
+ * One page of the main timeline or a reply thread, between exact positions, newest first. A page can be read from
+ * either end, dropped and read again, or opened around one message; `readMessagePage` has the limits.
+ */
+export const messagePage = query({
+  args: { ...roomArgs, threadRootMessageId: v.optional(v.id('conversationMessages')), ...messagePageArgs },
+  handler: async (ctx, args) => {
+    if (!await readableRoom(ctx, args)) return EMPTY_MESSAGE_PAGE
+    const page = await readMessagePage(ctx, {
+      timeline: 'room', conversationId: args.conversationId, threadRootMessageId: args.threadRootMessageId,
+    }, args)
+    return { ...page, messages: (await hydrateRemoteMessages(ctx, page.messages)).map(roomMessageView) }
+  },
+})
+
+/**
+ * One page of what agents did in a room, for Progress and Changes: each reply's plan and tool calls, without its text.
+ * It pages on its own, so those panels don't depend on which messages are loaded.
+ */
+export const activityPage = query({
+  args: { ...roomArgs, ...messagePageArgs },
+  handler: async (ctx, args) => {
+    if (!await readableRoom(ctx, args)) return EMPTY_MESSAGE_PAGE
+    const page = await readMessagePage(ctx, { timeline: 'room', conversationId: args.conversationId }, args)
+    const messages = (await hydrateRemoteMessages(ctx, page.messages)).map(roomMessageView)
+    return { ...page, messages: messages.map(({ id, authorKind, createdAt, status, deletedAt, agentPlan, parts }) => ({
+      id, authorKind, createdAt, status,
+      ...(deletedAt === undefined && (authorKind === 'agent' || authorKind === 'model') ? {
+        agentPlan, parts: parts?.filter(part => part.type !== 'text' && part.type !== 'reasoning' && part.type !== 'file'),
+      } : {}),
+    })) }
+  },
+})
+
+/** Where a message is, so its page can be opened, and the reply thread it belongs to. Null if it can't be read. */
+export const messagePlace = query({
+  args: { ...roomArgs, messageId: v.string() },
+  handler: async (ctx, args) => {
+    if (!await readableRoom(ctx, args)) return null
+    const id = ctx.db.normalizeId('conversationMessages', args.messageId)
+    const row = id ? await ctx.db.get(id) : null
+    if (!row || row.conversationId !== args.conversationId) return null
+    return { ...messagePosition(row), threadRootMessageId: row.threadRootMessageId ?? null }
   },
 })
 

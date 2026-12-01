@@ -213,12 +213,13 @@ function describeComputerWrite(call: CallContext): ToolCallDescription | null {
   const path = inputString(call, 'path')
   if (!path) return null
   const { output, succeeded } = call
-  const contents = typeof call.input?.contents === 'string' ? call.input.contents : ''
+  // Long contents aren't kept in a saved reply, and no contents is not the same as an empty file.
+  const contents = typeof call.input?.contents === 'string' ? call.input.contents : null
   const created = output?.created === true
   const counted = typeof output?.linesAdded === 'number' && typeof output?.linesRemoved === 'number'
   const stats = !succeeded ? {}
     : counted ? { added: output!.linesAdded as number, removed: output!.linesRemoved as number }
-      : created ? { added: lineCount(contents), removed: 0 } : {}
+      : created && contents !== null ? { added: lineCount(contents), removed: 0 } : {}
   const word = call.toolName === 'computer_edit_file' ? VERBS.edited : !succeeded ? VERBS.wrote : created ? VERBS.created : output?.created === false ? VERBS.edited : VERBS.wrote
   return call.make(word, { target: target(basename(path)), title: path, ...stats })
 }

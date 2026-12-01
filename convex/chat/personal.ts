@@ -12,13 +12,14 @@ import { requireNativeCapability } from '../lib/nativeCapabilities'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { buildPersistedMessageContent, sanitizeMessagePartsForPersistence } from '@/shared/chat/chat-message-persistence'
-import type { Id } from '../_generated/dataModel'
+import type { Doc, Id } from '../_generated/dataModel'
 import { internal } from '../_generated/api'
 import { userMessageMetadata } from '../lib/userMessageMetadata'
 import { assertNativeThreadWritable, nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import { ACTIVE_AGENT_RUN_STATUSES } from '@/shared/agents/agent-run'
 import { publicPersonalRun } from '../lib/nativePersonalExecution'
 import { publicStreamCursorValidator, readActivePublicStreamUpdates, readActivePublicStreams } from '../lib/publicStreamRead'
+import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
 import { resolveChatActivity } from '@/shared/agents/thread-activity'
 
 const resourceArgs = { workspaceId: v.string(), conversationId: v.id('conversations') }
@@ -158,22 +159,53 @@ export const getMessages = query({
     const result = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', args.conversationId))
       .order('desc').paginate({ ...args.paginationOpts, numItems: Math.max(1, Math.min(100, args.paginationOpts.numItems)) })
-    const messages = await hydrateRemoteMessages(ctx, result.page)
-    const presentUsers = new Set(messages.filter(message => message.role === 'user').map(message => message.turnId))
-    const missingTurns = [...new Set(messages.filter(message => message.role === 'assistant'
-      && !presentUsers.has(message.turnId)).map(message => message.turnId))]
-    const contextUsers = new Map(await Promise.all(missingTurns.map(async turnId => {
-      const user = await ctx.db.query('conversationMessages')
-        .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', turnId).eq('role', 'user'))
-        .first()
-      return [turnId, user ? await hydrateRemoteMessage(ctx, user) : null] as const
-    })))
-    const outputs = await personalOutputs(ctx, args, access.userId, access.kind, [...new Set(messages.map(message => message.turnId))])
-    return { ...result, page: messages.map(message => ({
-      message,
-      contextUser: contextUsers.get(message.turnId) ?? null,
-      outputs: outputs.get(message.turnId) ?? [],
-    })) }
+    return { ...result, page: await personalMessageRows(ctx, args, access, result.page) }
+  },
+})
+
+/** Saved messages with what their rows also show: the question a reply on this page answers, and created files. */
+async function personalMessageRows(ctx: QueryCtx, args: { workspaceId: string; conversationId: Id<'conversations'> },
+  access: Access, stored: Doc<'conversationMessages'>[]) {
+  const messages = await hydrateRemoteMessages(ctx, stored)
+  const presentUsers = new Set(messages.filter(message => message.role === 'user').map(message => message.turnId))
+  const missingTurns = [...new Set(messages.filter(message => message.role === 'assistant'
+    && !presentUsers.has(message.turnId)).map(message => message.turnId))]
+  const contextUsers = new Map(await Promise.all(missingTurns.map(async turnId => {
+    const user = await ctx.db.query('conversationMessages')
+      .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', turnId).eq('role', 'user'))
+      .first()
+    return [turnId, user ? await hydrateRemoteMessage(ctx, user) : null] as const
+  })))
+  const outputs = await personalOutputs(ctx, args, access.userId, access.kind, [...new Set(messages.map(message => message.turnId))])
+  return messages.map(message => ({
+    message,
+    contextUser: contextUsers.get(message.turnId) ?? null,
+    outputs: outputs.get(message.turnId) ?? [],
+  }))
+}
+
+/** One page between exact positions, newest first. Empty for a chat the viewer can't open, as it may be deleted. */
+export const messagePage = query({
+  args: { ...resourceArgs, ...messagePageArgs },
+  handler: async (ctx, args) => {
+    const access = await optionalMessageAccess(ctx, args)
+    if (!access) return EMPTY_MESSAGE_PAGE
+    const page = await readMessagePage(ctx, { timeline: 'all', conversationId: args.conversationId }, args)
+    return { ...page, messages: await personalMessageRows(ctx, args, access, page.messages) }
+  },
+})
+
+/** Where a message, or a turn's first message, is, so its page can be opened. Null if it can't be read. */
+export const messagePlace = query({
+  args: { ...resourceArgs, messageId: v.optional(v.string()), turnId: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    if (!await optionalMessageAccess(ctx, args)) return null
+    const id = args.messageId ? ctx.db.normalizeId('conversationMessages', args.messageId) : null
+    const turnId = args.turnId
+    const row = id ? await ctx.db.get(id) : turnId ? await ctx.db.query('conversationMessages')
+      .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId).eq('turnId', turnId))
+      .order('desc').first() : null
+    return row && row.conversationId === args.conversationId ? messagePosition(row) : null
   },
 })
 
