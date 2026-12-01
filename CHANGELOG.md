@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare Agent Host and its bridge protocol 0.9.0, and use 0.9.0 in new computer setup commands. It brings file edits, image viewing, terminal typing and written private thread titles to people's own computers, and is the first Agent Host under the Business Source License.
 - Start the message box at one line and let it grow, in a color that stands out from the page. Its controls, computer, folder, sync and @ menus now share one simple style, with explanations in tooltips, sync on the right below the box, and a single Generate media option.
 - Make Web search, Computer browser and Generate media in the + menu work in agent threads, where choosing them did nothing. They ask the agent to use a tool but never give it one; in personal chat, Generate media now works the same way, and image and video modes stay in the model menu.
 - Give private threads written titles instead of a copy of the first message, from the next Agent Host and desktop release. The thread's own model writes the title, so the message isn't sent anywhere new; it's one small extra model call per thread.
