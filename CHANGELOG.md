@@ -10,6 +10,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Line up replies, tool rows and approvals with the left edge of the agent's name everywhere on the web and in the desktop app.
 - Show when text an agent wants to type into a terminal also presses Enter, including through a hidden new line, before it's approved.
 - Make app mockups use the app's real default colors.
+- Fix CI: the agent creation test looks where its button now lives, an approval test catches script tags in any letter case, and the tests for switching to Auto also work on Windows.
 - Fix app mockups showing "Could not open your agent" when an agent had no sample thread, as in Personal. Opening an agent or starting a thread now works for every agent, and the private thread mockup opens on an approval.
 - Add the agent sidebar to private (not synced) threads, so the agent's model, instructions, tools and permissions can be changed there. Auto now works in private threads, which always asked before. Assignments and Files stay out because they need a synced thread.
 - Make approvals look like tool rows in synced threads, private threads and personal chats: one line with Approve and Deny, which opens to show the whole command and every input. Actions waiting together share a row; private threads can also approve or deny each one separately.

@@ -205,7 +205,8 @@ test('computer_exec waits for approval in ask mode and runs after the person app
 for (const approved of [true, false]) {
   test(`an action ${approved ? 'approved' : 'denied'} after switching to Auto ${approved ? 'runs' : 'still does not run'}, and new ones no longer ask`, async () => {
     let base = ''
-    const write = (name: string) => ({ command: `echo ok > ${JSON.stringify(join(base, name))}` })
+    // A plain name in the thread's folder: cmd.exe on Windows reads a quoted path differently.
+    const write = (name: string) => ({ command: `echo ok > ${name}`, cwd: base })
     const step = (id: string, name: string): LanguageModelV4StreamPart[] => [
       { type: 'tool-call', toolCallId: id, toolName: 'computer_exec', input: JSON.stringify(write(name)) }, finish('tool-calls'),
     ]

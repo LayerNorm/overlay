@@ -21,7 +21,8 @@ test('native approval is a closed tool row that asks in plain words', () => {
   const markup = render()
   assert.match(markup, /data-slot="tool-approval"/)
   assert.match(markup, /Run a command\?/)
-  assert.doesNotMatch(markup, /computer_exec|echo|<script>/)
+  assert.doesNotMatch(markup, /computer_exec|echo/)
+  assert.ok(!markup.toLowerCase().includes('<script'))
   assert.ok(markup.indexOf('>Approve<') < markup.indexOf('>Deny<'))
 })
 
