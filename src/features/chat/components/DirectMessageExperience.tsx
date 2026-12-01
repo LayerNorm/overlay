@@ -324,6 +324,10 @@ export function DirectMessageExperience({
   useEffect(() => { if (agentHref) router.replace(agentHref) }, [agentHref, router])
   // Guided onboarding writes to this room server-side; the live transcript shows them.
   const pendingMessage = guided?.pendingMessage
+  const panelTranscript = useMemo(() => ({
+    messages: transcript.messages,
+    room: activeWorkspaceId ? { workspaceId: activeWorkspaceId, conversationId } : null,
+  }), [activeWorkspaceId, conversationId, transcript.messages])
 
   const { rightPanel, rightPanelClose } = resolveRoomRightPanel({
     panels,
@@ -381,7 +385,7 @@ export function DirectMessageExperience({
         onLinkedMessage={room.setLinkedMessageId}
       />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
-      <RoomTranscriptProvider value={transcript.messages}>
+      <RoomTranscriptProvider value={panelTranscript}>
       <AppScreenShell
         contentClassName="flex min-h-0"
         rightPanel={rightPanel}

@@ -32,6 +32,21 @@ function planPhase(message: ActivityMessage): ThreadPlan['phase'] {
 const isAgent = (message: ActivityMessage) => message.authorKind === 'agent' || message.authorKind === 'model'
 
 /**
+ * The saved activity with the loaded messages' newer versions, such as a live reply, and anything after it. Loaded
+ * messages from before the saved activity are left out: whatever is between the two isn't loaded.
+ */
+export function withLiveActivity(saved: readonly ActivityMessage[], loaded: readonly ActivityMessage[]): readonly ActivityMessage[] {
+  const newest = saved.at(-1)
+  if (!newest) return loaded
+  const live = new Map(loaded.map(message => [message.id, message]))
+  const known = new Set(saved.map(message => message.id))
+  return [
+    ...saved.map(message => live.get(message.id) ?? message),
+    ...loaded.filter(message => !known.has(message.id) && message.createdAt >= newest.createdAt),
+  ]
+}
+
+/**
  * What an agent thread did, read from its transcript: the newest plan, every tool call in order and the
  * files it changed with line counts.
  */

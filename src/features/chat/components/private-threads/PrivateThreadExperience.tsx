@@ -161,7 +161,7 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
     void sendMessage({ text })
   }, [input, running, sendMessage, turnSettings])
 
-  const transcript = useMemo(() => privateTranscript(messages, running), [messages, running])
+  const transcript = useMemo(() => ({ messages: privateTranscript(messages, running), room: null }), [messages, running])
   const rows = privateThreadRows(messages, running)
   const started = messages.length > 0
   const footer = (

@@ -1,17 +1,11 @@
 'use client'
 
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ExternalLink, FileText, GitCompare, ListChecks, type LucideIcon } from 'lucide-react'
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
 import { RunPlan, SingleToolCallRow } from '@overlay/chat-react/exchange'
-import { useRoomTranscript } from '@/components/providers/RoomTranscriptProvider'
-import { threadActivity } from '../lib/thread-activity'
-
-function useThreadActivity() {
-  const messages = useRoomTranscript()
-  return useMemo(() => threadActivity(messages), [messages])
-}
+import { useThreadActivity } from '../lib/useThreadActivity'
 
 function SectionTitle({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
   return (
@@ -32,6 +26,14 @@ function EmptyPanel({ icon: Icon, title, body }: { icon: LucideIcon; title: stri
   )
 }
 
+function ShowEarlier({ loading, onLoad }: { loading: boolean; onLoad: () => void }) {
+  return (
+    <Button variant="ghost" size="xs" className="self-start text-xs text-(--muted)" disabled={loading} onClick={onLoad}>
+      {loading ? 'Loading earlier work…' : 'Show earlier work'}
+    </Button>
+  )
+}
+
 function LineCounts({ added, removed }: { added: number; removed: number }) {
   return (
     <span className="shrink-0 text-[11px] tabular-nums">
@@ -43,16 +45,17 @@ function LineCounts({ added, removed }: { added: number; removed: number }) {
 
 /** The newest plan and every tool call in the thread, in the transcript's row style. */
 export function ProgressPanel({ agentName }: { agentName: string }) {
-  const { plan, calls } = useThreadActivity()
-  if (!plan && calls.length === 0) {
+  const { plan, calls, hasOlder, loadingOlder, loadOlder } = useThreadActivity()
+  if (!plan && calls.length === 0 && !hasOlder) {
     return <EmptyPanel icon={ListChecks} title="Nothing yet" body={`${agentName}'s plan and the steps it takes show up here.`} />
   }
   return (
     <div className="flex flex-col gap-5 px-4 pb-8 pt-3">
       {plan ? <RunPlan steps={plan.steps} phase={plan.phase} /> : null}
+      {hasOlder ? <ShowEarlier loading={loadingOlder} onLoad={loadOlder} /> : null}
       {calls.length ? (
         <section>
-          <SectionTitle meta={`${calls.length} ${calls.length === 1 ? 'step' : 'steps'}`}>Activity</SectionTitle>
+          <SectionTitle meta={`${calls.length}${hasOlder ? '+' : ''} ${calls.length === 1 ? 'step' : 'steps'}`}>Activity</SectionTitle>
           <div className="flex flex-col">
             {calls.map((call) => <SingleToolCallRow key={call.key} block={call} />)}
           </div>
@@ -71,8 +74,8 @@ const PR_STATE: Record<WorkspaceThreadPullRequest['state'], { label: string; col
 
 /** The thread's pull requests and the files it changed on its computer, with line counts. */
 export function ChangesPanel({ pullRequests }: { pullRequests: readonly WorkspaceThreadPullRequest[] }) {
-  const { edits } = useThreadActivity()
-  if (pullRequests.length === 0 && edits.length === 0) {
+  const { edits, hasOlder, loadingOlder, loadOlder } = useThreadActivity()
+  if (pullRequests.length === 0 && edits.length === 0 && !hasOlder) {
     return <EmptyPanel icon={GitCompare} title="No changes" body="Files this thread edits and its pull requests show up here." />
   }
   const added = edits.reduce((sum, edit) => sum + edit.added, 0)
@@ -102,7 +105,7 @@ export function ChangesPanel({ pullRequests }: { pullRequests: readonly Workspac
       {edits.length ? (
         <section>
           <SectionTitle meta={<LineCounts added={added} removed={removed} />}>
-            {edits.length === 1 ? '1 file changed' : `${edits.length} files changed`}
+            {`${edits.length}${hasOlder ? '+' : ''} ${edits.length === 1 ? 'file' : 'files'} changed`}
           </SectionTitle>
           <ul className="overflow-hidden rounded-xl border border-(--border)">
             {edits.map((edit) => (
@@ -116,6 +119,7 @@ export function ChangesPanel({ pullRequests }: { pullRequests: readonly Workspac
           </ul>
         </section>
       ) : null}
+      {hasOlder ? <ShowEarlier loading={loadingOlder} onLoad={loadOlder} /> : null}
     </div>
   )
 }

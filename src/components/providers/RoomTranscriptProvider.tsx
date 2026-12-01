@@ -12,11 +12,28 @@ export type RoomTranscriptMessage = {
   agentPlan?: ReadonlyArray<{ id: string; title: string; status: string }>
 }
 
-const RoomTranscriptContext = createContext<readonly RoomTranscriptMessage[]>([])
+/** A thread's activity, which pages on its own so it doesn't depend on which messages are on screen. */
+export type ThreadActivityHistory = {
+  /** Oldest first. */
+  messages: readonly RoomTranscriptMessage[]
+  hasOlder: boolean
+  loadingOlder: boolean
+  loadOlder: () => void
+}
 
-/** The open room's loaded messages, for panels rendered beside the transcript (an agent thread's Progress or Changes). */
+export type RoomTranscript = {
+  /** The loaded messages, including live replies. */
+  messages: readonly RoomTranscriptMessage[]
+  /** The synced room whose activity can be read, or null for a thread that supplies its own. */
+  room: { workspaceId: string; conversationId: string } | null
+  history?: ThreadActivityHistory
+}
+
+const RoomTranscriptContext = createContext<RoomTranscript>({ messages: [], room: null })
+
+/** The open thread, for panels rendered beside its transcript (an agent thread's Progress or Changes). */
 export const RoomTranscriptProvider = RoomTranscriptContext.Provider
 
-export function useRoomTranscript(): readonly RoomTranscriptMessage[] {
+export function useRoomTranscript(): RoomTranscript {
   return useContext(RoomTranscriptContext)
 }
