@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
-import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Trash2 } from 'lucide-react'
+import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Search, Trash2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
@@ -26,6 +26,7 @@ import { formatBytes } from '@/shared/storage/storage-limits'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
 import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from '../timeline/NearbyRow'
+import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
@@ -33,6 +34,7 @@ import { FolderMenu, folderPlace } from '../ComposerMenus'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
 import { pendingPrivateApprovals, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { privateThreadSearch } from './search-private-thread'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
@@ -161,7 +163,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     startJump, isJumping,
     onRead: useCallback((page: LoadedThread) => noteShortened(page.messages, page.shortened), [noteShortened]),
   })
-  const { pages, hasOlder, hasGap, loading, load, check, refresh, reread, highlighted, showLatest } = threadWindow
+  const { pages, hasOlder, hasGap, loading, load, check, refresh, reread, openMessage, highlighted, showLatest } = threadWindow
   useEffect(() => {
     const loadedIds = new Set([...pages, ...messages].map((message) => message.id))
     keepShortened((messageId) => loadedIds.has(messageId))
@@ -260,6 +262,15 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     />
   )
   const [deleting, setDeleting] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const canSearch = paged && started
+  const search = useMemo(() => privateThreadSearch({ bridge: paged ? bridge : null, owner, threadId, agentName: agent.name }),
+    [agent.name, bridge, owner, paged, threadId])
+  const openResult = (messageId: string) => {
+    openMessage(messageId).then((found) => {
+      if (!found) toast.error('That message is no longer in this thread.')
+    }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t open that message. Try again.'))
+  }
 
   return (
     <RoomTranscriptProvider value={transcript}>
@@ -280,6 +291,12 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                   <Button variant="ghost" size="icon-sm" aria-label="Thread options"><MoreHorizontal size={16} /></Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
+                  {canSearch ? (
+                    <DropdownMenuItem onSelect={() => setSearchOpen(true)} className="gap-2 text-xs">
+                      <Search size={14} strokeWidth={1.75} />
+                      Search in thread
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem onSelect={() => setDeleting(true)} className="gap-2 text-xs text-destructive">
                     <Trash2 size={14} strokeWidth={1.75} />
                     Delete from this computer
@@ -374,6 +391,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
           />
         </AppScreenBody>
       </div>
+      {canSearch ? <ThreadSearchDialog open={searchOpen} onOpenChange={setSearchOpen} search={search} onOpenResult={openResult} /> : null}
       <ConfirmDialog
         isOpen={deleting}
         title="Delete this thread?"

@@ -86,8 +86,8 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   first, with one result for each message, because that stays fast and its pages can't change while a reply is
   saved. The store indexes newest first, in batches of at most 100 messages or 1 MB, with other threads running in
   between. A search waits up to 400 ms, then answers with `complete: false`, and indexing goes on. It only looks at
-  messages newer than the first one not indexed yet, so `next` continues without skipping any. `searchPrivateThread` calls
-  it, and `openMessage` in `usePrivateThreadWindow` opens a result.
+  messages newer than the first one not indexed yet, so `next` continues without skipping any. `privateThreadSearch` connects
+  it to the search dialog that other threads use (⌘F or Ctrl+F, or the thread menu), and `openMessage` in `usePrivateThreadWindow` opens a result.
 - **Opening a message works as in rooms.** `openMessage` loads the page `around` it if needed, centres it and
   highlights it for 2 seconds. It returns false if the message isn't in the thread, and throws if the page can't
   load. Until the jump ends, pages don't load or unload and nothing else moves the reader. The newest messages stay, with the live
