@@ -7,8 +7,9 @@ import { readMessageContent } from '../lib/remoteMessageText'
 import { threadPosition } from '../lib/threadSummaries'
 import { sanitizeUiMessagesForModelApi } from '../../src/shared/chat/sanitize-ui-messages-for-model'
 import {
-  clipText,
+  clipToTokens,
   compareThreadPositions,
+  estimateTextTokens,
   safeTextEnd,
   THREAD_LOOKUP_EXCERPT_CHARS,
   THREAD_LOOKUP_MESSAGE_CHARS,
@@ -19,6 +20,7 @@ import {
   THREAD_READ_MAX_ROWS,
   THREAD_SEARCH_PAGE_MATCHES,
   THREAD_SEARCH_QUERY_MAX_CHARS,
+  THREAD_SUMMARY_BATCH_MAX_TOKENS,
   THREAD_SUMMARY_CLAIM_MS,
   THREAD_SUMMARY_MAX_CHARS,
   threadSummaryScopeKey,
@@ -212,7 +214,7 @@ export const claimSummaryBatch = mutation({
     replyModelId: v.optional(v.string()),
     claimId: v.string(),
     until: positionValidator,
-    maxChars: v.number(),
+    maxTokens: v.number(),
   },
   handler: async (ctx, args) => {
     const thread = await requireThread(ctx, args)
@@ -221,10 +223,10 @@ export const claimSummaryBatch = mutation({
     if (saved?.lastClaimId === args.claimId) return null
     if (saved?.claim && saved.claim.id !== args.claimId && saved.claim.expiresAt > now) return null
 
-    const maxChars = Math.max(1, Math.min(THREAD_MESSAGE_MAX_CHARS, Math.floor(args.maxChars)))
+    const maxTokens = Math.max(1, Math.min(THREAD_SUMMARY_BATCH_MAX_TOKENS, Math.floor(args.maxTokens)))
     const rows: ThreadHistoryRow[] = []
     let through: ThreadPosition | null = null
-    let chars = 0
+    let tokens = 0
     let bytes = 0
     let rowsRead = 0
     let more = false
@@ -239,12 +241,13 @@ export const claimSummaryBatch = mutation({
       bytes += rowBytes(message)
       if (!message.deletedAt && isInView(message, args.replyModelId)) {
         const row = await historyRow(ctx, thread, message)
-        if (rows.length > 0 && chars + row.content.length > maxChars) {
+        const rowTokens = estimateTextTokens(row.content)
+        if (rows.length > 0 && tokens + rowTokens > maxTokens) {
           more = true
           break
         }
-        chars += row.content.length
-        rows.push({ ...row, content: clipText(row.content, maxChars, '[The middle of this long message was left out of the summary.]') })
+        tokens += rowTokens
+        rows.push({ ...row, content: clipToTokens(row.content, maxTokens, '[The middle of this long message was left out of the summary.]') })
       }
       through = position
     }

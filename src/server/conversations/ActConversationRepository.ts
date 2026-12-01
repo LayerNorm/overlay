@@ -14,7 +14,6 @@ export function asConversationId(id: string): ConversationId {
 }
 
 import type { UIMessage } from '@/server/ai/sdk'
-import type { ContextSummarySnapshot } from '@/server/chat/context-compaction'
 import type { AppSettings, Entitlements } from '@/shared/app/app-contracts'
 import type { NativeThreadCompatibility } from '@/shared/agents/native-run-retirement'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -238,12 +237,6 @@ export interface ActConversationRepository {
     conversationId: ConversationId
     userId: string
   }): Promise<ActPersistedMessage[]>
-  getMessagesSince(args: {
-    conversationId: ConversationId
-    userId: string
-    sinceCreatedAt?: number
-    compactToolPayloads?: boolean
-  }): Promise<ActPersistedMessage[]>
   addMessage(args: {
     billingAccountId?: string
     billingActorUserId?: string
@@ -294,25 +287,6 @@ export interface ActConversationRepository {
     conversationId: ConversationId
     userId: string
   }): Promise<ActConversationRow | null>
-  getContextSummary(args: {
-    conversationId: ConversationId
-    scope: string
-    userId: string
-  }): Promise<ContextSummarySnapshot | null>
-  upsertContextSummary(args: {
-    contextWindow: number
-    conversationId: ConversationId
-    scope: string
-    sourceEstimatedTokens: number
-    sourceMessageCount: number
-    summarizedThroughCreatedAt?: number
-    summarizedThroughMessageId?: string
-    summarizerModelId: string
-    summary: string
-    summaryEstimatedTokens: number
-    targetModelId: string
-    userId: string
-  }): Promise<void>
   startAgentRun(args: {
     conversationId: ConversationId
     leaseExpiresAt?: number

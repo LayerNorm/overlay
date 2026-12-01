@@ -99,6 +99,27 @@ export function clipText(text: string, maxChars: number, marker: string): string
 }
 
 /**
+ * A cautious token estimate. The harness's four characters a token suits English, but undercounts code and can be four
+ * times too low for Chinese, Japanese or Korean. That would overflow the window once history fills it.
+ */
+export function estimateTextTokens(text: string): number {
+  let ascii = 0
+  for (let index = 0; index < text.length; index += 1) if (text.charCodeAt(index) < 128) ascii += 1
+  return Math.ceil(ascii / 3.5 + (text.length - ascii) * 1.25)
+}
+
+/** The longest start and end of `text` that fits in `maxTokens`, with `marker` between them. */
+export function clipToTokens(text: string, maxTokens: number, marker: string): string {
+  let clipped = text
+  let chars = text.length
+  while (estimateTextTokens(clipped) > maxTokens && chars > marker.length + 4) {
+    chars = Math.max(marker.length + 4, Math.floor(Math.min(chars * 0.9, (clipped.length * maxTokens) / estimateTextTokens(clipped))))
+    clipped = clipText(text, chars, marker)
+  }
+  return clipped
+}
+
+/**
  * A separate summary for each context that reads separately: the main timeline, each reply thread, and, in a personal
  * chat, each model whose replies that context keeps. `main` scopes all start with `main`, which invalidation relies on.
  */

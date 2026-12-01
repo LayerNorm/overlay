@@ -374,27 +374,6 @@ export async function runAppDataRepositoryContractSuite(
       assert.equal(updated?.title, 'Renamed contract conversation')
       assert.equal(updated?.lastMode, 'ask')
 
-      await backend.conversations.upsertContextSummary({
-        conversationId,
-        userId,
-        scope: 'contract',
-        summary: 'contract summary',
-        summarizedThroughMessageId: assistantMessageId,
-        summarizedThroughCreatedAt: Date.now(),
-        sourceMessageCount: 2,
-        sourceEstimatedTokens: 5,
-        summaryEstimatedTokens: 2,
-        contextWindow: 8192,
-        targetModelId: 'openrouter/free',
-        summarizerModelId: 'openrouter/free',
-      })
-      const summary = await backend.conversations.getContextSummary({
-        conversationId,
-        userId,
-        scope: 'contract',
-      })
-      assert.equal(summary?.summary, 'contract summary')
-
       await backend.conversations.deleteConversation({ conversationId, userId })
       const active = await backend.conversations.listConversations({ userId })
       assert.equal(active.some((conversation) => conversation._id === conversationId), false)

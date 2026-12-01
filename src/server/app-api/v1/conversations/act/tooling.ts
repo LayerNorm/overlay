@@ -31,6 +31,7 @@ import {
   allowedOverlayToolIdsForTurn,
   REQUEST_ONLY_TOOL_IDS,
 } from '@/server/tools/tools/exposure-policy'
+import { createThreadHistoryTools } from '@/server/chat/thread-memory/lookup-tools'
 import { createWebTools } from '@/server/web/web-tools'
 import type { ComputerTarget } from '@/server/tools/tools/types'
 import {
@@ -191,6 +192,11 @@ export async function prepareActTooling(params: {
   requestedToolIds?: readonly ChatToolRequestId[]
   /** A Notebook chat turn: the open note's read and edit tools are always offered. */
   notebookNoteId?: string
+  /**
+   * Offer the lookup tools for the run's own thread. They are part of running in that thread, not a grant. Scope comes
+   * from this call's person, workspace and conversation, and Convex checks access on every use.
+   */
+  threadHistory?: { threadRootMessageId?: string }
   serverSecret: string
   turnId: string
   userId: string
@@ -337,6 +343,12 @@ export async function prepareActTooling(params: {
     enabledConnectorSlugs: params.accountAllowedConnectorIds?.map(normalizeIntegrationProviderKey),
   })
 
+  if (params.threadHistory && params.conversationId && params.workspaceId) {
+    Object.assign(tooling.tools, createThreadHistoryTools({
+      actorUserId: params.userId, workspaceId: params.workspaceId, conversationId: params.conversationId,
+      ...params.threadHistory,
+    }))
+  }
   tooling.ttft = { mcpCatalogMs: +mcpCatalogMs.toFixed(1) }
 
   const compatible = await filterGatewayCompatibleToolSet(tooling.tools)

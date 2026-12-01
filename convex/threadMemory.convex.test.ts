@@ -84,8 +84,8 @@ const everything: ThreadPosition = { createdAt: Number.MAX_SAFE_INTEGER, creatio
 test('incremental batches read each message once, stop at the cut, and never move back', async () => {
   const { t, room, post, args } = await fixture()
   for (let index = 1; index <= 6; index += 1) await post(room, `fact ${index}`)
-  const claim = (claimId: string, until = everything, maxChars = 14) =>
-    t.mutation(claimBatch, args(room, { claimId, until, maxChars })) as Promise<ThreadSummaryBatch | null>
+  const claim = (claimId: string, until = everything, maxTokens = 4) =>
+    t.mutation(claimBatch, args(room, { claimId, until, maxTokens })) as Promise<ThreadSummaryBatch | null>
   const save = (claimId: string, summary: string) => t.mutation(saveSummary, args(room, { claimId, summary }))
 
   const first = await claim('a')
@@ -115,7 +115,7 @@ test('incremental batches read each message once, stop at the cut, and never mov
 test('one writer holds a batch at a time, and an expired writer can no longer save', async () => {
   const { t, room, post, args } = await fixture()
   await post(room, 'fact 1')
-  const claim = (claimId: string) => t.mutation(claimBatch, args(room, { claimId, until: everything, maxChars: 100 }))
+  const claim = (claimId: string) => t.mutation(claimBatch, args(room, { claimId, until: everything, maxTokens: 100 }))
   expect(await claim('slow')).not.toBeNull()
   expect(await claim('second')).toBeNull()
   expect((await t.query(readHistory, args(room)) as ThreadHistoryPage).summaryClaimed).toBe(true)
@@ -133,7 +133,7 @@ test('concurrent claims for one thread are granted to exactly one writer', async
   const { t, room, post, args } = await fixture()
   await post(room, 'fact 1')
   const claims = await Promise.all(Array.from({ length: 8 }, (_, index) =>
-    t.mutation(claimBatch, args(room, { claimId: `writer-${index}`, until: everything, maxChars: 100 }))))
+    t.mutation(claimBatch, args(room, { claimId: `writer-${index}`, until: everything, maxTokens: 100 }))))
   expect(claims.filter(Boolean)).toHaveLength(1)
 })
 
@@ -142,7 +142,7 @@ test('editing or deleting a summarized message deletes the summary at once, and 
     const { t, room, post, args, summaries } = await fixture()
     const secret = await post(room, 'the launch code is tangerine')
     await post(room, 'ok')
-    await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxChars: 1_000 }))
+    await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxTokens: 1_000 }))
     await t.mutation(saveSummary, args(room, { claimId: 'a', summary: 'launch code: tangerine' }))
     const alice = t.withIdentity({ subject: 'alice' })
     const target = { workspaceId: 'ws', conversationId: room, messageId: secret.id }
@@ -151,7 +151,7 @@ test('editing or deleting a summarized message deletes the summary at once, and 
 
     expect(await summaries()).toEqual([])
     expect((await t.query(readHistory, args(room)) as ThreadHistoryPage).summary).toBeNull()
-    const again = await t.mutation(claimBatch, args(room, { claimId: 'b', until: everything, maxChars: 1_000 })) as ThreadSummaryBatch
+    const again = await t.mutation(claimBatch, args(room, { claimId: 'b', until: everything, maxTokens: 1_000 })) as ThreadSummaryBatch
     expect(again.previousSummary).toBe('')
     expect(JSON.stringify(again)).not.toContain('tangerine')
     expect(JSON.stringify(await t.query(read, args(room, { direction: 'newer' })))).not.toContain('tangerine')
@@ -169,17 +169,17 @@ test('a summary already in flight cannot bring back a changed message, but newer
   const target = (message: Message) => ({ workspaceId: 'ws', conversationId: room, messageId: message.id })
 
   // First ever summary: no saved row to compare with, only the claim.
-  await t.mutation(claimBatch, args(room, { claimId: 'a', until, maxChars: 1_000 }))
+  await t.mutation(claimBatch, args(room, { claimId: 'a', until, maxTokens: 1_000 }))
   await alice.mutation(deleteMessage, target(secret))
   expect(await t.mutation(saveSummary, args(room, { claimId: 'a', summary: 'secret' }))).toBe(false)
   expect(await summaries()).toEqual([])
 
-  await t.mutation(claimBatch, args(room, { claimId: 'b', until, maxChars: 1_000 }))
+  await t.mutation(claimBatch, args(room, { claimId: 'b', until, maxTokens: 1_000 }))
   await alice.mutation(editMessage, { ...target(newer), content: 'newer, edited' })
   expect(await t.mutation(saveSummary, args(room, { claimId: 'b', summary: 'cut' }))).toBe(true)
 
   // Extending a saved summary: the changed message is after the boundary but inside the claimed batch.
-  await t.mutation(claimBatch, args(room, { claimId: 'c', until: everything, maxChars: 1_000 }))
+  await t.mutation(claimBatch, args(room, { claimId: 'c', until: everything, maxTokens: 1_000 }))
   await alice.mutation(deleteMessage, target(newer))
   expect(await t.mutation(saveSummary, args(room, { claimId: 'c', summary: 'cut, newer' }))).toBe(false)
   expect((await t.query(readHistory, args(room)) as ThreadHistoryPage).summary?.text).toBe('cut')
@@ -190,7 +190,7 @@ test('a reply still being written is never summarized, and neither is anything a
   await post(room, 'question')
   await post(room, 'partial ans', { role: 'assistant', authorKind: 'agent', status: 'generating' })
   await post(room, 'later')
-  const batch = await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxChars: 1_000 })) as ThreadSummaryBatch
+  const batch = await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxTokens: 1_000 })) as ThreadSummaryBatch
   expect(batch.rows.map(row => row.content)).toEqual(['question'])
 })
 
@@ -219,7 +219,7 @@ test('the main timeline and each reply thread keep separate history, summaries a
     .toEqual(['reply about bananas'])
 
   const summarize = async (scope: typeof main, id: string) => {
-    await t.mutation(claimBatch, { ...scope, claimId: id, until: everything, maxChars: 1_000 })
+    await t.mutation(claimBatch, { ...scope, claimId: id, until: everything, maxTokens: 1_000 })
     await t.mutation(saveSummary, { ...scope, claimId: id, summary: `summary ${id}` })
   }
   await summarize(main, 'main')
@@ -245,7 +245,7 @@ test('a removed participant, another workspace and another conversation are refu
     () => t.query(search, { ...base, query: 'private' } as never),
     () => t.query(read, { ...base, direction: 'older' } as never),
     () => t.query(readMessage, { ...base, messageId: mine.id, offset: 0 } as never),
-    () => t.mutation(claimBatch, { ...base, claimId: 'x', until: position, maxChars: 10 } as never),
+    () => t.mutation(claimBatch, { ...base, claimId: 'x', until: position, maxTokens: 10 } as never),
     () => t.mutation(saveSummary, { ...base, claimId: 'x', summary: 'x' } as never),
   ]
   const denied = [
@@ -266,7 +266,7 @@ test('a removed participant, another workspace and another conversation are refu
 
   // Bob can read until he is removed; then every call is refused, including a save already in flight.
   const bob = { ...args(room), actorUserId: 'bob' }
-  expect(await t.mutation(claimBatch, { ...bob, claimId: 'bob', until: everything, maxChars: 100 })).not.toBeNull()
+  expect(await t.mutation(claimBatch, { ...bob, claimId: 'bob', until: everything, maxTokens: 100 })).not.toBeNull()
   await t.run(async ctx => {
     const participant = await ctx.db.query('conversationParticipants')
       .withIndex('by_conversationId_principalId', q => q.eq('conversationId', room).eq('principalId', 'p-bob')).unique()
@@ -278,7 +278,7 @@ test('a removed participant, another workspace and another conversation are refu
 test('deleting a conversation deletes its summaries and refuses an in-flight save', async () => {
   const { t, personal, post, args, summaries } = await fixture()
   await post(personal, 'personal note')
-  await t.mutation(claimBatch, args(personal, { claimId: 'a', until: everything, maxChars: 100 }))
+  await t.mutation(claimBatch, args(personal, { claimId: 'a', until: everything, maxTokens: 100 }))
   await t.mutation(removeConversation, { conversationId: personal, userId: 'alice', serverSecret: SECRET })
   expect(await summaries()).toEqual([])
   await expect(t.mutation(saveSummary, args(personal, { claimId: 'a', summary: 'x' }))).rejects.toThrow('CONVERSATION_ACCESS_DENIED')
@@ -298,7 +298,7 @@ test('personal chats keep one summary per reply model, and deleting or rewriting
   expect(rows[0]!.content.length).toBeGreaterThan('answer a'.length)
 
   const summarize = async (model: string) => {
-    await t.mutation(claimBatch, { ...view(model), claimId: model, until: everything, maxChars: 1_000 })
+    await t.mutation(claimBatch, { ...view(model), claimId: model, until: everything, maxTokens: 1_000 })
     await t.mutation(saveSummary, { ...view(model), claimId: model, summary: `view ${model}` })
   }
   await summarize('a')
@@ -345,8 +345,8 @@ test('one oversized message pages to its end without losing or repeating text', 
     offset = part.nextOffset
   }
   expect(joined).toBe(text)
-  const batch = await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxChars: 500 })) as ThreadSummaryBatch
-  expect(batch.rows[0]!.content.length).toBeLessThanOrEqual(500)
+  const batch = await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxTokens: 100 })) as ThreadSummaryBatch
+  expect(batch.rows[0]!.content.length).toBeLessThanOrEqual(400)
   expect(batch.rows[0]!.content).toContain('was left out of the summary')
 })
 
@@ -384,7 +384,7 @@ for (const total of [100, 10_000, 100_000]) {
     const page = await t.query(readHistory, args(room)) as ThreadHistoryPage
     expect(page.rowsRead).toBe(Math.min(total, THREAD_READ_MAX_ROWS))
     expect(page.rows[0]!.content).toBe(`note ${total - 1}`)
-    const batch = await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxChars: 1_000_000 })) as ThreadSummaryBatch
+    const batch = await t.mutation(claimBatch, args(room, { claimId: 'a', until: everything, maxTokens: 1_000_000 })) as ThreadSummaryBatch
     expect(batch.rows).toHaveLength(Math.min(total, THREAD_READ_MAX_ROWS))
     expect(batch.rows[0]!.id).toBe(first.id)
     const found = await t.query(search, args(room, { query: 'warehouse marmalade' })) as SearchPage

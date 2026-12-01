@@ -17,7 +17,6 @@ import {
   type ActUsageEvent,
   type SharedConversationRow,
 } from './ActConversationRepository'
-import type { ContextSummarySnapshot } from '@/server/chat/context-compaction'
 import type { AppSettings, Entitlements } from '@/shared/app/app-contracts'
 import type { Doc, Id } from '../../../convex/_generated/dataModel'
 import type {
@@ -166,21 +165,6 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     }, { throwOnError: true }) ?? []
   }
 
-  async getMessagesSince(args: {
-    conversationId: ConversationId
-    userId: string
-    sinceCreatedAt?: number
-    compactToolPayloads?: boolean
-  }): Promise<ActPersistedMessage[]> {
-    return await convex.query<ActPersistedMessage[]>('chat/conversations:getMessagesSince', {
-      conversationId: args.conversationId,
-      userId: args.userId,
-      serverSecret: this.serverSecret,
-      ...(args.sinceCreatedAt !== undefined ? { sinceCreatedAt: args.sinceCreatedAt } : {}),
-      ...(args.compactToolPayloads ? { compactToolPayloads: true } : {}),
-    }, { throwOnError: true }) ?? []
-  }
-
   async addMessage(args: {
     workspaceId?: string
     billingAccountId?: string
@@ -273,39 +257,6 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     return await convex.query<ActConversationRow | null>('chat/conversations:get', {
       conversationId: args.conversationId,
       userId: args.userId,
-      serverSecret: this.serverSecret,
-    })
-  }
-
-  async getContextSummary(args: {
-    conversationId: ConversationId
-    scope: string
-    userId: string
-  }): Promise<ContextSummarySnapshot | null> {
-    return await convex.query<ContextSummarySnapshot | null>('chat/conversations:getContextSummary', {
-      conversationId: args.conversationId,
-      scope: args.scope,
-      userId: args.userId,
-      serverSecret: this.serverSecret,
-    })
-  }
-
-  async upsertContextSummary(args: {
-    contextWindow: number
-    conversationId: ConversationId
-    scope: string
-    sourceEstimatedTokens: number
-    sourceMessageCount: number
-    summarizedThroughCreatedAt?: number
-    summarizedThroughMessageId?: string
-    summarizerModelId: string
-    summary: string
-    summaryEstimatedTokens: number
-    targetModelId: string
-    userId: string
-  }): Promise<void> {
-    await convex.mutation('chat/conversations:upsertContextSummary', {
-      ...args,
       serverSecret: this.serverSecret,
     })
   }
