@@ -141,7 +141,10 @@ export function buildChatExperienceViewProps(
                   size="icon"
                   type="button"
                   aria-label="Jump to latest message"
-                  onClick={() => c.scrollToConversationBottom('smooth')}
+                  onClick={() => {
+                    c.transcriptPaging?.showLatest()
+                    c.scrollToConversationBottom('smooth')
+                  }}
                   className="h-9 w-9 rounded-full border border-(--border) bg-(--surface-elevated) p-0 text-(--muted) shadow-xs transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)"
                 >
                   <ChevronDown size={17} strokeWidth={1.9} />
@@ -177,7 +180,9 @@ export function buildChatExperienceViewProps(
               getResponseForExchange: c.getResponseForExchange,
               getResponsesForExchange: c.getResponsesForExchange,
               canonicalTranscript: c.nativePersonalConversationActive,
-              transcriptPagination: c.nativeTranscriptPagination,
+              transcriptPaging: c.transcriptPaging,
+              openingTurnId: c.openingTurnId,
+              onTurnOpened: c.clearOpeningTurn,
             },
             actions: {
               onJumpToReply: c.jumpToReplyTarget,

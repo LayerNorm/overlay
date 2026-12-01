@@ -60,6 +60,8 @@ export type RoomMessageRecord = {
   deletedAt?: number
   clientNonce?: string
   rowIdentity?: string
+  /** Loaded only as the start of the open reply thread, so it isn't shown in the main timeline. */
+  outsideTimeline?: true
   threadRootMessageId?: string
   delivery?: 'sending' | 'failed'
   deliveryError?: string
@@ -134,6 +136,25 @@ export function mergeRoomMessages(
     return unchanged && sameRoomValue(unchanged, row) ? unchanged : row
   })
   return next.length === current.length && next.every((message, index) => message === current[index]) ? current : next
+}
+
+/**
+ * Merges the latest loaded messages and drops the ones that were loaded before but no longer are, because their page
+ * was unloaded. `loadedIds` is what the last merge had loaded. Anything else in `current` is the reader's own message,
+ * which isn't in a loaded page yet.
+ */
+export function replaceLoadedRoomMessages(
+  loaded: RoomMessageRecord[],
+  current: RoomMessageRecord[],
+  loadedIds: ReadonlySet<string>,
+): RoomMessageRecord[] {
+  const next = new Map(loaded.map((message) => [message.id, message]))
+  return mergeRoomMessages(loaded, current.flatMap((message) => {
+    const row = next.get(message.id)
+    if (!row) return loadedIds.has(message.id) ? [] : [message]
+    // The same message can be in the timeline now and only start a reply thread next time, or the other way round.
+    return [row.outsideTimeline === message.outsideTimeline ? message : { ...message, outsideTimeline: row.outsideTimeline }]
+  }))
 }
 
 /**
@@ -367,12 +388,16 @@ const ANCHOR_HOLD_TIMEOUT_MS = 1_000
 /** The first row visible at the top of the scroller and its offset from that edge. */
 export type RoomScrollAnchor = { messageId: string; offset: number }
 
-export function captureRoomScrollAnchor(scroller: HTMLElement): RoomScrollAnchor | null {
+export function captureRoomScrollAnchor(
+  scroller: HTMLElement,
+  counts: (messageId: string) => boolean = () => true,
+  itemAttribute: 'data-room-message' | 'data-exchange-turn' = 'data-room-message',
+): RoomScrollAnchor | null {
   const top = scroller.getBoundingClientRect().top
-  for (const row of scroller.querySelectorAll<HTMLElement>('[data-room-message]')) {
+  for (const row of scroller.querySelectorAll<HTMLElement>(`[${itemAttribute}]`)) {
     const rect = row.getBoundingClientRect()
-    const messageId = row.getAttribute('data-room-message')
-    if (messageId && rect.bottom > top) return { messageId, offset: rect.top - top }
+    const messageId = row.getAttribute(itemAttribute)
+    if (messageId && rect.bottom > top && counts(messageId)) return { messageId, offset: rect.top - top }
   }
   return null
 }
@@ -384,10 +409,14 @@ export function captureRoomScrollAnchor(scroller: HTMLElement): RoomScrollAnchor
  * place. Corrects from the anchor row's measured position, then for a bounded
  * settle period unless the user takes over. Returns a function that stops it.
  */
-export function holdRoomScrollAnchor(scroller: HTMLElement, anchor: RoomScrollAnchor): () => void {
+export function holdRoomScrollAnchor(
+  scroller: HTMLElement,
+  anchor: RoomScrollAnchor,
+  find: (id: string) => Element | null = id => scroller.ownerDocument.getElementById(roomMessageDomId(id)),
+): () => void {
   const document = scroller.ownerDocument
   const correct = () => {
-    const element = document.getElementById(roomMessageDomId(anchor.messageId))
+    const element = find(anchor.messageId)
     if (!element?.isConnected) return
     const drift = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchor.offset
     if (Math.abs(drift) >= 1) scroller.scrollTop += drift

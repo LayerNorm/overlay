@@ -30,6 +30,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePanelScopeState } from '@/hooks/use-panel-scope'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
+import { NO_TIMELINE_PAGING, type TimelinePaging } from './timeline-paging'
 import { TranscriptCacheScopeProvider } from './transcript-cache-client'
 import { PersonalChatErrorBoundary } from './personal-chat-error-boundary'
 import { usePersonalChatCommands, type PersonalChatCommands } from './usePersonalChatCommands'
@@ -49,7 +50,7 @@ export type NativePersonalCreateArgs = FunctionArgs<typeof api.chat.personal.cre
 export type NativePersonalSubmitArgs = FunctionArgs<typeof api.chat.personal.submit>
 export type NativePersonalPreferencesArgs = FunctionArgs<typeof api.chat.personal.setPreferences>
 type ListStatus = 'disabled' | 'loading' | 'ready' | 'unavailable'
-type PersonalTranscriptRow = FunctionReturnType<typeof api.chat.personal.getMessages>['page'][number]
+type PersonalTranscriptRow = FunctionReturnType<typeof api.chat.personal.messagePage>['messages'][number]
 
 type PersonalChatList = {
   rows: PersonalChatSummary[]
@@ -63,12 +64,11 @@ type PersonalChatTranscript = {
   conversationId: string | null
   rows: PersonalTranscriptRow[]
   status: ListStatus
-  queryStatus: string
   /** Rows are a remembered snapshot shown until live authorized data answers; display-only. */
   restored?: boolean
-  hasMore: boolean
-  loadingMore: boolean
-  loadMore(): void
+  paging: TimelinePaging
+  /** Loads the page around a turn. False when it isn't in this chat. */
+  openTurn(turnId: string): Promise<boolean>
 }
 
 type PersonalChatExecution = NativePersonalExecutionState
@@ -113,10 +113,8 @@ const emptyTranscript: PersonalChatTranscript = {
   conversationId: null,
   rows: [],
   status: 'disabled',
-  queryStatus: 'Skipped',
-  hasMore: false,
-  loadingMore: false,
-  loadMore() {},
+  paging: NO_TIMELINE_PAGING,
+  openTurn: async () => false,
 }
 
 const emptyExecution: PersonalChatExecution = { status: 'disabled', value: null }

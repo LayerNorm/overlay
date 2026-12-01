@@ -1,7 +1,7 @@
 'use client'
 
 
-import { memo, useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { Fragment, memo, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useSearchParams, type useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import {
@@ -31,6 +31,11 @@ import { ChatComposer } from './ChatComposer'
 import { ConversationEmptyHero } from './ConversationEmptyHero'
 import { RoomMessageRowsSkeleton } from './ChatSkeletons'
 import { ConversationScopeActionDialog } from './collaboration/ConversationScopeActionDialog'
+import { useQuery } from 'convex/react'
+import { api } from '../../../../convex/_generated/api'
+import type { Id } from '../../../../convex/_generated/dataModel'
+import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import { TimelineLoader } from './collaboration/TimelineLoader'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
@@ -115,6 +120,7 @@ export function RoomRealtimeSubscriptions({
   onMessages,
   onRoom,
   onPaging,
+  onLinkedMessage,
 }: {
   conversationId: string
   threadRootId: string | null
@@ -122,15 +128,17 @@ export function RoomRealtimeSubscriptions({
   onMessages: (messages: RoomMessageRecord[]) => void
   onRoom: (room: RoomSummary | null | undefined) => void
   onPaging: (paging: RoomPaging) => void
+  onLinkedMessage: (messageId: string | null) => void
 }) {
-  const permalinkMessageId = useSearchParams()?.get('message')?.trim() || null
+  const linkedMessageId = useSearchParams()?.get('message')?.trim() || null
+  // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent
+  useEffect(() => { onLinkedMessage(linkedMessageId) }, [linkedMessageId, onLinkedMessage])
   if (!workspaceId) return null
   return (
     <>
       <ConvexRoomMessageSubscription
         conversationId={conversationId}
         threadRootMessageId={threadRootId}
-        permalinkMessageId={permalinkMessageId}
         workspaceId={workspaceId}
         onMessages={onMessages}
         onRoom={onRoom}
@@ -532,7 +540,7 @@ export function RoomTranscript({
   const { newMessageCount } = readMarkers
   const { jumpToLatest: onJumpToLatest } = navigation
   const { mainMessages, unreadBoundaryMessageId } = vm
-  const onLoadOlder = () => void loadOlderMessages()
+  const { gapAfterId, loadingGap, loadNewer } = transcript.paging.main
   return (
     <div className="overlay-chat-surface relative min-h-0 flex-1">
       {hasContentBelow ? (
@@ -553,15 +561,8 @@ export function RoomTranscript({
       >
         <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 ? 'justify-center' : 'justify-end'}`}>
           {hasMoreMessages ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={onLoadOlder}
-              disabled={loadingOlderMessages}
-              className="mx-auto my-2 h-auto rounded-lg bg-(--surface-subtle) px-3 py-1.5 text-xs font-normal text-(--muted) hover:bg-(--surface-muted) disabled:opacity-60"
-            >
-              {loadingOlderMessages ? 'Loading older messages…' : 'Load older messages'}
-            </Button>
+            <TimelineLoader label="Load older messages" loadingLabel="Loading older messages…"
+              loading={loadingOlderMessages} onLoad={loadOlderMessages} />
           ) : null}
           {loading ? (
             <RoomMessageRowsSkeleton />
@@ -603,6 +604,10 @@ export function RoomTranscript({
                     grouped={grouped}
                     hideToolbar={guided}
                   />
+                  {message.id === gapAfterId ? (
+                    <TimelineLoader gap label="Load newer messages" loadingLabel="Loading newer messages…"
+                      loading={loadingGap} onLoad={loadNewer} />
+                  ) : null}
                 </div>
               )
             })
@@ -613,6 +618,23 @@ export function RoomTranscript({
       </div>
     </div>
   )
+}
+
+/** Reads the pins when the panel opens, so they show wherever they are in the room's history. */
+function RoomPinnedMessages({ workspaceId, conversationId, ctx, ...panel }: {
+  workspaceId: string | null | undefined
+  conversationId: string
+  ctx: RoomMessageContext
+} & Omit<ComponentProps<typeof RoomPinnedPanel>, 'pinned'>) {
+  const pins = useQuery(api.collaboration.rooms.pinnedMessages, workspaceId
+    ? { workspaceId, conversationId: conversationId as Id<'conversations'> } : 'skip')
+  const pinned = useMemo(() => pins?.map(({ authorPrincipalId, ...pin }) => ({
+    ...pin,
+    authorName: authorPrincipalId === ctx.currentPrincipalId ? 'You'
+      : ctx.participants.find((participant) => participant.principalId === authorPrincipalId)?.displayName ?? 'Someone',
+    preview: pin.preview.trim() || 'Attachment',
+  })), [ctx.currentPrincipalId, ctx.participants, pins])
+  return <RoomPinnedPanel pinned={pinned} {...panel} />
 }
 
 export function RoomSidePanel({
@@ -632,6 +654,9 @@ export function RoomSidePanel({
   onSelectView,
   ctx,
   readOnlyNotice,
+  paging,
+  workspaceId,
+  conversationId,
 }: {
   readOnlyFooter?: ReactNode
   roomPanel: RoomPanelKind | null
@@ -650,8 +675,12 @@ export function RoomSidePanel({
   ctx: RoomMessageContext
   /** Replaces the thread composer for surface-mirrored rooms. */
   readOnlyNotice?: string
+  /** The open reply thread's paging. */
+  paging: TimelinePaging
+  workspaceId: string | null | undefined
+  conversationId: string
 }) {
-  const { threadRoot, threadReplies, pinnedSummaries } = vm
+  const { threadRoot, threadReplies } = vm
   const {
     threadFollowing,
     toggleThreadFollow,
@@ -664,7 +693,7 @@ export function RoomSidePanel({
   const assignmentCount = useAssignmentCount()
   const header = isRoomView(roomPanel) ? (
     <RoomViewTabs active={roomPanel} onSelect={onSelectView} onClose={onClosePanel}
-      counts={{ assignments: assignmentCount, people: roster.participants.length, pinned: pinnedSummaries.length }} />
+      counts={{ assignments: assignmentCount, people: roster.participants.length, pinned: ctx.pins.length }} />
   ) : null
   if (roomPanel === 'assignments') {
     return <AppScreenSidePanel header={header} bodyClassName="flex flex-col"><AssignmentsPanel /></AppScreenSidePanel>
@@ -684,8 +713,10 @@ export function RoomSidePanel({
   }
   if (roomPanel === 'pinned') {
     return (
-      <RoomPinnedPanel
-        pinned={pinnedSummaries}
+      <RoomPinnedMessages
+        workspaceId={workspaceId}
+        conversationId={conversationId}
+        ctx={ctx}
         onJump={jumpToMessage}
         onUnpin={(messageId) => void togglePinned(messageId)}
         onClose={onClosePanel}
@@ -697,7 +728,9 @@ export function RoomSidePanel({
     return (
       <RoomThreadPanel
         roomLabel={conversationType === 'channel' ? `#${title}` : title}
-        replyCount={threadReplies.length}
+        key={threadRoot.id}
+        replies={`${threadReplies.length}${paging.hasOlder || paging.gapAfterId ? '+' : ''} ${threadReplies.length === 1 ? 'reply' : 'replies'}`}
+        paging={paging}
         following={threadFollowing}
         onToggleFollow={toggleThreadFollow}
         input={threadInput}
@@ -712,16 +745,16 @@ export function RoomSidePanel({
           onClosePanel()
           setThreadRootId(null)
         }}
-        messages={[
-          ...[threadRoot, ...threadReplies].map((message) => (
-            <RoomMessage
-              key={roomMessageRowKey(message)}
-              message={message}
-              ctx={ctx}
-              inThread
-            />
-          )),
-        ]}
+        root={<RoomMessage message={threadRoot} ctx={ctx} inThread />}
+        messages={threadReplies.map((message) => (
+          <Fragment key={roomMessageRowKey(message)}>
+            <RoomMessage message={message} ctx={ctx} inThread />
+            {message.id === paging.gapAfterId ? (
+              <TimelineLoader gap label="Load newer replies" loadingLabel="Loading newer replies…"
+                loading={paging.loadingGap} onLoad={paging.loadNewer} />
+            ) : null}
+          </Fragment>
+        ))}
       />
     )
   }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
 import type { UIMessage } from '@/shared/chat/ai-ui-message'
 import { toast } from '@overlay/ui/primitives'
@@ -40,6 +40,7 @@ export function useChatTurnActions({
   nativeBranch,
   nativeDeleteTurn,
   nativeWorkspaceId,
+  openNativeTurn,
   setExitingTurnIds,
 }: {
   nativeThreadReadOnly?: boolean
@@ -61,6 +62,7 @@ export function useChatTurnActions({
   nativeBranch: ReturnType<typeof usePersonalChat>['branch']
   nativeDeleteTurn: ReturnType<typeof usePersonalChat>['deleteTurn']
   nativeWorkspaceId: string | null
+  openNativeTurn: ReturnType<typeof usePersonalChat>['transcript']['openTurn']
   setExitingTurnIds: Dispatch<SetStateAction<string[]>>
 }) {
   const getResponseForExchangeAtIndex = useCallback((
@@ -98,9 +100,16 @@ export function useChatTurnActions({
     textareaRef.current?.focus()
   }, [setReplyContext, textareaRef])
 
+  /** The turn a reply points at, while the page around it loads. */
+  const [openingTurnId, setOpeningTurnId] = useState<string | null>(null)
+  const clearOpeningTurn = useCallback(() => setOpeningTurnId(null), [])
   const jumpToReplyTarget = useCallback((turnId: string) => {
-    scrollToExchangeTurn(turnId)
-  }, [])
+    if (scrollToExchangeTurn(turnId)) return
+    openNativeTurn(turnId).then((found) => {
+      if (found) setOpeningTurnId(turnId)
+      else toast.error('That message isn’t available.')
+    }).catch(() => toast.error('Couldn’t open that message. Try again.'))
+  }, [openNativeTurn])
 
   function removeTurnFromRuntime(chatId: string, turnId: string) {
     const runtime = ensureConversationRuntime(chatId)
@@ -172,6 +181,8 @@ export function useChatTurnActions({
     beginReplyToAssistantText,
     beginReplyToMediaPrompt,
     jumpToReplyTarget,
+    openingTurnId,
+    clearOpeningTurn,
     handleTemporaryChatToggle,
     handleBranchConversationAtTurn,
     handleDeleteTurnById,

@@ -2,14 +2,15 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useQueries } from 'convex/react'
-import type { FunctionArgs, FunctionReference } from 'convex/server'
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from 'convex/server'
 import type { MessagePage, MessagePageRange, MessagePosition } from '@/shared/chat/message-position'
 import {
   applyResults, createMessageWindow, keepPages, loadNewer, loadOlder, openAround, showLatest, windowPages, windowStatus,
   type MessageWindow,
 } from '@/shared/chat/message-window'
 
-type PageQuery<Message> = FunctionReference<'query', 'public', never, MessagePage<Message>>
+type PageQuery = FunctionReference<'query'>
+type MessageOf<Query extends PageQuery> = FunctionReturnType<Query> extends MessagePage<infer Message> ? Message : never
 type Applied<Message> = ReadonlyMap<number, MessagePage<Message>>
 
 export type LoadedRow<Message> = {
@@ -25,40 +26,35 @@ const pageKey = (id: number, range: MessagePageRange) => `${id}:${JSON.stringify
  * dropping a page ends its subscription too. `args` is null until the reader may read the thread, and changing
  * `threadKey` starts again.
  */
-export function useMessageWindow<Message>({ query, args, threadKey, pageSize, firstLimit }: {
-  query: PageQuery<Message>
-  args: Record<string, unknown> | null
+export function useMessageWindow<Query extends PageQuery>({ query, args, threadKey, pageSize, firstLimit }: {
+  query: Query
+  args: Omit<FunctionArgs<Query>, keyof MessagePageRange> | null
   threadKey: string
   pageSize: number
   firstLimit?: number
 }) {
+  type Message = MessageOf<Query>
   type State = { threadKey: string; window: MessageWindow<Message>; applied: Applied<Message> }
   const start = (): State => ({ threadKey, window: createMessageWindow<Message>(pageSize, firstLimit), applied: new Map() })
   const [stored, setState] = useState<State>(start)
-  let state = stored
-  if (state.threadKey !== threadKey) {
-    state = start()
-    setState(state)
-  }
+  const current = stored.threadKey === threadKey ? stored : start()
 
-  const { window } = state
-  const queries = useMemo(() => args === null ? {} : Object.fromEntries(windowPages(window).map(({ id, range }) => [
-    pageKey(id, range), { query, args: { ...args, ...range } as unknown as FunctionArgs<PageQuery<Message>> },
-  ])), [args, query, window])
+  const loaded = current.window
+  const queries = useMemo(() => args === null ? {} : Object.fromEntries(windowPages(loaded).map(({ id, range }) => [
+    pageKey(id, range), { query, args: { ...args, ...range } },
+  ])), [args, loaded, query])
   const answers = useQueries(queries) as Record<string, MessagePage<Message> | Error | undefined>
 
   const results = new Map<number, MessagePage<Message>>()
-  for (const { id, range } of windowPages(window)) {
+  for (const { id, range } of windowPages(loaded)) {
     const answer = answers[pageKey(id, range)]
     if (answer instanceof Error) throw answer
     if (answer) results.set(id, answer)
   }
-  const changed = results.size !== state.applied.size || [...results].some(([id, result]) => state.applied.get(id) !== result)
-  if (changed) {
-    // Applied while rendering, so nothing is shown between a page changing and its new edges being set.
-    state = { ...state, window: applyResults(window, results, state.applied), applied: results }
-    setState(state)
-  }
+  const changed = results.size !== current.applied.size || [...results].some(([id, result]) => current.applied.get(id) !== result)
+  // Applied while rendering, so nothing is shown between a page changing and its new edges being set.
+  const state = changed ? { ...current, window: applyResults(loaded, results, current.applied), applied: results } : current
+  if (state !== stored) setState(state)
 
   const update = useCallback((change: (window: MessageWindow<Message>) => MessageWindow<Message>) => {
     setState((current) => {

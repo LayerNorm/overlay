@@ -7,7 +7,11 @@ import {
   MessageScrollerViewport,
 } from '@overlay/ui/ai'
 import type { ReactNode, RefCallback, RefObject } from 'react'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { NO_TIMELINE_PAGING, type TimelinePaging } from '@/components/providers/timeline-paging'
+import { scrollToExchangeTurn } from '../lib/scroll-to-exchange-turn'
+import { TimelineLoader } from './collaboration/TimelineLoader'
+import { useTimelineScroll } from './collaboration/timeline-scroll'
 import { useTranscriptCacheScope } from '@/components/providers/transcript-cache-client'
 import { useTranscriptScrollMemory } from './chat/useTranscriptScrollMemory'
 import { transcriptCacheKey } from '@/shared/chat/transcript-cache'
@@ -64,11 +68,10 @@ export type ChatMessageListRuntime = {
   getResponseForExchange: (exchangeIndex: number) => UIMessage | null
   getResponsesForExchange?: (exchangeIndex: number) => readonly UIMessage[]
   canonicalTranscript?: boolean
-  transcriptPagination?: {
-    hasMore: boolean
-    loadingMore: boolean
-    loadMore(): void
-  }
+  transcriptPaging?: TimelinePaging
+  /** A turn to show once the page around it loads, and how to clear it. */
+  openingTurnId?: string | null
+  onTurnOpened?: () => void
 }
 
 export type ChatMessageListActions = {
@@ -120,9 +123,6 @@ export function ChatMessageList({
 }: ChatMessageListProps) {
   recordRender('ChatMessageList')
   const conversationId = transcriptKey ?? null
-  const paginationAnchorRef = useRef<{ conversationId: string | null; turnId: string; top: number } | null>(null)
-  const loadingMoreRef = useRef(false)
-  const wasLoadingMoreRef = useRef(false)
   const firstUserMessage = state.primaryMessages.find((message) => message.role === 'user')
   const firstTurnId = firstUserMessage ? getUserTurnId(firstUserMessage) ?? firstUserMessage.id : null
   const [identity, setIdentity] = useState({ conversationId, firstTurnId, key: 0 })
@@ -133,56 +133,21 @@ export function ChatMessageList({
     ? transcriptCacheKey(cacheScope, { kind: 'personal', conversationId })
     : null
   useTranscriptScrollMemory(messagesScrollRef, scrollKey, nextIdentity.key, state.primaryMessages.length)
-  useLayoutEffect(() => {
-    const anchor = paginationAnchorRef.current
-    if (!runtime.transcriptPagination?.loadingMore) loadingMoreRef.current = false
-    if (!anchor) return
-    if (anchor.conversationId !== conversationId) {
-      paginationAnchorRef.current = null
-      wasLoadingMoreRef.current = false
-      return
-    }
-    if (runtime.transcriptPagination?.loadingMore) {
-      wasLoadingMoreRef.current = true
-      return
-    }
-    if (!wasLoadingMoreRef.current) return
-    const viewport = messagesScrollRef.current
-    const element = viewport
-      ? Array.from(viewport.querySelectorAll<HTMLElement>('[data-exchange-turn]'))
-        .find((candidate) => candidate.dataset.exchangeTurn === anchor.turnId)
-      : undefined
-    if (viewport && element) {
-      const delta = element.getBoundingClientRect().top - anchor.top
-      viewport.scrollTop += delta
-    }
-    paginationAnchorRef.current = null
-    wasLoadingMoreRef.current = false
-  }, [conversationId, messagesScrollRef, runtime.transcriptPagination?.loadingMore, state.primaryMessages])
-
-  const loadEarlier = () => {
-    const pagination = runtime.transcriptPagination
-    if (!pagination?.hasMore || pagination.loadingMore || loadingMoreRef.current) return
-    const viewport = messagesScrollRef.current
-    const firstVisible = viewport
-      ? Array.from(viewport.querySelectorAll<HTMLElement>('[data-exchange-turn]'))
-        .find((element) => {
-          const rect = element.getBoundingClientRect()
-          const viewportRect = viewport.getBoundingClientRect()
-          return rect.bottom > viewportRect.top && rect.top < viewportRect.bottom
-        })
-      : undefined
-    if (firstVisible) {
-      paginationAnchorRef.current = {
-        conversationId,
-        turnId: firstVisible.dataset.exchangeTurn ?? '',
-        top: firstVisible.getBoundingClientRect().top,
-      }
-    }
-    loadingMoreRef.current = true
-    wasLoadingMoreRef.current = true
-    pagination.loadMore()
-  }
+  const paging = runtime.transcriptPaging ?? NO_TIMELINE_PAGING
+  const { onScroll, loadOlder, forgetPlace } = useTimelineScroll(messagesScrollRef, paging, {
+    itemAttribute: 'data-exchange-turn', followLatest: true,
+  })
+  const { openingTurnId, onTurnOpened } = runtime
+  const opened = openingTurnId ? paging.pagesOf.has(openingTurnId) : false
+  useEffect(() => {
+    if (!openingTurnId || !opened) return
+    forgetPlace()
+    const frame = window.requestAnimationFrame(() => {
+      scrollToExchangeTurn(openingTurnId)
+      onTurnOpened?.()
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [forgetPlace, onTurnOpened, opened, openingTurnId])
 
   return (
     <MessageScrollerProvider key={nextIdentity.key} defaultScrollPosition="end" autoScroll>
@@ -190,22 +155,13 @@ export function ChatMessageList({
         <MessageScrollerViewport
           ref={messagesScrollRefCallback}
           aria-label="Conversation"
+          onScroll={onScroll}
           className="overflow-x-hidden px-3 py-3 sm:px-4 sm:py-4"
         >
           <MessageScrollerContent data-chat-transcript className="mx-auto w-full min-w-0 max-w-4xl gap-5 sm:gap-6">
-            {runtime.transcriptPagination?.hasMore ? (
-              <div className="flex justify-center">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  disabled={runtime.transcriptPagination.loadingMore}
-                  onClick={loadEarlier}
-                  aria-label={runtime.transcriptPagination.loadingMore ? 'Loading earlier messages' : 'Load earlier messages'}
-                >
-                  {runtime.transcriptPagination.loadingMore ? 'Loading earlier messages…' : 'Load earlier messages'}
-                </Button>
-              </div>
+            {paging.hasOlder ? (
+              <TimelineLoader label="Load earlier messages" loadingLabel="Loading earlier messages…"
+                loading={paging.loadingOlder} onLoad={loadOlder} />
             ) : null}
             {showLoadingState ? (
               <ChatMessageListSkeleton />
@@ -399,6 +355,10 @@ function ChatMessages({
           presentation={presentation}
           status={exchange.status}
         />
+        {exchange.turnId === runtime.transcriptPaging?.gapAfterId ? (
+          <TimelineLoader gap label="Load newer messages" loadingLabel="Loading newer messages…"
+            loading={runtime.transcriptPaging.loadingGap} onLoad={runtime.transcriptPaging.loadNewer} />
+        ) : null}
       </div>
     )
   }, [actions, runtime, selectedResponseIds, state, userMessages])

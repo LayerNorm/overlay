@@ -84,7 +84,8 @@ function resolveRoomRightPanel({
   roster,
   thread,
   conversationType,
-
+  conversationId,
+  workspaceId,
   messageCtx,
 }: {
   panels: ReturnType<typeof useRoomPanels>
@@ -95,7 +96,8 @@ function resolveRoomRightPanel({
   roster: ReturnType<typeof useDirectMessageRoom>['roster']
   thread: ReturnType<typeof useDirectMessageRoom>['thread']
   conversationType: 'dm' | 'channel'
-
+  conversationId: string
+  workspaceId: string | null | undefined
   messageCtx: ReturnType<typeof useDirectMessageRoom>['messageCtx']
 }) {
   const roomPanelOpen = isRoomView(room.roomPanel) || (room.roomPanel === 'thread' && Boolean(vm.threadRoot))
@@ -122,6 +124,9 @@ function resolveRoomRightPanel({
         onClosePanel={() => room.setRoomPanel(null)}
         onSelectView={room.setRoomPanel}
         ctx={messageCtx}
+        paging={room.transcript.paging.thread}
+        workspaceId={workspaceId}
+        conversationId={conversationId}
         readOnlyFooter={room.selectedThreadSafety.readOnly
           ? <NativeThreadReadOnlyFooter safety={room.selectedThreadSafety} onNewThread={room.startNewNativeThread} />
           : undefined}
@@ -329,7 +334,8 @@ export function DirectMessageExperience({
     roster,
     thread,
     conversationType,
-
+    conversationId,
+    workspaceId: activeWorkspaceId,
     messageCtx,
       })
       const externalPanelOpen = Boolean(externalRightPanel)
@@ -372,6 +378,7 @@ export function DirectMessageExperience({
         onMessages={transcript.applyLiveRoomMessages}
         onRoom={transcript.applyRoomSummary}
         onPaging={transcript.setPaging}
+        onLinkedMessage={room.setLinkedMessageId}
       />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
       <RoomTranscriptProvider value={transcript.messages}>

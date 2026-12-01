@@ -9,17 +9,34 @@ const mocks = vi.hoisted(() => ({
   activeStreams: undefined as unknown,
   queryCalls: [] as { name: string; args: unknown }[],
 }))
+/** Turns a test's list of rows into the page the window reads, keeping its identity between renders as Convex does. */
+const pages = new WeakMap<object, unknown>()
+function pageOf(result: { results: unknown[]; status: string }) {
+  if (result.status === 'LoadingFirstPage') return undefined
+  if (!pages.has(result)) {
+    pages.set(result, {
+      messages: result.results, complete: result.status === 'Exhausted',
+      positions: result.results.map((_, index) => ({ createdAt: 1_000 - index, insertedAt: 1_000 - index })),
+    })
+  }
+  return pages.get(result)
+}
 vi.mock('./usePublicStreamMetrics', () => ({ usePublicStreamMetrics: () => {} }))
 vi.mock('convex/react', () => ({
   useQuery: (query: Parameters<typeof getFunctionName>[0], args: unknown) => {
     const name = getFunctionName(query)
     mocks.queryCalls.push({ name, args })
     if (name === 'chat/personal:getSummary') return mocks.summary
-    if (name === 'platform/uiSettings:mine') return { personalChatParallelReadsRevision: 'parallel-reads-v1' }
+    if (name === 'platform/uiSettings:mine') return {}
     if (name === 'chat/personal:activePublicStreams') return mocks.activeStreams
     return undefined
   },
-  usePaginatedQuery: mocks.paginate,
+  useConvex: () => ({}),
+  useQueries: (queries: Record<string, { query: unknown; args: Record<string, unknown> }>) => Object.fromEntries(
+    Object.entries(queries).map(([key, { query, args: { direction: _direction, limit, newest: _newest, oldest: _oldest, ...args } }]) => (
+      [key, pageOf(mocks.paginate(query, args, { limit }))]
+    )),
+  ),
 }))
 
 import { usePersonalConversationTranscript } from './usePersonalConversationTranscript'
@@ -41,7 +58,7 @@ test('reads a conversation named by id, without a route, and projects its live r
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   mocks.summary = { _id: conversationId, workspaceId: 'workspace' }
   const reply = { _id: 'reply', conversationId, role: 'assistant', status: 'generating', content: '', parts: [] }
-  mocks.paginate.mockReturnValue({ results: [{ message: reply, contextUser: null, outputs: [] }], status: 'Exhausted', loadMore: vi.fn() })
+  mocks.paginate.mockReturnValue({ results: [{ message: reply, contextUser: null, outputs: [] }], status: 'Exhausted' })
   mocks.activeStreams = [{
     assistantMessageId: 'reply', runId: 'run', executionGeneration: 1, receiptId: 'receipt',
     invocation: 1, sequence: 3, text: 'Live note answer',
@@ -76,7 +93,7 @@ test('idle conversations never subscribe to live streams and malformed ids are n
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   mocks.summary = { _id: conversationId, workspaceId: 'workspace' }
   const reply = { _id: 'reply', conversationId, role: 'assistant', status: 'completed', content: 'Done', parts: [] }
-  mocks.paginate.mockReturnValue({ results: [{ message: reply, contextUser: null, outputs: [] }], status: 'Exhausted', loadMore: vi.fn() })
+  mocks.paginate.mockReturnValue({ results: [{ message: reply, contextUser: null, outputs: [] }], status: 'Exhausted' })
   let observed!: ReturnType<typeof usePersonalConversationTranscript>
   function Consumer({ id }: { id: string }) {
     const result = usePersonalConversationTranscript({ workspaceId: 'workspace', conversationId: id, canQuery: true, canRead: true })

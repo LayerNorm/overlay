@@ -297,7 +297,7 @@ export function nativePersonalViewFromState({ legacy, transcript, state, enabled
     state: ReturnType<typeof useNativePersonalTranscript>
   }) {
   const view = buildNativeTranscriptView(state.projection, [...journal.values()])
-  if (!enabled) return { ...legacy, canonicalView: undefined, getResponsesForExchange: undefined, pagination: undefined }
+  if (!enabled) return { ...legacy, canonicalView: undefined, getResponsesForExchange: undefined, paging: undefined }
   return {
     generationResults: view.generationResults, exchangeModes: view.exchangeModes,
     exchangeModels: view.exchangeModels, exchangeGenTypes: view.exchangeGenTypes,
@@ -307,7 +307,7 @@ export function nativePersonalViewFromState({ legacy, transcript, state, enabled
       primaryMessages: view.primaryMessages, generationResults: view.generationResults,
       hydrated: transcript.status === 'ready' || transcript.status === 'unavailable' || state.localOnlyScope,
     },
-    pagination: state.scopeMatches ? transcript : undefined,
+    paging: state.scopeMatches ? transcript.paging : undefined,
   }
 }
 
