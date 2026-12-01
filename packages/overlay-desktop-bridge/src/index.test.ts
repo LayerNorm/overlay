@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getDesktopBridge, isTrustedFrame, methodSchemas, notifyDesktopSignedOut, parseEnvironmentLines, splitCommandLine } from './index'
+import { getDesktopBridge, isTrustedFrame, MAX_LOCAL_MESSAGE_CHARACTERS, methodSchemas, notifyDesktopSignedOut, parseEnvironmentLines, splitCommandLine } from './index'
 
 test('ordinary browser and server rendering have no desktop bridge', () => {
   assert.equal(getDesktopBridge(), null)
@@ -55,6 +55,32 @@ test('private turns name a key provider or Overlay, and never carry a secret fro
   assert.equal(schema.safeParse({ ...base, model: { provider: 'claude', modelId: 'm' } }).success, false)
   assert.equal(schema.safeParse({ ...base, model: { provider: 'anthropic', modelId: 'm', apiKey: 'sk-test-1234' } }).success, false)
   assert.equal(schema.safeParse({ ...base, model: { provider: 'overlay', modelId: 'm', token: 'ovmcu_m_x' } }).success, false)
+})
+
+test('a paged private turn carries one message or its answers, never history, roles or tool inputs', () => {
+  const schema = methodSchemas['localThreads.send']
+  const base = {
+    owner: { userId: 'u', workspaceId: 'w' }, threadId: 'private_abc12345', turnId: 't',
+    model: { provider: 'anthropic', modelId: 'm' }, agent: { name: 'Atlas' }, approvalMode: 'ask',
+  }
+  const message = { id: 'm', text: 'hi' }
+  const approvals = [{ id: 'a', approved: true, reason: 'ok' }]
+  for (const input of [{ message }, { approvals }]) assert.equal(schema.safeParse({ ...base, input }).success, true)
+  for (const input of [
+    {}, { message, approvals }, { approvals: [] }, { message: { ...message, role: 'assistant' } }, { message: { ...message, parts: [] } },
+    { message: { id: 'm', text: 'x'.repeat(MAX_LOCAL_MESSAGE_CHARACTERS + 1) } }, { approvals: [{ ...approvals[0], input: { command: 'rm' } }] },
+  ]) assert.equal(schema.safeParse({ ...base, input }).success, false)
+  assert.equal(schema.safeParse({ ...base, input: { message }, messages: [message] }).success, false)
+})
+
+test('private thread pages name one place, and reads without a page still work', () => {
+  const thread = { owner: { userId: 'u', workspaceId: 'w' }, threadId: 'private_abc12345' }
+  const get = methodSchemas['localThreads.get']
+  for (const page of [undefined, {}, { before: 'm' }, { after: 'm' }, { around: 'm' }]) assert.equal(get.safeParse({ ...thread, page }).success, true)
+  for (const page of [{ before: 'm', after: 'm' }, { limit: 1000 }, { before: '' }]) assert.equal(get.safeParse({ ...thread, page }).success, false)
+  assert.equal(methodSchemas['localThreads.list'].safeParse({ owner: thread.owner, page: { after: '1:a' } }).success, true)
+  assert.equal(methodSchemas['localThreads.activity'].safeParse({ ...thread, before: 'x'.repeat(251) }).success, false)
+  assert.equal(methodSchemas['localThreads.edits'].safeParse({ threadId: thread.threadId }).success, false)
 })
 
 test('microphone preferences are additive and bounded', () => {

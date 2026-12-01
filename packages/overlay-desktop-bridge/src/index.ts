@@ -21,6 +21,11 @@ export const capabilities = [
   "localMcp",
   /** Private threads can call Overlay's models and provider connections through Overlay's servers. */
   "modelRelay",
+  /**
+   * Private threads are read in pages and a send carries only what is new. `localThreads.get` takes `page`,
+   * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity` and `edits` exist.
+   */
+  "localThreadPages",
   "updates",
   "diagnostics",
 ] as const;
@@ -51,6 +56,30 @@ export const localModelSources = [
   "overlay",
 ] as const;
 export type LocalModelSource = (typeof localModelSources)[number];
+/** A page's `older`, `newer` or `next` value, sent back unchanged. */
+const cursor = z.string().min(1).max(250);
+const localTurn = {
+  ...thread,
+  turnId: id,
+  /** The desktop adds the key or a token for Overlay's model relay; the page never holds them. */
+  model: z
+    .object({
+      provider: z.enum(localModelSources),
+      modelId: z.string().trim().min(1).max(200),
+    })
+    .strict(),
+  agent: z
+    .object({
+      name: z.string().trim().min(1).max(200),
+      instructions: z.string().max(50_000).optional(),
+      /** The agent's grant includes MCP servers: this computer's local MCP servers join the turn. */
+      localMcp: z.boolean().optional(),
+    })
+    .strict(),
+  approvalMode: z.enum(["ask", "auto"]),
+};
+/** About a million tokens, more than models can read at once. Longer text can go in a file in the thread's folder. */
+export const MAX_LOCAL_MESSAGE_CHARACTERS = 4_000_000;
 const localFolder = z.string().trim().min(1).max(4096).startsWith("/");
 export const methodSchemas = {
   handshake: empty,
@@ -144,39 +173,85 @@ export const methodSchemas = {
     .strict(),
   /** Opens the system's folder dialog. Choosing a folder is the person's consent to let agents work in it. */
   "localComputer.chooseFolder": empty,
-  "localThreads.list": z.object({ owner }).strict(),
-  "localThreads.get": z.object(thread).strict(),
+  /** Without `page`, the newest 500 threads. With it (`localThreadPages`), one page. */
+  "localThreads.list": z
+    .object({ owner, page: z.object({ after: cursor.optional() }).strict().optional() })
+    .strict(),
+  /** Without `page`, every message. With it (`localThreadPages`), the latest page or the one it names. */
+  "localThreads.get": z
+    .object({
+      ...thread,
+      page: z
+        .union([
+          z.object({ before: id }).strict(),
+          z.object({ after: id }).strict(),
+          z.object({ around: id }).strict(),
+          z.object({}).strict(),
+        ])
+        .optional(),
+    })
+    .strict(),
+  /** Needs `localThreadPages`: totals for the whole thread, with its newest tool calls or the ones before a cursor. */
+  "localThreads.activity": z
+    .object({ ...thread, before: cursor.optional() })
+    .strict(),
+  /** Needs `localThreadPages`: a page of the files the thread changed. */
+  "localThreads.edits": z
+    .object({ ...thread, after: cursor.optional() })
+    .strict(),
   /** Choosing "Not synced" before the first message creates the thread on this computer only. */
   "localThreads.create": z
     .object({ ...thread, agentId: id, folder: localFolder.nullable() })
     .strict(),
-  "localThreads.send": z
-    .object({
-      ...thread,
-      turnId: id,
-      /** The whole transcript as the page holds it (AI SDK UI messages). */
-      messages: z
-        .array(z.record(z.string(), z.unknown()))
-        .min(1)
-        .max(2000),
-      /** The desktop adds the key or a token for Overlay's model relay; the page never holds them. */
-      model: z
-        .object({
-          provider: z.enum(localModelSources),
-          modelId: z.string().trim().min(1).max(200),
-        })
-        .strict(),
-      agent: z
-        .object({
-          name: z.string().trim().min(1).max(200),
-          instructions: z.string().max(50_000).optional(),
-          /** The agent's grant includes MCP servers: this computer's local MCP servers join the turn. */
-          localMcp: z.boolean().optional(),
-        })
-        .strict(),
-      approvalMode: z.enum(["ask", "auto"]),
-    })
-    .strict(),
+  "localThreads.send": z.union([
+    /**
+     * Needs `localThreadPages`: one new message, or an answer to every action the latest reply is waiting for. The
+     * rest of the thread comes from this computer, which checks the answers against it.
+     */
+    z
+      .object({
+        ...localTurn,
+        input: z.union([
+          z
+            .object({
+              message: z
+                .object({
+                  id,
+                  text: z.string().min(1).max(MAX_LOCAL_MESSAGE_CHARACTERS),
+                })
+                .strict(),
+            })
+            .strict(),
+          z
+            .object({
+              approvals: z
+                .array(
+                  z
+                    .object({
+                      id,
+                      approved: z.boolean(),
+                      reason: z.string().max(10_000).optional(),
+                    })
+                    .strict(),
+                )
+                .min(1)
+                .max(1_000),
+            })
+            .strict(),
+        ]),
+      })
+      .strict(),
+    /**
+     * Apps before `localThreadPages` (0.8.0 and earlier): the whole transcript as the page holds it. Delete this once
+     * the minimum supported desktop app has `localThreadPages`.
+     */
+    z
+      .object({
+        ...localTurn,
+        messages: z.array(z.record(z.string(), z.unknown())).min(1).max(2000),
+      })
+      .strict(),
+  ]),
   "localThreads.stop": z.object(thread).strict(),
   /** Renames a thread, or changes its folder before the first message. */
   "localThreads.update": z
@@ -290,6 +365,31 @@ export type LocalThreadMessage = {
   parts: Array<{ type: string } & Record<string, unknown>>;
   metadata?: unknown;
 };
+export type LocalThreadToolCall = {
+  messageId: string;
+  toolCallId: string;
+  name: string;
+  /** The AI SDK's tool part state. */
+  state: string;
+  input?: unknown;
+  /** Without the images tools return. */
+  output?: unknown;
+};
+export type LocalThreadActivity = {
+  plan: {
+    steps: { id: string; title: string; status: string }[];
+    phase: "active" | "waiting" | "ended";
+  } | null;
+  /** For the whole thread, not just this page. */
+  totals: { calls: number; files: number; added: number; removed: number };
+  /** Oldest first; `older` continues before them. */
+  calls: LocalThreadToolCall[];
+  older: string | null;
+};
+export type LocalThreadEdits = {
+  edits: { path: string; added: number; removed: number }[];
+  next: string | null;
+};
 export type LocalThreadTurnState = "running" | "finished" | "stopped" | "error";
 export type LocalModelKeys = Record<LocalModelProvider, boolean>;
 /** What an AI tool keeps on this computer, and what it becomes in Overlay when imported. */
@@ -374,12 +474,23 @@ export type Results = {
   "localComputer.requestPermission": LocalComputerStatus;
   "localComputer.setKeepAvailable": LocalComputerStatus;
   "localComputer.chooseFolder": { path: string } | null;
-  "localThreads.list": { threads: LocalThread[]; running: string[] };
+  "localThreads.list": {
+    threads: LocalThread[];
+    running: string[];
+    /** Continues after the last thread. Only for a page. */
+    next?: string | null;
+  };
+  /** Oldest message first. */
   "localThreads.get": {
     thread: LocalThread;
     messages: LocalThreadMessage[];
     running: boolean;
+    /** The message ids to ask for pages `before` and `after`, or null at that end. Only for a page. */
+    older?: string | null;
+    newer?: string | null;
   };
+  "localThreads.activity": LocalThreadActivity;
+  "localThreads.edits": LocalThreadEdits;
   "localThreads.create": { thread: LocalThread };
   "localThreads.send": { turnId: string };
   "localThreads.stop": { stopped: boolean };
@@ -423,7 +534,12 @@ export type Events = {
     error?: string;
   };
   /** The thread list of this person in this workspace changed. */
-  "localThreads.threads": { userId: string; workspaceId: string };
+  "localThreads.threads": {
+    userId: string;
+    workspaceId: string;
+    /** Set when the change is a deleted thread (`localThreadPages`). */
+    deletedThreadId?: string;
+  };
 };
 export interface DesktopBridge {
   handshake(): Promise<Handshake>;

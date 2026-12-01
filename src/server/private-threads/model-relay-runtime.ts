@@ -29,6 +29,13 @@ export async function privateModelAccessRefusal(claims: Pick<PrivateModelClaims,
   return { ok: false, status: 402, code: access.state, message: EXECUTION_ACCESS_MESSAGES[access.state] } as const
 }
 
+/** How much the model can read at once, so the computer knows when to summarize. Connections aren't in the catalog. */
+export async function catalogContextWindow(modelId: string): Promise<number | null> {
+  const model = isByokModelId(modelId) ? null : await getGatewayCatalogModel(modelId).catch((_error) => null)
+  const window = model?.type === 'language' ? model.contextWindow : undefined
+  return Number.isSafeInteger(window) && window! > 0 ? window! : null
+}
+
 const PAID_ONLY = { ok: false, status: 402, code: 'paid_plan_required', message: 'Overlay’s models and connected providers in private threads need a paid workspace. Use an API key saved on this computer instead.' } as const
 
 const NO_PERMISSION = { ok: false, status: 403, code: 'model_not_allowed', message: 'You don’t have permission to use this agent’s model.' } as const
