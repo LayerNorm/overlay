@@ -300,7 +300,7 @@ test('act context service builds model history without current turn or other ass
     parts: [{ type: 'text', text: 'current prompt' }],
   }
 
-  const messages = await service.buildMessagesForModel({
+  const { messages } = await service.buildMessagesForModel({
     conversationId: 'conversation_1' as Id<'conversations'>,
     historyBaseModelId: 'claude-sonnet-4-6',
     latestTurnId: 'turn_current',
@@ -315,6 +315,35 @@ test('act context service builds model history without current turn or other ass
     'old_assistant_same_model',
     'latest',
   ])
+})
+
+test('act context service pages the thread instead of loading the whole chat, and always sends the new message', async () => {
+  const reads: unknown[] = []
+  const service = new ActContextService({
+    repository: repository(),
+    threadMemory: { readHistory: async (scope, args) => {
+      reads.push({ scope, args })
+      const position = (createdAt: number) => ({ createdAt, creationTime: createdAt })
+      return {
+        rows: [
+          { id: 'this-turn', position: position(3), role: 'user', turnId: 'turn_current', content: 'current persisted' },
+          { id: 'answer', position: position(2), role: 'assistant', turnId: 'turn_old', content: 'old answer', modelId: 'model-a' },
+        ],
+        next: null, rowsRead: 2, summary: null, summaryClaimed: false,
+      }
+    } },
+  })
+  const latest: UIMessage = { id: 'latest', role: 'user', parts: [{ type: 'text', text: 'current prompt' }] }
+  const { messages, summarizeUntil, replyModelId } = await service.buildMessagesForModel({
+    conversationId: 'conversation_1' as Id<'conversations'>, latestTurnId: 'turn_current', latestUserMessage: latest,
+    requestMessages: [latest], targetModelId: 'model-a', userId: 'user_1', workspaceId: 'ws', budgetTokens: 10_000,
+  })
+  assert.deepEqual(messages.map((message) => message.id), ['answer', 'latest'])
+  assert.equal(summarizeUntil, null)
+  assert.equal(replyModelId, 'model-a')
+  assert.deepEqual(reads, [{
+    scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' }, args: { replyModelId: 'model-a' },
+  }])
 })
 
 test('act context service keeps auto retrieval enabled when external provider context is disabled', async () => {

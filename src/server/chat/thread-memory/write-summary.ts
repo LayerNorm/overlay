@@ -10,7 +10,6 @@ import type { ActFinishedUsage } from '@/server/conversations/ActUsagePolicy'
 import { logger } from '@/server/observability/logger'
 import { summarizeErrorForLog } from '@/shared/security/safe-log'
 import {
-  estimateTextTokens,
   THREAD_SUMMARY_BATCH_MAX_TOKENS,
   THREAD_SUMMARY_MAX_CHARS,
   threadSummaryScopeKey,
