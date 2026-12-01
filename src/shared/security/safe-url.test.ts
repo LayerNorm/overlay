@@ -20,6 +20,11 @@ test('routeForTelemetry redacts identifier-shaped route segments', () => {
   assert.equal(routeForTelemetry('/app/files/file_123'), '/app/files/:id')
   assert.equal(routeForTelemetry('/share/c/verylongprivate_share_token_123'), '/share/c/:id')
   assert.equal(routeForTelemetry('/app/pricing'), '/app/pricing')
+  assert.equal(routeForTelemetry('/compare/ai-employee-platforms'), '/compare/ai-employee-platforms')
+  assert.equal(routeForTelemetry('/app/agents/k57abc123def456ghi789jkl012mno34'), '/app/agents/:id')
+  assert.equal(routeForTelemetry('/app/agents/abcdef12-3456-4789-abcd-ef0123456789'), '/app/agents/:id')
+  assert.equal(routeForTelemetry('/app/w/acme/chat'), '/app/w/:workspace/chat')
+  assert.equal(routeForTelemetry('/w/acme/personal/agents'), '/w/:workspace/personal/agents')
 })
 
 test('sameOriginPathUrl rejects network-path and external URLs', () => {

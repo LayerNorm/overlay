@@ -44,6 +44,7 @@ export default defineConfig({
       'src/shared/chat/public-stream-projection.test.ts',
       'src/shared/chat/public-stream-updates.test.ts',
       'src/components/providers/useLivePublicStreams.test.tsx',
+      'src/components/providers/VercelInsights.test.tsx',
       'src/server/app-api/v1/conversations/stop/route.test.ts',
       'src/server/app-api/v1/conversations/route.test.ts',
       'src/server/app-api/v1/agent-asks/route.test.ts',
