@@ -43,7 +43,7 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
       </span>
     )
   return (
-    <div data-slot="tool-approval" role="group" aria-label={label} className={`w-full px-1 ${className ?? ''}`}>
+    <div data-slot="tool-approval" role="group" aria-label={label} className={`w-full pr-1 ${className ?? ''}`}>
       <ApprovalRow
         key={several ? 'several' : described[0]?.id}
         label={label}

@@ -4,7 +4,12 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Add a mockup (not implemented) of a message box that starts at one line, simpler composer and @ menus, written titles for private threads, and replies that line up with the agent's name. App mockups now use the app's real default colors.
+- Start the message box at one line and let it grow, in a color that stands out from the page. Its controls, computer, folder, sync and @ menus now share one simple style, with explanations in tooltips, sync on the right below the box, and a single Generate media option.
+- Make Web search, Computer browser and Generate media in the + menu work in agent threads, where choosing them did nothing. They ask the agent to use a tool but never give it one; in personal chat, Generate media now works the same way, and image and video modes stay in the model menu.
+- Give private threads written titles instead of a copy of the first message, from the next Agent Host and desktop release. The thread's own model writes the title, so the message isn't sent anywhere new; it's one small extra model call per thread.
+- Line up replies, tool rows and approvals with the left edge of the agent's name everywhere on the web and in the desktop app.
+- Show when text an agent wants to type into a terminal also presses Enter, including through a hidden new line, before it's approved.
+- Make app mockups use the app's real default colors.
 - Fix app mockups showing "Could not open your agent" when an agent had no sample thread, as in Personal. Opening an agent or starting a thread now works for every agent, and the private thread mockup opens on an approval.
 - Add the agent sidebar to private (not synced) threads, so the agent's model, instructions, tools and permissions can be changed there. Auto now works in private threads, which always asked before. Assignments and Files stay out because they need a synced thread.
 - Make approvals look like tool rows in synced threads, private threads and personal chats: one line with Approve and Deny, which opens to show the whole command and every input. Actions waiting together share a row; private threads can also approve or deny each one separately.

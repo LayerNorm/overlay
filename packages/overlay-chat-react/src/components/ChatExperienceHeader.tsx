@@ -541,7 +541,7 @@ function modelPickerPlacement(placement: ChatModelPickerProps['placement'] = 'he
       tooltipLabel: 'Choose model (⇧⌘/)',
       tooltipSide: 'top' as const,
       triggerVariant: 'ghost' as const,
-      triggerClass: unstyledButton('flex h-9 min-w-0 max-w-44 items-center gap-1.5 rounded-lg px-2.5 text-left text-xs leading-none text-(--muted) transition-colors hover:bg-(--surface-muted) hover:text-(--foreground)'),
+      triggerClass: unstyledButton('flex h-9 min-w-0 max-w-44 sm:max-w-72 items-center gap-1.5 rounded-lg px-2.5 text-left text-xs leading-none text-(--muted) transition-colors hover:bg-(--surface-muted) hover:text-(--foreground)'),
       popoverAlign: 'end' as const,
     }
   }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
-import { CloudOff, Folder, FolderPlus, KeyRound, Laptop, MoreHorizontal, Trash2, Check, ChevronDown } from 'lucide-react'
+import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Trash2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
@@ -26,6 +26,7 @@ import { ChatComposer } from '../ChatComposer'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
+import { FolderMenu, folderPlace } from '../ComposerMenus'
 import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
 import { DesktopChatTransport, type PrivateTurnSettings } from './desktop-chat-transport'
 import { pendingPrivateApprovals, privateApprovalMode, privateThreadRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
@@ -265,12 +266,12 @@ function PrivateThreadView({ bridge, owner, agent, initial, headerActions, panel
               onInputChange: setInput, onMentionsChange: NOOP, onPaste: NOOP, hasComposerText: Boolean(input.trim()),
             }}
             toolState={{
-              showAttachMenu: false, setShowAttachMenu: NOOP, attachMenuRef: { current: null }, selectedToolIds: [],
+              selectedToolIds: [],
               memoryEnabled: false, capabilities: { ...capabilities, memory: false, vectorSearch: false },
               onToggleTool: NOOP, onToggleMemory: NOOP, onRemoveTool: NOOP,
             }}
             modeState={{
-              onModeChange: NOOP, generationChip: null, setGenerationChip: NOOP, showModeMenu: false,
+              generationChip: null, setGenerationChip: NOOP, showModeMenu: false,
               setShowModeMenu: NOOP, modeMenuRef: { current: null }, onNavigateMode: NOOP,
             }}
             actions={{
@@ -392,58 +393,39 @@ function PrivateThreadFooter({ bridge, thread, started, busy, onFolder }: {
   )
   if (started) {
     return (
-      <div className="mt-1.5 flex min-w-0 items-center gap-0.5 px-1">
+      <>
         {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
         {fixed(<Folder size={12} strokeWidth={1.75} className="shrink-0" />, folderLabelText)}
+        <span className="flex-1" />
         <NotSyncedLabel />
-      </div>
+      </>
     )
   }
   const folders = thisComputer.folders.filter((path) => path !== thread.folder)
   return (
-    <div className="mt-1.5 flex min-w-0 items-center gap-0.5 px-1">
+    <>
       {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs" aria-label="Folder this thread works in" disabled={busy} className="h-6 max-w-[220px] gap-1.5 px-1.5 text-[11px] font-normal text-(--muted)">
-            <Folder size={12} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">{folderLabelText}</span>
-            <ChevronDown size={11} className="shrink-0 opacity-60" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-[420px] w-80 overflow-y-auto">
-          <DropdownMenuItem onSelect={() => void onFolder(null)} className="gap-2 text-xs">
-            <Folder size={14} strokeWidth={1.75} className="opacity-60" />
-            <span className="min-w-0 flex-1 truncate">Overlay Files</span>
-            {!thread.folder ? <Check size={13} /> : null}
-          </DropdownMenuItem>
-          {thread.folder ? (
-            <DropdownMenuItem className="gap-2 text-xs">
-              <Laptop size={14} strokeWidth={1.75} />
-              <span className="min-w-0 flex-1"><span className="block truncate">{folderName(thread.folder)}</span><span className="block truncate text-[11px] text-(--muted-light)">{thread.folder}</span></span>
-              <Check size={13} />
-            </DropdownMenuItem>
-          ) : null}
-          {folders.map((path) => (
-            <DropdownMenuItem key={path} onSelect={() => void onFolder(path)} className="gap-2 text-xs">
-              <Laptop size={14} strokeWidth={1.75} />
-              <span className="min-w-0 flex-1"><span className="block truncate">{folderName(path)}</span><span className="block truncate text-[11px] text-(--muted-light)">{path}</span></span>
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuItem onSelect={() => {
-            // The system folder dialog; choosing a folder there is the person's consent to work in it.
-            void bridge.call('localComputer.chooseFolder', undefined).then((chosen) => { if (chosen) void onFolder(chosen.path) }).catch(NOOP)
-          }} className="gap-2 text-xs text-(--muted)">
-            <FolderPlus size={14} strokeWidth={1.75} />
-            Choose folder…
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <FolderMenu
+        label={folderLabelText}
+        disabled={busy}
+        items={[
+          { key: 'files', title: 'Overlay Files', selected: !thread.folder, onSelect: () => void onFolder(null) },
+          ...(thread.folder ? [thread.folder, ...folders] : folders).map((path) => ({
+            key: path, title: folderName(path), ...folderPlace({ source: 'mac', path }),
+            selected: path === thread.folder, onSelect: () => void onFolder(path),
+          })),
+        ]}
+        onChoose={() => {
+          // The system folder dialog; choosing a folder there is the person's consent to work in it.
+          void bridge.call('localComputer.chooseFolder', undefined).then((chosen) => { if (chosen) void onFolder(chosen.path) }).catch(NOOP)
+        }}
+      />
+      <span className="flex-1" />
       <CloudSyncChoice
         synced={false}
         disabled={busy || switcher.switching || !thisComputer.environmentId}
         onChoose={() => void switcher.makeSynced({ agentId: thread.agentId, threadId: thread.id, folder: thread.folder, environmentId: thisComputer.environmentId })}
       />
-    </div>
+    </>
   )
 }

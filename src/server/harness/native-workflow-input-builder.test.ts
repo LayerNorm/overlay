@@ -172,6 +172,18 @@ test('a shared tab never reaches a child run', async () => {
   expect(child.messages).toEqual([{ role: 'user', content: 'Help' }])
 })
 
+test('chosen tools are asked for in the instructions, without changing which tools the agent has', async () => {
+  const requested = await buildNativeHarnessWorkflowInput({ ...tabArgs, requestedToolIds: ['web_search', 'media'] })
+  expect(requested.instructions).toContain('Web search')
+  expect(requested.instructions).toContain('Generate media')
+  expect(requested.definitions.map(definition => definition.name)).toEqual(['read_file'])
+  expect(mocks.prepare.mock.calls.at(-1)![0]).not.toHaveProperty('requestedToolIds')
+
+  mocks.server.appData.repositories.conversations.getLatestAgentRun.mockResolvedValue({ ...run, harnessRunId: 'workspace:run' })
+  const child = await buildNativeHarnessWorkflowInput({ ...tabArgs, requestedToolIds: ['media'], parentRunId: 'workspace:parent-run' })
+  expect(child.instructions).toBe('Complete system prompt')
+})
+
 test('rejects a stored triggering message with a different human principal', async () => {
   mocks.prepare.mockResolvedValueOnce({
     room: {

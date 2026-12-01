@@ -12,7 +12,6 @@ const { create } = createRequire(import.meta.url)('react-test-renderer') as {
 const fileInputRef = createRef<HTMLInputElement>()
 const docInputRef = createRef<HTMLInputElement>()
 const textareaRef = createRef<never>()
-const attachMenuRef = createRef<HTMLDivElement>()
 const modeMenuRef = createRef<HTMLDivElement>()
 const attachedImages: never[] = []
 const pendingChatDocuments: never[] = []
@@ -33,10 +32,10 @@ function props(overrides: { send?: () => void; input?: Partial<ChatComposerProps
       blockedComposerContent: null, ...overrides.runtime },
     inputState: { replyContext: null, setReplyContext: () => {}, textareaRef, input: '', inputRevision: 0,
       onInputChange: () => {}, onMentionsChange: () => {}, onPaste: () => {}, hasComposerText: false, ...overrides.input },
-    toolState: { showAttachMenu: false, setShowAttachMenu: () => {}, attachMenuRef, selectedToolIds: [], memoryEnabled: false,
+    toolState: { selectedToolIds: [], memoryEnabled: false,
       capabilities, onToggleTool: () => {}, onToggleMemory: () => {}, onRemoveTool: () => {},
       ...(overrides.attachMenuExtra ? { attachMenuExtra: overrides.attachMenuExtra } : {}) },
-    modeState: { onModeChange: () => {}, generationChip: null, setGenerationChip: () => {}, showModeMenu: false,
+    modeState: { generationChip: null, setGenerationChip: () => {}, showModeMenu: false,
       setShowModeMenu: () => {}, modeMenuRef, onNavigateMode: () => {} },
     actions: { onStop: () => {}, onSend: overrides.send ?? (() => {}) },
     surface: { mentionCategories: [], contextUsage: overrides.contextUsage === undefined ? { usedTokens: 10, contextWindow: 100 } : overrides.contextUsage },

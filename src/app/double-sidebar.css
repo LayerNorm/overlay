@@ -81,11 +81,6 @@
     }
   }
 
-  [data-app-shell]:has([data-double-sidebar]) [data-slot='prompt-input'] {
-    background: var(--shell-chrome);
-    border-color: var(--shell-outline);
-  }
-
   html[data-desktop='mac'] [data-app-shell]:has([data-double-sidebar]) {
     padding-top: 32px;
   }

@@ -29,6 +29,7 @@ import {
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
 import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
+import { titleFrom, writeTitle } from './private-threads-title.js'
 import { PrivateThreadStore } from './private-threads-store.js'
 import {
   privateRequestSchema,
@@ -72,6 +73,8 @@ export class PrivateThreadService {
   private readonly runs = new Map<string, Run>()
   /** Terminal sessions each thread started, kept while it waits for an approval. */
   private readonly terminals = new Map<string, Set<string>>()
+  /** Titles being written. They run beside the reply, so neither waits for the other. */
+  private readonly titles = new Map<string, { controller: AbortController; done: Promise<void> }>()
   private readonly localMcp: LocalMcpServers
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
@@ -127,6 +130,7 @@ export class PrivateThreadService {
       case 'delete': {
         const run = this.runs.get(request.threadId)
         if (run) { run.controller.abort(); await run.done }
+        await this.stopTitle(request.threadId)
         const deleted = store.delete(request.owner, request.threadId)
         if (deleted) await this.stopTerminals(request.threadId)
         if (deleted) this.options.emit({ kind: 'threads', owner: request.owner })
@@ -154,6 +158,8 @@ export class PrivateThreadService {
       store.update(request.owner, thread.id, { model, ...(title ? { title } : {}) })
       this.options.emit({ kind: 'threads', owner: request.owner })
     }
+
+    if (title) this.startTitle(request, messages, title)
 
     const controller = new AbortController()
     const run: Run = { turnId: request.turnId, controller, done: Promise.resolve() }
@@ -232,6 +238,29 @@ export class PrivateThreadService {
     emit({ kind: 'turn', threadId, turnId, state: signal.aborted ? 'stopped' : failure ? 'error' : 'finished', ...(failure ? { error: failure } : {}) })
   }
 
+  /** Replaces the placeholder title with a written one, unless the person renamed the thread first. */
+  private startTitle(request: SendRequest, messages: PrivateUIMessage[], placeholder: string): void {
+    const { store, emit, log } = this.options
+    const { owner, threadId } = request
+    const controller = new AbortController()
+    const write = async () => {
+      const title = await writeTitle((this.options.createModel ?? createModel)(request.model), messages, controller.signal)
+      if (!title || controller.signal.aborted || store.get(owner, threadId)?.title !== placeholder) return
+      store.update(owner, threadId, { title })
+      emit({ kind: 'threads', owner })
+    }
+    const done = write()
+      .catch((error: unknown) => { if (!controller.signal.aborted) log?.(`Title not written: ${publicError(error)}`) })
+      .finally(() => { if (this.titles.get(threadId)?.controller === controller) this.titles.delete(threadId) })
+    this.titles.set(threadId, { controller, done })
+  }
+
+  private async stopTitle(threadId: string): Promise<void> {
+    const title = this.titles.get(threadId)
+    title?.controller.abort()
+    await title?.done
+  }
+
   private rememberTerminal(threadId: string, id: string): void {
     const ids = this.terminals.get(threadId) ?? new Set<string>()
     this.terminals.set(threadId, ids.add(id))
@@ -274,6 +303,7 @@ export class PrivateThreadService {
   async shutdown(): Promise<void> {
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
+    await Promise.all([...this.titles.keys()].map(threadId => this.stopTitle(threadId)))
     await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
     await this.localMcp.shutdown()
   }
@@ -350,13 +380,6 @@ export function withoutToolImages(messages: PrivateUIMessage[], options: { keepL
 function waitsForApproval(messages: PrivateUIMessage[]): boolean {
   const last = messages.at(-1)
   return last?.role === 'assistant' && last.parts.some(part => (part as { state?: unknown }).state === 'approval-requested')
-}
-
-function titleFrom(messages: PrivateUIMessage[]): string | null {
-  const text = messages.find(message => message.role === 'user')?.parts
-    .map(part => part.type === 'text' ? part.text : '').join(' ').replace(/\s+/g, ' ').trim()
-  if (!text) return null
-  return text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text
 }
 
 /** Provider errors can echo request details; keep the message and drop anything that looks like a key. */

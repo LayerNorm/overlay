@@ -151,7 +151,7 @@ function roomArgs(): Parameters<typeof useSendMessage>[0] {
     currentThreadRootId: null, currentPrincipalId: 'human', conversationId: 'room',
     participants: [], conversationType: 'channel', loading: false,
     conversationTitle: 'Room', soloAgentParticipant: null, messagesRef,
-    memoryEnabled: false, convexRoomSubscriptionEnabled: true,
+    memoryEnabled: false, requestedToolIds: [], convexRoomSubscriptionEnabled: true,
     loadMessages: async () => undefined, commitDraftConversation: noop,
     setAgentResponding: noop, setConversationTitle: noop,
     messages: [], mentions: [],
@@ -193,6 +193,15 @@ test('mounted room admission preserves draft, prevents duplicate saves and retai
   await act(async () => { saved.resolve({}); await send })
   assert.equal(hook.value.inputRef.current, '')
   assert.equal(hook.value.attachedImages[0]?.name, 'new.png')
+})
+
+test('tools chosen in the message box go with its messages, not with side-thread replies', async (t) => {
+  browser(t)
+  const post = t.mock.method(overlayAppClient.conversations, 'addMessage', async () => ({}))
+  const hook = await mount(t, useSendMessage, { ...roomArgs(), requestedToolIds: ['web_search', 'media'] })
+  await act(async () => { await hook.value('Find it') })
+  await act(async () => { await hook.value('A reply', { threadRootMessageId: 'root' }) })
+  assert.deepEqual(post.mock.calls.map((call) => (call.arguments[0] as { requestedToolIds?: string[] }).requestedToolIds), [['web_search', 'media'], undefined])
 })
 
 test('room sends clear typed text, attachments and stored draft before the acknowledgement', async (t) => {

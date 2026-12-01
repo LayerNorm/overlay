@@ -184,6 +184,6 @@ enrollment remains rejected.
 Node.js IPC channel; it opens no port, runs one AI SDK `ToolLoopAgent` per turn with this computer's tools, and calls
 the model the desktop names for that turn: a provider with the person's own key, or Overlay's model relay (Overlay's models or
 the agent's provider connection) with a short-lived token. It keeps transcripts in
-`<dir>/private-threads.sqlite`. It
+`<dir>/private-threads.sqlite`, and asks the same model for a short title after a thread's first message. It
 also starts the person's local (stdio) MCP servers when a turn's agent may use them, and stops them when idle or on
 exit. It is not meant to be started by hand. See `internal/develop/private-threads.md` in the Overlay repository.

@@ -13,6 +13,7 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Agent loop | `overlay-agent-host private --state-dir <userData>/private-threads`, started by Overlay Desktop with a Node.js IPC channel (no port) | `packages/overlay-agent-host/src/private-threads*.ts` |
 | Transcript | `private-threads.sqlite` in that folder (`node:sqlite`, Node 24), AI SDK UI messages saved after every step | `private-threads-store.ts` |
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
+| Titles | One call to the thread's own model after its first message | `private-threads-title.ts` |
 | Context | Before each step, `compactHarnessPrompt` (bridge protocol `agent-context.ts`, shared with the cloud harness) folds older history into a summary written by the thread's model once the prompt passes 80% of the model's context window; the summary and the last message it covers are saved on the thread, so later turns send only what follows it | `private-threads-context.ts` |
 | Overlay tools | Overlay's MCP server `/api/mcp`, called from the host with `@ai-sdk/mcp` for the length of one turn | host `private-threads-overlay-tools.ts`; server `src/server/mcp/private-thread-tools.ts` |
 | Local MCP servers | stdio servers the person runs on this computer: the list in `private-threads/local-mcp-servers.json` (name, command, arguments, folder, names of environment values), the values in one keychain entry per server (`local-mcp-env-<id>.enc`). The host starts them with the official MCP SDK's `StdioClientTransport` and `@ai-sdk/mcp`, shares a running server between turns, stops it after 10 idle minutes, when it is removed or changed, and on quit | desktop `local-mcp-servers.ts`, `private-threads-service.ts`; host `private-threads-local-mcp.ts` |
@@ -56,6 +57,10 @@ bumped.
   has connected tools or called the model, and the real reply takes over the same row. Scrolling follows synced threads
   (`usePrivateThreadScroll`): a sent message moves to the top and a streaming reply never moves the reader. The desktop
   app asks for model and tool access at the same time.
+- **The thread's own model writes its title.** On the first message the host saves the start of it as the title, then
+  makes one extra call to the same model, through the same route, beside the reply (`private-threads-title.ts`). The
+  message never goes to Overlay's title API. It is one small extra call, paid for like the thread's other calls. A failed, late (20 seconds) or unusable answer keeps
+  the first title, and a name the person chose is never replaced. Deleting the thread or quitting stops the call.
 - **Keys are checked, never read back.** `setKey` lists the provider's models with the key before storing it; the page
   only learns which providers have a key. Keys are per computer, not per Overlay account.
 - **Which source runs the model.** The agent's own model (`src/shared/agents/private-model.ts`). An agent on a provider
@@ -109,8 +114,8 @@ bumped.
   the last finished step. Signing out keeps threads on disk.
 - **The conversation is never stored by Overlay.** With a key on the computer, a private turn sends its transcript only
   to the chosen model provider. With a provider connection or Overlay's models, each call (messages and any file
-  contents the agent sends) passes through Overlay's servers to the provider and is not stored. The Cloud sync menu,
-  Settings → Desktop → Model keys and desktop setup say so.
+  contents the agent sends) passes through Overlay's servers to the provider and is not stored. The Cloud sync menu
+  (in the info tip beside Not synced), Settings → Desktop → Model keys and desktop setup say so.
   Overlay tools are called over `/api/mcp` with the arguments of each call; the page never holds the token, and the
   desktop sends it only to its own server's `/api/mcp`. Without a token (signed out, offline) the turn runs with this
   computer's tools only.

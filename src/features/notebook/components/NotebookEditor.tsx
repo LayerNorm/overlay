@@ -189,9 +189,7 @@ function NotebookChatComposer(props: NotebookAgentComposerRenderProps) {
   const textareaRef = useRef<ComposerProps['inputState']['textareaRef']['current']>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const docInputRef = useRef<HTMLInputElement | null>(null)
-  const attachMenuRef = useRef<HTMLDivElement | null>(null)
   const modeMenuRef = useRef<HTMLDivElement | null>(null)
-  const [showAttachMenu, setShowAttachMenu] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
 
   return (
@@ -237,9 +235,6 @@ function NotebookChatComposer(props: NotebookAgentComposerRenderProps) {
         hasComposerText: props.canSend,
       }}
       toolState={{
-        showAttachMenu,
-        setShowAttachMenu,
-        attachMenuRef,
         selectedToolIds: [],
         memoryEnabled: true,
         capabilities: DEFAULT_OVERLAY_CAPABILITIES,
@@ -248,7 +243,6 @@ function NotebookChatComposer(props: NotebookAgentComposerRenderProps) {
         onRemoveTool: ignore,
       }}
       modeState={{
-        onModeChange: ignore,
         generationChip: null,
         setGenerationChip: ignore,
         showModeMenu,

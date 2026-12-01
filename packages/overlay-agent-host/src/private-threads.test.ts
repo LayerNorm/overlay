@@ -12,6 +12,7 @@ import { PrivateThreadService, withImageRecovery, withoutToolImages } from './pr
 import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools'
 import { LocalMcpServers } from './private-threads-local-mcp'
 import { LocalToolExecutor } from './local-tools'
+import { cleanTitle } from './private-threads-title'
 import { PrivateThreadStore } from './private-threads-store'
 import type { PrivateEvent, PrivateUIMessage } from './private-threads-protocol'
 
@@ -69,6 +70,77 @@ async function fixture(model: MockLanguageModelV4, extra: Partial<ConstructorPar
   }
   return { base, store, service, events, user, send, cleanup: async () => { store.close(); await rm(base, { recursive: true, force: true }) } }
 }
+
+/** Streams a reply and answers the separate title call; `title` can wait, fail or be anything the model says. */
+function titled(title: (signal?: AbortSignal) => Promise<string>) {
+  return new MockLanguageModelV4({
+    doGenerate: async ({ abortSignal }) => ({
+      content: [{ type: 'text', text: await title(abortSignal) }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [],
+    }),
+    doStream: async () => ({ stream: new ReadableStream({ start(c) { reply('Hi!').forEach(p => c.enqueue(p)); c.close() } }) }),
+  })
+}
+const until = async (check: () => boolean) => { for (let i = 0; i < 200 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 5)) }
+
+test('the thread model writes the title once, beside the reply, from the first message', async () => {
+  let release: () => void = () => undefined
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const model = titled(async () => { await gate; return '<think>short</think>\nTitle: "Quick Hello."' })
+  const f = await fixture(model)
+  try {
+    await f.send([f.user('hi')])
+    const title = () => f.store.get(owner, 'p1')?.title
+    assert.equal(title(), 'hi')
+    release()
+    await until(() => title() !== 'hi')
+    assert.equal(title(), 'Quick Hello')
+    assert.equal(f.events.at(-1)?.kind, 'threads')
+    assert.match(JSON.stringify(model.doGenerateCalls[0]!.prompt), /starts with this message:.*hi/)
+    await f.send([...f.store.messages('p1'), f.user('more')])
+    assert.equal(model.doGenerateCalls.length, 1)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
+test('a written title never replaces a name the person chose, and a failed one keeps the first message', async () => {
+  let release: () => void = () => undefined
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let answered = false
+  const renamed = await fixture(titled(async () => { await gate; answered = true; return 'Model Title' }))
+  try {
+    await renamed.send([renamed.user('hi')])
+    await renamed.service.handle({ method: 'update', owner, threadId: 'p1', title: 'Mine' })
+    release()
+    await until(() => answered)
+    await renamed.service.shutdown()
+    assert.equal(renamed.store.get(owner, 'p1')?.title, 'Mine')
+  } finally { await renamed.cleanup() }
+
+  const failed = await fixture(titled(async () => { throw new Error('offline') }))
+  try {
+    assert.equal((await failed.send([failed.user('hello')]) as { state?: string }).state, 'finished')
+    await failed.service.shutdown()
+    assert.equal(failed.store.get(owner, 'p1')?.title, 'hello')
+  } finally { await failed.cleanup() }
+})
+
+test('deleting a thread stops the title being written for it', async () => {
+  let stopped = false
+  const f = await fixture(titled((signal) => new Promise((_resolve, reject) => {
+    signal?.addEventListener('abort', () => { stopped = true; reject(new Error('stopped')) })
+  })))
+  try {
+    await f.send([f.user('hi')])
+    await f.service.handle({ method: 'delete', owner, threadId: 'p1' })
+    assert.equal(stopped, true)
+  } finally { await f.cleanup() }
+})
+
+test('a title is one clean short line, or nothing', () => {
+  assert.equal(cleanTitle('**Deploy Check**\nMore text'), 'Deploy Check')
+  assert.equal(cleanTitle('<thinking>never closed'), null)
+  assert.equal(cleanTitle('x'.repeat(61)), null)
+  assert.equal(cleanTitle('  '), null)
+})
 
 test('private turn: tool result, streamed chunks, saved transcript and title', async () => {
   let base = ''
@@ -243,8 +315,8 @@ test('a turn runs with this computer\'s tools when Overlay\'s are unavailable, a
   try {
     const ended = await f.send([f.user('Hi')])
     assert.equal(ended.kind === 'turn' && ended.state, 'finished')
-    assert.equal(logs.length, 1)
-    assert.ok(!logs[0]!.includes('secretvalue'))
+    assert.equal(logs.filter(line => line.startsWith('Overlay tools unavailable')).length, 1)
+    assert.ok(!logs.join('\n').includes('secretvalue'))
   } finally { await f.cleanup() }
 })
 
@@ -299,7 +371,8 @@ test('a long thread is summarized before it fills the context window, and later 
   const summaries: string[] = []
   const model = new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
-      summaries.push(JSON.stringify(prompt))
+      // The title is written by the same model, beside the turn.
+      if (!JSON.stringify(prompt).includes('Write a title')) summaries.push(JSON.stringify(prompt))
       return {
         content: [{ type: 'text', text: 'Earlier: the person is planning a trip to Lisbon in March and prefers trains.' }],
         finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [],

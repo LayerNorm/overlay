@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { getOverlayServerContext } from '@/server/bootstrap'
+import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { CurrentTab } from '@/shared/chat/current-tab'
 import { logger } from '@/server/observability/logger'
 import { startNativeHarnessTurn } from '@/server/harness/native-turn-start'
@@ -22,6 +23,8 @@ type WorkspaceAgentTurnsArgs = {
   memoryEnabled: boolean
   /** The browser tab the person shared with this message; the run drops it in a room others can read. */
   currentTab?: CurrentTab | null
+  /** Tools the person chose for this message. They ask for a tool and never grant one. */
+  requestedToolIds?: readonly ChatToolRequestId[]
   turnId: string
   threadRootMessageId?: string
   workspaceId: string
@@ -131,6 +134,7 @@ export async function startWorkspaceAgentTurns(
         conversationId: args.conversationId,
         runId: turn.runId,
         memoryEnabled: args.memoryEnabled,
+        ...(args.requestedToolIds?.length ? { requestedToolIds: args.requestedToolIds } : {}),
         ...(args.currentTab ? { currentTab: args.currentTab } : {}),
         ...(args.threadRootMessageId ? { threadRootMessageId: args.threadRootMessageId } : {}),
       })

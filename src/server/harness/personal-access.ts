@@ -218,7 +218,9 @@ function buildExecutionContext(
     requiresZeroDataRetention: gate.paid && gate.appSettings?.onlyAllowZdrModels === true,
     requestFingerprint: context.requestFingerprint,
     turnId: context.turnId,
-    requestedToolIds: context.requestedToolIds.filter(id => allowedTools.includes(id)),
+    // 'media' stands for several tools, which `accountAllowedToolIds` narrows; without it they would stop existing after
+    // the first step.
+    requestedToolIds: context.requestedToolIds.filter(id => id === 'media' || allowedTools.includes(id)),
     userId: access.actorUserId,
     workspaceId: access.workspaceId,
     accountAllowedToolIds: allowedTools,

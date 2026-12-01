@@ -31,11 +31,17 @@ export function DelayedTooltip({
   children,
   className = '',
   side = 'top',
+  sideOffset,
+  contentClassName,
 }: {
   label: string
   children: ReactNode
   className?: string
   side?: 'top' | 'bottom' | 'left' | 'right'
+  /** Distance from the trigger, when the tooltip has to clear what is around it. */
+  sideOffset?: number
+  /** For the bubble itself, such as left-aligned text for a full sentence. */
+  contentClassName?: string
 }) {
   const [descriptionId, setDescriptionId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -142,7 +148,7 @@ export function DelayedTooltip({
             {isValidElement(children) && children.type !== Fragment ? children : <span>{children}</span>}
           </TooltipTrigger>
         </span>
-        <TooltipContent ref={captureTooltipContent} side={side} className={cn('pointer-events-none', instant && 'animate-none!')}>
+        <TooltipContent ref={captureTooltipContent} side={side} sideOffset={sideOffset} className={cn('pointer-events-none', instant && 'animate-none!', contentClassName)}>
           {label}
         </TooltipContent>
       </Tooltip>
