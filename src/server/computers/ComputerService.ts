@@ -139,6 +139,9 @@ export class ComputerService {
     if (computer.status !== 'ready') {
       throw new ComputerServiceError('not_ready', 'Only ready computers can be taken over', 409)
     }
+    // Recording stops first, and can't restart for longer than any agent action already under way when control is
+    // saved. If that can't be confirmed, nothing was saved, so there is nothing to undo that another takeover relies on.
+    await this.stopBrowserDebug(computer, args.actor.userId, true)
     const updated = await this.dependencies.repository.takeControl(
       computer.id,
       args.actor.userId,
@@ -146,15 +149,6 @@ export class ComputerService {
     )
     if (!updated) {
       throw new ComputerServiceError('not_ready', 'Only ready computers can be taken over', 409)
-    }
-    // Control is saved first, so the agent can't start recording again. If recording can't be stopped, the person
-    // doesn't get control: the agent must never record what they do.
-    try {
-      await this.stopBrowserDebug(updated, args.actor.userId, true)
-    } catch (error) {
-      // The app opens a computer the person already controls without asking again, so a retry needs this undone.
-      if (!computer.controlledByUserId) await this.dependencies.repository.releaseControl(computer.id, Date.now())
-      throw error
     }
     return updated
   }

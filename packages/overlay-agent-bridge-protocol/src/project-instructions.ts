@@ -3,6 +3,8 @@
  * project root (the nearest parent with `.git`) down to the folder. Parents are only looked at inside the folders the
  * person approved. The text comes from the project, so it is marked as guidance that can't change any rule.
  */
+import { startOfText } from './command-output-text.js'
+
 export const PROJECT_INSTRUCTIONS_FILE = 'AGENTS.md'
 /** All files together. */
 export const PROJECT_INSTRUCTIONS_MAX_CHARS = 32_000
@@ -104,7 +106,7 @@ export function projectInstructionsPrompt(files: readonly ProjectInstructionsFil
     const limit = allowed.get(file)!
     const path = withoutMarkers(file.path).replace(/["\r\n]/g, ' ')
     const cut = file.text.length > limit ? `\n[Cut off here. Read the rest of ${path} before relying on it.]` : ''
-    return `<project_instructions path="${path}">\n${withoutMarkers(file.text.slice(0, limit))}${cut}\n</project_instructions>`
+    return `<project_instructions path="${path}">\n${withoutMarkers(startOfText(file.text, limit))}${cut}\n</project_instructions>`
   })
   return [
     '## Project instructions (AGENTS.md)',

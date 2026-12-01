@@ -82,7 +82,10 @@ export class LocalHostSandboxInstance implements SandboxInstance {
   async stop() {}
   async delete() { unsupported('delete') }
 
-  /** Runs a command. Only hosts that can shorten output are asked to: an older one rejects the new field. */
+  /**
+   * Runs a command. Without `maxOutputChars` the host returns the first 256 KB of each stream, which is what code that
+   * reads the output needs. Only hosts that can shorten output are sent it: an older one rejects the new field.
+   */
   async exec(input: { command: string; cwd?: string; timeoutMs: number; maxOutputChars?: number }): Promise<LocalExecResult> {
     const { command, cwd, maxOutputChars } = input
     const timeoutMs = Math.min(Math.max(input.timeoutMs, 1_000), 300_000)
@@ -99,7 +102,7 @@ export class LocalHostSandboxInstance implements SandboxInstance {
     return {
       id: `local-${result.startedAt}`,
       async *events() {},
-      wait: async () => ({ commandId: `local-${result.startedAt}`, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, startedAt: result.startedAt, endedAt: result.endedAt }),
+      wait: async () => ({ commandId: `local-${result.startedAt}`, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, startedAt: result.startedAt, endedAt: result.endedAt, truncated: result.truncated }),
       cancel: async () => {},
     }
   }

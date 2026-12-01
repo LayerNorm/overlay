@@ -32,7 +32,7 @@ export async function runLocalExec(
   const cwd = await resolveLocalWorkingDirectory(grant, input.cwd)
   const shell = localShell()
   const startedAt = Date.now()
-  const output = await CommandOutput.open(outputDirectory)
+  const output = await CommandOutput.open(input.maxOutputChars === undefined ? null : outputDirectory)
   const child = spawn(shell.command, shell.args(input.command), {
     cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', env: process.env,
   })

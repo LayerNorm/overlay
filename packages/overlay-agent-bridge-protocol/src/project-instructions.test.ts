@@ -72,3 +72,11 @@ test('crafted text and paths are handled quickly', async () => {
   await readProjectInstructions([`${'/'.repeat(200_000)}x`, `/r${'/'.repeat(200_000)}`], [], access)
   assert.ok(performance.now() - startedAt < 1_000)
 })
+
+test('a long file is never cut in the middle of an emoji', () => {
+  for (const before of [99, 100]) {
+    const prompt = projectInstructionsPrompt([{ path: '/work/AGENTS.md', text: 'x'.repeat(before) + '😀'.repeat(50) }], 120)
+    assert.doesNotThrow(() => encodeURIComponent(prompt))
+    assert.match(prompt, /Cut off here/)
+  }
+})

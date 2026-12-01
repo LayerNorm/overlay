@@ -16,7 +16,7 @@ import {
 } from 'ai'
 import { localProjectInstructions } from './local-project-instructions.js'
 import { LocalToolExecutor } from './local-tools.js'
-import { localCommandOutputDirectory } from './local-tools-output.js'
+import { keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { TurnAccess, modelTokenRefused, toolsTokenRefused, type RenewAccess } from './private-threads-access.js'
 import { listProviderModels, modelContextWindow } from './private-threads-models.js'
@@ -94,10 +94,12 @@ export class PrivateThreadService {
   private readonly indexing = new Map<string, Promise<void>>()
   /** Deletions that were cut off when the host last quit. */
   private readonly resumedDeletes: Promise<unknown>
+  private readonly stopPruning: () => void
   private closing = false
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
     this.localMcp = options.localMcp ?? new LocalMcpServers({ log: options.log })
+    this.stopPruning = keepCommandLogsPruned(options.stateDirectory)
     this.resumedDeletes = Promise.all(options.store.deleting().map(threadId => this.finishDelete(threadId)))
   }
 
@@ -127,7 +129,7 @@ export class PrivateThreadService {
       case 'part':
         return store.partSlice(this.owned(request).id, request.messageId, request.revision, request.part, request.from)
       case 'activity':
-        return store.activity(this.owned(request).id, request.before)
+        return store.activity(this.owned(request).id, request.before, this.runs.has(request.threadId))
       case 'search':
         return await this.search(this.owned(request).id, request)
       case 'edits':
@@ -195,7 +197,6 @@ export class PrivateThreadService {
     await this.stopTitle(request.threadId)
     const deleted = store.startDelete(request.owner, request.threadId)
     if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId)])
-    if (deleted) await rm(this.outputDirectory(request.threadId), { recursive: true, force: true }).catch(() => undefined)
     this.openReplies.delete(request.threadId)
     if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
     return { deleted }
@@ -477,7 +478,10 @@ export class PrivateThreadService {
 
   /** One batch at a time, so other threads keep running. Quitting leaves the rest for the next start. */
   private async finishDelete(threadId: string): Promise<void> {
-    while (!this.closing && this.options.store.deleteNext(threadId)) await setImmediate()
+    // Logs can hold secrets. If they can't be deleted, the messages still are, and the next start tries the logs again.
+    const logsLeft = await rm(this.outputDirectory(threadId), { recursive: true, force: true }).then(() => false, () => true)
+    if (logsLeft) this.options.log?.('Saved command logs of a deleted thread could not be deleted yet.')
+    while (!this.closing && this.options.store.deleteNext(threadId, logsLeft)) await setImmediate()
   }
 
   /** Indexes everything not indexed yet. Batches let other threads run in between, and quitting or deleting stops them. */
@@ -530,6 +534,7 @@ export class PrivateThreadService {
   /** Stops every run; their transcripts are already saved up to the last step. */
   async shutdown(): Promise<void> {
     this.closing = true
+    this.stopPruning()
     await Promise.allSettled([this.resumedDeletes, ...this.indexing.values()])
     for (const run of this.runs.values()) run.controller.abort()
     await Promise.allSettled([...this.runs.values()].map(run => run.done))

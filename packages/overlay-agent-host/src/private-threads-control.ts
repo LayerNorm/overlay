@@ -24,8 +24,13 @@ export class PrivatePlan {
   constructor(private steps: RunPlanItem[], private readonly save: (steps: readonly RunPlanItem[]) => void) {}
 
   set(steps: readonly Pick<RunPlanItem, 'id' | 'title'>[]): RunPlanItem[] {
-    const before = new Map(this.steps.map(step => [step.id, step.status]))
-    this.steps = steps.map(({ id, title }) => ({ id, title, status: before.get(id) ?? 'pending' }))
+    // A plan after a finished one may be a new plan that reuses its IDs, so only unchanged steps stay finished.
+    const finished = this.finished
+    const before = new Map(this.steps.map(step => [step.id, step]))
+    this.steps = steps.map(({ id, title }) => {
+      const step = before.get(id)
+      return { id, title, status: step && (!finished || step.title === title) ? step.status : 'pending' }
+    })
     this.save(this.steps)
     return this.steps
   }
@@ -38,11 +43,15 @@ export class PrivatePlan {
     return { ...step, status }
   }
 
+  private get finished(): boolean {
+    return this.steps.every(step => step.status === 'done' || step.status === 'skipped')
+  }
+
   get current(): RunPlanItem[] { return this.steps }
 
   /** Added to the instructions when older messages were summarized, because they no longer show the plan. */
   note(): string {
-    if (!this.steps.some(step => step.status !== 'done' && step.status !== 'skipped')) return ''
+    if (this.finished) return ''
     return 'Your plan when the earlier messages were summarized. Plan results in later messages are newer:\n'
       + JSON.stringify(this.steps)
   }

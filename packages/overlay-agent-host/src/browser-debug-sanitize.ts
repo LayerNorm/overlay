@@ -3,6 +3,8 @@
  * (overlay-sandbox-runtime `browser-debug-sanitize.ts`). Both are tested with `fixtures/browser-debug-cases.json`, so
  * change them together. The patterns avoid `\w`, `\s` and `\b`, which differ between the two languages.
  */
+import { startOfText } from '@layernorm/overlay-agent-bridge-protocol'
+
 export const HIDDEN = '[hidden]'
 const MAX_INPUT = 4_000
 const MAX_URL = 500
@@ -19,7 +21,10 @@ const SECRET_NAME = `[A-Za-z0-9_.-]{0,40}${SECRET_WORD}[A-Za-z0-9_.-]{0,40}`
 const SEPARATOR = '(?:\\\\?["\'])?[ \\t]*[:=][ \\t]*'
 /** Headers can hold several values, so the rest of the line is hidden. */
 const HEADER_PATTERN = new RegExp(`((?:cookie|authorization)${SEPARATOR})[^\\r\\n]+`, 'gi')
-const PAIR_PATTERN = new RegExp(`(${SECRET_NAME}${SEPARATOR})("(?:[^"\\\\]|\\\\.)*"?|'(?:[^'\\\\]|\\\\.)*'?|[^ \\t\\r\\n&;]+)`, 'gi')
+/** The credential after `Bearer` or `Basic` is the secret, so both go. Inside a JSON string, quotes are escaped. */
+const SCHEME = '(?:(?:bearer|basic|token|apikey)[ \\t]+)?'
+const ESCAPED_QUOTED = /\\"(?:[^"\\]|\\\\\\"|\\\\|\\[^"\\])*(?:\\")?/.source
+const PAIR_PATTERN = new RegExp(`(${SECRET_NAME}${SEPARATOR})${SCHEME}(?:${ESCAPED_QUOTED}|"(?:[^"\\\\]|\\\\.)*"?|'(?:[^'\\\\]|\\\\.)*'?|[^ \\t\\r\\n&;]+)`, 'gi')
 const ENDS_WITH_SECRET_NAME = new RegExp(`${SECRET_WORD}[A-Za-z0-9_.-]{0,40}["']?[ \\t]*[:=]?[ \\t]*$`, 'i')
 const BEARER_PATTERN = /(bearer[ \t]+)[^ \t\r\n"',;]{6,}/gi
 const URL_PATTERN = /(?:[A-Za-z][A-Za-z0-9+.-]{0,20}:)?[/][/][^ \t\r\n"<>\x60]+|[/][^ \t\r\n"<>\x60?]{0,500}[?][^ \t\r\n"<>\x60]+|(?:data|blob):[^ \t\r\n"<>\x60]+/g
@@ -69,20 +74,19 @@ export function sanitizeDebugUrl(input: string): string {
     return [shown, ...parameters.map(hideValue)].join(';')
   })
   const names = query === null ? '' : `?${query.split('&').slice(0, 50).map(hideValue).join('&')}`
-  return (origin + segments.join('/') + names).slice(0, MAX_URL)
+  return startOfText(origin + segments.join('/') + names, MAX_URL)
 }
 
 /** Hides addresses' secrets, bearer tokens, JWTs, common key formats and values named like a secret. */
 export function sanitizeDebugText(input: string): string {
   // Drop a value that was cut in the middle: half a key no longer looks like one.
   const value = input.length <= MAX_INPUT ? input : input.slice(0, MAX_INPUT).replace(/[^ \t\r\n]+$/, '')
-  return value
+  return startOfText(value
     .replace(URL_PATTERN, url => sanitizeDebugUrl(url))
     .replace(HEADER_PATTERN, `$1${HIDDEN}`)
     .replace(PAIR_PATTERN, `$1${HIDDEN}`)
     .replace(BEARER_PATTERN, `$1${HIDDEN}`)
-    .replace(KEY_PATTERN, HIDDEN)
-    .slice(0, MAX_TEXT)
+    .replace(KEY_PATTERN, HIDDEN), MAX_TEXT)
 }
 
 /** Joins console arguments. `console.log('token', value)` names its secret in the argument before it. */

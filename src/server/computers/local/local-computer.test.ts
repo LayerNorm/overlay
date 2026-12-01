@@ -11,6 +11,7 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { ComputerServiceError } from '@/server/computers/ComputerService'
 import { ComputerDesktopDriverError, runBrowserAction, runComputerDriverCommand } from '@/server/computers/ComputerDesktopDriver'
 import { executeComputerExec, executeComputerListFiles, executeComputerReadFile, executeComputerTerminal, executeComputerWriteFile, localComputerUnavailableMessage } from '@/server/tools/tools/overlay-executes'
+import { isCompleteListing, listingScript, parseListing } from '@/server/agents/thread-work/folder-copy'
 import { LocalComputerError, LocalComputerService, type LocalToolCallRepository } from './LocalComputerService'
 import { LocalHostSandboxInstance } from './LocalHostSandboxInstance'
 
@@ -154,6 +155,27 @@ test('only a host that can shorten output is asked to, and the server shortens t
     assert.equal(limited.stdout.length, 2_000)
     const log = await updated.readFile(limited.outputPath!)
     assert.equal(log?.length, 5_000)
+  } finally { await mac.close() }
+})
+
+test('a folder listing longer than agents see still arrives whole, or says that it did not', async () => {
+  const mac = await connectedMac()
+  try {
+    const computer = (await mac.service.findForUser({ workspaceId: 'ws-1', userId: 'user-1' }))!
+    const features = [...computer.capability.features, 'exec_output' as const]
+    const instance = new LocalHostSandboxInstance({ ...computer, capability: { ...computer.capability, features } }, mac.service, { userId: 'user-1', toolName: 'computer_exec' })
+    const run = async (script: string) =>
+      await (await instance.runCommand({ command: 'sh', args: ['-c', script], cwd: mac.root, timeoutMs: 60_000 })).wait()
+    const names = Array.from({ length: 300 }, (_, n) => `${String(n).padStart(3, '0')}-${'long name '.repeat(10)}.txt`)
+    await Promise.all(names.map(name => writeFile(join(mac.root, name), 'x')))
+    const listed = await run(listingScript())
+    assert.ok(listed.stdout.length > 40_000)
+    assert.equal(isCompleteListing(listed), true)
+    assert.deepEqual([...parseListing(listed.stdout).keys()].sort(), names)
+
+    const cut = await run(`head -c 300000 /dev/zero | tr '\\0' x; ${listingScript()}`)
+    assert.equal(cut.truncated, true)
+    assert.equal(isCompleteListing(cut), false)
   } finally { await mac.close() }
 })
 

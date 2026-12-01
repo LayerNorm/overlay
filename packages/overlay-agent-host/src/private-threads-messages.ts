@@ -1,4 +1,4 @@
-import { readRunAnswer, RUN_QUESTION_TOOL } from '@layernorm/overlay-agent-bridge-protocol'
+import { readRunAnswer, RUN_QUESTION_TOOL, RUN_WAIT_TOOL } from '@layernorm/overlay-agent-bridge-protocol'
 import type { PrivateUIMessage } from './private-threads-protocol.js'
 import { RECALL_PIECE_CHARACTERS } from './private-threads-limits.js'
 
@@ -36,10 +36,16 @@ export function jsonWithoutImages(value: unknown, onImage?: (characters: number)
 }
 
 /** The calls in a message, and what each finished file edit changed. */
+/** Plans and questions have their own place in the app, so like its tool rows, activity leaves their calls out. */
+function isShownCall(call: ToolPart): boolean {
+  const name = toolName(call)
+  return !name.startsWith('harness_') || name === RUN_WAIT_TOOL
+}
+
 export function toolCallRows(message: PrivateUIMessage): { part: number; path: string | null; added: number | null; removed: number | null }[] {
   return message.parts.flatMap((entry, part) => {
     const call = message.role === 'assistant' ? toolPart(entry) : null
-    if (!call) return []
+    if (!call || !isShownCall(call)) return []
     const edit = fileEdit(call)
     return [{ part, path: edit?.path ?? null, added: edit?.added ?? null, removed: edit?.removed ?? null }]
   })

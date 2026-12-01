@@ -447,8 +447,11 @@ export async function openUrl(
 }
 
 
-/** Long enough to outlast any browser action that began before a person took control (`executeComputerBrowser`). */
-const BROWSER_DEBUG_BLOCK_SECONDS = 150
+/**
+ * A takeover blocks recording, then saves control. A browser action can begin until control is saved and then take up
+ * to 120 seconds (`executeComputerBrowser`), so this also leaves three minutes for the takeover itself.
+ */
+const BROWSER_DEBUG_BLOCK_SECONDS = 300
 
 /**
  * Ends network recording and the changed viewport on a cloud Computer, and deletes what was recorded. `block` keeps

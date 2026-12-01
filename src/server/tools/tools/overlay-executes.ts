@@ -25,6 +25,7 @@ import {
   type ComputerTerminalAction,
   computerTerminalDriverCommand,
   computerTerminalStatus,
+  COMMAND_OUTPUT_DEFAULT_CHARS,
   limitCommandOutput,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { COMMAND_OUTPUT_SAVE_TIMEOUT_MS, saveCloudCommandOutput } from '@/server/computers/command-output-log'
@@ -1302,8 +1303,10 @@ export async function executeComputerExec(
     )
     const result = await resolved.operate(async (instance) => {
       if (isLocalHostSandboxInstance(instance)) {
-        // The host shortens the output and saves the log itself. This only shortens the output of older hosts.
-        const ran = await instance.exec({ command: input.command, cwd: input.cwd, timeoutMs, maxOutputChars: input.maxOutputChars })
+        // Asked for a limit, the host shortens the output and saves the log itself. This only shortens the output of older hosts.
+        const ran = await instance.exec({
+          command: input.command, cwd: input.cwd, timeoutMs, maxOutputChars: input.maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS,
+        })
         const limited = limitCommandOutput(ran, input.maxOutputChars)
         return { ...ran, ...limited, truncated: ran.truncated || limited.truncated }
       }

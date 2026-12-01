@@ -106,9 +106,13 @@ The rules are in the bridge protocol (`command-output.ts`), shared by the server
   thirds, because failures usually come last. stdout and stderr share one limit: 40,000 characters, or `maxOutputChars`
   (2,000 to 56,000). The most it allows stays under the 16,000 tokens the cloud harness keeps in full.
 - **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
-  20, at most a day). A log that can't be saved never fails the command. Cloud logs are in
+  20, at most about a day; hosts remove expired ones at startup and every hour). A log that can't be saved never fails the command. Cloud logs are in
   `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and
   `computer_read_file` can read one by its exact path. Deleting a private thread deletes its logs.
+- **Only agent commands are shortened this way.** They always send a limit (`maxOutputChars`, or 40,000). Without one,
+  a host returns the first 256 KB of each stream and saves no log. Overlay's own commands rely on that: a folder listing
+  ends with a marker, so a cut one is never mistaken for a whole one. Keeping its end would make the missing files look
+  deleted. A listing marked `truncated` never deletes files or copies a folder, even if its marker arrived.
 - **Older hosts** (no `exec_output` feature) aren't sent `maxOutputChars`. They still cut off the end past 256 KB, and
   the server shortens what they return.
 - **Saved replies and later turns** (`command-output-value.ts`): the copy stored with a reply (4,000 characters) and the

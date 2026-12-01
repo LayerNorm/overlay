@@ -137,6 +137,32 @@ test('computer control can be taken and released by an authorized workspace memb
   assert.equal(released.controlTakenAt, undefined)
 })
 
+test('a takeover that fails leaves one that succeeded at the same time alone', async () => {
+  let failFirst = () => {}
+  const firstFails = new Promise<void>((resolve) => { failFirst = resolve })
+  let calls = 0
+  const { svc, repository } = service({
+    stopBrowserDebug: async () => {
+      calls += 1
+      if (calls === 2) return
+      await firstFails
+      throw new Error('machine did not answer')
+    },
+  })
+  await repository.create({
+    id: 'contested', workspaceId: 'ws-1', ownerType: 'user', ownerId: 'user-1', provider: 'box',
+    providerRef: 'provider-ref', size: 'default', status: 'ready', name: null, createdBy: 'user-1',
+    createdAt: 1, updatedAt: 1, lastActiveAt: 1,
+  })
+  const args = { actor: member, workspaceId: 'ws-1', computerId: 'contested' }
+  const first = assert.rejects(svc.takeControl(args), /don’t have control yet/)
+  while (calls === 0) await new Promise(resolve => setImmediate(resolve))
+  await svc.takeControl(args)
+  failFirst()
+  await first
+  assert.equal((await repository.get('contested'))?.controlledByUserId, member.userId)
+})
+
 test('taking and returning control ends browser recording, and never continues if it cannot', async () => {
   const controlled: Array<string | undefined> = []
   const blocks: boolean[] = []
@@ -168,7 +194,8 @@ test('taking and returning control ends browser recording, and never continues i
   failing = false
   await svc.releaseControl(args)
   assert.equal((await repository.get('recorded'))?.controlledByUserId, undefined)
-  assert.ok(controlled.every(user => user === member.userId), 'it always runs while the agent is blocked')
+  assert.deepEqual(controlled.slice(0, 3), [undefined, undefined, undefined], 'control is saved only once recording has stopped')
+  assert.ok(controlled.slice(3).every(user => user === member.userId), 'it is cleared while the agent is still blocked')
   assert.deepEqual(blocks, [true, true, true, false, false, false])
 })
 

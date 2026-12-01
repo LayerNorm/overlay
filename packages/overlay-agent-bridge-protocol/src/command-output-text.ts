@@ -16,6 +16,11 @@ function cutAfter(text: string, index: number): number {
   return index < text.length && code >= 0xdc00 && code <= 0xdfff ? index + 1 : index
 }
 
+/** The first `maxChars` of `text`, or one fewer rather than half an emoji. */
+export function startOfText(text: string, maxChars: number): string {
+  return text.length <= maxChars ? text : text.slice(0, cutBefore(text, maxChars))
+}
+
 /** The start and end of `text` in at most `maxChars`, including the marked gap. The end gets two thirds. */
 export function keepStartAndEnd(text: string, maxChars: number, gap = OUTPUT_GAP): string {
   if (text.length <= maxChars) return text

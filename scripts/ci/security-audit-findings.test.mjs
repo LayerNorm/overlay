@@ -46,6 +46,16 @@ test('replacing an affected version adds only its new problems, but a second aff
   assert.deepEqual(copied.existing, ['spawn@7.0.5 GHSA-spawn'])
 })
 
+test('replacing a version that has an exception needs a new review', () => {
+  const ranges = { match: [advisory('GHSA-match', '4.0.6,4.0.7')] }
+  const replace = (expires) => auditFindings({
+    report: ranges, installed: packages('match@4.0.6'), base: packages('match@4.0.7'), today, satisfies,
+    exceptions: [{ package: 'match@4.0.7', advisories: ['GHSA-match'], expires }],
+  })
+  assert.deepEqual(replace(today).failures.map(({ id }) => id), ['match@4.0.6'])
+  assert.deepEqual(replace('2026-12-01').existing.map(({ id }) => id), ['match@4.0.6'], 'an expired one was already a problem')
+})
+
 test('moving a vulnerable development package into production adds the problem', () => {
   const lock = (kind) => ({
     workspaces: { '': { name: 'app', [kind]: { match: '4.0.7' } } },

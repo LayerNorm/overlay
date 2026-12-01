@@ -18,7 +18,7 @@ import {
 import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
-import { isCommandOutputLog, localCommandOutputDirectory } from './local-tools-output.js'
+import { isCommandOutputLog, keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import type { StructuredLogger } from './logger.js'
@@ -159,6 +159,11 @@ export class LocalToolExecutor {
     }
   }
 
+  /** Removes old command logs until the returned function is called. */
+  keepLogsPruned(): () => void {
+    return keepCommandLogsPruned(this.options.stateDirectory)
+  }
+
   async shutdown(): Promise<void> {
     await Promise.all([this.terminals.stopAll(), this.browser.stopDebug()])
   }
@@ -195,6 +200,7 @@ export class LocalToolLoop {
 
   async run(signal: AbortSignal): Promise<void> {
     let attempt = 0
+    const stopPruning = this.executor.keepLogsPruned()
     while (!signal.aborted) {
       try {
         while (this.active >= MAX_CONCURRENT_CALLS && !signal.aborted) await Promise.race(this.running)
@@ -208,6 +214,7 @@ export class LocalToolLoop {
         await new Promise((resolvePromise) => setTimeout(resolvePromise, delay))
       }
     }
+    stopPruning()
     await Promise.allSettled(this.running)
     await this.executor.shutdown()
   }

@@ -89,7 +89,7 @@ test('stopping browser debugging blocks late actions only when a person takes co
   const computer = fakeComputer(false)
   await stopComputerBrowserDebug(computer.instance, { block: true })
   await stopComputerBrowserDebug(computer.instance, { block: false })
-  assert.deepEqual(computer.requests.filter(request => request.command === 'browser_debug_stop').map(request => request.blockSeconds), [150, 0])
+  assert.deepEqual(computer.requests.filter(request => request.command === 'browser_debug_stop').map(request => request.blockSeconds), [300, 0])
 })
 
 test('browser snapshot is formatted as text with refs and bounds', async () => {

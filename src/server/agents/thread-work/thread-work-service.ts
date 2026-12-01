@@ -330,7 +330,7 @@ export async function copyMacFolderToFiles(args: {
   return await access.operate(async (machine) => {
     const listed = await machine.run(listingScript(), path)
     if (listed.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'That folder couldn’t be read on the computer. Check that it is one of its folders in Settings → Desktop.')
-    if (!isCompleteListing(listed.stdout)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
+    if (!isCompleteListing(listed)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
     const listing = [...parseListing(listed.stdout).entries()].filter(([relative]) => !isExcludedWorkPath(relative))
     const name = workDirectoryName(path.slice(path.lastIndexOf('/') + 1))
     const run = { userId: args.userId, workspaceId: args.workspaceId }

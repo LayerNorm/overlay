@@ -3,7 +3,6 @@ import { closeSync, openSync, writeSync } from 'node:fs'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
-  COMMAND_OUTPUT_DEFAULT_CHARS,
   COMMAND_OUTPUT_LOG_KEEP,
   COMMAND_OUTPUT_LOG_MAX_AGE_MS,
   COMMAND_OUTPUT_LOG_MAX_BYTES,
@@ -14,6 +13,11 @@ import {
 
 /** A UTF-16 character is at most three UTF-8 bytes, so each end always covers the largest limit. */
 const END_BYTES = COMMAND_OUTPUT_MAX_CHARS * 3
+/** How much of each stream a caller gets when it doesn't ask for shortened output. */
+export const LOCAL_EXEC_MAX_OUTPUT_BYTES = 256 * 1024
+const HEAD_BYTES = Math.max(END_BYTES, LOCAL_EXEC_MAX_OUTPUT_BYTES)
+
+const LOG_PRUNE_INTERVAL_MS = 60 * 60 * 1000
 
 export function localCommandOutputDirectory(stateDirectory: string): string {
   return join(stateDirectory, 'local-tools', 'command-output')
@@ -28,7 +32,7 @@ class StreamEnds {
   private dropped = false
 
   push(chunk: Buffer): void {
-    const first = chunk.subarray(0, END_BYTES - this.headSize)
+    const first = chunk.subarray(0, HEAD_BYTES - this.headSize)
     if (first.length) { this.head.push(first); this.headSize += first.length }
     const rest = chunk.subarray(first.length)
     if (!rest.length) return
@@ -37,6 +41,15 @@ class StreamEnds {
     while (this.tail.length && this.tailSize - this.tail[0]!.length >= END_BYTES) {
       this.tailSize -= this.tail.shift()!.length
       this.dropped = true
+    }
+  }
+
+  /** The first 256 KB, and nothing after it. */
+  start(): { text: string; cut: boolean } {
+    const head = Buffer.concat(this.head)
+    return {
+      text: head.subarray(0, LOCAL_EXEC_MAX_OUTPUT_BYTES).toString('utf8'),
+      cut: this.headSize + this.tailSize > LOCAL_EXEC_MAX_OUTPUT_BYTES,
     }
   }
 
@@ -49,7 +62,7 @@ class StreamEnds {
 }
 
 /** Removes old logs, so saved output can't fill the disk or outlive its use. */
-async function pruneLogs(directory: string): Promise<void> {
+async function pruneLogs(directory: string, keep: number): Promise<void> {
   const logs: Array<{ path: string; modified: number }> = []
   for (const name of await readdir(directory).catch(() => [])) {
     if (!/^[0-9a-f-]{36}\.log$/.test(name)) continue
@@ -59,8 +72,25 @@ async function pruneLogs(directory: string): Promise<void> {
   }
   logs.sort((left, right) => right.modified - left.modified)
   const oldest = Date.now() - COMMAND_OUTPUT_LOG_MAX_AGE_MS
-  await Promise.all(logs.filter((log, index) => index >= COMMAND_OUTPUT_LOG_KEEP - 1 || log.modified < oldest)
+  await Promise.all(logs.filter((log, index) => index >= keep || log.modified < oldest)
     .map(log => rm(log.path, { force: true }).catch(() => undefined)))
+}
+
+/** The shared folder's logs, and those of each private thread, whose folder is named after a hash. */
+async function pruneAllLogs(stateDirectory: string): Promise<void> {
+  const root = localCommandOutputDirectory(stateDirectory)
+  const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
+  const folders = entries.filter(entry => entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name)).map(entry => join(root, entry.name))
+  for (const folder of [root, ...folders]) await pruneLogs(folder, COMMAND_OUTPUT_LOG_KEEP)
+}
+
+/** Removes old logs now and every hour, so they go even where no other command runs. Returns how to stop. */
+export function keepCommandLogsPruned(stateDirectory: string): () => void {
+  const prune = () => void pruneAllLogs(stateDirectory).catch(() => undefined)
+  prune()
+  const timer = setInterval(prune, LOG_PRUNE_INTERVAL_MS)
+  timer.unref()
+  return () => clearInterval(timer)
 }
 
 /** Collects a command's output. The whole log, both streams in order, is kept on this computer only if some is left out. */
@@ -70,12 +100,13 @@ export class CommandOutput {
 
   private constructor(private readonly path: string, private descriptor: number | null) {}
 
-  /** A log that can't be created never stops the command. */
-  static async open(directory: string): Promise<CommandOutput> {
+  /** Without a folder, no log is kept. A log that can't be created never stops the command. */
+  static async open(directory: string | null): Promise<CommandOutput> {
+    if (!directory) return new CommandOutput('', null)
     const path = join(directory, `${randomUUID()}.log`)
     try {
       await mkdir(directory, { recursive: true, mode: 0o700 })
-      await pruneLogs(directory)
+      await pruneLogs(directory, COMMAND_OUTPUT_LOG_KEEP - 1)
       return new CommandOutput(path, openSync(path, 'wx', 0o600))
     } catch (_error) { return new CommandOutput(path, null) }
   }
@@ -100,7 +131,17 @@ export class CommandOutput {
     this.descriptor = null
   }
 
-  async finish(maxChars = COMMAND_OUTPUT_DEFAULT_CHARS): Promise<{ stdout: string; stderr: string; truncated: boolean; outputPath?: string }> {
+  /**
+   * With a limit, both ends of the output. Without one, only its start: Overlay's own commands (and older servers) end
+   * their output with a marker and treat it as complete when the marker arrives. Keeping the end would keep the marker
+   * of a listing with lines missing, and those files would look deleted.
+   */
+  async finish(maxChars?: number): Promise<{ stdout: string; stderr: string; truncated: boolean; outputPath?: string }> {
+    if (maxChars === undefined) {
+      await this.discard()
+      const [stdout, stderr] = [this.streams.stdout.start(), this.streams.stderr.start()]
+      return { stdout: stdout.text, stderr: stderr.text, truncated: stdout.cut || stderr.cut }
+    }
     const output = limitCommandOutput({ stdout: this.streams.stdout.text(), stderr: this.streams.stderr.text() }, maxChars)
     const saved = this.descriptor !== null
     this.close()
@@ -112,7 +153,7 @@ export class CommandOutput {
   /** For a command that never started. */
   async discard(): Promise<void> {
     this.close()
-    await rm(this.path, { force: true }).catch(() => undefined)
+    if (this.path) await rm(this.path, { force: true }).catch(() => undefined)
   }
 }
 

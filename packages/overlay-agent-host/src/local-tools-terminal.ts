@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
 import {
   COMPUTER_TERMINAL_INPUT_MAX_BYTES,
@@ -24,6 +25,8 @@ const DEFAULT_READ_BYTES = 32 * 1024
 const MAX_READ_BYTES = 64 * 1024
 const CANCEL_WAIT_MS = 1_000
 const READ_POLL_MS = 100
+/** `ps` shows whole seconds, and a busy computer can be slow to start a command. */
+const START_TOLERANCE_MS = 30_000
 const KEEP_AWAKE_MAX_SECONDS = 12 * 60 * 60
 const run = promisify(execFile)
 
@@ -252,12 +255,27 @@ export class LocalTerminals {
   }
 
   /**
+   * Whether a session's process group is running and still its own. Old sessions stay on disk, and after they end, or
+   * the computer restarts, their number can belong to another program. While any process of a group lives, its number
+   * can't be reused, so only a group whose first process is running needs a closer look.
+   */
+  private async stillOwned(id: string): Promise<boolean> {
+    const { directory, pid } = await this.load(id)
+    if (!LocalTerminals.groupRunning(pid)) return false
+    const startedAt = Number.parseFloat(await readFile(join(directory, 'started_at'), 'utf8')) * 1000
+    if (startedAt < Date.now() - uptime() * 1000 - START_TOLERANCE_MS) return false
+    const leader = await run('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } })
+      .then(({ stdout }) => Date.parse(stdout.trim()), () => Number.NaN)
+    return Number.isNaN(leader) || Math.abs(leader - startedAt) <= START_TOLERANCE_MS
+  }
+
+  /**
    * Stop the given sessions, or every one for host shutdown and sign-out. Returns once they have ended: a command
    * that ignores TERM is killed, so it can't keep running or keep a Mac awake.
    */
   async stopAll(ids?: Iterable<string>): Promise<void> {
     await Promise.all([...ids ?? await this.ids()].map(async (id) => {
-      try { const { pid } = await this.load(id); if (LocalTerminals.groupRunning(pid)) await this.cancel({ id, signal: 'TERM' }) } catch (_error) { /* gone */ }
+      try { if (await this.stillOwned(id)) await this.cancel({ id, signal: 'TERM' }) } catch (_error) { /* gone */ }
     }))
   }
 }

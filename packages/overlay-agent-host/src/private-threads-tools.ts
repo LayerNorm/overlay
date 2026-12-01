@@ -25,6 +25,7 @@ import {
   computerInputVariants,
   computerReadFileFields,
   computerTerminalDriverArgs,
+  COMMAND_OUTPUT_DEFAULT_CHARS,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
@@ -115,7 +116,7 @@ export function privateComputerTools(options: {
       needsApproval: needsApproval('computer_exec'),
       execute: async ({ command, cwd, timeoutMs, maxOutputChars }) => {
         const limit = timeoutMs ?? 60_000
-        return await run({ kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs: limit, ...(maxOutputChars ? { maxOutputChars } : {}) }, limit + 5_000)
+        return await run({ kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs: limit, maxOutputChars: maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS }, limit + 5_000)
       },
     }),
     computer_read_file: tool({

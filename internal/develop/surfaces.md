@@ -61,7 +61,8 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   `AUDIT_BASE_SHA`: the audit fails only for high or critical problems the change adds, and warns about ones its base
   already has, because blocking unrelated changes doesn't protect what is already deployed. A base that can't be read
   fails. Without a base every problem fails: release checks, local runs, and `dependency-audit.yml`, which audits `main`
-  daily and stays red until each problem is fixed or has a dated exception. Don't use an exception to get an
+  daily and stays red until each problem is fixed or has a dated exception. An exception covers one version, so replacing it with another
+  affected version fails. Don't use an exception to get an
   unrelated PR merged, and don't skip `minimumReleaseAge` without the owner's approval. The desktop SBOM comes from the
   same walk.
 - npm still publishes `@layernorm/overlay-agent-*` (trusted publishing with provenance);

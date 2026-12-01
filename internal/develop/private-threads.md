@@ -105,15 +105,16 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   Jump to latest goes straight back. Rows are one flat list (`privateThreadWindowRows`), ready for a virtual list.
 - **Activity is separate from the window.** The host counts calls and edited lines as it saves (database triggers keep the totals).
   `usePrivateThreadActivity` returns the totals and the pages, refreshes after each saved step and adds the running
-  step's calls from the reply on screen. `host-activity.test.ts` checks that lines are counted as tool rows count them. Private
-  agents have no plan tool, so `plan` is null.
+  step's calls from the reply on screen. `host-activity.test.ts` checks that lines are counted as tool rows count them. Progress
+  shows the saved plan. Calls that make plans or ask questions aren't counted or listed as work, as in other threads.
 
 ### Versions
 
 - **Database.** An older file is updated in one transaction when the host opens it. Nothing saved is rewritten;
   messages that share an id, or have none, only get a new `id` column value. Activity is indexed when first read and text when first
   searched (at most 2,000 older messages a thread). Going back to an older host still works: its changes are marked and
-  indexed again later. A file from a newer version is left alone, and every request says to update Overlay.
+  indexed again later. But a host from before `computer_terminal` `status` and the browser debugging actions refuses a
+  thread while messages with those calls are in its context. A file from a newer version is left alone, and every request says to update Overlay.
 - **Host and desktop.** Protocol version 2 adds the feature `overlay-private-thread-pages`. The desktop app looks for
   it in the bundled host before offering `localThreadPages`, and refuses a host whose `ready` message disagrees, or
   whose protocol is newer, before anything is read. The host refuses requests from an app that doesn't match.
@@ -216,12 +217,15 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   doesn't count.
 - **Plans** are optional and saved with the thread, in the `plan` column. It is added without a new database version, so
   hosts from before plans can still open the file. After compaction, an unfinished plan is added to the instructions
-  word for word. Deleting a thread clears its plan.
+  word for word. A changed step keeps its status while the plan is unfinished. After a finished plan, only steps with the
+  same ID and title do, because a new plan may reuse IDs. Deleting a thread clears its plan. Its command logs go before
+  its database row, so if they can't be deleted, the next start tries again.
 - **Versions.** The page sends `questions: true` only to a desktop app with both `threadQuestions` and
   `localThreadPages`. The app reports `threadQuestions` when its bundled host has `overlay-private-thread-questions` and
   thread pages. Otherwise agents aren't offered the tool.
 - **Terminal sessions.** An approval or question ends the turn, so a thread's sessions stay open while one is pending. They stop, by force if needed, when
-  a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. A thread never stops another's sessions.
+  a turn ends without one, on Stop during a turn, or when the thread is deleted or the host quits. Before stopping one, the host
+  checks its start time, because after a session ends or the computer restarts, its process number can belong to another program. A thread never stops another's sessions.
 - **Refused images.** If a provider refuses a request, it is sent once more without the images tools returned
   (`withImageRecovery`, using the same `tool-image-retry.ts` as the server).
 - **Runs have no step limit.** A run ends when the model is done, on Stop, on an error or when it's stuck. Through

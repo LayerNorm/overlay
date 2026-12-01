@@ -666,6 +666,27 @@ test('AGENTS.md joins the instructions, and deleting a thread deletes its plan a
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
 
+test('Progress shows the plan, and the calls that make plans and ask questions are not listed as work', { skip: process.platform === 'win32' }, async () => {
+  const f = await fixture(scripted([
+    toolCall('harness_set_plan', { steps: [{ id: 'a', title: 'Read' }] }),
+    toolCall('computer_exec', { command: 'echo hi' }),
+    toolCall('harness_wait', { seconds: 5, terminalId: 't-000000000000' }),
+    toolCall('harness_report_blocker', ASK),
+  ]), {}, { questions: true })
+  const activity = () => f.service.handle({ method: 'activity', owner, threadId: 'p1' })
+  try {
+    assert.equal((await activity()).plan, null)
+    assert.deepEqual(ended(await f.send('Go', 'auto')), ['finished', undefined])
+    const { plan, calls, totals } = await activity()
+    assert.deepEqual(plan, { steps: [{ id: 'a', title: 'Read', status: 'pending' }], phase: 'waiting' })
+    assert.deepEqual(calls.map(call => call.name), ['computer_exec', 'harness_wait'])
+    assert.equal(totals.calls, 2)
+    assert.equal(f.store.activity('p1', undefined, true).plan?.phase, 'active')
+    f.store.saveMessage('p1', { id: 'later', role: 'assistant', parts: [{ type: 'text', text: 'Done.' }] })
+    assert.equal((await activity()).plan?.phase, 'ended')
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})
+
 test('the plan is sent word for word once older messages are summarized, however long ago it was made', async () => {
   const systems: string[] = []
   const model = new MockLanguageModelV4({

@@ -45,9 +45,10 @@ Browser-writing actions share the desktop input lock. Snapshot and tab listing a
   The Python and TypeScript rules share test cases (`browser-debug-cases.json`); change them together.
 - **Clicks:** while the page is resized, or if that can't be checked, coordinate clicks in the cloud need approval,
   because the control under the pointer is unknown. macOS screen input has never had this check.
-- **Takeover blocks all three.** Taking control is saved first, then recording is stopped and deleted, and can't restart
-  for 150 seconds. If that can't be confirmed, a new takeover is undone and returns 503. Handing back checks again
-  first. Both make one machine call, so they are slower. Chromium's own console history can still include messages
+- **Takeover blocks all three.** Recording is stopped and deleted first, and can't restart for 300 seconds. Only then is
+  control saved. The block outlasts any agent action already under way (up to 120 seconds) and the takeover itself. If
+  it can't be confirmed, the takeover returns 503 and saves nothing, so it can't undo another one. Handing back checks
+  again first. Both make one machine call, so they are slower. Chromium's own console history can still include messages
   from the takeover.
 - **Older hosts** (no `browser_debug` feature) get `browser_debug_unsupported` before anything is sent.
 

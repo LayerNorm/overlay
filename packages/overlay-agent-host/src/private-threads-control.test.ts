@@ -24,3 +24,14 @@ test('the plan keeps step status when revised, refuses bad updates and saves eve
   assert.deepEqual(saved, [{ id: 'a', title: 'Read again', status: 'done' }])
   assert.equal(reopened.note(), '')
 })
+
+test('a new plan after a finished one starts fresh, but a finished step keeps its status when the plan grows', () => {
+  const plan = new PrivatePlan([], () => undefined)
+  plan.set([{ id: '1', title: 'Read the code' }, { id: '2', title: 'Fix it' }])
+  plan.update('1', 'done')
+  assert.deepEqual(plan.set([{ id: '1', title: 'Read all the code' }, { id: '2', title: 'Fix it' }]).map(step => step.status), ['done', 'pending'])
+  plan.update('2', 'done')
+  assert.deepEqual(plan.set([{ id: '2', title: 'Fix it' }, { id: '3', title: 'Test it' }]).map(step => step.status), ['done', 'pending'])
+  plan.update('3', 'skipped')
+  assert.deepEqual(plan.set([{ id: '2', title: 'Design billing' }, { id: '3', title: 'Deploy' }]).map(step => step.status), ['pending', 'pending'])
+})

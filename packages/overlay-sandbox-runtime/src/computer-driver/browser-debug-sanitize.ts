@@ -21,7 +21,8 @@ DEBUG_FLAGS = re.IGNORECASE | re.ASCII
 DEBUG_HEADER_PATTERN = re.compile(r"((?:cookie|authorization)" + DEBUG_SEPARATOR + r")[^\r\n]+", DEBUG_FLAGS)
 DEBUG_PAIR_PATTERN = re.compile(
     "(" + DEBUG_SECRET_NAME + DEBUG_SEPARATOR + ")"
-    + r"""("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^ \t\r\n&;]+)""",
+    + r"""(?:(?:bearer|basic|token|apikey)[ \t]+)?"""
+    + r"""(?:\\"(?:[^"\\]|\\\\\\"|\\\\|\\[^"\\])*(?:\\")?|"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^ \t\r\n&;]+)""",
     DEBUG_FLAGS,
 )
 DEBUG_ENDS_WITH_SECRET_NAME = re.compile(DEBUG_SECRET_WORD + r"""[A-Za-z0-9_.-]{0,40}["']?[ \t]*[:=]?[ \t]*\Z""", DEBUG_FLAGS)

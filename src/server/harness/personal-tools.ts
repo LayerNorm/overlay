@@ -48,16 +48,22 @@ export async function readPersonalHarnessJob(
   job: HarnessJob,
 ): Promise<RunJobStatus> {
   'use step'
-  const [{ refreshPersonalHarnessAccess }, { executePersonalChatWorkTool }] = await Promise.all([
+  const [{ refreshPersonalHarnessAccess }, { executePersonalChatWorkTool }, { PersonalToolUnavailableError }] = await Promise.all([
     import('./personal-access'),
     import('@/server/conversations/personal-chat-work-tools'),
+    import('@/server/conversations/personal-tool-unavailable'),
   ])
   const toolName = 'computer_terminal'
   const context = await refreshPersonalHarnessAccess(input.access, input.context, toolName, { renewalMode: true, renewLease: true })
+  // Access was just checked, so a missing tool means that no computer can be reached: for example, the Mac is asleep.
+  const unreachable = (error: unknown) => {
+    if (error instanceof PersonalToolUnavailableError) return { error: 'The computer is offline.' }
+    throw error
+  }
   return runJobStatus(await executePersonalChatWorkTool({ action: 'status', id: job.terminalId, ...(job.target ? { target: job.target } : {}) }, {
     context: { ...context, agentRunId: input.access.agentRunId, harnessRunId: input.access.runId, toolName },
     messages: [], toolCallId: `job:${job.terminalId}`,
-  }))
+  }).catch(unreachable))
 }
 
 async function toolNeedsApproval(args: {

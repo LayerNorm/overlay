@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -101,9 +101,34 @@ test('long output keeps its end, and only the saved log can be read outside the 
     await rm(linked)
 
     // Short output leaves nothing behind.
-    const short = await f.executor.execute(call({ kind: 'exec', command: 'echo hi', timeoutMs: 5_000 }))
+    const short = await f.executor.execute(call({ kind: 'exec', command: 'echo hi', timeoutMs: 5_000, maxOutputChars: 4_000 }))
     assert.ok(short.ok && !('outputPath' in short.result))
     assert.equal((await readdir(directory)).length, 1)
+  } finally { await f.cleanup() }
+})
+
+test('without a limit, output is its first 256 KB, so an end marker only arrives with all of it', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  try {
+    const run = async (lines: number) => {
+      const ran = await f.executor.execute(call({
+        kind: 'exec', command: `i=0; while [ $i -lt ${lines} ]; do echo "line $i ........................................"; i=$((i+1)); done; echo END`, timeoutMs: 60_000,
+      }))
+      assert.ok(ran.ok)
+      return ran.result as { stdout: string; truncated: boolean; outputPath?: string }
+    }
+    // Over the 40,000 characters agents see, but not cut.
+    const whole = await run(1_200)
+    assert.equal(whole.stdout.split('\n').length, 1_202)
+    assert.ok(whole.stdout.endsWith('END\n'))
+    assert.deepEqual([whole.truncated, whole.outputPath], [false, undefined])
+    // Cut while still under what the host keeps of a stream, and far beyond it.
+    for (const lines of [7_000, 20_000]) {
+      const cut = await run(lines)
+      assert.equal(Buffer.byteLength(cut.stdout), 256 * 1024)
+      assert.ok(cut.stdout.startsWith('line 0 ') && !cut.stdout.includes('END') && !cut.stdout.includes('left out'))
+      assert.deepEqual([cut.truncated, cut.outputPath], [true, undefined])
+    }
   } finally { await f.cleanup() }
 })
 
@@ -115,6 +140,47 @@ test('old command logs are removed', { skip: posixShellOnly }, async () => {
     }
     assert.equal((await readdir(join(f.base, 'state', 'local-tools', 'command-output'))).length, 20)
   } finally { await f.cleanup() }
+})
+
+test('expired logs are removed from every folder, even where no other command runs', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  const root = join(f.base, 'state', 'local-tools', 'command-output')
+  const thread = join(root, 'a'.repeat(64))
+  const name = (digit: string) => `${digit.repeat(8)}-0000-0000-0000-000000000000.log`
+  try {
+    await mkdir(thread, { recursive: true })
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000)
+    for (const folder of [root, thread]) {
+      for (const digit of ['1', '2']) await writeFile(join(folder, name(digit)), 'x')
+      await utimes(join(folder, name('1')), old, old)
+    }
+    f.executor.keepLogsPruned()()
+    for (let n = 0; n < 100 && (await readdir(thread)).length > 1; n++) await new Promise(resolve => setTimeout(resolve, 10))
+    assert.deepEqual(await readdir(thread), [name('2')])
+    assert.deepEqual((await readdir(root)).sort(), [name('2'), 'a'.repeat(64)])
+  } finally { await f.cleanup() }
+})
+
+test('shutdown stops its own commands, never a program that got an old session\'s number', { skip: posixShellOnly }, async () => {
+  const f = await fixture()
+  const other = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
+  const root = join(f.base, 'state', 'local-tools', 'terminals')
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  try {
+    await new Promise(resolve => other.once('spawn', resolve))
+    // An hour ago, and before this computer last started.
+    for (const [id, startedAt] of [['t-000000000001', Date.now() / 1000 - 3_600], ['t-000000000002', 1_000]] as const) {
+      await mkdir(join(root, id), { recursive: true })
+      await writeFile(join(root, id, 'pid'), String(other.pid))
+      await writeFile(join(root, id, 'started_at'), String(startedAt))
+    }
+    const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: { command: 'sleep 30' } }))
+    assert.ok(started.ok)
+    await f.executor.shutdown()
+    assert.equal(alive(other.pid!), true)
+    const list = await f.executor.execute(call({ kind: 'driver', command: 'terminal_read', args: { id: started.result.id } }))
+    assert.equal(list.ok && list.result.running, false)
+  } finally { other.kill('SIGKILL'); await f.executor.shutdown(); await f.cleanup() }
 })
 
 test('files are written atomically, read back with limits and listed', async () => {
