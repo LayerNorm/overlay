@@ -235,6 +235,7 @@ export function subscribePersonalChat(id: string, onValue: (chat: Chat | null, p
     query: api.chat.personal.messagePage, args, pageSize: transcriptPageMessages('ai'),
     replies: {
       query: api.chat.personal.activePublicStreams,
+      args,
       generatingId: ({ message }) => message.status === 'generating' ? message._id : null,
     },
     onChange: (value) => { view = value; emit() },

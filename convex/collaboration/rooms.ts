@@ -119,21 +119,36 @@ export const search = query({
     ? await searchThread(ctx, args.conversationId, args) : { matches: [], cursor: null },
 })
 
-/** The room's pinned messages, for its Pinned panel, wherever they are in the history. */
+/** What the Pinned and Saved lists show of a room's messages, wherever they are in the history. */
+async function listedMessages(ctx: QueryCtx, conversationId: Id<'conversations'>, listed: { messageId: Id<'conversationMessages'> }[]) {
+  const rows = await Promise.all(listed.map(async ({ messageId }) => {
+    const message = await ctx.db.get(messageId)
+    if (!message || message.conversationId !== conversationId || message.deletedAt !== undefined) return null
+    return {
+      messageId, authorPrincipalId: message.authorPrincipalId, createdAt: message.createdAt,
+      preview: message.content.slice(0, 500),
+    }
+  }))
+  return rows.filter(row => row !== null)
+}
+
 export const pinnedMessages = query({
   args: roomArgs,
   handler: async (ctx, args) => {
     if (!await readableRoom(ctx, args)) return []
-    const pins = await listPinsFor(ctx, { ...args, ...await nativeRoomActor(ctx, args.workspaceId) })
-    const rows = await Promise.all(pins.map(async ({ messageId }) => {
-      const message = await ctx.db.get(messageId)
-      if (!message || message.conversationId !== args.conversationId || message.deletedAt !== undefined) return null
-      return {
-        messageId, authorPrincipalId: message.authorPrincipalId, createdAt: message.createdAt,
-        preview: message.content.slice(0, 500),
-      }
-    }))
-    return rows.filter(row => row !== null)
+    return await listedMessages(ctx, args.conversationId,
+      await listPinsFor(ctx, { ...args, ...await nativeRoomActor(ctx, args.workspaceId) }))
+  },
+})
+
+/** The messages in this room that the person saved. Nobody else can see them. */
+export const savedMessages = query({
+  args: roomArgs,
+  handler: async (ctx, args) => {
+    if (!await readableRoom(ctx, args)) return []
+    const { actorUserId } = await nativeRoomActor(ctx, args.workspaceId)
+    const saved = await listSavedMessagesFor(ctx, { actorUserId, workspaceId: args.workspaceId, native: true })
+    return await listedMessages(ctx, args.conversationId, saved.filter(row => row.conversationId === args.conversationId))
   },
 })
 

@@ -9,6 +9,7 @@ const modules = import.meta.glob('./**/*.ts')
 const pageOf = makeFunctionReference<'query'>('collaboration/rooms:messagePage')
 const activityOf = makeFunctionReference<'query'>('collaboration/rooms:activityPage')
 const pinnedOf = makeFunctionReference<'query'>('collaboration/rooms:pinnedMessages')
+const savedOf = makeFunctionReference<'query'>('collaboration/rooms:savedMessages')
 const searchIn = makeFunctionReference<'query'>('collaboration/rooms:search')
 const placeOf = makeFunctionReference<'query'>('collaboration/rooms:messagePlace')
 type Page = MessagePage<{ id: string; content: string }> & { newest: MessagePosition | null; oldest: MessagePosition | null }
@@ -177,6 +178,27 @@ test('pins show wherever they are in the history, except deleted ones and for pe
   })
   const read = (subject: string) => t.withIdentity({ subject }).query(pinnedOf, args) as Promise<Array<{ preview: string }>>
   expect((await read('alice')).map(pin => pin.preview)).toEqual(['oldest'])
+  expect(await read('carol')).toEqual([])
+})
+
+test('saved messages show wherever they are in the history, only to the person who saved them', async () => {
+  const { t, args, rootId } = await room([
+    { content: 'oldest', createdAt: 1 }, ...Array.from({ length: 150 }, (_, index) => ({ content: `m${index}`, createdAt: index + 2 })),
+  ])
+  await t.run(async ctx => {
+    const { _id: _, _creationTime: __, ...conversation } = (await ctx.db.get(args.conversationId))!
+    const elsewhere = await ctx.db.insert('conversations', conversation)
+    const message = { userId: 'alice', turnId: 'x', role: 'user', mode: 'act', contentType: 'text', createdAt: 500 }
+    const inOther = await ctx.db.insert('conversationMessages', { ...message, conversationId: elsewhere, content: 'elsewhere' } as never)
+    const deleted = await ctx.db.insert('conversationMessages', { ...message, conversationId: args.conversationId, content: 'gone', deletedAt: 501 } as never)
+    const recent = (await ctx.db.query('conversationMessages').collect()).find(row => row.content === 'm149')!._id
+    for (const [messageId, conversationId, principalId] of [
+      [rootId, args.conversationId, 'p-alice'], [deleted, args.conversationId, 'p-alice'],
+      [inOther, elsewhere, 'p-alice'], [recent, args.conversationId, 'p-carol'],
+    ]) await ctx.db.insert('conversationSavedMessages', { workspaceId: 'ws', conversationId, messageId, principalId, createdAt: 600 } as never)
+  })
+  const read = (subject: string) => t.withIdentity({ subject }).query(savedOf, args) as Promise<Array<{ preview: string }>>
+  expect((await read('alice')).map(row => row.preview)).toEqual(['oldest'])
   expect(await read('carol')).toEqual([])
 })
 

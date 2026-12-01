@@ -66,6 +66,7 @@ export function watchAgentMessages(
     pageSize: transcriptPageMessages('ai'),
     replies: {
       query: api.collaboration.rooms.activePublicStreams,
+      args,
       generatingId: (message) =>
         message.status === 'generating' ? message.id : null,
     },

@@ -64,8 +64,8 @@ import {
   updateRoomParticipantState,
   subscribeRoomState,
   subscribeRoomMessages,
-  subscribePinnedMessages,
-  type PinnedRoomMessage,
+  subscribeListedMessages,
+  type ListedRoomMessage,
 } from '../../services/collaborationService'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
@@ -215,7 +215,7 @@ function RoomScreenOwner({
   // Sheet state
   const [participantsOpen, setParticipantsOpen] = useState(false)
   const [pinsOpen, setPinsOpen] = useState(false)
-  const [pins, setPins] = useState<PinnedRoomMessage[]>([])
+  const [listed, setListed] = useState<ListedRoomMessage[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
   const [target, setTarget] = useState<TranscriptTarget | null>(null)
   const [savedOpen, setSavedOpen] = useState(false)
@@ -276,14 +276,15 @@ function RoomScreenOwner({
     }, [nativeReady, activeWorkspaceId, conversationId, threadRootMessageId]),
   )
 
-  // Pins can be anywhere in the history, so the sheet reads them itself.
+  // Pinned and saved messages can be anywhere in the history, so the open sheet reads them itself.
+  const openList = pinsOpen ? 'pinned' : savedOpen ? 'saved' : null
   useFocusEffect(
     useCallback(() => {
-      if (!pinsOpen || !nativeReady || !activeWorkspaceId) return
+      if (!openList || !nativeReady || !activeWorkspaceId) return
       let active = true
-      const stop = subscribePinnedMessages(conversationId, (value) => { if (active) setPins(value) })
-      return () => { active = false; stop(); setPins([]) }
-    }, [pinsOpen, nativeReady, activeWorkspaceId, conversationId]),
+      const stop = subscribeListedMessages(openList, conversationId, (value) => { if (active) setListed(value) })
+      return () => { active = false; stop(); setListed([]) }
+    }, [openList, nativeReady, activeWorkspaceId, conversationId]),
   )
 
   // Presence heartbeat while the room is open.
@@ -811,17 +812,15 @@ function RoomScreenOwner({
   const canManageParticipants =
     conversationType === 'channel' || activeParticipants.length > 2 || myParticipant?.role === 'moderator'
   const roomLabel = conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : 'this conversation'
-  const pinnedRows = pins
-    .filter((pin) => state.pinnedIds.has(pin.messageId))
-    .map((pin) => ({
-      id: pin.messageId,
-      author: participantsById.get(pin.authorPrincipalId ?? '')?.displayName?.trim() || 'Member',
-      text: pin.preview || 'Attachment',
+  const listedRows = (list: 'pinned' | 'saved', ids: ReadonlySet<string>) => openList !== list ? [] : listed
+    .filter(({ messageId }) => ids.has(messageId))
+    .map(({ messageId, authorPrincipalId, preview }) => ({
+      id: messageId,
+      author: participantsById.get(authorPrincipalId ?? '')?.displayName?.trim() || 'Member',
+      text: preview || 'Attachment',
     }))
-  const savedRows =
-    messageViews
-      .filter((view) => state.savedIds.has(view.id))
-      .map((view) => ({ id: view.id, author: view.authorName, text: view.deletedAt ? 'Message deleted' : view.text || 'Attachment' }))
+  const pinnedRows = listedRows('pinned', state.pinnedIds)
+  const savedRows = listedRows('saved', state.savedIds)
 
   const renderRow = (item: RoomMessageRecord, index: number) => {
     const view = messageViews[index]

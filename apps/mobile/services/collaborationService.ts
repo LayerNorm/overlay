@@ -16,7 +16,8 @@ import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limi
 
 export const COLLABORATION_NATIVE_READY = true
 export type NativeRoomState = NonNullable<FunctionReturnType<typeof api.collaboration.rooms.state>>
-export type PinnedRoomMessage = FunctionReturnType<typeof api.collaboration.rooms.pinnedMessages>[number]
+/** A message in the Pinned or Saved list. */
+export type ListedRoomMessage = FunctionReturnType<typeof api.collaboration.rooms.pinnedMessages>[number]
 
 function roomArgs(conversationId: string) {
   return { workspaceId: convexWorkspaceId(), conversationId: conversationId as Id<'conversations'> }
@@ -75,7 +76,12 @@ export function subscribeRoomMessages(conversationId: string, { threadRootMessag
     messages ??= watchMessageWindow({
       query: api.collaboration.rooms.messagePage, args,
       pageSize: transcriptPageMessages(value.isAgentThread && !threadRootMessageId ? 'ai' : 'channel'),
-      replies: { query: api.collaboration.rooms.activePublicStreams, generatingId: message => message.status === 'generating' ? message.id : null },
+      replies: {
+        query: api.collaboration.rooms.activePublicStreams,
+        // Live text is read by room, also in a reply thread.
+        args: roomArgsAtStart,
+        generatingId: message => message.status === 'generating' ? message.id : null,
+      },
       onChange: next => { view = next; emit() },
     })
     emit()
@@ -91,9 +97,10 @@ export function subscribeRoomMessages(conversationId: string, { threadRootMessag
   }
 }
 
-/** The room's pinned messages, wherever they are in its history. */
-export function subscribePinnedMessages(conversationId: string, onValue: (pins: PinnedRoomMessage[]) => void) {
-  return subscribeConvex(api.collaboration.rooms.pinnedMessages, roomArgs(conversationId), onValue, () => onValue([]))
+/** The room's pinned messages, or the ones this person saved, wherever they are in its history. */
+export function subscribeListedMessages(list: 'pinned' | 'saved', conversationId: string, onValue: (messages: ListedRoomMessage[]) => void) {
+  const { pinnedMessages, savedMessages } = api.collaboration.rooms
+  return subscribeConvex(list === 'pinned' ? pinnedMessages : savedMessages, roomArgs(conversationId), onValue, () => onValue([]))
 }
 
 export async function sendRoomMessage(input: {

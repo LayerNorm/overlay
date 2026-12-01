@@ -48,8 +48,11 @@ export function watchMessageWindow<PageQuery extends Query, StreamQuery extends 
   query: PageQuery
   args: Omit<FunctionArgs<PageQuery>, keyof MessagePageRange>
   pageSize: number
-  /** Where live text comes from. `generatingId` gives a message's id while it is being written. */
-  replies: { query: StreamQuery; generatingId: (message: MessageOf<PageQuery>) => string | null }
+  /**
+   * Where live text comes from. Its `args` are separate, because Convex refuses arguments a query doesn't take.
+   * `generatingId` gives a message's id while it is being written.
+   */
+  replies: { query: StreamQuery; args: Omit<FunctionArgs<StreamQuery>, 'messageIds'>; generatingId: (message: MessageOf<PageQuery>) => string | null }
   onChange: (view: MessageWindowView<MessageOf<PageQuery>>) => void
   onError?: (error: unknown) => void
 }): MessageWindowHandle {
@@ -151,7 +154,7 @@ export function watchMessageWindow<PageQuery extends Query, StreamQuery extends 
     // Replies still being written keep their text while the new subscription answers.
     if (streams.length) streams = streams.filter(({ assistantMessageId }) => messageIds.includes(assistantMessageId))
     if (!messageIds.length) return
-    stopStreams = subscribeConvex(replies.query, { ...args, messageIds } as FunctionArgs<StreamQuery>, (result) => {
+    stopStreams = subscribeConvex(replies.query, { ...replies.args, messageIds } as FunctionArgs<StreamQuery>, (result) => {
       if (stopped || streamKey !== key) return
       streams = result as ActivePublicStreamSnapshot[]
       if (!syncing) emit()

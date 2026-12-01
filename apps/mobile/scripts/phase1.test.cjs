@@ -185,7 +185,7 @@ test('pagination subscribes past empty filtered pages, replaces shifted cursors 
 })
 
 function fixture() {
-  const rooms = Object.fromEntries(['state', 'access', 'scope', 'messagePage', 'message', 'pinnedMessages', 'activePublicStreams', 'setReaction', 'setPinned', 'setSaved', 'setThreadFollow', 'editMessage', 'deleteMessage', 'heartbeat', 'updateMyState', 'addParticipant', 'removeParticipant'].map(key => [key, key]))
+  const rooms = Object.fromEntries(['state', 'access', 'scope', 'messagePage', 'message', 'pinnedMessages', 'savedMessages', 'activePublicStreams', 'setReaction', 'setPinned', 'setSaved', 'setThreadFollow', 'editMessage', 'deleteMessage', 'heartbeat', 'updateMyState', 'addParticipant', 'removeParticipant'].map(key => [key, key]))
   const api = {
     collaboration: { rooms, roomList: { list: 'roomList' }, activity: { notifications: 'notifications', markRead: 'markRead' }, management: { view: 'management' } },
     chat: { personal: Object.fromEntries(['getSummary', 'messagePage', 'messagePlace', 'activePublicStreams', 'setRead'].map(key => [key, 'personal.' + key])) },
@@ -352,6 +352,11 @@ test('room message subscription includes thread root, pages by position and clea
     workspaceId: 'workspace-1', conversationId: 'room-1', threadRootMessageId: 'root-1',
     direction: 'older', newest: { createdAt: 1, insertedAt: 999, inclusive: false }, limit: 100,
   })
+  // Convex refuses arguments a query doesn't take, and live text is read by room, not by reply thread.
+  emit('messagePage', page([{ id: 'reply-3', status: 'generating' }]))
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.findLast(call => call[1] === 'activePublicStreams')[2])), {
+    workspaceId: 'workspace-1', conversationId: 'room-1', messageIds: ['reply-3'],
+  })
   emit('access', null)
   assert.equal(pages.at(-1), null)
   assert.equal(watches.has('messagePage'), false)
@@ -359,14 +364,14 @@ test('room message subscription includes thread root, pages by position and clea
   assert.equal(watches.size, 0)
 })
 
-test('pins are read on their own and empty when they cannot be', () => {
+for (const list of ['pinned', 'saved']) test(`${list} messages are read on their own and empty when they cannot be`, () => {
   const { service, emit, watches } = fixture()
-  const pins = []
-  const stop = service.subscribePinnedMessages('room-1', value => pins.push(value))
-  emit('pinnedMessages', [{ messageId: 'old', preview: 'From last year' }])
-  assert.equal(pins.at(-1)[0].preview, 'From last year')
-  emit('pinnedMessages', new Error('denied'))
-  assert.equal(pins.at(-1).length, 0)
+  const listed = []
+  const stop = service.subscribeListedMessages(list, 'room-1', value => listed.push(value))
+  emit(`${list}Messages`, [{ messageId: 'old', preview: 'From last year' }])
+  assert.equal(listed.at(-1)[0].preview, 'From last year')
+  emit(`${list}Messages`, new Error('denied'))
+  assert.equal(listed.at(-1).length, 0)
   stop()
   assert.equal(watches.size, 0)
 })

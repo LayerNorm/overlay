@@ -35,7 +35,7 @@ const fixture = `
     React.useEffect(() => {
       pages = watchMessageWindow({
         query: 'messagePage', args: {}, pageSize: 100,
-        replies: { query: 'streams', generatingId: () => null },
+        replies: { query: 'streams', args: {}, generatingId: () => null },
         onChange: view => setLoaded({ messages: view.rows.map(row => row.message).reverse(), paging: transcriptPaging(view, row => row.id) }),
       })
       return () => pages.stop()

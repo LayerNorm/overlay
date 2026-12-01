@@ -265,11 +265,10 @@ mobile phase. Mobile groundwork for each is already committed.
   `@DisplayName ` text, resolved to `mentionedPrincipalIds` on send — the
   same mechanism web uses.
 
-### 19. The Saved sheet lists only loaded messages
-- Pinned messages come from `rooms.pinnedMessages`, wherever they are in the
-  room's history. Saved messages still come from the loaded part of the
-  transcript, because there is no matching query for them yet.
-- Neither sheet opens a message in the transcript.
+### 19. Pinned and Saved don't open a message
+- Both sheets list messages from anywhere in the room's history
+  (`rooms.pinnedMessages` and `rooms.savedMessages`). Neither opens one in
+  the transcript yet.
 
 ### 20. Room mentions are participant-scoped
 - In rooms, `@` searches room participants (people + agents) rather than the

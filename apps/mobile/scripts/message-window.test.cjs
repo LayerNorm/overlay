@@ -97,7 +97,7 @@ class Server {
   }
 }
 
-const replies = { query: 'rooms.activePublicStreams', generatingId: message => message.status === 'generating' ? message.id : null }
+const replies = { query: 'rooms.activePublicStreams', args: { workspaceId: 'workspace-1', conversationId: 'room-1' }, generatingId: message => message.status === 'generating' ? message.id : null }
 const stream = (id, text, sequence = 1) => ({
   assistantMessageId: id, runId: 'run', receiptId: 'receipt', executionGeneration: 1, invocation: 1, sequence, text, status: 'streaming',
 })
