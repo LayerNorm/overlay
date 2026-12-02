@@ -40,7 +40,7 @@ test('switching agent scope drops the selected agent and thread in either direct
       panelKind: 'agents',
       routeState: { scope, chatsView: 'personal', filesView: 'all', toolsView: 'all', workView: 'list', notesOpen: false, canonicalWorkspaceRoute: true, settingsSection: 'profile' },
       effectivePendingSecondaryNavId: null, totalUnread: 0,
-      collaborationUnread: { dms: 0, channels: 0, total: 0 }, shouldLoadCollaborationUnread: false,
+      collaborationUnread: { dms: 0, channels: 0, personalChannels: 0, total: 0 }, shouldLoadCollaborationUnread: false,
       router: { push: (url) => { href = url } }, activeWorkspaceId: 'team',
       buildWorkspaceHref: (_id, path, selectedScope) => buildWorkspaceHandleHref('team', path, selectedScope),
       currentSearchParams: new URLSearchParams({ scope, agent: 'personal', agentId: 'legacy', id: 'thread', view: scope }),
@@ -223,7 +223,7 @@ test('solo Workspace panel clicks build scoped destinations and Agent switches c
 
     effectivePendingSecondaryNavId: null,
     totalUnread: 0,
-    collaborationUnread: { dms: 0, channels: 0, total: 0 },
+    collaborationUnread: { dms: 0, channels: 0, personalChannels: 0, total: 0 },
     shouldLoadCollaborationUnread: false,
     router: { push: (href: string) => destinations.push(href) },
     activeWorkspaceId: 'workspace-a',
