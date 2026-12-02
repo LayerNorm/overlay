@@ -282,7 +282,7 @@ export function resolveSecondaryPanelNav({
   routeState: Pick<SidebarRouteState, 'chatsView' | 'filesView' | 'scope' | 'toolsView' | 'workView' | 'organizationOpen' | 'notesOpen' | 'settingsSection'>
   effectivePendingSecondaryNavId: string | null
   totalUnread: number
-  collaborationUnread: { dms: number; channels: number; total: number }
+  collaborationUnread: { dms: number; channels: number; personalChannels: number; total: number }
   shouldLoadCollaborationUnread: boolean
   router: SidebarRouter
   activeWorkspaceId: string | null
@@ -298,8 +298,9 @@ export function resolveSecondaryPanelNav({
   findRooms?: FindRooms
 }): SecondaryPanelNav | undefined {
   if (panelKind === 'chat') {
-    const chatUnreadBadges: Record<(typeof chatsInlineItems)[number]['id'], number> = {
+    const chatUnreadBadges: Record<(typeof chatsInlineItems)[number]['id'] | 'personal-channels', number> = {
       personal: totalUnread,
+      'personal-channels': shouldLoadCollaborationUnread ? collaborationUnread.personalChannels : 0,
       dms: shouldLoadCollaborationUnread ? collaborationUnread.dms : 0,
       channels: shouldLoadCollaborationUnread ? collaborationUnread.channels : 0,
     }

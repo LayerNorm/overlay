@@ -295,7 +295,11 @@ test('solo Workspace AI chats stay under Workspace scope', async () => {
 
   const personal = nav.items.find((item) => item.id === 'personal')
   const workspace = nav.items.find((item) => item.id === 'workspace')
-  assert.equal(personal?.children, undefined)
+  // Personal lists Recents and the person's own channels; Workspace's sections open only when it is selected.
+  assert.deepEqual(personal?.children?.map((item) => [item.id, item.label]), [
+    ['personal:personal', 'Recents'],
+    ['personal:personal-channels', 'Channels'],
+  ])
   assert.equal(workspace?.children, undefined)
 
   const workspaceNav = buildChatPanelNav({
@@ -317,6 +321,34 @@ test('solo Workspace AI chats stay under Workspace scope', async () => {
 
   await nav.onSelect('workspace')
   assert.deepEqual(destinations, ['/w/team-a/workspace/chat?view=workspace-chats'])
+})
+
+test('Personal channels open in Personal mode, with the newest personal channel and its own unread badge', async () => {
+  const destinations: string[] = []
+  const asked: Array<[string, string | undefined]> = []
+  const nav = buildChatPanelNav({
+    chatsView: 'personal',
+    effectivePendingSecondaryNavId: null,
+    chatUnreadBadges: { 'personal-channels': 2, channels: 5 },
+    router: { push: (href) => destinations.push(href) },
+    activeWorkspaceId: 'workspace-a',
+    buildWorkspaceHref: (_id, href, scope) => buildWorkspaceHandleHref('team-a', href, scope),
+    closeMobileDrawer: () => undefined,
+    beginSecondaryNavigation: () => undefined,
+    solo: false,
+    findRooms: async (kind, scope) => {
+      asked.push([kind, scope])
+      return [{ _id: 'room-1', title: 'review', lastModified: 1, conversationType: 'channel', scope: 'personal' }] as never
+    },
+  })
+  const personal = nav.items.find((item) => item.id === 'personal')
+  assert.deepEqual(personal?.children?.map((item) => item.badgeCount), [undefined, 2])
+  assert.equal(nav.items.find((item) => item.id === 'workspace')?.badgeCount, 5)
+  await nav.onSelect('personal:personal-channels')
+  // The scoped nav fires the lookup without returning it, so let it finish.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(asked, [['channel', 'personal']])
+  assert.deepEqual(destinations, ['/w/team-a/personal/chat?view=personal-channels&id=room-1'])
 })
 
 test('recent Workspace chats merge with the canonical route query', async () => {

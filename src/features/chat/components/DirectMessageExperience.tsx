@@ -123,6 +123,7 @@ function resolveRoomRightPanel({
         actions={room.actions}
         sendMessage={room.sendMessage}
         onAddPeople={() => room.setAddPeopleOpen(true)}
+        personalChannel={room.collab.channel?.scope === 'personal'}
         onClosePanel={() => room.setRoomPanel(null)}
         onSelectView={room.setRoomPanel}
         ctx={messageCtx}
@@ -487,6 +488,7 @@ export function DirectMessageExperience({
         onAddPeopleOpenChange={room.setAddPeopleOpen}
         conversationId={conversationId}
         conversationType={conversationType}
+        personalChannel={collab.channel?.scope === 'personal'}
         title={vm.title}
         currentParticipant={vm.currentParticipant}
         participants={roster.participants}

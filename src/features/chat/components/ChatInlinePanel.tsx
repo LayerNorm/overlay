@@ -44,6 +44,7 @@ import { useAuth, type AuthUser } from '@/contexts/AuthContext'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
 import { NewChannelDialog } from './NewChannelDialog'
 import {
+  chatViewScope,
   isSameChatSurface,
   legacyWorkspaceScopeForRoute,
   mergeHrefSearchParams,
@@ -83,8 +84,11 @@ type Conversation = {
 
 type PrincipalDirectory = ReadonlyMap<string, WorkspaceManagementItem>
 
-/** `workspace-chats` lists the AI chats filed under Workspace; `personal` lists the rest. */
-export type ChatView = 'personal' | 'workspace-chats' | 'dms' | 'channels' | 'all'
+/**
+ * `workspace-chats` lists the AI chats filed under Workspace; `personal` lists the rest. `channels` lists workspace
+ * channels and `personal-channels` the person's own channels in Personal mode.
+ */
+export type ChatView = 'personal' | 'personal-channels' | 'workspace-chats' | 'dms' | 'channels' | 'all'
 
 function isAiChatInView(chat: Pick<Conversation, 'conversationType' | 'scope'>, view: 'personal' | 'workspace-chats'): boolean {
   if ((chat.conversationType ?? 'personal') !== 'personal') return false
@@ -92,14 +96,23 @@ function isAiChatInView(chat: Pick<Conversation, 'conversationType' | 'scope'>, 
 }
 
 export function sectionChatView(view: string): ChatView | undefined {
-  return view === 'personal' || view === 'workspace-chats' || view === 'dms' || view === 'channels' ? view : undefined
+  return view === 'personal' || view === 'personal-channels' || view === 'workspace-chats' || view === 'dms'
+    || view === 'channels' ? view : undefined
 }
 
 function chatInView(chat: Pick<Conversation, 'conversationType' | 'scope'>, view: ChatView): boolean {
   if (view === 'personal' || view === 'workspace-chats') return isAiChatInView(chat, view)
   if (view === 'dms') return chat.conversationType === 'dm'
-  if (view === 'channels') return chat.conversationType === 'channel'
+  if (view === 'channels') return chat.conversationType === 'channel' && chat.scope !== 'personal'
+  if (view === 'personal-channels') return chat.conversationType === 'channel' && chat.scope === 'personal'
   return true
+}
+
+/** The Chats view that opens this conversation. */
+export function chatViewForConversation(chat: Pick<Conversation, 'conversationType' | 'scope'>): ChatView {
+  if (chat.conversationType === 'channel') return chat.scope === 'personal' ? 'personal-channels' : 'channels'
+  if (chat.conversationType === 'dm') return 'dms'
+  return chat.scope === 'workspace' ? 'workspace-chats' : 'personal'
 }
 
 function DirectMessageIcon({
@@ -174,7 +187,7 @@ function useNewConversationDialogs(chatView: ChatView, workspaceId: string | nul
       if (chatView === 'dms' && workspaceId) setNewDirectMessageOpen(true)
     }
     const openChannelDialog = () => {
-      if (chatView === 'channels' && workspaceId) setNewChannelOpen(true)
+      if ((chatView === 'channels' || chatView === 'personal-channels') && workspaceId) setNewChannelOpen(true)
     }
     window.addEventListener(NEW_DIRECT_MESSAGE_EVENT, openDialog)
     window.addEventListener(NEW_CHANNEL_EVENT, openChannelDialog)
@@ -209,7 +222,7 @@ function useCollaborationUnread({
   }, [collaborationNotifications, user, workspaceId])
 }
 
-const ROOM_KIND = { dms: 'dm', channels: 'channel', all: 'all' } as const
+const ROOM_KIND = { dms: 'dm', channels: 'channel', 'personal-channels': 'channel', all: 'all' } as const
 const ROOM_PAGE = 50
 const NO_ROOMS: Conversation[] = []
 
@@ -219,16 +232,19 @@ const NO_ROOMS: Conversation[] = []
  * optimistic edits (a delete animation, an archive) apply to `chats` and the next live snapshot replaces them.
  */
 /** The live room list for one workspace and view, a page at a time; earlier rows stay on screen while more load. */
-function useRoomListPage({ enabled, workspaceId, kind }: {
+function useRoomListPage({ enabled, workspaceId, kind, scope }: {
   enabled: boolean
   workspaceId: string | null | undefined
   kind: 'dm' | 'channel' | 'all' | null
+  scope: 'personal' | 'workspace'
 }) {
   // The page grows with "Load more" and starts over when the workspace or view changes.
-  const pageKey = `${workspaceId ?? ''}:${kind ?? ''}`
+  const pageKey = `${workspaceId ?? ''}:${kind ?? ''}:${scope}`
   const [page, setPage] = useState({ key: pageKey, limit: ROOM_PAGE })
   const limit = page.key === pageKey ? page.limit : ROOM_PAGE
-  const result = useQuery(api.collaboration.roomList.list, enabled ? { workspaceId: workspaceId!, kind: kind!, limit } : 'skip') as
+  const result = useQuery(api.collaboration.roomList.list, enabled
+    ? { workspaceId: workspaceId!, kind: kind!, limit, ...(scope === 'personal' ? { scope } : {}) }
+    : 'skip') as
     { rooms: Conversation[]; hasMore: boolean } | null | undefined
   // While a bigger page loads, the rows already on screen for this workspace and view stay.
   const [lastPage, setLastPage] = useState<{ key: string; rooms: Conversation[]; hasMore: boolean } | null>(null)
@@ -257,9 +273,13 @@ function useChatListData({
   workspaceId: string | null | undefined
 }) {
   const { isAuthenticated, isLoading } = useConvexAuth()
-  const kind = chatView === 'dms' || chatView === 'channels' || chatView === 'all' ? ROOM_KIND[chatView] : null
+  const kind = chatView === 'dms' || chatView === 'channels' || chatView === 'personal-channels' || chatView === 'all'
+    ? ROOM_KIND[chatView]
+    : null
   const enabled = Boolean(!nativePersonalView && kind && workspaceId && user && !authLoading && isAuthenticated && !isLoading)
-  const { visible, loadingMore, loadMoreChats } = useRoomListPage({ enabled, workspaceId, kind })
+  const { visible, loadingMore, loadMoreChats } = useRoomListPage({
+    enabled, workspaceId, kind, scope: chatView === 'personal-channels' ? 'personal' : 'workspace',
+  })
   // Until Convex auth and the workspace are ready the list is still loading, so "No channels yet" never flashes first.
   // A signed-out visitor has no workspace to wait for and sees the empty label.
   const waiting = !nativePersonalView && (authLoading || (Boolean(kind) && Boolean(user) && (isLoading || !workspaceId)))
@@ -366,10 +386,7 @@ function useChatListEvents({
       if (!chatInView(detail.chat, chatView)) return
       const nextChat = currentChats.find((candidate) => {
         if (candidate._id === archivedChatId) return false
-        if (chatView === 'personal' || chatView === 'workspace-chats') return isAiChatInView(candidate, chatView)
-        if (chatView === 'dms') return candidate.conversationType === 'dm'
-        if (chatView === 'channels') return candidate.conversationType === 'channel'
-        return true
+        return chatInView(candidate, chatView)
       })
       if (nextChat) {
         openChat(nextChat)
@@ -751,13 +768,7 @@ function ChatListBody({
   saveRename: ReturnType<typeof useChatRename>['saveRename']
   cancelRename: ReturnType<typeof useChatRename>['cancelRename']
 }) {
-  const viewChats = chatView === 'personal' || chatView === 'workspace-chats'
-    ? chats.filter((chat) => isAiChatInView(chat, chatView))
-    : chatView === 'dms'
-      ? chats.filter((chat) => chat.conversationType === 'dm')
-      : chatView === 'channels'
-        ? chats.filter((chat) => chat.conversationType === 'channel')
-        : chats
+  const viewChats = chatView === 'all' ? chats : chats.filter((chat) => chatInView(chat, chatView))
   const activeChats = activityOnly ? viewChats.filter((chat) =>
     sessions[chat._id]?.status === 'streaming' || (chat.activity && hasThreadActivity(chat.activity)) || (nativePersonalIds.has(chat._id)
       ? Boolean(chat.unread)
@@ -771,6 +782,7 @@ function ChatListBody({
     'workspace-chats': 'No workspace chats yet',
     dms: 'No direct messages yet',
     channels: 'No channels yet',
+    'personal-channels': 'No channels yet',
     all: 'No chats yet',
   }[chatView]
   const deletingChatIdSet = new Set(deletingChatIds)
@@ -890,9 +902,7 @@ function useChatPanelRoute({
       ? 'all'
       : normalizeChatViewForScope(routeScope, requestedView)
   )
-  const viewScope = chatView === 'dms' || chatView === 'channels' || chatView === 'workspace-chats'
-    ? 'workspace'
-    : 'personal'
+  const viewScope = chatViewScope(chatView) ?? 'personal'
   const scopedBaseHref = buildWorkspaceHref(workspaceId ?? null, baseHref, viewScope)
   return { activeId, buildWorkspaceHref, chatView, pathname, scopedBaseHref }
 }
@@ -938,14 +948,8 @@ export function ChatInlinePanel({
   }, [baseHref, pathname, router])
 
   const openChat = useCallback((chat: Conversation) => {
-    const targetView = chat.conversationType === 'channel'
-      ? 'channels'
-      : chat.conversationType === 'dm'
-        ? 'dms'
-        : chat.scope === 'workspace' ? 'workspace-chats' : 'personal'
-    const targetScope = targetView === 'dms' || targetView === 'channels' || targetView === 'workspace-chats'
-      ? 'workspace'
-      : 'personal'
+    const targetView = chatViewForConversation(chat)
+    const targetScope = chatViewScope(targetView) ?? 'personal'
     const targetBaseHref = buildWorkspaceHref(workspaceId ?? null, baseHref, targetScope)
     rememberLastChatForView(workspaceId, targetView, chat._id)
     const href = mergeHrefSearchParams(targetBaseHref, new URLSearchParams({
@@ -1084,15 +1088,7 @@ export function ChatInlinePanel({
       || pathname.endsWith('/archived')
     if (activeId !== archivedId
       || isArchivedRoute) return
-    const nextChat = chats.find((candidate) => candidate._id !== archivedId && (
-      chatView === 'personal' || chatView === 'workspace-chats'
-        ? isAiChatInView(candidate, chatView)
-        : chatView === 'dms'
-          ? candidate.conversationType === 'dm'
-          : chatView === 'channels'
-            ? candidate.conversationType === 'channel'
-            : true
-    ))
+    const nextChat = chats.find((candidate) => candidate._id !== archivedId && chatInView(candidate, chatView))
     clearLastChatForView(workspaceId, chatView, archivedId)
     if (nextChat) {
       openChat(nextChat)
@@ -1176,6 +1172,7 @@ export function ChatInlinePanel({
       newDirectMessageOpen={newDirectMessageOpen}
       setNewDirectMessageOpen={setNewDirectMessageOpen}
       newChannelOpen={newChannelOpen}
+      personalChannels={chatView === 'personal-channels'}
       setNewChannelOpen={setNewChannelOpen}
       pendingArchiveChat={pendingArchiveChat}
       canApplyToEveryone={activeWorkspace?.role === 'owner'}
@@ -1197,6 +1194,7 @@ function ChatListDialogs({
   newDirectMessageOpen,
   setNewDirectMessageOpen,
   newChannelOpen,
+  personalChannels,
   setNewChannelOpen,
   pendingArchiveChat,
   canApplyToEveryone,
@@ -1213,6 +1211,7 @@ function ChatListDialogs({
   newDirectMessageOpen: boolean
   setNewDirectMessageOpen: (open: boolean) => void
   newChannelOpen: boolean
+  personalChannels: boolean
   setNewChannelOpen: (open: boolean) => void
   pendingArchiveChat: Conversation | null
   canApplyToEveryone: boolean
@@ -1248,14 +1247,15 @@ function ChatListDialogs({
         <NewChannelDialog
           open={newChannelOpen}
           workspaceId={workspaceId}
-
+          scope={personalChannels ? 'personal' : 'workspace'}
           onOpenChange={setNewChannelOpen}
           onCreated={({ id, title }) => {
+            const view = personalChannels ? 'personal-channels' : 'channels'
             navigateChatHref(buildHref(
               workspaceId ?? null,
-              `/app/chat?${new URLSearchParams({ view: 'channels', id, title }).toString()}`,
-              'workspace',
-            ), { chatId: id, view: 'channels' })
+              `/app/chat?${new URLSearchParams({ view, id, title }).toString()}`,
+              personalChannels ? 'personal' : 'workspace',
+            ), { chatId: id, view })
             onNavigate?.()
           }}
         />

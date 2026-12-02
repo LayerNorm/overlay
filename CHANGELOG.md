@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Add channels to Personal mode: one person and any of their agents (their Chief, their own agents and workspace agents) in one room, so several agents can work together on personal work. No other person can ever join one, so agents there keep the person's private memories, files and connections, and personal channels never show up in Workspace mode.
+- Agents now make feature mockups as one standalone HTML file instead of `feature.mjs` patch bundles, and use Claude in Chrome for every browser step. `AGENTS.md` and the mockups README say so.
 - Accept the high tar advisory GHSA-25mm-r35j-6hgm in the production audit until 2026-12-15, because e2b, our only tar user, needs tar 7 and never runs the affected sync extraction. Remove the picomatch exception, whose advisory was withdrawn, so the daily audit of `main` passes again.
 - Finish the Unlimited threads plan now that Desktop 0.9.0 is released and mobile build 24 is uploaded for TestFlight. What's left, including untested areas, costs to watch and old code to remove, is now in `todos.md`.
 - Move every 8.x copy of the `ws` WebSocket library to 8.23.0 for a high-severity memory exhaustion advisory (GHSA-37g9-w4hg-h9qr). Convex and viem pin an older `ws` exactly, so only their copy is overridden; React Native and other 7.x users are untouched.

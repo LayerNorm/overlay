@@ -267,8 +267,9 @@ export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string
 async function deleteArchivedChat(item: ArchivedItem): Promise<void> {
   if (item.conversationType === 'channel' || item.conversationType === 'dm') {
     const { participants, currentPrincipalId } = await overlayAppClient.conversations.participants(item.id)
-    // A room must keep one human: when this person is the only one left (imported Slack rooms), delete it outright.
-    if (participants.length <= 1) {
+    // A room must keep one human: when this person is the only one left (a personal channel, an imported Slack room),
+    // delete it outright instead of leaving its agents alone in it.
+    if (participants.filter((participant) => participant.principalType === 'human').length <= 1) {
       await requireOk(await overlayAppClient.conversations.deleteResponse({ conversationId: item.id, scope: 'self' }), 'Conversation was not deleted')
       return
     }

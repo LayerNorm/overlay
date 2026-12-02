@@ -635,6 +635,9 @@ type AgentDirectoryEntry = {
   avatarColor?: string
   avatarShape?: string
   harness?: string
+  /** Personal channels label each agent as yours, your chief, or the workspace's. */
+  visibility?: string
+  agentRole?: string
 }
 
 export function useAgentDirectory({
@@ -655,6 +658,8 @@ export function useAgentDirectory({
           isDefault: usesOverlayMark(agent),
           description: agent.description,
           harness: agent.harness,
+          visibility: agent.visibility,
+          agentRole: agent.agentRole,
         }])
       : [],
   ), [activeWorkspaceId, live.agents, live.workspaceId])
@@ -675,6 +680,8 @@ export function useAgentDirectory({
         isDefault: existing?.isDefault,
         description: existing?.description,
         harness: existing?.harness,
+        visibility: existing?.visibility,
+        agentRole: existing?.agentRole,
         name: draft.name,
         avatarColor: draft.avatarColor ?? existing?.avatarColor,
         avatarShape: draft.avatarShape ?? existing?.avatarShape,
@@ -1974,6 +1981,7 @@ export function useMessageNavigation({
 export function useRoomActions({
   conversationId,
   conversationType,
+  personalChannel,
 
   title,
   activeWorkspaceId,
@@ -1985,7 +1993,8 @@ export function useRoomActions({
 }: {
   conversationId: string
   conversationType: 'dm' | 'channel'
-
+  /** A channel in its creator's Personal mode: only that person is in it, and it lists under Personal. */
+  personalChannel: boolean
   title: string
   activeWorkspaceId: string | null | undefined
   router: ReturnType<typeof useRouter>
@@ -1999,6 +2008,9 @@ export function useRoomActions({
   const [scopeDialogBusy, setScopeDialogBusy] = useState(false)
   const [scopeDialogError, setScopeDialogError] = useState<string | null>(null)
   const [pendingDeleteScope, setPendingDeleteScope] = useState(false)
+  const chatScope = personalChannel ? 'personal' as const : 'workspace' as const
+  const listView = personalChannel ? 'personal-channels' : conversationType === 'channel' ? 'channels' : 'dms'
+  const listedChat = { _id: conversationId, title, conversationType, ...(personalChannel ? { scope: 'personal' as const } : {}) }
 
   async function updateState(
     state: { notificationLevel?: 'all' | 'mentions' | 'muted'; markUnread?: boolean; archived?: boolean },
@@ -2026,19 +2038,14 @@ export function useRoomActions({
         archiveScope: scope,
       })
       dispatchChatArchived({
-        chat: {
-          _id: conversationId,
-          title,
-          lastModified: Date.now(),
-          conversationType,
-        },
+        chat: { ...listedChat, lastModified: Date.now() },
       })
       announceArchived({
         name: title || 'Conversation',
         undo: async () => {
           await overlayAppClient.conversations.updateParticipantState(conversationId, { archived: false, archiveScope: scope })
         },
-        onUndone: () => dispatchChatModified({ chat: { _id: conversationId, title, lastModified: Date.now(), conversationType } }),
+        onUndone: () => dispatchChatModified({ chat: { ...listedChat, lastModified: Date.now() } }),
       })
       setPendingArchiveScope(false)
     } catch (error) {
@@ -2055,18 +2062,17 @@ export function useRoomActions({
     if (currentParticipantArchived) {
       void updateState({ archived: false }, 'Conversation restored').then((updated) => {
         if (!updated) return
-        const view = conversationType === 'channel' ? 'channels' : 'dms'
         router.push(buildWorkspaceHref(
           activeWorkspaceId ?? null,
-          `/app/chat?${new URLSearchParams({ view, id: conversationId }).toString()}`,
-          'workspace',
+          `/app/chat?${new URLSearchParams({ view: listView, id: conversationId }).toString()}`,
+          chatScope,
         ))
       }).catch(() => undefined)
       return
     }
-    // A one-to-one DM has nobody else to keep it for — archive directly
+    // A one-to-one DM or a personal channel has nobody else to keep it for — archive directly
     // instead of asking about scope.
-    if (otherParticipantsCount <= 1) {
+    if (otherParticipantsCount <= 1 || personalChannel) {
       void archiveConversation('self')
       return
     }
@@ -2084,20 +2090,13 @@ export function useRoomActions({
       })
       if (!response.ok) throw new Error('Conversation was not deleted')
       dispatchChatArchived({
-        chat: {
-          _id: conversationId,
-          title,
-          lastModified: Date.now(),
-          conversationType,
-          archivedAt: Date.now(),
-        },
+        chat: { ...listedChat, lastModified: Date.now(), archivedAt: Date.now() },
       })
       setPendingDeleteScope(false)
-      const view = conversationType === 'channel' ? 'channels' : 'dms'
       router.push(buildWorkspaceHref(
         activeWorkspaceId ?? null,
-        `/app/chat?${new URLSearchParams({ view }).toString()}`,
-        'workspace',
+        `/app/chat?${new URLSearchParams({ view: listView }).toString()}`,
+        chatScope,
       ))
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Conversation could not be deleted'
@@ -2588,6 +2587,7 @@ export function useDirectMessageRoom({
   const roomActions = useRoomActions({
     conversationId,
     conversationType,
+    personalChannel: collab.channel?.scope === 'personal',
 
     title: vm.title,
     activeWorkspaceId,

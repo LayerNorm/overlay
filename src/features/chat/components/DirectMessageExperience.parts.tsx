@@ -18,7 +18,7 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react'
-import { Button, FloatingMenu, MenuItem } from '@overlay/ui/primitives'
+import { Button, FloatingMenu, MenuItem, toast } from '@overlay/ui/primitives'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import { AgentCreature } from '@/components/orb/Creature'
@@ -43,6 +43,8 @@ import { TimelineLoader } from './collaboration/TimelineLoader'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
+import { AddChannelAgentsDialog } from './ChannelAgentPicker'
+import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { RoomMessageItem } from './collaboration/RoomMessageItem'
 import { RoomViewTabs, isRoomView, type RoomViewKind } from './collaboration/RoomViewTabs'
@@ -722,6 +724,7 @@ export function RoomSidePanel({
   actions,
   sendMessage,
   onAddPeople,
+  personalChannel = false,
   onClosePanel,
   onSelectView,
   ctx,
@@ -742,6 +745,8 @@ export function RoomSidePanel({
   actions: ReturnType<typeof useMessageActions>
   sendMessage: RoomMessageContext['sendMessage']
   onAddPeople: () => void
+  /** A channel in its creator's Personal mode: agents only, and they can be removed here. */
+  personalChannel?: boolean
   onClosePanel: () => void
   onSelectView(view: RoomViewKind): void
   ctx: RoomMessageContext
@@ -778,6 +783,11 @@ export function RoomSidePanel({
         presence={roster.presence}
         currentPrincipalId={roster.currentPrincipalId}
         onAddPeople={onAddPeople}
+        personal={personalChannel}
+        onRemoveAgent={personalChannel ? (principalId) => {
+          void overlayAppClient.conversations.removeParticipant(conversationId, principalId)
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not remove the agent.'))
+        } : undefined}
         onClose={onClosePanel}
         header={header}
       />
@@ -995,6 +1005,7 @@ export function RoomDialogs({
   onAddPeopleOpenChange,
   conversationId,
   conversationType,
+  personalChannel = false,
   title,
   currentParticipant,
   participants,
@@ -1011,6 +1022,8 @@ export function RoomDialogs({
   onAddPeopleOpenChange: (open: boolean) => void
   conversationId: string
   conversationType: 'dm' | 'channel'
+  /** A channel in its creator's Personal mode: Add opens the agent picker, never people. */
+  personalChannel?: boolean
   title: string
   currentParticipant: ConversationParticipant | undefined
   participants: ConversationParticipant[]
@@ -1055,7 +1068,16 @@ export function RoomDialogs({
         }}
       />
 
-      {addPeopleOpen ? (
+      {addPeopleOpen && personalChannel ? (
+        <AddChannelAgentsDialog
+          open
+          conversationId={conversationId}
+          channelName={title}
+          memberPrincipalIds={participants.map((participant) => participant.principalId)}
+          onOpenChange={onAddPeopleOpenChange}
+          onAdded={onParticipantsAdded}
+        />
+      ) : addPeopleOpen ? (
         <NewDirectMessageDialog
           open
           workspaceId={currentParticipant?.workspaceId ?? ''}

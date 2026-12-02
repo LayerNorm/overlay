@@ -156,6 +156,7 @@ import type * as lib_nativePersonalProgress from "../lib/nativePersonalProgress.
 import type * as lib_nativePolicySchema from "../lib/nativePolicySchema.js";
 import type * as lib_nativeThreadCompatibility from "../lib/nativeThreadCompatibility.js";
 import type * as lib_nativeViewer from "../lib/nativeViewer.js";
+import type * as lib_personalChannels from "../lib/personalChannels.js";
 import type * as lib_preview from "../lib/preview.js";
 import type * as lib_previewDelivery from "../lib/previewDelivery.js";
 import type * as lib_previewProviderBudget from "../lib/previewProviderBudget.js";
@@ -383,6 +384,7 @@ declare const fullApi: ApiFromModules<{
   "lib/nativePolicySchema": typeof lib_nativePolicySchema;
   "lib/nativeThreadCompatibility": typeof lib_nativeThreadCompatibility;
   "lib/nativeViewer": typeof lib_nativeViewer;
+  "lib/personalChannels": typeof lib_personalChannels;
   "lib/preview": typeof lib_preview;
   "lib/previewDelivery": typeof lib_previewDelivery;
   "lib/previewProviderBudget": typeof lib_previewProviderBudget;

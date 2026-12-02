@@ -6,25 +6,33 @@ import { Bot, Check, Hash, Lock, Search, UserRound } from 'lucide-react'
 import { Button, DialogFrame, Input } from '@overlay/ui/primitives'
 import type { ChannelVisibility, WorkspaceManagementItem } from '@overlay/workspace-contracts'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import { ChannelAgentPicker, toggleIn, useChannelAgentOptions } from './ChannelAgentPicker'
 
 export function NewChannelDialog({
   open,
   workspaceId,
-
+  scope = 'workspace',
   onOpenChange,
   onCreated,
 }: {
   open: boolean
   workspaceId: string
-
+  /** `personal`: a channel in Personal mode with the viewer and the agents they pick, never other people. */
+  scope?: 'personal' | 'workspace'
   onOpenChange(open: boolean): void
   onCreated(channel: { id: string; title: string }): void
 }) {
+  const personal = scope === 'personal'
   const [name, setName] = useState('')
   const [topic, setTopic] = useState('')
   const [visibility, setVisibility] = useState<ChannelVisibility>('public')
+  const agentOptions = useChannelAgentOptions(open && personal)
+  // The Personal Chief starts selected, so a new personal channel always has someone to answer.
+  const [pickedAgents, setPickedAgents] = useState<ReadonlySet<string> | null>(null)
+  const defaultAgent = agentOptions.personal.find((agent) => agent.agentRole === 'personal_chief')?.principalId
+  const agentSelection = pickedAgents ?? new Set(defaultAgent ? [defaultAgent] : [])
   // Live: the private-channel picker follows people joining, leaving or being renamed.
-  const principals = useLiveWorkspacePrincipals(open && visibility === 'private' ? workspaceId : null)
+  const principals = useLiveWorkspacePrincipals(open && !personal && visibility === 'private' ? workspaceId : null)
   const members = useMemo<WorkspaceManagementItem[]>(
     // A channel is a shared room: creator-only agents can't join one, so they aren't offered.
     () => (principals?.items ?? []).filter((item) => item.principalId !== principals?.currentPrincipalId && !item.personal),
@@ -41,12 +49,18 @@ export function NewChannelDialog({
   }, [members, query])
 
   async function create() {
-    if (!name.trim() || busy) return
+    if (!name.trim() || busy || (personal && agentSelection.size === 0)) return
 
     setBusy(true)
     setError(null)
     try {
-      const response = await overlayAppClient.conversations.createWorkspaceChannel(workspaceId, {
+      const response = await overlayAppClient.conversations.createWorkspaceChannel(workspaceId, personal ? {
+        name: name.trim(),
+        topic: topic.trim() || undefined,
+        visibility: 'private',
+        scope: 'personal',
+        principalIds: [...agentSelection],
+      } : {
         name: name.trim(),
         topic: topic.trim() || undefined,
         visibility,
@@ -66,6 +80,7 @@ export function NewChannelDialog({
       setName('')
       setTopic('')
       setSelected([])
+      setPickedAgents(null)
       onOpenChange(false)
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : 'Could not create channel.')
@@ -79,11 +94,18 @@ export function NewChannelDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Create a channel"
-      description="Channels give a workspace a durable place for a topic, project, or team."
+      description={personal
+        ? 'Work with several of your agents in one place. Only you can see it.'
+        : 'Channels give a workspace a durable place for a topic, project, or team.'}
       footer={(
         <>
+          {personal ? (
+            <span className="mr-auto text-xs text-(--muted)">
+              {agentSelection.size === 0 ? 'Add at least one agent' : `${agentSelection.size} agent${agentSelection.size === 1 ? '' : 's'}`}
+            </span>
+          ) : null}
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
-          <Button variant="primary" onClick={() => void create()} disabled={busy || !name.trim()}>
+          <Button variant="primary" onClick={() => void create()} disabled={busy || !name.trim() || (personal && agentSelection.size === 0)}>
             {busy ? 'Creating…' : 'Create channel'}
           </Button>
         </>
@@ -94,13 +116,22 @@ export function NewChannelDialog({
           Name
           <div className="relative mt-1.5">
             <Hash size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-(--muted-light)" />
-            <Input autoFocus value={name} onChange={(event) => setName(event.target.value)} className="pl-9" placeholder="product-launch" />
+            <Input autoFocus value={name} onChange={(event) => setName(event.target.value)} className="pl-9" placeholder={personal ? 'weekly-review' : 'product-launch'} />
           </div>
         </label>
         <label className="block text-xs font-medium text-(--foreground)">
           Topic <span className="font-normal text-(--muted-light)">optional</span>
           <Input value={topic} onChange={(event) => setTopic(event.target.value)} className="mt-1.5" placeholder="What belongs in this channel?" />
         </label>
+        {personal ? (
+          <div>
+            <span className="text-xs font-medium text-(--foreground)">Agents</span>
+            <div className="mt-1.5">
+              <ChannelAgentPicker options={agentOptions} selected={agentSelection}
+                onToggle={(id) => setPickedAgents(toggleIn(agentSelection, id))} />
+            </div>
+          </div>
+        ) : (
         <div>
           <span className="text-xs font-medium text-(--foreground)">Visibility</span>
           <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -115,7 +146,8 @@ export function NewChannelDialog({
             ))}
           </div>
         </div>
-        {visibility === 'private' ? (
+        )}
+        {!personal && visibility === 'private' ? (
           <div>
             <div className="relative">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-(--muted-light)" />
