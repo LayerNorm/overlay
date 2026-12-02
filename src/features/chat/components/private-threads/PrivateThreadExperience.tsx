@@ -351,7 +351,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                   </Fragment>
                 ))}
                 </NearbyRows>
-                {status === 'error' && chat.error ? <p role="alert" className="text-sm text-destructive">{chat.error.message}</p> : null}
+                {/* Indented past the 36px avatar and 10px gap so it lines up with the reply text. */}
+                {status === 'error' && chat.error ? <p role="alert" className="pl-[46px] text-sm text-destructive">{chat.error.message}</p> : null}
                 <div ref={spacerRef} aria-hidden className="shrink-0" />
               </div>
             </div>

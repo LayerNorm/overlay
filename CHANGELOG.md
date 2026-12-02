@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Line up the error under an unsynced thread with the reply text, and log the code the model provider actually returns when a subscription response fails, so "provider is temporarily unavailable" can be traced to its real cause.
 - Fix chat search showing members the names and messages of private channels they aren't in. Search now covers only rooms you're in, your own chats and public workspace channels, so personal channels stay private too. Personal channels also no longer offer a share link.
 - Add channels to Personal mode: one person and any of their agents (their Chief, their own agents and workspace agents) in one room, so several agents can work together on personal work. No other person can ever join one, so agents there keep the person's private memories, files and connections, and personal channels never show up in Workspace mode.
 - Agents now make feature mockups as one standalone HTML file instead of `feature.mjs` patch bundles, and use Claude in Chrome for every browser step. `AGENTS.md` and the mockups README say so.
