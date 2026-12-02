@@ -213,7 +213,8 @@ export function failureFrom(error: Envelope['error']): LocalToolFailure {
       return new LocalToolFailure('ambiguous_target', `${original} Use windows to pick one and pass its windowId.${candidates}${mayHaveHappened}`, [], detail)
     }
     case 'WINDOW_NOT_FOUND': case 'APP_NOT_FOUND':
-      return new LocalToolFailure('not_found', `${original} Use apps or windows to see what is open, or launch the app.`, [], detail)
+      // agent-desktop can't see windows on another desktop (Space): vercel-labs/agent-desktop#382.
+      return new LocalToolFailure('not_found', `${original.replace(/\.$/, '')}. Use apps or windows to see what is open, or launch the app. A window on another desktop (Space) can't be seen: if the person has the app open, ask them to bring its window to this desktop.`, [], detail)
     case 'POLICY_DENIED':
       return new LocalToolFailure('policy_denied', `${original} Overlay doesn't allow this action on the person's Mac.`, [], detail)
     default:
@@ -289,7 +290,9 @@ export function appsResult(data: unknown): Record<string, unknown> {
 }
 
 export function windowsResult(data: unknown): Record<string, unknown> {
-  const windows = isRecord(data) && Array.isArray(data.windows) ? data.windows.filter(isRecord) : []
+  // agent-desktop 1.3.1 answers with the list itself; older builds wrapped it in `windows`.
+  const list = Array.isArray(data) ? data : isRecord(data) && Array.isArray(data.windows) ? data.windows : []
+  const windows = list.filter(isRecord)
   const lines = windows.map((window) => [
     String(window.id ?? ''), quoted(window.app_name ?? window.app ?? ''), quoted(window.title ?? ''),
     ...(window.is_focused === true ? ['[focused]'] : []),

@@ -9,7 +9,7 @@ inputs, approval rules and browser result text (`computer-tools.ts`) and context
 Install the matching protocol and host versions together:
 
 ```sh
-npm install @layernorm/overlay-agent-bridge-protocol@0.11.0 @layernorm/overlay-agent-host@0.11.0
+npm install @layernorm/overlay-agent-bridge-protocol@0.11.1 @layernorm/overlay-agent-host@0.11.1
 ```
 
 See the repository's `internal/develop/local-computer.md` for the trust and compatibility policy.

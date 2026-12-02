@@ -171,6 +171,11 @@ test('agent-desktop errors become codes the agent can act on', { skip: posixOnly
     assert.match(String(!unsure.ok && unsure.error.message), /may have happened anyway/)
     assert.equal(!unsure.ok && unsure.error.detail?.retry, 'unsafe')
 
+    await f.reply('focus-window', failed('focus-window', 'WINDOW_NOT_FOUND'), 1)
+    const hidden = await f.run({ action: 'focus', app: 'Finder' })
+    assert.equal(!hidden.ok && hidden.error.code, 'not_found')
+    assert.match(String(!hidden.ok && hidden.error.message), /^WINDOW_NOT_FOUND happened\. Use apps.*another desktop \(Space\)/)
+
     await f.reply('list-apps', 'not json')
     const broken = await f.run({ action: 'apps' })
     assert.equal(!broken.ok && broken.error.code, 'desktop_driver_failed')
@@ -188,10 +193,11 @@ test('keys never force quit shortcuts, and lists show only what the agent can us
       { name: 'Finder', bundle_id: 'com.apple.finder', presentation: 'foreground' },
       { name: 'AirPlay Agent', presentation: 'background' },
     ] }))
-    await f.reply('list-windows', ok('list-windows', { windows: [
+    // agent-desktop 1.3.1's real shape: data is the list of windows.
+    await f.reply('list-windows', ok('list-windows', [
       { id: 'w-1', title: 'Inbox', app_name: 'Mail', is_focused: true, accessible: true },
       { id: 'w-2', title: 'Canvas', app_name: 'Paint', accessible: false },
-    ] }))
+    ]))
     await f.reply('launch', ok('launch', {}))
     await f.run({ action: 'press', keys: 'cmd+q', app: 'Mail' })
     assert.deepEqual((await f.calls())[0], ['press', 'cmd+q', '--app', 'Mail'])

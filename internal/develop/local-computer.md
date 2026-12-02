@@ -95,7 +95,9 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   `confirm: true`, the host reads the control's name and holds it when it looks like sending or deleting. Overlay
   Desktop ships the Apple silicon binary and its helper beside the bundled host, signed and notarized with the app
   (`apps/desktop/native-artifacts.json`); an npm install finds them in the `agent-desktop` package. A host advertises
-  `desktop_ui` only on a Mac where it found the binary. Older hosts get `desktop_ui_unsupported` before anything is sent.
+  `desktop_ui` only on a Mac where it found the binary. agent-desktop can't see windows on another desktop (Space)
+  (vercel-labs/agent-desktop#382), so a missing window tells the agent to ask the person to bring it to this desktop.
+  Checked on a real Mac (2026-12-02): System Settings toggles and Finder snapshots work by name. Older hosts get `desktop_ui_unsupported` before anything is sent.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,
   can change its approved folders (`PATCH roots`); the host applies the change
   when it next renews its credential, within 15 minutes. `POST copy-to-files`
