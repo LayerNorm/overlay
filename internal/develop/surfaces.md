@@ -51,9 +51,13 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   package in `minimumReleaseAgeExcludes`, pin the exact version in `overrides`, and remove the entry when that version
   is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others: adding
   the cross-spawn override downgraded `undici8`.
-  Overrides are top-level only (Bun has no nested or range-keyed overrides): pin a
-  vulnerable transitive by overriding the package that depends on it, or by an override of
-  the package itself when one version fits everyone.
+  Overrides can't be range-keyed. Prefer a parent update within its range, then a top-level
+  override when one version fits everyone. When a parent pins an exact vulnerable version and
+  other users need another major (as with `ws` 7.x for React Native), scope it:
+  `"convex": { "ws": "8.23.0" }`. Bun 1.4.5 accepts nested overrides in our lockfile, but any
+  install that re-resolves rewrites the whole lock, so edit `bun.lock` by hand (the overrides
+  block and the affected entries), then confirm `bun install --frozen-lockfile` and a plain
+  `bun install` leave it byte-identical.
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),
