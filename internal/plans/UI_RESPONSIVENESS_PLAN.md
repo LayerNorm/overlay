@@ -82,7 +82,7 @@ Acceptance: fewer repeated operations in server traces, improved composer-ready 
 
 ## Phase 5: Long-history performance
 
-Replaced by [Unlimited threads](./UNLIMITED_THREADS_PLAN.md).
+Done by the Unlimited threads work (released 2026-12-01). How it works: [Long threads](../develop/long-threads.md). What's left: the Unlimited threads section of `todos.md`.
 
 ## Phase 6A: Remaining optimistic actions
 
