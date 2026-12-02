@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare Desktop 0.10.0 with Agent Host 0.11.0, which is now on npm. Agents can use apps on this Mac by name through the accessibility tree, with agent-desktop signed and notarized inside the app.
 - Let agents use apps on a person's Mac by name through the accessibility tree (`computer_ui`, built on agent-desktop), instead of only screenshots and pixel clicks; typing, keys and anything that looks like sending or deleting still ask first, and screenshots remain the fallback. It needs Agent Host 0.11.0 and a desktop release that ships it; the unused `ax-helper` is removed.
 - Stop the content security policy from blocking a React script on the sign-in, sign-up and other `/auth` pages, which left `$RC` undefined and made React re-render the page in the browser. The app-wide loading screen is gone so each page's own skeleton is its cached shell, `/auth/callback` now renders per request so it hydrates, and CI fails a build whose cached nonce pages inline a script the policy doesn't allow.
 - Fix the two CI checks still failing on `main` after Personal-mode channels: record the agent picker's new Convex import in the on-prem inventory, and simplify the conversation router's checks for channel views so it stays under the complexity limit. Behavior is unchanged.

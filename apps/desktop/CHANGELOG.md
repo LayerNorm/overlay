@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+- Agents use apps on this Mac by name, through the accessibility tree, instead of only screenshots and pixel clicks. The pointer doesn't move. Typing, keys and anything that looks like sending, buying or deleting still ask first in Ask, and screenshots remain the fallback.
+- Overlay ships agent-desktop (Apache-2.0), signed and notarized with the app. Overlay still holds the Accessibility permission.
+- The bundled Agent Host is now 0.11.0.
+
 ## [0.9.0] - 2026-12-01
 
 - Private threads can be any length. They load 30 messages at a time as you scroll, save only what is new, and very large messages load in parts. Your existing private threads upgrade the first time the app opens them, and their text doesn't change.
