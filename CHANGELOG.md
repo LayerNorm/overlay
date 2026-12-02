@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Add and remove agents in a personal channel through Convex instead of the web server's HTTP route. It's the same change with the same checks, and it clears the architecture check that failed every build after Personal-mode channels landed.
 - Add an Overlay for Chrome section to the Privacy Policy (version 2026-12-02): what the extension reads, only after asking, and who gets it. The Chrome Web Store requires it before the extension can be submitted.
 - Add a proposed plan to make computer and browser use reliable: publish the Chrome extension, have agents use a Mac's accessibility tree through agent-desktop instead of only screenshots, and move Overlay-owned browsers to agent-browser. Nothing is built yet.
 - Line up the error under an unsynced thread with the reply text, and log the code the model provider actually returns when a subscription response fails, so "provider is temporarily unavailable" can be traced to its real cause.

@@ -32,7 +32,7 @@ import { ChatComposer } from './ChatComposer'
 import { ConversationEmptyHero } from './ConversationEmptyHero'
 import { RoomMessageRowsSkeleton } from './ChatSkeletons'
 import { ConversationScopeActionDialog } from './collaboration/ConversationScopeActionDialog'
-import { useConvex, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import type { TimelinePaging } from '@/components/providers/timeline-paging'
@@ -44,7 +44,6 @@ import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
 import { AddChannelAgentsDialog } from './ChannelAgentPicker'
-import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { RoomMessageItem } from './collaboration/RoomMessageItem'
 import { RoomViewTabs, isRoomView, type RoomViewKind } from './collaboration/RoomViewTabs'
@@ -769,6 +768,7 @@ export function RoomSidePanel({
   const { jumpToMessage } = navigation
   const { togglePinned } = actions
   const assignmentCount = useAssignmentCount()
+  const removeParticipant = useMutation(api.collaboration.rooms.removeParticipant)
   const header = isRoomView(roomPanel) ? (
     <RoomViewTabs active={roomPanel} onSelect={onSelectView} onClose={onClosePanel}
       counts={{ assignments: assignmentCount, people: roster.participants.length, pinned: ctx.pins.length }} />
@@ -785,8 +785,8 @@ export function RoomSidePanel({
         currentPrincipalId={roster.currentPrincipalId}
         onAddPeople={onAddPeople}
         personal={personalChannel}
-        onRemoveAgent={personalChannel ? (principalId) => {
-          void overlayAppClient.conversations.removeParticipant(conversationId, principalId)
+        onRemoveAgent={personalChannel && workspaceId ? (principalId) => {
+          void removeParticipant({ workspaceId, conversationId: conversationId as Id<'conversations'>, principalId })
             .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not remove the agent.'))
         } : undefined}
         onClose={onClosePanel}
@@ -1072,6 +1072,7 @@ export function RoomDialogs({
       {addPeopleOpen && personalChannel ? (
         <AddChannelAgentsDialog
           open
+          workspaceId={activeWorkspaceId ?? ''}
           conversationId={conversationId}
           channelName={title}
           memberPrincipalIds={participants.map((participant) => participant.principalId)}
