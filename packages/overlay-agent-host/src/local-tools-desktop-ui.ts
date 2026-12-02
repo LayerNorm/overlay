@@ -82,46 +82,17 @@ export class LocalDesktopUi {
   }
 
   private async perform(input: ComputerUiAction, signal?: AbortSignal): Promise<Record<string, unknown>> {
-    switch (input.action) {
-      case 'snapshot': {
-        const data = await this.call(['snapshot', '-i', '--compact', ...scope(input), ...(input.skeleton ? ['--skeleton'] : []), '--timeout-ms', '8000'], signal)
-        return snapshotResult(data)
-      }
-      case 'find': {
-        const data = await this.call(['find', ...scope(input),
-          ...(input.role ? ['--role', input.role] : []), ...(input.name ? ['--name', input.name] : []),
-          ...(input.text ? ['--text', input.text] : []), ...(input.exact ? ['--exact'] : []),
-          '--limit', String(FIND_LIMIT), '--timeout-ms', '8000'], signal)
-        return findResult(data)
-      }
-      case 'apps': return appsResult(await this.call(['list-apps'], signal))
-      case 'windows': return windowsResult(await this.call(['list-windows', ...(input.app ? ['--app', input.app] : [])], signal))
-      case 'focus':
-        return actionResult('focus', await this.call(['focus-window', ...(input.windowId ? ['--window-id', input.windowId] : ['--app', input.app!])], signal))
-      case 'launch': return actionResult('launch', await this.call(['launch', input.app, '--activate'], signal))
-      case 'press':
-        // Never --force: agent-desktop refuses quit shortcuts without it, and close-app is not offered.
-        return actionResult('press', await this.call(['press', input.keys,
-          ...(input.app ? ['--app', input.app] : []), ...(input.windowId ? ['--window-id', input.windowId] : [])], signal))
-      case 'click': case 'toggle': case 'select': {
-        if (input.confirm !== true) {
-          const risky = await this.riskyLabel(input.ref, input.action === 'select' ? input.option : undefined, signal)
-          if (risky !== null) {
-            return {
-              success: false, error: 'approval_required', label: risky.slice(0, 80),
-              message: `This control may send, post, buy or delete something. Call computer_ui ${input.action} again with confirm: true to ask the user for approval.`,
-            }
-          }
+    if ((input.action === 'click' || input.action === 'toggle' || input.action === 'select') && input.confirm !== true) {
+      const risky = await this.riskyLabel(input.ref, input.action === 'select' ? input.option : undefined, signal)
+      if (risky !== null) {
+        return {
+          success: false, error: 'approval_required', label: risky.slice(0, 80),
+          message: `This control may send, post, buy or delete something. Call computer_ui ${input.action} again with confirm: true to ask the user for approval.`,
         }
-        const command = input.action === 'select' ? ['select', input.ref, input.option] : [input.action, input.ref]
-        return actionResult(input.action, await this.call(command, signal))
       }
-      case 'expand': case 'collapse': return actionResult(input.action, await this.call([input.action, input.ref], signal))
-      case 'scroll':
-        return actionResult('scroll', await this.call(['scroll', input.ref, '--direction', input.direction, '--amount', String(input.amount)], signal))
-      case 'type': return actionResult('type', await this.call(['type', input.ref, '--stdin'], signal, input.text))
-      case 'set_value': return actionResult('set_value', await this.call(['set-value', input.ref, '--stdin'], signal, input.value))
     }
+    const command = agentDesktopCommand(input)
+    return command.render(await this.call(command.args, signal, command.stdin))
   }
 
   /** The control's name when it, or the option being chosen, looks consequential. */
@@ -176,6 +147,46 @@ function scope(input: { app?: string; windowId?: string; surface?: string; root?
     ...(input.surface ? ['--surface', input.surface] : []),
     ...(input.root ? ['--root', input.root] : []),
   ]
+}
+
+/** `[name, value]` when the value is set, so optional flags read as one line each. */
+function flag(name: string, value: string | undefined): string[] {
+  return value ? [name, value] : []
+}
+
+type AgentDesktopCommand = { args: string[]; stdin?: string; render: (data: unknown) => Record<string, unknown> }
+
+/** The agent-desktop command behind one `computer_ui` action, and how its answer is shown to the agent. */
+export function agentDesktopCommand(input: ComputerUiAction): AgentDesktopCommand {
+  switch (input.action) {
+    case 'snapshot':
+      return { args: ['snapshot', '-i', '--compact', ...scope(input), ...(input.skeleton ? ['--skeleton'] : []), '--timeout-ms', '8000'], render: snapshotResult }
+    case 'find':
+      return {
+        args: ['find', ...scope(input), ...flag('--role', input.role), ...flag('--name', input.name), ...flag('--text', input.text),
+          ...(input.exact ? ['--exact'] : []), '--limit', String(FIND_LIMIT), '--timeout-ms', '8000'],
+        render: findResult,
+      }
+    case 'apps': return { args: ['list-apps'], render: appsResult }
+    case 'windows': return { args: ['list-windows', ...flag('--app', input.app)], render: windowsResult }
+    default: return actionCommand(input)
+  }
+}
+
+function actionCommand(input: Exclude<ComputerUiAction, { action: 'snapshot' | 'find' | 'apps' | 'windows' }>): AgentDesktopCommand {
+  const render = (data: unknown) => actionResult(input.action, data)
+  switch (input.action) {
+    case 'focus': return { args: ['focus-window', ...(input.windowId ? ['--window-id', input.windowId] : flag('--app', input.app))], render }
+    case 'launch': return { args: ['launch', input.app, '--activate'], render }
+    // Never --force: agent-desktop refuses quit shortcuts without it, and close-app is not offered.
+    case 'press': return { args: ['press', input.keys, ...flag('--app', input.app), ...flag('--window-id', input.windowId)], render }
+    case 'select': return { args: ['select', input.ref, input.option], render }
+    case 'scroll': return { args: ['scroll', input.ref, '--direction', input.direction, '--amount', String(input.amount)], render }
+    // Text goes on stdin so it never shows in the process list.
+    case 'type': return { args: ['type', input.ref, '--stdin'], stdin: input.text, render }
+    case 'set_value': return { args: ['set-value', input.ref, '--stdin'], stdin: input.value, render }
+    default: return { args: [input.action, input.ref], render }
+  }
 }
 
 /** agent-desktop's error codes, mapped to what the agent should do next. */
