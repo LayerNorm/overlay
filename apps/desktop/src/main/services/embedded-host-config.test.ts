@@ -13,7 +13,7 @@ import {
 describe('embedded-host-config', () => {
   it('pins the same host release line as the web enrollment command', () => {
     const bundle = JSON.parse(readFileSync(join(process.cwd(), 'agent-host-bundle/package.json'), 'utf8'))
-    expect(bundle.dependencies).toEqual({ '@layernorm/overlay-agent-host': '0.11.0', 'agent-desktop': '1.3.1' })
+    expect(bundle.dependencies).toEqual({ '@layernorm/overlay-agent-host': '0.11.1', 'agent-desktop': '1.3.1' })
   })
 
   it('ships the agent-desktop release the host package pins', () => {

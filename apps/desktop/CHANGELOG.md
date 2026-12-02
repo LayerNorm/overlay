@@ -5,11 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-02
+## [0.10.1] - 2026-12-02
 
 - Agents use apps on this Mac by name, through the accessibility tree, instead of only screenshots and pixel clicks. The pointer doesn't move. Typing, keys and anything that looks like sending, buying or deleting still ask first in Ask, and screenshots remain the fallback.
 - Overlay ships agent-desktop (Apache-2.0), signed and notarized with the app. Overlay still holds the Accessibility permission.
-- The bundled Agent Host is now 0.11.0.
+- The bundled Agent Host is now 0.11.1.
 
 ## [0.9.0] - 2026-12-01
 

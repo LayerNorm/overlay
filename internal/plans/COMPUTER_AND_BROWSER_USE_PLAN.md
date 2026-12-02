@@ -1,9 +1,10 @@
 # Computer and browser use
 
-Status: Phase 2 is merged and deployed to web. Agent Host 0.11.0 is on npm, and Desktop 0.10.0 ships it with agent-desktop
-1.3.1; `ax-helper` is removed. Untested until checked on the released app: the real-Mac check below (Finder rename,
-System Settings toggle, Mail send after approval). Phase 1 continues `CHROME_WEB_STORE_SUBMISSION.md`; Phases 3–4 are
-not started.
+Status: Phase 2 is merged and deployed to web. Agent Host 0.11.1 is on npm, and Desktop 0.10.1 ships it with agent-desktop
+1.3.1; `ax-helper` is removed. On a real Mac (2026-12-02), an agent flipped a System Settings switch and back by name and
+snapshotted Finder, with no screenshots; typing, values and keys stopped for approval. Untested: the Finder rename and
+the Move to Trash hold after approval, and the Mail send (this Mac has no Mail account). agent-desktop can't see windows
+on another desktop (Space). Phase 1 continues `CHROME_WEB_STORE_SUBMISSION.md`; Phases 3–4 are not started.
 
 ## Goal
 
