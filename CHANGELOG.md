@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Stop the content security policy from blocking a React script on the sign-in, sign-up and other `/auth` pages, which left `$RC` undefined and made React re-render the page in the browser. The app-wide loading screen is gone so each page's own skeleton is its cached shell, `/auth/callback` now renders per request so it hydrates, and CI fails a build whose cached nonce pages inline a script the policy doesn't allow.
 - Fix the two CI checks still failing on `main` after Personal-mode channels: record the agent picker's new Convex import in the on-prem inventory, and simplify the conversation router's checks for channel views so it stays under the complexity limit. Behavior is unchanged.
 - Add and remove agents in a personal channel through Convex instead of the web server's HTTP route. It's the same change with the same checks, and it clears the architecture check that failed every build after Personal-mode channels landed.
 - Add an Overlay for Chrome section to the Privacy Policy (version 2026-12-02): what the extension reads, only after asking, and who gets it. The Chrome Web Store requires it before the extension can be submitted.
