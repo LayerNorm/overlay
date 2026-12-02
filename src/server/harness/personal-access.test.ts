@@ -54,6 +54,12 @@ beforeEach(() => {
     allowedConnectorIds: ['gmail', 'slack'] })
 })
 
+test('a request to generate media lasts past the first step and still adds nothing to the allowed tools', async () => {
+  const refreshed = await refreshPersonalHarnessAccess(access, { ...context, requestedToolIds: ['media', 'removed-tool'] }, 'read_file')
+  expect(refreshed.requestedToolIds).toEqual(['media'])
+  expect(refreshed.accountAllowedToolIds).toEqual(context.accountAllowedToolIds)
+})
+
 test('refreshes permissions and entitlements in the original workspace without expanding admission grants', async () => {
   mocks.filter.mockImplementation(async ({ resourceType }) => resourceType === 'tool' ? ['files', 'new-tool'] : ['slack', 'new-connector'])
   const refreshed = await refreshPersonalHarnessAccess(access, { ...context, accessToken: 'must-not-escape' } as typeof context, 'read_file')

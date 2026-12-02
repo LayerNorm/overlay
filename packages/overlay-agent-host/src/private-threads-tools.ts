@@ -1,10 +1,21 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod/v3'
 import {
+  COMMAND_OUTPUT_DESCRIPTION,
+  RUN_WAIT_DESCRIPTION,
+  RUN_WAIT_TOOL,
+  computerTerminalDriverCommand,
+  computerTerminalStatus,
+  runJobStatus,
+  runWaitFields,
+  waitForRun,
+  commandOutputLimitSchema,
   COMPUTER_EDIT_FILE_DESCRIPTION,
   COMPUTER_TERMINAL_INPUT_DESCRIPTION,
   COMPUTER_VIEW_IMAGE_DESCRIPTION,
   browserActionText,
+  COMPUTER_BROWSER_DEBUG_DESCRIPTION,
   computerBrowserFields,
   computerBrowserUrlSchema,
   computerBrowserVariants,
@@ -14,6 +25,7 @@ import {
   computerInputVariants,
   computerReadFileFields,
   computerTerminalDriverArgs,
+  COMMAND_OUTPUT_DEFAULT_CHARS,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
@@ -94,16 +106,17 @@ export function privateComputerTools(options: {
     computer_exec: tool({
       description:
         'Run a shell command on this computer, in the thread\'s folder unless cwd says otherwise. ' +
-        'Use for builds, scripts, tests, git and package installs. Output is truncated; prefer targeted commands over dumps.',
+        'Use for builds, scripts, tests, git and package installs. ' + COMMAND_OUTPUT_DESCRIPTION,
       inputSchema: z.object({
         command: z.string().min(1).max(100_000).describe('Full shell command to run'),
         cwd: z.string().max(4096).optional().describe('Absolute working directory for the command'),
         timeoutMs: z.number().int().min(5_000).max(300_000).optional().describe('Max run time in ms (default 60s, max 5m)'),
+        maxOutputChars: commandOutputLimitSchema.optional().describe('Most characters of output to return, stdout and stderr together (default 40000)'),
       }),
       needsApproval: needsApproval('computer_exec'),
-      execute: async ({ command, cwd, timeoutMs }) => {
+      execute: async ({ command, cwd, timeoutMs, maxOutputChars }) => {
         const limit = timeoutMs ?? 60_000
-        return await run({ kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs: limit }, limit + 5_000)
+        return await run({ kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs: limit, maxOutputChars: maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS }, limit + 5_000)
       },
     }),
     computer_read_file: tool({
@@ -156,17 +169,31 @@ export function privateComputerTools(options: {
     computer_terminal: tool({
       description:
         'Run long-running commands on this computer, such as servers, watchers or long builds. ' +
-        'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval. ' +
+        'Start a session, read its output, check on it with status, and cancel it when done. To wait for it to end, use harness_wait. Starting a command may require approval. ' +
         COMPUTER_TERMINAL_INPUT_DESCRIPTION,
       inputSchema: computerToolInputSchema(computerTerminalFields, computerTerminalVariants),
       needsApproval: needsApproval('computer_terminal'),
       execute: async (input) => {
         const parsed = computerTerminalVariants.parse(input)
         const { action } = parsed
-        const result = await driver(`terminal_${action}`, computerTerminalDriverArgs(parsed))
+        const result = await driver(computerTerminalDriverCommand(action), computerTerminalDriverArgs(parsed))
+        if (action === 'status') return computerTerminalStatus(result)
         if (action === 'start' && typeof result.id === 'string') options.onTerminalStarted?.(result.id)
         return result
       },
+    }),
+    [RUN_WAIT_TOOL]: tool({
+      description: RUN_WAIT_DESCRIPTION,
+      inputSchema: z.object(runWaitFields),
+      execute: async input => await waitForRun(input, {
+        now: () => Date.now(),
+        // Stop ends the pause at once.
+        pause: milliseconds => delay(milliseconds, undefined, { signal: options.abortSignal }).catch(() => undefined),
+        keepGoing: async () => !options.abortSignal.aborted,
+        job: async id => runJobStatus(computerTerminalStatus(
+          await driver(computerTerminalDriverCommand('status'), computerTerminalDriverArgs({ action: 'status', id })),
+        )),
+      }),
     }),
   }
 
@@ -184,7 +211,7 @@ export function privateComputerTools(options: {
         'take a snapshot, then act using its element refs. Typing, focus and navigation can replace page elements; take a fresh ' +
         'snapshot after page changes and before reusing refs. If stale_browser_ref is returned, no action occurred: take a new ' +
         'snapshot and choose the current target. For a potentially consequential click, call click with confirm: true so the ' +
-        'person can approve it.' + (platform === 'darwin' ? ' Use computer_screenshot and computer_input for other apps.' : ''),
+        'person can approve it. ' + COMPUTER_BROWSER_DEBUG_DESCRIPTION.trim() + (platform === 'darwin' ? ' Use computer_screenshot and computer_input for other apps.' : ''),
       inputSchema: computerToolInputSchema(computerBrowserFields, computerBrowserVariants),
       needsApproval: needsApproval('computer_browser'),
       execute: async (input) => {

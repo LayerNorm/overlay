@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { sanitizeSentryEvent, sanitizeSentryTrace } from './sentry-sanitize'
 
-test('sanitizeSentryEvent strips sensitive headers and cookies', async () => {
-  const { sanitizeSentryEvent } = await loadSanitizer()
+test('sanitizeSentryEvent strips sensitive headers and cookies', () => {
   const event = {
     request: {
       headers: {
@@ -31,8 +31,7 @@ test('sanitizeSentryEvent strips sensitive headers and cookies', async () => {
   assert.equal(sanitized.message, '[REDACTED]')
 })
 
-test('sanitizeSentryEvent redacts nested strings without mutating the original event', async () => {
-  const { sanitizeSentryEvent } = await loadSanitizer()
+test('sanitizeSentryEvent redacts nested strings without mutating the original event', () => {
   const original = {
     exception: {
       values: [
@@ -61,8 +60,7 @@ test('sanitizeSentryEvent redacts nested strings without mutating the original e
   assert.equal(sanitized.breadcrumbs[0]?.message, '[REDACTED]')
 })
 
-test('sanitizeSentryEvent removes identity and prompt fields before vendor delivery', async () => {
-  const { sanitizeSentryEvent } = await loadSanitizer()
+test('sanitizeSentryEvent removes identity and prompt fields before vendor delivery', () => {
   const sanitized = sanitizeSentryEvent({
     extra: {
       documentName: 'private.pdf',
@@ -86,6 +84,35 @@ test('sanitizeSentryEvent removes identity and prompt fields before vendor deliv
   })
 })
 
-async function loadSanitizer() {
-  return await import(new URL('./sentry-sanitize.ts', import.meta.url).href)
-}
+const THREAD = 'private_0123456789abcdef01234567'
+const PAGE = `https://overlay.works/app/w/acme/agents?scope=personal&id=${THREAD}`
+
+test('errors never include a private thread ID', () => {
+  const sanitized = sanitizeSentryEvent({
+    request: { url: PAGE, query_string: `id=${THREAD}`, headers: { Referer: PAGE } },
+    breadcrumbs: [{ category: 'navigation', data: { from: PAGE, to: `/app/agents?id=${THREAD}` } }],
+  })
+  assert.doesNotMatch(JSON.stringify(sanitized), /private_/)
+  assert.match(sanitized.request.url, /^https:\/\/overlay\.works\/app\/w\/acme\/agents\?/)
+})
+
+test('performance data keeps useful names but no private thread ID or title', () => {
+  const metadata = { scope: new Map([['live', THREAD]]) }
+  const trace = {
+    type: 'transaction',
+    transaction: '/app/agents',
+    request: { url: PAGE, headers: { Referer: PAGE } },
+    contexts: { trace: { data: { 'url.full': PAGE } } },
+    spans: [
+      { op: 'http.client', description: `GET /app/agents?id=${THREAD}`, data: { 'http.query': `?id=${THREAD}` } },
+      { op: 'ui.interaction.click', description: 'li > button.row[aria-label="My "secret" plan"][title="My secret plan"]', data: {} },
+    ],
+    sdkProcessingMetadata: metadata,
+  }
+  const sanitized = sanitizeSentryTrace(trace)
+  assert.equal(sanitized.sdkProcessingMetadata, metadata)
+  assert.equal(sanitized.transaction, '/app/agents')
+  assert.equal(sanitized.spans[0]?.description, 'GET /app/agents?id=[private thread]')
+  assert.equal(sanitized.spans[1]?.description, 'li > button.row')
+  assert.doesNotMatch(JSON.stringify({ ...sanitized, sdkProcessingMetadata: null }), /private_|secret/)
+})

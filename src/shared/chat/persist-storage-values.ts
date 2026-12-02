@@ -1,6 +1,19 @@
+import { shortenCommandOutput } from './command-output-value'
+
 /** Caps the tool values and text an assistant reply stores, so every save stage stays within storage limits. */
 
 const MAX_PERSISTED_TOOL_VALUE_CHARS = 4_000
+
+/**
+ * A shortened value keeps its short fields (names, paths, ids, links, counts) in their usual places, because the
+ * chat's tool rows, file cards and line totals read them. They share the value's own limit with its text.
+ */
+const MAX_KEPT_DETAILS_CHARS = 2_000
+const MAX_KEPT_STRING_CHARS = 500
+const MAX_KEPT_ITEMS = 20
+const MAX_KEPT_DEPTH = 3
+/** Fields this file writes itself, so a value's own field with the same name can't stand in for them. */
+const WRAPPER_FIELDS = new Set(['truncated', 'summary', 'sources', 'detailsKept'])
 
 export function truncateForPersistence(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text
@@ -25,14 +38,52 @@ function isTruncatedForPersistence(text: string, maxChars: number): boolean {
   return text.length <= maxChars + MAX_STORAGE_MARKER_CHARS && STORAGE_TRUNCATION_MARKER.test(text)
 }
 
-/** A tool value this file already replaced with `{ truncated, summary }` (web sources may ride along). */
-function isCompactedToolValue(value: unknown): boolean {
+/** A tool value this file already shortened to `{ truncated, summary, ...details }` (web sources may ride along). */
+function isCompactedToolValue(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
   return record.truncated === true
     && typeof record.summary === 'string'
     && isTruncatedForPersistence(record.summary, MAX_PERSISTED_TOOL_VALUE_CHARS)
-    && Object.keys(record).every(key => key === 'truncated' || key === 'summary' || key === 'sources')
+    && (record.detailsKept === true || Object.keys(record).every(key => WRAPPER_FIELDS.has(key)))
+}
+
+/** Saved before details were kept, so what its row shows may be missing and only the full trace still has it. */
+export function lostToolDetails(value: unknown): boolean {
+  return isCompactedToolValue(value) && value.detailsKept !== true
+}
+
+function shortFields(value: unknown, depth: number): unknown {
+  if (typeof value === 'string') return value.length <= MAX_KEPT_STRING_CHARS ? value : undefined
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value
+  if (typeof value !== 'object' || depth >= MAX_KEPT_DEPTH) return undefined
+  if (Array.isArray(value)) {
+    const items = value.slice(0, MAX_KEPT_ITEMS).map(item => shortFields(item, depth + 1)).filter(item => item !== undefined)
+    return items.length ? items : undefined
+  }
+  const fields = Object.entries(value)
+    .map(([key, item]) => [key, shortFields(item, depth + 1)] as const)
+    .filter(([, item]) => item !== undefined)
+  return fields.length ? Object.fromEntries(fields) : undefined
+}
+
+/** The short fields that fit, smallest first, so one long list can't push out a file name. */
+function keptDetails(value: object): Record<string, unknown> {
+  if (Array.isArray(value)) return {}
+  const fields = Object.entries(value)
+    .filter(([key]) => !WRAPPER_FIELDS.has(key))
+    .map(([key, item]) => ({ key, item: shortFields(item, 1) }))
+    .filter(({ item }) => item !== undefined)
+    .map(field => ({ ...field, chars: JSON.stringify(field.key).length + JSON.stringify(field.item).length + 2 }))
+    .sort((left, right) => left.chars - right.chars)
+  const kept: Record<string, unknown> = {}
+  let chars = 0
+  for (const field of fields) {
+    chars += field.chars
+    if (chars > MAX_KEPT_DETAILS_CHARS) break
+    kept[field.key] = field.item
+  }
+  return kept
 }
 
 /**
@@ -54,9 +105,15 @@ export function compactToolValueForPersistence(value: unknown): unknown {
   if (serialized.length <= MAX_PERSISTED_TOOL_VALUE_CHARS) {
     return clampNestingDepth(value)
   }
+  // A command keeps all its fields and both ends of its output, so it needs no summary.
+  const command = shortenCommandOutput(value, MAX_PERSISTED_TOOL_VALUE_CHARS)
+  if (command) return clampNestingDepth(command)
+  const details = typeof value === 'object' ? keptDetails(value) : {}
   return {
+    ...details,
     truncated: true,
-    summary: truncateForPersistence(serialized, MAX_PERSISTED_TOOL_VALUE_CHARS),
+    detailsKept: true,
+    summary: truncateForPersistence(serialized, MAX_PERSISTED_TOOL_VALUE_CHARS - JSON.stringify(details).length),
   }
 }
 

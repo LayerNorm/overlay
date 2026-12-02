@@ -2,6 +2,8 @@
 
 Every surface builds its tools through one pipeline (`prepareActTooling`, `src/server/app-api/v1/conversations/act/tooling.ts`), then narrows them. Overlay's own tools are defined in `src/server/tools/tools/build.ts` and registered in `packages/overlay-tools-core/src/policy.ts` (`OVERLAY_TOOL_IDS`); an agent holds them through **tool groups** (`src/shared/agents/tool-groups.ts`).
 
+The + menu's **Web search**, **Computer browser** and **Generate media** ask for a tool; they never add to an agent's grant. In agent threads the request is added to the run's instructions (`agentToolRequestsPrompt`). In personal chat, Computer browser and Generate media also offer their tools for that turn, and workspace policy is still applied on every step.
+
 ## Overlay tools, by group
 
 One toggle per thing a person would recognise. Reading and writing the same kind of thing share a group (files and notes are both workspace files), as do images and video, and asking and editing agents. Access levels that need a read-only cut, such as outside-app Read only, list read tools explicitly (`READ_TOOL_IDS` in `src/shared/mcp/access.ts`) instead of relying on group boundaries.
@@ -19,6 +21,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
+| This thread (every cloud run in a conversation, never granted; see `thread-memory.md`) | `search_thread_history`, `read_thread_history` |
 
 Not tool ids but granted as capabilities:
 
@@ -94,6 +97,48 @@ The rules are in the bridge protocol (`computer-files.ts`, `computer-tools.ts`),
   fallback to a whole-file write or to another computer.
 
 Searches use `rg` in `computer_exec`, so there are no grep or glob tools.
+
+### Command output
+
+The rules are in the bridge protocol (`command-output.ts`), shared by the server and the Agent Host.
+
+- **Both ends are kept.** `computer_exec` returns the start and end of long output and marks the gap. The end gets two
+  thirds, because failures usually come last. stdout and stderr share one limit: 40,000 characters, or `maxOutputChars`
+  (2,000 to 56,000). The most it allows stays under the 16,000 tokens the cloud harness keeps in full.
+- **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
+  20, at most about a day; hosts remove expired ones at startup and every hour). A log that can't be saved never fails the command. Cloud logs are in
+  `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and
+  `computer_read_file` can read one by its exact path. Deleting a private thread deletes its logs.
+- **Only agent commands are shortened this way.** They always send a limit (`maxOutputChars`, or 40,000). Without one,
+  a host returns the first 256 KB of each stream and saves no log. Overlay's own commands rely on that: a folder listing
+  ends with a marker, so a cut one is never mistaken for a whole one. Keeping its end would make the missing files look
+  deleted. A listing marked `truncated` never deletes files or copies a folder, even if its marker arrived.
+- **Older hosts** (no `exec_output` feature) aren't sent `maxOutputChars`. They still cut off the end past 256 KB, and
+  the server shortens what they return.
+- **Saved replies and later turns** (`command-output-value.ts`): the copy stored with a reply (4,000 characters) and the
+  history sent to later turns (20,000) shorten only stdout and stderr. Both ends, the exit code and `outputPath` stay.
+- **Saved results** (`artifact-context.ts`): excerpts of large results also keep both ends. Large results from the
+  latest step stay in full while they fit 16,000 tokens together, whichever finished last.
+
+### Control tools in the instructions
+
+`buildAgentSystemPrompt` tells agents to use only the tool names it lists, so it lists `HARNESS_CONTROL_TOOLS` too. When
+they were missing, some models refused `harness_wait` as unavailable. This only informs the model; it grants nothing.
+
+### Waiting
+
+`harness_wait` (`run-wait.ts`) waits without using model calls, for up to an hour per call or until a
+`computer_terminal` session ends. It is a control tool, so every cloud run has it; private threads have it too.
+
+- **In the cloud** it is a durable sleep. At least once a minute it renews the run, checks access again and notices
+  Stop, so a finished job can take up to a minute to be noticed. Job checks need `computer_terminal` and the same fresh
+  authorization as the tool. `target` names the computer the session runs on.
+- **It never wakes a computer.** `computer_terminal` `status` uses `peek`, which runs nothing unless the provider says
+  the machine is running. A stopped computer returns `computer_stopped`. A check doesn't count as activity.
+- **Cost.** A running session keeps its cloud Computer on, as before. So does a live run, even one waiting only for a
+  time, and the machine is charged for as usual.
+- **On a Mac** each terminal session holds `caffeinate -i` until it ends, or for 12 hours at most. The screen can still
+  turn off, and closing the lid still sleeps. A sleeping Mac can't be checked, so the wait goes on until its time is up.
 
 ## How tool calls appear in chat
 

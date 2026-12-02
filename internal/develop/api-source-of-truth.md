@@ -315,7 +315,7 @@ Earlier owner sessions use `flowVersion: 2` and revision-checked name, about, te
   another owner, and removal, suspension, or demotion of the creating owner.
   Other Personal members may be invited, managed, and removed normally.
 - `POST /api/v1/conversations/message` returns the persisted `messageId`. Agent-invocation callers use that ID directly; transcript refetch state is not an identity source.
-- `POST /api/v1/conversations/message` accepts an optional `memoryEnabled` turn preference. Saving an agent-triggering room message opens the durable agent run server-side; the retired browser-held `/api/v1/conversations/agent-reply` path is not a public contract. Hosted and connected turns load bounded workspace memory and room context only when the preference is enabled. The provider-neutral collaboration repository schedules validated human- and agent-message extraction, while Convex enforces room, author, owner, and idempotency rules. Extraction-model context is separately bounded to messages from the target human or exact agent principal; other room participants are not sent to that additional provider call.
+- `POST /api/v1/conversations/message` accepts an optional `memoryEnabled` turn preference and optional `requestedToolIds`, which ask the agent for a tool and never grant one. Saving an agent-triggering room message opens the durable agent run server-side; the retired browser-held `/api/v1/conversations/agent-reply` path is not a public contract. Hosted and connected turns load bounded workspace memory and room context only when the preference is enabled. The provider-neutral collaboration repository schedules validated human- and agent-message extraction, while Convex enforces room, author, owner, and idempotency rules. Extraction-model context is separately bounded to messages from the target human or exact agent principal; other room participants are not sent to that additional provider call.
 - Convex room transcript append, finalize, failure, and sanitization writes require a linked supported native Harness or connected remote AgentRun. The unowned `startAgentMessage` mutation and unmarked buffered agent posts are retired; native streaming uses the assistant message admitted by `startAgentTurn`, and startup failures are persisted directly as terminal errors. This does not grant tool-effect authority or reconcile uncertain receipts; late tool receipts may still be retained on a completed message without reopening execution.
 - Serialized collaboration messages may include `editedAt` and `editHistory: Array<{ content, editedAt }>`. Convex appends the replaced body before an edit.
 - Browsers read Activity through `collaboration/activity:notifications` and the DM/channel list
@@ -521,7 +521,7 @@ There is no connection polling in the browser.
 
 Convex list queries for conversations, notes, and automations now accept `limit` and cursor parameters (`beforeLastModified` for conversations, `beforeUpdatedAt` for others). The default page size is 100 (down from unbounded/200/300). Over-fetch is bounded at 3x the page limit to account for in-memory filters. The BFF `paginateArray` helper still handles final client-facing pagination on the merged result.
 
-`watchMessages` now accepts an optional `limit` parameter. When provided, it watches only the most recent N messages (the "tail") instead of the entire transcript. The client passes `limit=200` by default; older history is loaded on demand via `getRecentMessages`.
+No message read is unbounded. Clients page threads through `messagePage` ([Long threads](./long-threads.md)). `GET /api/v1/conversations?messages=true` always returns one page of at most 100, with `hasMore` and `earliestCreatedAt` (the next page's `beforeCreatedAt`). Server code that needs one exchange reads `chat/conversations:getTurnMessages`.
 
 ## One-time migrations
 
@@ -574,11 +574,9 @@ Relative links in markdown files resolve through `files/browse:children`, which 
 
 ## Agent and workflow efficiency (Phase D)
 
-### Summary + unsummarized tail context loading
+### Thread history
 
-`ActContextService.buildMessagesForModel` now loads the conversation context summary first (via `getContextSummary`), then loads only messages at or after `summarizedThroughCreatedAt` using the new `getMessagesSince` Convex query. This replaces the previous behavior of loading the full conversation history via `getMessages` every turn and then compacting it. The summary is injected by `compactMessagesForContext` as before, but the initial load is bounded to the unsummarized tail.
-
-New Convex query: `chat/conversations:getMessagesSince` — accepts `sinceCreatedAt` and returns only messages at or after that timestamp. Falls back to full history when no cursor is provided.
+Every cloud turn sends a saved summary plus the newest messages that fit its model's context window, read in bounded pages. See `thread-memory.md`.
 
 ### Token-budgeted memory and skill context
 

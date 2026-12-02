@@ -1,14 +1,12 @@
 import 'server-only'
 
 import { createHash } from 'node:crypto'
-import type { ToolSet } from 'ai'
 import { NextResponse } from 'next/server'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import type { SourceCitationMap } from '@/shared/knowledge/ask-knowledge-types'
 import type { AuthenticatedAppUser } from '@/server/auth/app-api-auth'
 import { convertToModelMessages, createUIMessageStreamResponse, type UIMessage, type UIMessageChunk } from '@/server/ai/sdk'
 import { uploadFilePartsForModel } from '@/server/ai/file-upload'
-import { describePersonalChatWorkTools } from '@/server/conversations/personal-chat-work-tools'
 import type { PersonalHarnessBudget } from '@/server/harness/personal-admission-policy'
 import { ConvexHarnessRepository } from '@/server/harness/ConvexHarnessRepository'
 import { transcriptPartIdentity } from '@/shared/chat/transcript-part-identity'
@@ -228,7 +226,8 @@ export async function startPersonalHarnessTurn(input: {
   emitWebhook: boolean
   effectiveModelId: string
   goal: string
-  hasDynamicApproval: boolean
+  /** The tools the model is offered, already described for the durable run. */
+  definitions: PersonalHarnessWorkflowInput['definitions']
   instructions: string
   /** The client reads the live reply from Convex, so the response ends once the run is admitted. */
   liveTransport?: 'convex'
@@ -240,7 +239,6 @@ export async function startPersonalHarnessTurn(input: {
   releaseConcurrency: () => void
   sourceCitations: SourceCitationMap
   signal?: AbortSignal
-  tools: ToolSet
   toolingContext: PersonalHarnessWorkflowInput['context']
   workspaceId: string
 }) {
@@ -259,13 +257,10 @@ export async function startPersonalHarnessTurn(input: {
   }
 
   try {
-    const [, definitions] = await Promise.all([
-      uploadFilePartsForModel(
-        input.messagesForModel as Parameters<typeof uploadFilePartsForModel>[0],
-        input.effectiveModelId,
-      ),
-      describePersonalChatWorkTools(input.tools, input.hasDynamicApproval),
-    ])
+    await uploadFilePartsForModel(
+      input.messagesForModel as Parameters<typeof uploadFilePartsForModel>[0],
+      input.effectiveModelId,
+    )
     const workflow: PersonalHarnessWorkflowInput = {
       access: {
         actorUserId: input.auth.userId,
@@ -277,7 +272,7 @@ export async function startPersonalHarnessTurn(input: {
         authentication: input.authentication ?? personalHarnessAuthentication(input.auth),
       },
       context: input.toolingContext,
-      definitions,
+      definitions: input.definitions,
       instructions: input.instructions,
       messages: await convertToModelMessages(input.messagesForModel),
       settings: {

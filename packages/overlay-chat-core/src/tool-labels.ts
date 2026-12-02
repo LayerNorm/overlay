@@ -211,6 +211,8 @@ export function getDescriptiveToolLabel(
     move_file: 'Moving a file',
     list_chats: 'Looking through your chats',
     read_chat: 'Reading a chat',
+    search_thread_history: 'Searching this thread',
+    read_thread_history: 'Reading earlier messages',
     list_notes: 'Listing your notes',
     list_tasks: 'Listing tasks',
     get_task: 'Opening a task',
@@ -243,6 +245,7 @@ export function getDescriptiveToolLabel(
     computer_browser: 'Controlling the browser on the computer',
     chrome_browser: 'Using your browser',
     computer_terminal: 'Managing a terminal session on the computer',
+    harness_wait: 'Waiting',
     computer_recording: 'Recording the computer screen',
   }
   if (map[toolName]) return map[toolName]!

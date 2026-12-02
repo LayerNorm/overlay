@@ -24,7 +24,7 @@ function repository(overrides: Partial<ActConversationRepository> = {}): ActConv
     listConversations: () => unexpected('listConversations'),
     listConversationsByProject: () => unexpected('listConversationsByProject'),
     getRecentMessages: () => unexpected('getRecentMessages'),
-    getConversationMessages: () => unexpected('getConversationMessages'),
+    getTurnMessages: () => unexpected('getConversationMessages'),
     updateConversation: () => unexpected('updateConversation'),
     deleteConversation: () => unexpected('deleteConversation'),
     getEntitlements: () => unexpected('getEntitlements'),
@@ -34,12 +34,10 @@ function repository(overrides: Partial<ActConversationRepository> = {}): ActConv
     listMemories: () => unexpected('listMemories'),
     listSkills: () => unexpected('listSkills'),
     getConversation: () => unexpected('getConversation'),
-    getContextSummary: () => unexpected('getContextSummary'),
-    upsertContextSummary: () => unexpected('upsertContextSummary'),
     deleteTurn: () => unexpected('deleteTurn'),
     updateMessageUiPart: () => unexpected('updateMessageUiPart'),
     setShare: () => unexpected('setShare'),
-    getPublicConversationByToken: () => unexpected('getPublicConversationByToken'),
+    getPublicConversationPage: () => unexpected('getPublicConversationByToken'),
     getConversationEventCursor: () => unexpected('getConversationEventCursor'),
     listConversationEvents: () => unexpected('listConversationEvents'),
     waitForConversationEvents: () => unexpected('waitForConversationEvents'),
@@ -302,7 +300,7 @@ test('act context service builds model history without current turn or other ass
     parts: [{ type: 'text', text: 'current prompt' }],
   }
 
-  const messages = await service.buildMessagesForModel({
+  const { messages } = await service.buildMessagesForModel({
     conversationId: 'conversation_1' as Id<'conversations'>,
     historyBaseModelId: 'claude-sonnet-4-6',
     latestTurnId: 'turn_current',
@@ -317,6 +315,47 @@ test('act context service builds model history without current turn or other ass
     'old_assistant_same_model',
     'latest',
   ])
+})
+
+test('act context service pages the thread instead of loading the whole chat, and always sends the new message', async () => {
+  const reads: unknown[] = []
+  const service = new ActContextService({
+    repository: repository(),
+    threadMemory: { readHistory: async (scope, args) => {
+      reads.push({ scope, args })
+      const position = (createdAt: number) => ({ createdAt, creationTime: createdAt })
+      return {
+        rows: [
+          { id: 'this-turn', position: position(3), role: 'user', turnId: 'turn_current', content: 'current persisted' },
+          { id: 'answer', position: position(2), role: 'assistant', turnId: 'turn_old', content: 'old answer', modelId: 'model-a' },
+        ],
+        next: null, rowsRead: 2, summary: null, summaryClaimed: false,
+      }
+    } },
+  })
+  const latest: UIMessage = { id: 'latest', role: 'user', parts: [{ type: 'text', text: 'current prompt' }] }
+  const { messages, summarizeUntil, replyModelId } = await service.buildMessagesForModel({
+    conversationId: 'conversation_1' as Id<'conversations'>, latestTurnId: 'turn_current', latestUserMessage: latest,
+    requestMessages: [latest], targetModelId: 'model-a', userId: 'user_1', workspaceId: 'ws', budgetTokens: 10_000,
+  })
+  assert.deepEqual(messages.map((message) => message.id), ['answer', 'latest'])
+  assert.equal(summarizeUntil, null)
+  assert.equal(replyModelId, 'model-a')
+  assert.deepEqual(reads, [{
+    scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' }, args: { replyModelId: 'model-a' },
+  }])
+})
+
+test('a history failure stops a personal turn, with either backend, instead of sending less', async () => {
+  const fail = async () => { throw new Error('history unavailable') }
+  const service = new ActContextService({ repository: repository({ getMessages: fail }), threadMemory: { readHistory: fail } })
+  const latest: UIMessage = { id: 'latest', role: 'user', parts: [{ type: 'text', text: 'hello' }] }
+  const turn = {
+    conversationId: 'conversation_1' as Id<'conversations'>, latestUserMessage: latest, requestMessages: [latest],
+    userId: 'user_1', workspaceId: 'ws',
+  }
+  await assert.rejects(service.buildMessagesForModel(turn), /history unavailable/)
+  await assert.rejects(service.buildMessagesForModel({ ...turn, budgetTokens: 10_000 }), /history unavailable/)
 })
 
 test('act context service keeps auto retrieval enabled when external provider context is disabled', async () => {

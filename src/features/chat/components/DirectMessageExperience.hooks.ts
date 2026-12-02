@@ -9,7 +9,7 @@ import { useConvex, useMutation } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
-import type { RoomPaging, RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
+import { NO_ROOM_PAGING, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
 import { useRoomState, type RoomStateApi } from './collaboration/useRoomState'
 import {
   transcriptCache,
@@ -71,7 +71,7 @@ import {
   takePendingCollaborationMessage,
 } from '../lib/pending-collaboration-message'
 import { shouldRenameAgentThread } from '../lib/agent-thread-title'
-import { defaultMemoryEnabled } from '@/shared/chat/tool-requests'
+import { defaultMemoryEnabled, type ChatToolRequestId } from '@/shared/chat/tool-requests'
 import { prefetchTitle } from '@/features/chat/lib/generate-title'
 import {
   compareRoomMessageRecords,
@@ -79,11 +79,12 @@ import {
   createRoomScrollIntent,
   holdRoomScrollAnchor,
   isRoomAgentResponding,
-  mergeRoomMessages,
-  roomMessageDomId, scrollRoomMessageIntoView,
+  replaceLoadedRoomMessages,
+  roomMessageDomId, roomMessageRowKey, scrollRoomMessageIntoView,
   type RoomMessageRecord,
   type RoomScrollAnchor,
 } from './collaboration/room-message-view'
+import { pageNearReader } from './collaboration/timeline-scroll'
 import type { RoomPanelKind } from './collaboration/RoomSidePanels'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { useChatPanels } from './chat/useChatPanels'
@@ -321,13 +322,14 @@ export function useRoomTranscript({
       scroll: transcriptCache.scroll(cacheKey!),
     }
   })
-  const restoredIdsRef = useRef<Set<string> | null>(restored ? new Set(restored.messages.map((message) => message.id)) : null)
+  /** The messages from the last live update, or from the remembered timeline until the first one. */
+  const loadedIdsRef = useRef<ReadonlySet<string>>(new Set(restored?.messages.map((message) => message.id)))
   const [messages, setMessages] = useState<OptimisticMessage[]>(
     () => restored?.messages ?? [],
   )
-  const [paging, setPaging] = useState<RoomPaging>({ hasMore: Boolean(restored && !restored.isDone), loadingMore: false, loadMore: () => undefined })
-  const hasMoreMessages = paging.hasMore
-  const loadingOlderMessages = paging.loadingMore
+  const [paging, setPaging] = useState<RoomPaging>(() => restored && !restored.isDone
+    ? { ...NO_ROOM_PAGING, main: { ...NO_ROOM_PAGING.main, hasOlder: true } } : NO_ROOM_PAGING)
+  const { hasOlder: hasMoreMessages, loadingOlder: loadingOlderMessages, loadOlder: loadOlderMessages } = paging.main
   // undefined while the room is resolving, null when this member cannot read it.
   const [room, setRoom] = useState<{ conversationId: string; summary: RoomSummary | null | undefined; transcriptReady: boolean }>(
     () => ({ conversationId, summary: restored?.access, transcriptReady: Boolean(restored) }),
@@ -357,11 +359,12 @@ export function useRoomTranscript({
   useEffect(() => {
     messagesRef.current = messages
   })
-  /** Where the reader was when older history was requested, and the oldest row then loaded. */
-  const prependScrollRef = useRef<{ anchor: RoomScrollAnchor | null; height: number; top: number; oldestId?: string } | null>(null)
-  const releasePrependAnchorRef = useRef<(() => void) | null>(null)
-  const skipNextMessageGrowthRef = useRef(false)
-  const previousMessageCountRef = useRef(messages.length)
+  /** The row the reader is on and its place on screen, kept up to date as they scroll. */
+  const readingAnchorRef = useRef<RoomScrollAnchor | null>(null)
+  const releaseAnchorRef = useRef<(() => void) | null>(null)
+  /** A jump is choosing where the reader goes, so nothing else may move them, and no page may load or unload. */
+  const jumpingRef = useRef(false)
+  const newestRowRef = useRef<string | null>(null)
   const generatingMessages = messages.filter((message) => message.status === 'generating')
   const generatingTextLength = generatingMessages
     .reduce((length, message) => length + message.content.length, 0)
@@ -374,29 +377,10 @@ export function useRoomTranscript({
     window.addEventListener(CHAT_TITLE_UPDATED_EVENT, handleTitleUpdated)
     return () => window.removeEventListener(CHAT_TITLE_UPDATED_EVENT, handleTitleUpdated)
   }, [conversationId])
-  const loadOlderMessages = useCallback(() => {
-    if (paging.loadingMore || !paging.hasMore) return
-    const node = listRef.current
-    if (node) {
-      releasePrependAnchorRef.current?.()
-      releasePrependAnchorRef.current = null
-      prependScrollRef.current = {
-        anchor: captureRoomScrollAnchor(node),
-        height: node.scrollHeight,
-        top: node.scrollTop,
-        oldestId: messagesRef.current[0]?.id,
-      }
-      skipNextMessageGrowthRef.current = true
-    }
-    paging.loadMore()
-  }, [paging])
-
   const applyLiveRoomMessages = useCallback((liveMessages: RoomMessageRecord[]) => {
-    const restoredIds = restoredIdsRef.current
-    restoredIdsRef.current = null
-    // The first live page replaces the remembered rows outright, so a row deleted meanwhile does not linger.
-    setMessages((current) => mergeRoomMessages(liveMessages,
-      restoredIds ? current.filter((message) => !restoredIds.has(message.id)) : current))
+    const loadedIds = loadedIdsRef.current
+    loadedIdsRef.current = new Set(liveMessages.map((message) => message.id))
+    setMessages((current) => replaceLoadedRoomMessages(liveMessages, current, loadedIds) as OptimisticMessage[])
     setRoom((current) => current.conversationId === conversationId && current.transcriptReady
       ? current
       : { conversationId, summary: current.conversationId === conversationId ? current.summary : undefined, transcriptReady: true })
@@ -415,9 +399,9 @@ export function useRoomTranscript({
     if (summary === null) {
       // This member can no longer read the room (removed, or the room was deleted): drop anything shown from the
       // transcript cache, so its messages do not stay on screen behind the unavailable state.
-      restoredIdsRef.current = null
+      loadedIdsRef.current = new Set()
       setMessages([])
-      setPaging({ hasMore: false, loadingMore: false, loadMore: () => undefined })
+      setPaging(NO_ROOM_PAGING)
     }
     const loadedTitle = summary?.title?.trim()
     if (loadedTitle) setConversationTitle((current) => mergeChatTitle(current ?? 'New thread', loadedTitle))
@@ -439,38 +423,59 @@ export function useRoomTranscript({
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [loading, markVisibleRead, messages.length, generatingMessages.length])
 
+  // Only messages after the last newest one are new. Loading or unloading history changes the count too.
   useEffect(() => {
     queueMicrotask(() => {
-      const previousCount = previousMessageCountRef.current
-      if (messages.length > previousCount) {
-        if (skipNextMessageGrowthRef.current) {
-          skipNextMessageGrowthRef.current = false
-        } else if (!stickToBottom && !loading) {
-          setNewMessageCount((count) => count + (messages.length - previousCount))
-        }
-      }
-      previousMessageCountRef.current = messages.length
+      const timeline = messages.filter((message) => !message.threadRootMessageId && !message.outsideTimeline)
+      const previous = newestRowRef.current
+      newestRowRef.current = timeline.length ? roomMessageRowKey(timeline.at(-1)!) : null
+      if (!previous || loading || stickToBottom) return
+      const index = timeline.findLastIndex((message) => roomMessageRowKey(message) === previous)
+      const added = index < 0 ? 0 : timeline.length - 1 - index
+      if (added > 0) setNewMessageCount((count) => count + added)
     })
-  }, [loading, messages.length, setNewMessageCount, stickToBottom])
+  }, [loading, messages, setNewMessageCount, stickToBottom])
 
-  const oldestMessageId = messages[0]?.id
+  // Keep the reader's row where it is when pages load or unload around it.
+  const timelinePages = paging.main.pagesOf
+  const loadedRun = useMemo(() => [...new Set([...timelinePages.values()].flat())].join(), [timelinePages])
   useLayoutEffect(() => {
     const node = listRef.current
-    const pending = prependScrollRef.current
-    // Wait for the older page itself: a live message arriving first must not consume the anchor.
-    if (!node || !pending || oldestMessageId === pending.oldestId) return
-    prependScrollRef.current = null
-    if (pending.anchor && document.getElementById(roomMessageDomId(pending.anchor.messageId))) {
-      releasePrependAnchorRef.current = holdRoomScrollAnchor(node, pending.anchor)
-    } else {
-      node.scrollTop = pending.top + (node.scrollHeight - pending.height)
+    const anchor = readingAnchorRef.current
+    if (!node || !anchor || jumpingRef.current || scrollIntent.followsLatest() || turnScroll.anchored.current) return
+    releaseAnchorRef.current?.()
+    releaseAnchorRef.current = holdRoomScrollAnchor(node, anchor)
+  }, [loadedRun, messages.length, scrollIntent, turnScroll.anchored])
+  const mainPaging = paging.main
+  // Pages can leave the reader near an edge without scrolling, such as when the newest page fits on one screen.
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      if (listRef.current && !loading && !jumpingRef.current) pageNearReader(listRef.current, mainPaging)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [loading, mainPaging])
+  const mainPagingRef = useRef(mainPaging)
+  useEffect(() => { mainPagingRef.current = mainPaging }, [mainPaging])
+  /** Stops holding the reader's place, because a jump sets its own. Returns how to end the jump. */
+  const startJump = useCallback(() => {
+    jumpingRef.current = true
+    readingAnchorRef.current = null
+    releaseAnchorRef.current?.()
+    releaseAnchorRef.current = null
+    return () => {
+      jumpingRef.current = false
+      const node = listRef.current
+      if (!node) return
+      readingAnchorRef.current = scrollIntent.followsLatest() ? null : captureRoomScrollAnchor(node)
+      pageNearReader(node, mainPagingRef.current)
     }
-  }, [messages.length, oldestMessageId])
+  }, [scrollIntent])
 
   useEffect(() => () => {
-    releasePrependAnchorRef.current?.()
-    releasePrependAnchorRef.current = null
-    prependScrollRef.current = null
+    releaseAnchorRef.current?.()
+    releaseAnchorRef.current = null
+    readingAnchorRef.current = null
+    jumpingRef.current = false
   }, [conversationId])
 
   // Return a revisiting reader to the row they were reading, then let them take over.
@@ -484,8 +489,8 @@ export function useRoomTranscript({
       queueMicrotask(() => setStickToBottom(true))
       return
     }
-    releasePrependAnchorRef.current?.()
-    releasePrependAnchorRef.current = holdRoomScrollAnchor(node, { messageId: pending.anchorId, offset: pending.offset })
+    releaseAnchorRef.current?.()
+    releaseAnchorRef.current = holdRoomScrollAnchor(node, { messageId: pending.anchorId, offset: pending.offset })
   }, [loading, setStickToBottom])
 
   const scrollSaveFrameRef = useRef<number | null>(null)
@@ -544,19 +549,24 @@ export function useRoomTranscript({
       const distanceFromBottom = node.scrollHeight - node.scrollTop - node.clientHeight
       const following = scrollIntent.onScroll(!turnScroll.anchored.current && distanceFromBottom <= 96)
       updateStickToBottom(following)
-      if (node.scrollTop <= 120 && hasMoreMessages) void loadOlderMessages()
-      if (cacheKey && scrollSaveFrameRef.current === null) {
+      if (scrollSaveFrameRef.current === null) {
         scrollSaveFrameRef.current = window.requestAnimationFrame(() => {
           scrollSaveFrameRef.current = null
-          const anchor = following ? null : captureRoomScrollAnchor(node)
-          transcriptCache.saveScroll(cacheKey, {
-            atBottom: following || !anchor, anchorId: anchor?.messageId ?? null, offset: anchor?.offset ?? 0,
-          })
+          const anchor = captureRoomScrollAnchor(node)
+          if (!jumpingRef.current) {
+            readingAnchorRef.current = following ? null : anchor
+            pageNearReader(node, paging.main)
+          }
+          if (cacheKey) {
+            transcriptCache.saveScroll(cacheKey, {
+              atBottom: following || !anchor, anchorId: following ? null : anchor?.messageId ?? null, offset: anchor?.offset ?? 0,
+            })
+          }
         })
       }
     }
     void markVisibleRead(roomScrollReadKey(conversationId, messagesRef.current))
-  }, [cacheKey, conversationId, hasMoreMessages, loadOlderMessages, markVisibleRead, scrollIntent, turnScroll.anchored])
+  }, [cacheKey, conversationId, markVisibleRead, paging.main, scrollIntent, turnScroll.anchored])
 
   return {
     messages,
@@ -575,6 +585,8 @@ export function useRoomTranscript({
     stickToBottom,
     setStickToBottom,
     loadOlderMessages,
+    paging,
+    startJump,
     applyLiveRoomMessages,
     applyRoomSummary,
     setPaging,
@@ -742,7 +754,7 @@ function useRoomMessageDerivations({
   /** Agent threads drop deleted turns like a chat instead of leaving a "Message deleted" row. */
   hideDeleted: boolean
 }) {
-  const mainMessages = messages.filter((message) => !message.threadRootMessageId && !(hideDeleted && message.deletedAt))
+  const mainMessages = messages.filter((message) => !message.threadRootMessageId && !message.outsideTimeline && !(hideDeleted && message.deletedAt))
   const threadRoot = messages.find((message) => message.id === threadRootId)
   const threadReplies = messages.filter((message) => (
     Boolean(threadRootId) && message.threadRootMessageId === threadRootId
@@ -787,7 +799,6 @@ export function useRoomViewModels({
   conversationType,
   channel,
   directoryAgentsByPrincipal,
-  pins,
   threadRootId,
 }: {
   participants: ConversationParticipant[]
@@ -800,7 +811,6 @@ export function useRoomViewModels({
   conversationType: 'dm' | 'channel'
   channel: ChannelSummary | null
   directoryAgentsByPrincipal: ReadonlyMap<string, AgentDirectoryEntry>
-  pins: ConversationPin[]
   threadRootId: string | null
 }) {
   const { otherParticipants, soloAgentParticipant, headerAgent, title } = resolveRoomIdentity({
@@ -857,22 +867,6 @@ export function useRoomViewModels({
     return items.length ? [{ type: 'person', label: 'Members', icon: 'UsersRound', items }] : []
   }, [currentPrincipalId, directoryAgentsByPrincipal, participants])
 
-  const pinnedSummaries = pins
-    .map((pin) => {
-      const message = messages.find((row) => row.id === pin.messageId)
-      if (!message) return null
-      const author = participants.find((participant) => participant.principalId === message.authorPrincipalId)
-      return {
-        messageId: pin.messageId,
-        authorName: message.authorPrincipalId === currentPrincipalId
-          ? 'You'
-          : author?.displayName ?? 'Someone',
-        preview: message.content.trim() || 'Attachment',
-        createdAt: message.createdAt,
-      }
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null)
-
   return {
     otherParticipants,
     soloAgentParticipant,
@@ -888,7 +882,6 @@ export function useRoomViewModels({
     threadTeasers,
     participantMentions,
     mentionCategories,
-    pinnedSummaries,
   }
 }
 
@@ -972,6 +965,7 @@ export function useSendMessage({
   soloAgentParticipant,
   messagesRef,
   memoryEnabled,
+  requestedToolIds,
   commitDraftConversation,
   setAgentResponding,
   messages,
@@ -998,6 +992,7 @@ export function useSendMessage({
   soloAgentParticipant: ConversationParticipant | null
   messagesRef: RefObject<OptimisticMessage[]>
   memoryEnabled: boolean
+  requestedToolIds: ChatToolRequestId[]
   commitDraftConversation: () => void
   setAgentResponding: Dispatch<SetStateAction<string | null>>
   messages: OptimisticMessage[]
@@ -1249,6 +1244,8 @@ export function useSendMessage({
         clientNonce,
         mentionedPrincipalIds,
         memoryEnabled,
+        // Chosen in the main message box, so a reply in a side thread doesn't use them.
+        ...(requestedToolIds.length && !threadRootMessageId ? { requestedToolIds } : {}),
         threadRootMessageId,
         ...(options?.includedItems?.length ? { includedItems: options.includedItems } : {}),
         ...(options?.currentTab ? { currentTab: options.currentTab } : {}),
@@ -1362,12 +1359,10 @@ export function useRoomComposer({
 }) {
   // ── composer state (identical wiring to the personal chat composer) ─────────
   const [isDragging, setIsDragging] = useState(false)
-  const [showAttachMenu, setShowAttachMenu] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
   const [replyContext, setReplyContext] = useState<
     { snippet: string; bodyForModel: string; replyToTurnId?: string } | null
   >(null)
-  const attachMenuRef = useRef<HTMLDivElement>(null)
   const modeMenuRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<import('./chat-interface/MentionInput').MentionInputHandle>(null)
   const lastTypingSentAt = useRef(0)
@@ -1427,17 +1422,6 @@ export function useRoomComposer({
 
     queueMicrotask(() => setInput(readDraft({ workspaceId: activeWorkspaceId, conversationId })))
   }, [activeWorkspaceId, conversationId, setInput, ])
-
-  useEffect(() => {
-    if (!showAttachMenu) return
-    function handleOutside(event: MouseEvent) {
-      if (attachMenuRef.current && !attachMenuRef.current.contains(event.target as Node)) {
-        setShowAttachMenu(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [showAttachMenu])
 
   /**
    * Reads the agent's reply as it is written. The server persists the finished
@@ -1586,13 +1570,10 @@ export function useRoomComposer({
 
   return {
     isDragging,
-    showAttachMenu,
-    setShowAttachMenu,
     showModeMenu,
     setShowModeMenu,
     replyContext,
     setReplyContext,
-    attachMenuRef,
     modeMenuRef,
     composerRef,
     handleComposerInputChange,
@@ -1880,7 +1861,10 @@ export function useMessageNavigation({
   setNewMessageCount,
   setThreadRootId,
   setRoomPanel,
-  messageCount,
+  messages,
+  paging,
+  startJump,
+  linkedMessageId,
 }: {
   listRef: RefObject<HTMLDivElement | null>
   messagesRef: RefObject<OptimisticMessage[]>
@@ -1890,54 +1874,93 @@ export function useMessageNavigation({
   setNewMessageCount: Dispatch<SetStateAction<number>>
   setThreadRootId: Dispatch<SetStateAction<string | null>>
   setRoomPanel: Dispatch<SetStateAction<RoomPanelKind | null>>
-  messageCount: number
+  messages: OptimisticMessage[]
+  paging: RoomPaging
+  startJump: () => () => void
+  /** The message a link to this room points at. */
+  linkedMessageId: string | null
 }) {
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null)
-  const permalinkJumpedRef = useRef<string | null>(null)
+  /** A message to show as soon as the page around it loads. */
+  const [openingMessageId, setOpeningMessageId] = useState<string | null>(null)
+  const linkOpenedRef = useRef<string | null>(null)
+  const { openMessage } = paging
+  const { showLatest } = paging.main
 
   /**
-   * Scrolls a pinned message back into view and flashes it. A reply only exists
-   * inside its thread, so the thread panel opens first and the scroll happens
-   * there instead of in the main transcript.
+   * Scrolls a loaded message into view and flashes it. A reply only exists inside its thread, so the thread panel
+   * opens first and the scroll happens there instead of in the main transcript.
    */
-  const jumpToMessage = useCallback((messageId: string) => {
-    const target = messagesRef.current.find((message) => message.id === messageId)
-    const root = target?.threadRootMessageId
-    if (root) {
-      setThreadRootId(root)
-      setRoomPanel('thread')
-    } else {
-      setThreadRootId(null)
-      setRoomPanel(null)
-    }
+  const revealMessage = useCallback((messageId: string, threadRootMessageId: string | null, instant = false) => {
+    setThreadRootId(threadRootMessageId)
+    setRoomPanel(threadRootMessageId ? 'thread' : null)
     setHighlightedMessageId(messageId)
     setStickToBottom(false)
+    const endJump = startJump()
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         const element = document.getElementById(roomMessageDomId(messageId))
-        if (element) scrollRoomMessageIntoView(element)
+        if (element) scrollRoomMessageIntoView(element, { instant, onSettled: endJump })
+        else endJump()
       })
     })
-  }, [messagesRef, setRoomPanel, setStickToBottom, setThreadRootId])
+  }, [startJump, setRoomPanel, setStickToBottom, setThreadRootId])
+
+  /** Shows any message in the room, loading the page around it first if needed. */
+  const jumpToMessage = useCallback((messageId: string) => {
+    const loaded = messagesRef.current.find((message) => message.id === messageId && !message.outsideTimeline)
+    if (loaded) {
+      revealMessage(messageId, loaded.threadRootMessageId ?? null)
+      return
+    }
+    setStickToBottom(false)
+    // Until the page arrives, the reader is still at the live end, where paging would drop it again.
+    const endJump = startJump()
+    openMessage(messageId).then((place) => {
+      if (!place) {
+        endJump()
+        toast.error('That message isn’t available.')
+        return
+      }
+      if (place.threadRootMessageId) {
+        setThreadRootId(place.threadRootMessageId)
+        setRoomPanel('thread')
+      }
+      setOpeningMessageId(messageId)
+    }).catch(() => {
+      endJump()
+      toast.error('Couldn’t open that message. Try again.')
+    })
+  }, [startJump, messagesRef, openMessage, revealMessage, setRoomPanel, setStickToBottom, setThreadRootId])
+
+  const openingMessage = openingMessageId
+    ? messages.find((message) => message.id === openingMessageId && !message.outsideTimeline) : undefined
+  useEffect(() => {
+    if (!openingMessage) return
+    queueMicrotask(() => {
+      setOpeningMessageId(null)
+      revealMessage(openingMessage.id, openingMessage.threadRootMessageId ?? null, true)
+    })
+  }, [openingMessage, revealMessage])
 
   const jumpToLatest = useCallback(() => {
     const node = listRef.current
     if (!node) return
     releaseTurnAnchor?.()
+    setOpeningMessageId(null)
+    startJump()()
+    showLatest()
     setStickToBottom(true)
     node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
     setNewMessageCount(0)
     void markVisibleRead()
-  }, [listRef, markVisibleRead, setNewMessageCount, setStickToBottom, releaseTurnAnchor])
+  }, [startJump, listRef, markVisibleRead, setNewMessageCount, setStickToBottom, showLatest, releaseTurnAnchor])
 
   useEffect(() => {
-    const target = typeof window === 'undefined'
-      ? null
-      : new URLSearchParams(window.location.search).get('message')?.trim() || null
-    if (!target || permalinkJumpedRef.current === target || !messagesRef.current.some((message) => message.id === target)) return
-    permalinkJumpedRef.current = target
-    queueMicrotask(() => jumpToMessage(target))
-  }, [jumpToMessage, messageCount, messagesRef])
+    if (!linkedMessageId || linkOpenedRef.current === linkedMessageId || openMessage === NO_ROOM_PAGING.openMessage) return
+    linkOpenedRef.current = linkedMessageId
+    queueMicrotask(() => jumpToMessage(linkedMessageId))
+  }, [jumpToMessage, linkedMessageId, openMessage])
 
   useEffect(() => {
     if (!highlightedMessageId) return
@@ -2295,6 +2318,12 @@ export function useDirectMessageRoom({
   const [memoryEnabled, setMemoryEnabled] = useState(() =>
     defaultMemoryEnabled({ temporary: false }),
   )
+  const [requestedToolIds, setRequestedToolIds] = useState<ChatToolRequestId[]>([])
+  const [toolsConversationId, setToolsConversationId] = useState(conversationId)
+  if (toolsConversationId !== conversationId) {
+    setToolsConversationId(conversationId)
+    setRequestedToolIds([])
+  }
   const [mentions, setMentions] = useState<MentionItem[]>([])
 
   const room = useRoomState(activeWorkspaceId, conversationId)
@@ -2384,7 +2413,6 @@ export function useDirectMessageRoom({
     conversationType,
     channel: collab.channel,
     directoryAgentsByPrincipal,
-    pins: collab.pins,
     threadRootId: thread.threadRootId,
   })
   const commitDraftConversation = useDraftConversation({
@@ -2414,6 +2442,7 @@ export function useDirectMessageRoom({
     soloAgentParticipant: vm.soloAgentParticipant,
     messagesRef: transcript.messagesRef,
     memoryEnabled,
+    requestedToolIds,
       commitDraftConversation,
     setAgentResponding,
     messages: transcript.messages,
@@ -2455,6 +2484,7 @@ export function useDirectMessageRoom({
     pins: collab.pins,
     savedMessages: collab.savedMessages,
   })
+  const [linkedMessageId, setLinkedMessageId] = useState<string | null>(null)
   const navigation = useMessageNavigation({
     listRef: transcript.listRef,
     messagesRef: transcript.messagesRef,
@@ -2464,7 +2494,10 @@ export function useDirectMessageRoom({
     setNewMessageCount: readMarkers.setNewMessageCount,
     setThreadRootId: thread.setThreadRootId,
     setRoomPanel,
-    messageCount: transcript.messages.length,
+    messages: transcript.messages,
+    paging: transcript.paging,
+    startJump: transcript.startJump,
+    linkedMessageId,
   })
   const buildWorkspaceHref = useWorkspaceHref()
   const handoffToRoomRoot = async (handoff: string) => {
@@ -2606,6 +2639,8 @@ export function useDirectMessageRoom({
     shareOpen,
     setShareOpen,
     memoryEnabled,
+    requestedToolIds,
+    setRequestedToolIds,
     setMemoryEnabled,
     mentions,
     setMentions,
@@ -2614,6 +2649,7 @@ export function useDirectMessageRoom({
     collab,
     thread,
     transcript,
+    setLinkedMessageId,
     vm,
     sendMessage,
     composer,

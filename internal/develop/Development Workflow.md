@@ -32,11 +32,13 @@ record; do not keep a separate PR ledger.
 
 ## Branches and worktrees
 
-One task owns one `codex/<slug>` branch and worktree from the latest `origin/main`:
+One task owns one `<agent>/<slug>` branch and worktree from the latest `origin/main`.
+`<agent>` is the agent that creates the branch, in lowercase: `claude`, `codex`,
+`devin` and so on. Keep the name if another agent takes over. For example, Claude runs:
 
 ```bash
 git fetch origin
-git worktree add ../overlay-worktrees/<slug> -b codex/<slug> origin/main
+git worktree add --no-track ../overlay-worktrees/<slug> -b claude/<slug> origin/main
 ```
 
 One worktree covers every surface ([Surfaces](./surfaces.md)). Preserve other
@@ -331,6 +333,8 @@ merging, including for direct pushes.
   are separate. PRs and merge groups both run; path filters exempt nothing.
   Dependency Review always compares the real base and head. Paid canaries stay in
   their own workflow.
+- **Vulnerable packages:** a change fails only for high or critical problems it adds. `Daily dependency audit` fails
+  for the ones `main` already has; whoever sees it red fixes it ([Surfaces](./surfaces.md)).
 - **Runners:** pinned `ubuntu-24.04`, enforced by `workflow-contracts.test.mjs`.
   Measure with `node scripts/ci/ci-timing-audit.mjs` before changing runners or
   dropping tests. PR pushes cancel older runs; `main` and queue runs don't.

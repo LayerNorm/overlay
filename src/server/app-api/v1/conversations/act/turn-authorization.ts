@@ -74,6 +74,8 @@ export async function authorizeActRequest(args: {
     if (denied) return denied
   }
   for (const toolId of args.requestedToolIds) {
+    // Asks for several media tools at once; each is checked against the same policy when the tools are built.
+    if (toolId === 'media') continue
     const denied = await authorizeCatalogResource({
       authorization: args.authorization,
       capability: 'tools.use',

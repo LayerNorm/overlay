@@ -1,5 +1,7 @@
 export const COMPUTER_BROWSER_CDP_SOURCE = String.raw`
 class CDPConnection:
+    max_message_bytes = MAX_CDP_MESSAGE_BYTES
+
     def __init__(self, websocket_url):
         parsed = urllib.parse.urlsplit(websocket_url)
         if (
@@ -84,7 +86,7 @@ class CDPConnection:
             length = struct.unpack(">H", self.read_exact(2))[0]
         elif length == 127:
             length = struct.unpack(">Q", self.read_exact(8))[0]
-        if length > MAX_CDP_MESSAGE_BYTES:
+        if length > self.max_message_bytes:
             raise DriverError("desktop_driver_failed", "The browser debugger response was too large.")
         mask = self.read_exact(4) if masked else None
         payload = self.read_exact(length)
@@ -114,7 +116,7 @@ class CDPConnection:
             else:
                 continue
             fragments.extend(payload)
-            if len(fragments) > MAX_CDP_MESSAGE_BYTES:
+            if len(fragments) > self.max_message_bytes:
                 raise DriverError("desktop_driver_failed", "The browser debugger response was too large.")
             if final:
                 if message_opcode != 0x1:

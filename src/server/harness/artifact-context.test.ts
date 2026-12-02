@@ -97,6 +97,30 @@ test('externalization preserves tool result pairing and keeps the latest fitting
   expect(transformed[3]).toEqual(prompt[3])
 })
 
+test('an excerpt keeps the end of long output, where failures are reported', () => {
+  const excerpt = harnessToolResultText({ stdout: `START${' ok line\n'.repeat(5_000)}1 test failed`, exitCode: 1 })
+  expect(excerpt.startsWith('START')).toBe(true)
+  expect(excerpt.endsWith('1 test failed')).toBe(true)
+  expect(excerpt.length).toBeLessThanOrEqual(2_000)
+})
+
+test('large results from one step stay in full while they fit together, whichever finished last', () => {
+  const result = (toolCallId: string, size: number) => ({
+    type: 'tool-result' as const, toolCallId, toolName: 'computer_exec', output: { type: 'text' as const, value: 'x'.repeat(size) },
+  })
+  const prompt: LanguageModelV4Prompt = [
+    { role: 'tool', content: [result('older', 20_000)] },
+    { role: 'assistant', content: [] },
+    { role: 'tool', content: [result('too-big', 50_000), result('tests', 30_000)] },
+    { role: 'tool', content: [result('read', 20_000)] },
+  ]
+  const ids = ['older', 'too-big', 'tests', 'read']
+  const transformed = externalizeOlderHarnessToolResults(prompt, new Map(ids.map(id => [id, { ...metadata, toolCallId: id }])))
+  const shortened = transformed.flatMap(message => message.role === 'tool' ? message.content : [])
+    .flatMap(part => part.type === 'tool-result' && JSON.stringify(part.output).includes(metadata.artifactId) ? [part.toolCallId] : [])
+  expect(shortened).toEqual(['older', 'too-big'])
+})
+
 test('modality-aware estimates do not expand image bytes as base64 text and still charge arbitrary files', () => {
   const base64 = 'A'.repeat(80_000)
   const imageTokens = estimateHarnessPromptTokens({ type: 'image', image: base64, mediaType: 'image/png' })

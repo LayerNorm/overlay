@@ -15,7 +15,6 @@ import { actRoutePolicyResponse, decideAutomationActRoute, decidePersonalActRout
 const mocks = vi.hoisted(() => ({
   convertToModelMessages: vi.fn(),
   createUIMessageStreamResponse: vi.fn(),
-  describeTools: vi.fn(),
   readPublicStreamState: vi.fn(),
   startPersonalHarness: vi.fn(),
   uploadFilePartsForModel: vi.fn(),
@@ -30,7 +29,6 @@ vi.mock('@/server/ai/sdk', () => ({
   createUIMessageStreamResponse: mocks.createUIMessageStreamResponse,
 }))
 vi.mock('@/server/ai/file-upload', () => ({ uploadFilePartsForModel: mocks.uploadFilePartsForModel }))
-vi.mock('@/server/conversations/personal-chat-work-tools', () => ({ describePersonalChatWorkTools: mocks.describeTools }))
 vi.mock('@/server/harness/ConvexHarnessRepository', () => ({
   ConvexHarnessRepository: class {
     readPublicStreamState = mocks.readPublicStreamState
@@ -162,7 +160,6 @@ test('admits multimodal history and returns the durable run', async () => {
   const sourceCitations = { source: { kind: 'file', sourceId: 'file-1' } } as const
   const auth = { userId: 'user', authType: 'session', accessToken: 'private-token' } as AuthenticatedAppUser
   const releaseConcurrency = vi.fn()
-  mocks.describeTools.mockResolvedValue([{ name: 'read_file' }])
   mocks.uploadFilePartsForModel.mockImplementation(async (uploadedMessages: UIMessage[], modelId: string) => {
     expect(uploadedMessages).toBe(messages)
     expect(modelId).toBe('candidate-0')
@@ -187,7 +184,7 @@ test('admits multimodal history and returns the durable run', async () => {
     emitWebhook: true,
     effectiveModelId: 'candidate-0',
     goal: 'Inspect this image.',
-    hasDynamicApproval: true,
+    definitions: [{ name: 'read_file' }] as never,
     instructions: 'Use the image and tools.',
     messagesForModel: messages,
     paid: true,
@@ -197,7 +194,6 @@ test('admits multimodal history and returns the durable run', async () => {
     releaseConcurrency,
     liveTransport: 'convex',
     sourceCitations,
-    tools: { read_file: {} } as never,
     toolingContext: {
       accountAllowedConnectorIds: ['connector-1'],
       accountAllowedToolIds: ['read_file'],
@@ -259,7 +255,6 @@ test('versioned accepted responses stream persisted text, source metadata, and t
   const run = makeAgentRun()
   const sourceCitations = { source: { kind: 'file', sourceId: 'file-1' } } as const
   const auth = { userId: 'user', authType: 'session', accessToken: 'private-token' } as AuthenticatedAppUser
-  mocks.describeTools.mockResolvedValue([{ name: 'read_file' }])
   mocks.uploadFilePartsForModel.mockImplementation(async (messages: UIMessage[]) => messages)
   mocks.convertToModelMessages.mockResolvedValue([{ role: 'user', content: 'Show the result.' }])
   mocks.startPersonalHarness.mockImplementation(async options => {
@@ -304,7 +299,7 @@ test('versioned accepted responses stream persisted text, source metadata, and t
     emitWebhook: true,
     effectiveModelId: 'candidate-0',
     goal: 'Show the result.',
-    hasDynamicApproval: false,
+    definitions: [{ name: 'read_file' }] as never,
     instructions: 'Answer the request.',
     messagesForModel: [{ id: 'user-message', role: 'user', parts: [{ type: 'text', text: 'Show the result.' }] }] as UIMessage[],
     paid: true,
@@ -313,7 +308,6 @@ test('versioned accepted responses stream persisted text, source metadata, and t
     requestId: 'request-accepted',
     releaseConcurrency: vi.fn(),
     sourceCitations,
-    tools: { read_file: {} } as never,
     toolingContext: {
       accountAllowedConnectorIds: [],
       accountAllowedToolIds: ['read_file'],
@@ -392,7 +386,6 @@ test('versioned accepted responses stream persisted text, source metadata, and t
 
 test('a client reading the live reply from Convex gets the run identity and sources, and no relay', async () => {
   const sourceCitations = { source: { kind: 'file', sourceId: 'file-1' } } as const
-  mocks.describeTools.mockResolvedValue([])
   mocks.uploadFilePartsForModel.mockImplementation(async (messages: UIMessage[]) => messages)
   mocks.convertToModelMessages.mockResolvedValue([{ role: 'user', content: 'Hi.' }])
   mocks.startPersonalHarness.mockImplementation(async options => {
@@ -407,10 +400,10 @@ test('a client reading the live reply from Convex gets the run identity and sour
     agentRun: makeAgentRun(),
     auth: { userId: 'user', authType: 'session', accessToken: 'private-token' } as AuthenticatedAppUser,
     conversationId: 'conversation', emitWebhook: true, effectiveModelId: 'candidate-0', goal: 'Hi.',
-    hasDynamicApproval: false, instructions: 'Answer.', liveTransport: 'convex',
+    definitions: [], instructions: 'Answer.', liveTransport: 'convex',
     messagesForModel: [{ id: 'user-message', role: 'user', parts: [{ type: 'text', text: 'Hi.' }] }] as UIMessage[],
     paid: true, principalId: 'principal', requestId: 'request-live', releaseConcurrency: vi.fn(),
-    sourceCitations, tools: {} as never,
+    sourceCitations,
     toolingContext: {} as never, workspaceId: 'workspace',
   })
   const reader = parseJsonEventStream({ stream: response.body!, schema: uiMessageChunkSchema }).getReader()

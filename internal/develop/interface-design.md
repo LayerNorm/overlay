@@ -373,7 +373,7 @@ collision/dialog/mobile tests and all 39 preset variable checks. Set
 
 ## Work: tasks, board, and timeline
 
-Work has a bottom-pinned prompt composer in Personal and Workspace scope. It is the same `PromptInput` box as chat and agent threads: one outlined card centered at `max-w-4xl`, a 44px text area, and one footer row with context +, Assignee, Schedule, Depends on, the settings gear and submit. The page header has no New task button; the composer (and the C shortcut) is how a task starts. Enter creates a task from the first line (200 characters maximum); Shift+Enter adds description lines. Assignee and Depends on use searchable Popover/Command pickers; Schedule has Start/Due date inputs and presets. Inline settings offer Backlog/Todo and Low/Medium/High (Medium by default). Successful creation clears all fields and refocuses. Context reuses Work's file/note/chat/link search. The composer has no microphone on any platform (Desktop dictates through its global shortcut). There is no expand control or Repeat setting yet.
+Work has a bottom-pinned prompt composer in Personal and Workspace scope. It uses the same `PromptInput` card and fill as chat and agent threads, with its own layout: one outlined card centered at `max-w-4xl`, a 44px text area, and one footer row with context +, Assignee, Schedule, Depends on, the settings gear and submit. The page header has no New task button; the composer (and the C shortcut) is how a task starts. Enter creates a task from the first line (200 characters maximum); Shift+Enter adds description lines. Assignee and Depends on use searchable Popover/Command pickers; Schedule has Start/Due date inputs and presets. Inline settings offer Backlog/Todo and Low/Medium/High (Medium by default). Successful creation clears all fields and refocuses. Context reuses Work's file/note/chat/link search. The composer has no microphone on any platform (Desktop dictates through its global shortcut). There is no expand control or Repeat setting yet.
 
 The composer footer never wraps. Below 520px of composer width (a named Tailwind container query, not a viewport breakpoint), Assignee, Schedule and Depends on become 32px square icon buttons. Labels remain accessible and appear in tooltips; selected assignees retain their 16px avatar, while date/dependency counts become compact badges. The dependency-start hint hides at this width. Wider composers keep their existing labelled controls.
 
@@ -686,7 +686,7 @@ avatar. Sidebar rows without a conversation open the automation itself.
 
 An automation is an ordinary chat that gets a message on a schedule. A new
 automation uses the chat empty state and composer with two pickers beside the
-model control (`ChatComposerSurface.composerControls`): Schedule (Every
+model control under the message box (`ChatComposerSurface.composerControls`): Schedule (Every
 hour/day/weekday/week/month, a Monday-first weekday row, day of the month up to
 28, a time field and the muted browser time zone) and Agent (No agent, shown with
 the Overlay mark, or a workspace agent's creature). Both share the composer model
@@ -711,11 +711,23 @@ Fenced ```` ```mermaid ```` blocks render through `MermaidCodeBlock` (`packages/
 
 Visual rules for these and every new component:
 
-1. **Flat surfaces.** No resting borders or rings on cards, code blocks, chips, buttons, approval items, popovers or sidebars. Surfaces differ by fill only (page, sidebar, subtle, elevated). The shared composer is the exception: a subtle 1px `--border` outline separates its elevated fill from the page in both themes. Floating layers keep a soft shadow. Focus rings stay for keyboard focus; destructive states tint the fill.
+0. **Approvals are tool rows.** Synced threads, private threads and personal chats ask with `ToolApproval`
+   (`@overlay/chat-react`), described by `describeToolApproval` (`@overlay/chat-core`). It is the same `Trace` row as a
+   tool call: a plain question ("Run a command?") with a chevron, and Approve and Deny beside it. No card, fill, raw
+   tool name in place of a known action, or white button in dark mode. The row starts closed (owner decision,
+   2026-11-30). Opened, it shows the whole command and every input, never shortened or redacted, with invisible and
+   text-direction characters shown as codes. Actions waiting together are one row ("Approve 3 actions?") with Approve
+   all and Deny all. It opens to a row for each action, with a check and an X where they can be decided separately
+   (private threads).
+1. **Flat surfaces.** No resting borders or rings on cards, code blocks, chips, buttons, approval items, popovers or sidebars. Surfaces differ by fill only (page, sidebar, subtle, elevated). The message box is the exception: it has its own fill (below) and a subtle 1px outline in both themes. Floating layers keep a soft shadow. Focus rings stay for keyboard focus; destructive states tint the fill.
 2. **Solid headers, no blur.** Page and sidebar headers use the same fill as the surface below them, with no divider and no backdrop blur.
 3. **One model selector.** Model menus render `ModelSelector` from `@overlay/chat-react`: Text / Image / Video at the top, a filled search field, then a provider rail (Favorites star, then one `ProviderLogo` per provider) beside the list grouped by provider. Rows read logo, name, favorite star, selected check, capability chips. Search collapses to one flat list. Free-tier Auto stays pinned on top. Favorites are per browser (`overlay:favorite-models`) and survive blocked storage in memory.
    Personal Chat has no separate Chat/Work selector; the backend selects its durable execution engine from reported capability.
-4. **One Prompt Input.** Every chat composer is built from `PromptInput` parts in `@overlay/chat-react` (`PromptInputBody`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`). Footer order: +, @, optional /, tool chips, model controls, submit (ArrowUp, spinner while submitted, stop while streaming). In web chat the model button lives in the composer, not the header.
+4. **One Prompt Input.** Every chat composer is built from `PromptInput` parts in `@overlay/chat-react` (`PromptInputBody`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`). The message box starts at one line (46px) and grows a line at a time; its text stops at 160px and scrolls. + and submit (ArrowUp, spinner while submitted, queue or stop while streaming) are 32px and stay in the bottom corners, with the text between them. Attachments and chosen tools sit above the text. Everything else is in the row under the box (`ComposerBelow`): where the thread runs and its folder, or the usual note, on the left; the queue hint, context meter, other pickers and model on the right; and sync always last on the right. Work's task box keeps its own footer row of pickers.
+   - **Colors** (`globals.css`) are mixed from the theme: the box is the page plus 5% of the text color in light mode and 10% in dark, and `--menu-fill`, used by its menus, is a step further so they stand out over the box. Never match the box to the page.
+   - **Menus** in and under the box use `ComposerMenu` and `ComposerMenuRow` (`ComposerMenus.tsx`), and the @ menu matches them: 32px one-line rows with a 15px icon, no dividers, outlines or headings. Longer explanations go in an info tip at the row's far right, which never chooses the row or covers another one. After a choice the cursor returns to the message box, and Escape returns to the button. Clicking in the @ menu never takes the cursor out of the message box.
+   - **+ menu**: Attach files, the web folder picker, Mention, Web search, Computer browser, one Generate media, then Memory. It leaves out the tools where no agent reads the message. Image and Video modes are in the model menu.
+   - **Replies start at the left edge of the agent's name.** Text, tool rows, reasoning and approvals have no left padding of their own.
 
 Shared components that copy or download text use `usePlatformActions` from
 `@overlay/ui/platform-actions`. Browser defaults are lazy capabilities: clipboard
@@ -727,6 +739,22 @@ the other method from their parent. Native hosts can adapt these actions at the
 package boundary without patching browser globals or forking shared controls.
 Copy success feedback follows a resolved action only. Download failures remain
 visible beside the existing Download control and retry by activating that control.
+
+## Long threads
+
+`long-threads.md` covers the paging. These rules cover how it looks:
+
+- **The reader's place never moves.** Pages load before the reader reaches them and unload far away, with no spinner
+  over the text. "Load earlier" and "Load newer" are buttons only for the keyboard and for trying again.
+- **Rows far from the screen are empty boxes of the same height** (`NearbyRow`). Wrap each message or turn in one, with a
+  short label for screen readers. Rows with focus or selected text, the live reply and pending approvals stay rendered.
+  Nothing unloads while a page that would go has selected text. If one has focus, the list takes it, so the keyboard
+  keeps scrolling.
+  A row's element is replaced when it starts or stops rendering, so find it again by id instead of keeping it.
+- **Only a new turn may scroll the list.** During a jump, pages don't load or unload and nothing else moves the reader.
+- **Search looks the same everywhere.** `ThreadSearchDialog` is a command palette opened with Command or Control F or
+  "Search in thread". Pressing the shortcut again uses the browser's find. A result opens centred and highlighted for 2 seconds.
+- **Say when something isn't shown.** A shortened reply says so and offers the rest. Never end one as if it were complete.
 
 ## Streamed agent replies
 
@@ -770,9 +798,7 @@ expands for it (`showComputerExpanded`). Releasing returns the panel to its earl
 covers the conversation.
 
 The working orb's line has no left padding and pulls the orb back by its 5.5px inset, so its first
-dots line up with the agent's name. Reply text, the "Worked for" row, tool, reasoning and trace rows,
-files, drafts and error notices have no horizontal padding either, so everything in a reply starts on
-the same left edge as the agent's name.
+dots line up with the agent's name.
 
 Keep the message action rail visible whenever it offers Stop. An active reply's
 Stop control must not require hovering the message; completed messages retain
@@ -793,7 +819,7 @@ Every chat, agent-thread and automation-thread composer passes `queue` controls
 to the shared `ChatComposer`. While a response runs, Enter queues the draft and
 Cmd/Ctrl+Enter steers. The submit button becomes a queue button (`ListEnd`)
 when the draft has text and stays Stop when it is empty. A small "↵ queue · ⌘↵ steer"
-hint sits in the footer. Queued messages render in `ComposerQueueTray` directly
+hint appears in the row under the box while there is a draft. Queued messages render in `ComposerQueueTray` directly
 above the composer, with Steer now (Send now when idle), Edit and Remove on
 each row. Edit is disabled while the composer has text, so it never overwrites
 a draft.

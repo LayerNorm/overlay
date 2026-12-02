@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { createPersonalHarnessTools, type PersonalHarnessToolsInput } from './personal-tools'
+import { PersonalToolUnavailableError } from '@/server/conversations/personal-tool-unavailable'
+import { createPersonalHarnessTools, readPersonalHarnessJob, type PersonalHarnessToolsInput } from './personal-tools'
 import type { HarnessToolExecutionOptions } from './tool-approvals'
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), execute: vi.fn(), approval: vi.fn() }))
@@ -29,6 +30,20 @@ test('rechecks authorization for both approval and execution and namespaces chil
   mocks.refresh.mockRejectedValueOnce(new Error('revoked'))
   await expect(definition.execute!({}, options)).rejects.toThrow(/revoked/)
   expect(mocks.execute).toHaveBeenCalledTimes(1)
+})
+
+test('a wait continues while the Mac is offline, but ends when access is lost', async () => {
+  const job = { terminalId: 't-000000000000' }
+  mocks.execute.mockRejectedValueOnce(new PersonalToolUnavailableError('computer_terminal'))
+  expect(await readPersonalHarnessJob(input, job)).toMatchObject({ state: 'unavailable' })
+  mocks.execute.mockRejectedValueOnce(new Error('failed'))
+  await expect(readPersonalHarnessJob(input, job)).rejects.toThrow('failed')
+  mocks.refresh.mockRejectedValueOnce(new Error('revoked'))
+  await expect(readPersonalHarnessJob(input, job)).rejects.toThrow('revoked')
+  mocks.execute.mockClear()
+  mocks.refresh.mockResolvedValueOnce({ ...input.context, accountAllowedToolIds: ['read_file'] })
+  await expect(readPersonalHarnessJob(input, job)).rejects.toThrow('can no longer use')
+  expect(mocks.execute).not.toHaveBeenCalled()
 })
 
 test('transcript or argument approval cannot bypass a fresh personal approval requirement', async () => {

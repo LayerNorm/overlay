@@ -17,18 +17,19 @@ function render(overrides: Partial<Parameters<typeof NativeAgentApprovalContent>
   }))
 }
 
-test('native approval reuses the confirmation card and safely displays exact action details', () => {
+test('native approval is a closed tool row that asks in plain words', () => {
   const markup = render()
-  assert.match(markup, /data-slot="confirmation"/)
-  assert.match(markup, /computer_exec/)
-  assert.match(markup, /echo &lt;script&gt;test&lt;\/script&gt;/)
+  assert.match(markup, /data-slot="tool-approval"/)
+  assert.match(markup, /Run a command\?/)
+  assert.doesNotMatch(markup, /computer_exec|echo/)
+  assert.ok(!markup.toLowerCase().includes('<script'))
   assert.ok(markup.indexOf('>Approve<') < markup.indexOf('>Deny<'))
 })
 
 test('other participants cannot act and submitted cards do not offer duplicate decisions', () => {
-  assert.doesNotMatch(render({ canApprove: false }), /<button/)
+  assert.doesNotMatch(render({ canApprove: false }), />(Approve|Deny)</)
   assert.match(render({ canApprove: false }), /Waiting for the person/)
-  assert.doesNotMatch(render({ submitted: true }), /<button/)
+  assert.doesNotMatch(render({ submitted: true }), />(Approve|Deny)</)
   assert.match(render({ submitted: true }), /Decision sent/)
   assert.equal((render({ submitting: true }).match(/disabled=""/g) ?? []).length, 2)
 })

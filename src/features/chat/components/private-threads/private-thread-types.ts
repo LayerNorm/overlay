@@ -12,6 +12,9 @@ export type WorkspaceAgentLike = {
   modelId: string
   /** Its tool grant; MCP servers in it bring this computer's local MCP servers into private threads. */
   allowedToolIds?: string[]
+  harness?: string
+  /** Its saved Permissions: `auto` runs actions on this computer without asking. */
+  permissionMode?: string
   avatarColor?: string
   avatarShape?: string
   agentRole?: string

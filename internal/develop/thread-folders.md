@@ -16,12 +16,22 @@ workspace computers) is in `todos.md`.
 | Copy in and save back | `src/server/agents/thread-work/folder-copy.ts`, `thread-work-service.ts` |
 | Run hooks | `src/server/harness/thread-work-steps.ts` in `nativeHarnessWorkflow`; the stop route saves a stopped run |
 | Agent instructions | `src/server/agents/thread-work/thread-work-prompt.ts`, added by `native-workflow-input-builder.ts` |
+| Project instructions (`AGENTS.md`) | bridge protocol `project-instructions.ts`; `src/server/agents/thread-work/project-instructions.ts`; Agent Host `local-project-instructions.ts` |
 | GitHub App | `src/server/integrations/github/github-app.ts`, `/api/v1/github/*`, `convex/integrations/githubInstallations.ts` |
 | UI | `src/features/chat/components/thread-work/` (`useThreadWork`, the footer and + menu rows, the read-only notice, summary card) |
 | This computer | `src/components/desktop/this-computer.ts` and `useThisComputer.ts` (connect, choose and remove folders), `src/features/settings/components/DesktopLocalComputerSettings.tsx` |
 
 ## Decisions
 
+- **`AGENTS.md` is loaded for every folder**, synced or private, from the project root (the nearest parent with `.git`)
+  down to the folder. Synced runs read it after the folders are copied or cloned; private threads read it again each
+  turn. Agents a run starts get it too. All files together get 32,000 characters, and a file that is cut says so.
+- **It can't change any rule.** It is marked as guidance from the project, below the person, the agent's own
+  instructions and Overlay's rules, and can't close its own block. This is wording for the model: tool grants,
+  approvals and folder limits are still enforced in code.
+- **It never reads outside the folders.** On a person's computer, parents are read only inside approved folders. A link
+  works only if it stays inside them, or inside the cloned or copied folder in the cloud. A file that can't be read is
+  left out and never stops the run.
 - **Only the chosen folder is copied.** Never the whole workspace. A thread holds up to five folders; the UI picks one.
 - **Overlay copies, the computer holds no Overlay credential.** The server writes files through the computer's
   file API and reads changes back the same way.
@@ -50,7 +60,8 @@ workspace computers) is in `todos.md`.
   (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. The UI shows plain labels instead of menus.
 - **Where the choice is made.** The desktop app shows "Runs on" and the folder under the message box; a new thread
   defaults to this computer once it has connected, and to the cloud before that. The web shows nothing under the
-  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder"); a
+  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which
+  opens the same folder rows as the desktop app); a
   chosen folder shows as a small removable label.
 - **A local thread continues only on its computer.** It is saved to the cloud like every thread, so it can be read
   anywhere, but in a browser or on another computer a notice naming its computer replaces the message box. This is a

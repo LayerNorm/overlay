@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationBody, ConfirmationIcon, ConfirmationRequest, ConfirmationTitle } from '@overlay/chat-react'
+import { ToolApproval } from '@overlay/chat-react'
 import { toast } from '@overlay/ui/primitives'
 import { useAuth } from '@/contexts/AuthContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
@@ -46,27 +46,12 @@ export function NativeAgentApprovalContent({ approval, canApprove, submitting, s
   onSubmit(approved: boolean): void
 }) {
   return (
-    <Confirmation className="mt-2">
-      <ConfirmationIcon running={submitting} />
-      <ConfirmationBody>
-        <ConfirmationTitle>Agent needs your approval</ConfirmationTitle>
-        <ConfirmationRequest>{approval.requests.map((request) => request.toolName).join(', ')}</ConfirmationRequest>
-        <details open={approval.requests.some((request) => request.toolName === 'computer_terminal')} className="mt-2 text-xs text-(--muted)">
-          <summary className="cursor-pointer">Action details</summary>
-          {approval.requests.map((request) => (
-            <pre key={request.approvalId} className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">
-              {JSON.stringify({ tool: request.toolName, input: request.input }, null, 2)}
-            </pre>
-          ))}
-        </details>
-        {submitted ? <p role="status" className="mt-2 text-xs text-(--muted)">Decision sent</p>
-          : canApprove ? (
-            <ConfirmationActions>
-              <ConfirmationAction tone="primary" disabled={submitting} onClick={() => onSubmit(true)}>Approve</ConfirmationAction>
-              <ConfirmationAction disabled={submitting} onClick={() => onSubmit(false)}>Deny</ConfirmationAction>
-            </ConfirmationActions>
-          ) : <p className="mt-2 text-xs text-(--muted)">Waiting for the person who started this run.</p>}
-      </ConfirmationBody>
-    </Confirmation>
+    <ToolApproval
+      className="mt-2"
+      requests={approval.requests.map((request) => ({ id: request.approvalId, toolName: request.toolName, input: request.input }))}
+      disabled={submitting}
+      status={submitted ? 'Decision sent' : canApprove ? undefined : 'Waiting for the person who started this run.'}
+      onDecideAll={onSubmit}
+    />
   )
 }

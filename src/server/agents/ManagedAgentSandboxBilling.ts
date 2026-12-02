@@ -11,6 +11,7 @@ import {
   type SandboxAlertContext,
   type SandboxAlertType,
 } from '@/server/observability/sandbox-alerts'
+import { sandboxFailure, type SandboxFailure, type SandboxFailureStep } from '@/server/observability/sandbox-failure'
 import type {
   ConnectedAgentRepository,
   ConnectedAgentSandboxLeasePayer,
@@ -25,6 +26,10 @@ const DEFAULT_RESOURCES = { diskGiB: 10, memoryGiB: 4, vcpus: 2 }
 const DEFAULT_METER_LEASE_LIMIT = 100
 const CLEANUP_RETRY_BASE_MS = 60_000
 const CLEANUP_RETRY_MAX_MS = 30 * 60_000
+// A machine the provider no longer has, with no final usage saved, cannot be billed or deleted. Its record waits for
+// review and is checked again once a day instead of every half hour.
+const CLEANUP_REVIEW_RETRY_MS = 24 * 60 * 60_000
+const PROVIDER_MISSING_NEEDS_REVIEW = 'provider_missing_needs_review'
 export const SANDBOX_METER_DELAY_ALERT_MS = 15 * 60_000
 /** How long past its idle window a machine may run before the sweep (the fallback) stops it itself. */
 const IDLE_FALLBACK_GRACE_MS = 2 * 60_000
@@ -37,7 +42,7 @@ const IDLE_FALLBACK_TICK_WINDOW_MS = 90_000
 const ACTIVE_STATUSES = ['reserved', 'provisioning', 'running'] as const
 const REAPABLE_STATUSES = ['stopping', 'cleanup_failed'] as const
 
-function sandboxAlertContext(lease: AgentSandboxLease, reason?: string): SandboxAlertContext {
+function sandboxAlertContext(lease: AgentSandboxLease, reason?: string, failure?: SandboxFailure): SandboxAlertContext {
   return {
     leaseId: lease.id,
     ...(lease.environmentId ? { environmentId: lease.environmentId } : {}),
@@ -45,6 +50,7 @@ function sandboxAlertContext(lease: AgentSandboxLease, reason?: string): Sandbox
     workspaceId: lease.workspaceId,
     provider: lease.provider,
     ...(reason ? { reason } : {}),
+    ...failure,
   }
 }
 
@@ -145,7 +151,7 @@ export class ManagedAgentSandboxBilling {
         const tick = REAPABLE_STATUSES.some((status) => status === lease.status)
           ? await this.reapLease(lease)
           : await this.tickLease(lease)
-        if (tick.outcome === 'cleanup_failed') {
+        if (tick.outcome === 'cleanup_failed' && tick.reason !== PROVIDER_MISSING_NEEDS_REVIEW) {
           this.reportSandboxAlert('cleanup_failed', sandboxAlertContext(lease, tick.reason))
         }
         const completedAt = this.now()
@@ -655,7 +661,12 @@ export class ManagedAgentSandboxBilling {
     const reference = lease.providerReference
       ?? (lease.usage && typeof lease.usage.meteredProviderReference === 'string' ? lease.usage.meteredProviderReference : undefined)
     const now = this.now()
-    const finish = async (status: 'released' | 'cleanup_failed', cleanupAttempts: number, cleanupAfter?: number) => {
+    const finish = async (
+      status: 'released' | 'cleanup_failed',
+      cleanupAttempts: number,
+      cleanupAfter?: number,
+      usage?: Record<string, unknown>,
+    ) => {
       await this.dependencies.repository.updateSandboxLease({
         workspaceId: lease.workspaceId,
         leaseId: lease.id,
@@ -663,6 +674,7 @@ export class ManagedAgentSandboxBilling {
         runtimeEndedAt: lease.runtimeEndedAt ?? now,
         cleanupAttempts,
         ...(cleanupAfter === undefined ? {} : { cleanupAfter }),
+        ...(usage === undefined ? {} : { usage }),
         now,
       }).catch((error) => {
         logger.warn('Managed sandbox lease cleanup write failed', {
@@ -673,6 +685,8 @@ export class ManagedAgentSandboxBilling {
       return { leaseId: lease.id, outcome: status } as const
     }
     if (!reference) return await finish('released', lease.cleanupAttempts + 1)
+    let step: SandboxFailureStep = 'reconnect'
+    let missing: { error: unknown; step: SandboxFailureStep } | undefined
     try {
       // Providers only publish cumulative usage after a session stops, so a
       // still-running sandbox must be stopped before the final meter read —
@@ -680,53 +694,93 @@ export class ManagedAgentSandboxBilling {
       const instance = await this.runtime(lease.provider).reconnect(reference, { resume: false })
       let status = await instance.status()
       if (!['stopped', 'archived', 'deleted'].includes(status)) {
+        step = 'stop'
         await instance.stop()
+        step = 'confirm_stop'
         status = await instance.status()
         if (!['stopped', 'archived', 'deleted'].includes(status)) throw new Error('SANDBOX_STOP_NOT_CONFIRMED')
       }
     } catch (error) {
       if (!isMissingSandboxError(error)) {
         const cleanupAttempts = lease.cleanupAttempts + 1
+        const failure = sandboxFailure(error, step)
         logger.warn('Managed sandbox pre-delete stop failed — cleanup retried on next pass', {
           cleanupAttempts,
+          ...failure,
           error: error instanceof Error ? error.message : String(error),
           leaseId: lease.id,
           providerReference: reference,
         })
         this.reportSandboxAlert(
           'stop_failed',
-          sandboxAlertContext(lease, error instanceof Error ? error.message : String(error)),
+          sandboxAlertContext(lease, error instanceof Error ? error.message : String(error), failure),
         )
         return await finish('cleanup_failed', cleanupAttempts, now + cleanupRetryDelayMs(cleanupAttempts))
       }
       // Sandbox already gone — fall through to the final tick and release.
+      missing = { error, step }
     }
     // A stopped lease gets one final tick so tail usage is still billed before the provider sandbox is deleted.
     const finalMeter = await this.meterLeaseWithRetry({ ...lease, status: 'stopping' })
       .catch((_error) => ({ applied: false as const, reason: 'usage_unavailable' as const }))
     if (!finalMeter.applied) {
       const attempts = lease.cleanupAttempts + 1
+      if (missing) return await this.holdMissingLeaseForReview(lease, missing, attempts, now, finish)
       return await finish('cleanup_failed', attempts, now + cleanupRetryDelayMs(attempts))
     }
+    step = 'reconnect'
     try {
       const instance = await this.runtime(lease.provider).reconnect(reference, { resume: false })
+      step = 'delete'
       await instance.delete()
       return await finish('released', lease.cleanupAttempts + 1)
     } catch (error) {
       if (isMissingSandboxError(error)) return await finish('released', lease.cleanupAttempts + 1)
       const cleanupAttempts = lease.cleanupAttempts + 1
+      const failure = sandboxFailure(error, step)
       logger.warn('Managed sandbox delete failed — cleanup retried on next pass', {
         cleanupAttempts,
+        ...failure,
         error: error instanceof Error ? error.message : String(error),
         leaseId: lease.id,
         providerReference: reference,
       })
       this.reportSandboxAlert(
         'cleanup_failed',
-        sandboxAlertContext(lease, error instanceof Error ? error.message : String(error)),
+        sandboxAlertContext(lease, error instanceof Error ? error.message : String(error), failure),
       )
       return await finish('cleanup_failed', cleanupAttempts, now + cleanupRetryDelayMs(cleanupAttempts))
     }
+  }
+
+  /**
+   * The provider says the machine does not exist, and no final usage was saved, so there is nothing left to bill or
+   * delete. The lease is not released: a 404 can also mean the machine belongs to another account. It is flagged for
+   * review, alerted once, and checked again daily, so it resumes on its own if the machine reappears.
+   */
+  private async holdMissingLeaseForReview(
+    lease: AgentSandboxLease,
+    missing: { error: unknown; step: SandboxFailureStep },
+    cleanupAttempts: number,
+    now: number,
+    finish: (status: 'cleanup_failed', attempts: number, cleanupAfter: number, usage?: Record<string, unknown>) => Promise<ManagedSandboxMeterTick>,
+  ): Promise<ManagedSandboxMeterTick> {
+    const failure = sandboxFailure(missing.error, missing.step)
+    const alreadyFlagged = Boolean(lease.usage?.cleanupReview)
+    logger.warn('Managed sandbox missing at provider without final usage — held for review', {
+      cleanupAttempts,
+      ...failure,
+      leaseId: lease.id,
+    })
+    if (!alreadyFlagged) {
+      this.reportSandboxAlert('cleanup_needs_review', sandboxAlertContext(lease, PROVIDER_MISSING_NEEDS_REVIEW, failure))
+    }
+    const usage = alreadyFlagged ? undefined : {
+      ...lease.usage,
+      cleanupReview: { reason: PROVIDER_MISSING_NEEDS_REVIEW, flaggedAt: now, failureCode: failure.failureCode },
+    }
+    const tick = await finish('cleanup_failed', cleanupAttempts, now + CLEANUP_REVIEW_RETRY_MS, usage)
+    return { ...tick, reason: PROVIDER_MISSING_NEEDS_REVIEW }
   }
 
   async meterLeaseWithRetry(lease: AgentSandboxLease, options?: { idleStop?: 'timer' | 'sweep' | 'none' }): Promise<ManagedSandboxMeterResult> {
@@ -938,6 +992,9 @@ function positiveNumber(value: unknown, fallback: number) {
 }
 
 function isMissingSandboxError(error: unknown) {
+  // Boat's 404 message does not say "not found", so the status decides when there is one.
+  const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined
+  if (status === 404 || status === 410) return true
   const message = error instanceof Error ? error.message : String(error)
   return /404|not found|does not exist|gone/i.test(message)
 }

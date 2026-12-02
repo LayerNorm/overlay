@@ -65,6 +65,7 @@ import { asConversationId } from '@/server/conversations/ActConversationReposito
 import { McpAccessService } from '@/server/mcp/McpAccessService'
 import { McpAgentNetworkService } from '@/server/mcp/agent-network/McpAgentNetworkService'
 import { ConvexMcpAgentNetworkRepository } from '@/server/mcp/agent-network/McpAgentNetworkRepository'
+import { stopComputerBrowserDebug } from '@/server/computers/ComputerDesktopDriver'
 import { ComputerService, type ComputerLimits } from '@/server/computers/ComputerService'
 import { BrowserService } from '@/server/computers/local/BrowserService'
 import { ConvexLocalToolCallRepository, LocalComputerService } from '@/server/computers/local/LocalComputerService'
@@ -289,6 +290,7 @@ export function createOverlayServerContext(
     },
     limits: computerLimits,
     lifecycle: computerLifecycle,
+    stopBrowserDebug: stopComputerBrowserDebug,
   })
   const localComputerService = new LocalComputerService({
     repository: new ConvexLocalToolCallRepository(),

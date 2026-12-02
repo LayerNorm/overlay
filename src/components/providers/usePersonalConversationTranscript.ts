@@ -1,12 +1,17 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
-import { usePaginatedQuery, useQuery } from 'convex/react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useConvex, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { projectActivePublicStreams } from '@/shared/chat/public-stream-projection'
+import { MAX_PAGE_MESSAGES, transcriptPageMessages } from '@/shared/chat/transcript-limits'
+import type { MessagePosition, PageEdge } from '@/shared/chat/message-position'
 import { useLivePublicStreams } from './useLivePublicStreams'
 import { restoredPageSize, type TranscriptCacheEntry } from '@/shared/chat/transcript-cache'
+import { NO_THREAD_SEARCH, type ThreadSearch } from './thread-search'
+import { NO_TIMELINE_PAGING, useTimelinePaging } from './timeline-paging'
+import { useMessageWindow } from './useMessageWindow'
 import {
   transcriptCache,
   useTranscriptCacheKey,
@@ -29,29 +34,12 @@ export function isConvexIdShape(id: string): boolean {
   return /^[0-9a-z]{20,40}$/.test(id)
 }
 
-function getMessagesQueryArgs({
-  canQuery,
-  canRead,
-  wellFormed,
-  parallelReads,
-  summaryInScope,
-  workspaceId,
-  conversationId,
-}: {
-  canQuery: boolean
-  canRead: boolean
-  wellFormed: boolean
-  parallelReads: boolean
-  summaryInScope: boolean
-  workspaceId: string | null
-  conversationId: string | null
-}) {
-  if (!(canQuery && canRead && wellFormed && (parallelReads || summaryInScope))) return 'skip'
-  return {
-    workspaceId: workspaceId!,
-    conversationId: conversationId as Id<'conversations'>,
-    ...(parallelReads ? { unavailableAsEmpty: true } : {}),
-  }
+const turnIdOf = (row: PersonalCachedRow) => row.message.turnId
+const NO_TURN = async () => false
+const NO_ROWS = async () => []
+/** What a chat the viewer can't read shows. */
+const NOTHING = {
+  conversationId: null, rows: [], paging: NO_TIMELINE_PAGING, openTurn: NO_TURN, readAll: NO_ROWS, search: NO_THREAD_SEARCH,
 }
 
 /** Read once per conversation visit: later write-backs must not change the page size mid-visit. */
@@ -110,11 +98,50 @@ function usePersonalTranscriptMemory({
       rows: cachedRows,
       status: 'ready' as const,
       restored: true,
-      hasMore: !cached.isDone,
-      loadingMore: false,
-      loadMore: () => undefined,
+      paging: { ...NO_TIMELINE_PAGING, hasOlder: !cached.isDone },
+      openTurn: NO_TURN,
+      readAll: NO_ROWS,
+      search: NO_THREAD_SEARCH,
     },
   }
+}
+
+/** Reads of one chat that aren't live: where a turn is, the whole chat for an export, and search. */
+function usePersonalReads(
+  args: { workspaceId: string; conversationId: Id<'conversations'> } | null,
+  openAround: (position: MessagePosition) => void,
+) {
+  const client = useConvex()
+  const openTurn = useCallback(async (turnId: string) => {
+    const place = args && await client.query(api.chat.personal.messagePlace, { ...args, turnId })
+    if (!place) return false
+    openAround(place)
+    return true
+  }, [args, client, openAround])
+  const readAll = useCallback(async () => {
+    const all: PersonalCachedRow[] = []
+    let oldest: PageEdge | undefined
+    for (;;) {
+      if (!args) throw new Error('This chat is not open.')
+      const page = await client.query(api.chat.personal.messagePage, {
+        ...args, direction: 'newer', limit: MAX_PAGE_MESSAGES, ...(oldest ? { oldest } : {}),
+      })
+      all.push(...page.messages.toReversed())
+      const newest = page.positions[0]
+      if (page.complete) return all
+      if (!newest) throw new Error('A page of this chat is missing.')
+      oldest = { ...newest, inclusive: false }
+    }
+  }, [args, client])
+  const search = useCallback<ThreadSearch>(async (query, cursor) => {
+    if (!args) return { matches: [], cursor: null }
+    const page = await client.query(api.chat.personal.search, { ...args, query, cursor })
+    return { cursor: page.cursor, matches: page.matches.map(match => ({
+      id: match.turnId, key: match.messageId, author: match.role === 'user' ? 'You' : 'Overlay',
+      excerpt: match.excerpt, createdAt: match.createdAt,
+    })) }
+  }, [args, client])
+  return { openTurn, readAll, search }
 }
 
 /**
@@ -137,14 +164,23 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
     && selectedSummary.workspaceId === workspaceId)
   const canReadMessages = canQuery && canRead && summaryInScope
   const settings = useQuery(api.platform.uiSettings.mine, canQuery && canRead ? {} : 'skip')
-  const parallelReads = settings?.personalChatParallelReadsRevision === 'parallel-reads-v1'
   const { cacheKey, cached } = useCachedPersonalTranscript(readable ? conversationId : null, workspaceId)
-  const messages = usePaginatedQuery(api.chat.personal.getMessages,
-    getMessagesQueryArgs({
-      canQuery, canRead, wellFormed, parallelReads, summaryInScope, workspaceId, conversationId,
-    }),
-    { initialNumItems: restoredPageSize(cached, 50) })
-  const generatingMessageIds = messages.results
+  // Reads alongside the summary: a chat the viewer can't open returns no messages.
+  const args = useMemo(() => readable
+    ? { workspaceId: workspaceId!, conversationId: conversationId as Id<'conversations'> } : null,
+  [conversationId, readable, workspaceId])
+  const pageSize = transcriptPageMessages('ai')
+  const messages = useMessageWindow({
+    query: api.chat.personal.messagePage,
+    args,
+    threadKey: `${workspaceId ?? ''}:${conversationId ?? ''}`,
+    pageSize,
+    firstLimit: restoredPageSize(cached, pageSize),
+  })
+  const { rows: loadedRows, liveCount, openAround } = messages
+  const paging = useTimelinePaging(messages, turnIdOf)
+  const { openTurn, readAll, search } = usePersonalReads(args, openAround)
+  const generatingMessageIds = loadedRows.map(row => row.message)
     .filter(row => row.message.conversationId === conversationId && row.message.status === 'generating')
     .slice(0, 50).map(row => row.message._id)
   // Only subscribe while something is generating: idle chats never depend on the stream query.
@@ -157,8 +193,8 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
     updatesQuery: api.chat.personal.activePublicStreamUpdates,
   })
   const scopedRows = useMemo(
-    () => messages.results.filter(row => row.message.conversationId === conversationId),
-    [conversationId, messages.results],
+    () => loadedRows.map(row => row.message).filter(row => row.message.conversationId === conversationId),
+    [conversationId, loadedRows],
   )
   const projectedMessages = useMemo(
     () => projectActivePublicStreams(scopedRows.map(row => row.message), activeStreams),
@@ -169,24 +205,21 @@ export function usePersonalConversationTranscript({ workspaceId, conversationId,
     [projectedMessages, scopedRows],
   )
   const restored = usePersonalTranscriptMemory({
-    cacheKey, cached, conversationId, selectedSummary, summaryInScope, scopedRows,
-    liveSettled: canReadMessages && messages.status !== 'LoadingFirstPage',
-    exhausted: messages.status === 'Exhausted',
+    cacheKey, cached, conversationId, selectedSummary, summaryInScope,
+    // Only the newest run: what is being read beyond a gap isn't where a chat opens.
+    scopedRows: messages.gap ? scopedRows.slice(0, liveCount) : scopedRows,
+    liveSettled: canReadMessages && !messages.loadingFirst,
+    exhausted: !messages.gap && !messages.hasOlder,
   })
-  if (restored) return { selectedSummary: restored.summary, transcript: { ...restored.transcript, queryStatus: messages.status } }
+  if (restored) return { selectedSummary: restored.summary, transcript: restored.transcript }
 
   return {
     selectedSummary,
     transcript: {
-      conversationId: canReadMessages ? conversationId : null,
+      ...(canReadMessages ? { conversationId, rows, paging, openTurn, readAll, search } : NOTHING),
       restored: false,
-      rows: canReadMessages ? rows : [],
       status: transcriptStatus(canRead, canQuery, conversationId, selectedSummary !== undefined,
-        summaryInScope, messages.status === 'LoadingFirstPage'),
-      queryStatus: messages.status,
-      hasMore: canReadMessages && (messages.status === 'CanLoadMore' || messages.status === 'LoadingMore'),
-      loadingMore: canReadMessages && messages.status === 'LoadingMore',
-      loadMore: () => { if (canReadMessages && messages.status === 'CanLoadMore') messages.loadMore(50) },
+        summaryInScope, messages.loadingFirst),
     },
   }
 }

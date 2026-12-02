@@ -138,8 +138,8 @@ export async function continueSlackRequestPrivately(
 }
 
 async function latestQuestion(args: { conversationId: string; userId: string }): Promise<string> {
-  const messages = await getOverlayServerContext().appData.repositories.conversations.getConversationMessages({
-    conversationId: asConversationId(args.conversationId), userId: args.userId,
+  const messages = await getOverlayServerContext().appData.repositories.conversations.getRecentMessages({
+    conversationId: asConversationId(args.conversationId), userId: args.userId, limit: 1,
   })
   return [...messages].reverse().find((message) => message.role === 'user')?.content?.trim() ?? ''
 }

@@ -13,6 +13,7 @@ import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { localShell } from './local-tools-exec.js'
 import { resolveLocalWorkingDirectory } from './local-tools-paths.js'
+import { groupStartTimes, processIdentity, type ProcessIdentity } from './process-identity.js'
 
 /**
  * Machine-owned terminal sessions with the same ids, limits and result shapes
@@ -24,6 +25,7 @@ const DEFAULT_READ_BYTES = 32 * 1024
 const MAX_READ_BYTES = 64 * 1024
 const CANCEL_WAIT_MS = 1_000
 const READ_POLL_MS = 100
+const KEEP_AWAKE_MAX_SECONDS = 12 * 60 * 60
 const run = promisify(execFile)
 
 export function localTerminalsRoot(stateDirectory: string): string {
@@ -111,6 +113,8 @@ export class LocalTerminals {
         })
         child.unref()
         await writeFile(join(directory, 'pid'), String(pid), { mode: 0o600 })
+        await writeFile(join(directory, 'identity'), JSON.stringify(await processIdentity(pid)), { mode: 0o600 })
+        keepAwakeFor(pid)
         return { id, pid, ...(interactive ? { inputOffset: 0 } : {}) }
       } catch (_error) {
         await rm(directory, { recursive: true, force: true })
@@ -249,12 +253,47 @@ export class LocalTerminals {
     return { sessions: sessions.slice(0, 20) }
   }
 
-  /** Stop the given sessions, or every one for host shutdown and sign-out. */
-  async stopAll(ids?: Iterable<string>): Promise<void> {
-    for (const id of ids ?? await this.ids()) {
-      try { const { pid } = await this.load(id); if (LocalTerminals.groupRunning(pid)) process.kill(-pid, 'SIGTERM') } catch (_error) { /* gone */ }
-    }
+  /**
+   * Whether a session's process group is running and still its own. Old sessions stay on disk, and once one has ended,
+   * or the computer has restarted, its number can belong to another program. When that can't be told, it counts as the
+   * session's own, so Stop doesn't leave a command running. `named` sessions were just started by the caller, so what
+   * they left running is theirs whenever it began.
+   */
+  private async stillOwned(id: string, named: boolean): Promise<boolean> {
+    const { directory, pid } = await this.load(id)
+    if (!LocalTerminals.groupRunning(pid)) return false
+    const saved = await readFile(join(directory, 'identity'), 'utf8').then(text => JSON.parse(text) as ProcessIdentity).catch(() => null)
+    const current = await processIdentity(pid)
+    if (saved?.boot && current.boot && saved.boot !== current.boot) return false
+    const ended = await stat(join(directory, 'exit')).then(file => file.mtimeMs, () => null)
+    // The first process writes its exit status last, so one still running after that is another program.
+    if (current.start) return saved?.start ? saved.start === current.start : ended === null
+    if (named || ended === null) return true
+    // The command ended, but what it left running keeps its group. That began before the command ended.
+    const started = await groupStartTimes(pid)
+    return started === null || started.some(time => time <= ended)
   }
+
+  /**
+   * Stop the given sessions, or every one for host shutdown and sign-out. Returns once they have ended: a command
+   * that ignores TERM is killed, so it can't keep running or keep a Mac awake.
+   */
+  async stopAll(ids?: Iterable<string>): Promise<void> {
+    await Promise.all([...ids ?? await this.ids()].map(async (id) => {
+      try { if (await this.stillOwned(id, ids !== undefined)) await this.cancel({ id, signal: 'TERM' }) } catch (_error) { /* gone */ }
+    }))
+  }
+}
+
+/**
+ * A Mac must not go to sleep in the middle of a job. This ends with the job, or after 12 hours, so a forgotten server
+ * can't keep a Mac awake forever. The screen can still turn off, and closing the lid still sleeps.
+ */
+function keepAwakeFor(pid: number): void {
+  if (process.platform !== 'darwin') return
+  const child = spawn('/usr/bin/caffeinate', ['-i', '-t', String(KEEP_AWAKE_MAX_SECONDS), '-w', String(pid)], { detached: true, stdio: 'ignore' })
+  child.on('error', () => undefined)
+  child.unref()
 }
 
 function notRunning() {

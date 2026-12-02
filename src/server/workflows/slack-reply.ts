@@ -65,7 +65,9 @@ async function readSlackReplyStep(input: SlackReplyInput): Promise<ReplyState> {
   }
   if (INPUT_STATUSES.has(run.status)) return { status: 'input' }
   if (run.status !== 'completed') return { status: 'running' }
-  const messages = await conversations.getConversationMessages({ conversationId: input.conversationId as never, userId: input.userId })
+  const messages = await conversations.getTurnMessages({
+    conversationId: input.conversationId as never, userId: input.userId, turnId: run.turnId,
+  })
   return { status: 'completed', text: slackTurnText(messages, run.turnId) }
 }
 

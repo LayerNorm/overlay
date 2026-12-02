@@ -1,0 +1,103 @@
+/**
+ * What a person can open before approving a tool call. Unlike a tool row (`describeToolCall`), nothing is shortened or hidden:
+ * apart from what the title already says, every input is in `code` or `details`, exactly as the tool will receive it.
+ */
+export type ToolApprovalDescription = {
+  title: string
+  /** A shell command. */
+  code?: string
+  details: ReadonlyArray<{ label: string; value: string }>
+}
+
+const LABELS: Record<string, string> = {
+  cwd: 'Folder',
+  timeoutMs: 'Time limit',
+  target: 'Computer',
+  toolAddress: 'Tool',
+  toolName: 'Tool',
+  serverName: 'Server',
+  url: 'URL',
+}
+
+function labelFor(key: string): string {
+  if (Object.hasOwn(LABELS, key)) return LABELS[key]!
+  const words = visibleText(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').trim().toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Value'
+}
+
+/**
+ * Control, invisible and text-direction characters can make text look different from what runs, so they are shown as
+ * codes. Tabs and new lines stay.
+ */
+export function visibleText(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (character) => (
+    character === '\n' || character === '\t' ? character : `\\u{${character.codePointAt(0)!.toString(16)}}`
+  ))
+}
+
+function valueText(key: string, value: unknown): string {
+  if (key === 'timeoutMs' && typeof value === 'number') return `${value / 1000} seconds`
+  if (typeof value === 'string') return visibleText(value)
+  const line = JSON.stringify(value) ?? String(value)
+  return visibleText(line.length <= 80 ? line : JSON.stringify(value, null, 2))
+}
+
+const INPUT_TITLES: Record<string, string> = {
+  type: 'Type', key: 'Press keys', press: 'Press keys', click: 'Click', double_click: 'Double-click',
+  right_click: 'Right-click', select: 'Choose an option',
+}
+
+const PLACES: Record<string, string> = {
+  computer_input: 'on the computer',
+  computer_browser: 'in the agent’s browser',
+  chrome_browser: 'in your Chrome',
+}
+
+/** The title, and the inputs it already says, which are left out of the details. */
+function titleFor(toolName: string, input: Record<string, unknown>): { title: string; said: string[] } {
+  const action = typeof input.action === 'string' ? input.action : ''
+  if (toolName === 'computer_exec') return { title: 'Run a command', said: [] }
+  if (toolName === 'computer_terminal' && action === 'start') return { title: 'Start a command in the terminal', said: ['action'] }
+  if (toolName === 'computer_terminal' && action === 'write' && typeof input.text === 'string') {
+    // A new line presses Enter too, so it is in the title even when `submit` is false.
+    if (input.submit === true && input.text === '') return { title: 'Press Enter in the terminal', said: ['action', 'text', 'submit'] }
+    const enter = input.submit === true || /[\r\n]/.test(input.text)
+    return { title: enter ? 'Type into the terminal and press Enter' : 'Type into the terminal', said: ['action', 'submit'] }
+  }
+  if (toolName === 'computer_recording' && action === 'stop' && input.public === true) {
+    return { title: 'Make the screen recording public', said: ['action', 'public'] }
+  }
+  if (Object.hasOwn(PLACES, toolName) && Object.hasOwn(INPUT_TITLES, action)) {
+    return { title: `${INPUT_TITLES[action]} ${PLACES[toolName]}`, said: ['action', 'confirm'] }
+  }
+  if (toolName === 'call_mcp_tool') return { title: 'Use an MCP tool', said: [] }
+  if (toolName === 'EXECUTOR_EXECUTE_TOOL') return { title: 'Use a connected app', said: [] }
+  // A local MCP server's tool is named `server__tool`.
+  const split = toolName.indexOf('__')
+  if (split > 0 && split + 2 < toolName.length) {
+    return { title: `Use ${visibleText(toolName.slice(split + 2))} from ${visibleText(toolName.slice(0, split))}`, said: [] }
+  }
+  return { title: `Use ${visibleText(toolName)}`, said: [] }
+}
+
+export function describeToolApproval(toolName: string, toolInput: unknown): ToolApprovalDescription {
+  if (toolInput === null || typeof toolInput !== 'object' || Array.isArray(toolInput)) {
+    const { title } = titleFor(toolName, {})
+    return { title, details: toolInput === undefined ? [] : [{ label: 'Input', value: valueText('', toolInput) }] }
+  }
+  const input = toolInput as Record<string, unknown>
+  const { title, said } = titleFor(toolName, input)
+  const runsCommand = toolName === 'computer_exec' || toolName === 'computer_terminal'
+  const code = runsCommand && typeof input.command === 'string' ? visibleText(input.command) : undefined
+  return {
+    title,
+    ...(code === undefined ? {} : { code }),
+    details: Object.entries(input)
+      .filter(([key, value]) => value !== undefined && !said.includes(key) && !(key === 'command' && code !== undefined))
+      .map(([key, value]) => ({
+        label: labelFor(key),
+        // Quoted, so every new line typed into a terminal, even one at the end, can be seen.
+        value: toolName === 'computer_terminal' && key === 'text' ? visibleText(JSON.stringify(value)) : valueText(key, value),
+      })),
+  }
+}

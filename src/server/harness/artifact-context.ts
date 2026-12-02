@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { keepStartAndEnd } from '@layernorm/overlay-agent-bridge-protocol'
 import type { LanguageModelV4Prompt } from '@ai-sdk/provider'
 
 export const HARNESS_ARTIFACT_MAX_BYTES = 16 * 1024 * 1024
@@ -7,6 +8,8 @@ export const HARNESS_ARTIFACT_RUN_MAX_BYTES = 128 * 1024 * 1024
 export const HARNESS_ARTIFACT_MAX_INLINE_TEXT = 16_000
 export const HARNESS_ARTIFACT_MAX_READ_CHARS = 16_000
 export const HARNESS_ARTIFACT_MAX_EXCERPT = 2_000
+const HARNESS_LATEST_RESULTS_MAX_TOKENS = 16_000
+const EXCERPT_GAP = ' [... middle left out ...] '
 
 export type HarnessArtifactMetadata = {
   artifactId: string
@@ -127,7 +130,7 @@ export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFA
   const visit = (value: unknown) => {
     if (typeof value === 'string') {
       if (!value.startsWith('data:') && value.length < 512) chunks.push(value)
-      else if (value.length >= 512) chunks.push(value.slice(0, maxChars))
+      else if (value.length >= 512) chunks.push(keepStartAndEnd(value, maxChars, EXCERPT_GAP))
       return
     }
     if (value instanceof Uint8Array) return
@@ -143,7 +146,8 @@ export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFA
     }
   }
   visit(output)
-  return chunks.join('\n').replace(/\s+/g, ' ').trim().slice(0, maxChars)
+  // Both ends stay: a test run or build usually reports its failure last.
+  return keepStartAndEnd(chunks.join('\n').replace(/\s+/g, ' ').trim(), maxChars, EXCERPT_GAP)
 }
 
 export function harnessArtifactReference(metadata: HarnessArtifactMetadata, excerpt: string): string {
@@ -210,26 +214,39 @@ export function shouldExternalizeHarnessToolOutput(output: unknown): boolean {
   }
 }
 
+/**
+ * The large results of the latest step that stay in full, newest first, while they fit the limit together. Tools can
+ * run side by side, and the model has seen none of that step's results yet.
+ */
+function fullHarnessToolResults(messages: LanguageModelV4Prompt): Set<string> {
+  const keep = new Set<string>()
+  let last = messages.length - 1
+  while (last >= 0 && messages[last]!.role !== 'tool') last--
+  let room = HARNESS_LATEST_RESULTS_MAX_TOKENS
+  for (let index = last; index >= 0; index--) {
+    const message = messages[index]!
+    if (message.role !== 'tool') break
+    for (const part of [...message.content].reverse()) {
+      if (part.type !== 'tool-result') continue
+      const tokens = estimateHarnessPromptTokens(part.output)
+      if (tokens > room) continue
+      room -= tokens
+      keep.add(part.toolCallId)
+    }
+  }
+  return keep
+}
+
 export function externalizeOlderHarnessToolResults(
   messages: LanguageModelV4Prompt,
   metadataByCallId: Map<string, HarnessArtifactMetadata>,
 ): LanguageModelV4Prompt {
-  const lastToolResult = (() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const message = messages[i]
-      if (message.role !== 'tool') continue
-      for (let j = message.content.length - 1; j >= 0; j--) {
-        const part = message.content[j]
-        if (part.type === 'tool-result') return part.toolCallId
-      }
-    }
-    return undefined
-  })()
+  const keep = fullHarnessToolResults(messages)
   return messages.map(message => {
     if (message.role !== 'tool') return message
     return { ...message, content: message.content.map(part => {
       if (part.type !== 'tool-result' || !shouldExternalizeHarnessToolOutput(part.output)) return part
-      if (part.toolCallId === lastToolResult && estimateHarnessPromptTokens(part.output) <= 16_000) return part
+      if (keep.has(part.toolCallId)) return part
       const metadata = metadataByCallId.get(part.toolCallId)
       if (!metadata) throw new Error('A large Harness tool result was not persisted as an artifact.')
       const excerpt = harnessToolResultText(part.output)

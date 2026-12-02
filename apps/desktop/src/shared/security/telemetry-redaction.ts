@@ -5,6 +5,8 @@ const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi
 const SECRET_ASSIGNMENT =
   /\b(?:sk|pk|api|token|secret|password|session|key)[_-]?[A-Za-z0-9]*\s*[=:]\s*[A-Za-z0-9._~+/-]{8,}/gi
+/** Threads kept only on this computer (internal/develop/private-threads.md). */
+const PRIVATE_THREAD_ID = /private_[a-z0-9]+/gi
 const URL_QUERY = /([?&])([^#\s]+)/g
 
 const MAX_DEPTH = 6
@@ -19,6 +21,7 @@ function redactString(value: string): string {
     .replace(SECRET_ASSIGNMENT, REDACTED)
     .replace(EMAIL, REDACTED)
     .replace(ABSOLUTE_MAC_PATH, '/Users/[Redacted]')
+    .replace(PRIVATE_THREAD_ID, REDACTED)
     .replace(URL_QUERY, '$1[Redacted]')
 }
 

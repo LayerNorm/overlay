@@ -8,12 +8,8 @@ import type { UIMessage } from '@/shared/chat/ai-ui-message'
 import { createConversationUiState } from '@overlay/chat-core'
 import { createDirectChatTransport } from '@/shared/chat/direct-chat-transport'
 import type { ConversationRuntime, ConversationUiState } from '../chat-interface/types'
+import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { buildActStreamIdempotencyKey } from '@/shared/api/act-idempotency'
-
-// Coalesce streamed message-state updates to ~15fps (66ms). The underlying Chat store
-// still receives every token immediately; this only throttles how often `useChat`
-// pushes new state into React, which is what drives the message-list re-render.
-const STREAM_THROTTLE_MS = 66
 
 function createConversationRuntime(
   chatId: string,
@@ -116,8 +112,8 @@ export function useChatRuntimes(activeChatId: string | null) {
   // firing on every token. Tokens still accumulate at full speed in the underlying Chat
   // store; only how often React re-renders the message list is capped. This is the main
   // lever that keeps long conversations responsive during streaming.
-  const chat0 = useChat({ chat: activeRuntime.askChats[0], throttle: STREAM_THROTTLE_MS })
-  const actChat = useChat({ chat: activeRuntime.actChat, throttle: STREAM_THROTTLE_MS })
+  const chat0 = useChat({ chat: activeRuntime.askChats[0], throttle: STREAM_RENDER_THROTTLE_MS })
+  const actChat = useChat({ chat: activeRuntime.actChat, throttle: STREAM_RENDER_THROTTLE_MS })
   const chat0Ref = useRef(chat0)
   const actChatRef = useRef(actChat)
   useEffect(() => {

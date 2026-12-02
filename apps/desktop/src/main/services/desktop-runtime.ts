@@ -396,7 +396,9 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'localSetup' || process.platform === 'darwin') &&
         (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
-        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported()))
+        (capability !== 'localThreadPages' || (process.platform === 'darwin' && privateThreadsService.supportsPages())) &&
+        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
+        (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions()))
     )
   }),
   'window.openDataFolder': async () => {
@@ -581,6 +583,11 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   },
   'localThreads.list': async (input) => { await authenticated(); return privateThreadsService.list(input) },
   'localThreads.get': async (input) => { await authenticated(); return privateThreadsService.get(input) },
+  'localThreads.activity': async (input) => { await authenticated(); return privateThreadsService.activity(input) },
+  'localThreads.edits': async (input) => { await authenticated(); return privateThreadsService.edits(input) },
+  'localThreads.pieces': async (input) => { await authenticated(); return privateThreadsService.pieces(input) },
+  'localThreads.part': async (input) => { await authenticated(); return privateThreadsService.part(input) },
+  'localThreads.search': async (input) => { await authenticated(); return privateThreadsService.search(input) },
   'localThreads.create': async (input) => { await authenticated(); return privateThreadsService.create(input) },
   'localThreads.send': async (input) => { await authenticated(); return privateThreadsService.send(input) },
   'localThreads.stop': (input) => privateThreadsService.stop(input),

@@ -65,6 +65,11 @@ keeps new admissions closed during web-first deployment until the journal and
 safe-diagnostic backend contract is available. Existing run records without
 `publicProgressVersion: 1` do not call the new transcript endpoints.
 
+Saved thread summaries and the lookup tools need `threadMemoryRevision:
+thread-memory-v1`. Until Convex returns it, web keeps the old history reads. Other
+errors still stop the turn. Deploying also fills the `search_content` index on
+`conversationMessages`; see [Thread memory](thread-memory.md#release-order).
+
 Complete public traces additionally require `harnessFullTranscriptRevision:
 full-public-v1` before new web admissions. Keep the original markers for pinned
 older executions. Each new settled step stores a gzip-compressed public payload

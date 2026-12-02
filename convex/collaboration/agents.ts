@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { joinPublicChannels } from '../lib/agentVisibility'
 import { loadScopeContext } from '../lib/resourceScope'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
 import { WORKSPACE_AGENT_CREATURE_SHAPES } from '@overlay/workspace-contracts'
@@ -765,6 +766,7 @@ export const deleteArchivedByServer = mutation({
       .query('conversations')
       .withIndex('by_workspaceId_agentId', (q) =>
         q.eq('workspaceId', args.workspaceId).eq('agentId', row.agentId)).collect()
+    for (const thread of threads) await forgetThreadSummaries(ctx, thread._id)
     await Promise.all(threads
       .filter((thread) => !thread.deletedAt)
       .map((thread) => ctx.db.patch(thread._id, { deletedAt: args.now, updatedAt: args.now })))

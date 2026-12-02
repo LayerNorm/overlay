@@ -1894,7 +1894,31 @@ export default defineSchema({
     .index('by_conversationId_createdAt', ['conversationId', 'createdAt'])
     .index('by_conversationId_threadRootMessageId_createdAt', ['conversationId', 'threadRootMessageId', 'createdAt'])
     .index('by_conversationId_status_updatedAt', ['conversationId', 'status', 'updatedAt'])
-    .index('by_status_updatedAt', ['status', 'updatedAt']),
+    .index('by_status_updatedAt', ['status', 'updatedAt'])
+    // An agent searching its own thread. Convex fills it from existing rows when the schema is deployed.
+    .searchIndex('search_content', {
+      searchField: 'content',
+      filterFields: ['conversationId', 'threadRootMessageId'],
+    }),
+
+  // What agents remember of older messages, per reading context. See convex/lib/threadSummaries.ts.
+  threadSummaries: defineTable({
+    conversationId: v.id('conversations'),
+    /** `threadSummaryScopeKey`: the main timeline, one reply thread, or one model's view of a personal chat. */
+    scopeKey: v.string(),
+    summary: v.string(),
+    /** The last message the summary covers. Unset until the first batch is saved. */
+    through: v.optional(v.object({ createdAt: v.number(), creationTime: v.number() })),
+    /** The one writer allowed to save next. Changing or deleting a message in its range removes it. */
+    claim: v.optional(v.object({
+      id: v.string(),
+      expiresAt: v.number(),
+      through: v.object({ createdAt: v.number(), creationTime: v.number() }),
+    })),
+    /** The last claim that saved, so a replayed save is a no-op instead of a second write. */
+    lastClaimId: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index('by_conversationId_scopeKey', ['conversationId', 'scopeKey']),
 
   remoteMessageTextChunks: defineTable({
     messageId: v.id('conversationMessages'),

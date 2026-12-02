@@ -11,6 +11,7 @@ export default defineConfig({
         find: /^@layernorm\/overlay-agent-bridge-protocol$/,
         replacement: fileURLToPath(new URL('./packages/overlay-agent-bridge-protocol/src/index.ts', import.meta.url)),
       },
+      { find: /^@layernorm\/overlay-agent-bridge-protocol\/(.+)$/, replacement: `${fileURLToPath(new URL('./packages/overlay-agent-bridge-protocol/src/', import.meta.url))}$1.ts` },
     ],
   },
   test: {
@@ -30,6 +31,7 @@ export default defineConfig({
       'src/features/settings/components/ArchivedSettings.test.tsx',
       'src/components/providers/usePersonalChatTranscript.parallel.test.tsx',
       'src/components/providers/usePersonalConversationTranscript.test.tsx',
+      'src/components/providers/useMessageWindow.test.tsx',
       'src/components/providers/transcript-cache-client.test.tsx',
       'src/shared/chat/transcript-cache.test.ts',
       'src/components/layout/sidebar/BugReportDialog.test.tsx',
@@ -43,6 +45,7 @@ export default defineConfig({
       'src/shared/chat/public-stream-projection.test.ts',
       'src/shared/chat/public-stream-updates.test.ts',
       'src/components/providers/useLivePublicStreams.test.tsx',
+      'src/components/providers/VercelInsights.test.tsx',
       'src/server/app-api/v1/conversations/stop/route.test.ts',
       'src/server/app-api/v1/conversations/route.test.ts',
       'src/server/app-api/v1/agent-asks/route.test.ts',

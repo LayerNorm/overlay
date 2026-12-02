@@ -6,6 +6,7 @@ import { mutation, query } from '../_generated/server'
 import type { Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { validateServerSecret } from '../lib/auth'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { recordConversationEvent } from './events'
 
 type Ctx = (Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>) & { auth?: QueryCtx['auth'] }
@@ -564,6 +565,7 @@ export const deleteAllConversations = mutation({
       .collect()
 
     const liveConversations = conversations.filter((conversation) => !conversation.deletedAt)
+    for (const conversation of liveConversations) await forgetThreadSummaries(ctx, conversation._id)
     await Promise.all(liveConversations.flatMap((conversation) => [
       ctx.db.patch(conversation._id, {
         deletedAt: now,

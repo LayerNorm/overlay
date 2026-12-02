@@ -3,7 +3,7 @@ import {
   admitHarnessChild, blockHarness, createHarnessSnapshot, HarnessPlanValidationError, recordHarnessEvidence, replaceHarnessPlan,
   settleHarnessChild, transitionHarnessStep, type HarnessSnapshot,
 } from '@overlay/agent-runtime/harness-state'
-import { decodeRunQuestions } from '@/shared/agents/run-questions'
+import { decodeRunQuestions } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
 import { createHarnessControlTools } from './control-tools'
 import type { HarnessExecutionPorts } from './ports'
 
@@ -340,4 +340,48 @@ test('reading a child this run never delegated is returned to the model with the
   const result = await tool.execute!({ childRunId: 'not-a-child' }, { toolCallId: 'read-1', messages: [] })
   expect(result).toMatchObject({ success: false, code: 'unknown_child', hint: expect.stringContaining('child') })
   expect(f.readChild).not.toHaveBeenCalled()
+})
+
+function waitFixture(allowedToolIds: string[]) {
+  let now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  let state = createHarnessSnapshot({ runId: 'wait', goal: 'Build', constraints: [], policy: {
+    actorUserId: 'user', allowedToolIds, requiresPlan: false, deadlineAt: now + 24 * 60 * 60_000, executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
+  } }, now)
+  const pause = vi.fn(async (ms: number) => { now += ms })
+  const renewLease = vi.fn(async () => undefined)
+  const readJob = vi.fn<NonNullable<HarnessExecutionPorts['readJob']>>(async () => ({ state: 'running' }))
+  const ports = { read: async () => state, pause, renewLease, readJob } as unknown as HarnessExecutionPorts
+  const wait = (input: { seconds: number; terminalId?: string; target?: 'cloud' | 'local' }) =>
+    createHarnessControlTools(ports).harness_wait.execute!(input, { toolCallId: 'wait', messages: [] } as never)
+  return { pause, renewLease, readJob, wait, cancel: () => { state = { ...state, status: 'cancelled' } } }
+}
+
+test('waiting for a job checks the computer the agent named and returns when it ends', async () => {
+  const f = waitFixture(['computer_terminal'])
+  f.readJob.mockResolvedValueOnce({ state: 'running' }).mockResolvedValueOnce({ state: 'ended', exitCode: 2 })
+  expect(await f.wait({ seconds: 3600, terminalId: 't-0123456789ab', target: 'local' })).toMatchObject({ status: 'job_ended', exitCode: 2 })
+  expect(f.readJob).toHaveBeenLastCalledWith({ terminalId: 't-0123456789ab', target: 'local' })
+  expect(f.renewLease).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
+})
+
+test('a run without terminal sessions can wait for a time but never checks a job', async () => {
+  const f = waitFixture([])
+  expect(await f.wait({ seconds: 60, terminalId: 't-0123456789ab' })).toMatchObject({ status: 'job_not_found' })
+  expect(await f.wait({ seconds: 60 })).toEqual({ status: 'time_passed', waitedSeconds: 60 })
+  expect(f.readJob).not.toHaveBeenCalled()
+  vi.restoreAllMocks()
+})
+
+test('a wait ends when the run is stopped, and fails when access is lost', async () => {
+  const stopped = waitFixture(['computer_terminal'])
+  stopped.renewLease.mockImplementationOnce(async () => { stopped.cancel() })
+  expect(await stopped.wait({ seconds: 3600, terminalId: 't-0123456789ab' })).toMatchObject({ status: 'stopped' })
+  vi.restoreAllMocks()
+  const revoked = waitFixture([])
+  revoked.renewLease.mockRejectedValueOnce(new Error('Access was revoked.'))
+  await expect(revoked.wait({ seconds: 3600 })).rejects.toThrow('revoked')
+  expect(revoked.pause).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
 })

@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
 import type { UIMessage } from '@/shared/chat/ai-ui-message'
 import { toast } from '@overlay/ui/primitives'
-import { scrollToExchangeTurn } from '@/features/chat/lib/scroll-to-exchange-turn'
+import { isExchangeTurnLoaded } from '@/features/chat/lib/exchange-turn'
 import {
   getResponseForExchange,
   removeTurnFromConversationRuntime,
@@ -40,6 +40,7 @@ export function useChatTurnActions({
   nativeBranch,
   nativeDeleteTurn,
   nativeWorkspaceId,
+  openNativeTurn,
   setExitingTurnIds,
 }: {
   nativeThreadReadOnly?: boolean
@@ -61,6 +62,7 @@ export function useChatTurnActions({
   nativeBranch: ReturnType<typeof usePersonalChat>['branch']
   nativeDeleteTurn: ReturnType<typeof usePersonalChat>['deleteTurn']
   nativeWorkspaceId: string | null
+  openNativeTurn: ReturnType<typeof usePersonalChat>['transcript']['openTurn']
   setExitingTurnIds: Dispatch<SetStateAction<string[]>>
 }) {
   const getResponseForExchangeAtIndex = useCallback((
@@ -98,9 +100,20 @@ export function useChatTurnActions({
     textareaRef.current?.focus()
   }, [setReplyContext, textareaRef])
 
+  /** The turn a reply points at, while the page around it loads. */
+  const [openingTurnId, setOpeningTurnId] = useState<string | null>(null)
+  const clearOpeningTurn = useCallback(() => setOpeningTurnId(null), [])
   const jumpToReplyTarget = useCallback((turnId: string) => {
-    scrollToExchangeTurn(turnId)
-  }, [])
+    // Set first, so the list stops paging before the page around the turn loads.
+    setOpeningTurnId(turnId)
+    if (isExchangeTurnLoaded(turnId)) return
+    const giveUp = (message: string) => {
+      setOpeningTurnId(current => current === turnId ? null : current)
+      toast.error(message)
+    }
+    openNativeTurn(turnId).then((found) => { if (!found) giveUp('That message isn’t available.') })
+      .catch(() => giveUp('Couldn’t open that message. Try again.'))
+  }, [openNativeTurn])
 
   function removeTurnFromRuntime(chatId: string, turnId: string) {
     const runtime = ensureConversationRuntime(chatId)
@@ -138,9 +151,8 @@ export function useChatTurnActions({
       })
       await loadChat(branchChatId)
       toast.success('Branch created.')
-    } catch (error) {
-      const tooLong = error instanceof Error && error.message.includes('BRANCH_TOO_LONG')
-      toast.error(tooLong ? 'This chat is too long to branch.' : 'Could not create branch')
+    } catch {
+      toast.error('Could not create branch')
       setIsSwitchingChat(false)
     }
   }
@@ -172,6 +184,8 @@ export function useChatTurnActions({
     beginReplyToAssistantText,
     beginReplyToMediaPrompt,
     jumpToReplyTarget,
+    openingTurnId,
+    clearOpeningTurn,
     handleTemporaryChatToggle,
     handleBranchConversationAtTurn,
     handleDeleteTurnById,

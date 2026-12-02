@@ -119,7 +119,9 @@ export function ChatTranscript({
       && (!previous || !previousKey || previousKey !== currentKey),
     )
     const Row = scrollItems ? MessageScrollerItem : Fragment
-    const rowProps = scrollItems ? { messageId: exchange.id, scrollAnchor: true } : {}
+    // The scroller moves to a new anchor. It can't tell a new turn from older ones loading above it, so only a turn
+    // that was just added is one.
+    const rowProps = scrollItems ? { messageId: exchange.id, scrollAnchor: isAppended(index, exchange.id) } : {}
     return (
       <Row key={exchange.id} {...rowProps}>
         {showDayDivider ? (

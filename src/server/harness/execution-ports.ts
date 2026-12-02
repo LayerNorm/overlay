@@ -9,7 +9,7 @@ import { readHarnessArtifactMedia, readHarnessArtifactText } from './artifact-co
 
 export type HarnessSurfacePorts = Pick<HarnessExecutionPorts,
   'recordToolResult' | 'delegate' | 'readChild' | 'waitForChildren' | 'waitForInput' | 'waitForApproval'>
-  & Partial<Pick<HarnessExecutionPorts, 'continueExecution' | 'readAssignmentResult' | 'readAssignmentChild' | 'readAssignmentIssues'>>
+  & Partial<Pick<HarnessExecutionPorts, 'continueExecution' | 'readJob' | 'readAssignmentResult' | 'readAssignmentChild' | 'readAssignmentIssues'>>
 
 export function createHarnessExecutionPorts(input: {
   reference: HarnessExecutionReference

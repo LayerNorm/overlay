@@ -8,7 +8,7 @@ import type {
   HarnessTranscriptPersistence,
   HarnessTranscriptStep,
 } from '@overlay/agent-runtime/harness-store'
-import { buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex } from '@/shared/chat/persist-assistant-turn'
+import { buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex, markEarlierOmitted } from '@/shared/chat/persist-assistant-turn'
 import { reconcileToolInvocationOutcomes } from '@/shared/chat/tool-outcomes'
 import { isPersonalChatWorkToolOutputEnvelope } from '@/shared/agents/personal-chat-work'
 import { HARNESS_CONTROL_TOOLS } from './context'
@@ -227,11 +227,12 @@ export function reconcileSettledHarnessTranscriptOutcomes<T extends SettledHarne
   })
   if (!updatedSteps.length) return { transcript: settledTranscript, updatedSteps }
   const joined = joinStepTranscripts(steps.map(step => step.persistence))
+  const compacted = compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts })
   return {
     transcript: {
       ...settledTranscript,
       steps,
-      persistence: compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts }),
+      persistence: settledTranscript.truncated ? { ...compacted, parts: markEarlierOmitted(compacted.parts) } : compacted,
     } as T,
     updatedSteps,
   }
@@ -352,7 +353,9 @@ export async function readSettledHarnessTranscript(
   const oldestSequence = newestFirst.at(-1)?.sequence ?? null
   const steps = newestFirst.reverse()
   const joined = joinStepTranscripts(steps.map(step => step.persistence))
-  const persistence = compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts })
+  const compacted = compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts })
+  // The steps left out are still in the full trace. The mark is how the reply shows there is more to load.
+  const persistence = truncated ? { ...compacted, parts: markEarlierOmitted(compacted.parts) } : compacted
   return {
     persistence, steps, truncated,
     newestSequence,

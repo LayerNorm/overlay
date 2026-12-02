@@ -1,15 +1,18 @@
 import { hydrateRemoteMessages, deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
 import { cleanupTerminalPublicStreams } from '../lib/publicStreamRead'
 import { readActivePublicStreams, readRetainedPublicStream } from '../lib/publicStreamRead'
+import { shortenCommandOutput } from '@/shared/chat/command-output-value'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
 import { v } from 'convex/values'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { ACTIVE_AGENT_RUN_STATUSES as CANONICAL_ACTIVE_AGENT_RUN_STATUSES } from '../../src/shared/agents/agent-run'
 import { internalMutation, mutation, query } from '../_generated/server'
 import { internal } from '../_generated/api'
-import type { Doc } from '../_generated/dataModel'
+import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireAccessToken, validateServerSecret } from '../lib/auth'
+import { messagePageArgs, readMessagePage } from '../lib/messagePages'
 import { recordConversationEvent } from '../collaboration/events'
 import { requireConversationAccess } from '../collaboration/directMessages'
 import { cancelHarnessDelivery } from '../harness/runs'
@@ -398,6 +401,8 @@ function compactToolValueForHistory(value: unknown): unknown {
   if (typeof value === 'number' || typeof value === 'boolean') return value
   const serialized = stringifyForHistory(value)
   if (serialized.length <= MAX_HISTORY_TOOL_VALUE_CHARS) return value
+  const command = shortenCommandOutput(value, MAX_HISTORY_TOOL_VALUE_CHARS)
+  if (command) return command
   return {
     truncated: true,
     summary: `${serialized.slice(0, MAX_HISTORY_TOOL_VALUE_CHARS).trimEnd()}\n\n[truncated ${serialized.length - MAX_HISTORY_TOOL_VALUE_CHARS} chars for history]`,
@@ -596,6 +601,7 @@ export const remove = mutation({
       throw new Error('Unauthorized')
     }
     const now = Date.now()
+    await forgetThreadSummaries(ctx, conversationId)
     await ctx.db.patch(conversationId, {
       deletedAt: now,
       updatedAt: now,
@@ -679,6 +685,54 @@ export const getMessagesSince = query({
       .order('asc')
       .collect()
     return (await hydrateRemoteMessages(ctx, messages)).map(m => compactMessageForHistory(m, compactToolPayloads))
+  },
+})
+
+/** One turn's messages: the question, then its replies. */
+export const getTurnMessages = query({
+  args: { conversationId: v.id('conversations'), userId: v.string(), turnId: v.string(), serverSecret: v.string() },
+  handler: async (ctx, { conversationId, userId, turnId, serverSecret }) => {
+    try {
+      await authorizeUserAccess({ userId, serverSecret })
+    } catch {
+      return []
+    }
+    const conversation = await ctx.db.get(conversationId)
+    if (!conversation || conversation.userId !== userId || conversation.deletedAt) return []
+    const messages = await turnMessagesOf(ctx, conversationId, turnId)
+    return hydrateRemoteMessages(ctx, messages.sort((a, b) => a.createdAt - b.createdAt || a._creationTime - b._creationTime))
+  },
+})
+
+/** One page of a publicly shared chat, oldest first unless `direction` is `older`, which still returns it oldest first. */
+export const getPublicPage = query({
+  args: { token: v.string(), ...messagePageArgs },
+  handler: async (ctx, { token, ...range }) => {
+    const conversation = await ctx.db.query('conversations').withIndex('by_shareToken', q => q.eq('shareToken', token)).first()
+    if (!conversation || conversation.deletedAt || conversation.shareVisibility !== 'public') return null
+    const page = await readMessagePage(ctx, { timeline: 'all', conversationId: conversation._id }, range)
+    const messages = (await hydrateRemoteMessages(ctx, page.messages)).reverse()
+    return {
+      _id: conversation._id,
+      title: conversation.title,
+      createdAt: conversation.createdAt,
+      sharedAt: conversation.sharedAt ?? conversation.createdAt,
+      newest: page.positions[0] ?? null,
+      oldest: page.positions.at(-1) ?? null,
+      complete: page.complete,
+      messages: messages.filter(m => m.status !== 'generating' && m.deletedAt === undefined).map(m => ({
+        _id: m._id,
+        role: m.role,
+        mode: m.mode,
+        content: m.content,
+        contentType: m.contentType,
+        parts: m.parts ?? null,
+        modelId: m.modelId ?? null,
+        variantIndex: m.variantIndex ?? 0,
+        turnId: m.turnId,
+        createdAt: m.createdAt,
+      })),
+    }
   },
 })
 
@@ -898,6 +952,7 @@ export const addMessage = mutation({
         modelId: match.modelId, replyToTurnId: match.replyToTurnId, replySnippet: match.replySnippet,
       } : {}),
     }
+    if (match) await forgetSummariesOf(ctx, [match])
     const msgId = match
       ? (await ctx.db.patch(match._id, payload), match._id)
       : await ctx.db.insert('conversationMessages', payload)
@@ -1738,6 +1793,7 @@ export const updateMessageUiPart = mutation({
     })
     if (!changed) throw new Error('Generated UI part not found')
     const now = Date.now()
+    await forgetSummariesOf(ctx, [message])
     await ctx.db.patch(args.messageId, {
       parts: nextParts,
       updatedAt: now,
@@ -1874,45 +1930,9 @@ export const runEmptyConversationCleanup = internalMutation({
   },
 })
 
-export const watchMessages = query({
-  args: {
-    conversationId: v.id('conversations'),
-    userId: v.string(),
-    accessToken: v.string(),
-    limit: v.optional(v.number()),
-  },
-  handler: async (ctx, { conversationId, userId, accessToken, limit }) => {
-    try {
-      await authorizeUserAccess({ userId, accessToken })
-    } catch {
-      return []
-    }
-    const conversation = await ctx.db.get(conversationId)
-    if (!conversation || conversation.userId !== userId || conversation.deletedAt) return []
-    // When a limit is provided, only watch the most recent N messages (the
-    // "tail").  This prevents loading the entire transcript for long
-    // conversations.  Older messages are loaded on demand via getRecentMessages.
-    const messageLimit = limit !== undefined ? Math.min(500, Math.max(1, Math.floor(limit))) : undefined
-    if (messageLimit !== undefined) {
-      const recent = await ctx.db
-        .query('conversationMessages')
-        .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', conversationId))
-        .order('desc')
-        .take(messageLimit)
-      return hydrateRemoteMessages(ctx, recent.sort((a, b) => a.createdAt - b.createdAt))
-    }
-    const messages = await ctx.db
-      .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
-      .order('asc')
-      .collect()
-    return hydrateRemoteMessages(ctx, messages)
-  },
-})
-
 /**
  * Live subscription query for the latest AgentRun for a conversation.
- * Uses accessToken auth (same pattern as watchMessages) so the client can
+ * Uses accessToken auth so the client can
  * subscribe via useQuery and get realtime updates without HTTP polling.
  */
 export const watchAgentRun = query({
@@ -1959,6 +1979,13 @@ export const watchAgentRun = query({
 
 /** Batch insert for Ask multi-model assistant variants (same turn). */
 /** Remove one user turn and all associated assistant variants (same turnId), plus matching outputs. */
+/** A turn's messages, read by its own index instead of through the whole thread. */
+function turnMessagesOf(ctx: Pick<QueryCtx, 'db'>, conversationId: Id<'conversations'>, turnId: string) {
+  return ctx.db.query('conversationMessages')
+    .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', conversationId).eq('turnId', turnId))
+    .collect()
+}
+
 export const deleteTurn = mutation({
   args: {
     conversationId: v.id('conversations'),
@@ -1976,16 +2003,12 @@ export const deleteTurn = mutation({
     const tid = turnId.trim()
     if (!tid) return { deletedMessages: 0, deletedOutputs: 0 }
 
-    const messages = await ctx.db
-      .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
-      .collect()
-
-    const turnMessages = messages.filter((m) => m.turnId === tid)
+    const turnMessages = await turnMessagesOf(ctx, conversationId, tid)
     await assertNativeThreadWritable(ctx, conv)
     for (const message of turnMessages) {
       await assertNativeThreadWritable(ctx, conv, message.threadRootMessageId ?? message._id)
     }
+    await forgetSummariesOf(ctx, turnMessages)
     // Purge the message's knowledge chunks in the same transaction —
     // orphaned sourceKind:'message' chunks would stay retrievable.
     await Promise.all(turnMessages.flatMap((m) => [
@@ -2029,16 +2052,12 @@ export const addMessages = mutation({
       throw new Error('Unauthorized')
     }
     const now = Date.now()
-    const existing = await ctx.db
-      .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
-      .collect()
+    const turnIds = [...new Set(rows.map(row => row.turnId))]
+    const existing = (await Promise.all(turnIds.map(turnId => turnMessagesOf(ctx, conversationId, turnId)))).flat()
     await assertNativeThreadWritable(ctx, conversation)
-    const requestedTurnIds = new Set(rows.map(row => row.turnId))
+    await forgetSummariesOf(ctx, existing)
     for (const message of existing) {
-      if (requestedTurnIds.has(message.turnId)) {
-        await assertNativeThreadWritable(ctx, conversation, message.threadRootMessageId ?? message._id)
-      }
+      await assertNativeThreadWritable(ctx, conversation, message.threadRootMessageId ?? message._id)
     }
     const ids = await Promise.all(rows.map(async (row) => {
       const match = existing.find(

@@ -31,6 +31,7 @@ import {
   allowedOverlayToolIdsForTurn,
   REQUEST_ONLY_TOOL_IDS,
 } from '@/server/tools/tools/exposure-policy'
+import { threadHistoryToolsFor } from '@/server/chat/thread-memory/lookup-tools'
 import { createWebTools } from '@/server/web/web-tools'
 import type { ComputerTarget } from '@/server/tools/tools/types'
 import {
@@ -191,6 +192,11 @@ export async function prepareActTooling(params: {
   requestedToolIds?: readonly ChatToolRequestId[]
   /** A Notebook chat turn: the open note's read and edit tools are always offered. */
   notebookNoteId?: string
+  /**
+   * Offer the lookup tools for the run's own thread. They are part of running in that thread, not a grant. Scope comes
+   * from this call's person, workspace and conversation, and Convex checks access on every use.
+   */
+  threadHistory?: { threadRootMessageId?: string }
   serverSecret: string
   turnId: string
   userId: string
@@ -337,6 +343,7 @@ export async function prepareActTooling(params: {
     enabledConnectorSlugs: params.accountAllowedConnectorIds?.map(normalizeIntegrationProviderKey),
   })
 
+  Object.assign(tooling.tools, threadHistoryToolsFor(params))
   tooling.ttft = { mcpCatalogMs: +mcpCatalogMs.toFixed(1) }
 
   const compatible = await filterGatewayCompatibleToolSet(tooling.tools)
@@ -445,15 +452,17 @@ export function logActTooling(tooling: Pick<ActTooling,
   )
 }
 
+const MEDIA_TOOL_IDS = [
+  'generate_image',
+  'generate_video',
+  'animate_image',
+  'generate_video_with_reference',
+  'apply_motion_control',
+  'edit_video',
+] as const
+
 function exposedMediaToolIds(webToolSet: ToolSet): string[] {
-  return [
-    'generate_image',
-    'generate_video',
-    'animate_image',
-    'generate_video_with_reference',
-    'apply_motion_control',
-    'edit_video',
-  ].filter((toolId) => toolId in webToolSet)
+  return MEDIA_TOOL_IDS.filter((toolId) => toolId in webToolSet)
 }
 
 const NOTEBOOK_TOOL_IDS = ['get_note', 'edit_note', 'replace_note_section', 'append_to_note', 'update_note'] as const
@@ -462,7 +471,7 @@ function withNotebookToolIds(toolIds: string[], notebookNoteId: string | undefin
   return notebookNoteId ? [...new Set([...toolIds, ...NOTEBOOK_TOOL_IDS])] : toolIds
 }
 
-function withRequestedOverlayToolIds(
+export function withRequestedOverlayToolIds(
   baseToolIds: string[],
   requestedToolIds: readonly ChatToolRequestId[],
   memoryEnabled: boolean,
@@ -490,6 +499,7 @@ function withRequestedOverlayToolIds(
       allowed.add('computer_open_url')
       allowed.add('computer_screenshot')
     }
+    if (toolId === 'media') MEDIA_TOOL_IDS.forEach((id) => allowed.add(id))
   }
 
   return Array.from(allowed)

@@ -307,8 +307,6 @@ export function useChatExperienceController({
   } = useChatAttachments()
 
   const {
-    showAttachMenu,
-    setShowAttachMenu,
     showModeMenu,
     setShowModeMenu,
     selectedToolIds,
@@ -317,7 +315,6 @@ export function useChatExperienceController({
     setMemoryEnabled,
     replyContext,
     setReplyContext,
-    attachMenuRef,
     modeMenuRef,
     clearTransientComposerState,
     resetComposerToolIds,
@@ -988,6 +985,8 @@ export function useChatExperienceController({
   })
 
   const {
+    openingTurnId,
+    clearOpeningTurn,
     getResponseForExchange,
     beginReplyToAssistantText,
     beginReplyToMediaPrompt,
@@ -1015,13 +1014,14 @@ export function useChatExperienceController({
     nativeBranch: nativePersonal.branch,
     nativeDeleteTurn: nativePersonal.deleteTurn,
     nativeWorkspaceId: nativePersonal.workspaceId,
+    openNativeTurn: nativePersonal.transcript.openTurn,
     setExitingTurnIds,
   })
   const {
     generationResults: viewGenerationResults, exchangeModes: viewExchangeModes,
     exchangeModels: viewExchangeModels, exchangeGenTypes: viewExchangeGenTypes,
     getResponseForExchange: effectiveGetResponseForExchange, getResponsesForExchange,
-    canonicalView, pagination: nativeTranscriptPagination,
+    canonicalView, paging: transcriptPaging,
   } = nativePersonalViewFromState({
     legacy: { generationResults, exchangeModes, exchangeModels, exchangeGenTypes, getResponseForExchange },
     transcript: nativePersonal.transcript,
@@ -1237,7 +1237,11 @@ export function useChatExperienceController({
     selectedModels: nativeSelectedModels,
     nativePersonalConversationActive,
     nativePendingTurnCount: nativeJournal.size,
-    nativeTranscriptPagination,
+    transcriptPaging,
+    readWholeChat: nativePersonal.transcript.readAll,
+    searchChat: nativePersonal.transcript.search,
+    openingTurnId,
+    clearOpeningTurn,
     transcriptConversationId: nativeConversationId,
     selectedImageModels,
     selectedVideoModels,
@@ -1300,9 +1304,6 @@ export function useChatExperienceController({
     composerNotice,
     nativeThreadSafety,
     startNewNativeThread,
-    showAttachMenu,
-    setShowAttachMenu,
-    attachMenuRef,
     showModeMenu,
     setShowModeMenu,
     modeMenuRef,

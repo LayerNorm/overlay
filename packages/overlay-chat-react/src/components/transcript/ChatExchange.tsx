@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- shared renderer must stay platform-neutral */
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
-import { FileText, Play, Reply } from 'lucide-react'
+import { AlertCircle, FileText, Play, Reply } from 'lucide-react'
 import { useMessageEntrance } from './message-entrance'
 import type { AssistantVisualBlock, ChatExchangeStatus, ChatTranscriptSourceView, DraftModalState } from '@overlay/chat-core'
 import {
@@ -26,7 +26,6 @@ import type { RunPlanPhase, RunPlanStep } from '../exchange'
 import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
 import { UsageExhaustedNotice } from '../UsageExhaustedNotice'
 import { ExchangeActions } from './ExchangeActions'
-import { ExchangeErrorDisclosure } from './ExchangeErrorDisclosure'
 import { ExchangeLoadingState, responseLoadingPresentation } from './ExchangeLoadingState'
 import { AssistantVisualBlocks } from './AssistantVisualBlocks'
 import { UserMessageActions } from './UserMessageActions'
@@ -45,6 +44,7 @@ type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }
 export interface ChatExchangeProps {
   onWorkExpandedChange?: (expanded: boolean) => void
   workDetails?: import('react').ReactNode
+  replyDetails?: import('react').ReactNode
   userMsgId: string
   userBodyText: string
   userDocumentNames: string[]
@@ -106,7 +106,7 @@ export function ChatExchange({
   responseInProgress, status, sourceCitations,
   turnIdForActions, modelLabel, onDeleteTurn, onReply, onBranch, interrupted = false, actionsLocked, isExiting = false, replyThreadMeta, onJumpToReply,
   onOpenDraft, onCreateAutomationDraft, onOpenSources, isSourcesOpenForThis, onRetry, retryDisabled = true, onOpenFilePreview, onOpenAttachmentPreview, userMentions, onContinue,
-  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails,
+  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails, replyDetails,
 }: ChatExchangeProps) {
     recordRender(isStreaming ? 'ChatExchange(streaming)' : 'ChatExchange')
     const assistantPlainText = assistantBlocksToPlainText(assistantVisualBlocks)
@@ -173,6 +173,7 @@ export function ChatExchange({
               onGeneratedUiChange={onGeneratedUiChange}
               onWorkExpandedChange={onWorkExpandedChange}
               workDetails={workDetails}
+              replyDetails={replyDetails}
             />
 
             {!errorMessage ? <ExchangeLoadingState presentation={loadingPresentation} blocks={assistantVisualBlocks} /> : null}
@@ -332,11 +333,21 @@ function ExchangeUserMessage({
 
 function ExchangeErrorNotice({ errorMessage }: { errorMessage: string }) {
   return (
-    <div className="flex justify-start py-1">
+    <div className="flex justify-start pr-1 py-1">
       {isUsageExhaustedError(errorMessage) ? (
         <UsageExhaustedNotice />
       ) : (
-        <ExchangeErrorDisclosure errorMessage={errorMessage} />
+        <div
+          className="flex items-center gap-2 px-3 py-2 rounded-lg border text-xs"
+          style={{
+            background: 'var(--chat-alert-error-bg)',
+            borderColor: 'var(--chat-alert-error-border)',
+            color: 'var(--chat-alert-error-text)',
+          }}
+        >
+          <AlertCircle size={12} />
+          {errorMessage}
+        </div>
       )}
     </div>
   )
@@ -356,13 +367,13 @@ function ExchangeSettledNotices({
   return (
     <>
       {interrupted && responseSettled && !errorMessage && (
-        <div className="flex justify-start py-1">
+        <div className="flex justify-start pr-1 py-1">
           <p className="text-sm text-(--muted)">{INTERRUPTED_RESPONSE_NOTICE}</p>
         </div>
       )}
 
       {onContinue && responseSettled && !errorMessage && (
-        <div className="flex justify-start py-1">
+        <div className="flex justify-start pr-1 py-1">
           <Button variant="secondary" size="sm"
             type="button"
             onClick={onContinue}

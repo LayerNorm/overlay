@@ -47,13 +47,27 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 - The native typechecker (`scripts/ci/typecheck-native.mjs`) is the same Bun, read from `packageManager`.
 - **Supply chain:** `minimumReleaseAge` (7 days) in `bunfig.toml`; install scripts run only
   for `trustedDependencies` in `package.json`; CI installs with `--frozen-lockfile`.
-  Overrides are top-level only (Bun has no nested or range-keyed overrides): pin a
-  vulnerable transitive by overriding the package that depends on it, or by an override of
-  the package itself when one version fits everyone.
+  An urgent security fix may skip the wait only with the owner's approval and a review of its code: list only that
+  package in `minimumReleaseAgeExcludes`, pin the exact version in `overrides`, and remove the entry when that version
+  is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others: adding
+  the cross-spawn override downgraded `undici8`.
+  Overrides can't be range-keyed. Prefer a parent update within its range, then a top-level
+  override when one version fits everyone. When a parent pins an exact vulnerable version and
+  other users need another major (as with `ws` 7.x for React Native), scope it:
+  `"convex": { "ws": "8.23.0" }`. Bun 1.4.5 accepts nested overrides in our lockfile, but any
+  install that re-resolves rewrites the whole lock, so edit `bun.lock` by hand (the overrides
+  block and the affected entries), then confirm `bun install --frozen-lockfile` and a plain
+  `bun install` leave it byte-identical.
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),
-  `bun run license:check` at the root and in `apps/desktop`. The desktop SBOM comes from the
+  `bun run license:check` at the root and in `apps/desktop`. On PRs, merge groups and pushes, CI sets
+  `AUDIT_BASE_SHA`: the audit fails only for high or critical problems the change adds, and warns about ones its base
+  already has, because blocking unrelated changes doesn't protect what is already deployed. A base that can't be read
+  fails. Without a base every problem fails: release checks, local runs, and `dependency-audit.yml`, which audits `main`
+  daily and stays red until each problem is fixed or has a dated exception. An affected version that the base doesn't have
+  counts as added, even if it replaces another one. Don't use an exception to get an
+  unrelated PR merged, and don't skip `minimumReleaseAge` without the owner's approval. The desktop SBOM comes from the
   same walk.
 - npm still publishes `@layernorm/overlay-agent-*` (trusted publishing with provenance);
   `npm pack` and `npm publish` work in the Bun workspace. Each package's trusted publisher on
@@ -118,6 +132,28 @@ releases install without a restored cache.
 - **Mobile transcript tests and streamed text.** Shared Markdown paces streamed text word
   by word, so mounted transcript tests that grow a response must wait for the viewport to
   settle (`waitForSettledViewport`) before reading pointer targets or scroll baselines.
+- **Mobile transcripts load in pages.** `services/messageWindow.ts` runs `src/shared/chat/message-window.ts`
+  over Convex: one subscription per loaded page, ended when the page unloads. Start a new one for each
+  thread, workspace and account. If any page can't be read, it clears every message. Read messages only
+  through it; `convexPagination.ts` loads everything, so it is for chat lists. `lib/transcriptPaging.ts`
+  decides what to load and keep, and both kinds of transcript use it. Offline copies save only the newest
+  run of pages. They aren't saved per account, and nothing reads them; don't show them until they are.
+- **Mobile rooms and agent threads use `TranscriptList`, not a FlatList.** A FlatList tracks rows by
+  number, so it mounts the wrong ones when a page above the reader unloads. In `TranscriptList`, every
+  loaded row keeps a box and only rows near the screen have content. A live reply, the row last tapped
+  and, with a screen reader on, every loaded row stay mounted.
+  iOS holds the reader's place (`maintainVisibleContentPosition`). But when content gets shorter, iOS
+  first limits its place to the new length, then moves it by the full change. Brief space after the last
+  row prevents this, so don't remove it without testing on iOS: React Native for web can't show the bug.
+- **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
+  exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
+  the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a
+  row from its `message-scroller-item`, because what is inside an undrawn row has a size it doesn't have
+  on the page. iOS web views don't hold the reader's place, so the transcript does.
+- **Mobile Search in thread** (`ThreadSearchSheet`) is in the menu of personal chats, agent threads,
+  channels and DMs. Results open the page around a message: `TranscriptList` takes a `target` and centres
+  it, and the personal chat's web view starts at the turn. Both highlight it for 2 seconds. A result in a
+  reply thread opens that thread, which has no search of its own because a room's search includes it.
 
 ## Feature parity
 
@@ -139,6 +175,7 @@ open in a new tab there.
 | Agents and agent threads | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
+| Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
 | Automations | Yes | Yes | Yes |

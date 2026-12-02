@@ -9,7 +9,7 @@ import type { api } from '../services/convexApi'
 import type { ChatMentionItem, Message, ProviderResponse } from '../services/chatTypes'
 
 export type NativePersonalMessageRow =
-  FunctionReturnType<typeof api.chat.personal.getMessages>['page'][number]
+  FunctionReturnType<typeof api.chat.personal.messagePage>['messages'][number]
 type NativePersonalMessage = NativePersonalMessageRow['message']
 type NativeContextUser = NonNullable<NativePersonalMessageRow['contextUser']>
 type NativeOutput = NativePersonalMessageRow['outputs'][number]

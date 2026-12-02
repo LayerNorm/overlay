@@ -16,7 +16,7 @@ ones for your area before you start, and update them in the same change.
 Read `internal/develop/Development Workflow.md` before any branch, worktree, PR or
 merge. It is the only workflow guide.
 
-- **Cloud Builders** use one `codex/<slug>` worktree, open a draft PR to `main`, and stop when it is ready. **Integration** reviews it, uses the merge queue and verifies production.
+- **Cloud Builders** use one `<agent>/<slug>` worktree, named after the agent that creates the branch (such as `claude/` or `codex/`), open a draft PR to `main`, and stop when it is ready. **Integration** reviews it, uses the merge queue and verifies production.
 - **Local laptop agents acting as `DevelopedByDev`** may push directly to `main` without a PR or repeated approval. Run proportionate checks, review the diff and ancestry, preserve unrelated edits and only fast-forward. Then verify the published SHA and the native Vercel production deployment.
 - Only `DevelopedByDev`, or Integration acting as it, merges. Required approving reviews stay at zero. Never force-push, rebase-merge or delete release branches. Other rule bypasses need explicit authorization.
 - `main` deploys to production (`overlay-landing`) through Vercel's native Git integration. Keep `git.deploymentEnabled.main=true`. Don't recreate a custom deployer, a production Vercel token or the retired staging lane.
@@ -82,7 +82,7 @@ Update the matching doc in `internal/develop/` when its area changes:
 | Code structure, modules and settings | `codebase-facts.md`, `feature-modules.md`, `customization.md`, `cache-components-design-decisions.md`, `docs/developer/contribute/architecture.mdx` |
 | API: any route's path, methods, behavior, auth or files | `api-route-catalog.md`, `api-source-of-truth.md` |
 | Web, desktop, mobile, Chrome and admin | `surfaces.md` (including feature parity), `desktop-web-shell.md`, `mobile-push.md`, `chrome-extension.md`, `admin-console.md` |
-| UI, agent threads and citations | `interface-design.md`, `agent-thread-ui.md`, `source-citations.md` |
+| UI, agent threads, agent memory and citations | `interface-design.md`, `agent-thread-ui.md`, `long-threads.md`, `thread-memory.md`, `source-citations.md` |
 | Agents, tools and outside apps | `tool-catalog.md`, `agent-to-agent.md`, `mcp-access.md`, `monid.md`, `slack-integration.md`, `unified-subscription-connections.md`, `overlay-free.md` |
 | Computers, folders and private threads | `thread-folders.md`, `local-computer.md`, `private-threads.md`, `computer-desktop-driver.md`, `agent-machine-idle.md`, `retire-overlay-cloud-agents.md` |
 | Workspaces and billing | `workspace-and-personal.md`, `workspace-handle-rollout.md`, `workspace-billing.md`, `billing-holds-and-machine-metering.md`, `paid-first-rollout.md` |
