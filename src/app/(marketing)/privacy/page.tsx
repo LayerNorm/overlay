@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { LegalPageTemplate } from '@/features/marketing/components/LegalPageTemplate'
-import { LEGAL_DOCUMENTS, LEGAL_EFFECTIVE_DATE } from '@/shared/legal/legal-documents'
+import { LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
@@ -16,6 +16,14 @@ const sections = [
   { title: 'How we use information', body: 'We use information to provide and personalize Overlay; authenticate users; process instructions, files, model calls, payments, and integrations; administer workspaces; measure usage; provide support; prevent fraud and abuse; secure and debug the service; communicate transactional and product information; comply with law; enforce agreements; and improve features. We do not sell personal information for money. Counsel must confirm whether any advertising or analytics activity is a “sale,” “sharing,” or targeted advertising under applicable law.' },
   { title: 'Legal bases', body: 'Where required, processing relies on performance of a contract, legitimate interests such as security and product improvement, compliance with legal obligations, protection of vital interests, or consent. You may withdraw consent prospectively where consent is the basis. LayerNorm or the relevant customer can explain the basis for a specific processing activity.' },
   { title: 'AI providers and automated processing', body: 'Prompts, content, context, and metadata may be sent to the model or tool providers selected by you or configured for your deployment. Provider retention and training settings vary. Overlay may use automated systems to classify content, route tools, detect abuse, and generate output, but LayerNorm does not intend to make legal or similarly significant decisions about individuals solely through automated processing.' },
+  { title: 'Overlay for Chrome', body: [
+    'The Overlay Chrome extension shows Overlay in Chrome\u2019s side panel. It asks before it reads any tab. If you choose Not now, tab sharing, Add this page and browser control stay off. You can change your choice in Settings \u2192 Browser.',
+    'If you agree, Overlay may process the following. The tab you are on: while tab sharing is on and the side panel is open, the extension gives the tab\u2019s title and address to the Overlay app in your browser so you can see them. Overlay removes sign-in details and anything after # from the address. They are sent when you send a message in your own chat or a one-to-one agent thread, unless you remove them first. Addresses can contain private details.',
+    'Pages you add: when you choose Add this page, the page\u2019s title, address, visible text and any text you selected are uploaded. If you send the page in a shared conversation, people there can see it.',
+    'Pages agents use: if you turn on browser control and allow a site, an agent can read and use that site in tabs it opens. Overlay processes the page\u2019s content, its address and title, and what the agent does there. Overlay also processes connection information such as your operating system and extension version. Your site choices are saved in the extension.',
+    'We use this information to carry out your requests. It goes to Overlay and to the AI, tool and infrastructure providers needed to do that. It may remain in your conversations, files and agent run records, as described in Retention.',
+    'Our use of information received from Chrome APIs follows the Chrome Web Store User Data Policy, including its Limited Use requirements.',
+  ] },
   { title: 'How we disclose information', body: 'We disclose information to infrastructure, authentication, payment, analytics, communications, customer-support, model, sandbox, storage, and security providers; to workspace administrators and users you share with; to professional advisers and transaction counterparties; and to authorities or other parties when reasonably necessary for law, safety, fraud prevention, or rights enforcement. Subprocessors are listed on the Subprocessors page.' },
   { title: 'Cookies and analytics', body: 'Overlay uses necessary cookies for authentication, security, preferences, and service operation. It may use analytics technologies such as PostHog and Vercel Analytics where configured. The Cookie and Analytics Notice describes purposes and controls. Where law requires opt-in consent for non-essential technologies, LayerNorm must deploy an appropriate consent mechanism before enabling them.' },
   { title: 'Retention', body: 'We retain account and service data while needed to provide Overlay, meet contractual and legal obligations, resolve disputes, protect security, and maintain business records. Retention varies by category, workspace settings, backups, provider behavior, and legal holds. Deleted content may remain temporarily in backups and security logs. Counsel and engineering must approve a category-by-category retention schedule before this policy is finalized.' },
@@ -28,5 +36,5 @@ const sections = [
 ]
 
 export default function PrivacyPage() {
-  return <LegalPageTemplate label="Legal" title="Privacy Policy" updated={`${LEGAL_EFFECTIVE_DATE} · Version ${LEGAL_DOCUMENTS.privacy.version}`} intro="This policy describes what personal information Overlay handles, why it is used, whom it is shared with, and the choices available to users." sections={sections} crossLink={{ href: '/terms', label: 'Terms of Service' }} />
+  return <LegalPageTemplate label="Legal" title="Privacy Policy" updated={`${LEGAL_DOCUMENTS.privacy.effectiveDate} · Version ${LEGAL_DOCUMENTS.privacy.version}`} intro="This policy describes what personal information Overlay handles, why it is used, whom it is shared with, and the choices available to users." sections={sections} crossLink={{ href: '/terms', label: 'Terms of Service' }} />
 }
