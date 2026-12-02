@@ -66,6 +66,10 @@ export class LocalHostSandboxInstance implements SandboxInstance {
         `${this.name} can't type into commands yet. Ask the user to update Overlay Desktop on it. Commands that need no input still work.`)
     }
     if (command === 'browser') this.assertBrowserAction(args.action)
+    if (command === 'ui' && !this.computer.capability.features.includes('desktop_ui')) {
+      throw new LocalComputerError('desktop_ui_unsupported',
+        `${this.name} can't use apps through their accessibility tree yet. Ask the user to update Overlay Desktop on it. Until then, use computer_screenshot and computer_input.`)
+    }
     return await this.send({ kind: 'driver', command, args }, DRIVER_ACTION_TIMEOUT_MS)
   }
 

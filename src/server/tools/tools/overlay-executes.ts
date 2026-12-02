@@ -13,6 +13,7 @@ import {
 import type { SandboxInstance } from '@overlay/sandbox-runtime'
 import {
   computerInputDriverCommand,
+  computerUiText,
   computerTerminalDriverArgs,
   editComputerTextFile,
   lineChanges,
@@ -22,6 +23,7 @@ import {
   type ComputerFileAccess,
   type ComputerFileEdit,
   type ComputerInputAction,
+  type ComputerUiAction,
   type ComputerTerminalAction,
   computerTerminalDriverCommand,
   computerTerminalStatus,
@@ -1682,7 +1684,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export type { ComputerBrowserAction, ComputerInputAction, ComputerTerminalAction }
+export type { ComputerBrowserAction, ComputerInputAction, ComputerTerminalAction, ComputerUiAction }
 
 const COMPUTER_ACTION_APPROVAL_MESSAGE =
   "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto."
@@ -1724,7 +1726,7 @@ function isComputerUserInControlResult(
 
 export async function executeComputerActionWithApproval<T>(
   options: Pick<OverlayToolsOptions, 'approvalMode' | 'computerApprovalContext'>,
-  toolName: 'computer_input' | 'computer_browser' | 'computer_exec' | 'computer_terminal' | 'computer_recording' | 'chrome_browser',
+  toolName: 'computer_input' | 'computer_browser' | 'computer_ui' | 'computer_exec' | 'computer_terminal' | 'computer_recording' | 'chrome_browser',
   input: unknown,
   operate: () => Promise<T>,
 ): Promise<T | { success: false; error: 'approval_required'; message: string }> {
@@ -1810,6 +1812,39 @@ export async function executeComputerInput(
     return { success: true as const, acknowledgement: `${input.action.replace('_', ' ')} completed.` }
   } catch (err) {
     return computerErrorResult(err, 'Computer input failed')
+  }
+}
+
+const COMPUTER_UI_LOCAL_ONLY =
+  'computer_ui works only on the user\'s own Mac (target "local"), not on a cloud Computer. On the cloud Computer, use '
+  + 'computer_browser for websites and computer_screenshot with computer_input for other apps.'
+
+/**
+ * Apps on the user's Mac through the accessibility tree (agent-desktop in the Agent Host). Without a target it goes to
+ * the Mac, since a cloud Computer has no such driver. The host holds a click on a control named like sending or deleting
+ * until the agent passes confirm: true, which the approval rules then send to the person.
+ */
+export async function executeComputerUi(
+  options: OverlayToolsOptions,
+  input: ComputerUiAction & { target?: ComputerTarget },
+) {
+  const { target: requested, ...action } = input
+  const target = requested ?? options.computerTarget ?? 'local'
+  if (target === 'cloud') return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
+  const resolved = await computerInstanceFor(options, { target, toolName: 'computer_ui' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const result = await resolved.operate(
+      async (instance) => isLocalHostSandboxInstance(instance)
+        ? await runComputerDriverCommand(instance, 'ui', action as Record<string, unknown>)
+        : null,
+      120_000,
+    )
+    if (!result) return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
+    if (result.success === false) return result
+    return { success: true as const, action: action.action, text: computerUiText(action.action, result), computerId: resolved.computer.id }
+  } catch (err) {
+    return computerErrorResult(err, 'The app action failed')
   }
 }
 

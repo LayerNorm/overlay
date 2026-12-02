@@ -242,6 +242,7 @@ export function getDescriptiveToolLabel(
     computer_open_url: 'Opening a URL on the computer',
     computer_screenshot: 'Taking a screenshot of the computer',
     computer_input: 'Interacting with the computer',
+    computer_ui: 'Using an app on the Mac',
     computer_browser: 'Controlling the browser on the computer',
     chrome_browser: 'Using your browser',
     computer_terminal: 'Managing a terminal session on the computer',

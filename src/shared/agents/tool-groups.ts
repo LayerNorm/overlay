@@ -227,6 +227,8 @@ const LATER_GROUP_MEMBERS: ReadonlyArray<{ grantedBy: readonly string[]; adds: r
     grantedBy: ['computer_exec', 'computer_read_file', 'computer_write_file', 'computer_list_files', 'computer_open_url'],
     adds: ['computer_screenshot', 'computer_input', 'computer_browser', 'computer_terminal', 'computer_publish_file', 'computer_recording', 'computer_edit_file', 'computer_view_image'],
   },
+  // Using Mac apps through the accessibility tree joined the computer groups.
+  { grantedBy: ['computer_exec', 'computer_read_file', 'computer_write_file', 'computer_list_files', 'computer_open_url'], adds: ['computer_ui'] },
   // Preserve later-added grants for saved full-toolbox agents, using the retired browser id only as a migration marker.
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_agents', 'ask_agent', 'read_agent_reply', 'resolve_assignment', 'post_message'] },
   { grantedBy: ['ask_agent'], adds: ['resolve_assignment', 'read_agent_reply'] },

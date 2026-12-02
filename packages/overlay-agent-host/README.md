@@ -8,7 +8,7 @@ Node.js 24 or newer is required. Overlay's one-copy command supplies a pinned No
 when the machine's default `node` is older:
 
 ```sh
-npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.10.0 \
+npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.11.0 \
   overlay-agent-host connect <enrollment-code> \
   --server https://overlay.works \
   --kind vps \
@@ -25,6 +25,9 @@ screen, input and an Overlay Chrome profile, within the folders you approve. Wit
 host starts no third-party agent at all; `config.json` then has `"localTools": true` and `"adapters": []`.
 On macOS, screenshots and input need the Screen Recording and Accessibility permissions of the app or
 terminal that starts the host. Overlay Desktop does this from Settings → Desktop → This computer.
+On macOS, agents also use apps through their accessibility tree with
+[agent-desktop](https://github.com/vercel-labs/agent-desktop) (Apache-2.0), which this package pins; it needs the same
+Accessibility permission. Its install script never needs to run: the host calls the prebuilt binary directly.
 
 Browser enrollment writes a restartable `config.json` beside the private connection state. The
 credential remains in the mode-0600 connection store rather than the JSON file:
@@ -78,7 +81,7 @@ network URL:
 The equivalent enrollment form is:
 
 ```sh
-npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.10.0 \
+npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.11.0 \
   overlay-agent-host connect <enrollment-code> \
   --server https://overlay.works \
   --kind vps \
@@ -102,9 +105,9 @@ Terminal closes and returns after login or process failure. Use the exact config
 `connect`:
 
 ```sh
-npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.10.0 \
+npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.11.0 \
   overlay-agent-host service install --config "$HOME/.overlay/agent-host/config.json"
-npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.10.0 \
+npx --yes --package node@24 --package @layernorm/overlay-agent-host@0.11.0 \
   overlay-agent-host service status --config "$HOME/.overlay/agent-host/config.json"
 ```
 

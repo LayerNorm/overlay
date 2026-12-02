@@ -12,6 +12,13 @@ Input failures keep the stable user-facing message and include bounded exit, tim
 
 Workspace members with access to a Computer can take control while it is ready. The takeover records the controlling user and timestamp. Agent input, browser writes, and URL opening are blocked until control is released. Screenshots, browser snapshots and tabs, terminal sessions, and shell commands remain available. A completed stop or deletion clears the takeover state.
 
+## Apps on a Mac
+
+`computer_ui` is not part of this driver: it runs only on a person's Mac, through agent-desktop in the Agent Host
+(`local-computer.md`). On a cloud Computer it returns `not_available_here` without waking the machine, so agents use
+`computer_browser` and coordinates there. Its risky-name check (`COMPUTER_UI_RISKY_NAME` in the bridge protocol) adds
+trash, erase, discard, empty and uninstall to the browser's list, because those are how Mac apps name deleting.
+
 ## Risky browser clicks
 
 The browser driver inspects referenced elements and pixel-click targets before clicking. Submit controls and names that look like posting, sending, purchasing, deleting, or other consequential actions require a second call with `confirm: true`. Personal Chat uses the durable AgentRun approval flow for these actions. Pixel clicks outside the browser or on non-browser windows proceed normally because they cannot be inspected as page controls.
@@ -56,7 +63,7 @@ Browser-writing actions share the desktop input lock. Snapshot and tab listing a
 
 ## Approvals
 
-Typing and key presses through `computer_input`, and typing or pressing keys through `computer_browser`, require approval in personal Chat. Confirmed clicks on risky browser controls also require approval in personal Chat. The existing agent-run approval flow stores the request and displays its tool name. Calls without an approval-capable personal run fail closed with `approval_required` before accessing the computer. Unattended automations deny approval-required calls and never execute them.
+Typing and key presses through `computer_input`, typing or pressing keys through `computer_browser`, and typing, setting values or pressing keys through `computer_ui` require approval in personal Chat. Confirmed clicks on risky browser controls also require approval in personal Chat. The existing agent-run approval flow stores the request and displays its tool name. Calls without an approval-capable personal run fail closed with `approval_required` before accessing the computer. Unattended automations deny approval-required calls and never execute them.
 
 Screenshots, navigation, scrolling, and ordinary clicks remain unapproved. Risky browser controls are inspected before a coordinate click, so reading and scrolling feeds stay fluid.
 

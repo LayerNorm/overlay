@@ -19,6 +19,7 @@ import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
 import { isCommandOutputLog, keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
+import { LocalDesktopUi, findAgentDesktop, type AgentDesktopPaths } from './local-tools-desktop-ui.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import type { StructuredLogger } from './logger.js'
@@ -39,6 +40,8 @@ export type LocalToolsOptions = {
   browser?: LocalBrowser
   /** Where the full logs of shortened commands are saved. A private thread has its own, deleted with it. */
   outputDirectory?: string
+  /** The agent-desktop binary for `computer_ui`; found beside the host or in its package when left out. Tests pass a fake. */
+  agentDesktop?: AgentDesktopPaths | null
 }
 
 /** Executes Overlay tool calls on this machine. It needs no ACP adapter or third-party harness. */
@@ -49,6 +52,7 @@ export class LocalToolExecutor {
   private readonly browser: LocalBrowser
 
   private lastGrantRefresh = 0
+  private desktopUi?: Promise<LocalDesktopUi | null>
 
   constructor(private readonly options: LocalToolsOptions) {
     this.platform = options.platform ?? process.platform
@@ -61,6 +65,7 @@ export class LocalToolExecutor {
     const features: LocalToolFeature[] = ['exec', 'files', 'terminal', 'file_replace', 'exec_output']
     if (this.platform !== 'win32') features.push('terminal_input')
     if (this.platform === 'darwin') features.push('screenshot', 'input')
+    if (await this.ui()) features.push('desktop_ui')
     if (await LocalBrowser.findBinary()) features.push('browser', 'browser_debug')
     return {
       version: LOCAL_TOOLS_VERSION,
@@ -106,7 +111,7 @@ export class LocalToolExecutor {
       case 'write_file': return await writeLocalFile(grant, request)
       case 'replace_file': return await replaceLocalFile(grant, request)
       case 'list_files': return await listLocalFiles(grant, request)
-      case 'driver': return await this.driver(request.command, request.args, grant)
+      case 'driver': return await this.driver(request.command, request.args, grant, signal)
       // Only the Chrome extension serves these; the server never sends one to a machine.
       case 'browser': throw new LocalToolFailure('unsupported', 'This computer does not serve browser requests.')
     }
@@ -121,7 +126,17 @@ export class LocalToolExecutor {
     if (this.platform !== 'darwin') throw new LocalToolFailure('desktop_unsupported', 'Screen control is available on macOS only.')
   }
 
-  private async driver(command: string, args: Record<string, unknown>, grant: FilesystemGrant): Promise<Record<string, unknown>> {
+  /** agent-desktop on a Mac, or null where there is none. */
+  private ui(): Promise<LocalDesktopUi | null> {
+    this.desktopUi ??= (async () => {
+      if (this.platform !== 'darwin') return null
+      const paths = this.options.agentDesktop === undefined ? await findAgentDesktop(this.platform) : this.options.agentDesktop
+      return paths ? new LocalDesktopUi(paths, join(this.options.stateDirectory, 'local-tools', 'agent-desktop')) : null
+    })()
+    return this.desktopUi
+  }
+
+  private async driver(command: string, args: Record<string, unknown>, grant: FilesystemGrant, signal?: AbortSignal): Promise<Record<string, unknown>> {
     switch (command) {
       case 'capabilities': this.requireMac(); return await macDesktopCapabilities()
       case 'screenshot': this.requireMac(); return await macScreenshot()
@@ -133,6 +148,11 @@ export class LocalToolExecutor {
       case 'click': case 'move': case 'drag': case 'type': case 'key': case 'scroll':
         this.requireMac()
         return await macInput(command, args)
+      case 'ui': {
+        const ui = await this.ui()
+        if (!ui) throw new LocalToolFailure('desktop_unsupported', 'Using apps through the accessibility tree is available on macOS only. Use computer_screenshot and computer_input.')
+        return await ui.run(args, signal)
+      }
       case 'browser_ensure': return await this.browser.ensure()
       case 'browser': return await this.browser.run(args)
       case 'open_url': return await this.openUrl(args.url)

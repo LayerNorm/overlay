@@ -14,6 +14,11 @@ import {
   COMPUTER_EDIT_FILE_DESCRIPTION,
   COMPUTER_TERMINAL_INPUT_DESCRIPTION,
   COMPUTER_VIEW_IMAGE_DESCRIPTION,
+  COMPUTER_UI_DESCRIPTION,
+  computerUiFields,
+  computerUiText,
+  computerUiVariants,
+  type ComputerUiAction,
   browserActionText,
   COMPUTER_BROWSER_DEBUG_DESCRIPTION,
   computerBrowserFields,
@@ -211,7 +216,7 @@ export function privateComputerTools(options: {
         'take a snapshot, then act using its element refs. Typing, focus and navigation can replace page elements; take a fresh ' +
         'snapshot after page changes and before reusing refs. If stale_browser_ref is returned, no action occurred: take a new ' +
         'snapshot and choose the current target. For a potentially consequential click, call click with confirm: true so the ' +
-        'person can approve it. ' + COMPUTER_BROWSER_DEBUG_DESCRIPTION.trim() + (platform === 'darwin' ? ' Use computer_screenshot and computer_input for other apps.' : ''),
+        'person can approve it. ' + COMPUTER_BROWSER_DEBUG_DESCRIPTION.trim() + (platform === 'darwin' ? ' Use computer_ui for other apps.' : ''),
       inputSchema: computerToolInputSchema(computerBrowserFields, computerBrowserVariants),
       needsApproval: needsApproval('computer_browser'),
       execute: async (input) => {
@@ -269,6 +274,23 @@ export function privateComputerTools(options: {
         if (typeof result.error === 'string') return result
         return { success: true, acknowledgement: `${action.action.replace('_', ' ')} completed.` }
       },
+    })
+    tools.computer_ui = tool({
+      description: COMPUTER_UI_DESCRIPTION.trim(),
+      inputSchema: computerToolInputSchema(computerUiFields, computerUiVariants),
+      needsApproval: needsApproval('computer_ui'),
+      execute: async (input) => {
+        const action = computerUiVariants.parse(input) as ComputerUiAction
+        const result = await driver('ui', action)
+        if (typeof result.error === 'string') return result
+        return { success: true, action: action.action, text: computerUiText(action.action, result) }
+      },
+      toModelOutput: ({ output }) => ({
+        type: 'text',
+        value: typeof output?.text === 'string' ? output.text
+          : typeof output?.message === 'string' ? output.message
+            : typeof output?.error === 'string' ? output.error : 'The action failed.',
+      }),
     })
   }
 

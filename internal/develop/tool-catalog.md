@@ -17,7 +17,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Automations | `list_automations`, `draft_automation_from_chat`, `create_automation`, `update_automation`, `pause_automation`, `delete_automation` |
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
-| Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_edit_file`, `computer_view_image`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
+| Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_edit_file`, `computer_view_image`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_ui` (the person's Mac only), `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
 | Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
@@ -37,7 +37,17 @@ request selects these Computer tools; it cannot bypass Computer availability or
 approvals. Old saved browser-only grants do not automatically gain Computer
 permissions.
 
-Every `computer_*` tool except `computer_recording` also runs on the user's own connected Mac (Settings →
+`computer_ui` uses apps on the person's Mac through their accessibility tree (agent-desktop in the Agent Host; see
+`local-computer.md`). The agent takes a `snapshot` of one app or window (or uses `find`), then acts on a ref from it:
+`click`, `type`, `set_value`, `select`, `toggle`, `expand`, `collapse` or `scroll`; `press` sends keys, and `apps`,
+`windows`, `focus` and `launch` find and open apps. Ref actions don't move the pointer or take focus. Typing, values and
+keys need approval in Ask. A click, choice or switch on a control whose name looks like sending, posting, buying or
+deleting is held until the agent passes `confirm: true`, which then needs approval like a risky `computer_input`
+click. Trees are marked as untrusted for the model and never logged. Without a target it goes to the Mac; on a cloud
+Computer it answers `not_available_here`. It joined the computer groups through `LATER_GROUP_MEMBERS`. Screenshots and
+`computer_input` stay as the fallback when a tree is empty or unclear.
+
+Every `computer_*` tool except `computer_recording` and `computer_ui` also runs on the user's own connected Mac (Settings →
 Desktop → This Mac) through its Agent Host. Each takes an optional `target`:
 `local` for the Mac, `cloud` for the cloud Computer; without one a bound cloud
 Computer is used and the Mac is the fallback. A connected Mac also makes the

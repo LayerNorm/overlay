@@ -1,6 +1,10 @@
 # Computer and browser use
 
-Status: Proposed 2026-12-02. Nothing is built. Phase 1 continues `CHROME_WEB_STORE_SUBMISSION.md`; Phases 2–4 are new.
+Status: Phase 2 is built on a branch (draft PR, not merged, not released): `computer_ui`, agent-desktop 1.3.1 in Agent
+Host 0.11.0 and Overlay Desktop, and `ax-helper` removed. Untested: the real-Mac check below (Finder rename, System
+Settings toggle, Mail send after approval), which needs a Mac that granted Overlay Desktop Accessibility, and a signed,
+notarized desktop build with the new binaries. Phase 1 continues `CHROME_WEB_STORE_SUBMISSION.md`; Phases 3–4 are not
+started.
 
 ## Goal
 
