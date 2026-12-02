@@ -5,6 +5,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - Move every 8.x copy of the `ws` WebSocket library to 8.23.0 for a high-severity memory exhaustion advisory (GHSA-37g9-w4hg-h9qr). Convex and viem pin an older `ws` exactly, so only their copy is overridden; React Native and other 7.x users are untouched.
+- Stop retrying cleanup every 30 minutes for cloud computers that Boat no longer has. Cleanup now recognizes Boat's 404 by its status; when no final usage was saved, it flags the record for review once and checks daily, without guessing a charge or closing the record.
 - Stop threads from jumping when people scroll up and an older reply above changes height. Entrance animations kept a transform after they finished, which could stop Chrome from keeping the reader's place, and an older setting for off-screen messages kept outdated heights.
 - Log a safe code, the provider's status and the step when a cloud computer can't be stopped or deleted. Logs hid the cause, so repeated cleanup failures couldn't be explained; provider messages stay hidden.
 - Prepare Desktop 0.9.0 with Agent Host 0.10.0, which is now on npm. It lets private threads be any length, adds search and memory of older messages on this computer, and lets runs continue past 60 steps and one hour.
