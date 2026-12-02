@@ -175,6 +175,7 @@ open in a new tab there.
 | Agents and agent threads | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
+| Personal channels (one person and their agents) | Yes | Not yet | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |

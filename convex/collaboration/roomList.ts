@@ -14,14 +14,17 @@ const MAX_PAGE = 500
  * automation chats are excluded (they live under their agent); personal AI chats come from the personal chat list.
  * Every membership is read and sorted before the page is cut, so a newly active room is never crowded out; `limit`
  * grows as the sidebar asks for more, and `hasMore` says whether older rooms remain. Null without workspace access.
+ * Workspace mode lists workspace rooms and Personal mode the viewer's personal channels, never both.
  */
 export const list = query({
   args: {
     workspaceId: v.string(),
     kind: v.union(v.literal('dm'), v.literal('channel'), v.literal('all')),
+    /** Workspace rooms by default; `personal` lists the viewer's personal channels (Personal mode). */
+    scope: v.optional(v.union(v.literal('personal'), v.literal('workspace'))),
     limit: v.optional(v.number()),
   },
-  handler: async (ctx, { workspaceId, kind, limit }) => {
+  handler: async (ctx, { workspaceId, kind, scope = 'workspace', limit }) => {
     const pageSize = Math.max(1, Math.min(MAX_PAGE, Math.floor(limit ?? DEFAULT_PAGE)))
     let viewer
     try {
@@ -40,6 +43,7 @@ export const list = query({
         const type = conversation.conversationType
         return conversation.workspaceId === workspaceId && !conversation.deletedAt && !conversation.isAutomation && !conversation.agentId
           && (type === 'dm' || type === 'channel') && (kind === 'all' || type === kind)
+          && (conversation.scope === 'personal') === (scope === 'personal')
       })
       .sort((left, right) => right.lastModified - left.lastModified)
     const page = await Promise.all(rooms.slice(0, pageSize).map(async conversation => ({

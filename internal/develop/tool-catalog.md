@@ -174,7 +174,8 @@ moves to the workspace; the workspace connects its own account. Connectors work 
 
 An agent summoned in a room others can read does not bring the person's private reach into it. A room is shared when more
 than one person is in it, or when it is a channel anyone in the workspace can read; a chat between one person and an agent,
-and a private channel with one person, are not. A workspace automation's thread counts the same way: the automation runs
+and a private channel with one person (including every personal channel, which can never take a second person), are
+not. A workspace automation's thread counts the same way: the automation runs
 for the whole workspace, so it gets workspace reach only, whoever created it (`workspaceAutomationForThread` in
 `convex/lib/roomAudience.ts`; an archived one keeps the scope it was archived from). The server decides this from the
 conversation (`conversationAudienceIsShared`, read through `src/server/agents/shared-room.ts`, fail-closed: if it cannot

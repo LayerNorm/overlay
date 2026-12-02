@@ -5,7 +5,7 @@ import { usePathname, type ReadonlyURLSearchParams } from 'next/navigation'
 import type { AutomationDetail } from '@overlay/app-core'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { usePanelScope } from '@/hooks/use-panel-scope'
-import { normalizeChatViewForScope, readWorkspacePathScope } from '@/shared/workspaces/routing'
+import { chatViewScope, normalizeChatViewForScope, readWorkspacePathScope } from '@/shared/workspaces/routing'
 import { parsePanelScope } from '@/shared/workspaces/panel-scope'
 import { resetRuntimeState } from './conversation-runtime-utils'
 import type { ConversationRuntime, ConversationUiState } from '../chat-interface/types'
@@ -76,9 +76,7 @@ export function useChatRouteController({
   const automationConversationId = selectedAutomation?.conversationId || null
   const hasAutomationContext = mode === 'automate' && Boolean(automationIdParam)
   const viewParam = searchParams?.get('view')
-  const viewScope = viewParam === 'dms' || viewParam === 'channels' || viewParam === 'workspace-chats'
-    ? 'workspace'
-    : viewParam === 'personal' ? 'personal' : null
+  const viewScope = chatViewScope(viewParam)
   const routeScope = readWorkspacePathScope(pathname)
     ?? parsePanelScope(searchParams?.get('scope'))
     ?? viewScope
@@ -107,7 +105,7 @@ export function useChatRouteController({
 
     const view = routeScope
       ? normalizeChatViewForScope(routeScope, viewParam)
-      : viewParam && ['personal', 'workspace-chats', 'dms', 'channels'].includes(viewParam)
+      : viewParam && ['personal', 'personal-channels', 'workspace-chats', 'dms', 'channels'].includes(viewParam)
         ? viewParam
         : null
     if (view) params.set('view', view)
@@ -260,7 +258,7 @@ export function useChatRouteController({
     if (hideSidebar) return
     const params = new URLSearchParams()
     const view = searchParams?.get('view')
-    if (view && ['personal', 'workspace-chats', 'dms', 'channels'].includes(view)) params.set('view', view)
+    if (view && ['personal', 'personal-channels', 'workspace-chats', 'dms', 'channels'].includes(view)) params.set('view', view)
 
     const query = params.toString()
     const href = buildWorkspaceHref(null, `/app/chat${query ? `?${query}` : ''}`, routeScope)

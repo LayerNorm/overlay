@@ -62,7 +62,8 @@ marks, agent avatars, navigation, model menus and live replies.
 - Agents are creatures, except the default Overlay agent, which is the `OverlayMark`. Use the record's `isDefault`, never a name or color.
 - Never show Projects or Knowledge as sidebar sections. Memories are in Settings.
 - Never put logos on tool rows or pulse a mark. Support reduced motion. Stream text in complete formatted chunks, without flicker.
-- Make prototypes as standalone HTML in `internal/plans/mockups/` before adding app code or routes. Use `artifacts/` only when asked, and never force-add it. Workspace mockups start from the real app shell: follow `internal/plans/mockups/README.md`, and commit the source, never the built page.
+- Make prototypes as one standalone HTML file in `internal/plans/mockups/` before adding app code or routes, never a `feature.mjs` patch bundle. Copy the real app shell, tokens and spacing by looking at the built app (`internal/plans/mockups/README.md`). Use `artifacts/` only when asked, and never force-add it.
+- Use Claude in Chrome for every browser step (mockups, QA, previews), never the in-app browser pane. If `file://` is blocked, serve the folder with `python3 -m http.server`. Don't ask the owner to unblock browser access.
 
 ## Documentation
 

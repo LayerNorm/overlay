@@ -288,6 +288,7 @@ export const state = query({
             slug: conversation.channelSlug ?? '',
             topic: conversation.channelTopic,
             visibility: conversation.channelVisibility ?? 'public',
+            scope: conversation.scope === 'personal' ? 'personal' as const : 'workspace' as const,
             participantCount: participants.length,
             createdAt: conversation.createdAt,
             updatedAt: conversation.updatedAt ?? conversation.lastModified,

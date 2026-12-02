@@ -154,7 +154,7 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
 
       />
     )
-  } else if (view === 'channels' && conversationId) {
+  } else if ((view === 'channels' || view === 'personal-channels') && conversationId) {
     content = (
       <DirectMessageExperience
         key={`channel:${conversationId}`}
@@ -165,8 +165,8 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
 
       />
     )
-  } else if (view === 'dms' || view === 'channels') {
-    content = <CollaborationViewEmptyState view={view} />
+  } else if (view === 'dms' || view === 'channels' || view === 'personal-channels') {
+    content = <CollaborationViewEmptyState view={view === 'dms' ? 'dms' : 'channels'} />
   } else {
     content = <ChatExperience {...props} />
   }
@@ -174,7 +174,7 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
     <ConversationDetailScopeGate
       routeKey={resourceRouteKey}
       status={scopeRouteStatus}
-      pending={view === 'dms' || view === 'channels' ? <ConversationRouteSkeleton /> : <ChatRouteSkeleton hideHeader={props.hideHeader} />}
+      pending={view === 'dms' || view === 'channels' || view === 'personal-channels' ? <ConversationRouteSkeleton /> : <ChatRouteSkeleton hideHeader={props.hideHeader} />}
       fallback={(
         <ChatSurfaceEmptyState
           icon={Mail}
