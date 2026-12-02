@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix chat search showing members the names and messages of private channels they aren't in. Search now covers only rooms you're in, your own chats and public workspace channels, so personal channels stay private too. Personal channels also no longer offer a share link.
 - Add channels to Personal mode: one person and any of their agents (their Chief, their own agents and workspace agents) in one room, so several agents can work together on personal work. No other person can ever join one, so agents there keep the person's private memories, files and connections, and personal channels never show up in Workspace mode.
 - Agents now make feature mockups as one standalone HTML file instead of `feature.mjs` patch bundles, and use Claude in Chrome for every browser step. `AGENTS.md` and the mockups README say so.
 - Accept the high tar advisory GHSA-25mm-r35j-6hgm in the production audit until 2026-12-15, because e2b, our only tar user, needs tar 7 and never runs the affected sync extraction. Remove the picomatch exception, whose advisory was withdrawn, so the daily audit of `main` passes again.

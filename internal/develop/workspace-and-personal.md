@@ -77,7 +77,9 @@ person can ever join, and nobody else's personal agent either: creating one and 
 with one person is not shared (`isSharedRoom`), so agents there keep personal reach and what they learn is the person's.
 Its name is unique among the person's own personal channels. It lists only under Personal → Chats → Channels
 (`roomList:list` with `scope: 'personal'`; the workspace channel API and Workspace mode never list it), its notifications
-carry `conversationScope: 'personal'` so badges and Activity open it in Personal, and it never moves to Workspace.
+carry `conversationScope: 'personal'` so badges and Activity open it in Personal, and it never moves to Workspace or
+offers a share link. Chat search (`channels:searchWorkspaceChats`) only reads rooms the person is in, their own chats
+and public workspace channels.
 
 **Global search shows scope.** Search results carry `scope` (`search/browse:mentions`; DMs and workspace channels count as
 Workspace, AI chats use their own scope). A result from the other mode than the one the person is in gets a `ScopeTag`,
