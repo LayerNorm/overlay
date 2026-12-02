@@ -257,7 +257,8 @@ export function RoomHeaderActions({
             onSearch()
           }}
         />
-        {currentParticipant?.role === 'moderator' ? (
+        {/* A personal channel is for its creator only, so it offers no share link. */}
+        {currentParticipant?.role === 'moderator' && collab.channel?.scope !== 'personal' ? (
           <MenuButton
             icon={Share2}
             label="Share"

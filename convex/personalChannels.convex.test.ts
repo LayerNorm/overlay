@@ -16,6 +16,7 @@ const addParticipant = makeFunctionReference<'mutation'>('collaboration/directMe
 const roomList = makeFunctionReference<'query'>('collaboration/roomList:list')
 const roomState = makeFunctionReference<'query'>('collaboration/rooms:state')
 const roomScope = makeFunctionReference<'query'>('collaboration/rooms:scope')
+const searchChats = makeFunctionReference<'query'>('collaboration/channels:searchWorkspaceChats')
 
 beforeAll(() => { process.env.INTERNAL_API_SECRET = secret })
 
@@ -164,6 +165,31 @@ describe('where personal channels show up', () => {
     expect(await alice.query(roomState, { workspaceId: W, conversationId } as never)).toMatchObject({ channel: { scope: 'personal', visibility: 'private' } })
     expect(await t.withIdentity({ subject: 'bob' }).query(roomScope, { workspaceId: W, conversationId } as never)).toBeNull()
     expect(await t.withIdentity({ subject: 'bob' }).query(roomState, { workspaceId: W, conversationId } as never)).toBeNull()
+  })
+
+  test('search never finds someone else’s personal or private channel, by name or by message', async () => {
+    const t = await seed()
+    const personal = await create(t, 'alice', { name: 'secret plans', principalIds: ['p-alice-chief'] })
+    const privateRoom = await t.mutation(createChannel, { serverSecret: secret, workspaceId: W, actorUserId: 'alice', name: 'secret hiring', visibility: 'private' } as never) as Created
+    const open = await t.mutation(createChannel, { serverSecret: secret, workspaceId: W, actorUserId: 'alice', name: 'secret santa', visibility: 'public' } as never) as Created
+    await t.run(async (ctx) => {
+      for (const room of [personal.conversationId, privateRoom.conversationId]) {
+        await ctx.db.insert('conversationMessages', {
+          conversationId: room as never, userId: 'alice', authorKind: 'human', authorPrincipalId: 'p-alice', turnId: `t-${room}`, role: 'user',
+          mode: 'act', content: 'the number is 42', contentType: 'text', status: 'completed', createdAt: now, updatedAt: now,
+        } as never)
+      }
+    })
+    const search = (actorUserId: string, query = 'secret') => t.query(searchChats, { serverSecret: secret, workspaceId: W, actorUserId, query } as never) as Promise<Array<{ conversationId: string }>>
+    const bobSees = (await search('bob')).map((row) => row.conversationId)
+    expect(bobSees).not.toContain(personal.conversationId)
+    expect(bobSees).not.toContain(privateRoom.conversationId)
+    expect(bobSees).toContain(open.conversationId)
+    expect(await search('bob', 'number is 42')).toEqual([])
+    expect((await search('alice', 'number is 42')).map((row) => row.conversationId).sort())
+      .toEqual([personal.conversationId, privateRoom.conversationId].sort())
+    const aliceSees = (await search('alice')).map((row) => row.conversationId)
+    expect(aliceSees).toEqual(expect.arrayContaining([personal.conversationId, privateRoom.conversationId, open.conversationId]))
   })
 
   test('agents keep personal reach there, because only one person can read it', async () => {

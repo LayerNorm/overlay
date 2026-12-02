@@ -467,18 +467,20 @@ export const searchWorkspaceChats = query({
       .withIndex('by_workspaceId_principalId_status', (q) => (
         q.eq('workspaceId', args.workspaceId).eq('principalId', principal.principalId).eq('status', 'active')
       )).collect()
+    const memberOf = new Set(participants.map((row) => row.conversationId))
+    // Readable: rooms the actor is in, their own AI chats, and public workspace channels anyone can join. Private and
+    // personal channels the actor is not in never match, by title or by message.
+    const readable = (c: (typeof titleMatches)[number]) => memberOf.has(c._id)
+      || ((c.conversationType ?? 'personal') === 'personal' && c.userId === args.actorUserId)
+      || (c.conversationType === 'channel' && c.channelVisibility === 'public' && c.scope !== 'personal')
     const accessibleIds = new Set<Id<'conversations'>>([
-      ...participants.map((row) => row.conversationId),
-      ...titleMatches
-        .filter((c) => c.userId === args.actorUserId || c.conversationType === 'channel')
-        .map((c) => c._id),
+      ...memberOf,
+      ...titleMatches.filter(readable).map((c) => c._id),
     ])
 
     const results: Array<Record<string, unknown> & { createdAt: number }> = []
     for (const conversation of titleMatches) {
-      // Include channels (visible to all workspace members) and personal
-      // conversations owned by the actor.
-      if (conversation.conversationType === 'channel' || conversation.userId === args.actorUserId) {
+      if (readable(conversation)) {
         results.push({
           conversationId: conversation._id,
           conversationType: conversation.conversationType ?? 'personal',
