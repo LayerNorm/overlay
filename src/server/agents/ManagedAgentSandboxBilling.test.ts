@@ -829,6 +829,77 @@ test('cleanup alerts say which step failed and the provider status', async () =>
   }
 })
 
+test('a 404 whose message does not say not found counts as missing, and saved final usage still settles and releases', async () => {
+  const notFound = Object.assign(new Error('provider text without the usual words'), { status: 404, code: 'not_found' })
+  const final = { id: 'sandbox-reference:0', startedAt: 0, wallTimeMs: 60_000, complete: true, resources: { vcpus: 2, memoryGiB: 0.5 } }
+  const lease = leaseFixture({ provider: 'e2b', status: 'cleanup_failed', cleanupAfter: 100_000, usage: {
+    meteredUsage: {}, meteredProviderReference: 'sandbox-reference', meterVersion: 0,
+    lastProviderEvidence: { stopped: true, providerReference: 'sandbox-reference', observedAt: 100_000, usage: { executions: [final] } },
+    lastPayer: { scope: 'workspace', userId: 'user', workspaceId: 'workspace', billingAccountId: 'billing' },
+  } })
+  const updates: Array<Record<string, unknown>> = []
+  const alerts: SandboxAlertType[] = []
+  const charges: Array<Record<string, unknown>> = []
+  const service = new ManagedAgentSandboxBilling({
+    now: () => 190_000,
+    policy: {} as never,
+    runtime: () => ({ ...runtimeWithUsage(() => ({ wallTimeMs: 0 })), provider: 'e2b', reconnect: async () => { throw notFound } }),
+    repository: {
+      listSandboxLeases: async (args: { statuses: string[] }) => args.statuses.includes('cleanup_failed') ? [lease] : [],
+      getSandboxLease: async () => lease,
+      getActiveSandboxLease: async () => null,
+      meterSandboxLease: async (input: Record<string, unknown>) => { charges.push(input); return { applied: true, meterVersion: 1 } },
+      updateSandboxLease: async (args: Record<string, unknown>) => { updates.push(args); return { ...lease, ...args } },
+    } as never,
+    reportSandboxAlert: (type) => { alerts.push(type) },
+  })
+  const { ticks } = await service.meterLeases()
+  assert.equal(ticks[0]?.outcome, 'released')
+  assert.equal(charges.length, 1)
+  assert.equal(updates.at(-1)?.status, 'released')
+  assert.deepEqual(alerts, [])
+})
+
+test('a missing machine with no saved final usage is held for review once, then checked daily without new alerts', async () => {
+  const notFound = Object.assign(new Error('provider text without the usual words'), { status: 404, code: 'not_found' })
+  let lease = leaseFixture({ provider: 'box', status: 'cleanup_failed', cleanupAfter: 100_000, usage: { meteredUsage: {}, meteredProviderReference: 'sandbox-reference' } })
+  const updates: Array<Record<string, unknown>> = []
+  const alerts: Array<{ type: SandboxAlertType; context: SandboxAlertContext }> = []
+  const service = new ManagedAgentSandboxBilling({
+    now: () => 190_000,
+    policy: {} as never,
+    runtime: () => ({ provider: 'box', capabilities: {} as never, reconnect: async () => { throw notFound }, deleteSnapshot: async () => undefined } as unknown as SandboxRuntime),
+    repository: {
+      listSandboxLeases: async (args: { statuses: string[] }) => args.statuses.includes('cleanup_failed') ? [lease] : [],
+      getSandboxLease: async () => lease,
+      getActiveSandboxLease: async () => null,
+      meterSandboxLease: async () => { throw new Error('nothing to bill') },
+      updateSandboxLease: async (args: Record<string, unknown>) => {
+        updates.push(args)
+        lease = { ...lease, ...(args as Partial<AgentSandboxLease>) }
+        return lease
+      },
+    } as never,
+    reportSandboxAlert: (type, context) => { alerts.push({ type, context }) },
+  })
+  const first = await service.meterLeases()
+  assert.equal(first.ticks[0]?.outcome, 'cleanup_failed')
+  assert.equal(first.ticks[0]?.reason, 'provider_missing_needs_review')
+  assert.equal(updates[0]?.status, 'cleanup_failed', 'The record is not released, because a 404 can mean another account')
+  assert.equal(updates[0]?.cleanupAfter, 190_000 + 24 * 60 * 60_000)
+  assert.deepEqual((updates[0]?.usage as { cleanupReview?: unknown }).cleanupReview, {
+    reason: 'provider_missing_needs_review', flaggedAt: 190_000, failureCode: 'not_found',
+  })
+  assert.equal((updates[0]?.usage as { meteredProviderReference?: unknown }).meteredProviderReference, 'sandbox-reference')
+  assert.deepEqual(alerts.map(({ type }) => type), ['cleanup_needs_review'])
+  assert.deepEqual([alerts[0]?.context.failureCode, alerts[0]?.context.failureStatus, alerts[0]?.context.failureStep], ['not_found', 404, 'reconnect'])
+
+  await service.meterLeases()
+  assert.equal(alerts.length, 1, 'A flagged lease does not alert again on its daily check')
+  assert.equal(updates[1]?.usage, undefined)
+  assert.equal(updates[1]?.cleanupAfter, 190_000 + 24 * 60 * 60_000)
+})
+
 test('Computer idle-stop cleanup failures emit cleanup alerts', async () => {
   const alerts: Array<{ type: SandboxAlertType; context: SandboxAlertContext }> = []
   const lease = leaseFixture({

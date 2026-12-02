@@ -116,6 +116,22 @@ touch it if a customer explicitly requires a Postgres app-data backend.
 - [ ] **MCP approval gate (Overlay tools called by Claude Code / Codex over MCP) still lets the agent move on.** `mcp-approval-gate.ts` waits 25 s for the answer, then returns "waiting for approval, call again" and the agent keeps responding meanwhile (hosts time MCP calls out in about a minute). The permission cards for the agent's own shell/file/tool requests now stop the transcript at the card (`partsUntilPendingRequest`); this path needs a real pause (progress notifications to extend the host's timeout, or holding the call until answered). Cards stay; improve, do not remove (owner, 2026-10-07).
 - [ ] **Hold the agent's own output while a card is pending, on the host.** Today only the view stops at the card; sibling tool calls the agent started in parallel still run and appear after the answer.
 
+## Unlimited threads (released 2026-12-01)
+
+Web, Convex, Agent Host 0.10.0 and Desktop 0.9.0 are released. Mobile build 24 (1.0.0) is uploaded for TestFlight; it hasn't gone to App Store review. How it works: `internal/develop/long-threads.md`.
+
+- [ ] **Prove the speed targets.** Single runs at 100,000 messages had no jumps, but don't prove "within 10% of 100". Agent Host deep search (1.5 ms) and starting a delete (49 ms) miss it.
+- [ ] **Test what wasn't covered:** Safari, Firefox and screen readers; channels, DMs and reply threads past one page; Show the full reply, Progress and Changes, and turn and account deletion on a Preview; private threads on a connected API key and runs over an hour; production threads past 30 messages.
+- [ ] **Mobile:** test on a phone, Android, VoiceOver, live Convex, very large replies and 100,000 messages. Pins and Saved don't open their message, message links and exact-message notifications aren't supported, and a half-typed answer is lost if its page unloads. Personal chats on iOS 17 and earlier draw every loaded row; check momentum scrolling on a phone first.
+- [ ] **Explain a 212 px move** seen once in a 30-message agent thread and not seen again.
+- [ ] **Costs to watch:** asking about a fact from message 1 in an 800,000-token chat cost about 10 cents on a cheap model. Branching a long thread indexes every copied message for search.
+- [ ] **Remove old code** once nothing live needs it: desktop's old-host paths (`private-threads-legacy.ts`, `!supportsPages()`) now that 0.9.0 bundles host 0.10.0; web's support for desktop apps older than 0.9.0 after the minimum version moves; `getMessagesSince`, `getPublicByToken`, `getContextSummary`, `upsertContextSummary`, the old summary table and `ActContextService` fallback. Keep `rooms.messages` and `personal.getMessages` while released mobile apps use them.
+- [ ] **Private thread search** can miss text in languages written without spaces.
+
+## Dependency exceptions
+
+- [ ] **Remove `minimumReleaseAgeExcludes = ["cross-spawn"]` from `bunfig.toml` after 2026-12-06 03:57 UTC**, and keep the 7.1.2 pin. Desktop's bundle still has cross-spawn 7.0.6 (Windows-only flaw); Dependabot PR 751 updates it.
+
 ## Carried over from finished plans (2026-11-28)
 
 These plans' main work merged and the plans were deleted. Git history has the full plans. This is what they listed as unfinished; check current code before starting an item.

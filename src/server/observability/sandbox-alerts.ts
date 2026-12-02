@@ -10,6 +10,7 @@ export type SandboxAlertType =
   | 'idle_stop_failed'
   | 'stop_failed'
   | 'cleanup_failed'
+  | 'cleanup_needs_review'
 
 export type SandboxAlertContext = Partial<SandboxFailure> & {
   leaseId?: string
