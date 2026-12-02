@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useMutation } from 'convex/react'
 import { Check } from 'lucide-react'
 import { Button, DialogFrame } from '@overlay/ui/primitives'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
@@ -8,7 +9,8 @@ import { AgentCreature } from '@/components/orb/Creature'
 import { useAgentDirectory } from '@/hooks/use-agent-directory'
 import { agentModeForViewer } from '@/shared/agents/last-agent-by-workspace'
 import { pinChiefs } from '@/shared/agents/chief-identity'
-import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import { api } from '../../../../convex/_generated/api'
+import type { Id } from '../../../../convex/_generated/dataModel'
 
 /**
  * The agents a personal channel can hold (internal/develop/workspace-and-personal.md): the viewer's own agents and
@@ -120,6 +122,7 @@ export function toggleIn(set: ReadonlySet<string>, id: string): Set<string> {
 /** Adds agents to a personal channel; people are never offered. */
 export function AddChannelAgentsDialog({
   open,
+  workspaceId,
   conversationId,
   channelName,
   memberPrincipalIds,
@@ -127,6 +130,7 @@ export function AddChannelAgentsDialog({
   onAdded,
 }: {
   open: boolean
+  workspaceId: string
   conversationId: string
   channelName: string
   memberPrincipalIds: readonly string[]
@@ -137,6 +141,7 @@ export function AddChannelAgentsDialog({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const addParticipant = useMutation(api.collaboration.rooms.addParticipant)
 
   async function add() {
     if (selected.size === 0 || busy) return
@@ -144,7 +149,7 @@ export function AddChannelAgentsDialog({
     setError(null)
     try {
       for (const principalId of selected) {
-        await overlayAppClient.conversations.addParticipant(conversationId, principalId)
+        await addParticipant({ workspaceId, conversationId: conversationId as Id<'conversations'>, principalId })
       }
       setSelected(new Set())
       onAdded()
