@@ -230,6 +230,9 @@ jobs:
             next-v1-${{ runner.os }}-${{ hashFiles('bun.lock', 'next.config.*', 'tsconfig.json') }}-
       - name: Build
         run: bun run build
+      # Prerendered shells on nonce paths may only inline allowed scripts, or the nonce CSP blocks hydration.
+      - name: Verify static shell inline scripts
+        run: bun run check:static-shell-scripts
       # Only main seeds the compiler cache. PR and merge-queue saves are scoped to
       # their own refs, cannot help other PRs and evicted main's caches.
       - name: Save Next.js compiler cache
