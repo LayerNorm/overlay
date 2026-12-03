@@ -109,13 +109,9 @@ export async function checkLocalFiles(
   for (const project of projects.values()) {
     const wanted = new Set(project.files)
     if (project.tsc && project.tsconfig) {
-      const started = Date.now()
-      const ran = await runNode(options.node, [project.tsc, '--noEmit', '--pretty', 'false', '-p', project.tsconfig], project.root, options)
-      const run: CheckRun = { source: 'typescript', project: project.root, seconds: Math.round((Date.now() - started) / 1000) }
-      if (ran.timedOut) run.timedOut = true
-      else if (ran.code !== 0 && ran.code !== 1 && ran.code !== 2) run.failed = firstLine(ran.stderr || ran.stdout) || `tsc exited with ${ran.code}.`
-      for (const found of parseTypeScript(ran.stdout, project.root)) {
-        if (wanted.has(found.file)) diagnostics.push(found)
+      const { run, found } = await runTypeScript(project.tsc, project.tsconfig, project.root, options)
+      for (const one of found) {
+        if (wanted.has(one.file)) diagnostics.push(one)
         else elsewhere++
       }
       runs.push(run)
@@ -139,6 +135,18 @@ export async function checkLocalFiles(
     omitted: Math.max(0, diagnostics.length - DIAGNOSTICS_MAX_RESULTS),
     elsewhere, runs, unchecked,
   }
+}
+
+async function runTypeScript(tsc: string, tsconfig: string, root: string, options: { node: string; environment: NodeJS.ProcessEnv; signal?: AbortSignal }) {
+  const started = Date.now()
+  const ran = await runNode(options.node, [tsc, '--noEmit', '--pretty', 'false', '-p', tsconfig], root, options)
+  const run: CheckRun = { source: 'typescript', project: root, seconds: Math.round((Date.now() - started) / 1000) }
+  const found = parseTypeScript(ran.stdout, root)
+  if (ran.timedOut) run.timedOut = true
+  else if (ran.code !== 0 && ran.code !== 1 && ran.code !== 2) run.failed = firstLine(ran.stderr || ran.stdout) || `tsc exited with ${ran.code}.`
+  // A project-wide error (a missing type library, a broken tsconfig) has no file, so it becomes the run's failure.
+  else if (ran.code !== 0 && found.length === 0) run.failed = firstLine(globalTypeScriptErrors(ran.stdout) || ran.stderr || ran.stdout) || `tsc exited with ${ran.code}.`
+  return { run, found }
 }
 
 function firstLine(text: string): string {
@@ -184,6 +192,11 @@ export function parseTypeScript(output: string, root: string): Diagnostic[] {
     })
   }
   return found
+}
+
+/** `error TS2688: Cannot find …` lines, which belong to no file. */
+export function globalTypeScriptErrors(output: string): string {
+  return output.split('\n').filter(line => /^(error|warning) TS\d+: /.test(line.trim())).join('\n')
 }
 
 /** ESLint's JSON format, or null when the output isn't it (a crash or a missing config). */

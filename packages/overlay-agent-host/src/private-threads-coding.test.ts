@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { MockLanguageModelV4 } from 'ai/test'
 import { fixture, finish, owner, reply, usage } from './fixtures/private-thread'
-import { parseEslint, parseTypeScript } from './local-tools-diagnostics'
+import { globalTypeScriptErrors, parseEslint, parseTypeScript } from './local-tools-diagnostics'
 import { LocalToolExecutor } from './local-tools'
-import { TurnCheckpoint, latestCheckpoint, undoCheckpoint } from './private-threads-checkpoints'
+import { TurnCheckpoint, checkpointsRoot, latestCheckpoint, undoCheckpoint } from './private-threads-checkpoints'
 
 const hasRg = spawnSync('rg', ['--version']).status === 0
 const posix = process.platform !== 'win32'
@@ -165,8 +165,37 @@ test('a private turn’s file tools are checkpointed and the service undoes them
     assert.equal(await readFile(join(base, 'notes.txt'), 'utf8'), 'mine\n')
     assert.equal((await f.service.handle({ method: 'checkpoint', owner, threadId: 'p1' })).checkpoint, null)
     // Deleting the thread deletes any copies.
+    index = 0
+    await f.send('Write notes again', 'auto')
+    assert.equal((await readdir(checkpointsRoot(join(base, 'state')))).length, 1)
     await f.service.handle({ method: 'delete', owner, threadId: 'p1' })
+    assert.deepEqual(await readdir(checkpointsRoot(join(base, 'state'))), [])
   } finally { await f.cleanup() }
+})
+
+test('copies that can’t be deleted keep the thread’s tombstone, so the next start retries them', { skip: !posix || process.getuid?.() === 0 }, async () => {
+  let index = 0
+  const shared = new MockLanguageModelV4({
+    doStream: async () => stream([
+      call('w1', 'computer_write_file', { path: join(f.base, 'notes.txt'), contents: 'agent\n' }), reply('Done.'),
+    ][Math.min(index++, 1)]!),
+    doGenerate: async () => ({ content: [{ type: 'text', text: 'Title' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }),
+  })
+  const f = await fixture(shared)
+  const root = checkpointsRoot(join(f.base, 'state'))
+  try {
+    await f.send('Write notes', 'auto')
+    await chmod(root, 0o500)
+    await f.service.handle({ method: 'delete', owner, threadId: 'p1' })
+    assert.deepEqual(f.store.deleting(), ['p1'])
+    await chmod(root, 0o700)
+    // What a restart does for a cut-off delete.
+    const { PrivateThreadService } = await import('./private-threads')
+    const restarted = new PrivateThreadService({ store: f.store, stateDirectory: join(f.base, 'state'), createModel: () => shared, contextWindow: async () => 200_000, emit: () => undefined })
+    await (restarted as unknown as { resumedDeletes: Promise<unknown> }).resumedDeletes
+    assert.deepEqual(f.store.deleting(), [])
+    assert.deepEqual(await readdir(root), [])
+  } finally { await chmod(root, 0o700).catch(() => undefined); await f.cleanup() }
 })
 
 test('diagnostics run the project’s own tsc and eslint and keep only the checked files', { skip: !posix }, async () => {
@@ -195,11 +224,17 @@ test('diagnostics run the project’s own tsc and eslint and keep only the check
     assert.deepEqual(result.unchecked, [join(f.base, 'notes.md')])
     assert.deepEqual(result.runs.map(run => [run.source, run.failed ?? null]), [['typescript', null], ['eslint', null]])
     await assert.rejects(executor.check([]), /at least one/)
+    // A project-wide tsc error has no file: it fails the run instead of reading as no problems.
+    await writeFile(join(root, 'node_modules', 'typescript', 'bin', 'tsc'),
+      `process.stdout.write("error TS2688: Cannot find type definition file for 'missing'.\\n"); process.exit(2)`)
+    const global = await executor.check([join(root, 'src', 'a.ts')])
+    assert.equal(global.runs[0]?.failed, "error TS2688: Cannot find type definition file for 'missing'.")
   } finally { await f.cleanup() }
 })
 
 test('diagnostic parsers read tsc lines and ESLint JSON, and reject other output', () => {
   assert.deepEqual(parseTypeScript('/r/a.ts(1,2): error TS1: Boom\nnoise', '/x').map(found => [found.file, found.code]), [['/r/a.ts', 'TS1']])
+  assert.equal(globalTypeScriptErrors('a.ts(1,1): error TS1: x\nerror TS2688: Missing\n'), 'error TS2688: Missing')
   assert.equal(parseEslint('Oops! Something went wrong'), null)
   assert.deepEqual(parseEslint('[]'), [])
 })

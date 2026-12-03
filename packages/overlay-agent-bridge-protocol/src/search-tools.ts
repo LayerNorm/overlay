@@ -79,6 +79,10 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
+/**
+ * Every step joins with `&&`, so a failed download or checksum stops before anything is extracted. `set -e` can't do
+ * this: the subshell runs under `|| true`, which turns it off.
+ */
 function cloudInstallBranch(target: SearchToolTarget): string {
   return searchToolArchives(target).map(archive => [
     `__ov_get ${shellQuote(archive.url)} "$__ov_t/${archive.tool}.tgz"`,
@@ -89,7 +93,7 @@ function cloudInstallBranch(target: SearchToolTarget): string {
     `cp "$__ov_t/${archive.folder}/${archive.tool}" "$__ov_d/.${archive.tool}.$$"`,
     `chmod 755 "$__ov_d/.${archive.tool}.$$"`,
     `mv -f "$__ov_d/.${archive.tool}.$$" "$__ov_d/${archive.tool}"`,
-  ].join('; ')).join('; ')
+  ].join(' && ')).join(' && ')
 }
 
 /**
@@ -102,7 +106,6 @@ export function cloudAgentPrelude(): string {
   return [
     `__ov_d="$HOME/.local/share/overlay/${SEARCH_TOOLS_FOLDER}"`,
     'if [ ! -x "$__ov_d/rg" ] || [ ! -x "$__ov_d/fd" ]; then (',
-    '  set -e',
     '  __ov_get() { if command -v curl >/dev/null 2>&1; then curl -fsSL --max-time 60 -o "$2" "$1"; else wget -q -T 60 -O "$2" "$1"; fi; }',
     '  __ov_t=$(mktemp -d); trap \'rm -rf "$__ov_t"\' EXIT; mkdir -p "$__ov_d"',
     '  case "$(uname -m)" in',

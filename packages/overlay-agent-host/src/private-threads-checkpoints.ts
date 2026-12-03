@@ -167,9 +167,9 @@ export async function undoCheckpoint(stateDirectory: string, threadId: string, t
   })
 }
 
-/** With the thread: its copies can hold anything its files held. A failure leaves them for the next delete. */
-export async function deleteCheckpoints(stateDirectory: string, threadId: string): Promise<void> {
-  await rm(threadFolder(stateDirectory, threadId), { recursive: true, force: true }).catch(() => undefined)
+/** With the thread: its copies can hold anything its files held. False when they're still there. */
+export async function deleteCheckpoints(stateDirectory: string, threadId: string): Promise<boolean> {
+  return await rm(threadFolder(stateDirectory, threadId), { recursive: true, force: true }).then(() => true, () => false)
 }
 
 /** The service's `checkpoint` and `undo` requests, for a thread its owner has been checked for. */

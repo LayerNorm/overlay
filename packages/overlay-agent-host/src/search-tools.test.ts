@@ -126,6 +126,26 @@ test('agent commands see AI_AGENT, and tests never download the tools', { skip: 
   }
 })
 
+test('a cloud archive with the wrong checksum is never extracted, and the command still runs', { skip: posixOnly }, async () => {
+  const base = await mkdtemp(join(tmpdir(), 'overlay-prelude-sum-'))
+  try {
+    const bin = join(base, 'bin')
+    await mkdir(bin)
+    const log = join(base, 'log')
+    // A download that "succeeds" with the wrong bytes, a sha256sum that refuses them, and a tar that records being run.
+    await writeFile(join(bin, 'curl'), `#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done; echo bad > "$2"\n`)
+    await writeFile(join(bin, 'sha256sum'), `#!/bin/sh\nexit 1\n`)
+    await writeFile(join(bin, 'tar'), `#!/bin/sh\necho tar >> ${JSON.stringify(log)}\n`)
+    await writeFile(join(bin, 'uname'), `#!/bin/sh\necho x86_64\n`)
+    for (const name of ['curl', 'sha256sum', 'tar', 'uname']) await run('chmod', ['755', join(bin, name)])
+    const { stdout } = await run('/bin/sh', ['-c', cloudAgentCommand('echo ran')], { env: { HOME: base, PATH: `${bin}:/bin:/usr/bin` } })
+    assert.equal(stdout, 'ran\n')
+    await assert.rejects(readFile(log, 'utf8'))
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
 test('the cloud prelude is valid sh and leaves the command unchanged', { skip: posixOnly }, async () => {
   const command = 'printf "%s|%s" "$AI_AGENT" "$1"'
   const script = cloudAgentCommand(command)

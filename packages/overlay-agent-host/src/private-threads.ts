@@ -201,7 +201,7 @@ export class PrivateThreadService {
     if (run) { run.controller.abort(); await run.done }
     await this.stopTitle(request.threadId)
     const deleted = store.startDelete(request.owner, request.threadId)
-    if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId), deleteCheckpoints(this.options.stateDirectory, request.threadId)])
+    if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId)])
     this.openReplies.delete(request.threadId)
     if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
     return { deleted }
@@ -485,9 +485,9 @@ export class PrivateThreadService {
 
   /** One batch at a time, so other threads keep running. Quitting leaves the rest for the next start. */
   private async finishDelete(threadId: string): Promise<void> {
-    // Logs can hold secrets. If they can't be deleted, the messages still are, and the next start tries the logs again.
-    const logsLeft = !await deleteThreadOutput(this.options.stateDirectory, threadId)
-    if (logsLeft) this.options.log?.('Saved command logs of a deleted thread could not be deleted yet.')
+    // Logs and file copies can hold secrets. If they can't be deleted, the messages still are, and the kept tombstone retries them.
+    const logsLeft = (await Promise.all([deleteThreadOutput(this.options.stateDirectory, threadId), deleteCheckpoints(this.options.stateDirectory, threadId)])).includes(false)
+    if (logsLeft) this.options.log?.('Saved command logs or file copies of a deleted thread could not be deleted yet.')
     while (!this.closing && this.options.store.deleteNext(threadId, logsLeft)) await setImmediate()
   }
 
