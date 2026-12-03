@@ -8,6 +8,9 @@ import {
   COMPUTER_EDIT_FILE_DESCRIPTION,
   COMPUTER_TERMINAL_INPUT_DESCRIPTION,
   COMPUTER_VIEW_IMAGE_DESCRIPTION,
+  COMPUTER_UI_DESCRIPTION,
+  computerUiFields,
+  computerUiVariants,
   COMPUTER_BROWSER_DEBUG_DESCRIPTION,
   computerBrowserFields,
   computerBrowserUrlSchema,
@@ -53,6 +56,7 @@ import {
   executeComputerExec,
   executeComputerBrowser,
   executeComputerInput,
+  executeComputerUi,
   executeComputerTerminal,
   executeComputerListFiles,
   executeComputerOpenUrl,
@@ -119,6 +123,7 @@ function withoutTarget<T extends { target?: unknown }>(input: T): Omit<T, 'targe
 // Inputs and approval rules are shared with private threads in the Agent Host.
 const computerInputSchema = computerToolInputSchema({ ...computerInputFields, target: computerTargetSchema }, computerInputVariants, ['target'])
 const computerBrowserSchema = computerToolInputSchema({ ...computerBrowserFields, target: computerTargetSchema }, computerBrowserVariants, ['target'])
+const computerUiSchema = computerToolInputSchema({ ...computerUiFields, target: computerTargetSchema }, computerUiVariants, ['target'])
 const computerTerminalSchema = computerToolInputSchema({ ...computerTerminalFields, target: computerTargetSchema }, computerTerminalVariants, ['target'])
 
 /**
@@ -1016,7 +1021,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       tools.computer_read_file = tool({
       description:
         'Read a text file from the bound computer’s filesystem, or some of its lines (up to 256KB). Returns the revision that computer_edit_file needs. ' +
-        'Search with rg in computer_exec when it is installed.',
+        'Search with rg, and find files with fd, in computer_exec.',
       inputSchema: z.object({ ...computerReadFileFields, target: computerTargetSchema }),
       execute: async (input) => {
         assertToolAllowed('computer_read_file')
@@ -1197,6 +1202,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       tools.computer_input = tool({
         description:
           'Interact with the visible desktop using coordinates from the latest computer_screenshot. ' +
+          'On the user\'s Mac, prefer computer_ui, which finds controls by name; use this when its tree is empty or unclear. ' +
           'Take a screenshot before choosing coordinates and after each action to verify the result. ' +
           'Risky coordinate clicks require confirm: true after approval. ' +
           'click, double_click, right_click, and move require x and y; drag requires from and to; ' +
@@ -1219,6 +1225,34 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       })
     }
 
+    if (shouldExposeTool('computer_ui')) {
+      tools.computer_ui = tool({
+        description: COMPUTER_UI_DESCRIPTION + 'It works on the user\'s own Mac only, never on a cloud Computer.',
+        inputSchema: computerUiSchema,
+        ...(options.computerApprovalContext !== undefined
+          ? { needsApproval: (input) => toolRequiresApproval('computer_ui', input, { approvalMode: options.approvalMode }) }
+          : {}),
+        execute: async (input) => {
+          assertToolAllowed('computer_ui')
+          const parsed = computerUiVariants.parse(withoutTarget(input))
+          return await executeComputerActionWithApproval(
+            options,
+            'computer_ui',
+            parsed,
+            () => executeComputerUi(options, { ...parsed, target: input.target }),
+          )
+        },
+        toModelOutput: ({ output }) => ({
+          type: 'text',
+          value: 'text' in output && typeof output.text === 'string'
+            ? output.text
+            : 'message' in output && typeof output.message === 'string'
+              ? output.message
+              : 'error' in output ? String(output.error) : 'The app action failed.',
+        }),
+      })
+    }
+
     if (shouldExposeTool('computer_browser')) {
       tools.computer_browser = tool({
         description:
@@ -1228,7 +1262,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           'Serve local HTML over a verified HTTP(S) origin; file:// URLs are unsupported. ' +
           'For a potentially consequential click, call click with confirm: true so the user can approve it. ' +
           COMPUTER_BROWSER_DEBUG_DESCRIPTION +
-          'Use computer_screenshot and computer_input for non-browser apps or controls absent from a fresh snapshot. The user sees the same browser in Open desktop.',
+          'For other apps on the user\'s Mac use computer_ui; use computer_screenshot and computer_input for controls absent from a fresh snapshot. The user sees the same browser in Open desktop.',
         inputSchema: computerBrowserSchema,
         ...(options.computerApprovalContext !== undefined
           ? { needsApproval: (input) => toolRequiresApproval('computer_browser', input, { approvalMode: options.approvalMode }) }

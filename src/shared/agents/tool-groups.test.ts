@@ -102,6 +102,7 @@ test('the computer group maps to all computer tool ids', () => {
     'computer_recording',
     'computer_screenshot',
     'computer_terminal',
+    'computer_ui',
     'computer_view_image',
     'computer_write_file',
   ])

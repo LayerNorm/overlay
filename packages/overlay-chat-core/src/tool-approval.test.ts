@@ -59,3 +59,8 @@ test('characters that could disguise an action are shown as codes', () => {
   assert.equal(visibleText('one\n\ttwo é 日本'), 'one\n\ttwo é 日本')
   assert.equal(describeToolApproval('computer_exec', { command: `ls${rightToLeft}` }).code, 'ls\\u{202e}')
 })
+
+test('an approval for an app on the Mac says what it does', () => {
+  assert.equal(describeToolApproval('computer_ui', { action: 'click', ref: '@s1:e2', confirm: true }).title, 'Click in an app on your Mac')
+  assert.equal(describeToolApproval('computer_ui', { action: 'set_value', ref: '@s1:e2', value: 'x' }).title, 'Change a value in an app on your Mac')
+})

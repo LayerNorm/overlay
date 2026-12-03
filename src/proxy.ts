@@ -143,6 +143,11 @@ const NONCE_INELIGIBLE_PREFIXES = ['/app/home', '/app/pricing', '/app/manifesto'
 
 export function isNonceEligiblePath(pathname: string): boolean {
   if (process.env.SECURITY_CSP_NONCE?.trim().toLowerCase() !== 'true') return false
+  return isNoncePolicyPath(pathname)
+}
+
+/** The paths that get a nonce once `SECURITY_CSP_NONCE` is on. The static shell check reads this without the flag. */
+export function isNoncePolicyPath(pathname: string): boolean {
   if (NONCE_INELIGIBLE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
     return false
   }

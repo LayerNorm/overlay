@@ -50,6 +50,8 @@ const LOCAL_MCP_FEATURE = 'overlay-private-local-mcp-servers'
 const QUESTIONS_FEATURE = 'overlay-private-thread-questions'
 /** The bundled host's ready message names this when it returns pages and keeps the history itself (protocol 2, 0.10.0 and later). */
 const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
+/** The bundled host names this when it keeps per-turn file checkpoints (`checkpoint` and `undo`). */
+const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
 const MAX_PROTOCOL_VERSION = 2
 const START_TIMEOUT_MS = 15_000
 /** This app's own server, with its own signed-in session. */
@@ -101,6 +103,11 @@ class PrivateThreadsService {
   /** Pages, sends without history and activity need a bundled Agent Host with protocol 2 (0.10.0 and later). */
   supportsPages(): boolean {
     return this.hostHas(THREAD_PAGES_FEATURE)
+  }
+
+  /** Undoing a turn's file changes needs a bundled Agent Host that keeps checkpoints. */
+  supportsUndo(): boolean {
+    return this.supportsPages() && this.hostHas(THREAD_UNDO_FEATURE)
   }
 
   /** Read from the bundled file, because the page asks before the host starts. */
@@ -277,6 +284,20 @@ class PrivateThreadsService {
   async search(input: Input<'localThreads.search'>): Promise<Results['localThreads.search']> {
     this.requirePages()
     return await this.request({ method: 'search', ...input })
+  }
+
+  async checkpoint(input: Input<'localThreads.checkpoint'>): Promise<Results['localThreads.checkpoint']> {
+    this.requireUndo()
+    return await this.request({ method: 'checkpoint', ...input })
+  }
+
+  async undo(input: Input<'localThreads.undo'>): Promise<Results['localThreads.undo']> {
+    this.requireUndo()
+    return await this.request({ method: 'undo', ...input })
+  }
+
+  private requireUndo(): void {
+    if (!this.supportsUndo()) throw new Error('Update Overlay to undo changes. Nothing was changed.')
   }
 
   private requirePages(): void {

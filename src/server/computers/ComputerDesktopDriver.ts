@@ -8,7 +8,7 @@ import {
   type SandboxInstance,
 } from '@overlay/sandbox-runtime'
 import { logger } from '@/server/observability/logger'
-import { browserActionText, type LocalDriverCommand } from '@layernorm/overlay-agent-bridge-protocol'
+import { browserActionText, cloudAgentPrelude, type LocalDriverCommand } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalComputerError } from './local/LocalComputerService'
 import { isLocalHostSandboxInstance, type LocalHostSandboxInstance } from './local/LocalHostSandboxInstance'
 
@@ -308,8 +308,9 @@ export async function runComputerDriverCommand(
   const requireDesktop = options.requireDesktop !== false
   const timeoutMs = options.timeoutMs ?? DRIVER_ACTION_TIMEOUT_MS
   await ensureDriver(instance, requireDesktop)
+  // Cloud terminal sessions get rg, fd and AI_AGENT like computer_exec. A Mac's host sets its own.
   const request = command === 'terminal_start'
-    ? { ...args, terminalCommand: args.command, command }
+    ? { ...args, terminalCommand: args.command, terminalPrelude: cloudAgentPrelude(), command }
     : { ...args, command }
   let result = await runCommand(instance, request, timeoutMs, options.environment)
   let response: Record<string, unknown>

@@ -20,6 +20,9 @@ export function computerCapabilityNote(availableTools: ReadonlySet<string>): str
     availableTools.has('computer_browser')
       ? 'Use computer_browser to drive the browser inside the connected Computer for UI interaction, authenticated browsing, and screenshots. Use available web_search, deep_search, or web_fetch tools for information lookup that does not require browser interaction.'
       : '',
+    availableTools.has('computer_ui')
+      ? 'For apps on the user’s own Mac, use computer_ui: take a snapshot, act on its refs, and snapshot again to check. Fall back to computer_screenshot and computer_input only when its tree is empty or unclear.'
+      : '',
     'Use only explicitly available file tools or computer_exec for Computer filesystem operations. Never claim to read or change a file without a confirming tool result.',
   ].filter(Boolean).join('\n')
 }

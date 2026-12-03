@@ -133,6 +133,28 @@ if (!pythonPath || shellCheck.status !== 0) {
     assert.equal(result.payload.error?.code, 'desktop_busy')
   })
 
+  test('a terminal prelude runs first in the same shell, and only the command is listed', async (t) => {
+    if (spawnSync('sh', ['-c', 'command -v setsid'], { encoding: 'utf8' }).status !== 0) {
+      t.skip('Terminal process-group tests require the Linux setsid utility.')
+      return
+    }
+    const harness = createHarness(t)
+    const started = harness.run('terminal_start', { terminalCommand: 'printf "%s" "$FROM_PRELUDE"', terminalPrelude: 'FROM_PRELUDE=set; export FROM_PRELUDE' })
+    assert.equal(started.status, 0)
+    const id = started.payload.id!
+    t.after(() => rmSync(join(harness.directory, 'computer', 'terminals', id), { recursive: true, force: true }))
+    let read = harness.run('terminal_read', { id })
+    const deadline = Date.now() + 3000
+    while (read.payload.exitCode === null && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      read = harness.run('terminal_read', { id })
+    }
+    assert.equal(read.payload.output, 'set')
+    const listed = harness.run('terminal_list', {}).payload as unknown as { sessions: { id: string; command: string }[] }
+    assert.equal(listed.sessions.find(session => session.id === id)?.command, 'printf "%s" "$FROM_PRELUDE"')
+    assert.equal(harness.run('terminal_start', { terminalCommand: 'true', terminalPrelude: 7 }).payload.error?.code, 'invalid_input')
+  })
+
   test('terminal sessions start, return output and exit status, and cancel process groups', async (t) => {
     if (spawnSync('sh', ['-c', 'command -v setsid'], { encoding: 'utf8' }).status !== 0) {
       t.skip('Terminal process-group tests require the Linux setsid utility.')

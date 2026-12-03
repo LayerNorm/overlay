@@ -49,12 +49,12 @@ never use real customer or workspace data.
 
 ## Making a feature mockup
 
-Start from the canonical mockup instead of drawing the shell. Either change the
-production component on a branch and rebuild, or add the proposed component to
-`overlay-app/routes.tsx` and its data to `overlay-app/fixtures/`. Change only the
-proposed feature; navigation, framing, spacing, typography and light/dark tokens
-come from production. Compare desktop and narrow layouts in both themes before
-sharing.
+A new feature mockup is one standalone `.html` file in this folder. Open the
+canonical mockup in Claude in Chrome and copy its shell, navigation, framing,
+spacing, typography and light/dark tokens; change only the proposed feature.
+Compare desktop and narrow layouts in both themes before sharing. The
+`overlay-app/features/` patch bundles below are older mockups; don't start new
+ones that way.
 
 Open the built file with no address in a fresh browser and reach every screen by
 clicking, in Workspace and Personal. Links straight to a screen hide broken

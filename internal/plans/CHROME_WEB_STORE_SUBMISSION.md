@@ -1,6 +1,6 @@
 # Chrome Web Store submission
 
-Status: In progress. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is implemented on `codex/chrome-store-id`, not merged. Nothing has been submitted for review. The privacy policy text below is not published and needs the owner's or a lawyer's approval.
+Status: In progress. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is merged to `main` (fb4ef7238). The 0.4.1 Store ZIP is built and passes `bun run check`; the owner uploads it. Nothing has been submitted for review. The owner approved the privacy policy text below on 2026-12-02, and it is published as version 2026-12-02 at /privacy.
 
 Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and submits it for review. Never put reviewer credentials in this repository.
 
@@ -9,11 +9,11 @@ Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and sub
 | Step | Who | State |
 | --- | --- | --- |
 | Consent before anything is read from a tab | Agent | Done (PR 741) |
-| Approve and publish the privacy policy changes | Owner or lawyer | Draft below |
+| Approve and publish the privacy policy changes | Owner or lawyer | Done (version 2026-12-02) |
 | Settle the unfinished notes in the live legal pages | Owner or lawyer | Open |
 | Developer account: fee, 2-Step Verification, publisher name, verified email, and an address if required | Owner | Account created; organization verification was open when last checked |
 | Upload an unpublished draft; get its ID and public key | Owner (Chrome blocks extensions on the dashboard) | Done |
-| Use that ID and key, allow that origin to frame the app, and release the web app first | Agent | Built, not merged |
+| Use that ID and key, allow that origin to frame the app, and release the web app first | Agent | Merged to `main` |
 | Upload the 0.4.1 ZIP (`bun run package`) to the same item; it adds the license file | Owner | Open |
 | Reviewer test account and steps | Owner creates the account | Open |
 | Two screenshots (1280x800, made-up data only) | Agent | Made and sent to the owner, not uploaded |
@@ -76,7 +76,7 @@ or let them use.
 authentication information and personal communications (messages, and pages or files that contain them). Decide whether
 the app's account, payment, health, location or other data also needs declaring before certifying anything.
 
-## Privacy policy draft (not published)
+## Privacy policy text (published 2026-12-02)
 
 Give the policy a new version when this is approved: sign-up and checkout record which version people accepted.
 

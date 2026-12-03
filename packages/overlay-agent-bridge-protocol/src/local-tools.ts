@@ -21,6 +21,8 @@ export const LOCAL_TOOL_POLL_WAIT_MAX_MS = 20_000
  */
 export const LOCAL_TOOL_FEATURES = [
   'exec', 'files', 'terminal', 'screenshot', 'input', 'browser', 'file_replace', 'terminal_input', 'exec_output', 'browser_debug',
+  // `computer_ui`: apps and windows through the accessibility tree (the `ui` driver command).
+  'desktop_ui',
 ] as const
 export type LocalToolFeature = (typeof LOCAL_TOOL_FEATURES)[number]
 
@@ -40,6 +42,8 @@ export const LOCAL_DRIVER_COMMANDS = [
   'capabilities', 'screenshot', 'wait', 'click', 'move', 'drag', 'type', 'key', 'scroll',
   'browser_ensure', 'browser', 'open_url',
   'terminal_start', 'terminal_read', 'terminal_write', 'terminal_cancel', 'terminal_list',
+  // Needs the host's `desktop_ui` feature: an older host rejects a command it doesn't know.
+  'ui',
 ] as const
 export type LocalDriverCommand = (typeof LOCAL_DRIVER_COMMANDS)[number]
 

@@ -5,6 +5,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+- Private threads can undo the file changes of their last turn with **Undo last file changes**.
+- Agents in private threads get a read-only search, a short-lived `explore` helper for looking around a codebase, and TypeScript and ESLint checks for the files they changed.
+- Agent commands on this Mac always have ripgrep and fd, even without Homebrew, and set `AI_AGENT=overlay`.
+- The bundled Agent Host is now 0.12.0.
+
+## [0.10.2] - 2026-12-03
+
+- While agents use apps on this Mac, an on-screen Overlay cursor shows each control they click, type into or switch. Your own pointer never moves.
+- Opening an app for an agent no longer brings it to the front.
+- The bundled Agent Host is now 0.11.2.
+
+## [0.10.1] - 2026-12-02
+
+- Agents use apps on this Mac by name, through the accessibility tree, instead of only screenshots and pixel clicks. The pointer doesn't move. Typing, keys and anything that looks like sending, buying or deleting still ask first in Ask, and screenshots remain the fallback.
+- Overlay ships agent-desktop (Apache-2.0), signed and notarized with the app. Overlay still holds the Accessibility permission.
+- The bundled Agent Host is now 0.11.1.
+
 ## [0.9.0] - 2026-12-01
 
 - Private threads can be any length. They load 30 messages at a time as you scroll, save only what is new, and very large messages load in parts. Your existing private threads upgrade the first time the app opens them, and their text doesn't change.

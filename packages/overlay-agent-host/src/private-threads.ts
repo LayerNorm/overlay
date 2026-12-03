@@ -31,8 +31,9 @@ import { answerReply, closeOpenCalls, waitsForPerson } from './private-threads-m
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
-import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
-import { privateComputerTools } from './private-threads-tools.js'
+import { LocalMcpServers, withLocalMcpTools, type LocalMcpTurn } from './private-threads-local-mcp.js'
+import { privateTurnTools } from './private-threads-tools.js'
+import { TurnCheckpoint, checkpointRequest, deleteCheckpoints } from './private-threads-checkpoints.js'
 import { createModel, withImageRecovery } from './private-threads-turn-model.js'
 import { partSize, withoutImages, withoutToolImages } from './private-threads-images.js'
 import { titleFrom, writeTitle } from './private-threads-title.js'
@@ -73,6 +74,8 @@ export type PrivateThreadServiceOptions = {
   /** MCP servers on this computer; tests pass one with a fixture server or a fake connection. */
   localMcp?: LocalMcpServers
   log?: (message: string) => void
+  /** Installs rg and fd for agent commands (`search-tools.ts`). Off in tests, so they never download. */
+  searchTools?: boolean
 }
 
 /**
@@ -133,6 +136,9 @@ export class PrivateThreadService {
         return await this.search(this.owned(request).id, request)
       case 'edits':
         return store.edits(this.owned(request).id, request.after)
+      case 'checkpoint':
+      case 'undo':
+        return await checkpointRequest(this.options.stateDirectory, this.owned(request).id, request, this.runs.has(request.threadId))
       case 'create':
         return this.create(request)
       case 'send':
@@ -258,6 +264,7 @@ export class PrivateThreadService {
       stateDirectory: this.options.stateDirectory,
       outputDirectory: threadOutputDirectory(this.options.stateDirectory, threadId),
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
+      searchTools: this.options.searchTools === true,
     })
     let failure: string | undefined
     // Losing access to Overlay ends the turn like Stop does, but says why.
@@ -291,16 +298,17 @@ export class PrivateThreadService {
         (this.options.contextWindow ?? modelContextWindow)(request.model),
         localProjectInstructions(request.roots),
       ])
-      const computerTools = privateComputerTools({
-        executor, approvalMode: request.approvalMode, abortSignal: signal,
+      const model = withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch))
+      const computerTools = privateTurnTools({
+        executor, approvalMode: request.approvalMode, abortSignal: signal, model, folders: request.roots,
         onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
+        checkpoint: new TurnCheckpoint(this.options.stateDirectory, threadId, turnId),
       })
       const plan = new PrivatePlan(store.plan(threadId), steps => store.savePlan(threadId, steps))
       const controls = privateControlTools({ plan, questions: request.questions === true })
       const ownTools = { ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }
       await this.reply({
-        threadId, contextWindow, signal, plan,
-        model: withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch)),
+        threadId, contextWindow, signal, plan, model,
         instructions: instructionsFor(request, overlay, localMcp, project),
         // Last, so no other tool can take their names.
         tools: { ...withLocalMcpTools(withOverlayTools(ownTools, overlay), localMcp), ...controls },
@@ -477,9 +485,9 @@ export class PrivateThreadService {
 
   /** One batch at a time, so other threads keep running. Quitting leaves the rest for the next start. */
   private async finishDelete(threadId: string): Promise<void> {
-    // Logs can hold secrets. If they can't be deleted, the messages still are, and the next start tries the logs again.
-    const logsLeft = !await deleteThreadOutput(this.options.stateDirectory, threadId)
-    if (logsLeft) this.options.log?.('Saved command logs of a deleted thread could not be deleted yet.')
+    // Logs and file copies can hold secrets. If they can't be deleted, the messages still are, and the kept tombstone retries them.
+    const logsLeft = (await Promise.all([deleteThreadOutput(this.options.stateDirectory, threadId), deleteCheckpoints(this.options.stateDirectory, threadId)])).includes(false)
+    if (logsLeft) this.options.log?.('Saved command logs or file copies of a deleted thread could not be deleted yet.')
     while (!this.closing && this.options.store.deleteNext(threadId, logsLeft)) await setImmediate()
   }
 
@@ -536,14 +544,6 @@ export class PrivateThreadService {
     await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
     await this.localMcp.shutdown()
   }
-}
-
-/** Local MCP tools are named `server__tool`, so they never take the name of a computer or Overlay tool. */
-function withLocalMcpTools(tools: ToolSet, localMcp: LocalMcpTurn | null): ToolSet {
-  if (!localMcp) return tools
-  const merged: ToolSet = { ...tools }
-  for (const [name, definition] of Object.entries(localMcp.tools)) if (!(name in merged)) merged[name] = definition
-  return merged
 }
 
 function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null, project: string): string {

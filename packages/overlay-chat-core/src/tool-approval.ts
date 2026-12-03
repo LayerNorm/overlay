@@ -44,11 +44,12 @@ function valueText(key: string, value: unknown): string {
 
 const INPUT_TITLES: Record<string, string> = {
   type: 'Type', key: 'Press keys', press: 'Press keys', click: 'Click', double_click: 'Double-click',
-  right_click: 'Right-click', select: 'Choose an option',
+  right_click: 'Right-click', select: 'Choose an option', set_value: 'Change a value', toggle: 'Switch',
 }
 
 const PLACES: Record<string, string> = {
   computer_input: 'on the computer',
+  computer_ui: 'in an app on your Mac',
   computer_browser: 'in the agent’s browser',
   chrome_browser: 'in your Chrome',
 }

@@ -72,3 +72,13 @@ test('screen recordings only need approval when stop makes them public', () => {
   assert.equal(toolRequiresApproval('computer_recording', { action: 'stop', id: 'r-000000000000', public: true }), true)
   assert.equal(toolRequiresApproval('computer_recording', { action: 'stop', id: 'r-000000000000', public: true }, { approvalMode: 'auto' }), false)
 })
+
+test('apps on the Mac ask before typing, keys and confirmed clicks', () => {
+  const ref = '@s1:e2'
+  assert.equal(toolRequiresApproval('computer_ui', { action: 'snapshot', app: 'Finder' }), false)
+  assert.equal(toolRequiresApproval('computer_ui', { action: 'click', ref }), false)
+  assert.equal(toolRequiresApproval('computer_ui', { action: 'click', ref, confirm: true }), true)
+  assert.equal(toolRequiresApproval('computer_ui', { action: 'type', ref, text: 'x' }), true)
+  assert.equal(toolRequiresApproval('computer_ui', { action: 'press', keys: 'return' }), true)
+  assert.equal(toolRequiresApproval('computer_ui', { action: 'press', keys: 'return' }, { approvalMode: 'auto' }), false)
+})

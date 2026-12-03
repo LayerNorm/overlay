@@ -35,7 +35,8 @@ export function localTerminalsRoot(stateDirectory: string): string {
 export class LocalTerminals {
   private starting: Promise<unknown> = Promise.resolve()
 
-  constructor(private readonly root: string) {}
+  /** `environment` gives each started command its environment; stopping and reading sessions needs none. */
+  constructor(private readonly root: string, private readonly environment: () => Promise<NodeJS.ProcessEnv> = async () => process.env) {}
 
   private directory(id: unknown): string {
     if (typeof id !== 'string' || !ID_PATTERN.test(id)) throw new LocalToolFailure('invalid_input', 'The terminal session id is invalid.')
@@ -105,7 +106,7 @@ export class LocalTerminals {
           input = await open(join(directory, 'stdin'), constants.O_RDWR)
         }
         const child = spawn('/bin/sh', ['-c', wrapper, 'overlay-terminal', command, directory], {
-          cwd, detached: true, stdio: [input?.fd ?? 'ignore', output.fd, output.fd], env: process.env,
+          cwd, detached: true, stdio: [input?.fd ?? 'ignore', output.fd, output.fd], env: await this.environment(),
         })
         const pid = await new Promise<number>((resolvePromise, reject) => {
           child.once('error', reject)

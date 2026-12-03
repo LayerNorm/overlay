@@ -415,11 +415,11 @@ test('computer tools follow the platform and the shared approval rules', async (
   const executor = {} as LocalToolExecutor
   const tools = (platform: NodeJS.Platform, approvalMode: 'ask' | 'auto' = 'ask') =>
     privateComputerTools({ executor, approvalMode, abortSignal: new AbortController().signal, platform })
-  const base = ['computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_terminal', 'computer_view_image', 'computer_write_file', 'harness_wait']
+  const base = ['computer_check', 'computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_search', 'computer_terminal', 'computer_view_image', 'computer_write_file', 'harness_wait']
   assert.deepEqual(Object.keys(tools('win32')).sort(), base)
   assert.deepEqual(Object.keys(tools('linux')).sort(), [...base, 'computer_browser', 'computer_open_url'].sort())
   assert.deepEqual(Object.keys(tools('darwin')).sort(),
-    [...base, 'computer_browser', 'computer_input', 'computer_open_url', 'computer_screenshot'].sort())
+    [...base, 'computer_browser', 'computer_input', 'computer_open_url', 'computer_screenshot', 'computer_ui'].sort())
   const asks = async (set: ReturnType<typeof tools>, name: string, input: unknown) => {
     const needsApproval = set[name]!.needsApproval
     return typeof needsApproval === 'function'
@@ -431,8 +431,17 @@ test('computer tools follow the platform and the shared approval rules', async (
   assert.equal(await asks(mac, 'computer_browser', { action: 'type', ref: 'e1', text: 'hi' }), true)
   assert.equal(await asks(mac, 'computer_input', { action: 'click', x: 1, y: 1 }), false)
   assert.equal(await asks(mac, 'computer_input', { action: 'click', x: 1, y: 1, confirm: true }), true)
+  assert.equal(await asks(mac, 'computer_ui', { action: 'snapshot', app: 'Finder' }), false)
+  assert.equal(await asks(mac, 'computer_ui', { action: 'click', ref: '@s1:e1' }), false)
+  assert.equal(await asks(mac, 'computer_ui', { action: 'click', ref: '@s1:e1', confirm: true }), true)
+  assert.equal(await asks(mac, 'computer_ui', { action: 'type', ref: '@s1:e1', text: 'hi' }), true)
+  assert.equal(await asks(tools('darwin', 'auto'), 'computer_ui', { action: 'press', keys: 'return' }), false)
   assert.equal(await asks(mac, 'computer_terminal', { action: 'read', id: 't-0123456789ab' }), false)
   assert.equal(await asks(mac, 'computer_exec', { command: 'ls' }), true)
+  // Search only reads; checking runs project code, like a command.
+  assert.equal(await asks(mac, 'computer_search', { path: '/', pattern: 'x' }), false)
+  assert.equal(await asks(mac, 'computer_check', {}), true)
+  assert.equal(await asks(tools('darwin', 'auto'), 'computer_check', {}), false)
   const typed = { action: 'write', id: 't-0123456789ab', text: 'y', submit: true, inputOffset: 0 }
   assert.equal(await asks(mac, 'computer_terminal', typed), true)
   assert.equal(await asks(tools('darwin', 'auto'), 'computer_terminal', typed), false)
