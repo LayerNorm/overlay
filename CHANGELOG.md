@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix the iPhone app issues TestFlight testers reported: the tab bar no longer sits on an opaque band with a line through it or splits apart on scroll, agents' tool calls read like the web app ("Searched memory for …") instead of raw tool names, inline code is a soft fill instead of a boxed chip, an agent's waiting work is a badge on its avatar, grouped chat times no longer wrap, and the Agents tab explains what to do when it can't load.
 - Draft a new contributor agreement that assigns copyright in contributions to LayerNorm Inc. instead of licensing it, with a license back to contributors and a feedback license for issues, and require the new version's signature on pull requests. It stays a draft until counsel approves it.
 - Release Desktop 0.11.0 with Agent Host 0.12.0, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
 - Agent commands on cloud Computers and connected Macs now always have ripgrep and fd (pinned, checksum-checked downloads) and set `AI_AGENT=overlay`, so search is fast everywhere and programs know an agent runs them. Private threads gain a read-only search, a short-lived `explore` helper, TypeScript and ESLint checks for changed files, and **Undo last file changes**; these reach Desktop with the next desktop release. Prepares Agent Host 0.12.0. Trying scripted tool calls (codemode) is now a todo.

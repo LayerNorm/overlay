@@ -1,5 +1,5 @@
 import React from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { Platform, View, useWindowDimensions } from 'react-native'
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Host, Image as Symbol, Menu } from '@expo/ui/swift-ui'
@@ -7,6 +7,18 @@ import { accessibilityLabel, contentShape, frame, shapes } from '@expo/ui/swift-
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { MODE_OPTIONS, modeIcon, useMode } from '../../contexts/ModeContext'
+
+/**
+ * On iOS 26 the tab bar is a floating Liquid Glass capsule. UIKit's default
+ * bar appearance still paints an opaque band with a hairline behind it once
+ * content scrolls under (or when a screen has no scroll view), and the capsule
+ * then crosses that line. Keep the bar clear, as it is at the scroll edge, and
+ * let the system's scroll-edge effect keep the capsule legible.
+ */
+const GLASS_TAB_BAR =
+  Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26
+    ? ({ blurEffect: 'none', backgroundColor: 'transparent', shadowColor: 'transparent' } as const)
+    : {}
 
 /** The system tab bar's separate circle on iPhone (iOS 26), measured in points. */
 const MODE_BUTTON = { size: 62, right: 21, aboveHomeIndicator: 19 }
@@ -30,7 +42,9 @@ export default function TabLayout(): React.ReactElement {
   const compact = width < 700
   return (
     <View style={{ flex: 1 }}>
-      <NativeTabs tintColor={theme.foreground} minimizeBehavior="onScrollDown" sidebarAdaptable>
+      {/* The bar never minimizes: minimized, it splits into the current tab and
+          the mode circle at opposite edges with a wide gap between them. */}
+      <NativeTabs tintColor={theme.foreground} minimizeBehavior="never" sidebarAdaptable {...GLASS_TAB_BAR}>
         <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf="checklist" md="checklist" />
           <NativeTabs.Trigger.Label>Work</NativeTabs.Trigger.Label>
