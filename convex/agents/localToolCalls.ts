@@ -81,7 +81,9 @@ export const claimByServer = mutation({
   args: { serverSecret: v.string(), workspaceId: v.string(), environmentId: v.string(), limit: v.number(), now: v.number() },
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
-    await requireLocalEnvironment(ctx, args.workspaceId, args.environmentId)
+    const environment = await requireLocalEnvironment(ctx, args.workspaceId, args.environmentId)
+    // A call queued just before it was turned off waits and expires instead of running.
+    if (environment.pausedAt !== undefined) return []
     const pending = await ctx.db.query('agentLocalToolCalls')
       .withIndex('by_environmentId_status_createdAt', q => q.eq('environmentId', args.environmentId).eq('status', 'pending'))
       .order('asc').take(Math.max(1, Math.min(args.limit, MAX_CLAIM)))

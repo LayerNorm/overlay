@@ -146,7 +146,8 @@ The Chrome extension connects over these routes as an environment of kind `brows
 A person's computers are resources a thread asks for, listed in Settings → Computers with their online state.
 
 - **Off.** The switch sets `agentEnvironments.pausedAt`: `findForUser` (computers and browsers) skips it, the agent
-  is told it is off, and `localToolCalls:enqueueByServer` refuses calls to it (`LOCAL_TOOLS_PAUSED`). Threads running on the computer itself still run; the switch is about other places using it.
+  is told it is off, and `localToolCalls:enqueueByServer` refuses calls to it (`LOCAL_TOOLS_PAUSED`); `claimByServer` hands out nothing
+  while it is off, so a call queued just before expires. Threads running on the computer itself still run; the switch is about other places using it.
 - **A cloud thread asks once.** In a person's own thread, a computer tool call that would reach their computer (target
   `local`, or no target when the agent has no cloud computer) needs approval through the usual Approve card. Once
   approved the thread records the computer (`conversations.allowedComputerId`) and stays in the cloud; later calls

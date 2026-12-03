@@ -75,6 +75,14 @@ describe('local tool calls', () => {
     await expect(enqueue(convex, { deadlineAt: now + 60 * 60_000 })).rejects.toThrow(/LOCAL_TOOLS_DEADLINE_INVALID/)
     // Turned off in Settings → Computers: no thread or automation may use it, whatever it advertises.
     await expect(enqueue(await setup({ pausedAt: now }))).rejects.toThrow(/LOCAL_TOOLS_PAUSED/)
+    // A call queued before the switch was turned off is not handed out.
+    const queued = await setup()
+    await enqueue(queued)
+    await queued.run(async ctx => {
+      const row = await ctx.db.query('agentEnvironments').withIndex('by_environmentId', q => q.eq('environmentId', environmentId)).unique()
+      await ctx.db.patch(row!._id, { pausedAt: now })
+    })
+    expect(await queued.mutation(mutationRef('claimByServer'), { serverSecret: secret, workspaceId, environmentId, limit: 10, now: now + 10 })).toEqual([])
   })
 
   test('a call past its deadline is expired instead of delivered, and a late answer is refused', async () => {
