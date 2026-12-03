@@ -3,7 +3,7 @@
   "private": true,
   "description": "Pins the Agent Host that Overlay Desktop ships, and the agent-desktop binary it runs for computer use. Keep the host version in step with OVERLAY_AGENT_HOST_PACKAGE_VERSION in overlay-web, and agent-desktop with the host's own pin.",
   "dependencies": {
-    "@layernorm/overlay-agent-host": "0.11.1",
+    "@layernorm/overlay-agent-host": "0.11.2",
     "agent-desktop": "1.3.1"
   }
 }
