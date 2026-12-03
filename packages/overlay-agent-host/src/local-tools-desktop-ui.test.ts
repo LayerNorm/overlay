@@ -250,3 +250,21 @@ test('actions still run when agent-desktop cannot start a session', { skip: posi
       'a failed session is not retried on every action')
   } finally { await f.cleanup() }
 })
+
+test('a binary named per platform runs through a link named agent-desktop, so its cursor can start', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    const { rename, readlink } = await import('node:fs/promises')
+    const platformBinary = join(f.base, 'agent-desktop-darwin-arm64')
+    await rename(join(f.base, 'agent-desktop'), platformBinary)
+    const executor = new LocalToolExecutor({ stateDirectory: f.stateDirectory, grant: () => ({ mode: 'all_user_files' }), platform: 'darwin', agentDesktop: { binary: platformBinary } })
+    await f.reply('list-apps', ok('list-apps', { apps: [] }))
+    const result = await executor.execute(localToolCallSchema.parse({
+      protocolVersion: 1, callId: 'c', environmentId: 'e', workspaceId: 'w', issuedAt: Date.now(), deadlineAt: Date.now() + 60_000,
+      request: { kind: 'driver', command: 'ui', args: { action: 'apps' } },
+    }))
+    assert.equal(result.ok, true)
+    assert.equal(await readlink(join(f.stateDirectory, 'local-tools', 'agent-desktop', 'bin', 'agent-desktop')), platformBinary)
+  } finally { await f.cleanup() }
+})
+

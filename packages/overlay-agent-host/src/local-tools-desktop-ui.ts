@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, mkdir } from 'node:fs/promises'
+import { access, mkdir, readlink, rm, symlink } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { computerUiNameLooksRisky, computerUiVariants, type ComputerUiAction } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolFailure } from './local-tools-errors.js'
@@ -76,7 +76,29 @@ export class LocalDesktopUi {
   /** After a session fails to start, actions run without the cursor until this time instead of retrying each one. */
   private sessionRetryAt = 0
 
+  private executable?: Promise<string>
+
   constructor(private readonly paths: AgentDesktopPaths, private readonly home: string) {}
+
+  /**
+   * agent-desktop starts its cursor renderer only when its executable is named `agent-desktop`. Overlay Desktop ships
+   * it under that name; the npm package names it per platform, so the host runs it through a link with that name.
+   */
+  private binary(): Promise<string> {
+    this.executable ??= (async () => {
+      if (basename(this.paths.binary) === BINARY) return this.paths.binary
+      const directory = join(this.home, 'bin')
+      const link = join(directory, BINARY)
+      await mkdir(directory, { recursive: true, mode: 0o700 })
+      const current = await readlink(link).catch(() => null)
+      if (current !== this.paths.binary) {
+        await rm(link, { force: true })
+        await symlink(this.paths.binary, link)
+      }
+      return link
+    })().catch(() => this.paths.binary)
+    return this.executable
+  }
 
   /** Runs one `computer_ui` action. */
   run(args: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -152,6 +174,7 @@ export class LocalDesktopUi {
 
   private async exec(args: string[], signal?: AbortSignal, stdin?: string): Promise<unknown> {
     await mkdir(this.home, { recursive: true, mode: 0o700 })
+    const binary = await this.binary()
     const env: Record<string, string> = {
       // Only what it needs: never the host's credentials or the person's shell settings.
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
@@ -161,7 +184,7 @@ export class LocalDesktopUi {
       ...(this.paths.helper ? { AGENT_DESKTOP_MACOS_HELPER_PATH: this.paths.helper } : {}),
     }
     const { stdout, code } = await new Promise<{ stdout: string; code: number | null }>((resolvePromise, reject) => {
-      const child = spawn(this.paths.binary, args, { env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'ignore'], signal, timeout: RUN_TIMEOUT_MS })
+      const child = spawn(binary, args, { env: env as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'ignore'], signal, timeout: RUN_TIMEOUT_MS })
       const chunks: Buffer[] = []
       let bytes = 0
       child.stdout.on('data', (chunk: Buffer) => {
