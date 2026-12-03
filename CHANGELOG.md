@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
 - Agent commands on cloud Computers and connected Macs now always have ripgrep and fd (pinned, checksum-checked downloads) and set `AI_AGENT=overlay`, so search is fast everywhere and programs know an agent runs them. Private threads gain a read-only search, a short-lived `explore` helper, TypeScript and ESLint checks for changed files, and **Undo last file changes**; these reach Desktop with the next desktop release. Prepares Agent Host 0.12.0. Trying scripted tool calls (codemode) is now a todo.
 - Prepare Desktop 0.10.2 with Agent Host 0.11.2, which is now on npm, so agents using a Mac show an on-screen cursor.
 - Show an on-screen cursor while agents use apps on a Mac through `computer_ui`, using agent-desktop's cursor overlay, and stop `launch` from bringing apps to the front. It reaches Macs with the next Agent Host and desktop release. Prepares Agent Host 0.11.2.

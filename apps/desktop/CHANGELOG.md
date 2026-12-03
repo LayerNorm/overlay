@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+- Private threads can undo the file changes of their last turn with **Undo last file changes**.
+- Agents in private threads get a read-only search, a short-lived `explore` helper for looking around a codebase, and TypeScript and ESLint checks for the files they changed.
+- Agent commands on this Mac always have ripgrep and fd, even without Homebrew, and set `AI_AGENT=overlay`.
+- The bundled Agent Host is now 0.12.0.
+
 ## [0.10.2] - 2026-12-03
 
 - While agents use apps on this Mac, an on-screen Overlay cursor shows each control they click, type into or switch. Your own pointer never moves.

@@ -1,9 +1,8 @@
 # Coding agent parity
 
-Status: All four phases are built on `claude/coding-agent-parity` with tests: not merged, released or deployed.
-Phase 1's cloud part ships with the web. Everything in the Agent Host (Phase 1 on a Mac, and Phases 2–4, which turned out
-to be private-thread features) reaches people only after an Agent Host release and a Desktop pin bump, and hasn't been
-tried in Overlay Desktop. The Linux download was only checked on a preview's cloud Computer.
+Status: Merged in PR 757 and live on the web, with Agent Host 0.12.0 on npm. Desktop 0.11.0 bundles it; until that
+release is published, Mac features (Phase 1 on a Mac, and Phases 2–4, which are private-thread features) don't reach
+people. Not yet tried in Overlay Desktop. The Linux download was checked on a preview's cloud Computer.
 
 ## Goal
 
