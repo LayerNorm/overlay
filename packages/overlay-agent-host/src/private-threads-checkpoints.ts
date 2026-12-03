@@ -167,7 +167,20 @@ export async function undoCheckpoint(stateDirectory: string, threadId: string, t
   })
 }
 
-/** With the thread: its copies can hold anything its files held. */
+/** With the thread: its copies can hold anything its files held. A failure leaves them for the next delete. */
 export async function deleteCheckpoints(stateDirectory: string, threadId: string): Promise<void> {
-  await rm(threadFolder(stateDirectory, threadId), { recursive: true, force: true })
+  await rm(threadFolder(stateDirectory, threadId), { recursive: true, force: true }).catch(() => undefined)
+}
+
+/** The service's `checkpoint` and `undo` requests, for a thread its owner has been checked for. */
+export async function checkpointRequest(
+  stateDirectory: string,
+  threadId: string,
+  request: { method: 'checkpoint' } | { method: 'undo'; turnId: string },
+  running: boolean,
+): Promise<{ checkpoint: CheckpointSummary | null } | { undone: UndoResult | null }> {
+  if (request.method === 'checkpoint') return { checkpoint: await latestCheckpoint(stateDirectory, threadId) }
+  // A running turn may still be changing these files.
+  if (running) throw new Error('Stop the thread before undoing its changes.')
+  return { undone: await undoCheckpoint(stateDirectory, threadId, request.turnId) }
 }

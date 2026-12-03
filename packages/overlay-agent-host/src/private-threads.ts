@@ -31,10 +31,9 @@ import { answerReply, closeOpenCalls, waitsForPerson } from './private-threads-m
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
-import { LocalMcpServers, type LocalMcpTurn } from './private-threads-local-mcp.js'
-import { privateComputerTools } from './private-threads-tools.js'
-import { TurnCheckpoint, deleteCheckpoints, latestCheckpoint, undoCheckpoint } from './private-threads-checkpoints.js'
-import { exploreTool } from './private-threads-explore.js'
+import { LocalMcpServers, withLocalMcpTools, type LocalMcpTurn } from './private-threads-local-mcp.js'
+import { privateTurnTools } from './private-threads-tools.js'
+import { TurnCheckpoint, checkpointRequest, deleteCheckpoints } from './private-threads-checkpoints.js'
 import { createModel, withImageRecovery } from './private-threads-turn-model.js'
 import { partSize, withoutImages, withoutToolImages } from './private-threads-images.js'
 import { titleFrom, writeTitle } from './private-threads-title.js'
@@ -138,13 +137,8 @@ export class PrivateThreadService {
       case 'edits':
         return store.edits(this.owned(request).id, request.after)
       case 'checkpoint':
-        return { checkpoint: await latestCheckpoint(this.options.stateDirectory, this.owned(request).id) }
-      case 'undo': {
-        const thread = this.owned(request)
-        // A running turn may still be changing these files.
-        if (this.runs.has(thread.id)) throw new Error('Stop the thread before undoing its changes.')
-        return { undone: await undoCheckpoint(this.options.stateDirectory, thread.id, request.turnId) }
-      }
+      case 'undo':
+        return await checkpointRequest(this.options.stateDirectory, this.owned(request).id, request, this.runs.has(request.threadId))
       case 'create':
         return this.create(request)
       case 'send':
@@ -207,12 +201,7 @@ export class PrivateThreadService {
     if (run) { run.controller.abort(); await run.done }
     await this.stopTitle(request.threadId)
     const deleted = store.startDelete(request.owner, request.threadId)
-    if (deleted) {
-      await Promise.all([
-        this.finishDelete(request.threadId), this.stopTerminals(request.threadId),
-        deleteCheckpoints(this.options.stateDirectory, request.threadId).catch(() => undefined),
-      ])
-    }
+    if (deleted) await Promise.all([this.finishDelete(request.threadId), this.stopTerminals(request.threadId), deleteCheckpoints(this.options.stateDirectory, request.threadId)])
     this.openReplies.delete(request.threadId)
     if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
     return { deleted }
@@ -309,22 +298,17 @@ export class PrivateThreadService {
         (this.options.contextWindow ?? modelContextWindow)(request.model),
         localProjectInstructions(request.roots),
       ])
-      const computerTools = privateComputerTools({
-        executor, approvalMode: request.approvalMode, abortSignal: signal,
+      const model = withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch))
+      const computerTools = privateTurnTools({
+        executor, approvalMode: request.approvalMode, abortSignal: signal, model, folders: request.roots,
         onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
         checkpoint: new TurnCheckpoint(this.options.stateDirectory, threadId, turnId),
       })
-      const model = withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch))
       const plan = new PrivatePlan(store.plan(threadId), steps => store.savePlan(threadId, steps))
       const controls = privateControlTools({ plan, questions: request.questions === true })
-      const ownTools = {
-        ...computerTools,
-        ...exploreTool({ model, tools: computerTools, folders: request.roots, abortSignal: signal }),
-        ...recallTools(store, threadId, () => this.indexText(threadId)),
-      }
+      const ownTools = { ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }
       await this.reply({
-        threadId, contextWindow, signal, plan,
-        model,
+        threadId, contextWindow, signal, plan, model,
         instructions: instructionsFor(request, overlay, localMcp, project),
         // Last, so no other tool can take their names.
         tools: { ...withLocalMcpTools(withOverlayTools(ownTools, overlay), localMcp), ...controls },
@@ -560,14 +544,6 @@ export class PrivateThreadService {
     await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
     await this.localMcp.shutdown()
   }
-}
-
-/** Local MCP tools are named `server__tool`, so they never take the name of a computer or Overlay tool. */
-function withLocalMcpTools(tools: ToolSet, localMcp: LocalMcpTurn | null): ToolSet {
-  if (!localMcp) return tools
-  const merged: ToolSet = { ...tools }
-  for (const [name, definition] of Object.entries(localMcp.tools)) if (!(name in merged)) merged[name] = definition
-  return merged
 }
 
 function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null, project: string): string {

@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { tool, type ToolSet } from 'ai'
+import { tool, type LanguageModel, type ToolSet } from 'ai'
 import { z } from 'zod/v3'
 import {
   COMMAND_OUTPUT_DESCRIPTION,
@@ -50,8 +50,15 @@ import type { LocalToolExecutor } from './local-tools.js'
 import { diagnosticLine, DIAGNOSTICS_MAX_FILES } from './local-tools-diagnostics.js'
 import { SEARCH_RESULT_DEFAULT, SEARCH_RESULT_MAX } from './local-tools-search.js'
 import type { TurnCheckpoint } from './private-threads-checkpoints.js'
+import { exploreTool } from './private-threads-explore.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { sha256 } from './local-tools-exec.js'
+
+/** A turn's computer tools and `explore`, which runs on the turn's model with the read-only ones among them. */
+export function privateTurnTools(options: Parameters<typeof privateComputerTools>[0] & { model: LanguageModel; folders: string[] }): ToolSet {
+  const tools = privateComputerTools(options)
+  return { ...tools, ...exploreTool({ model: options.model, tools, folders: options.folders, abortSignal: options.abortSignal }) }
+}
 
 /**
  * The computer tools of a private thread. Names, inputs, approval rules and browser result text come from the bridge
