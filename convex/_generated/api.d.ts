@@ -18,6 +18,7 @@ import type * as agents_directory from "../agents/directory.js";
 import type * as agents_environmentControlPlane from "../agents/environmentControlPlane.js";
 import type * as agents_environmentsBrowse from "../agents/environmentsBrowse.js";
 import type * as agents_idleStop from "../agents/idleStop.js";
+import type * as agents_localThreadCopies from "../agents/localThreadCopies.js";
 import type * as agents_localToolCalls from "../agents/localToolCalls.js";
 import type * as agents_machineLeases from "../agents/machineLeases.js";
 import type * as agents_providerInventory from "../agents/providerInventory.js";
@@ -246,6 +247,7 @@ declare const fullApi: ApiFromModules<{
   "agents/environmentControlPlane": typeof agents_environmentControlPlane;
   "agents/environmentsBrowse": typeof agents_environmentsBrowse;
   "agents/idleStop": typeof agents_idleStop;
+  "agents/localThreadCopies": typeof agents_localThreadCopies;
   "agents/localToolCalls": typeof agents_localToolCalls;
   "agents/machineLeases": typeof agents_machineLeases;
   "agents/providerInventory": typeof agents_providerInventory;

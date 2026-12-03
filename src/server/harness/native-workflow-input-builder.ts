@@ -209,6 +209,20 @@ export async function buildNativeHarnessWorkflowInput(args: NativeInputArgs): Pr
   const work = chosenWork(await new ConvexThreadWorkRepository().getWork(run.conversationId).catch((_error: unknown) => null))
   const prepared = await prepareNativeRoomInputs(args, run, inheritedSharedRoom, work)
   assertPreparedRoomIdentity(args, run, prepared)
-  const workBlock = work ? await threadWorkInstructions({ work, workspaceId: args.workspaceId, actorUserId: run.userId }) : ''
+  const [workInstructions, continued] = await Promise.all([
+    work ? threadWorkInstructions({ work, workspaceId: args.workspaceId, actorUserId: run.userId }) : Promise.resolve(''),
+    new ConvexThreadWorkRepository().continuedFrom(run.conversationId).catch((_error: unknown) => null),
+  ])
+  const workBlock = [workInstructions, continued?.text ? continuedThreadInstructions(continued) : ''].filter(Boolean).join('\n\n')
   return await buildNativeWorkflowInput(args, run, prepared, inheritedSharedRoom, work, workBlock)
+}
+
+/** A cloud thread that continues a synced thread from the person's computer starts from what was said there. */
+function continuedThreadInstructions(continued: { title: string; computerName: string | null; text: string }): string {
+  const where = continued.computerName ? `on their computer “${continued.computerName}”` : 'on their computer'
+  return [
+    `This thread continues “${continued.title}”, a thread the person had with you ${where}. Here is what was said there.`,
+    'Files you changed there stay on that computer; this thread runs in the cloud unless the person lets you use their computer.',
+    '<earlier-thread>', continued.text, '</earlier-thread>',
+  ].join('\n')
 }

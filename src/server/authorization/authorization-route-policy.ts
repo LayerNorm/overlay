@@ -112,7 +112,7 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     methods: { PATCH: authenticated() },
   },
   {
-    path: '/api/v1/agent-environments/:environmentId/copy-to-files',
+    path: '/api/v1/agent-environments/:environmentId/mirror-to-files',
     methods: { POST: authenticated() },
   },
   { path: '/api/v1/github/repositories', methods: { GET: authenticated() } },

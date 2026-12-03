@@ -1422,6 +1422,8 @@ export default defineSchema({
     pullRequests: v.optional(v.array(threadPullRequestValidator)),
     // Agent threads: the computer that runs the thread and the folders chosen for it (internal/develop/thread-folders.md).
     work: v.optional(threadWorkValidator),
+    /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
+    continuedFrom: v.optional(v.id('localThreadCopies')),
     dmIdentityKey: v.optional(v.string()),
     channelSlug: v.optional(v.string()),
     channelVisibility: v.optional(v.union(v.literal('public'), v.literal('private'))),
@@ -3046,6 +3048,27 @@ export default defineSchema({
     removedAt: v.optional(v.number()),
   }).index('by_workspaceId', ['workspaceId'])
     .index('by_workspaceId_installationId', ['workspaceId', 'installationId']),
+
+  /**
+   * A thread on someone's computer that they synced (internal/develop/private-threads.md): a copy only they can read,
+   * kept up to date by the desktop app after each turn. It can be read on any device and continued in the cloud.
+   */
+  localThreadCopies: defineTable({
+    workspaceId: v.string(), userId: v.string(), agentId: v.string(), localThreadId: v.string(),
+    title: v.string(), environmentId: v.optional(v.string()),
+    /** Thread only, or the thread and its folder mirrored into Overlay Files after each turn. */
+    folderMode: v.union(v.literal('thread'), v.literal('folder')),
+    folderName: v.optional(v.string()), filesFolderId: v.optional(v.string()),
+    /** JSON: each mirrored file's hash and its Overlay file, so the next mirror uploads only what changed. */
+    filesManifest: v.optional(v.string()),
+    messageCount: v.number(), createdAt: v.number(), updatedAt: v.number(),
+  }).index('by_workspaceId_userId_updatedAt', ['workspaceId', 'userId', 'updatedAt'])
+    .index('by_userId_localThreadId', ['userId', 'localThreadId']),
+
+  /** One message of a synced thread, as the desktop app stores it (an AI SDK UI message, serialized). */
+  localThreadCopyMessages: defineTable({
+    copyId: v.id('localThreadCopies'), position: v.number(), messageId: v.string(), body: v.string(),
+  }).index('by_copyId_position', ['copyId', 'position']),
 
   agentLocalToolCalls: defineTable({
     callId: v.string(), workspaceId: v.string(), environmentId: v.string(), requestedByUserId: v.string(),

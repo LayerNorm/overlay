@@ -27,8 +27,10 @@ import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
-import { FolderMenu, folderPlace } from '../ComposerMenus'
-import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
+import { FolderMenu, folderPlace, RunsOnMenu } from '../ComposerMenus'
+import { SyncSwitch } from './CloudSyncChoice'
+import { useLocalThreadSync } from './useLocalThreadSync'
+import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
@@ -74,11 +76,12 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
     return () => { live = false }
   }, [bridge, owner, paged, threadId])
 
-  if (!bridge || !owner) {
-    return <PrivateNotice title="This thread is private" body="It runs and is stored only on the computer it was started on. Open Overlay on that computer to read it." />
-  }
-  if (loaded === 'missing') {
-    return <PrivateNotice title="This thread isn’t on this computer" body="Private threads stay on the computer they were started on, for the account that started them." />
+  // Anywhere but its own computer, a synced thread can be read and continued in the cloud.
+  if (!bridge || !owner || loaded === 'missing') {
+    return (
+      <SyncedThreadCopy workspaceId={workspaceId} threadId={threadId} agent={agent} headerActions={headerActions} panel={panel}
+        fallback={<PrivateNotice title="This thread isn’t synced" body="It runs and is stored only on the computer it was started on. Open Overlay on that computer to read it, and turn on Sync there to read it anywhere." />} />
+    )
   }
   if (!loaded) return null
   return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} headerActions={headerActions} panel={panel} />
@@ -119,6 +122,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const fullComposer = paged && (desktopCapabilities?.includes('threadComposer') ?? false)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
+  const environmentId = useThisComputer(owner.workspaceId).environmentId
+  const sync = useLocalThreadSync({ bridge, owner, thread, environmentId, enabled: paged })
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
@@ -274,6 +279,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       thread={thread}
       started={started}
       busy={running}
+      sync={sync}
       onFolder={async (folder) => {
         try {
           setThread((await bridge.call('localThreads.update', { owner, threadId, folder })).thread)
@@ -452,13 +458,17 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       <ConfirmDialog
         isOpen={deleting}
         title="Delete this thread?"
-        description="It is removed from this computer. Private threads have no other copy, so this can’t be undone."
+        description={sync.synced
+          ? 'It is removed from this computer, and its synced copy is deleted. This can’t be undone.'
+          : 'It is removed from this computer. It isn’t synced, so it has no other copy and this can’t be undone.'}
         confirmLabel="Delete"
         destructive
         onCancel={() => setDeleting(false)}
         onConfirm={() => {
           setDeleting(false)
           void bridge.call('localThreads.delete', { owner, threadId }).then(() => {
+            // Its synced copy goes with it.
+            if (sync.synced) void sync.turnOff()
             router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
           }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t delete the thread.'))
         }}
@@ -481,21 +491,30 @@ function AddKeyNotice({ text }: { text: string }) {
   )
 }
 
-/** This computer, the folder and Cloud sync, under the message box. The folder and sync are fixed after the first message. */
-function PrivateThreadFooter({ bridge, thread, started, busy, onFolder }: {
+/**
+ * Where the thread runs, its folder and the Sync switch, under the message box. Where it runs and its folder are fixed
+ * after the first message; Sync can be turned on or off at any time.
+ */
+function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder }: {
   bridge: DesktopBridge
   thread: LocalThread
   started: boolean
   busy: boolean
+  sync: ReturnType<typeof useLocalThreadSync>
   onFolder(folder: string | null): void | Promise<void>
 }) {
+  const router = useRouter()
   const thisComputer = useThisComputer(thread.workspaceId)
   const switcher = usePrivateThreadSwitch(thread.workspaceId)
-  const folderLabelText = thread.folder ? folderName(thread.folder) : 'Overlay Files'
+  const folderLabelText = thread.folder ? folderName(thread.folder) : 'No folder'
   const fixed = (icon: ReactNode, label: string) => (
     <span title="Set when the thread started" className="inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 px-1.5 text-[11px] text-(--muted-light)">
       {icon}<span className="truncate">{label}</span>
     </span>
+  )
+  const syncSwitch = sync.synced === null ? null : (
+    <SyncSwitch synced={sync.synced} folder={thread.folder} disabled={sync.changing}
+      onTurnOn={(choice) => void sync.turnOn(choice)} onTurnOff={() => void sync.turnOff()} />
   )
   if (started) {
     return (
@@ -503,19 +522,29 @@ function PrivateThreadFooter({ bridge, thread, started, busy, onFolder }: {
         {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
         {fixed(<Folder size={12} strokeWidth={1.75} className="shrink-0" />, folderLabelText)}
         <span className="flex-1" />
-        <NotSyncedLabel />
+        {syncSwitch}
       </>
     )
   }
   const folders = thisComputer.folders.filter((path) => path !== thread.folder)
   return (
     <>
-      {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
+      <RunsOnMenu
+        label="This computer"
+        local
+        disabled={busy || switcher.switching}
+        computerName={thisComputer.name}
+        canRunHere
+        hasCloud
+        onThisComputer={NOOP}
+        onCloud={() => void switcher.moveToCloud({ agentId: thread.agentId, threadId: thread.id })}
+        onSettings={() => router.push('/app/settings?section=computers')}
+      />
       <FolderMenu
         label={folderLabelText}
         disabled={busy}
         items={[
-          { key: 'files', title: 'Overlay Files', selected: !thread.folder, onSelect: () => void onFolder(null) },
+          { key: 'none', title: 'No folder', selected: !thread.folder, onSelect: () => void onFolder(null) },
           ...(thread.folder ? [thread.folder, ...folders] : folders).map((path) => ({
             key: path, title: folderName(path), ...folderPlace({ source: 'mac', path }),
             selected: path === thread.folder, onSelect: () => void onFolder(path),
@@ -527,11 +556,7 @@ function PrivateThreadFooter({ bridge, thread, started, busy, onFolder }: {
         }}
       />
       <span className="flex-1" />
-      <CloudSyncChoice
-        synced={false}
-        disabled={busy || switcher.switching || !thisComputer.environmentId}
-        onChoose={() => void switcher.makeSynced({ agentId: thread.agentId, threadId: thread.id, folder: thread.folder, environmentId: thisComputer.environmentId })}
-      />
+      {syncSwitch}
     </>
   )
 }

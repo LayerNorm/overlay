@@ -84,6 +84,12 @@ export class ConvexThreadWorkRepository implements ThreadWorkRepository {
     return call<ThreadWork | null>('query', 'agents/threadWork:getByServer', { conversationId })
   }
 
+  /** The synced thread from someone's computer that this cloud thread continues, if any. */
+  continuedFrom(conversationId: string) {
+    return call<{ title: string; computerName: string | null; text: string } | null>(
+      'query', 'agents/localThreadCopies:transcriptByServer', { conversationId })
+  }
+
   subtree(input: { userId: string; workspaceId: string; folderId: string }) {
     return call<FolderSubtree>('query', 'files/folderCopies:subtreeByServer', input)
   }

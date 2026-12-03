@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { toast } from '@overlay/ui/primitives'
 import type { GitHubRepositoryResource } from '@overlay/api-client'
@@ -13,9 +13,10 @@ import {
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
 
 /**
- * Where an agent thread runs and the folder it works in (internal/develop/thread-folders.md). A thread runs on the
- * computer the desktop app is open on ("local") or in the cloud, chosen before its first message and fixed after it.
- * A local thread can be read anywhere but continues only on its own computer.
+ * A cloud thread's computer and the folder it works in (internal/develop/thread-folders.md). A thread on this computer
+ * is a private thread instead (internal/develop/private-threads.md). A cloud thread may use one of the person's own
+ * computers, chosen before it started (threads from before computers were asked for) or allowed when the agent asks;
+ * it can be continued on any device.
  */
 
 const errorText = (error: unknown, fallback: string) =>
@@ -32,19 +33,13 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
   const save = useMutation(api.agents.threadWork.set)
   const thisComputer = useThisComputer(enabled ? workspaceId : null)
   const [repositories, setRepositories] = useState<GitHubRepositoryResource[] | null>(null)
-  const [connecting, setConnecting] = useState(false)
 
   const current: ThreadWork | null = work ?? null
   const computer: ThreadComputer = current?.computer ?? CLOUD_COMPUTER
   const folder = current?.folders[0] ?? null
   const local = computer.kind === 'mac'
-  const onThisComputer = computer.kind === 'mac' && thisComputer.environmentId === computer.environmentId
-  /** A local thread opened in a browser, or on a different computer, is read-only. Null while that isn't known yet. */
-  const readOnly: boolean | null = !current ? null
-    : !local ? false
-    : !thisComputer.available ? true
-    : thisComputer.status === null ? null
-    : !onThisComputer
+  /** Every cloud thread can be continued anywhere; one that uses a computer reaches it while that computer is online. */
+  const readOnly: boolean | null = current ? false : null
   const computerName = computer.kind === 'mac'
     ? options?.macs.find((mac) => mac.environmentId === computer.environmentId)?.name ?? null
     : null
@@ -56,50 +51,13 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
     })
   }, [conversationId, save, scope])
 
-  // In the desktop app a new thread starts on this computer once it has connected; on the web it starts in the cloud.
-  const defaulted = useRef<string | null>(null)
-  useEffect(() => {
-    if (!current || started || current.computer || current.folders.length > 0) return
-    if (!options?.localComputer || !thisComputer.environmentId || defaulted.current === conversationId) return
-    defaulted.current = conversationId
-    update({ computer: { kind: 'mac', environmentId: thisComputer.environmentId }, folders: [] })
-  }, [conversationId, current, options?.localComputer, started, thisComputer.environmentId, update])
-
   const chooseCloud = useCallback(() => {
     if (current) update(applyComputerChoice(current, { kind: 'cloud' }))
   }, [current, update])
 
-  /** Runs the thread on this computer, connecting it first when it never connected. */
-  const chooseThisComputer = useCallback(async () => {
-    if (!current) return
-    setConnecting(true)
-    try {
-      const environment = await thisComputer.connect()
-      update(applyComputerChoice(current, { kind: 'mac', environmentId: environment.id }))
-    } catch (error) {
-      toast.error(errorText(error, 'Couldn’t connect this computer.'))
-    } finally {
-      setConnecting(false)
-    }
-  }, [current, thisComputer, update])
-
   const chooseFolder = useCallback((next: ThreadFolder | null) => {
     if (current) update(applyFolderChoice(current, next))
   }, [current, update])
-
-  /** Opens the system folder dialog; the chosen folder is approved for this computer and used by the thread. */
-  const chooseLocalFolder = useCallback(async () => {
-    if (!current) return
-    setConnecting(true)
-    try {
-      const chosen = await thisComputer.chooseFolder()
-      if (chosen) update(applyFolderChoice(current, { source: 'mac', environmentId: chosen.environment.id, path: chosen.path }))
-    } catch (error) {
-      toast.error(errorText(error, 'Couldn’t add that folder.'))
-    } finally {
-      setConnecting(false)
-    }
-  }, [current, thisComputer, update])
 
   const loadRepositories = useCallback(() => {
     if (!workspaceId || !options?.githubConnected || repositories) return
@@ -107,16 +65,6 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
       .then((result) => setRepositories(result.repositories))
       .catch(() => setRepositories([]))
   }, [options?.githubConnected, repositories, workspaceId])
-
-  const copyToFiles = useCallback(async () => {
-    if (!workspaceId || folder?.source !== 'mac') return
-    try {
-      const result = await overlayAppClient.agentEnvironments.copyToFiles(workspaceId, folder.environmentId, { path: folder.path })
-      toast(`Copied ${result.copied} files to Overlay Files${result.skipped.length ? `. ${result.skipped.length} weren’t copied.` : '.'}`)
-    } catch (error) {
-      toast.error(errorText(error, 'Couldn’t copy the folder.'))
-    }
-  }, [folder, workspaceId])
 
   const connectGitHub = useCallback(() => {
     if (!workspaceId) return
@@ -136,14 +84,9 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
     options: options ?? null,
     repositories,
     thisComputer,
-    /** Connecting this computer or adding a folder is in progress. */
-    connecting,
     chooseCloud,
-    chooseThisComputer,
     chooseFolder,
-    chooseLocalFolder,
     loadRepositories,
-    copyToFiles,
     connectGitHub,
   }
 }
