@@ -4,6 +4,7 @@ import { makeFunctionReference } from 'convex/server'
 import schema from './schema'
 import { conversationAudienceIsShared } from './lib/roomAudience'
 import { listNotificationRows } from './collaboration/directMessages'
+import { isSharedRoom } from '../src/shared/agents/room-access'
 
 // Personal channels (internal/develop/workspace-and-personal.md): one person and any of their agents, in Personal mode.
 const modules = import.meta.glob('./**/*.ts')
@@ -17,6 +18,7 @@ const roomList = makeFunctionReference<'query'>('collaboration/roomList:list')
 const roomState = makeFunctionReference<'query'>('collaboration/rooms:state')
 const roomScope = makeFunctionReference<'query'>('collaboration/rooms:scope')
 const searchChats = makeFunctionReference<'query'>('collaboration/channels:searchWorkspaceChats')
+const accessibleConversation = makeFunctionReference<'query'>('collaboration/directMessages:getAccessibleConversation')
 
 beforeAll(() => { process.env.INTERNAL_API_SECRET = secret })
 
@@ -196,6 +198,15 @@ describe('where personal channels show up', () => {
     const t = await seed()
     const { conversationId } = await create(t, 'alice', { name: 'review', principalIds: ['p-alice-chief', 'p-shared'] })
     expect(await t.run((ctx) => conversationAudienceIsShared(ctx, conversationId))).toBe(false)
+  })
+
+  test('the web server reads it as private too, so its agents may use personal providers', async () => {
+    const t = await seed()
+    const { conversationId } = await create(t, 'alice', { name: 'review', principalIds: ['p-alice-chief', 'p-shared'] })
+    const room = await t.query(accessibleConversation, { serverSecret: secret, workspaceId: W, actorUserId: 'alice', conversationId } as never) as
+      { conversationType: 'channel'; channelVisibility?: string; scope?: string }
+    expect(room).toMatchObject({ conversationType: 'channel', channelVisibility: 'private', scope: 'personal' })
+    expect(isSharedRoom({ conversationType: room.conversationType, channelVisibility: room.channelVisibility, humanParticipants: 1 })).toBe(false)
   })
 
   test('its notifications say Personal, so badges and Activity route to Personal mode', async () => {

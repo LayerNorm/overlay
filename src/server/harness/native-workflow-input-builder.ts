@@ -139,7 +139,7 @@ async function buildNativeWorkflowInput(
   const room = prepared.room
   const sharedRoom = inheritedSharedRoom || isSharedRoom({
     conversationType: room.conversationType,
-    channelVisibility: (room.conversation as { channelVisibility?: string | null }).channelVisibility,
+    channelVisibility: room.conversation.channelVisibility,
     humanParticipants: room.participants.filter(participant => participant.principalType === 'human').length,
   })
   const settings = nativeWorkflowSettingsForReasoning(prepared.agent.reasoning)
