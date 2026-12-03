@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { homedir, platform } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate, setTimeout as wait } from 'node:timers/promises'
 import {
@@ -29,7 +28,8 @@ import { PrivatePlan, privateControlTools } from './private-threads-control.js'
 import { SEARCH_WAIT_MS } from './private-threads-limits.js'
 import { answerReply, closeOpenCalls, waitsForPerson } from './private-threads-messages.js'
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
-import { RECALL_INSTRUCTIONS, recallTools } from './private-threads-recall.js'
+import { recallTools } from './private-threads-recall.js'
+import { instructionsFor, publicError } from './private-threads-instructions.js'
 import { connectOverlayTools, withOverlayTools, type OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import { LocalMcpServers, withLocalMcpTools, type LocalMcpTurn } from './private-threads-local-mcp.js'
 import { privateTurnTools } from './private-threads-tools.js'
@@ -551,35 +551,6 @@ export class PrivateThreadService {
     await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
     await this.localMcp.shutdown()
   }
-}
-
-function instructionsFor(request: SendRequest, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null, project: string): string {
-  const os = platform() === 'darwin' ? 'macOS' : platform() === 'win32' ? 'Windows' : 'Linux'
-  return [
-    `You are ${request.agent.name}, an agent in Overlay.`,
-    request.agent.instructions?.trim() ?? '',
-    [
-      'This thread is private: it runs on the person\'s own computer and is not saved to Overlay\'s cloud.',
-      `You work on this ${os} computer with the computer tools, in these folders: ${request.roots.join(', ')}.`,
-      `The person's home folder is ${homedir()}. Use absolute paths.`,
-      `Today is ${new Date().toDateString()}.`,
-      RECALL_INSTRUCTIONS,
-      'Work step by step, check your results, and finish with a short summary of what you did.',
-    ].join('\n'),
-    project,
-    overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
-    localMcp?.instructions ?? '',
-  ].filter(Boolean).join('\n\n')
-}
-
-/** Provider errors can echo request details; keep the message and drop anything that looks like a key. */
-function publicError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message
-    .replace(/(sk|key|pk|AIza)[-_A-Za-z0-9]{12,}/g, '[redacted]')
-    .replace(/ovmcu_[a-z]_[-_.A-Za-z0-9]+/g, '[redacted]')
-    .replace(/ovlp_[A-Za-z0-9]+/g, '[redacted]')
-    .slice(0, 1_000) || 'The model call failed.'
 }
 
 export function privateThreadsDatabasePath(stateDirectory: string): string {

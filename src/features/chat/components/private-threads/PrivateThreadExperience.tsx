@@ -4,34 +4,30 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import type { UIMessage } from 'ai'
-import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
+import { CloudOff, KeyRound, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
 import { ConfirmDialog } from '@overlay/ui/overlays'
 import { AppScreenBody, AppScreenHeader, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
-import type { LocalThread, WorkspaceAgentLike } from './private-thread-types'
+import type { WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
-import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
-import { agentToolCapabilities } from '@/shared/agents/tool-groups'
-import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
 import { useChatAttachments } from '../useChatAttachments'
-import { filesNote } from './private-message-files'
+import { privateComposer, privateTurnMessage, privateTurnSettings, usePrivateThreadFeatures } from './private-turn'
+import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
-import { FolderMenu, folderPlace, RunsOnMenu } from '../ComposerMenus'
-import { SyncSwitch } from './CloudSyncChoice'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
-import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
+import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
@@ -39,7 +35,6 @@ import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
-import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
 import { undoConfirmText, undoResultText, usePrivateThreadUndo } from './usePrivateThreadUndo'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
@@ -114,12 +109,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const desktopCapabilities = useDesktopBridge()?.info.capabilities
-  const localMcp = desktopCapabilities?.includes('localMcp') ?? false
-  const questions = paged && (desktopCapabilities?.includes('threadQuestions') ?? false)
-  const canUndo = paged && (desktopCapabilities?.includes('threadUndo') ?? false)
-  // The whole message box: images, documents in Overlay Files, and the Memory switch.
-  const fullComposer = paged && (desktopCapabilities?.includes('threadComposer') ?? false)
+  const { localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
   const environmentId = useThisComputer(owner.workspaceId).environmentId
@@ -127,19 +117,10 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
-  const turnSettings = useMemo<PrivateTurnSettings | null>(() => resolvedModel ? {
-    model: resolvedModel,
-    agent: {
-      name: agent.name,
-      ...(agent.instructions ? { instructions: agent.instructions } : {}),
-      // Only a desktop app that runs local MCP servers accepts the flag.
-      ...(localMcp && agentToolCapabilities(agent.allowedToolIds ?? []).has('mcp') ? { localMcp: true } : {}),
-    },
-    approvalMode,
-    // Only a desktop app that can ask questions accepts the flag.
-    ...(questions ? { questions: true } : {}),
-    ...(fullComposer && !memoryEnabled ? { memory: false } : {}),
-  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, fullComposer, localMcp, memoryEnabled, questions, resolvedModel])
+  const turnSettings = useMemo(
+    () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
+    [agent, approvalMode, fullComposer, localMcp, memoryEnabled, questions, resolvedModel],
+  )
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
@@ -212,24 +193,18 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const textareaRef = useRef<MentionInputHandle | null>(null)
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
   const send = useCallback(() => {
-    const text = input.trim()
-    const documents = pendingChatDocuments.filter((document) => document.status === 'ready')
     if (running || !turnSettings) return
-    if (!text && attachedImages.length === 0 && documents.length === 0) return
-    if (pendingChatDocuments.some((document) => document.status === 'uploading')) {
+    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments)
+    if (turn === 'uploading') {
       toast.message('Wait for the files to finish uploading.')
       return
     }
+    if (!turn) return
     setInput('')
     setInputRevision((value) => value + 1)
     clearAttachments()
     showLatest()
-    // Documents are uploaded to Overlay Files, like a cloud thread's; the agent reads them with its Files tools.
-    const note = filesNote(documents)
-    void sendMessage({
-      text: [text, note].filter(Boolean).join('\n\n'),
-      files: attachedImages.map((image) => ({ type: 'file' as const, mediaType: image.mimeType, filename: image.name, url: image.dataUrl })),
-    })
+    void sendMessage(turn)
   }, [attachedImages, clearAttachments, input, pendingChatDocuments, running, sendMessage, showLatest, turnSettings])
   // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
   const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
@@ -273,6 +248,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     }
   })
   const started = rows.length > 0
+  const composer = privateComposer({ full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const footer = (
     <PrivateThreadFooter
       bridge={bridge}
@@ -399,30 +375,17 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             mode="chat"
             surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?' }}
             emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
-            attachments={fullComposer ? {
-              attachedImages, setAttachedImages: attachments.setAttachedImages, pendingChatDocuments,
-              removePendingDocument: attachments.removePendingDocument, attachmentError: attachments.attachmentError,
-              fileInputRef: attachments.fileInputRef, docInputRef: attachments.docInputRef,
-              onAddImages: attachments.addImages, onAddDocumentsFromPicker: attachments.addDocumentsFromPicker,
-              onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,
-            } : {
-              attachedImages: [], setAttachedImages: NOOP, pendingChatDocuments: [], removePendingDocument: NOOP,
-              attachmentError: null, fileInputRef: { current: null }, docInputRef: { current: null },
-              onAddImages: NOOP, onAddDocumentsFromPicker: NOOP, onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,
-            }}
+            attachments={composer.attachments}
             runtime={{
               composerNotice: null, isSendBlocked: !turnSettings, isActiveLoading: running, isTemporaryChat: false,
               blockedComposerContent: null, afterComposerContent: footer,
             }}
             inputState={{
               replyContext: null, setReplyContext: NOOP, textareaRef, input, inputRevision,
-              onInputChange: setInput, onMentionsChange: NOOP, onPaste: fullComposer ? attachments.handlePaste : NOOP,
-              hasComposerText: Boolean(input.trim()) || (fullComposer && (attachedImages.length > 0 || pendingChatDocuments.length > 0)),
+              onInputChange: setInput, onMentionsChange: NOOP, onPaste: composer.onPaste, hasComposerText: composer.hasText,
             }}
             toolState={{
-              selectedToolIds: [],
-              memoryEnabled: fullComposer && memoryEnabled,
-              capabilities: fullComposer ? capabilities : { ...capabilities, memory: false, vectorSearch: false },
+              selectedToolIds: [], memoryEnabled: composer.memoryEnabled, capabilities: composer.capabilities,
               onToggleTool: NOOP, onToggleMemory: () => setMemoryEnabled((current) => !current), onRemoveTool: NOOP,
             }}
             modeState={{
@@ -488,75 +451,5 @@ function AddKeyNotice({ text }: { text: string }) {
         <Button variant="ghost" size="xs" className="shrink-0 text-xs" onClick={() => router.push('/app/settings?section=desktop')}>Set up</Button>
       </div>
     </div>
-  )
-}
-
-/**
- * Where the thread runs, its folder and the Sync switch, under the message box. Where it runs and its folder are fixed
- * after the first message; Sync can be turned on or off at any time.
- */
-function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder }: {
-  bridge: DesktopBridge
-  thread: LocalThread
-  started: boolean
-  busy: boolean
-  sync: ReturnType<typeof useLocalThreadSync>
-  onFolder(folder: string | null): void | Promise<void>
-}) {
-  const router = useRouter()
-  const thisComputer = useThisComputer(thread.workspaceId)
-  const switcher = usePrivateThreadSwitch(thread.workspaceId)
-  const folderLabelText = thread.folder ? folderName(thread.folder) : 'No folder'
-  const fixed = (icon: ReactNode, label: string) => (
-    <span title="Set when the thread started" className="inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 px-1.5 text-[11px] text-(--muted-light)">
-      {icon}<span className="truncate">{label}</span>
-    </span>
-  )
-  const syncSwitch = sync.synced === null ? null : (
-    <SyncSwitch synced={sync.synced} folder={thread.folder} disabled={sync.changing}
-      onTurnOn={(choice) => void sync.turnOn(choice)} onTurnOff={() => void sync.turnOff()} />
-  )
-  if (started) {
-    return (
-      <>
-        {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
-        {fixed(<Folder size={12} strokeWidth={1.75} className="shrink-0" />, folderLabelText)}
-        <span className="flex-1" />
-        {syncSwitch}
-      </>
-    )
-  }
-  const folders = thisComputer.folders.filter((path) => path !== thread.folder)
-  return (
-    <>
-      <RunsOnMenu
-        label="This computer"
-        local
-        disabled={busy || switcher.switching}
-        computerName={thisComputer.name}
-        canRunHere
-        hasCloud
-        onThisComputer={NOOP}
-        onCloud={() => void switcher.moveToCloud({ agentId: thread.agentId, threadId: thread.id })}
-        onSettings={() => router.push('/app/settings?section=computers')}
-      />
-      <FolderMenu
-        label={folderLabelText}
-        disabled={busy}
-        items={[
-          { key: 'none', title: 'No folder', selected: !thread.folder, onSelect: () => void onFolder(null) },
-          ...(thread.folder ? [thread.folder, ...folders] : folders).map((path) => ({
-            key: path, title: folderName(path), ...folderPlace({ source: 'mac', path }),
-            selected: path === thread.folder, onSelect: () => void onFolder(path),
-          })),
-        ]}
-        onChoose={() => {
-          // The system folder dialog; choosing a folder there is the person's consent to work in it.
-          void bridge.call('localComputer.chooseFolder', undefined).then((chosen) => { if (chosen) void onFolder(chosen.path) }).catch(NOOP)
-        }}
-      />
-      <span className="flex-1" />
-      {syncSwitch}
-    </>
   )
 }

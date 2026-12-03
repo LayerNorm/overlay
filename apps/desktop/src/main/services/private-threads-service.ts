@@ -23,7 +23,7 @@ import { loginShellPath } from './login-shell'
 import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
 
 /**
- * Private threads ("Cloud sync" off) run in the bundled Agent Host, started as
+ * Threads on this computer run in the bundled Agent Host, started as
  * `overlay-agent-host private` with a Node.js IPC channel and no network port.
  * This process keeps the person's model keys in the system keychain and hands
  * the host only what the run that needs it uses: a key, or a short-lived token

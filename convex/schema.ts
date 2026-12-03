@@ -1424,6 +1424,8 @@ export default defineSchema({
     work: v.optional(threadWorkValidator),
     /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
     continuedFrom: v.optional(v.id('localThreadCopies')),
+    /** One of the person's computers they let this cloud thread use, when the agent first asked. */
+    allowedComputerId: v.optional(v.string()),
     dmIdentityKey: v.optional(v.string()),
     channelSlug: v.optional(v.string()),
     channelVisibility: v.optional(v.union(v.literal('public'), v.literal('private'))),
@@ -2953,6 +2955,10 @@ export default defineSchema({
     filesystemGrant: v.optional(v.any()), approvedByUserId: v.optional(v.string()),
     approvedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()), createdAt: v.number(), updatedAt: v.number(),
+    /** Its owner turned it off in Settings → Computers: no thread or automation may use it until they turn it on. */
+    pausedAt: v.optional(v.number()),
+    /** Agents whose automations may use it without asking (Settings → Computers). */
+    automationAgentIds: v.optional(v.array(v.string())),
   }).index('by_environmentId', ['environmentId'])
     .index('by_workspaceId', ['workspaceId'])
     .index('by_workspaceId_status', ['workspaceId', 'status'])

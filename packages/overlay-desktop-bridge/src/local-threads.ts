@@ -125,7 +125,7 @@ export const localThreadSchemas = {
   "localThreads.checkpoint": z.object({ ...thread }).strict(),
   /** Needs `threadUndo`: puts back the files that turn wrote or edited, unless they changed since. */
   "localThreads.undo": z.object({ ...thread, turnId: id }).strict(),
-  /** Choosing "Not synced" before the first message creates the thread on this computer only. */
+  /** Choosing "This computer" before the first message creates the thread on this computer. */
   "localThreads.create": z
     .object({ ...thread, agentId: id, folder: localFolder.nullable() })
     .strict(),

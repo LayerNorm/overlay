@@ -27,12 +27,15 @@ export type LocalComputer = {
   capability: LocalToolsCapability
   /** The folders the machine's owner approved; absent means all of the user's files. */
   roots?: string[]
+  /** Agents whose automations may use it without asking. */
+  automationAgentIds: string[]
 }
 
 /** Why the user's Mac can't take computer tools right now. */
 export type LocalComputerUnavailableReason =
   | { kind: 'offline'; name: string; lastSeenAt?: number }
   | { kind: 'computer_control_off'; name: string }
+  | { kind: 'paused'; name: string }
   | { kind: 'not_set_up' }
 
 export class LocalComputerError extends Error {
@@ -99,6 +102,7 @@ export class LocalComputerService {
       .filter((environment) => environment.kind === 'local'
         && environment.approvedByUserId === input.userId
         && environment.revokedAt === undefined && environment.status !== 'revoked' && environment.status !== 'pending'
+        && environment.pausedAt === undefined
         && (input.environmentId === undefined || environment.id === input.environmentId)
         && (input.includeOffline || effectiveAgentEnvironmentStatus(environment, now) === 'online')
         && localToolsCapabilityOf(environment) !== null)
@@ -109,6 +113,7 @@ export class LocalComputerService {
       environmentId: environment.id, workspaceId: environment.workspaceId, name: environment.name,
       ownerUserId: input.userId, capability: localToolsCapabilityOf(environment)!,
       ...(environment.filesystemGrant?.mode === 'selected_roots' ? { roots: [...environment.filesystemGrant.roots] } : {}),
+      automationAgentIds: [...(environment.automationAgentIds ?? [])],
     }
   }
 
@@ -123,7 +128,9 @@ export class LocalComputerService {
         && environment.approvedByUserId === input.userId
         && environment.revokedAt === undefined && environment.status !== 'revoked' && environment.status !== 'pending')
       .sort((left, right) => (right.lastSeenAt ?? 0) - (left.lastSeenAt ?? 0))
-    const withTools = mine.find((environment) => localToolsCapabilityOf(environment) !== null)
+    const paused = mine.find((environment) => environment.pausedAt !== undefined)
+    if (paused && mine.every((environment) => environment.pausedAt !== undefined)) return { kind: 'paused', name: paused.name }
+    const withTools = mine.find((environment) => environment.pausedAt === undefined && localToolsCapabilityOf(environment) !== null)
     if (withTools && effectiveAgentEnvironmentStatus(withTools, now) !== 'online') {
       return { kind: 'offline', name: withTools.name, ...(withTools.lastSeenAt ? { lastSeenAt: withTools.lastSeenAt } : {}) }
     }

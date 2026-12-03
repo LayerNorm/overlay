@@ -16,6 +16,8 @@ execution runs on the machine. There is no third-party harness and no ACP.
 | Tool calls | `src/server/computers/local/LocalComputerService.ts`, `convex/agents/localToolCalls.ts`, routes under `agent-environments/[environmentId]/local-tool-calls` |
 | Computer tools on the Mac | `src/server/computers/local/LocalHostSandboxInstance.ts`, `computerInstanceFor` in `src/server/tools/tools/overlay-executes.ts` |
 | Desktop | Settings → Desktop → This Mac (`DesktopLocalComputerSettings.tsx`), desktop bridge `agentHost.*` / `localComputer.*` |
+| Settings → Computers | `YourComputers.tsx` (on/off, folders, automation agents) beside the cloud computers; `convex/agents/computers.ts` (owner-only `setPaused`, `setAutomationAgents`) |
+| Asking first | `askBeforeFirstComputerUse` in `src/server/agents/agent-tooling.ts`; `agents/threadWork:allowComputerByServer` |
 
 ## Enrollment and trust
 
@@ -111,8 +113,8 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   Checked on a real Mac (2026-12-02): System Settings toggles and Finder snapshots work by name. Older hosts get `desktop_ui_unsupported` before anything is sent.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,
   can change its approved folders (`PATCH roots`); the host applies the change
-  when it next renews its credential, within 15 minutes. `POST copy-to-files`
-  copies one of them into Overlay Files once.
+  when it next renews its credential, within 15 minutes. `POST mirror-to-files`
+  mirrors one of them into Overlay Files for a synced thread.
 - **Unavailable reasons.** When no usable Mac is found, `unavailableReason`
   reports whether the user's Mac is offline (with its last check-in),
   connected without local tools, or not set up, and the tool result tells the
@@ -138,6 +140,19 @@ The Chrome extension connects over these routes as an environment of kind `brows
 - **Who may start it.** A browser needs proof that the person sent the request themselves (`chrome-extension.md`).
   This Mac does not have that rule yet: an automation owned by an agent runs as an ordinary agent turn, so the
   "Automations never use a Mac" rule above covers only automations in personal chats and workspace automations.
+
+## Permission
+
+A person's computers are resources a thread asks for, listed in Settings → Computers with their online state.
+
+- **Off.** The switch sets `agentEnvironments.pausedAt`: `findForUser` skips the computer and the agent is told it is
+  off. Threads running on the computer itself still run; the switch is about other places using it.
+- **A cloud thread asks once.** In a person's own thread, a computer tool call that would reach their computer (target
+  `local`, or no target when the agent has no cloud computer) needs approval through the usual Approve card. Once
+  approved the thread records the computer (`conversations.allowedComputerId`) and stays in the cloud; later calls
+  don't ask. There is no "allow once" yet. Rooms others can read never get the computer tools.
+- **Automations can't ask.** In an automation, only agents listed in `automationAgentIds` may use the computer;
+  others get a message telling the person where to allow them.
 
 ## Who sees which Computer
 
