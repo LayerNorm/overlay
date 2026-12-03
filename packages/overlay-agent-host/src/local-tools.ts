@@ -22,6 +22,11 @@ import { isCommandOutputLog, keepCommandLogsPruned, localCommandOutputDirectory 
 import { LocalDesktopUi, findAgentDesktop, type AgentDesktopPaths } from './local-tools-desktop-ui.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
+import { resolveLocalToolPath } from './local-tools-paths.js'
+import { agentCommandEnvironment, searchTools, type SearchTools } from './search-tools.js'
+import { ripgrepBinary, searchLocalFiles, type LocalSearchInput, type LocalSearchResult } from './local-tools-search.js'
+import { checkLocalFiles, type DiagnosticsResult } from './local-tools-diagnostics.js'
+import { AGENT_COMMAND_ENVIRONMENT } from '@layernorm/overlay-agent-bridge-protocol'
 import type { StructuredLogger } from './logger.js'
 import { nextReconnectDelay } from './transport.js'
 
@@ -42,6 +47,11 @@ export type LocalToolsOptions = {
   outputDirectory?: string
   /** The agent-desktop binary for `computer_ui`; found beside the host or in its package when left out. Tests pass a fake. */
   agentDesktop?: AgentDesktopPaths | null
+  /**
+   * Downloads the pinned rg and fd into the state folder and adds them to the end of PATH for agent commands
+   * (`search-tools.ts`). The host's own commands turn it on; tests leave it off so they never download.
+   */
+  searchTools?: boolean
 }
 
 /** Executes Overlay tool calls on this machine. It needs no ACP adapter or third-party harness. */
@@ -57,7 +67,7 @@ export class LocalToolExecutor {
   constructor(private readonly options: LocalToolsOptions) {
     this.platform = options.platform ?? process.platform
     this.outputDirectory = options.outputDirectory ?? localCommandOutputDirectory(options.stateDirectory)
-    this.terminals = new LocalTerminals(localTerminalsRoot(options.stateDirectory))
+    this.terminals = new LocalTerminals(localTerminalsRoot(options.stateDirectory), () => this.commandEnvironment())
     this.browser = options.browser ?? new LocalBrowser(join(options.stateDirectory, 'local-tools', 'browser-profile'))
   }
 
@@ -106,7 +116,7 @@ export class LocalToolExecutor {
     const request = call.request
     const grant = this.options.grant()
     switch (request.kind) {
-      case 'exec': return await runLocalExec(grant, request, this.outputDirectory, signal)
+      case 'exec': return await runLocalExec(grant, request, this.outputDirectory, signal, await this.commandEnvironment())
       case 'read_file': return await readLocalFile(this.readGrant(grant, request.path), request)
       case 'write_file': return await writeLocalFile(grant, request)
       case 'replace_file': return await replaceLocalFile(grant, request)
@@ -115,6 +125,34 @@ export class LocalToolExecutor {
       // Only the Chrome extension serves these; the server never sends one to a machine.
       case 'browser': throw new LocalToolFailure('unsupported', 'This computer does not serve browser requests.')
     }
+  }
+
+  /** Every agent command gets `AI_AGENT`, and rg and fd when `searchTools` is on. */
+  commandEnvironment(): Promise<NodeJS.ProcessEnv> {
+    return this.options.searchTools
+      ? agentCommandEnvironment(this.options.stateDirectory)
+      : Promise.resolve({ ...process.env, ...AGENT_COMMAND_ENVIRONMENT })
+  }
+
+  /** The real path a write to `path` would change, or null when it may not be written. */
+  async writablePath(path: string): Promise<string | null> {
+    return await resolveLocalToolPath(this.options.grant(), path, 'write').catch(() => null)
+  }
+
+  /** Where rg and fd are and their versions, or null when this executor doesn't install them. */
+  async searchToolsStatus(): Promise<SearchTools | null> {
+    return this.options.searchTools ? await searchTools(this.options.stateDirectory) : null
+  }
+
+  /** Read-only search in the approved folders (`local-tools-search.ts`), with the pinned rg when it is installed. */
+  async search(input: LocalSearchInput, signal?: AbortSignal): Promise<LocalSearchResult> {
+    const tools = this.options.searchTools ? await searchTools(this.options.stateDirectory) : null
+    return await searchLocalFiles(this.options.grant(), input, ripgrepBinary(tools?.directory ?? null), signal)
+  }
+
+  /** The project's own TypeScript and ESLint for some files (`local-tools-diagnostics.ts`). */
+  async check(paths: string[], signal?: AbortSignal): Promise<DiagnosticsResult> {
+    return await checkLocalFiles(this.options.grant(), paths, { node: process.execPath, environment: await this.commandEnvironment(), signal })
   }
 
   /** A saved command log sits outside the approved folders, so reading one by its exact path has its own narrow grant. */

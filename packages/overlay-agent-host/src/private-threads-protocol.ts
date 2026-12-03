@@ -2,6 +2,7 @@ import type { UIMessage, UIMessageChunk } from 'ai'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { MAX_APPROVAL_ANSWERS, MAX_SEARCH_CHARACTERS, MAX_USER_MESSAGE_CHARACTERS } from './private-threads-limits.js'
+import type { CheckpointSummary, UndoResult } from './private-threads-checkpoints.js'
 
 /**
  * The private-thread service speaks this protocol with Overlay Desktop over the
@@ -15,6 +16,9 @@ export const PRIVATE_THREADS_PROTOCOL_VERSION = 2 as const
  * looks for it in the bundled host before it offers them to the page.
  */
 export const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
+
+/** Marks a host that keeps per-turn file checkpoints and answers `checkpoint` and `undo`. */
+export const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
 
 export type PrivateUIMessage = UIMessage
 export type PrivateThreadOwner = { userId: string; workspaceId: string }
@@ -138,6 +142,10 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
   }).strict(),
   /** A page of the files the thread changed. */
   z.object({ method: z.literal('edits'), owner, threadId: id, after: cursor.optional() }).strict(),
+  /** The latest turn whose file changes can be undone. */
+  z.object({ method: z.literal('checkpoint'), owner, threadId: id }).strict(),
+  /** Undoes that turn's file changes, if `turnId` is still the latest. */
+  z.object({ method: z.literal('undo'), owner, threadId: id, turnId: id }).strict(),
   z.object({
     method: z.literal('create'),
     owner,
@@ -266,6 +274,9 @@ export type PrivateResults = {
   activity: PrivateActivity
   edits: PrivateEditPage
   search: PrivateMessageSearch
+  checkpoint: { checkpoint: CheckpointSummary | null }
+  /** Null when that turn's changes were already undone or a later turn changed files. */
+  undo: { undone: UndoResult | null }
   create: { thread: PrivateThread }
   send: { turnId: string }
   stop: { stopped: boolean }

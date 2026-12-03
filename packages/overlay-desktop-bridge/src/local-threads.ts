@@ -108,6 +108,10 @@ export const localThreadSchemas = {
       after: cursor.optional(),
     })
     .strict(),
+  /** Needs `threadUndo`: the latest turn whose file changes can be undone. */
+  "localThreads.checkpoint": z.object({ ...thread }).strict(),
+  /** Needs `threadUndo`: puts back the files that turn wrote or edited, unless they changed since. */
+  "localThreads.undo": z.object({ ...thread, turnId: id }).strict(),
   /** Choosing "Not synced" before the first message creates the thread on this computer only. */
   "localThreads.create": z
     .object({ ...thread, agentId: id, folder: localFolder.nullable() })
@@ -289,6 +293,14 @@ export type LocalThreadSearch = {
    */
   complete: boolean;
 };
+export type LocalThreadCheckpoint = { turnId: string; createdAt: number; files: number };
+export type LocalThreadUndo = {
+  restored: string[];
+  /** Files the turn created, removed again. */
+  removed: string[];
+  /** Left as they are: changed since the turn, too large to have been copied, or unreadable. */
+  skipped: { path: string; reason: "changed" | "too_large" | "failed" }[];
+};
 export type LocalThreadTurnState = "running" | "finished" | "stopped" | "error";
 export type LocalModelKeys = Record<LocalModelProvider, boolean>;
 
@@ -317,6 +329,9 @@ export type LocalThreadResults = {
   "localThreads.activity": LocalThreadActivity;
   "localThreads.edits": LocalThreadEdits;
   "localThreads.search": LocalThreadSearch;
+  "localThreads.checkpoint": { checkpoint: LocalThreadCheckpoint | null };
+  /** Null when those changes were already undone, or a later turn changed files. */
+  "localThreads.undo": { undone: LocalThreadUndo | null };
   "localThreads.create": { thread: LocalThread };
   "localThreads.send": { turnId: string };
   "localThreads.stop": { stopped: boolean };

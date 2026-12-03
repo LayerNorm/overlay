@@ -44,7 +44,7 @@ if (command === 'private') {
 } else {
   const config = await loadAgentHostConfig(configPath)
   if (command === 'doctor') {
-    const checks = await diagnoseHost(config, new LocalToolExecutor({ stateDirectory: config.stateDirectory, grant: () => config.filesystem }))
+    const checks = await diagnoseHost(config, new LocalToolExecutor({ stateDirectory: config.stateDirectory, grant: () => config.filesystem, searchTools: true }))
     for (const check of checks) process.stdout.write(`${check.ok ? 'PASS' : 'FAIL'} ${check.name}: ${check.detail}\n`)
     if (checks.some((check) => !check.ok)) process.exitCode = 1
   } else {
@@ -125,6 +125,7 @@ async function runHost(config: AgentHostConfig, fetch?: typeof globalThis.fetch)
     localTools: new LocalToolExecutor({
       stateDirectory: config.stateDirectory,
       grant: () => grant,
+      searchTools: true,
       // Only a stored connection can renew its access, which is what returns the folders approved now.
       ...(stored ? { refreshGrant: async () => { await controlPlane.refreshFilesystemGrant() } } : {}),
     }),

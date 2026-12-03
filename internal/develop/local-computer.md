@@ -64,6 +64,12 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   rejects all of a host's local tools if it reports an unknown feature. New
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.
+- **Search tools and `AI_AGENT`** (`search-tools.ts`). The host started by the CLI or Overlay Desktop downloads the
+  pinned `rg` and `fd` release builds for macOS or Linux (arm64, x64) into `tools/` in its state folder, checks each
+  archive's SHA-256, keeps only the binaries and their licenses, and adds the folder to the end of PATH for
+  `computer_exec` and `computer_terminal`. The first command after a start waits at most 15 seconds for it; a failure
+  is retried after 10 minutes, and `OVERLAY_AGENT_HOST_SKIP_TOOL_DOWNLOAD=1` turns the download off. Agent commands
+  also get `AI_AGENT=overlay`. `doctor` reports the versions.
 - **File locks.** Edits and whole-file writes in one Agent Host share a lock
   per real file (`keyed-lock.ts`), across synced and private threads.
   Each tool takes an optional `target` (`cloud` or `local`); without it a bound

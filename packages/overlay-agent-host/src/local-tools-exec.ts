@@ -28,13 +28,14 @@ export async function runLocalExec(
   input: { command: string; cwd?: string; timeoutMs: number; maxOutputChars?: number },
   outputDirectory: string,
   signal?: AbortSignal,
+  environment: NodeJS.ProcessEnv = process.env,
 ): Promise<LocalExecResult> {
   const cwd = await resolveLocalWorkingDirectory(grant, input.cwd)
   const shell = localShell()
   const startedAt = Date.now()
   const output = await CommandOutput.open(input.maxOutputChars === undefined ? null : outputDirectory)
   const child = spawn(shell.command, shell.args(input.command), {
-    cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', env: process.env,
+    cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', env: environment,
   })
   child.stdout.on('data', (chunk: Buffer) => output.push('stdout', chunk))
   child.stderr.on('data', (chunk: Buffer) => output.push('stderr', chunk))

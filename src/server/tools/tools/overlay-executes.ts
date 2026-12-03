@@ -29,6 +29,7 @@ import {
   computerTerminalStatus,
   COMMAND_OUTPUT_DEFAULT_CHARS,
   limitCommandOutput,
+  cloudAgentCommand,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { COMMAND_OUTPUT_SAVE_TIMEOUT_MS, saveCloudCommandOutput } from '@/server/computers/command-output-log'
 import { agentGatewayExecEnv } from '@/server/ai/agent-gateway/env'
@@ -1313,7 +1314,8 @@ export async function executeComputerExec(
         return { ...ran, ...limited, truncated: ran.truncated || limited.truncated }
       }
       const handle = await instance.runCommand({
-        command: input.command,
+        // rg, fd and AI_AGENT, installed on the first command (`cloudAgentCommand`).
+        command: cloudAgentCommand(input.command),
         cwd: input.cwd,
         environment: agentGatewayExecEnv({
           workspaceId: options.workspaceId!,

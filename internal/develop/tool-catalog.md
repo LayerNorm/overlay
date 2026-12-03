@@ -107,7 +107,13 @@ The rules are in the bridge protocol (`computer-files.ts`, `computer-tools.ts`),
 - **Older Agent Hosts** get `edit_unsupported` or `terminal_input_unsupported`, and nothing is sent to them. There is no
   fallback to a whole-file write or to another computer.
 
-Searches use `rg` in `computer_exec`, so there are no grep or glob tools.
+Searches use `rg` in `computer_exec`, so there are no grep or glob tools for cloud agents. Every computer has `rg`
+16.0.0 and `fd` 10.5.2: the Agent Host downloads the pinned, checksum-checked release builds into its state folder, and
+a cloud Computer does the same in `~/.local/share/overlay` on its first command (`search-tools.ts` in the bridge
+protocol). Both go at the end of PATH, so a person's own copy wins, and a failed download only leaves them out. Every
+agent command also gets `AI_AGENT=overlay`, the variable `@vercel/detect-agent` checks, so programs can tell an agent
+runs them. Private threads also have a read-only `computer_search`, `computer_check` and `explore`
+(`private-threads.md`).
 
 ### Command output
 

@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import type { UIMessage } from 'ai'
-import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Search, Trash2 } from 'lucide-react'
+import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
@@ -36,6 +36,7 @@ import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
 import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
+import { undoConfirmText, undoResultText, usePrivateThreadUndo } from './usePrivateThreadUndo'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
 const NOOP = () => {}
@@ -111,6 +112,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const desktopCapabilities = useDesktopBridge()?.info.capabilities
   const localMcp = desktopCapabilities?.includes('localMcp') ?? false
   const questions = paged && (desktopCapabilities?.includes('threadQuestions') ?? false)
+  const canUndo = paged && (desktopCapabilities?.includes('threadUndo') ?? false)
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
@@ -263,6 +265,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     />
   )
   const [deleting, setDeleting] = useState(false)
+  const undo = usePrivateThreadUndo({ bridge: canUndo ? bridge : null, owner, threadId, running })
+  const [undoing, setUndoing] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const canSearch = paged && started
   const search = useMemo(() => privateThreadSearch({ bridge: paged ? bridge : null, owner, threadId, agentName: agent.name }),
@@ -296,6 +300,12 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                     <DropdownMenuItem onSelect={() => setSearchOpen(true)} className="gap-2 text-xs">
                       <Search size={14} strokeWidth={1.75} />
                       Search in thread
+                    </DropdownMenuItem>
+                  ) : null}
+                  {undo.checkpoint ? (
+                    <DropdownMenuItem disabled={running} onSelect={() => setUndoing(true)} className="gap-2 text-xs">
+                      <Undo2 size={14} strokeWidth={1.75} />
+                      Undo last file changes
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuItem onSelect={() => setDeleting(true)} className="gap-2 text-xs text-destructive">
@@ -398,6 +408,20 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
         </AppScreenBody>
       </div>
       {canSearch ? <ThreadSearchDialog open={searchOpen} onOpenChange={setSearchOpen} search={search} onOpenResult={openResult} /> : null}
+      <ConfirmDialog
+        isOpen={undoing && Boolean(undo.checkpoint)}
+        title="Undo the last file changes?"
+        description={undo.checkpoint ? undoConfirmText(undo.checkpoint.files, agent.name) : ''}
+        confirmLabel="Undo changes"
+        onCancel={() => setUndoing(false)}
+        onConfirm={() => {
+          setUndoing(false)
+          void undo.run().then((result) => {
+            if (result) toast.success(undoResultText(result))
+            else toast.error('Those changes were already undone, or a later turn changed files.')
+          }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t undo the changes.'))
+        }}
+      />
       <ConfirmDialog
         isOpen={deleting}
         title="Delete this thread?"

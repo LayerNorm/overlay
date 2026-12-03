@@ -1021,7 +1021,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       tools.computer_read_file = tool({
       description:
         'Read a text file from the bound computer’s filesystem, or some of its lines (up to 256KB). Returns the revision that computer_edit_file needs. ' +
-        'Search with rg in computer_exec when it is installed.',
+        'Search with rg, and find files with fd, in computer_exec.',
       inputSchema: z.object({ ...computerReadFileFields, target: computerTargetSchema }),
       execute: async (input) => {
         assertToolAllowed('computer_read_file')
