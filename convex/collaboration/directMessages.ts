@@ -333,6 +333,10 @@ export const getAccessibleConversation = query({
       shareToken: conversation.shareToken,
       isAutomation: conversation.isAutomation,
       conversationType: conversation.conversationType ?? 'personal',
+      // The room rule (`isSharedRoom`) needs this: without it every private channel reads as public, and agents there
+      // lose personal providers and context.
+      channelVisibility: conversation.channelVisibility,
+      scope: conversation.scope,
       otherParticipantTypes: await otherParticipantTypes(ctx, conversation._id, access.actor.principalId),
       workspaceId: conversation.workspaceId,
       externalPlatform: conversation.externalPlatform,
