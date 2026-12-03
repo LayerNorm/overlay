@@ -16,6 +16,8 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Activity | Tool calls, edited files and totals for the whole thread, for Progress and Changes | host `private-threads-store.ts`; web `usePrivateThreadActivity.ts` |
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
 | Waiting | `harness_wait`, a timer in the host that Stop ends at once (`tool-catalog.md`) | `private-threads-tools.ts` |
+| Coding tools | `computer_search` (read-only ripgrep, no approval), `computer_check` (the project's own tsc and ESLint, approved like a command) and `explore` (a short-lived read-only helper on the thread's model). See **Coding tools** below | `local-tools-search.ts`, `local-tools-diagnostics.ts`, `private-threads-explore.ts` |
+| Undo | A copy of each file a turn writes or edits, so the person can undo the thread's latest turn that changed files | `private-threads-checkpoints.ts` |
 | Project instructions | `AGENTS.md` from the thread's folders, read again each turn (`thread-folders.md`) | `local-project-instructions.ts` |
 | Questions and plans | `harness_report_blocker`, `harness_set_plan` and `harness_update_step`: the cloud's names, question rules and card | `private-threads-control.ts`; bridge protocol `run-question-tool.ts`, `run-plan.ts` |
 | Titles | One call to the thread's own model after its first message | `private-threads-title.ts` |
@@ -316,6 +318,34 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
     redaction can't clean.
 - **Memory is the person's.** Tool saves from a private thread go through the outside-app path, which saves to the
   person, not the workspace; nothing is extracted from a private conversation automatically.
+
+## Coding tools
+
+- **`computer_search`** runs ripgrep with arguments the host builds (`--no-config`, never `--pre` or `--search-zip`,
+  which start other programs), inside the thread's folders, with a minimal environment. That is why it needs no
+  approval while `computer_exec` does. It uses the pinned `rg` once installed (`search-tools.ts`), else `rg` on PATH.
+- **`computer_check`** finds the nearest `package.json` and runs that project's own `typescript/bin/tsc --noEmit` and
+  `eslint/bin/eslint.js --format json` with the host's Node.js, then keeps only problems in the files asked about
+  (by default, the files this turn wrote or edited). TypeScript errors elsewhere are counted, not listed; at most 100
+  are returned. ESLint configs and TypeScript plugins are project code, so Ask mode asks first.
+- **`explore`** runs `generateText` on the thread's model with only `computer_read_file`, `computer_list_files` and
+  `computer_search`, and returns its answer. It never sees the conversation, can't start another explorer, makes at
+  most 25 model calls or reads about 400,000 characters, and three run at once per turn. Its calls are the turn's:
+  same key or Overlay connection, same Stop.
+- **Cloud agents** don't get these: they already have `harness_delegate` for sub-agents and run `rg` and `fd` through
+  `computer_exec`.
+
+## Undo
+
+- **What is kept.** Before a turn first writes or edits a file through `computer_write_file` or `computer_edit_file`,
+  the host copies it (up to 10 MB, 500 files a turn) into `checkpoints/` in its state folder, and records the file's
+  SHA-256 after each change. The turn's first change replaces the thread's previous checkpoint, so only the latest
+  turn that changed files can be undone. Deleting the thread deletes its copies.
+- **Undo** (`checkpoint` and `undo`, desktop `localThreads.checkpoint` / `localThreads.undo`, capability
+  `threadUndo`, host feature `overlay-private-thread-undo`) puts back a file only if it still holds what the turn left,
+  and removes files the turn created. Anything changed since is left alone and reported. It refuses while the thread
+  runs, and does nothing the second time.
+- **Not covered:** changes made by shell commands, terminal sessions or other programs. The confirmation says so.
 
 ## Testing
 

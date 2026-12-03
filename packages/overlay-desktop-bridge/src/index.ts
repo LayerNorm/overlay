@@ -38,6 +38,11 @@ export const capabilities = [
    * `part` exist.
    */
   "localThreadPages",
+  /**
+   * Private threads keep a copy of the files each turn writes or edits: `localThreads.checkpoint` names the latest turn
+   * that changed files and `localThreads.undo` puts them back.
+   */
+  "threadUndo",
   "updates",
   "diagnostics",
 ] as const;

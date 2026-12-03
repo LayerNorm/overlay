@@ -46,6 +46,8 @@ const VERBS = {
   typed: tense('Typing', 'Typed'),
   chose: tense('Choosing', 'Chose'),
   waited: tense('Waiting', 'Waited'),
+  checked: tense('Checking', 'Checked'),
+  explored: tense('Exploring', 'Explored'),
 } as const
 
 function verbFor(word: Tense, phase: ToolLabelPhase): string {
@@ -307,6 +309,29 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
   },
   computer_write_file: describeComputerWrite,
   computer_edit_file: describeComputerWrite,
+  computer_search: (call) => {
+    const path = inputString(call, 'path')
+    const pattern = inputString(call, 'pattern')
+    const glob = inputString(call, 'glob')
+    const where = path ? target(basenameOrPath(path)) : '.'
+    if (pattern) return call.make(VERBS.searched, { target: where, detail: `for “${clip(pattern, 48)}”`, ...(path ? { title: path } : {}) })
+    return call.make(VERBS.listed, { target: where, ...(glob ? { detail: clip(glob, 48) } : {}), ...(path ? { title: path } : {}) })
+  },
+  computer_check: (call) => {
+    const paths = Array.isArray(call.input?.paths) ? call.input.paths.filter((path): path is string => typeof path === 'string') : []
+    const checked = typeof call.output?.checked === 'number' ? call.output.checked : paths.length
+    const errors = call.output?.errors
+    const what = paths.length === 1 ? target(basename(paths[0]!)) : checked ? `${checked} files` : 'changed files'
+    return call.make(VERBS.checked, {
+      target: what,
+      ...(paths.length === 1 ? { title: paths[0] } : {}),
+      ...(call.succeeded && typeof errors === 'number' ? { detail: errors ? `${errors} ${errors === 1 ? 'error' : 'errors'}` : 'no errors' } : {}),
+    })
+  },
+  explore: (call) => {
+    const question = inputString(call, 'question')
+    return call.make(VERBS.explored, question ? { target: clip(question.replace(/\s+/g, ' '), 60), title: question } : {})
+  },
   harness_wait: (call) => {
     const waited = call.output?.waitedSeconds
     if (typeof waited === 'number') return call.make(VERBS.waited, { target: waitLength(waited) })

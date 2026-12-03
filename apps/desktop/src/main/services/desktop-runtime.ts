@@ -398,7 +398,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
         (capability !== 'localThreadPages' || (process.platform === 'darwin' && privateThreadsService.supportsPages())) &&
         (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
-        (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions()))
+        (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions())) &&
+        (capability !== 'threadUndo' || (process.platform === 'darwin' && privateThreadsService.supportsUndo()))
     )
   }),
   'window.openDataFolder': async () => {
@@ -588,6 +589,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localThreads.pieces': async (input) => { await authenticated(); return privateThreadsService.pieces(input) },
   'localThreads.part': async (input) => { await authenticated(); return privateThreadsService.part(input) },
   'localThreads.search': async (input) => { await authenticated(); return privateThreadsService.search(input) },
+  'localThreads.checkpoint': async (input) => { await authenticated(); return privateThreadsService.checkpoint(input) },
+  'localThreads.undo': async (input) => { await authenticated(); return privateThreadsService.undo(input) },
   'localThreads.create': async (input) => { await authenticated(); return privateThreadsService.create(input) },
   'localThreads.send': async (input) => { await authenticated(); return privateThreadsService.send(input) },
   'localThreads.stop': (input) => privateThreadsService.stop(input),

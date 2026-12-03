@@ -14,6 +14,7 @@ export * from './private-model-relay.js'
 export * from './run-questions.js'
 export * from './run-question-tool.js'
 export * from './run-plan.js'
+export * from './search-tools.js'
 
 /**
  * Contract between Overlay and an Agent Host: enrollment, device-signed host

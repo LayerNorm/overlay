@@ -23,6 +23,14 @@ export async function diagnoseHost(config: AgentHostConfig, localTools: LocalToo
   } catch (error) { checks.push({ name: 'device-key', ok: false, detail: safeError(error) }) }
   const capability = await localTools.capability()
   checks.push({ name: 'local-tools', ok: capability.features.length > 0, detail: capability.features.join(', ') })
+  const search = await localTools.searchToolsStatus()
+  if (search) checks.push({
+    name: 'search-tools',
+    ok: search.directory !== null,
+    detail: search.directory
+      ? Object.entries(search.versions).map(([tool, version]) => `${tool} ${version}`).join(', ') + ` in ${search.directory}`
+      : search.problem ?? 'Not installed',
+  })
   return checks
 }
 
