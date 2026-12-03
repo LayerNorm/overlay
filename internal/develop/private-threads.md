@@ -49,8 +49,10 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
 - **Thread and folder, or thread only.** Turning Sync on in a thread with a folder asks which. With the folder, after
   each turn `POST /api/v1/agent-environments/{id}/mirror-to-files` uploads changed files into one Overlay Files folder and
   removes files deleted on the computer, from a manifest of hashes saved on the copy (`mirrorMacFolderToFiles`).
-  Copy to Overlay Files is gone. The upload goes through this computer's connection to the workspace, so until it is
-  connected (Settings → Desktop → This computer) the dialog offers thread only and says how to connect it.
+  Copy to Overlay Files is gone. The upload reads the folder through this computer's connection to the workspace, which
+  reads only approved folders: until it is connected (Settings → Desktop → This computer) the dialog offers thread only
+  and says how to connect it, and choosing Thread and folder approves the folder there (the option says cloud agents can
+  then use it, asking first).
 - **Turning it off deletes the copy** (`stop`, in batches of 200). Deleting the thread does too. Files already
   mirrored stay in Overlay Files like any other file.
 - **Elsewhere.** The sidebar lists synced threads not on this computer (`localThreadCopies.list`). Opening one shows

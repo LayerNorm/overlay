@@ -79,7 +79,7 @@ const CHOICES: ReadonlyArray<{ id: SyncChoice; label: string; text: (name: strin
   {
     id: 'folder',
     label: 'Thread and folder',
-    text: (name) => `Uploads ${name} to Overlay Files and updates it after each turn. The thread keeps working in the folder on this computer.`,
+    text: (name) => `Uploads ${name} to Overlay Files and updates it after each turn. Agents in the cloud can then use ${name} on this computer too, asking first.`,
   },
   { id: 'thread', label: 'Thread only', text: () => 'The folder stays on this computer. Elsewhere the thread can be read, not its files.' },
 ]

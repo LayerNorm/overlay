@@ -106,6 +106,26 @@ export async function chooseThisComputerFolder(deps: ThisComputerDeps): Promise<
   return { environment: updated.environment, path }
 }
 
+/** True when agents may already reach `path` on this computer: it is an approved folder or inside one. */
+export function folderApproved(environment: Pick<AgentEnvironmentResource, 'filesystemGrant'>, path: string): boolean {
+  if (environment.filesystemGrant?.mode === 'all_user_files') return true
+  return approvedRoots(environment).some((root) => path === root || path.startsWith(`${root.replace(/\/+$/, '')}/`))
+}
+
+/**
+ * Approves a folder the person already chose for this computer, such as the folder of a thread they sync with its
+ * folder: uploading it to Overlay Files reads it through this computer's connection, which reads only approved folders.
+ */
+export async function approveThisComputerFolder(
+  api: Pick<ThisComputerDeps['api'], 'list' | 'updateRoots'>, workspaceId: string, environmentId: string, path: string,
+): Promise<void> {
+  const { environments } = await api.list(workspaceId)
+  const environment = environments.find((entry) => entry.id === environmentId)
+  if (!environment) throw new Error('Connect this computer in Settings → Desktop to upload its folder.')
+  if (folderApproved(environment, path)) return
+  await api.updateRoots(workspaceId, environmentId, { mode: 'selected_roots', roots: [...approvedRoots(environment), path] })
+}
+
 export async function removeThisComputerFolder(deps: ThisComputerDeps, environment: AgentEnvironmentResource, path: string): Promise<AgentEnvironmentResource> {
   const roots = approvedRoots(environment).filter((root) => root !== path)
   return (await deps.api.updateRoots(deps.workspaceId, environment.id, { mode: 'selected_roots', roots })).environment

@@ -10,7 +10,7 @@ import type { Id } from '../../../../../convex/_generated/dataModel'
 import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL, localThreadCopyBody } from '@/shared/agents/local-thread-copy'
-import { folderName } from '@/components/desktop/this-computer'
+import { approveThisComputerFolder, folderName } from '@/components/desktop/this-computer'
 import type { LocalThread } from './private-thread-types'
 
 /**
@@ -131,10 +131,13 @@ export function useLocalThreadSync(args: {
   const turnOn = useCallback(async (choice: SyncChoice) => {
     setChanging(true)
     try {
+      const withFolder = choice === 'folder' && thread.folder && environmentId ? { folder: thread.folder, environmentId } : null
+      // The upload reads the folder through this computer's connection, so the person's choice approves it there.
+      if (withFolder) await approveThisComputerFolder(overlayAppClient.agentEnvironments, workspaceId, withFolder.environmentId, withFolder.folder)
       await start({
         workspaceId, agentId: thread.agentId, localThreadId: thread.id, title: thread.title,
         ...(environmentId ? { environmentId } : {}),
-        folderMode: choice === 'folder' && thread.folder && environmentId ? 'folder' : 'thread',
+        folderMode: withFolder ? 'folder' : 'thread',
         ...(thread.folder ? { folderName: folderName(thread.folder) } : {}),
       })
       toast('Syncing. You can read this thread on any device.')
