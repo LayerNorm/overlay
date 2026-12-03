@@ -47,7 +47,7 @@ Details: `tool-catalog.md`, `local-computer.md`, `private-threads.md`.
 ## Rollout
 
 1. Merge: the web gets the cloud prelude and tool rows.
-2. Release Agent Host, then bump Desktop's pin. Desktop shows Undo only when its bundled host names
+2. Publish Agent Host 0.12.0 (this PR prepares it), then bump Desktop's pin. Desktop shows Undo only when its bundled host names
    `overlay-private-thread-undo`.
 3. In Desktop, check on a Mac without Homebrew: `rg`, `fd` and `AI_AGENT` in a command; `explore`; `computer_check`;
    and Undo, including a file changed since.
