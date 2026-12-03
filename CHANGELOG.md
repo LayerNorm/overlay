@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix dialogs growing past their edges when a row has long text, such as an agent's description in Create a channel, by keeping every dialog's content inside its width.
 - Threads now run in the cloud or on this computer. Threads on a computer get the full tools, memory and attachments, and a Sync switch copies them to the workspace after each turn (optionally mirroring their folder into Files) so they can be read anywhere and continued in the cloud. Settings → Computers lists your own computers with an on/off switch and which agents' automations may use them, and a cloud thread asks before it first uses one. Copy to Overlay Files is replaced by Sync.
 - Draft a new contributor agreement that assigns copyright in contributions to LayerNorm Inc. instead of licensing it, with a license back to contributors and a feedback license for issues, and require the new version's signature on pull requests. It stays a draft until counsel approves it.
 - Release Desktop 0.11.0 with Agent Host 0.12.0, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
