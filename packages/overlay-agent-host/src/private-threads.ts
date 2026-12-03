@@ -242,7 +242,14 @@ export class PrivateThreadService {
       store.saveMessage(threadId, answerReply(latest, input.approvals, input.answers))
       return null
     }
-    const message: PrivateUIMessage = { id: input.message.id, role: 'user', parts: [{ type: 'text', text: input.message.text }] }
+    const message: PrivateUIMessage = {
+      id: input.message.id,
+      role: 'user',
+      parts: [
+        ...(input.message.text ? [{ type: 'text' as const, text: input.message.text }] : []),
+        ...(input.message.files ?? []).map(file => ({ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.url })),
+      ],
+    }
     const saved = store.message(threadId, message.id)
     if (saved) {
       // Sending the same unanswered message again tries it again. Nothing already saved can be replaced.

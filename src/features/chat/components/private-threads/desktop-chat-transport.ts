@@ -4,8 +4,9 @@ import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { legacyTurnMessages } from './legacy-desktop'
 import { QUESTION_PART } from './private-thread-view'
 import { PrivateTurnStream } from './private-turn-stream'
+import { messageFiles } from './private-message-files'
 
-export type PrivateTurnSettings = Pick<Input<'localThreads.send'>, 'model' | 'agent' | 'approvalMode' | 'questions'>
+export type PrivateTurnSettings = Pick<Input<'localThreads.send'>, 'model' | 'agent' | 'approvalMode' | 'questions' | 'memory'>
 type TurnInput = Extract<Input<'localThreads.send'>, { input: unknown }>['input']
 
 /** The desktop app didn't take the turn, so the page has to go back to what is saved. */
@@ -96,7 +97,14 @@ export class DesktopChatTransport implements ChatTransport<UIMessage> {
 export function turnInput(last: UIMessage | undefined): TurnInput {
   if (!last) throw new Error('There is nothing to send.')
   if (last.role === 'user') {
-    return { message: { id: last.id, text: last.parts.map(part => part.type === 'text' ? part.text : '').join('') } }
+    const files = messageFiles(last)
+    return {
+      message: {
+        id: last.id,
+        text: last.parts.map(part => part.type === 'text' ? part.text : '').join(''),
+        ...(files.length ? { files } : {}),
+      },
+    }
   }
   // Answered questions from earlier steps are already saved, so only the last step's are sent.
   const step = last.parts.slice(last.parts.findLastIndex(part => part.type === 'step-start') + 1)

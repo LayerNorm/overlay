@@ -21,6 +21,8 @@ import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
+import { useChatAttachments } from '../useChatAttachments'
+import { filesNote } from './private-message-files'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
@@ -113,6 +115,10 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const localMcp = desktopCapabilities?.includes('localMcp') ?? false
   const questions = paged && (desktopCapabilities?.includes('threadQuestions') ?? false)
   const canUndo = paged && (desktopCapabilities?.includes('threadUndo') ?? false)
+  // The whole message box: images, documents in Overlay Files, and the Memory switch.
+  const fullComposer = paged && (desktopCapabilities?.includes('threadComposer') ?? false)
+  const [memoryEnabled, setMemoryEnabled] = useState(true)
+  const attachments = useChatAttachments()
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
@@ -127,7 +133,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     approvalMode,
     // Only a desktop app that can ask questions accepts the flag.
     ...(questions ? { questions: true } : {}),
-  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, questions, resolvedModel])
+    ...(fullComposer && !memoryEnabled ? { memory: false } : {}),
+  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, fullComposer, localMcp, memoryEnabled, questions, resolvedModel])
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
@@ -198,15 +205,27 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [input, setInput] = useState('')
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
+  const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
   const send = useCallback(() => {
     const text = input.trim()
-    if (!text || running) return
-    if (!turnSettings) return
+    const documents = pendingChatDocuments.filter((document) => document.status === 'ready')
+    if (running || !turnSettings) return
+    if (!text && attachedImages.length === 0 && documents.length === 0) return
+    if (pendingChatDocuments.some((document) => document.status === 'uploading')) {
+      toast.message('Wait for the files to finish uploading.')
+      return
+    }
     setInput('')
     setInputRevision((value) => value + 1)
+    clearAttachments()
     showLatest()
-    void sendMessage({ text })
-  }, [input, running, sendMessage, showLatest, turnSettings])
+    // Documents are uploaded to Overlay Files, like a cloud thread's; the agent reads them with its Files tools.
+    const note = filesNote(documents)
+    void sendMessage({
+      text: [text, note].filter(Boolean).join('\n\n'),
+      files: attachedImages.map((image) => ({ type: 'file' as const, mediaType: image.mimeType, filename: image.name, url: image.dataUrl })),
+    })
+  }, [attachedImages, clearAttachments, input, pendingChatDocuments, running, sendMessage, showLatest, turnSettings])
   // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
   const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
     const putBack = () => {
@@ -372,9 +391,15 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             : null}
           <ChatComposer
             mode="chat"
-            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: true, placeholder: 'What do you want to get done?' }}
+            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?' }}
             emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
-            attachments={{
+            attachments={fullComposer ? {
+              attachedImages, setAttachedImages: attachments.setAttachedImages, pendingChatDocuments,
+              removePendingDocument: attachments.removePendingDocument, attachmentError: attachments.attachmentError,
+              fileInputRef: attachments.fileInputRef, docInputRef: attachments.docInputRef,
+              onAddImages: attachments.addImages, onAddDocumentsFromPicker: attachments.addDocumentsFromPicker,
+              onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,
+            } : {
               attachedImages: [], setAttachedImages: NOOP, pendingChatDocuments: [], removePendingDocument: NOOP,
               attachmentError: null, fileInputRef: { current: null }, docInputRef: { current: null },
               onAddImages: NOOP, onAddDocumentsFromPicker: NOOP, onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,
@@ -385,12 +410,14 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             }}
             inputState={{
               replyContext: null, setReplyContext: NOOP, textareaRef, input, inputRevision,
-              onInputChange: setInput, onMentionsChange: NOOP, onPaste: NOOP, hasComposerText: Boolean(input.trim()),
+              onInputChange: setInput, onMentionsChange: NOOP, onPaste: fullComposer ? attachments.handlePaste : NOOP,
+              hasComposerText: Boolean(input.trim()) || (fullComposer && (attachedImages.length > 0 || pendingChatDocuments.length > 0)),
             }}
             toolState={{
               selectedToolIds: [],
-              memoryEnabled: false, capabilities: { ...capabilities, memory: false, vectorSearch: false },
-              onToggleTool: NOOP, onToggleMemory: NOOP, onRemoveTool: NOOP,
+              memoryEnabled: fullComposer && memoryEnabled,
+              capabilities: fullComposer ? capabilities : { ...capabilities, memory: false, vectorSearch: false },
+              onToggleTool: NOOP, onToggleMemory: () => setMemoryEnabled((current) => !current), onRemoveTool: NOOP,
             }}
             modeState={{
               generationChip: null, setGenerationChip: NOOP, showModeMenu: false,

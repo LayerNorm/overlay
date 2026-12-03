@@ -62,12 +62,22 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   })
 }
 
+/**
+ * Overlay tools that post for others to see, change what agents may do, or move and hide work. The person allows each
+ * call, as they do in a cloud thread, whatever the agent's Ask or Auto setting. Overlay's server keeps the same list
+ * (`PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`), and a test checks they match.
+ */
+export const OVERLAY_TOOLS_THAT_ASK: ReadonlySet<string> = new Set([
+  'post_message', 'create_agent', 'update_agent', 'move_to_workspace', 'archive_item', 'restore_item',
+])
+
 /** This computer's tools win a name clash: they are what the thread runs on. */
 export function withOverlayTools(computerTools: ToolSet, overlay: OverlayToolsConnection | null): ToolSet {
   if (!overlay) return computerTools
   const merged: ToolSet = {}
   for (const [name, definition] of Object.entries(overlay.tools)) {
-    if (!(name in computerTools)) merged[name] = definition
+    if (name in computerTools) continue
+    merged[name] = OVERLAY_TOOLS_THAT_ASK.has(name) ? { ...definition, needsApproval: true } as ToolSet[string] : definition
   }
   return { ...merged, ...computerTools }
 }

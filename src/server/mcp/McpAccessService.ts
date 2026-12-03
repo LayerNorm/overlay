@@ -37,6 +37,8 @@ export type McpPrincipal = {
   clientName: string
   /** Set for a private thread's token: the tools are this agent's grant, not an access level. */
   agentId?: string
+  /** A private thread whose Memory switch is off: no memory tools and no memory in the instructions. */
+  memoryOff?: true
 }
 
 export const PRIVATE_THREAD_CLIENT_NAME = 'Private thread'
@@ -158,9 +160,11 @@ export class McpAccessService {
    * workspace, this agent's tool grant. It is stateless and short-lived instead of a grant row, because the desktop
    * asks for a new one every turn; the caller has already checked the person can use the agent.
    */
-  async issuePrivateThreadToken(args: { userId: string; workspaceId: string; agentId: string }): Promise<{ token: string; expiresAt: number }> {
+  async issuePrivateThreadToken(args: { userId: string; workspaceId: string; agentId: string; memory?: boolean }): Promise<{ token: string; expiresAt: number }> {
     await this.requireMember(args.userId, args.workspaceId)
-    const token = sealMcpValue('private_thread', { uid: args.userId, ws: args.workspaceId, ag: args.agentId }, MCP_PRIVATE_THREAD_TOKEN_TTL_MS)
+    const token = sealMcpValue('private_thread', {
+      uid: args.userId, ws: args.workspaceId, ag: args.agentId, ...(args.memory === false ? { mem: 0 } : {}),
+    }, MCP_PRIVATE_THREAD_TOKEN_TTL_MS)
     if (!token) throw new McpOAuthError('server_error', 'MCP access is not configured on this server.', 503)
     return { token, expiresAt: this.now() + MCP_PRIVATE_THREAD_TOKEN_TTL_MS }
   }
@@ -196,12 +200,12 @@ export class McpAccessService {
   }
 
   private async authenticatePrivateThread(payload: Record<string, unknown>): Promise<McpPrincipal | null> {
-    const { uid, ws, ag } = payload
+    const { uid, ws, ag, mem } = payload
     if (typeof uid !== 'string' || typeof ws !== 'string' || typeof ag !== 'string') return null
     const member = await this.dependencies.workspaces.resolveActiveWorkspace(uid, ws).then(() => true, () => false)
     if (!member) return null
     // The grant id only keys the per-connection rate limit and logs; there is no row behind it.
-    return { grantId: `private:${uid}:${ag}`, userId: uid, workspaceId: ws, access: 'full', clientName: PRIVATE_THREAD_CLIENT_NAME, agentId: ag }
+    return { grantId: `private:${uid}:${ag}`, userId: uid, workspaceId: ws, access: 'full', clientName: PRIVATE_THREAD_CLIENT_NAME, agentId: ag, ...(mem === 0 ? { memoryOff: true as const } : {}) }
   }
 
   private async exchangeCode(params: URLSearchParams): Promise<McpTokenResponse> {

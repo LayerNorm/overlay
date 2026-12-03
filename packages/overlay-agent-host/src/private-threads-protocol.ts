@@ -20,6 +20,9 @@ export const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
 /** Marks a host that keeps per-turn file checkpoints and answers `checkpoint` and `undo`. */
 export const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
 
+/** Marks a host whose new messages can carry images. */
+export const THREAD_FILES_FEATURE = 'overlay-private-thread-files'
+
 export type PrivateUIMessage = UIMessage
 export type PrivateThreadOwner = { userId: string; workspaceId: string }
 export type PrivateThread = PrivateThreadOwner & {
@@ -98,13 +101,26 @@ export type PrivatePageRequest = z.output<typeof pageRequest> | Record<string, n
  * All a page may add to a thread: one new message from the person, or their answers to the actions the latest saved
  * reply is waiting for. Everything else in the thread comes from this computer's database.
  */
+const MAX_MESSAGE_FILES = 8
+const MAX_MESSAGE_FILES_CHARACTERS = 4_500_000
+const messageFile = z.object({
+  name: z.string().trim().min(1).max(255),
+  mediaType: z.enum(['image/png', 'image/jpeg', 'image/gif', 'image/webp']),
+  url: z.string().startsWith('data:image/').max(1_600_000),
+}).strict()
+
 const newInput = z.union([
   z.object({
     message: z.object({
       id,
-      text: z.string().min(1).refine(value => value.trim().length > 0, 'Write a message first.')
+      text: z.string()
         .refine(value => value.length <= MAX_USER_MESSAGE_CHARACTERS, 'This message is too long. Put the text in a file in the thread\'s folder instead.'),
-    }).strict(),
+      /** Images, already scaled down by the page. */
+      files: z.array(messageFile).max(MAX_MESSAGE_FILES).optional(),
+    }).strict()
+      .refine(message => message.text.trim().length > 0 || (message.files?.length ?? 0) > 0, 'Write a message first.')
+      .refine(message => (message.files ?? []).reduce((total, file) => total + file.url.length, 0) <= MAX_MESSAGE_FILES_CHARACTERS,
+        'Too much image data attached. Remove an image or use smaller ones.'),
   }).strict(),
   z.object({
     approvals: z.array(z.object({ id, approved: z.boolean(), reason: z.string().max(10_000).optional() }).strict())
