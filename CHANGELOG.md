@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Show an on-screen cursor while agents use apps on a Mac through `computer_ui`, using agent-desktop's cursor overlay, and stop `launch` from bringing apps to the front. It reaches Macs with the next Agent Host and desktop release.
+- Show an on-screen cursor while agents use apps on a Mac through `computer_ui`, using agent-desktop's cursor overlay, and stop `launch` from bringing apps to the front. It reaches Macs with the next Agent Host and desktop release. Prepares Agent Host 0.11.2.
 - Fix `computer_ui` on a Mac listing no windows, and tell agents to ask for a window to be brought to this desktop when it is on another one, which agent-desktop can't see. Prepares Agent Host 0.11.1.
 - Prepare Desktop 0.10.1 with Agent Host 0.11.1, which is now on npm (0.10.0 was built but not published, because 0.11.0 listed no windows). Agents can use apps on this Mac by name through the accessibility tree, with agent-desktop signed and notarized inside the app.
 - Let agents use apps on a person's Mac by name through the accessibility tree (`computer_ui`, built on agent-desktop), instead of only screenshots and pixel clicks; typing, keys and anything that looks like sending or deleting still ask first, and screenshots remain the fallback. It needs Agent Host 0.11.0 and a desktop release that ships it; the unused `ax-helper` is removed.
