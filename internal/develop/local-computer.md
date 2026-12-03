@@ -17,7 +17,7 @@ execution runs on the machine. There is no third-party harness and no ACP.
 | Computer tools on the Mac | `src/server/computers/local/LocalHostSandboxInstance.ts`, `computerInstanceFor` in `src/server/tools/tools/overlay-executes.ts` |
 | Desktop | Settings → Desktop → This Mac (`DesktopLocalComputerSettings.tsx`), desktop bridge `agentHost.*` / `localComputer.*` |
 | Settings → Computers | `YourComputers.tsx` (on/off, folders, automation agents) beside the cloud computers; `convex/agents/computers.ts` (owner-only `setPaused`, `setAutomationAgents`) |
-| Asking first | `askBeforeFirstComputerUse` in `src/server/agents/agent-tooling.ts`; `agents/threadWork:allowComputerByServer` |
+| Asking first | `askBeforeFirstComputerUse` (agents) and `askBeforeComputerInChat` (a person's own chat with Overlay, from `prepareActTooling`) in `src/server/agents/ask-before-computer.ts`; `agents/threadWork:allowComputerByServer` |
 
 ## Enrollment and trust
 
@@ -152,7 +152,8 @@ A person's computers are resources a thread asks for, listed in Settings → Com
   `local`, or no target when the agent has no cloud computer) needs approval through the usual Approve card. Once
   approved the thread records the computer (`conversations.allowedComputerId`) and stays in the cloud; later calls
   to that computer don't ask. A call that would reach a different computer asks again, and approving it records that
-  one instead. There is no "allow once" yet. Rooms others can read never get the computer tools.
+  one instead. This holds for a chat with Overlay itself too, where a call with no target runs on the cloud Computer
+  when the person has one. There is no "allow once" yet. Rooms others can read never get the computer tools.
 - **Automations can't ask.** In an automation, only agents listed in `automationAgentIds` may use the computer;
   others get a message telling the person where to allow them.
 

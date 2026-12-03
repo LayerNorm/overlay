@@ -5,9 +5,8 @@ import { prepareActTooling, preloadActExternalToolTasks } from '@/server/app-api
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { getInternalApiBaseUrl } from '@/server/web/app-url'
 import { logger } from '@/server/observability/logger'
-import { getOverlayServerContext } from '@/server/bootstrap'
 import { COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
-import { ConvexThreadWorkRepository } from '@/server/agents/thread-work/ConvexThreadWorkRepository'
+import { askBeforeFirstComputerUse } from '@/server/agents/ask-before-computer'
 import type { McpToolApprovalFn } from '@/server/tools/mcp-tools'
 import { resolveSharedRoom } from '@/server/agents/shared-room'
 import { memoryOwnerForPlace, type MemoryPlaceAgent } from '@/shared/agents/agent-memory'
@@ -293,76 +292,5 @@ export async function buildWorkspaceAgentTooling(args: {
     exposedToolIds: Object.keys(tools),
     ...(tooling.toolApproval ? { toolApproval: tooling.toolApproval } : {}),
     ...(tooling.toolsContext ? { toolsContext: tooling.toolsContext } : {}),
-  }
-}
-
-type ComputerThread = { conversationId: string; userId: string; workspaceId: string }
-
-/**
- * Wraps the computer tools of a cloud thread on the person's behalf (internal/develop/local-computer.md): a call that
- * would run on their own computer (target "local", or no target when the agent has no cloud computer) asks first,
- * until they allow it. The harness runs a call that needs approval only after the person allows it, so running one
- * means they did: the thread then remembers that computer and later calls to it don't ask. Allowing one computer never
- * allows another: when the call would reach a different one of theirs, it asks again.
- */
-export function askBeforeFirstComputerUse(tools: ToolSet, thread: ComputerThread & { cloudByDefault: boolean }, deps: {
-  allowedComputer(conversationId: string): Promise<string | null>
-  /** The computer of theirs a call would reach now, if any. */
-  currentComputer(thread: ComputerThread): Promise<string | null>
-  allow(thread: ComputerThread & { environmentId: string }): Promise<void>
-} = defaultComputerAllowance()): ToolSet {
-  const wrapped: ToolSet = { ...tools }
-  const scope: ComputerThread = { conversationId: thread.conversationId, userId: thread.userId, workspaceId: thread.workspaceId }
-  const reachesComputer = (input: unknown) => {
-    const target = input && typeof input === 'object' ? (input as { target?: unknown }).target : undefined
-    return target === 'local' || (target === undefined && !thread.cloudByDefault)
-  }
-  const computers = async () => {
-    const [allowed, current] = await Promise.all([
-      deps.allowedComputer(scope.conversationId).catch((_error: unknown) => null),
-      deps.currentComputer(scope).catch((_error: unknown) => null),
-    ])
-    return { allowed, current }
-  }
-  for (const id of COMPUTER_TOOL_IDS) {
-    const original = tools[id] as (ToolSet[string] & {
-      needsApproval?: boolean | ((input: unknown, options: unknown) => boolean | Promise<boolean>)
-      execute?: (input: unknown, options: unknown) => unknown
-    }) | undefined
-    if (!original?.execute) continue
-    const execute = original.execute.bind(original)
-    const needs = original.needsApproval
-    const asks = async (input: unknown) => {
-      if (!reachesComputer(input)) return false
-      const { allowed, current } = await computers()
-      return !allowed || allowed !== current
-    }
-    wrapped[id] = {
-      ...original,
-      needsApproval: async (input: unknown, options: unknown) => await asks(input)
-        || (typeof needs === 'function' ? await needs(input, options) : needs === true),
-      execute: async (input: unknown, options: unknown) => {
-        if (reachesComputer(input)) {
-          // Running a call to a computer not yet allowed means the person just allowed it: remember that computer.
-          const { allowed, current } = await computers()
-          if (current && allowed !== current) await deps.allow({ ...scope, environmentId: current })
-        }
-        return await execute(input, options)
-      },
-    } as ToolSet[string]
-  }
-  return wrapped
-}
-
-function defaultComputerAllowance() {
-  const repository = new ConvexThreadWorkRepository()
-  return {
-    allowedComputer: (conversationId: string) => repository.allowedComputer(conversationId),
-    currentComputer: async (thread: ComputerThread) => {
-      const computer = await getOverlayServerContext().localComputerService?.findForUser({ workspaceId: thread.workspaceId, userId: thread.userId })
-      return computer?.environmentId ?? null
-    },
-    allow: (input: ComputerThread & { environmentId: string }) => repository.allowComputer(input)
-      .catch((error: unknown) => logger.warn('[workspace-agent] could not remember the allowed computer', { error })),
   }
 }

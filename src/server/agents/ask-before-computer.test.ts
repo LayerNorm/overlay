@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ToolSet } from 'ai'
-import { askBeforeFirstComputerUse } from './agent-tooling'
+import { askBeforeComputerInChat, askBeforeFirstComputerUse } from './ask-before-computer'
 
 const thread = { conversationId: 'c1', userId: 'u1', workspaceId: 'w1' }
 
@@ -65,4 +65,20 @@ test('a thread the person already allowed does not ask', async () => {
   const exec = tools.computer_exec as unknown as Wrapped
   assert.equal(await exec.needsApproval({ command: 'ls' }, {}), false)
   assert.equal(await exec.execute({ command: 'ls' }, {}), 'ran')
+})
+
+test('a person’s own chat with Overlay asks too, unless an agent, a shared room, an automation or the Mac setting decides', async () => {
+  const tools = computerTools([])
+  const chat = { conversationId: 'c1', workspaceId: 'w1', userId: 'u1', computerApprovalContext: 'work' as const }
+  const noCloud = async () => false
+  assert.notEqual(await askBeforeComputerInChat(tools, chat, noCloud), tools)
+  for (const skipped of [
+    { ...chat, agentId: 'a1' },
+    { ...chat, sharedRoom: true },
+    { ...chat, computerApprovalContext: 'automation' as const },
+    { ...chat, computerTarget: 'local' as const },
+    { ...chat, conversationId: undefined },
+  ]) assert.equal(await askBeforeComputerInChat(tools, skipped, noCloud), tools)
+  const withoutComputer = { search_memory: tools.search_memory } as ToolSet
+  assert.equal(await askBeforeComputerInChat(withoutComputer, chat, noCloud), withoutComputer)
 })
