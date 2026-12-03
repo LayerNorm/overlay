@@ -18,6 +18,17 @@ export type OverlayToolsAccess = { url: string; token: string; expiresAt?: numbe
 
 const CONNECT_TIMEOUT_MS = 15_000
 
+/** Tells Overlay's server this host asks before `OVERLAY_TOOLS_THAT_ASK`; older hosts don't, so they don't get them. */
+export const ASKS_FIRST_HEADER = 'x-overlay-asks-first'
+
+function askingFetch(fetchImpl: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set(ASKS_FIRST_HEADER, '1')
+    return fetchImpl(input, { ...init, headers })
+  }
+}
+
 /** Never fails the turn: without Overlay's tools the thread still has this computer's. */
 export async function connectOverlayTools(
   access: OverlayToolsAccess | undefined,
@@ -30,7 +41,7 @@ export async function connectOverlayTools(
   try {
     const connecting = (options.connect ?? createMCPClient)({
       // `fetch` adds the turn's token, which can be renewed while the connection is open.
-      transport: { type: 'http', url: access.url, fetch: options.fetch, redirect: 'error' },
+      transport: { type: 'http', url: access.url, fetch: askingFetch(options.fetch), redirect: 'error' },
       // Overlay's server is stateless and answers `initialize` directly.
       protocolVersionDiscovery: false,
       clientName: 'overlay-private-thread',

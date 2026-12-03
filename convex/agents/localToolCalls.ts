@@ -61,6 +61,8 @@ export const enqueueByServer = mutation({
     if (args.deadlineAt <= args.now || args.deadlineAt > args.now + MAX_DEADLINE_MS) throw new ConvexError('LOCAL_TOOLS_DEADLINE_INVALID')
     const environment = await requireLocalEnvironment(ctx, args.workspaceId, args.environmentId)
     if (environment.approvedByUserId !== args.requestedByUserId) throw new ConvexError('LOCAL_TOOLS_FORBIDDEN')
+    // Turned off in Settings → Computers: nothing may reach it, whatever path picked it.
+    if (environment.pausedAt !== undefined) throw new ConvexError('LOCAL_TOOLS_PAUSED')
     requireMatchingRequest(environment, args.request)
     await requireActiveMember(ctx, args.workspaceId, args.requestedByUserId)
     if (await ctx.db.query('agentLocalToolCalls').withIndex('by_callId', q => q.eq('callId', args.callId)).unique()) throw new ConvexError('LOCAL_TOOLS_DUPLICATE_CALL')

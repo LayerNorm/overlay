@@ -48,13 +48,19 @@ function unauthorized(request: Request, presented: boolean): Response {
   })
 }
 
+/** Only a private thread's own Agent Host sends this header, and only one that asks before the tools it unlocks. */
+export function withAsksFirst(principal: McpPrincipal, request: Request): McpPrincipal {
+  return principal.agentId && request.headers.get('x-overlay-asks-first') === '1' ? { ...principal, asksFirst: true } : principal
+}
+
 export async function handleOverlayMcpRequest(
   request: NextRequest,
   dependencies: OverlayMcpDependencies = defaultDependencies,
 ): Promise<Response> {
   const token = bearer(request)
-  const principal = token ? await dependencies.authenticate(token) : null
-  if (!principal) return withMcpCors(unauthorized(request, Boolean(token)))
+  const authenticated = token ? await dependencies.authenticate(token) : null
+  if (!authenticated) return withMcpCors(unauthorized(request, Boolean(token)))
+  const principal = withAsksFirst(authenticated, request)
 
   const limited = await enforceRateLimits(request, [
     { bucket: 'mcp:grant', key: principal.grantId, limit: 600, windowMs: TEN_MINUTES },

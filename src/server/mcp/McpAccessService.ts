@@ -39,6 +39,8 @@ export type McpPrincipal = {
   agentId?: string
   /** A private thread whose Memory switch is off: no memory tools and no memory in the instructions. */
   memoryOff?: true
+  /** A private thread's Agent Host asks before each of `PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`; older hosts don't get them. */
+  asksFirst?: true
 }
 
 export const PRIVATE_THREAD_CLIENT_NAME = 'Private thread'

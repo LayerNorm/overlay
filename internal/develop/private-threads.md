@@ -311,7 +311,9 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 - **Which Overlay tools.** The agent's own tool grant, minus what a thread on this computer can't show or run
   (`PRIVATE_THREAD_WITHHELD_TOOL_IDS` in `src/shared/mcp/access.ts`: generated UI, Chrome, drafting skills and
   automations from the chat, assignments). Posting, creating or changing agents, moving, archiving and restoring ask
-  first (`PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`, matched by the host's `OVERLAY_TOOLS_THAT_ASK`). With memory on, the
+  first (`PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`, matched by the host's `OVERLAY_TOOLS_THAT_ASK`). Only a host that
+  asks sends `x-overlay-asks-first: 1` (`ASKS_FIRST_HEADER`); without it the server withholds those tools
+  (`withAsksFirst`), so an older Agent Host never runs them unasked. With memory on, the
   token's instructions carry the agent's memories (`buildMemoryContext`) and the memory tools join; the composer's
   memory switch turns both off for the turn (`memory: false`, sealed in the token as `mem:0`). Paid workspace: the whole grant, charged to the workspace like any agent
   turn. Unpaid workspace with only this person: the free tier (`src/shared/billing/private-thread-allowance.ts`),

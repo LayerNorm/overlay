@@ -43,6 +43,8 @@ test('only the person’s own approved, online browser is used', async () => {
     browser({ revokedAt: NOW }),
     browser({ capabilities: {} }),
     browser({ lastSeenAt: NOW - 60 * 60_000 }),
+    // Turned off in Settings → Computers.
+    browser({ pausedAt: NOW }),
     // A Mac is never a browser, even if it claims to be one.
     browser({ kind: 'local' }),
   ]) assert.equal(await service([unusable]).findForUser(me), null)
@@ -90,6 +92,9 @@ test('the reason names the person’s own browser only', async () => {
   assert.deepEqual(await service([browser({ approvedByUserId: 'user-2' })]).unavailableReason(me), { kind: 'not_set_up' })
   const offline = await service([browser({ lastSeenAt: NOW - 3_600_000 })]).unavailableReason(me)
   assert.match(browserUnavailableMessage(offline, NOW), /"Chrome on macOS" is offline: it last checked in 1 hour ago/)
+  const paused = await service([browser({ pausedAt: NOW })]).unavailableReason(me)
+  assert.deepEqual(paused, { kind: 'paused', name: 'Chrome on macOS' })
+  assert.match(browserUnavailableMessage(paused, NOW), /turned off "Chrome on macOS" in Settings → Computers/)
 })
 
 test('a call carries the agent’s stored name and its run', async () => {

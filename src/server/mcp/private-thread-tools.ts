@@ -21,7 +21,7 @@ import {
   PRIVATE_THREAD_ALLOWANCE_MESSAGES,
   privateThreadFreeGrant,
 } from '@/shared/billing/private-thread-allowance'
-import { PRIVATE_THREAD_WITHHELD_TOOL_IDS } from '@/shared/mcp/access'
+import { PRIVATE_THREAD_ASK_FIRST_TOOL_IDS, PRIVATE_THREAD_WITHHELD_TOOL_IDS } from '@/shared/mcp/access'
 import { buildMemoryContext } from '@/server/conversations/ActContextService'
 import { AGENT_TOOL_GROUPS } from '@/shared/agents/tool-groups'
 import type { McpPrincipal } from './McpAccessService'
@@ -196,7 +196,12 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
     tools,
     ...(tooling.toolApproval ? { toolApproval: tooling.toolApproval } : {}),
     ...(tooling.toolsContext ? { toolsContext: tooling.toolsContext } : {}),
-    withheldToolIds: [...PRIVATE_THREAD_WITHHELD_TOOL_IDS, ...(principal.memoryOff ? MEMORY_TOOL_IDS : [])],
+    withheldToolIds: [
+      ...PRIVATE_THREAD_WITHHELD_TOOL_IDS,
+      ...(principal.memoryOff ? MEMORY_TOOL_IDS : []),
+      // An Agent Host from before asking first would let these run without the person allowing each call.
+      ...(principal.asksFirst ? [] : PRIVATE_THREAD_ASK_FIRST_TOOL_IDS),
+    ],
     approvalRefusal: 'This tool needs approval in an Overlay chat, which a thread on this computer cannot ask for. ' +
       'Tell the user which tool you wanted so they can run it from a cloud thread.',
   })

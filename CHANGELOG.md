@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Tighten three checks on using your computers: a cloud thread's approval now covers only the computer you approved, a browser turned off in Settings → Computers is never used, and older Agent Hosts that can't ask first no longer get the Overlay tools that must ask.
 - Fix Sync's Thread and folder failing to upload a folder this computer hadn't approved: choosing it now approves the folder for this computer, and the option says cloud agents can then use it, asking first.
 - Fix a cloud thread asking again every time it used your computer after you approved it once: the approval was never saved, because the server sent the database an extra field. Settings → Desktop now says local threads are saved only on the computer unless Sync is on.
 - Stop Sync from offering to upload a thread's folder when this computer isn't connected to the workspace, which then synced only the thread without saying so, and point Settings → Computers in the desktop app to where this computer is connected.

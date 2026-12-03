@@ -73,6 +73,8 @@ describe('local tool calls', () => {
     const server = await setup({ kind: 'vps' })
     await expect(enqueue(server)).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
     await expect(enqueue(convex, { deadlineAt: now + 60 * 60_000 })).rejects.toThrow(/LOCAL_TOOLS_DEADLINE_INVALID/)
+    // Turned off in Settings → Computers: no thread or automation may use it, whatever it advertises.
+    await expect(enqueue(await setup({ pausedAt: now }))).rejects.toThrow(/LOCAL_TOOLS_PAUSED/)
   })
 
   test('a call past its deadline is expired instead of delivered, and a late answer is refused', async () => {
