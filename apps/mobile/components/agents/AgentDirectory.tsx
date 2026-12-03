@@ -39,9 +39,12 @@ function useRecentAgents(workspaceId: string | null) {
   return { recent, remember }
 }
 
-/** The most urgent state across the agent's threads: needs you, working, then ready to review. */
-function useAgentStatus(workspaceId: string | null, agentId: string): Status {
-  const [status, setStatus] = useState<Status>(null)
+/**
+ * The most urgent state across the agent's threads (needs you, working, then
+ * ready to review) and how many threads wait on you (needing you or ready).
+ */
+function useAgentStatus(workspaceId: string | null, agentId: string): { status: Status; waiting: number } {
+  const [state, setState] = useState<{ status: Status; waiting: number }>({ status: null, waiting: 0 })
   useEffect(() => {
     if (!workspaceId) return
     try {
@@ -49,18 +52,20 @@ function useAgentStatus(workspaceId: string | null, agentId: string): Status {
         api.agents.threads.activity,
         { workspaceId, agentId },
         (value) => {
-          const states = new Set((value ?? []).map((item) => item.status))
-          setStatus(
-            states.has('needs_input') ? 'needs' : states.has('working') ? 'working' : states.has('ready') ? 'ready' : null,
-          )
+          const items = value ?? []
+          const states = new Set(items.map((item) => item.status))
+          setState({
+            status: states.has('needs_input') ? 'needs' : states.has('working') ? 'working' : states.has('ready') ? 'ready' : null,
+            waiting: items.filter((item) => item.status === 'needs_input' || item.status === 'ready').length,
+          })
         },
-        () => setStatus(null),
+        () => setState({ status: null, waiting: 0 }),
       )
     } catch {
       return undefined
     }
   }, [workspaceId, agentId])
-  return status
+  return state
 }
 
 function describe(agent: AgentRecord, short = false) {
@@ -75,21 +80,46 @@ const STATUS_LABEL: Record<Exclude<Status, null>, string> = {
 }
 
 function QuickAgent({ agent, workspaceId, theme, dark, onOpen }: RowProps) {
-  const status = useAgentStatus(workspaceId, agent.id)
+  const { status, waiting } = useAgentStatus(workspaceId, agent.id)
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open ${agent.name}`}
+      accessibilityLabel={`Open ${agent.name}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
       onPress={() => onOpen(agent)}
       style={({ pressed }) => ({ width: 93, paddingHorizontal: 4, alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : 1 })}
     >
-      <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={56} working={status === 'working'} />
+      <View>
+        <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={56} working={status === 'working'} />
+        {/* Activity is a notification badge on the avatar, like an app icon's. */}
+        {waiting ? (
+          <View
+            style={{
+              position: 'absolute',
+              top: -4,
+              right: -6,
+              minWidth: 22,
+              height: 22,
+              paddingHorizontal: 6,
+              borderRadius: 11,
+              borderWidth: 2,
+              borderColor: theme.background,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: theme.foreground,
+            }}
+          >
+            <T style={{ fontSize: 11, fontFamily: 'GeistSemibold', color: theme.background, fontVariant: ['tabular-nums'] }}>
+              {waiting > 9 ? '9+' : waiting}
+            </T>
+          </View>
+        ) : null}
+      </View>
       <View style={{ alignItems: 'center', gap: 2, alignSelf: 'stretch' }}>
         <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 13, fontFamily: 'GeistMedium' }}>
           {agent.name}
         </T>
-        <T numberOfLines={1} style={{ color: status ? theme.foreground : theme.muted, fontSize: 12 }}>
-          {status ? STATUS_LABEL[status] : describe(agent, true)}
+        <T numberOfLines={1} style={{ color: theme.muted, fontSize: 12 }}>
+          {describe(agent, true)}
         </T>
       </View>
     </Pressable>
@@ -105,7 +135,7 @@ type RowProps = {
 }
 
 function AgentRow({ agent, workspaceId, theme, dark, onOpen }: RowProps) {
-  const status = useAgentStatus(workspaceId, agent.id)
+  const { status } = useAgentStatus(workspaceId, agent.id)
   return (
     <Pressable
       accessibilityRole="button"

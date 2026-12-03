@@ -145,6 +145,11 @@ releases install without a restored cache.
   iOS holds the reader's place (`maintainVisibleContentPosition`). But when content gets shorter, iOS
   first limits its place to the new length, then moves it by the full change. Brief space after the last
   row prevents this, so don't remove it without testing on iOS: React Native for web can't show the bug.
+- **Mobile tab bar and tool rows match the web.** On iOS 26 the tab bar stays clear (no blur, background
+  or shadow line) and never minimizes, because the minimized bar splits into two far-apart buttons and the
+  default bar paints a band its glass capsule crosses. Agent replies describe tool calls with
+  `describeToolCall` / `getDescriptiveToolLabel` from `@overlay/chat-core`, as one text line, never the raw
+  tool name or its JSON.
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
   exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a
