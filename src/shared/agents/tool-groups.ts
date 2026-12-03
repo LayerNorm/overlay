@@ -26,16 +26,16 @@ export type AgentToolCapability = 'web_search' | 'integrations' | 'mcp' | 'local
 export { COMPUTER_TOOL_IDS }
 
 /**
- * Computer tools a thread gets from where it runs (internal/develop/thread-folders.md). The Cloud computer group gives
- * an agent a cloud machine; the Local computer group lets it use the person's own computer, and applies only to a
- * thread its owner set to run there. The two are independent, so an agent without a cloud computer can still work
- * locally. Workspace policy still applies on top.
+ * Computer tools from the Local computer group (internal/develop/thread-folders.md). The Cloud computer group gives an
+ * agent a cloud machine; the Local computer group lets it use the person's own computers. A cloud thread that doesn't
+ * use one yet asks the person before its first call reaches it (`askBeforeFirstComputerUse`). The two groups are
+ * independent, so an agent without a cloud computer can still use the person's. Workspace policy still applies on top.
  */
 export function localThreadComputerToolIds(
-  work: { computer?: { kind: string } } | null | undefined,
+  _work: { computer?: { kind: string } } | null | undefined,
   capabilities: ReadonlySet<AgentToolCapability>,
 ): readonly string[] {
-  return work?.computer?.kind === 'mac' && capabilities.has('local_computer') ? COMPUTER_TOOL_IDS : []
+  return capabilities.has('local_computer') ? COMPUTER_TOOL_IDS : []
 }
 
 export interface AgentToolGroup {

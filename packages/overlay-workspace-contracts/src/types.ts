@@ -731,6 +731,8 @@ export type WorkspaceAgentThread = {
   isMain: boolean
   /** Set when the thread started in Slack (internal/develop/slack-integration.md). */
   origin?: { platform: 'slack'; kind: 'channel' | 'dm' }
+  /** A thread on someone's computer whose Sync is on, so it can be read on any device. */
+  synced?: boolean
 }
 
 /** An automation created inside an agent thread; runs append to its own thread. */

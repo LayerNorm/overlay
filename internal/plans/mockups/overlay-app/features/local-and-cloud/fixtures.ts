@@ -86,7 +86,7 @@ function installRoutes() {
     notifyFixtures()
     return { environment }
   })
-  route('POST', /^\/api\/v1\/agent-environments\/[^/]+\/copy-to-files$/, () => ({ folderId: LAUNCH, copied: 42, skipped: ['node_modules'] }))
+  route('POST', /^\/api\/v1\/agent-environments\/[^/]+\/mirror-to-files$/, () => ({ folderId: LAUNCH, manifest: {}, copied: 42, skipped: ['node_modules'] }))
   route('GET', /^\/api\/v1\/github\/repositories$/, () => ({ configured: true, repositories: [
     { repository: 'northwind/northwind-web', installationId: 7, private: true, defaultBranch: 'main' },
     { repository: 'northwind/northwind-api', installationId: 7, private: true, defaultBranch: 'main' },

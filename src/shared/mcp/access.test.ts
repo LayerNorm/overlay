@@ -59,3 +59,13 @@ test('a saved tool grant reads back as the level it matches', () => {
   assert.equal(mcpAccessForGrant(['get_note']), 'custom')
   assert.equal(mcpAccessForGrant([...mcpToolGrantFor('write'), 'create_automation']), 'custom')
 })
+
+test('a thread on this computer gets the tools an outside app does not, except what needs an Overlay conversation', async () => {
+  const { PRIVATE_THREAD_ASK_FIRST_TOOL_IDS, PRIVATE_THREAD_WITHHELD_TOOL_IDS, MCP_EXTERNAL_WITHHELD_TOOL_IDS } = await import('./access')
+  for (const id of PRIVATE_THREAD_ASK_FIRST_TOOL_IDS) {
+    assert.ok(MCP_EXTERNAL_WITHHELD_TOOL_IDS.includes(id), id)
+    assert.ok(!PRIVATE_THREAD_WITHHELD_TOOL_IDS.includes(id), id)
+  }
+  const { OVERLAY_TOOLS_THAT_ASK } = await import('../../../packages/overlay-agent-host/src/private-threads-overlay-tools')
+  assert.deepEqual([...OVERLAY_TOOLS_THAT_ASK].sort(), [...PRIVATE_THREAD_ASK_FIRST_TOOL_IDS].sort())
+})

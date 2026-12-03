@@ -183,7 +183,7 @@ enrollment remains rejected.
 
 ## Private threads (started by Overlay Desktop)
 
-`overlay-agent-host private --state-dir <dir>` runs threads whose Cloud sync is off. Overlay Desktop starts it with a
+`overlay-agent-host private --state-dir <dir>` runs threads on this computer. Overlay Desktop starts it with a
 Node.js IPC channel; it opens no port, runs one AI SDK `ToolLoopAgent` per turn with this computer's tools, and calls
 the model the desktop names for that turn: a provider with the person's own key, or Overlay's model relay (Overlay's models or
 the agent's provider connection) with a short-lived token. It keeps transcripts in

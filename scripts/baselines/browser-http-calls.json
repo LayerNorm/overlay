@@ -2,8 +2,8 @@
   "account.desktopLinkResponse": [
     "src/app/app/account/account-handoffs.ts"
   ],
-  "agentEnvironments.copyToFiles": [
-    "src/features/chat/components/thread-work/useThreadWork.ts"
+  "agentEnvironments.mirrorToFiles": [
+    "src/features/chat/components/private-threads/useLocalThreadSync.ts"
   ],
   "agents.archive": [
     "src/features/agents/components/use-agent-editor-actions.ts"

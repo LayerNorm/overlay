@@ -84,6 +84,22 @@ export class ConvexThreadWorkRepository implements ThreadWorkRepository {
     return call<ThreadWork | null>('query', 'agents/threadWork:getByServer', { conversationId })
   }
 
+  /** The computer the person let this cloud thread use, if any. */
+  async allowedComputer(conversationId: string): Promise<string | null> {
+    return await call<string | null>('query', 'agents/threadWork:allowedComputerByServer', { conversationId })
+  }
+
+  /** The person allowed this cloud thread to use one of their computers. */
+  async allowComputer(input: { conversationId: string; userId: string; workspaceId: string; environmentId: string }) {
+    await call<null>('mutation', 'agents/threadWork:allowComputerByServer', input)
+  }
+
+  /** The synced thread from someone's computer that this cloud thread continues, if any. */
+  continuedFrom(conversationId: string) {
+    return call<{ title: string; computerName: string | null; text: string } | null>(
+      'query', 'agents/localThreadCopies:transcriptByServer', { conversationId })
+  }
+
   subtree(input: { userId: string; workspaceId: string; folderId: string }) {
     return call<FolderSubtree>('query', 'files/folderCopies:subtreeByServer', input)
   }

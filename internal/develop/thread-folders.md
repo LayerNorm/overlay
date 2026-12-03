@@ -3,7 +3,8 @@
 An agent thread runs in one of two places: on the computer the desktop app is open on ("local", shown as **This
 computer**) or in the **Cloud**. It works in one folder or in none. Both are chosen before the thread's first message
 and fixed after it. Overlay copies only a chosen Overlay Files folder onto the computer when a run starts and saves
-changes back to Files when the run ends. Mockup for visual QA: feature `local-and-cloud` (`internal/plans/mockups/README.md`). Later work (an `/overlay` mount, Google Drive folders,
+changes back to Files when the run ends. A thread on this computer is the desktop app's own agent loop
+(`private-threads.md`); a cloud thread can use one of the person's computers after asking (`local-computer.md`). Later work (an `/overlay` mount, Google Drive folders,
 workspace computers) is in `todos.md`.
 
 ## Pieces
@@ -63,10 +64,9 @@ workspace computers) is in `todos.md`.
   message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which
   opens the same folder rows as the desktop app); a
   chosen folder shows as a small removable label.
-- **A local thread continues only on its computer.** It is saved to the cloud like every thread, so it can be read
-  anywhere, but in a browser or on another computer a notice naming its computer replaces the message box. This is a
-  UI rule, not a permission: remote control, several computers and sync are later work (`todos.md`, "Computers and
-  remote control").
+- **A thread on this computer continues only there.** With Sync on it can be read anywhere, and elsewhere a note
+  naming its computer replaces the message box, with **Continue in the cloud** (`private-threads.md`, Sync). A cloud
+  thread shows **Uses <computer>** once it has used one.
 - **Connecting needs no setup step.** Choosing "This computer" or a folder connects the computer: the desktop app
   starts its bundled host and the web app approves the enrollment whose phrase that host printed, for the work folder
   `~/Overlay Files`. Folders are chosen in the system's folder dialog (`localComputer.chooseFolder`); choosing is the
@@ -79,8 +79,8 @@ workspace computers) is in `todos.md`.
   retries, so a folder chosen a moment ago works on the thread's first message.
 - **A computer is personal.** Only the person who connected a computer can choose it or its folders, and a run uses
   it only when that person started the run. A workspace agent never uses a teammate's computer.
-- **Copy to Overlay Files** copies a folder on the computer into Files once, so cloud threads can use it. It is not
-  kept in sync.
+- **A folder on the computer reaches Files only through Sync.** "Thread and folder" mirrors it into one Files folder
+  after each turn (`mirror-to-files`); the one-time Copy to Overlay Files was removed.
 - **GitHub repositories are cloned on the cloud computer only**, into `~/workspace/<repo>`, with an installation token
   limited to that repository that expires within an hour. The token sits in `/tmp/overlay-github/<owner>/<repo>.token`, one per repository, for a
   git credential helper and is removed when the run's folders are saved. The agent is told to branch and open a pull
@@ -91,8 +91,8 @@ workspace computers) is in `todos.md`.
 - **Cloud computer and Local computer are separate tool groups.** Cloud computer (`computer`) gives an agent a paid
   cloud machine and is opt-in. Local computer (`local_computer`, stored as `capability:local_computer`) lets it use
   the person's own computer, costs nothing and is on for new agents and the default agent. It grants the computer
-  tools only to a thread its owner set to run on their own computer (`localThreadComputerToolIds`); workspace policy
-  and approvals still apply. Without it "This computer" is disabled in Runs on. Agents saved before the group existed
+  tools to every thread of the person's (`localThreadComputerToolIds`); a cloud thread asks before its first call
+  reaches the computer (`local-computer.md`), and workspace policy and approvals still apply. Without it "This computer" is disabled in Runs on. Agents saved before the group existed
   don't name it: after the Convex sync that ships it, run `npx convex run migrations/grantLocalComputer:run` once on
   that deployment (idempotent, self-continuing; `'{"dryRun":true}'` first). It turns the group on for every agent that
   can already edit files and leaves read-only agents alone.

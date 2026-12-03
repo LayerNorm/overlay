@@ -57,6 +57,26 @@ export const MCP_EXTERNAL_WITHHELD_TOOL_IDS: readonly string[] = [
 ]
 
 /**
+ * A thread on this computer is the person's own Overlay thread, so it gets almost everything a cloud thread does. It
+ * still cannot show generated UI or drafts, drive the person's browser, or resolve a Chief's assignment.
+ */
+export const PRIVATE_THREAD_WITHHELD_TOOL_IDS: readonly string[] = [
+  'present_generated_ui',
+  'chrome_browser',
+  'draft_skill_from_chat',
+  'draft_automation_from_chat',
+  'resolve_assignment',
+]
+
+/**
+ * Tools a thread on this computer may call only after the person allows that call. The Agent Host keeps the same list
+ * (`OVERLAY_TOOLS_THAT_ASK`) and asks before each one.
+ */
+export const PRIVATE_THREAD_ASK_FIRST_TOOL_IDS: readonly string[] = [
+  'post_message', 'create_agent', 'update_agent', 'move_to_workspace', 'archive_item', 'restore_item',
+]
+
+/**
  * Where each Overlay tool group stands over MCP, for the two ways Overlay is offered as an MCP server.
  * A group is either exposed (its tools reach the client, at the access levels above) or withheld for
  * a stated reason. `src/server/mcp/mcp-coverage.test.ts` fails when a group is added to

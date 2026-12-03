@@ -98,7 +98,7 @@ export function DesktopLocalComputerSettings({ bridge }: { bridge: DesktopBridge
           </DesktopRow>
           <DesktopRow
             title="Local threads"
-            description="Saved to your Overlay account, so you can read them on any device. They continue only on this computer."
+            description="Saved only on this computer. Turn on Sync in a thread to read it on any device and continue it in the cloud."
           />
         </SettingsGroup>
         {error ? <p className="px-1 text-xs text-red-500">{error}</p> : null}

@@ -4,30 +4,30 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import type { UIMessage } from 'ai'
-import { CloudOff, Folder, KeyRound, Laptop, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
+import { CloudOff, KeyRound, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
 import { ConfirmDialog } from '@overlay/ui/overlays'
 import { AppScreenBody, AppScreenHeader, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
-import type { LocalThread, WorkspaceAgentLike } from './private-thread-types'
+import type { WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
-import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
-import { agentToolCapabilities } from '@/shared/agents/tool-groups'
-import { folderName } from '@/components/desktop/this-computer'
 import { ChatComposer } from '../ChatComposer'
+import { useChatAttachments } from '../useChatAttachments'
+import { privateComposer, privateTurnMessage, privateTurnSettings, usePrivateThreadFeatures } from './private-turn'
+import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
-import { FolderMenu, folderPlace } from '../ComposerMenus'
-import { CloudSyncChoice, NotSyncedLabel } from './CloudSyncChoice'
-import { DesktopChatTransport, TurnNotSentError, type PrivateTurnSettings } from './desktop-chat-transport'
+import { useLocalThreadSync } from './useLocalThreadSync'
+import { SyncedThreadCopy } from './SyncedThreadCopy'
+import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
@@ -35,7 +35,6 @@ import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
-import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
 import { undoConfirmText, undoResultText, usePrivateThreadUndo } from './usePrivateThreadUndo'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
@@ -72,11 +71,12 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
     return () => { live = false }
   }, [bridge, owner, paged, threadId])
 
-  if (!bridge || !owner) {
-    return <PrivateNotice title="This thread is private" body="It runs and is stored only on the computer it was started on. Open Overlay on that computer to read it." />
-  }
-  if (loaded === 'missing') {
-    return <PrivateNotice title="This thread isn’t on this computer" body="Private threads stay on the computer they were started on, for the account that started them." />
+  // Anywhere but its own computer, a synced thread can be read and continued in the cloud.
+  if (!bridge || !owner || loaded === 'missing') {
+    return (
+      <SyncedThreadCopy workspaceId={workspaceId} threadId={threadId} agent={agent} headerActions={headerActions} panel={panel}
+        fallback={<PrivateNotice title="This thread isn’t synced" body="It runs and is stored only on the computer it was started on. Open Overlay on that computer to read it, and turn on Sync there to read it anywhere." />} />
+    )
   }
   if (!loaded) return null
   return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} headerActions={headerActions} panel={panel} />
@@ -109,25 +109,18 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const desktopCapabilities = useDesktopBridge()?.info.capabilities
-  const localMcp = desktopCapabilities?.includes('localMcp') ?? false
-  const questions = paged && (desktopCapabilities?.includes('threadQuestions') ?? false)
-  const canUndo = paged && (desktopCapabilities?.includes('threadUndo') ?? false)
+  const { localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
+  const [memoryEnabled, setMemoryEnabled] = useState(true)
+  const attachments = useChatAttachments()
+  const environmentId = useThisComputer(owner.workspaceId).environmentId
+  const sync = useLocalThreadSync({ bridge, owner, thread, environmentId, enabled: paged })
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
-  const turnSettings = useMemo<PrivateTurnSettings | null>(() => resolvedModel ? {
-    model: resolvedModel,
-    agent: {
-      name: agent.name,
-      ...(agent.instructions ? { instructions: agent.instructions } : {}),
-      // Only a desktop app that runs local MCP servers accepts the flag.
-      ...(localMcp && agentToolCapabilities(agent.allowedToolIds ?? []).has('mcp') ? { localMcp: true } : {}),
-    },
-    approvalMode,
-    // Only a desktop app that can ask questions accepts the flag.
-    ...(questions ? { questions: true } : {}),
-  } : null, [agent.allowedToolIds, agent.instructions, agent.name, approvalMode, localMcp, questions, resolvedModel])
+  const turnSettings = useMemo(
+    () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
+    [agent, approvalMode, fullComposer, localMcp, memoryEnabled, questions, resolvedModel],
+  )
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
@@ -198,15 +191,21 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [input, setInput] = useState('')
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
+  const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
   const send = useCallback(() => {
-    const text = input.trim()
-    if (!text || running) return
-    if (!turnSettings) return
+    if (running || !turnSettings) return
+    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments)
+    if (turn === 'uploading') {
+      toast.message('Wait for the files to finish uploading.')
+      return
+    }
+    if (!turn) return
     setInput('')
     setInputRevision((value) => value + 1)
+    clearAttachments()
     showLatest()
-    void sendMessage({ text })
-  }, [input, running, sendMessage, showLatest, turnSettings])
+    void sendMessage(turn)
+  }, [attachedImages, clearAttachments, input, pendingChatDocuments, running, sendMessage, showLatest, turnSettings])
   // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
   const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
     const putBack = () => {
@@ -249,12 +248,14 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     }
   })
   const started = rows.length > 0
+  const composer = privateComposer({ full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const footer = (
     <PrivateThreadFooter
       bridge={bridge}
       thread={thread}
       started={started}
       busy={running}
+      sync={sync}
       onFolder={async (folder) => {
         try {
           setThread((await bridge.call('localThreads.update', { owner, threadId, folder })).thread)
@@ -372,25 +373,20 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             : null}
           <ChatComposer
             mode="chat"
-            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: true, placeholder: 'What do you want to get done?' }}
+            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?' }}
             emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
-            attachments={{
-              attachedImages: [], setAttachedImages: NOOP, pendingChatDocuments: [], removePendingDocument: NOOP,
-              attachmentError: null, fileInputRef: { current: null }, docInputRef: { current: null },
-              onAddImages: NOOP, onAddDocumentsFromPicker: NOOP, onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,
-            }}
+            attachments={composer.attachments}
             runtime={{
               composerNotice: null, isSendBlocked: !turnSettings, isActiveLoading: running, isTemporaryChat: false,
               blockedComposerContent: null, afterComposerContent: footer,
             }}
             inputState={{
               replyContext: null, setReplyContext: NOOP, textareaRef, input, inputRevision,
-              onInputChange: setInput, onMentionsChange: NOOP, onPaste: NOOP, hasComposerText: Boolean(input.trim()),
+              onInputChange: setInput, onMentionsChange: NOOP, onPaste: composer.onPaste, hasComposerText: composer.hasText,
             }}
             toolState={{
-              selectedToolIds: [],
-              memoryEnabled: false, capabilities: { ...capabilities, memory: false, vectorSearch: false },
-              onToggleTool: NOOP, onToggleMemory: NOOP, onRemoveTool: NOOP,
+              selectedToolIds: [], memoryEnabled: composer.memoryEnabled, capabilities: composer.capabilities,
+              onToggleTool: NOOP, onToggleMemory: () => setMemoryEnabled((current) => !current), onRemoveTool: NOOP,
             }}
             modeState={{
               generationChip: null, setGenerationChip: NOOP, showModeMenu: false,
@@ -425,13 +421,17 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       <ConfirmDialog
         isOpen={deleting}
         title="Delete this thread?"
-        description="It is removed from this computer. Private threads have no other copy, so this can’t be undone."
+        description={sync.synced
+          ? 'It is removed from this computer, and its synced copy is deleted. This can’t be undone.'
+          : 'It is removed from this computer. It isn’t synced, so it has no other copy and this can’t be undone.'}
         confirmLabel="Delete"
         destructive
         onCancel={() => setDeleting(false)}
         onConfirm={() => {
           setDeleting(false)
           void bridge.call('localThreads.delete', { owner, threadId }).then(() => {
+            // Its synced copy goes with it.
+            if (sync.synced) void sync.turnOff()
             router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
           }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t delete the thread.'))
         }}
@@ -451,60 +451,5 @@ function AddKeyNotice({ text }: { text: string }) {
         <Button variant="ghost" size="xs" className="shrink-0 text-xs" onClick={() => router.push('/app/settings?section=desktop')}>Set up</Button>
       </div>
     </div>
-  )
-}
-
-/** This computer, the folder and Cloud sync, under the message box. The folder and sync are fixed after the first message. */
-function PrivateThreadFooter({ bridge, thread, started, busy, onFolder }: {
-  bridge: DesktopBridge
-  thread: LocalThread
-  started: boolean
-  busy: boolean
-  onFolder(folder: string | null): void | Promise<void>
-}) {
-  const thisComputer = useThisComputer(thread.workspaceId)
-  const switcher = usePrivateThreadSwitch(thread.workspaceId)
-  const folderLabelText = thread.folder ? folderName(thread.folder) : 'Overlay Files'
-  const fixed = (icon: ReactNode, label: string) => (
-    <span title="Set when the thread started" className="inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 px-1.5 text-[11px] text-(--muted-light)">
-      {icon}<span className="truncate">{label}</span>
-    </span>
-  )
-  if (started) {
-    return (
-      <>
-        {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
-        {fixed(<Folder size={12} strokeWidth={1.75} className="shrink-0" />, folderLabelText)}
-        <span className="flex-1" />
-        <NotSyncedLabel />
-      </>
-    )
-  }
-  const folders = thisComputer.folders.filter((path) => path !== thread.folder)
-  return (
-    <>
-      {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
-      <FolderMenu
-        label={folderLabelText}
-        disabled={busy}
-        items={[
-          { key: 'files', title: 'Overlay Files', selected: !thread.folder, onSelect: () => void onFolder(null) },
-          ...(thread.folder ? [thread.folder, ...folders] : folders).map((path) => ({
-            key: path, title: folderName(path), ...folderPlace({ source: 'mac', path }),
-            selected: path === thread.folder, onSelect: () => void onFolder(path),
-          })),
-        ]}
-        onChoose={() => {
-          // The system folder dialog; choosing a folder there is the person's consent to work in it.
-          void bridge.call('localComputer.chooseFolder', undefined).then((chosen) => { if (chosen) void onFolder(chosen.path) }).catch(NOOP)
-        }}
-      />
-      <span className="flex-1" />
-      <CloudSyncChoice
-        synced={false}
-        disabled={busy || switcher.switching || !thisComputer.environmentId}
-        onChoose={() => void switcher.makeSynced({ agentId: thread.agentId, threadId: thread.id, folder: thread.folder, environmentId: thisComputer.environmentId })}
-      />
-    </>
   )
 }

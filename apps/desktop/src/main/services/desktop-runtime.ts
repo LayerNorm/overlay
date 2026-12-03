@@ -399,7 +399,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'localThreadPages' || (process.platform === 'darwin' && privateThreadsService.supportsPages())) &&
         (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions())) &&
-        (capability !== 'threadUndo' || (process.platform === 'darwin' && privateThreadsService.supportsUndo()))
+        (capability !== 'threadUndo' || (process.platform === 'darwin' && privateThreadsService.supportsUndo())) &&
+        (capability !== 'threadComposer' || (process.platform === 'darwin' && privateThreadsService.supportsComposer()))
     )
   }),
   'window.openDataFolder': async () => {

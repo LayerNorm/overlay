@@ -49,7 +49,7 @@ function AgentOption({
       aria-checked={on}
       disabled={locked}
       onClick={() => onToggle(agent.principalId)}
-      className="h-auto w-full justify-start gap-3 rounded-lg px-2.5 py-2 text-left font-normal text-(--foreground) hover:bg-(--surface-subtle) disabled:opacity-60"
+      className="h-auto w-full min-w-0 justify-start gap-3 rounded-lg px-2.5 py-2 text-left font-normal text-(--foreground) hover:bg-(--surface-subtle) disabled:opacity-60"
     >
       <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
         on ? 'border-(--foreground) bg-(--foreground) text-(--background)' : 'border-(--muted-light)'
