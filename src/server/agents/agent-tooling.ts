@@ -336,7 +336,7 @@ export function askBeforeFirstComputerUse(tools: ToolSet, thread: {
       execute: async (input: unknown, options: unknown) => {
         if (reachesComputer(input) && !allowed) {
           allowed = true
-          await deps.allow(thread)
+          await deps.allow({ conversationId: thread.conversationId, userId: thread.userId, workspaceId: thread.workspaceId })
         }
         return await execute(input, options)
       },

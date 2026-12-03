@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix a cloud thread asking again every time it used your computer after you approved it once: the approval was never saved, because the server sent the database an extra field. Settings → Desktop now says local threads are saved only on the computer unless Sync is on.
+- Stop Sync from offering to upload a thread's folder when this computer isn't connected to the workspace, which then synced only the thread without saying so, and point Settings → Computers in the desktop app to where this computer is connected.
 - Update the CLA workflow test to the new agreement version, which main's checks were failing on.
 - Fix dialogs growing past their edges when a row has long text, such as an agent's description in Create a channel, by keeping every dialog's content inside its width.
 - Threads now run in the cloud or on this computer. Threads on a computer get the full tools, memory and attachments, and a Sync switch copies them to the workspace after each turn (optionally mirroring their folder into Files) so they can be read anywhere and continued in the cloud. Settings → Computers lists your own computers with an on/off switch and which agents' automations may use them, and a cloud thread asks before it first uses one. Copy to Overlay Files is replaced by Sync.

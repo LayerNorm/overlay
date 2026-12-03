@@ -36,7 +36,7 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
     </span>
   )
   const syncSwitch = sync.synced === null ? null : (
-    <SyncSwitch synced={sync.synced} folder={thread.folder} disabled={sync.changing}
+    <SyncSwitch synced={sync.synced} folder={thread.folder} canUploadFolder={Boolean(thisComputer.environmentId)} disabled={sync.changing}
       onTurnOn={(choice) => void sync.turnOn(choice)} onTurnOff={() => void sync.turnOff()} />
   )
   if (started) {

@@ -11,6 +11,7 @@ import { api } from '../../../../convex/_generated/api'
 import { AgentCreature } from '@/components/orb/Creature'
 import { useAuth } from '@/contexts/AuthContext'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
+import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { useAgentDirectory } from '@/hooks/use-agent-directory'
 import { useLiveAgentEnvironments } from '@/hooks/use-connections'
 
@@ -25,6 +26,8 @@ const errorText = (error: unknown, fallback: string) =>
 
 export function YourComputers() {
   const { user } = useAuth()
+  const { activeWorkspaceId } = useWorkspace()
+  const inDesktopApp = useThisComputer(activeWorkspaceId).available
   const environments = useLiveAgentEnvironments()
   const mine = (environments ?? []).filter((environment) => environment.approvedByUserId === user?.id
     && environment.revokedAt === undefined && environment.status !== 'revoked' && environment.status !== 'pending')
@@ -33,7 +36,9 @@ export function YourComputers() {
       <h2 className="text-sm font-semibold text-(--foreground)">Your computers</h2>
       {environments === undefined ? null : mine.length === 0 ? (
         <p className="rounded-xl border border-dashed border-(--border) p-6 text-center text-sm text-(--muted)">
-          Open the Overlay desktop app on a computer to connect it. Its threads stay on it, and agents can use it when you allow them.
+          {inDesktopApp
+            ? 'Connect this computer in Settings → Desktop so agents in the cloud can use it when you allow them.'
+            : 'Open the Overlay desktop app on a computer to connect it. Its threads stay on it, and agents can use it when you allow them.'}
         </p>
       ) : mine.map((environment) => <YourComputerRow key={environment.id} environment={environment} />)}
     </div>

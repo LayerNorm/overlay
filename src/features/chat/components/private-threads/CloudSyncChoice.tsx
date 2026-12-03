@@ -20,10 +20,12 @@ function MiniSwitch({ on }: { on: boolean }) {
   )
 }
 
-export function SyncSwitch({ synced, folder, disabled, onTurnOn, onTurnOff }: {
+export function SyncSwitch({ synced, folder, canUploadFolder, disabled, onTurnOn, onTurnOff }: {
   synced: boolean
   /** The thread's folder on this computer, if it has one. */
   folder: string | null
+  /** Folders upload through this computer's connection to the workspace (Settings → Desktop). */
+  canUploadFolder: boolean
   disabled?: boolean
   onTurnOn(choice: SyncChoice): void
   onTurnOff(): void
@@ -55,6 +57,7 @@ export function SyncSwitch({ synced, folder, disabled, onTurnOn, onTurnOff }: {
         <SyncChoiceDialog
           open={asking}
           folder={folder}
+          canUploadFolder={canUploadFolder}
           onCancel={() => setAsking(false)}
           onChoose={(choice) => { setAsking(false); onTurnOn(choice) }}
         />
@@ -81,13 +84,15 @@ const CHOICES: ReadonlyArray<{ id: SyncChoice; label: string; text: (name: strin
   { id: 'thread', label: 'Thread only', text: () => 'The folder stays on this computer. Elsewhere the thread can be read, not its files.' },
 ]
 
-function SyncChoiceDialog({ open, folder, onCancel, onChoose }: {
+function SyncChoiceDialog({ open, folder, canUploadFolder, onCancel, onChoose }: {
   open: boolean
   folder: string
+  canUploadFolder: boolean
   onCancel(): void
   onChoose(choice: SyncChoice): void
 }) {
-  const [choice, setChoice] = useState<SyncChoice>('folder')
+  const [picked, setChoice] = useState<SyncChoice>('folder')
+  const choice: SyncChoice = canUploadFolder ? picked : 'thread'
   const name = folder.split('/').filter(Boolean).at(-1) ?? folder
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
@@ -97,12 +102,15 @@ function SyncChoiceDialog({ open, folder, onCancel, onChoose }: {
           It works in <strong className="font-medium text-(--foreground)">{name}</strong>, a folder on this computer.
         </DialogDescription>
         <div role="radiogroup" aria-label="What to sync" className="mt-1 flex flex-col gap-1.5">
-          {CHOICES.map((option) => (
+          {CHOICES.map((option) => {
+            const unavailable = option.id === 'folder' && !canUploadFolder
+            return (
             <Button
               key={option.id}
               variant="ghost"
               role="radio"
               aria-checked={choice === option.id}
+              disabled={unavailable}
               onClick={() => setChoice(option.id)}
               className={`h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-[10px] border p-3 text-left font-normal ${choice === option.id ? 'border-(--muted) bg-(--surface-subtle)' : 'border-(--border)'}`}
             >
@@ -111,10 +119,13 @@ function SyncChoiceDialog({ open, folder, onCancel, onChoose }: {
               </span>
               <span className="flex flex-col gap-0.5">
                 <span className="text-[13px] font-medium text-(--foreground)">{option.label}</span>
-                <span className="text-xs leading-[18px] text-(--muted)">{option.text(name)}</span>
+                <span className="text-xs leading-[18px] text-(--muted)">
+                  {unavailable ? 'Connect this computer in Settings → Desktop to upload its folder.' : option.text(name)}
+                </span>
               </span>
             </Button>
-          ))}
+            )
+          })}
         </div>
         <div className="mt-1 flex justify-end gap-1.5">
           <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>

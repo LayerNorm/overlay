@@ -25,7 +25,8 @@ test('a cloud thread asks before its first call reaches the person’s computer,
   assert.equal(await exec.needsApproval({ command: 'ls' }, {}), false, 'the cloud computer does not ask')
   assert.equal(await exec.needsApproval({ command: 'ls', target: 'local' }, {}), true)
   assert.equal(await exec.execute({ command: 'ls', target: 'local' }, {}), 'ran')
-  assert.deepEqual(allowed, [{ ...thread, cloudByDefault: true }])
+  // Exactly the fields the Convex mutation accepts: an extra one fails validation and nothing is remembered.
+  assert.deepEqual(allowed, [thread])
   assert.equal(await exec.needsApproval({ command: 'pwd', target: 'local' }, {}), false)
   await exec.execute({ command: 'pwd', target: 'local' }, {})
   assert.equal(allowed.length, 1, 'remembered once')
