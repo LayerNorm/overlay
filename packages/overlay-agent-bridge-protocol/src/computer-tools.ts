@@ -324,7 +324,7 @@ export const COMPUTER_UI_DESCRIPTION =
   + 'after every change to check the result. If stale_ref is returned nothing happened: snapshot again and never guess a ref. '
   + 'find (role, name or text) looks for one control. For a big window, snapshot with skeleton: true, then with root. When an '
   + 'action opens a menu, sheet or alert, snapshot that surface. press sends keys such as return or cmd+s, launch opens an app '
-  + 'and focus brings a window forward. For a control that sends, posts, buys or deletes, pass confirm: true so the person can '
+  + 'without bringing it forward, and focus brings a window forward only when you need that. For a control that sends, posts, buys or deletes, pass confirm: true so the person can '
   + 'approve it; typing, values and keys may also need approval. Use computer_screenshot and computer_input only when the tree '
   + 'is empty or does not show what you need. '
 

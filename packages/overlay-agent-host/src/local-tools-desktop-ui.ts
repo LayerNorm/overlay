@@ -25,6 +25,9 @@ const MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 /** About 10k tokens: enough for a window, small enough to send. A bigger tree is cut and says how to narrow it. */
 const MAX_TEXT_CHARS = 40_000
 const FIND_LIMIT = 40
+/** Shown beside agent-desktop's cursor while the agent works. */
+const CURSOR_LABEL = 'Overlay'
+const SESSION_RETRY_MS = 10 * 60_000
 
 const PERMISSION_MESSAGE = 'Overlay needs the Accessibility permission on this computer to read and use apps. Ask the user to allow Overlay in '
   + 'System Settings → Privacy & Security → Accessibility.'
@@ -68,6 +71,10 @@ function quoted(value: unknown, max = 200): string {
 /** Runs agent-desktop and its macOS helper for one action at a time. */
 export class LocalDesktopUi {
   private queue: Promise<unknown> = Promise.resolve()
+  /** One agent-desktop session for this host, so its cursor shows what the agent does. Never traced. */
+  private session?: Promise<string | null>
+  /** After a session fails to start, actions run without the cursor until this time instead of retrying each one. */
+  private sessionRetryAt = 0
 
   constructor(private readonly paths: AgentDesktopPaths, private readonly home: string) {}
 
@@ -103,7 +110,47 @@ export class LocalDesktopUi {
     return computerUiNameLooksRisky(name) ? String(name) : null
   }
 
+  /**
+   * The session every command runs in. Its cursor overlay draws a second, presentation-only pointer that moves to
+   * each control the agent acts on, with a ripple and a label; the person's own pointer never moves. A session that
+   * can't start only loses the cursor: actions run without one.
+   */
+  private ensureSession(signal?: AbortSignal): Promise<string | null> {
+    if (!this.session && Date.now() < this.sessionRetryAt) return Promise.resolve(null)
+    this.session ??= (async () => {
+      await this.exec(['session', 'gc'], signal).catch(() => undefined)
+      const started = await this.exec(['session', 'start', '--no-trace', '--name', CURSOR_LABEL], signal).catch(() => null)
+      const id = isRecord(started) && typeof started.session_id === 'string' ? started.session_id : null
+      if (id) await this.exec(['cursor-overlay', 'enable', '--session', id, '--label', CURSOR_LABEL], signal).catch(() => undefined)
+      else { this.session = undefined; this.sessionRetryAt = Date.now() + SESSION_RETRY_MS }
+      return id
+    })()
+    return this.session
+  }
+
+  /** Removes the cursor and ends the session when the host stops. */
+  async stop(): Promise<void> {
+    const id = await this.session?.catch(() => null)
+    this.session = undefined
+    if (!id) return
+    await this.exec(['cursor-overlay', 'disable', '--session', id]).catch(() => undefined)
+    await this.exec(['session', 'end', '--session', id]).catch(() => undefined)
+  }
+
   private async call(args: string[], signal?: AbortSignal, stdin?: string): Promise<unknown> {
+    const id = await this.ensureSession(signal)
+    try {
+      return await this.exec(id ? [...args, '--session', id] : args, signal, stdin)
+    } catch (error) {
+      // A session agent-desktop no longer knows (cleaned up, or its folder removed): start a new one once.
+      if (!id || !(error instanceof LocalToolFailure) || !/SESSION/.test(String(error.detail?.driverCode ?? ''))) throw error
+      this.session = undefined
+      const next = await this.ensureSession(signal)
+      return await this.exec(next ? [...args, '--session', next] : args, signal, stdin)
+    }
+  }
+
+  private async exec(args: string[], signal?: AbortSignal, stdin?: string): Promise<unknown> {
     await mkdir(this.home, { recursive: true, mode: 0o700 })
     const env: Record<string, string> = {
       // Only what it needs: never the host's credentials or the person's shell settings.
@@ -177,7 +224,8 @@ function actionCommand(input: Exclude<ComputerUiAction, { action: 'snapshot' | '
   const render = (data: unknown) => actionResult(input.action, data)
   switch (input.action) {
     case 'focus': return { args: ['focus-window', ...(input.windowId ? ['--window-id', input.windowId] : flag('--app', input.app))], render }
-    case 'launch': return { args: ['launch', input.app, '--activate'], render }
+    // Launching doesn't bring the app to the front; `focus` does, when the agent needs it.
+    case 'launch': return { args: ['launch', input.app], render }
     // Never --force: agent-desktop refuses quit shortcuts without it, and close-app is not offered.
     case 'press': return { args: ['press', input.keys, ...flag('--app', input.app), ...flag('--window-id', input.windowId)], render }
     case 'select': return { args: ['select', input.ref, input.option], render }

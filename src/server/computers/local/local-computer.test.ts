@@ -289,7 +289,8 @@ async function fakeAgentDesktop(replies: Record<string, unknown>) {
   await chmod(binary, 0o755)
   return {
     binary,
-    calls: async () => (await readFile(join(base, 'calls.log'), 'utf8').catch(() => '')).split('\n').filter(Boolean),
+    // The host's cursor session commands are left out: these tests are about the actions.
+    calls: async () => (await readFile(join(base, 'calls.log'), 'utf8').catch(() => '')).split('\n').filter((line) => line && line !== 'session' && line !== 'cursor-overlay'),
     cleanup: () => rm(base, { recursive: true, force: true }),
   }
 }

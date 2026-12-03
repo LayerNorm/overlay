@@ -185,7 +185,7 @@ export class LocalToolExecutor {
   }
 
   async shutdown(): Promise<void> {
-    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug()])
+    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug(), this.desktopUi?.then((ui) => ui?.stop())])
   }
 }
 

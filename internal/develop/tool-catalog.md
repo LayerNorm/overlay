@@ -40,7 +40,8 @@ permissions.
 `computer_ui` uses apps on the person's Mac through their accessibility tree (agent-desktop in the Agent Host; see
 `local-computer.md`). The agent takes a `snapshot` of one app or window (or uses `find`), then acts on a ref from it:
 `click`, `type`, `set_value`, `select`, `toggle`, `expand`, `collapse` or `scroll`; `press` sends keys, and `apps`,
-`windows`, `focus` and `launch` find and open apps. Ref actions don't move the pointer or take focus. Typing, values and
+`windows`, `focus` and `launch` find and open apps. Ref actions don't move the pointer or take focus, and `launch` opens an app without bringing it forward;
+agent-desktop's own cursor shows each action on screen. Typing, values and
 keys need approval in Ask. A click, choice or switch on a control whose name looks like sending, posting, buying or
 deleting is held until the agent passes `confirm: true`, which then needs approval like a risky `computer_input`
 click. Trees are marked as untrusted for the model and never logged. Without a target it goes to the Mac; on a cloud

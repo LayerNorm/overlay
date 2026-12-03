@@ -31,7 +31,13 @@ async function fakeAgentDesktop() {
     await writeFile(join(replies, `${command}.json`), JSON.stringify(envelope))
     if (exitCode) await writeFile(join(replies, `${command}.exit`), String(exitCode))
   }
-  const calls = async () => (await readFile(join(base, 'calls.log'), 'utf8').catch(() => '')).split('---\n').filter(Boolean).map((block) => block.trimEnd().split('\n'))
+  // Every command runs in the host's cursor session; tests read the actions without that suffix.
+  await reply('session', ok('session', { session_id: 'run-test-1', trace: 'off' }))
+  await reply('cursor-overlay', ok('cursor-overlay', { rendered: true }))
+  const allCalls = async () => (await readFile(join(base, 'calls.log'), 'utf8').catch(() => '')).split('---\n').filter(Boolean).map((block) => block.trimEnd().split('\n'))
+  const calls = async () => (await allCalls())
+    .filter((call) => call[0] !== 'session' && call[0] !== 'cursor-overlay')
+    .map((call) => call.at(-2) === '--session' && call.at(-1) === 'run-test-1' ? call.slice(0, -2) : call)
   const stateDirectory = join(base, 'state')
   const executor = new LocalToolExecutor({
     stateDirectory, grant: () => ({ mode: 'selected_roots', roots: [base] }), platform: 'darwin',
@@ -42,7 +48,7 @@ async function fakeAgentDesktop() {
     workspaceId: 'ws', issuedAt: Date.now(), deadlineAt: Date.now() + 60_000,
     request: { kind: 'driver', command: 'ui', args } satisfies LocalToolRequest,
   }))
-  return { base, stateDirectory, executor, reply, calls, run, cleanup: () => rm(base, { recursive: true, force: true }) }
+  return { base, stateDirectory, executor, reply, calls, allCalls, run, cleanup: () => rm(base, { recursive: true, force: true }) }
 }
 
 const ok = (command: string, data: unknown) => ({ version: '2.6', ok: true, command, data })
@@ -207,6 +213,40 @@ test('keys never force quit shortcuts, and lists show only what the agent can us
     assert.match(String(windows.ok && windows.result.text), /w-1 "Mail" "Inbox" \[focused\]/)
     assert.match(String(windows.ok && windows.result.text), /w-2 "Paint" "Canvas" \[no accessibility: use screenshots\]/)
     await f.run({ action: 'launch', app: 'System Settings' })
-    assert.deepEqual((await f.calls()).at(-1), ['launch', 'System Settings', '--activate'])
+    assert.deepEqual((await f.calls()).at(-1), ['launch', 'System Settings'], 'launching never brings the app to the front')
+  } finally { await f.cleanup() }
+})
+
+test('actions run in one untraced session with the cursor on, ended when the host stops', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-apps', ok('list-apps', { apps: [] }))
+    await f.run({ action: 'apps' })
+    await f.run({ action: 'apps' })
+    assert.deepEqual(await f.allCalls(), [
+      ['session', 'gc'],
+      ['session', 'start', '--no-trace', '--name', 'Overlay'],
+      ['cursor-overlay', 'enable', '--session', 'run-test-1', '--label', 'Overlay'],
+      ['list-apps', '--session', 'run-test-1'],
+      ['list-apps', '--session', 'run-test-1'],
+    ])
+    await f.executor.shutdown()
+    assert.deepEqual((await f.allCalls()).slice(-2), [
+      ['cursor-overlay', 'disable', '--session', 'run-test-1'],
+      ['session', 'end', '--session', 'run-test-1'],
+    ])
+  } finally { await f.cleanup() }
+})
+
+test('actions still run when agent-desktop cannot start a session', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('session', failed('session', 'INTERNAL'), 1)
+    await f.reply('list-apps', ok('list-apps', { apps: [{ name: 'Finder', presentation: 'foreground' }] }))
+    const apps = await f.run({ action: 'apps' })
+    assert.equal(apps.ok, true)
+    await f.run({ action: 'apps' })
+    assert.deepEqual(await f.allCalls(), [['session', 'gc'], ['session', 'start', '--no-trace', '--name', 'Overlay'], ['list-apps'], ['list-apps']],
+      'a failed session is not retried on every action')
   } finally { await f.cleanup() }
 })

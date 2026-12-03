@@ -91,7 +91,10 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   host, so macOS checks the Accessibility permission of Overlay Desktop, which keeps holding it. The binary gets only
   `PATH`, `HOME`, `TMPDIR` and its own settings, never the host's environment. Typed text and values go on stdin, not in
   arguments. agent-desktop keeps its snapshots (which resolve refs) in a private 0700 folder in the host's state
-  folder, and nothing is logged. Quit shortcuts are refused (no `--force`). Before a click, choice or switch without
+  folder, and nothing is logged. Quit shortcuts are refused (no `--force`). Actions run in one agent-desktop session per host, started with
+  `--no-trace` and its cursor overlay on (label "Overlay"): a second, presentation-only pointer moves to each control
+  with a ripple, and the person's own pointer never moves. A session that can't start only loses the cursor, and is
+  retried after 10 minutes; the host ends it when it stops. `launch` doesn't bring the app forward; only `focus` does. Before a click, choice or switch without
   `confirm: true`, the host reads the control's name and holds it when it looks like sending or deleting. Overlay
   Desktop ships the Apple silicon binary and its helper beside the bundled host, signed and notarized with the app
   (`apps/desktop/native-artifacts.json`); an npm install finds them in the `agent-desktop` package. A host advertises
