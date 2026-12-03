@@ -462,7 +462,7 @@
     "src/server/agents/ConvexConnectedAgentRepository.ts",
     "src/server/agents/ConvexWorkspaceAgentRepository.ts",
     "src/server/agents/ProviderInventoryReconciler.ts",
-    "src/server/agents/agent-tooling.ts",
+    "src/server/agents/ask-before-computer.ts",
     "src/server/agents/cloud/ConvexCloudAgentProvisionRepository.ts",
     "src/server/agents/index.ts",
     "src/server/agents/shared-room.ts",
