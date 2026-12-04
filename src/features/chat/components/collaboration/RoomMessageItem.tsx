@@ -719,6 +719,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
 }) {
   const collapseAgentWork = useOptionalAppSettings()?.settings.collapseAgentWork !== false
   const trace = usePublicTrace({ messageId: message.id, enabled: !message.streaming && (!message.planPhase || message.planPhase === 'ended'),
+    live: Boolean(message.streaming),
     parts: message.parts, blocks: message.blocks, terminalState: message.generationError ? 'error' : 'completed' })
   return (
     <>

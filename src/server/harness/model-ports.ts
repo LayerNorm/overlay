@@ -5,7 +5,7 @@ import type { LanguageModelV4CallOptions } from '@ai-sdk/provider'
 import { FatalError } from 'workflow'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
-import { compactHarnessPrompt, estimateContextTokens } from '@/server/chat/context-compaction-core'
+import { compactHarnessPrompt, estimateContextTokens, newestHarnessHistory } from '@/server/chat/context-compaction-core'
 import { isKimiK3ModelId } from '@/shared/ai/gateway/model-types'
 import { buildHarnessStepInstructions, buildHarnessStepStateMessage } from './context'
 import { harnessStateMessage, withoutHarnessStateMessages } from './prompt-cache'
@@ -225,6 +225,7 @@ export function createHarnessModelPorts(input: {
         generateSummaryText: ({ prompt, targetSummaryTokens }) => {
           if (resumableCycle && !resumeCycleUsed) {
             resumeCycleUsed = true
+            // A cycle that already used its retry is not tried again: the newest-history fallback below keeps the run going.
             if (resumableCycle.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
             return compaction.summarize(prompt, targetSummaryTokens,
               `${resumableCycle.cycleId}:retry:${resumableCycle.retryCount + 1}`)
@@ -245,8 +246,19 @@ export function createHarnessModelPorts(input: {
         const fallbackFixedOverheadTokens = estimateContextTokens(fallbackInstructions)
           + estimateContextTokens(request.toolDefinitions)
         const fallbackMessageTokens = estimateHarnessPromptTokens(fallbackMessages)
-        const fitsFullHistory = fallbackFixedOverheadTokens + fallbackMessageTokens + fallbackMaxOutputTokens <= modelContextWindow
-        if (state.modelReservation || !fitsFullHistory) {
+        const fallbackBudget = modelContextWindow - fallbackFixedOverheadTokens - fallbackMaxOutputTokens
+        const fitsFullHistory = fallbackMessageTokens <= fallbackBudget
+        // When no summary can be made and everything no longer fits, keep the request and the newest steps that fit.
+        // Older steps stay in the working summary and the run's stored tool results, so the run carries on instead of
+        // stopping to ask the person to continue.
+        const newest = state.modelReservation || fitsFullHistory ? null : newestHarnessHistory(
+          fallbackMessages, fallbackBudget, estimateHarnessPromptTokens,
+          dropped => ({
+            role: 'user' as const,
+            content: [{ type: 'text' as const, text: `[${dropped} earlier messages of this reply were left out to fit the context window. The working summary and stored tool results cover them; re-read a stored result if you need its detail.]` }],
+          }) as (typeof fallbackMessages)[number],
+        )
+        if (state.modelReservation || (!fitsFullHistory && !newest)) {
           if (state.status === 'running') {
             await applyHarnessOperation(reference, `compaction-unavailable:${request.receiptId}`, {
               type: 'block',
@@ -260,9 +272,21 @@ export function createHarnessModelPorts(input: {
           }
           throw new HarnessYield()
         }
+        if (resumableCycle && resumableCycle.retryCount >= 1) {
+          // Close the spent cycle so the next step tries a fresh summary instead of failing the same way forever.
+          await applyHarnessOperation(reference, `compaction-abandon:${resumableCycle.cycleId}`, {
+            type: 'set_compaction',
+            compaction: {
+              cycleId: resumableCycle.cycleId, attemptId: resumableCycle.attemptId, status: 'completed',
+              retryCount: resumableCycle.retryCount, updatedAt: Date.now(),
+            },
+          })
+        }
         // eslint-disable-next-line no-console
-        console.warn('[harness] compaction failed; continuing with uncompacted history within the model context window')
-        messages = fallbackMessages
+        console.warn(newest
+          ? '[harness] compaction failed; continuing with the newest history that fits'
+          : '[harness] compaction failed; continuing with uncompacted history within the model context window')
+        messages = newest ?? fallbackMessages
         responseMaxOutputTokens = fallbackMaxOutputTokens
       } else if (compacted.didCompact) {
         state = await applyHarnessOperation(reference, `compact:${request.receiptId}`, {

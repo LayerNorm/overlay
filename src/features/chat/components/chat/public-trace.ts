@@ -89,3 +89,22 @@ export function mergeTrace(saved: readonly unknown[], loaded: readonly unknown[]
   const reachedSaved = above.every(isOmission)
   return { parts: reachedSaved ? loaded : [...above, ...loaded], reachedSaved }
 }
+
+/**
+ * A reply still running: the stored steps loaded so far, then every newer part of the live reply. `stale` means the
+ * live reply has moved past everything loaded (its oldest parts were left out meanwhile), so the steps load again.
+ */
+export function mergeLiveTrace(saved: readonly unknown[], loaded: readonly unknown[], complete: boolean):
+{ parts: readonly unknown[]; reachedSaved: boolean; stale: boolean } {
+  const loadedCalls = new Set(loaded.flatMap(part => callId(part) ?? []))
+  const lastShared = saved.findLastIndex((part) => { const id = callId(part); return id !== undefined && loadedCalls.has(id) })
+  if (lastShared < 0) return { parts: saved, reachedSaved: false, stale: loadedCalls.size > 0 && saved.some(isOmission) }
+  const base = mergeTrace(saved.slice(0, lastShared + 1), loaded, complete)
+  // Text after the last loaded call is in both copies; keep the loaded one.
+  const lastLoadedCall = loaded.findLastIndex(part => callId(part) !== undefined)
+  const loadedTail = new Set(loaded.slice(lastLoadedCall + 1).map(textOf).filter(text => text !== undefined))
+  let start = lastShared + 1
+  while (start < saved.length && (loadedTail.has(textOf(saved[start]) ?? '\u0000')
+    || (saved[start] as { type?: unknown } | null)?.type === 'step-start')) start++
+  return { parts: [...base.parts, ...saved.slice(start)], reachedSaved: base.reachedSaved, stale: false }
+}

@@ -182,7 +182,7 @@ beforeEach(() => {
   })
 })
 
-function provider(finishReason: 'stop' | 'length' = 'stop', failSummary = false, summaryText?: string | (() => string)) {
+function provider(finishReason: 'stop' | 'length' | 'content-filter' = 'stop', failSummary = false, summaryText?: string | (() => string)) {
   const model = new MockLanguageModelV4({ doStream: async () => {
     if (failSummary && current.modelReservation?.id.startsWith('summary:')) throw new Error('Summary stream aborted.')
     const text = current.modelReservation?.id.startsWith('summary:')
@@ -400,7 +400,7 @@ test('a 200-character summary remains accepted', async () => {
 })
 
 test('a failed summary falls back to uncompacted history when it fits the real model window', async () => {
-  const model = provider('length')
+  const model = provider('content-filter')
   mocks.catalog.mockResolvedValue({ type: 'language', contextWindow: 128_000, maxTokens: 20_000 })
   const prepare = vi.fn(async ({ modelId, receiptId, options }) => preparedHarnessModel(modelId, receiptId, options, 128_000))
   const originalMessages = compactableHistory()
@@ -424,6 +424,30 @@ test('a failed summary falls back to uncompacted history when it fits the real m
   expect(result.settings?.maxOutputTokens).toBe(12_000)
   expect(model.doStreamCalls).toHaveLength(2)
   expect(current.modelReservation).toBeUndefined()
+})
+
+test('a failed summary keeps the newest history that fits when the full history does not', async () => {
+  provider('content-filter')
+  mocks.catalog.mockResolvedValue({ type: 'language', contextWindow: 6_000, maxTokens: 1_000 })
+  const prepare = vi.fn(async ({ modelId, receiptId, options }) => preparedHarnessModel(modelId, receiptId, options, 6_000))
+  const originalMessages = compactableHistory()
+  const ports = createHarnessModelPorts({
+    reference: { actorUserId: 'user', runId: 'run', workflowRunId: 'workflow' },
+    modelId: 'fixture/model',
+    prepare,
+  })
+  const result = await ports.prepareModel({
+    receiptId: 'model:fallback-newest', state: current, messages: originalMessages,
+    instructionContext: { instructions: execution.instructions, continuation: false, truncatedResponse: false },
+    toolNames: [], toolDefinitions: [], settings: { maxOutputTokens: 512 },
+  })
+
+  const kept = withoutHarnessStateMessages(result.messages)
+  expect(kept.length).toBeLessThan(originalMessages.length)
+  expect(kept[0]).toEqual(originalMessages.findLast(message => message.role === 'user'))
+  expect(JSON.stringify(kept[1])).toContain('earlier messages of this reply were left out')
+  expect(kept.at(-1)).toEqual(originalMessages.at(-1))
+  expect(current.status).toBe('running')
 })
 
 test('summaries cut off before reporting usage are closed, and the response uses the full history', async () => {
@@ -455,7 +479,7 @@ test('summaries cut off before reporting usage are closed, and the response uses
 test('a failed summary pauses when the uncompacted prompt exceeds the real model window', async () => {
   const model = provider('length')
   mocks.catalog.mockResolvedValue({ type: 'language', contextWindow: 8_192, maxTokens: 8_192 })
-  const prepare = vi.fn(async ({ modelId, receiptId, options }) => preparedHarnessModel(modelId, receiptId, options, 8_192))
+  const prepare = vi.fn(async ({ modelId, receiptId, options }) => preparedHarnessModel(modelId, receiptId, options, 6_000))
   const ports = createHarnessModelPorts({
     reference: { actorUserId: 'user', runId: 'run', workflowRunId: 'workflow' },
     modelId: 'fixture/model',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mergeTrace, readPublicTrace } from './public-trace'
+import { mergeLiveTrace, mergeTrace, readPublicTrace } from './public-trace'
 
 function stream(records: unknown[]) {
   const bytes = new TextEncoder().encode(records.map(record => JSON.stringify(record)).join('\n') + '\n')
@@ -49,4 +49,14 @@ test('loaded steps replace their saved copies, and earlier ones go above them wi
   assert.deepEqual(mergeTrace(saved, trace.slice(1), false), { parts: trace.slice(1), reachedSaved: true })
   assert.deepEqual(mergeTrace(saved, trace, true), { parts: trace, reachedSaved: true })
   assert.deepEqual(mergeTrace(saved, [], true), { parts: saved, reachedSaved: false })
+})
+
+test('a running reply shows the stored steps, then its newer live steps once each', () => {
+  const stored = [says('one'), tool('a'), says('two'), tool('b'), says('after b')]
+  const live = [omitted, tool('b'), says('after b'), tool('c'), says('working on c')]
+  assert.deepEqual(mergeLiveTrace(live, stored, true),
+    { parts: [...stored, tool('c'), says('working on c')], reachedSaved: true, stale: false })
+  // Once the live reply has moved past everything loaded, the steps load again.
+  assert.equal(mergeLiveTrace([omitted, tool('d')], stored, true).stale, true)
+  assert.equal(mergeLiveTrace([says('no calls yet')], [says('one')], true).stale, false)
 })

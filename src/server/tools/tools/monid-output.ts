@@ -1,11 +1,34 @@
 import type { MonidPrice } from '@/server/integrations/monid/client'
 
-/** How run_api shapes Monid output for the model: saved files, previews of large output, and price text. */
+/** How run_api shapes Monid output for the model: saved files, empty fields left out, previews of huge output, and price text. */
 
 export type SavedApiFile = { fileId: string; url: string; name: string; mimeType: string; sizeBytes: number }
 
-/** Output larger than this (as JSON) is saved to Files whole, and a preview is returned. */
-export const MAX_INLINE_OUTPUT_CHARS = 40_000
+/**
+ * Output up to this size (as JSON) is returned whole. The agent harness keeps a large result as a private stored result
+ * the model reads in parts, so it never lands in the workspace's Files; past this a preview is returned.
+ */
+export const MAX_INLINE_OUTPUT_CHARS = 100_000
+
+/**
+ * The output without null, empty-text, empty-list and empty-object fields. Data APIs return the same mostly empty
+ * record shape for every row, and those fields filled the model's context without telling it anything.
+ */
+export function withoutEmptyFields(value: unknown, depth = 0): unknown {
+  if (depth > 12) return value
+  if (Array.isArray(value)) {
+    return value.map(item => withoutEmptyFields(item, depth + 1)).filter(item => item !== undefined)
+  }
+  if (value && typeof value === 'object') {
+    const kept = Object.entries(value as Record<string, unknown>)
+      .map(([key, entry]) => [key, withoutEmptyFields(entry, depth + 1)] as const)
+      .filter(([, entry]) => entry !== undefined && entry !== null && entry !== ''
+        && !(Array.isArray(entry) && entry.length === 0)
+        && !(entry && typeof entry === 'object' && !Array.isArray(entry) && Object.keys(entry).length === 0))
+    return Object.fromEntries(kept)
+  }
+  return value
+}
 
 // ── Output handling ──────────────────────────────────────────────────────────
 
