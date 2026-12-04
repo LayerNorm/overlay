@@ -67,7 +67,12 @@ export function createHarnessWaitPorts(input: {
         return reply
       }
       checkRollover()
-      await sleep(new Date(Math.min(now + 60_000, state.policy.taskDeadlineAt ?? Number.MAX_SAFE_INTEGER)))
+      // The answer's route wakes this hook, so it is picked up at once; the minute's sleep is the fallback.
+      const wake = await Promise.race([
+        nextWake().then(event => ({ kind: 'notification' as const, event })),
+        sleep(new Date(Math.min(now + 60_000, state.policy.taskDeadlineAt ?? Number.MAX_SAFE_INTEGER))).then(() => ({ kind: 'poll' as const })),
+      ])
+      if (wake.kind === 'notification' && wake.event.done) throw new FatalError('Wake channel closed while waiting.')
       await input.renewLease()
       const current = await readState()
       if (['completed', 'failed', 'cancelled'].includes(current.status)) return null

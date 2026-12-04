@@ -59,6 +59,9 @@ workspace computers) is in `todos.md`.
   the computer is `{ kind: 'mac', environmentId }` and its folders are `source: 'mac'`.
 - **Fixed after the first message.** `agents/threadWork:set` refuses any change once the thread has a message
   (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. The UI shows plain labels instead of menus.
+- **Refusals say why.** Production Convex shows every refusal as "Server Error" and sends the reason only as the
+  error's `data`, so the UI reads it through `threadWorkErrorText`, which turns codes such as
+  `THREAD_WORK_MAC_UNAVAILABLE` into plain sentences.
 - **Where the choice is made.** The desktop app shows "Runs on" and the folder under the message box; a new thread
   defaults to this computer once it has connected, and to the cloud before that. The web shows nothing under the
   message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which

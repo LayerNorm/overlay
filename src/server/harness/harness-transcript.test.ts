@@ -694,3 +694,25 @@ test('the saved transcript and final delivery continue a cut-off list as one blo
   expect(delivery.content).toBe(`${cut}${continued}`)
   expect(delivery.parts.filter(part => part.type === 'text').map(part => part.text)).toEqual([`${cut}${continued}`])
 })
+
+test('a call paused for approval is recorded as waiting, never as failed', () => {
+  const call = { type: 'tool-call', toolCallId: 'call-1', toolName: 'computer_read_file', input: { path: '/notes.txt' } }
+  const persistence = publicHarnessStepPersistence({
+    stepNumber: 0, text: '', reasoning: [], toolCalls: [call], toolResults: [], finishReason: 'tool-calls',
+    content: [call],
+  } as never, new Set(['computer_read_file']))
+  const invocation = persistence.parts.find(part => part.type === 'tool-invocation')?.toolInvocation as Record<string, unknown>
+  expect(invocation).toMatchObject({ toolCallId: 'call-1', state: 'input-available', approvalStatus: 'requested' })
+  expect(JSON.stringify(persistence)).not.toContain('ended without an execution result')
+})
+
+test('a step whose calls all finished is unchanged', () => {
+  const call = { type: 'tool-call', toolCallId: 'call-1', toolName: 'get_note', input: {} }
+  const result = { type: 'tool-result', toolCallId: 'call-1', toolName: 'get_note', input: {}, output: { title: 'n' } }
+  const persistence = publicHarnessStepPersistence({
+    stepNumber: 0, text: '', reasoning: [], toolCalls: [call], toolResults: [result], content: [call, result],
+  } as never, new Set(['get_note']))
+  const invocation = persistence.parts.find(part => part.type === 'tool-invocation')?.toolInvocation as Record<string, unknown>
+  expect(invocation.state).toBe('output-available')
+  expect(invocation.approvalStatus).toBeUndefined()
+})

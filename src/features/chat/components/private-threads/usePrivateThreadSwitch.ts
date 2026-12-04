@@ -8,9 +8,7 @@ import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import { useLocalThreadOwner, useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
 import { newPrivateThreadId } from '@/shared/agents/private-threads'
-
-const errorText = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] || fallback : fallback
+import { threadWorkErrorText } from '@/shared/agents/thread-work'
 
 /**
  * Where a thread runs, This computer or Cloud, is chosen before its first message. Switching swaps the empty thread for
@@ -47,7 +45,7 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
       open(threadId)
       void removeSynced({ workspaceId, agentId: args.agentId, conversationId: args.conversationId as Id<'conversations'> }).catch(() => undefined)
     } catch (error) {
-      toast.error(errorText(error, 'Couldn’t start a thread on this computer.'))
+      toast.error(threadWorkErrorText(error, 'Couldn’t start a thread on this computer.'))
     } finally {
       busy.current = false
       setSwitching(false)
@@ -69,7 +67,7 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
       open(thread.conversationId)
       void bridge.call('localThreads.delete', { owner, threadId: args.threadId }).catch(() => undefined)
     } catch (error) {
-      toast.error(errorText(error, 'Couldn’t start a cloud thread.'))
+      toast.error(threadWorkErrorText(error, 'Couldn’t start a cloud thread.'))
     } finally {
       busy.current = false
       setSwitching(false)

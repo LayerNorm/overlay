@@ -27,11 +27,36 @@ function transcriptError(error: unknown): Error {
   return new HarnessPersistenceError()
 }
 
+/**
+ * WorkflowAgent ends a step that pauses for approval with the paused calls and nothing else: no result, and no
+ * approval part. Recorded as they are, those calls read as failed ("Reading failed") above the Approve card, so they are
+ * recorded as waiting for approval. The result replaces them once the person approves.
+ */
+export function withPausedApprovalRequests(step: StepResult<ToolSet>): StepResult<ToolSet> {
+  const content = step.content ?? []
+  if (!content.length) return step
+  const settled = new Set<string>(step.toolResults.map(result => result.toolCallId))
+  for (const part of content) {
+    if (part.type === 'tool-result' || part.type === 'tool-error') settled.add(part.toolCallId)
+    else if (part.type === 'tool-approval-request') settled.add(part.toolCall.toolCallId)
+  }
+  const paused = step.toolCalls.filter(call => !call.providerExecuted && !settled.has(call.toolCallId)
+    && (call as typeof call & { invalid?: boolean }).invalid !== true)
+  if (!paused.length) return step
+  return {
+    ...step,
+    content: [...content, ...paused.map(call => ({
+      type: 'tool-approval-request' as const, approvalId: `approval-${call.toolCallId}`, toolCall: call,
+    }))],
+  } as StepResult<ToolSet>
+}
+
 export function publicHarnessStepPersistence(
-  step: StepResult<ToolSet>,
+  pausedStep: StepResult<ToolSet>,
   activeToolNames: ReadonlySet<string>,
   options: { textOnly?: boolean } = {},
 ): HarnessTranscriptPersistence {
+  const step = withPausedApprovalRequests(pausedStep)
   if (options.textOnly && step.toolCalls.length) return { content: '', parts: [] }
   const sanitize = (text: string) => stripTextualToolCalls(text, new Set([...HARNESS_CONTROL_TOOLS, ...activeToolNames]))
   const controls = new Set<string>(HARNESS_CONTROL_TOOLS)

@@ -1102,7 +1102,7 @@ test('approval-resume persists the authenticated execution output once for perso
   expect(provider.doStreamCalls.length).toBe(2)
 })
 
-test('computer results replace early missing-result entries after approval resume', async () => {
+test('computer results replace calls saved as waiting for approval after the resume', async () => {
   const f = fixture(false, ['computer_exec', 'computer_terminal'])
   const execOutput = { success: true, exitCode: 0, stdout: 'ok' }
   const terminalOutput = { success: true, action: 'started', sessionId: 'terminal-1' }
@@ -1210,11 +1210,13 @@ test('computer results replace early missing-result entries after approval resum
     steps: settledSteps,
     newestSequence: settledSteps.at(-1)?.sequence ?? null,
   }
+  // Saved before the approval, each call waits for it rather than reading as failed.
   for (const step of settledSteps) {
     expect(step.persistence.parts).toContainEqual(expect.objectContaining({
       type: 'tool-invocation',
-      toolInvocation: expect.objectContaining({ state: 'output-error' }),
+      toolInvocation: expect.objectContaining({ state: 'input-available', approvalStatus: 'requested' }),
     }))
+    expect(JSON.stringify(step.persistence)).not.toContain('output-error')
   }
 
   const resumedDelivery = buildNativeHarnessDelivery(result, activeToolNames, settledTranscript)

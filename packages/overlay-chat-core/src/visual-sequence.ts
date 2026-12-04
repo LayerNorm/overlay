@@ -84,7 +84,9 @@ export function buildAssistantVisualSequence(
         kind: 'tool',
         key: (inv.toolCallId && inv.toolCallId.trim()) || `legacy-inv-${out.length}`,
         name: inv.toolName as string,
-        state: resolveToolState(inv.toolName, inv.state, remoteRunOutcome, options.terminalState),
+        state: awaitsApproval(inv, options.terminalState)
+          ? 'input-available'
+          : resolveToolState(inv.toolName, inv.state, remoteRunOutcome, options.terminalState),
         toolInput: inv.toolInput,
         toolOutput: inv.toolOutput,
       })
@@ -236,6 +238,15 @@ function getRemoteRunOutcome(parts: unknown[]): RemoteRunOutcome | null {
     }
   }
   return null
+}
+
+/**
+ * A call saved while it waits for the person's approval. The step around it has settled, so the reply reads as
+ * complete, but the call has not run: it shows as about to run ("Reading notes.txt") until the result replaces it.
+ */
+function awaitsApproval(invocation: { state?: string; approvalStatus?: unknown }, terminalState?: TerminalAssistantState) {
+  return invocation.state === 'input-available' && invocation.approvalStatus === 'requested'
+    && (terminalState === undefined || terminalState === 'completed')
 }
 
 function resolveToolState(
