@@ -415,7 +415,7 @@ export function useChatExperienceController({
     if (hideSidebar) return
     const params = new URLSearchParams()
     const view = searchParams.get('view')
-    if (view && ['personal', 'workspace-chats', 'dms', 'channels'].includes(view)) params.set('view', view)
+    if (view && ['personal', 'personal-channels', 'workspace-chats', 'dms', 'channels'].includes(view)) params.set('view', view)
 
     const query = params.toString()
     const surface = mode === 'automate' ? '/app/automations' : '/app/chat'

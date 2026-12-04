@@ -44,6 +44,20 @@ function timeLabel(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
+/**
+ * The time beside a grouped message, in the narrow avatar column: hours and
+ * minutes only ("8:52"), since "AM"/"PM" would wrap onto a second line. The
+ * group's first message shows the full time.
+ */
+function gutterTimeLabel(timestamp: number): string {
+  return new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
+    .formatToParts(new Date(timestamp))
+    .filter((part) => part.type !== 'dayPeriod')
+    .map((part) => part.value)
+    .join('')
+    .trim()
+}
+
 function roomMarkdownStyles(theme: Theme): MarkdownStyle {
   return {
     paragraph: { color: theme.text, fontSize: 15, lineHeight: 22, marginTop: 0, marginBottom: 6 },
@@ -331,7 +345,13 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
     >
       <View style={styles.avatarColumn}>
         {grouped ? (
-          <Text style={[styles.groupedTime, { color: theme.textDisabled }]}>{timeLabel(view.createdAt)}</Text>
+          <Text
+            numberOfLines={1}
+            accessibilityLabel={timeLabel(view.createdAt)}
+            style={[styles.groupedTime, { color: theme.textDisabled }]}
+          >
+            {gutterTimeLabel(view.createdAt)}
+          </Text>
         ) : (
           <AuthorAvatar view={view} theme={theme} />
         )}
@@ -391,8 +411,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   groupedTime: {
-    fontSize: 9,
+    fontSize: 10,
     paddingTop: 5,
+    fontVariant: ['tabular-nums'],
   },
   rowBody: {
     flex: 1,

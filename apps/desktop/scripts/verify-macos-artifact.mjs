@@ -112,10 +112,11 @@ if (appBundle) {
     fs.readFileSync(path.join(root, 'native-artifacts.json'), 'utf8')
   )
   const packagedNativePaths = new Map([
-    ['resources/ax-helper', 'resources/ax-helper'],
     ['whisperkit-bundle/whisperkit-cli', 'whisperkit/whisperkit-cli'],
     ['parakeet-bundle/parakeet-cli', 'parakeet/parakeet-cli'],
-    ['agent-host-bundle/runtime/node', 'agent-host/node']
+    ['agent-host-bundle/runtime/node', 'agent-host/node'],
+    ['agent-host-bundle/runtime/agent-desktop', 'agent-host/agent-desktop'],
+    ['agent-host-bundle/runtime/agent-desktop-macos-helper', 'agent-host/agent-desktop-macos-helper']
   ])
   const hostCli = 'agent-host/overlay-agent-host.mjs'
   if (!fs.existsSync(path.join(appBundle, 'Contents', 'Resources', hostCli))) {

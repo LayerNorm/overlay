@@ -32,6 +32,7 @@ const credentialInput = v.object({
 const environmentResult = v.object({
   ...environmentInput.omit('now').fields, environmentId: v.string(),
   filesystemGrant: v.optional(v.any()), createdAt: v.number(), updatedAt: v.number(),
+  pausedAt: v.optional(v.number()), automationAgentIds: v.optional(v.array(v.string())),
 })
 
 function clean<T extends Record<string, unknown>>(row: T) {

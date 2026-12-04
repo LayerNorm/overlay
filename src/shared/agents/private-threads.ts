@@ -1,5 +1,5 @@
 /**
- * Private threads ("Cloud sync" off) run and are stored only on the computer the desktop app is open on
+ * Threads on this computer run and are stored only on the computer the desktop app is open on
  * (internal/develop/private-threads.md). Their ids never collide with Convex ids, so the agent page can tell them apart.
  */
 export const PRIVATE_THREAD_PREFIX = 'private_'

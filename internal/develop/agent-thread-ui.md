@@ -80,6 +80,15 @@ approval and input cards) stays around it. There is no separate dots row.
 The Notebook assistant panel renders its note conversation with `ChatExchange`
 itself (through `EmbeddedPersonalTranscript`), so it shows the same body and mark.
 
+A tool call that waits for the person's approval is saved as waiting (`input-available`, `approvalStatus: 'requested'`),
+so its row reads as the action, then "· waiting for approval", above the Approve card, never as failed. The workflow
+agent ends that step with the bare call and no approval part, so the runner names the paused calls when it saves the
+step (`awaitingApproval`); the decision and then the result update the row. A personal chat's reply can read as
+settled while it waits, so `buildAssistantVisualSequence` keeps such a call waiting, and an approved one running, until
+the reply fails, stops or the caller says it has ended (`approvalsClosed`). Neither the row nor a separate "Thinking"
+line shows the working mark while it waits. Approve and input answers wake the waiting run through its wake hook
+(`wakeWaitingHarnessRun`); the wait's once-a-minute check is only the fallback.
+
 Work task status and priority live in an anchored settings popover. Their values
 remain in the composer draft when the popover closes and reset only after successful
 submission. Opening the menu must not change the composer height.

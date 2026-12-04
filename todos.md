@@ -3,6 +3,7 @@
 ## Agent speed
 
 - [ ] **Find out why each cloud Computer call takes about 4 seconds** (added 2026-11-30). On a preview, a 2 ms command started about 4 seconds after the one before it. Measure each part: access checks (`authorized-tools.ts`, `native-tool-steps.ts`), the Workflow step, the Computer lease, and the provider starting the command and checking for its result (Box checks every 750 ms, `packages/overlay-sandbox-runtime/src/box.ts`). Don't weaken access checks. Background: Phase 4 in `internal/plans/CODING_TOOLS_PLAN.md`.
+- [ ] **Try codemode: agents write a short script that calls their tools** (added 2026-12-02). Like [pi's `codemode`](https://docs.pi.dev/latest/cli#tools), a script in a sandbox (pi uses QuickJS) calls tools, MCP tools included, runs them in parallel, and filters large output so only the result reaches the model. This saves calls and context, and lets people and agents build their own workflows from existing tools. Every call inside a script must still go through the same access checks, approvals, locks and billing as a direct call. Background: `internal/plans/CODING_AGENT_PARITY_PLAN.md`.
 
 ## Overlay in Slack (needs Divyansh)
 
@@ -59,12 +60,11 @@ Rules: `internal/develop/thread-folders.md`. Mount design: `internal/plans/mocku
 
 ## Computers and remote control
 
-Mockup feature: `local-and-cloud`; rules: `internal/develop/thread-folders.md`. The first version is only Local and Cloud: a thread runs on the computer the desktop app is open on, or on the cloud computer. A local thread works in a folder on that computer, an Overlay Files folder or none; a cloud thread works in an Overlay Files folder, a GitHub repository or none, chosen from the + menu on the web. Both choices are made before a thread's first message and can't be changed after it. Local threads are saved to the cloud, so they can be read anywhere, but continue only on their computer. These come after it.
+Rules: `internal/develop/thread-folders.md`, `private-threads.md` and `local-computer.md`. A thread runs in the cloud or on this computer; a thread on this computer can Sync (read anywhere, mirror its folder into Files), and a cloud thread asks before it first uses one of the person's computers. These come after it.
 
-- [ ] **Remote control** (added 2026-11-16). Start or continue a thread on your computer from the web or your phone, and let automations use it. Needs a setting on the computer ("Use from my other devices", off by default), a permission structure for what may be done remotely, and the message box on local threads opened elsewhere (today they are read-only there).
-- [ ] **Several computers** (added 2026-11-16). List each of a person's computers by name in "Runs on", with online and offline states, and let a thread be moved between them. Wait for remote control: without it only the computer you are on can run a thread.
-- [ ] **Sync a local folder to the cloud** (added 2026-11-16). Keep a folder on a computer and a copy in Overlay Files in step, so cloud threads can work on it. Decide one-way or two-way, and what happens on conflicts and deletions. Until then the only way to get a local folder into the cloud is the one-time "Copy to Overlay Files".
-- [ ] **Choose where local threads are stored** (added 2026-11-16). A setting with two choices: store local threads in the cloud (the default, and the only behaviour today) or only on the computer. Storing them only on the computer means they can't be read from other devices, and model requests still go through the cloud.
+- [ ] **Remote control** (added 2026-11-16). Continue a thread on your computer from the web or your phone. Today a synced thread opened elsewhere is read-only, with Continue in the cloud.
+- [ ] **Allow once, and the card on the device** (added 2026-12-03). The ask before a cloud thread uses a computer is the usual Approve card and remembers the computer for the thread. Add "Allow once" and "Don't allow", and show the card on the computer itself too.
+- [ ] **Two-way folder sync** (added 2026-12-03). Sync mirrors a folder on the computer into Files one way. Decide whether edits in Files should flow back, and what happens on conflicts.
 - [ ] **Bundle the host's runtime with the desktop app** (added 2026-11-16). This computer starts its host with `npx`, so it needs Node.js installed. People without it see "Node.js (npx) was not found". Ship the host and a Node runtime inside the app.
 - [ ] **Rename the stored `mac` computer kind** (added 2026-11-16). `conversations.work` still stores `{ kind: 'mac' }` and `source: 'mac'`, and the picker query returns `macs`. Rename them to `local` with a data migration once Windows or Linux can run local threads.
 
@@ -115,6 +115,22 @@ touch it if a customer explicitly requires a Postgres app-data backend.
 
 - [ ] **MCP approval gate (Overlay tools called by Claude Code / Codex over MCP) still lets the agent move on.** `mcp-approval-gate.ts` waits 25 s for the answer, then returns "waiting for approval, call again" and the agent keeps responding meanwhile (hosts time MCP calls out in about a minute). The permission cards for the agent's own shell/file/tool requests now stop the transcript at the card (`partsUntilPendingRequest`); this path needs a real pause (progress notifications to extend the host's timeout, or holding the call until answered). Cards stay; improve, do not remove (owner, 2026-10-07).
 - [ ] **Hold the agent's own output while a card is pending, on the host.** Today only the view stops at the card; sibling tool calls the agent started in parallel still run and appear after the answer.
+
+## Unlimited threads (released 2026-12-01)
+
+Web, Convex, Agent Host 0.10.0 and Desktop 0.9.0 are released. Mobile build 24 (1.0.0) is uploaded for TestFlight; it hasn't gone to App Store review. How it works: `internal/develop/long-threads.md`.
+
+- [ ] **Prove the speed targets.** Single runs at 100,000 messages had no jumps, but don't prove "within 10% of 100". Agent Host deep search (1.5 ms) and starting a delete (49 ms) miss it.
+- [ ] **Test what wasn't covered:** Safari, Firefox and screen readers; channels, DMs and reply threads past one page; Show the full reply, Progress and Changes, and turn and account deletion on a Preview; private threads on a connected API key and runs over an hour; production threads past 30 messages.
+- [ ] **Mobile:** test on a phone, Android, VoiceOver, live Convex, very large replies and 100,000 messages. Pins and Saved don't open their message, message links and exact-message notifications aren't supported, and a half-typed answer is lost if its page unloads. Personal chats on iOS 17 and earlier draw every loaded row; check momentum scrolling on a phone first.
+- [ ] **Explain a 212 px move** seen once in a 30-message agent thread and not seen again.
+- [ ] **Costs to watch:** asking about a fact from message 1 in an 800,000-token chat cost about 10 cents on a cheap model. Branching a long thread indexes every copied message for search.
+- [ ] **Remove old code** once nothing live needs it: desktop's old-host paths (`private-threads-legacy.ts`, `!supportsPages()`) now that 0.9.0 bundles host 0.10.0; web's support for desktop apps older than 0.9.0 after the minimum version moves; `getMessagesSince`, `getPublicByToken`, `getContextSummary`, `upsertContextSummary`, the old summary table and `ActContextService` fallback. Keep `rooms.messages` and `personal.getMessages` while released mobile apps use them.
+- [ ] **Private thread search** can miss text in languages written without spaces.
+
+## Dependency exceptions
+
+- [ ] **Remove `minimumReleaseAgeExcludes = ["cross-spawn"]` from `bunfig.toml` after 2026-12-06 03:57 UTC**, and keep the 7.1.2 pin. Desktop's bundle still has cross-spawn 7.0.6 (Windows-only flaw); Dependabot PR 751 updates it.
 
 ## Carried over from finished plans (2026-11-28)
 

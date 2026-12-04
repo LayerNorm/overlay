@@ -26,6 +26,7 @@ vi.mock('@overlay/ui/primitives', () => ({
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
   useMutation: () => mocks.mutate,
+  useQuery: () => undefined,
   useQueries(queries: Record<string, unknown>) {
     // Convex useSubscription schedules a render-phase update when its query object changes.
     const [previous, setPrevious] = React.useState(queries)

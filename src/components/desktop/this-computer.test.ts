@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { LocalComputerStatus } from '@overlay/desktop-bridge'
 import type { AgentEnvironmentResource } from '@overlay/api-client'
 import {
-  approvedRoots, chooseThisComputerFolder, chosenFolders, connectThisComputer, ensureThisComputer, folderName,
+  approveThisComputerFolder, approvedRoots, chooseThisComputerFolder, folderApproved, chosenFolders, connectThisComputer, ensureThisComputer, folderName,
   removeThisComputerFolder, type ThisComputerDeps,
 } from './this-computer'
 
@@ -123,4 +123,24 @@ test('removing a folder keeps the others, and the work folder is never listed as
   assert.deepEqual(approvedRoots(updated), [WORK, '/b'])
   assert.deepEqual(chosenFolders(approvedRoots(updated), WORK), ['/b'])
   assert.equal(folderName('/Users/sam/code/web'), 'web')
+})
+
+test('a synced folder is approved once, and a folder inside an approved one is left alone', async () => {
+  const updates: unknown[] = []
+  let current = environment()
+  const api = {
+    list: async () => ({ environments: [current] }),
+    updateRoots: async (_workspaceId: string, _id: string, grant: unknown) => {
+      updates.push(grant)
+      current = environment({ filesystemGrant: grant as AgentEnvironmentResource['filesystemGrant'] })
+      return { environment: current }
+    },
+  }
+  assert.equal(folderApproved(current, `${WORK}/notes`), true)
+  assert.equal(folderApproved(current, '/Users/sam/Overlay Files Old'), false, 'a sibling with the same prefix is not inside')
+  await approveThisComputerFolder(api as never, 'ws', 'env-1', '/Users/sam/project')
+  await approveThisComputerFolder(api as never, 'ws', 'env-1', '/Users/sam/project')
+  await approveThisComputerFolder(api as never, 'ws', 'env-1', `${WORK}/notes`)
+  assert.deepEqual(updates, [{ mode: 'selected_roots', roots: [WORK, '/Users/sam/project'] }])
+  await assert.rejects(approveThisComputerFolder(api as never, 'ws', 'env-2', '/x'), /Connect this computer/)
 })

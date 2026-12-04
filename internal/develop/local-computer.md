@@ -16,6 +16,8 @@ execution runs on the machine. There is no third-party harness and no ACP.
 | Tool calls | `src/server/computers/local/LocalComputerService.ts`, `convex/agents/localToolCalls.ts`, routes under `agent-environments/[environmentId]/local-tool-calls` |
 | Computer tools on the Mac | `src/server/computers/local/LocalHostSandboxInstance.ts`, `computerInstanceFor` in `src/server/tools/tools/overlay-executes.ts` |
 | Desktop | Settings → Desktop → This Mac (`DesktopLocalComputerSettings.tsx`), desktop bridge `agentHost.*` / `localComputer.*` |
+| Settings → Computers | `YourComputers.tsx` (on/off, folders, automation agents) beside the cloud computers; `convex/agents/computers.ts` (owner-only `setPaused`, `setAutomationAgents`) |
+| Asking first | `askBeforeFirstComputerUse` (agents) and `askBeforeComputerInChat` (a person's own chat with Overlay, from `prepareActTooling`) in `src/server/agents/ask-before-computer.ts`; `agents/threadWork:allowComputerByServer` |
 
 ## Enrollment and trust
 
@@ -59,11 +61,17 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   `readFilePart` returns a file's first 512 KB and its full size. `readFile`
   refuses larger files, so part of a file is never treated as all of it.
 - **Host features.** Edits need `file_replace`, typed input needs
-  `terminal_input` and choosing how much output to return needs `exec_output` and browser
-  debugging needs `browser_debug`; the server checks before sending anything. The server
+  `terminal_input` and choosing how much output to return needs `exec_output`, browser
+  debugging needs `browser_debug` and `computer_ui` needs `desktop_ui`; the server checks before sending anything. The server
   rejects all of a host's local tools if it reports an unknown feature. New
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.
+- **Search tools and `AI_AGENT`** (`search-tools.ts`). The host started by the CLI or Overlay Desktop downloads the
+  pinned `rg` and `fd` release builds for macOS or Linux (arm64, x64) into `tools/` in its state folder, checks each
+  archive's SHA-256, keeps only the binaries and their licenses, and adds the folder to the end of PATH for
+  `computer_exec` and `computer_terminal`. The first command after a start waits at most 15 seconds for it; a failure
+  is retried after 10 minutes, and `OVERLAY_AGENT_HOST_SKIP_TOOL_DOWNLOAD=1` turns the download off. Agent commands
+  also get `AI_AGENT=overlay`. `doctor` reports the versions.
 - **File locks.** Edits and whole-file writes in one Agent Host share a lock
   per real file (`keyed-lock.ts`), across synced and private threads.
   Each tool takes an optional `target` (`cloud` or `local`); without it a bound
@@ -84,10 +92,29 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   the app that started the host. Typing pastes through the clipboard and
   restores plain-text clipboard content. The browser is a dedicated Overlay
   Chrome profile on loopback DevTools, never the user's everyday profile.
+- **Apps through the accessibility tree** (`computer_ui`, `local-tools-desktop-ui.ts`). The host runs
+  [agent-desktop](https://github.com/vercel-labs/agent-desktop) (Apache-2.0, an exact pin of the host package) once per
+  action, one action at a time. It reads one app or window as a tree of controls with refs and acts on a ref through
+  accessibility actions, so the pointer doesn't move and the app stays in the background. It runs as a child of the
+  host, so macOS checks the Accessibility permission of Overlay Desktop, which keeps holding it. The binary gets only
+  `PATH`, `HOME`, `TMPDIR` and its own settings, never the host's environment. Typed text and values go on stdin, not in
+  arguments. agent-desktop keeps its snapshots (which resolve refs) in a private 0700 folder in the host's state
+  folder, and nothing is logged. Quit shortcuts are refused (no `--force`). Actions run in one agent-desktop session per host, started with
+  `--no-trace` and its cursor overlay on (label "Overlay"): a second, presentation-only pointer moves to each control
+  with a ripple, and the person's own pointer never moves. A session that can't start only loses the cursor, and is
+  retried after 10 minutes; the host ends it when it stops. agent-desktop starts its cursor renderer only when its executable is named
+  `agent-desktop` (vercel-labs/agent-desktop#385): Desktop ships it under that name, and an npm install runs it through a
+  link with that name in the host's agent-desktop folder. `launch` doesn't bring the app forward; only `focus` does. Before a click, choice or switch without
+  `confirm: true`, the host reads the control's name and holds it when it looks like sending or deleting. Overlay
+  Desktop ships the Apple silicon binary and its helper beside the bundled host, signed and notarized with the app
+  (`apps/desktop/native-artifacts.json`); an npm install finds them in the `agent-desktop` package. A host advertises
+  `desktop_ui` only on a Mac where it found the binary. agent-desktop can't see windows on another desktop (Space)
+  (vercel-labs/agent-desktop#382), so a missing window tells the agent to ask the person to bring it to this desktop.
+  Checked on a real Mac (2026-12-02): System Settings toggles and Finder snapshots work by name. Older hosts get `desktop_ui_unsupported` before anything is sent.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,
   can change its approved folders (`PATCH roots`); the host applies the change
-  when it next renews its credential, within 15 minutes. `POST copy-to-files`
-  copies one of them into Overlay Files once.
+  when it next renews its credential, within 15 minutes. `POST mirror-to-files`
+  mirrors one of them into Overlay Files for a synced thread.
 - **Unavailable reasons.** When no usable Mac is found, `unavailableReason`
   reports whether the user's Mac is offline (with its last check-in),
   connected without local tools, or not set up, and the tool result tells the
@@ -113,6 +140,22 @@ The Chrome extension connects over these routes as an environment of kind `brows
 - **Who may start it.** A browser needs proof that the person sent the request themselves (`chrome-extension.md`).
   This Mac does not have that rule yet: an automation owned by an agent runs as an ordinary agent turn, so the
   "Automations never use a Mac" rule above covers only automations in personal chats and workspace automations.
+
+## Permission
+
+A person's computers are resources a thread asks for, listed in Settings → Computers with their online state.
+
+- **Off.** The switch sets `agentEnvironments.pausedAt`: `findForUser` (computers and browsers) skips it, the agent
+  is told it is off, and `localToolCalls:enqueueByServer` refuses calls to it (`LOCAL_TOOLS_PAUSED`); `claimByServer` hands out nothing
+  while it is off, so a call queued just before expires. Threads running on the computer itself still run; the switch is about other places using it.
+- **A cloud thread asks once.** In a person's own thread, a computer tool call that would reach their computer (target
+  `local`, or no target when the agent has no cloud computer) needs approval through the usual Approve card. Once
+  approved the thread records the computer (`conversations.allowedComputerId`) and stays in the cloud; later calls
+  to that computer don't ask. A call that would reach a different computer asks again, and approving it records that
+  one instead. This holds for a chat with Overlay itself too, where a call with no target runs on the cloud Computer
+  when the person has one. There is no "allow once" yet. Rooms others can read never get the computer tools.
+- **Automations can't ask.** In an automation, only agents listed in `automationAgentIds` may use the computer;
+  others get a message telling the person where to allow them.
 
 ## Who sees which Computer
 

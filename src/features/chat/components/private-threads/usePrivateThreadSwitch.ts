@@ -8,13 +8,12 @@ import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import { useLocalThreadOwner, useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
 import { newPrivateThreadId } from '@/shared/agents/private-threads'
-
-const errorText = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] || fallback : fallback
+import { threadWorkErrorText } from '@/shared/agents/thread-work'
 
 /**
- * Cloud sync is chosen before a thread's first message. Switching swaps the empty thread for an empty thread of the
- * other kind with the same agent and folder, then removes the one left behind; nothing has been said in either yet.
+ * Where a thread runs, This computer or Cloud, is chosen before its first message. Switching swaps the empty thread for
+ * an empty thread of the other kind with the same agent, then removes the one left behind; nothing has been said in
+ * either yet. A folder on this computer stays with a thread on this computer only.
  */
 export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
   const bridge = useLocalThreadsBridge()
@@ -35,7 +34,7 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
     router.replace(`${pathname}?${params.toString()}`)
   }, [pathname, router, search])
 
-  /** A new synced thread on this computer becomes a private one. */
+  /** A new cloud thread runs on this computer instead. */
   const makePrivate = useCallback(async (args: { agentId: string; conversationId: string; folder: string | null }) => {
     if (!bridge || !owner || !workspaceId || busy.current) return
     busy.current = true
@@ -46,33 +45,29 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
       open(threadId)
       void removeSynced({ workspaceId, agentId: args.agentId, conversationId: args.conversationId as Id<'conversations'> }).catch(() => undefined)
     } catch (error) {
-      toast.error(errorText(error, 'Couldn’t start a thread on this computer.'))
+      toast.error(threadWorkErrorText(error, 'Couldn’t start a thread on this computer.'))
     } finally {
       busy.current = false
       setSwitching(false)
     }
   }, [bridge, open, owner, removeSynced, workspaceId])
 
-  /** A new private thread becomes a synced thread on this computer. */
-  const makeSynced = useCallback(async (args: { agentId: string; threadId: string; folder: string | null; environmentId: string | null }) => {
+  /** A new thread on this computer runs in the cloud instead. */
+  const moveToCloud = useCallback(async (args: { agentId: string; threadId: string }) => {
     if (!bridge || !owner || !workspaceId || busy.current) return
     busy.current = true
     setSwitching(true)
     try {
       const thread = await createSynced({ workspaceId, agentId: args.agentId })
-      if (args.environmentId) {
-        await setWork({
-          workspaceId, agentId: args.agentId, conversationId: thread.conversationId as Id<'conversations'>,
-          work: {
-            computer: { kind: 'mac', environmentId: args.environmentId },
-            folders: args.folder ? [{ source: 'mac', environmentId: args.environmentId, path: args.folder }] : [],
-          },
-        }).catch(() => undefined)
-      }
+      // Chosen on purpose, so the desktop app doesn't move it back to this computer.
+      await setWork({
+        workspaceId, agentId: args.agentId, conversationId: thread.conversationId as Id<'conversations'>,
+        work: { computer: { kind: 'cloud' }, folders: [] },
+      }).catch(() => undefined)
       open(thread.conversationId)
       void bridge.call('localThreads.delete', { owner, threadId: args.threadId }).catch(() => undefined)
     } catch (error) {
-      toast.error(errorText(error, 'Couldn’t start a synced thread.'))
+      toast.error(threadWorkErrorText(error, 'Couldn’t start a cloud thread.'))
     } finally {
       busy.current = false
       setSwitching(false)
@@ -80,5 +75,5 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
   }, [bridge, createSynced, open, owner, setWork, workspaceId])
 
   const available = Boolean(bridge && owner)
-  return useMemo(() => ({ available, switching, makePrivate, makeSynced }), [available, makePrivate, makeSynced, switching])
+  return useMemo(() => ({ available, switching, makePrivate, moveToCloud }), [available, makePrivate, moveToCloud, switching])
 }

@@ -62,8 +62,8 @@ async function rooms(ctx: Ctx, viewer: Viewer, q: string) {
       .withIndex('by_conversationId_principalId', i => i.eq('conversationId', conversation._id).eq('principalId', principalId))
       .first()
     if (!participant || participant.status !== 'active' || participant.archivedAt !== undefined) continue
-    // Channels and DMs live in Workspace mode.
-    out.push({ id: conversation._id, title: conversation.title, scope: 'workspace' })
+    // DMs and workspace channels live in Workspace mode; personal channels in their creator's Personal mode.
+    out.push({ id: conversation._id, title: conversation.title, scope: conversation.scope === 'personal' ? 'personal' : 'workspace' })
   }
   return out
 }

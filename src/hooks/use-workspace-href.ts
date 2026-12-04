@@ -6,6 +6,7 @@ import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { usePanelScope } from '@/hooks/use-panel-scope'
 import {
   buildWorkspaceHandleHref,
+  chatViewScope,
   buildWorkspaceHref,
   readWorkspaceRouteDescriptor,
   readWorkspaceRouteTarget,
@@ -28,11 +29,7 @@ function scopeForWorkspaceHref(
   const view = source.searchParams.get('view')
   const legacyViewScope = descriptor.surface === 'agents' && (view === 'personal' || view === 'workspace')
     ? view
-    : descriptor.surface === 'chat' && (view === 'dms' || view === 'channels' || view === 'workspace-chats')
-      ? 'workspace'
-      : descriptor.surface === 'chat' && view === 'personal'
-        ? 'personal'
-        : null
+    : descriptor.surface === 'chat' ? chatViewScope(view) : null
   return explicitScope ?? pathScope ?? queryScope ?? legacyViewScope ?? currentScope
 }
 

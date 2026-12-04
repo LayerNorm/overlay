@@ -253,11 +253,15 @@ function resolveApprovalState(
 ): string | null {
   const requested = state === TOOL_AWAITING_APPROVAL_STATE
     || (state === 'input-available' && approvalStatus === 'requested')
-  const closed = options.approvalsClosed === true || options.terminalState !== undefined
-  // A reply that ended while waiting, such as a stopped one, never ran the call.
-  if (requested) return closed ? 'output-denied' : TOOL_AWAITING_APPROVAL_STATE
-  // Approved but the reply ended without a result, so it can't be shown as done.
-  return state === 'input-available' && approvalStatus === 'approved' && closed ? 'output-error' : null
+  // A personal chat can read as completed while it waits, because its step is saved, so only a failed, stopped or
+  // interrupted reply, or one the caller knows has ended, closes the approval.
+  const ended = options.approvalsClosed === true
+    || (options.terminalState !== undefined && options.terminalState !== 'completed')
+  // A reply that ended while waiting never ran the call.
+  if (requested) return ended ? 'output-denied' : TOOL_AWAITING_APPROVAL_STATE
+  // Approved and still running, until its result replaces it. A reply that ended without one can't show it as done.
+  if (state === 'input-available' && approvalStatus === 'approved') return ended ? 'output-error' : 'input-available'
+  return null
 }
 
 function resolveToolState(

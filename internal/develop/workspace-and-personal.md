@@ -12,7 +12,8 @@ to modes, scopes, moves, the Personal Chief, workspace contexts, or who may sear
    agents, files, notes, skills and automations, and their Personal Chief. It reads that workspace's knowledge, never
    another's.
 3. **Everything belongs to exactly one mode.** What you create belongs to the mode you are in. Chats belong to the mode
-   they were started in; DMs and channels appear only in Workspace mode.
+   they were started in; DMs and workspace channels appear only in Workspace mode, and personal channels only in
+   their creator's Personal mode.
 4. **Overlap is one-way.** Personal can read Workspace. Workspace agents, shared rooms, workspace automations and outside
    surfaces (Slack) never read anyone's Personal.
 5. **Overlay is the workspace's chief.** Each person's own chief is "{Name}'s Chief" (renamable, `personal_chief`). It
@@ -69,7 +70,18 @@ channel; personal chats, DMs and private channels stay `owner` (`src/shared/know
 workspace flag cannot say "these participants". A participant still opens the chat itself; widening search to
 participants needs participant-aware chunks first.
 
-**Global search shows scope.** Search results carry `scope` (`search/browse:mentions`; channels and DMs count as
+**Personal channels.** A channel in Personal mode holds its creator and any of their agents: their Personal Chief,
+their creator-only agents and workspace agents (`createChannel` with `scope: 'personal'`, always private). No other
+person can ever join, and nobody else's personal agent either: creating one and every add go through
+`assertPersonalChannelPrincipal` (`convex/lib/personalChannels.ts`). That rule is what keeps it private, because a room
+with one person is not shared (`isSharedRoom`), so agents there keep personal reach and what they learn is the person's.
+Its name is unique among the person's own personal channels. It lists only under Personal → Chats → Channels
+(`roomList:list` with `scope: 'personal'`; the workspace channel API and Workspace mode never list it), its notifications
+carry `conversationScope: 'personal'` so badges and Activity open it in Personal, and it never moves to Workspace or
+offers a share link. Chat search (`channels:searchWorkspaceChats`) only reads rooms the person is in, their own chats
+and public workspace channels.
+
+**Global search shows scope.** Search results carry `scope` (`search/browse:mentions`; DMs and workspace channels count as
 Workspace, AI chats use their own scope). A result from the other mode than the one the person is in gets a `ScopeTag`,
 and All | Personal | Workspace (`SearchScopeFilter`) sits at the right of the search input. Agents and connectors have no
 scope and show under All only. A one-person workspace shows neither, like `ScopeTag` everywhere.

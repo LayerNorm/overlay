@@ -46,7 +46,7 @@ export async function requestAccess(
   kind: AccessKind,
   turn: TurnIdentity,
   server: AccessServer,
-  options: { renewal?: { userId: string; tier?: string }; signal?: AbortSignal } = {}
+  options: { renewal?: { userId: string; tier?: string }; signal?: AbortSignal; memory?: false } = {}
 ): Promise<Access> {
   const now = server.now ?? Date.now
   const origin = server.origin()
@@ -61,7 +61,9 @@ export async function requestAccess(
       body: JSON.stringify({
         workspaceId: turn.workspaceId,
         agentId: turn.agentId,
-        ...(options.renewal ? { renewal: options.renewal } : {})
+        ...(options.renewal ? { renewal: options.renewal } : {}),
+        // The person turned Memory off for this thread: its tools and what Overlay remembers stay out of the turn.
+        ...(kind === 'tools' && options.memory === false ? { memory: false } : {})
       }),
       redirect: 'error',
       signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
@@ -97,7 +99,7 @@ function lifetime(expiresAt: unknown, date: string | null, asked: number): numbe
   return Math.max(0, Math.min(left, MAX_ACCESS_MS))
 }
 
-type RunningTurn = TurnIdentity & { origin: string; kinds: ReadonlySet<AccessKind>; tier?: string }
+type RunningTurn = TurnIdentity & { origin: string; kinds: ReadonlySet<AccessKind>; tier?: string; memory?: false }
 export type RenewalAnswer =
   | { ok: true; token: string; expiresAt: number }
   | { ok: false; refused: boolean; error: string }
@@ -140,7 +142,8 @@ export class TurnRenewals {
     try {
       const access = await requestAccess(kind, turn, this.server, {
         renewal: { userId: turn.userId, ...(kind === 'tools' && turn.tier ? { tier: turn.tier } : {}) },
-        signal: abort.signal
+        signal: abort.signal,
+        ...(turn.memory === false ? { memory: false as const } : {})
       })
       return this.turns.get(turnId) === turn ? { ok: true, token: access.token, expiresAt: access.expiresAt } : null
     } catch (error) {

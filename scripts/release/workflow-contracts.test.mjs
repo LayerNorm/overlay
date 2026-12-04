@@ -192,7 +192,7 @@ test('merge-group CLA accepts owner and current recorded signatures without chan
   const result = await cla({ commits: [
     { sha: 'c'.repeat(40), author: { login: 'DevelopedByDev' } },
     { sha: 'd'.repeat(40), author: { login: 'Contributor' } },
-  ], signatures: [{ githubUser: 'Contributor', claVersion: '2026-08-28-draft' }] })
+  ], signatures: [{ githubUser: 'Contributor', claVersion: '2026-12-03-assignment-draft' }] })
   assert.deepEqual(result.errors, [])
   assert.match(result.messages[0], /2 merge-group commits/)
 })

@@ -10,6 +10,7 @@ import {
   buildWorkspaceHandleHref,
   isSupportedWorkspaceRoute,
   isWorkspaceNavigationPending,
+  chatViewScope,
   isWorkspaceRouteTargetPending,
   parseWorkspaceHandleRoute,
   readWorkspaceRouteDescriptor,
@@ -41,9 +42,7 @@ function legacyScopedDestination(args: {
   const view = params.get('view')
   const legacyViewScope = descriptor.surface === 'agents' && (view === 'personal' || view === 'workspace')
     ? view
-    : descriptor.surface === 'chat' && (view === 'dms' || view === 'channels' || view === 'workspace-chats')
-      ? 'workspace'
-      : descriptor.surface === 'chat' && view === 'personal' ? 'personal' : null
+    : descriptor.surface === 'chat' ? chatViewScope(view) : null
   const scope = descriptor.scope ?? readWorkspacePathScope(pathname)
     ?? parsePanelScope(params.get('scope'))
     ?? legacyViewScope

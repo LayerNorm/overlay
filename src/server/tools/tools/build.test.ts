@@ -606,3 +606,49 @@ test('present_generated_ui schema failures include bounded issue paths without e
   assert.ok((result.issues as Array<{ path: string }>).some(issue => issue.path === 'subject'))
   assert.ok(!(JSON.stringify(result).includes('do-not-echo')))
 })
+
+test('computer_ui asks before typing, keys and confirmed clicks, and fails closed where no one can approve it', async () => {
+  const build = (extra: Partial<Parameters<typeof buildOverlayToolSet>[0]> = {}) => buildOverlayToolSet({
+    userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_ui'], ...extra,
+  }).computer_ui as unknown as {
+    description: string
+    inputSchema: { safeParse(input: unknown): { success: boolean } }
+    execute: (input: unknown, options: unknown) => Promise<unknown>
+    needsApproval?: (input: unknown, options: unknown) => boolean | Promise<boolean>
+  }
+  const ui = build({ computerApprovalContext: 'work' })
+  assert.match(ui.description, /snapshot/)
+  assert.match(ui.description, /computer_screenshot and computer_input only when the tree/)
+  const ref = '@s1:e4'
+  for (const [input, expected] of [
+    [{ action: 'snapshot', app: 'Finder' }, false],
+    [{ action: 'click', ref }, false],
+    [{ action: 'scroll', ref, direction: 'down', amount: 2 }, false],
+    [{ action: 'click', ref, confirm: true }, true],
+    [{ action: 'toggle', ref, confirm: true }, true],
+    [{ action: 'type', ref, text: 'hi' }, true],
+    [{ action: 'set_value', ref, value: 'hi' }, true],
+    [{ action: 'press', keys: 'return', target: 'local' }, true],
+  ] as const) assert.equal(await ui.needsApproval?.(input, {}), expected, JSON.stringify(input))
+  assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.({ action: 'type', ref, text: 'hi' }, {}), false)
+  assert.equal(ui.inputSchema.safeParse({ action: 'click', ref: '@e4' }).success, false)
+  assert.equal(ui.inputSchema.safeParse({ action: 'snapshot', target: 'local' }).success, true)
+
+  const unattended = build()
+  assert.equal(unattended.needsApproval, undefined)
+  assert.deepEqual(await unattended.execute({ action: 'type', ref, text: 'hi' }, {}), {
+    success: false,
+    error: 'approval_required',
+    message: "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto.",
+  })
+})
+
+test('computer_ui on a cloud Computer says it is not available there, without looking one up', async () => {
+  const ui = buildOverlayToolSet({
+    userId: 'user-test', workspaceId: 'ws-1', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_ui'], computerApprovalContext: 'work',
+  }).computer_ui as unknown as { execute: (input: unknown, options: unknown) => Promise<{ success: boolean; error?: string; message?: string }> }
+  const result = await ui.execute({ action: 'snapshot', target: 'cloud' }, {})
+  assert.equal(result.success, false)
+  assert.equal(result.error, 'not_available_here')
+  assert.match(String(result.message), /only on the user's own Mac/)
+})

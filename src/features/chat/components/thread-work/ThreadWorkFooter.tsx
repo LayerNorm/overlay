@@ -4,17 +4,18 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Cloud, Folder, Github, Laptop, X } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
-import { folderName } from '@/components/desktop/this-computer'
 import { folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
 import type { ThreadWorkControls } from './useThreadWork'
 import { ComposerMenuRow, FolderMenu, FolderRows, folderPlace, RunsOnMenu } from '../ComposerMenus'
-import { CloudSyncChoice } from '../private-threads/CloudSyncChoice'
 
 /**
- * An agent thread's computer and folder (internal/develop/thread-folders.md). The desktop app shows both under the
- * message box. The web has no row there: every new thread runs in the cloud and its folder is chosen from the + menu.
- * Both are fixed once the thread has a message, and shown as plain labels.
+ * A cloud thread's place and folder (internal/develop/thread-folders.md). The desktop app shows both under the message
+ * box, where This computer turns the new thread into one on this computer. The web has no row there: its folder is
+ * chosen from the + menu. Both are fixed once the thread has a message, and shown as plain labels.
  */
+
+/** New threads in the desktop app start on this computer; each is moved there once, and only before it starts. */
+const movedToThisComputer = new Set<string>()
 
 /** A choice that can no longer change. */
 function Fixed({ children }: { children: ReactNode }) {
@@ -56,9 +57,9 @@ function useGitHubConnectResult() {
   }, [])
 }
 
-/** The folders a thread may work in for where it runs: on this computer and Overlay Files, or Overlay Files and GitHub. */
+/** The folders a cloud thread may work in: Overlay Files and GitHub. */
 function folderRowsFor(controls: ThreadWorkControls) {
-  const { options, repositories, thisComputer, local, folder } = controls
+  const { options, repositories, folder } = controls
   const row = (choice: ThreadFolder, title: string) => ({
     key: folderKey(choice),
     title,
@@ -67,53 +68,57 @@ function folderRowsFor(controls: ThreadWorkControls) {
     selected: Boolean(folder && folderKey(folder) === folderKey(choice)),
     onSelect: () => controls.chooseFolder(choice),
   })
-  const { environmentId } = thisComputer
-  const onComputer = local && environmentId
-    ? thisComputer.folders.map((path) => row({ source: 'mac', environmentId, path }, folderName(path)))
-    : []
   const overlay = (options?.folders ?? []).map((option) => ({
     ...row({ source: 'overlay', fileId: option.fileId, name: option.name }, option.path),
     path: `${option.path} · ${option.scope === 'workspace' ? 'Workspace files' : 'Personal files'}`,
   }))
-  const github = local ? [] : (repositories ?? []).map(({ repository, installationId }) => (
+  const github = (repositories ?? []).map(({ repository, installationId }) => (
     row({ source: 'github', repository, installationId }, repository.split('/')[1] ?? repository)
   ))
   const connected = Boolean(options?.githubConnected)
   return {
     items: [
       { key: 'none', title: 'No folder', selected: !folder, onSelect: () => controls.chooseFolder(null) },
-      ...onComputer, ...overlay, ...github,
+      ...overlay, ...github,
     ],
-    loading: !local && connected && repositories === null ? 'Loading repositories…' : undefined,
-    onGitHub: local ? undefined : controls.connectGitHub,
+    loading: connected && repositories === null ? 'Loading repositories…' : undefined,
+    onGitHub: controls.connectGitHub,
     gitHubLabel: connected ? 'Connect GitHub again…' : 'Connect GitHub…',
   }
 }
 
-export function ThreadWorkFooter({ controls, onMakePrivate, switching = false }: {
+export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, switching = false }: {
   controls: ThreadWorkControls
-  /** Cloud sync off: turns this new thread on this computer into a private one (internal/develop/private-threads.md). */
+  conversationId: string
+  /** This computer: turns this new thread into one that runs on this computer (internal/develop/private-threads.md). */
   onMakePrivate?: () => void
   switching?: boolean
 }) {
   const router = useRouter()
   const folderRows = folderRowsFor(controls)
   useGitHubConnectResult()
-  const { computer, folder, local, started, thisComputer, options, connecting } = controls
-  if (!controls.ready) return null
+  const { computer, folder, started, thisComputer, options, work } = controls
   const desktop = thisComputer.available
-  const where = local ? (thisComputer.environmentId === (computer.kind === 'mac' ? computer.environmentId : null) ? 'This computer' : controls.computerName ?? 'Another computer') : 'Cloud'
-  const WhereIcon = local ? Laptop : Cloud
+  const canRunHere = Boolean(options?.localComputer && onMakePrivate)
+  // Nothing chosen yet: a new thread in the desktop app runs on this computer.
+  const untouched = Boolean(work && !work.computer && work.folders.length === 0)
+  useEffect(() => {
+    if (!controls.ready || started || !desktop || !canRunHere || !untouched || movedToThisComputer.has(conversationId)) return
+    movedToThisComputer.add(conversationId)
+    onMakePrivate?.()
+  }, [canRunHere, controls.ready, conversationId, desktop, onMakePrivate, started, untouched])
+  if (!controls.ready) return null
+  const usesComputer = computer.kind === 'mac' ? controls.computerName ?? 'your computer' : null
 
   if (started || controls.readOnly) {
-    // On the web a started thread shows only its folder; the desktop app also shows where it runs.
-    if (!desktop && !folder) return null
+    // On the web a started thread shows only its folder and computer; the desktop app also shows where it runs.
+    if (!desktop && !folder && !usesComputer) return null
     return (
       <>
-        {desktop ? <Fixed><WhereIcon size={12} strokeWidth={1.75} className="shrink-0" /><span className="truncate">{where}</span></Fixed> : null}
-        <Fixed><FolderIcon folder={folder} size={12} /><span className="truncate">{folder ? folderLabel(folder) : 'No folder'}</span></Fixed>
+        {desktop ? <Fixed><Cloud size={12} strokeWidth={1.75} className="shrink-0" /><span className="truncate">Cloud</span></Fixed> : null}
+        {usesComputer ? <Fixed><Laptop size={12} strokeWidth={1.75} className="shrink-0" /><span className="truncate">Uses {usesComputer}</span></Fixed> : null}
+        {folder || desktop ? <Fixed><FolderIcon folder={folder} size={12} /><span className="truncate">{folder ? folderLabel(folder) : 'No folder'}</span></Fixed> : null}
         <span className="flex-1" />
-        {desktop && folder?.source === 'mac' ? <CopyToFiles controls={controls} /> : null}
       </>
     )
   }
@@ -137,53 +142,25 @@ export function ThreadWorkFooter({ controls, onMakePrivate, switching = false }:
   return (
     <>
       <RunsOnMenu
-        label={connecting ? 'Connecting…' : where}
-        local={local}
-        disabled={connecting}
+        label={switching ? 'Moving…' : 'Cloud'}
+        local={false}
+        disabled={switching}
         computerName={thisComputer.name}
-        canRunHere={Boolean(options?.localComputer)}
+        canRunHere={canRunHere}
         hasCloud={Boolean(options?.cloud)}
-        onThisComputer={() => void controls.chooseThisComputer()}
+        onThisComputer={() => onMakePrivate?.()}
         onCloud={controls.chooseCloud}
-        onSettings={() => router.push('/app/settings?section=desktop')}
+        onSettings={() => router.push('/app/settings?section=computers')}
       />
       <FolderMenu
         label={folder ? folderLabel(folder) : 'No folder'}
         github={folder?.source === 'github'}
-        disabled={connecting}
+        disabled={switching}
         onOpen={controls.loadRepositories}
         {...folderRows}
-        onChoose={local ? () => void controls.chooseLocalFolder() : undefined}
       />
       <span className="flex-1" />
-      {folder?.source === 'mac' ? <CopyToFiles controls={controls} /> : null}
-      <PrivateSwitch shown={local} onMakePrivate={onMakePrivate} disabled={connecting || switching} />
     </>
-  )
-}
-
-/** Cloud sync, offered only for a new thread on this computer in a desktop app that can run private threads. */
-function PrivateSwitch({ shown, onMakePrivate, disabled }: { shown: boolean; onMakePrivate?: () => void; disabled: boolean }) {
-  if (!shown || !onMakePrivate) return null
-  return <CloudSyncChoice synced disabled={disabled} onChoose={(synced) => { if (!synced) onMakePrivate() }} />
-}
-
-/** The one-time copy of a folder on this computer into Overlay Files, so cloud threads can use it. */
-function CopyToFiles({ controls }: { controls: ThreadWorkControls }) {
-  const [copying, setCopying] = useState(false)
-  return (
-    <Button
-      variant="ghost"
-      size="xs"
-      disabled={copying}
-      className="h-6 shrink-0 gap-1.5 px-2 text-[11px] text-(--muted) max-sm:hidden"
-      onClick={() => {
-        setCopying(true)
-        void controls.copyToFiles().finally(() => setCopying(false))
-      }}
-    >
-      <Cloud size={12} />{copying ? 'Copying…' : 'Copy to Overlay Files'}
-    </Button>
   )
 }
 
@@ -209,22 +186,5 @@ export function ThreadFolderMenuItems({ controls }: { controls: ThreadWorkContro
       />
       {open ? <div role="group" aria-label="Folders" className="pl-3"><FolderRows {...folderRowsFor(controls)} /></div> : null}
     </>
-  )
-}
-
-/** Stands in for the message box when a local thread is opened anywhere but its own computer. */
-export function LocalThreadNotice({ computerName }: { computerName: string | null }) {
-  return (
-    <div className="mx-auto w-full max-w-[896px] px-3 pb-5 pt-2 lg:px-0">
-      <div role="note" className="flex items-center gap-3 rounded-2xl border border-(--border) bg-(--surface-subtle) px-4 py-3">
-        <Laptop size={16} strokeWidth={1.75} className="shrink-0 text-(--muted)" />
-        <div className="min-w-0">
-          <p className="text-[13px] text-(--foreground)">This is a local thread</p>
-          <p className="text-xs leading-relaxed text-(--muted-light)">
-            {computerName ? `It runs on ${computerName}. Open Overlay on that computer to continue it.` : 'It runs on the computer it was started on. Open Overlay on that computer to continue it.'}
-          </p>
-        </div>
-      </div>
-    </div>
   )
 }

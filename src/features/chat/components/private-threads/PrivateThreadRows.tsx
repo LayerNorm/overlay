@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
+import { FileText } from 'lucide-react'
 import type { UIMessage } from 'ai'
 import { Button } from '@overlay/ui/primitives'
 import { MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
@@ -14,6 +15,7 @@ import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-p
 import { RunQuestions } from '../chat/RunQuestions'
 import { pendingPrivateApprovals, pendingPrivateQuestions, waitsForPerson } from './private-thread-view'
 import type { WorkspaceAgentLike } from './private-thread-types'
+import { userMessageContent } from './private-message-files'
 
 const NOOP = () => {}
 
@@ -56,14 +58,35 @@ export function PrivateRow({ message, keep, highlighted, children }: {
 }
 
 export function PrivateUserMessage({ message }: { message: UIMessage }) {
-  const text = message.parts.map((part) => part.type === 'text' ? part.text : '').join('\n').trim()
-  if (!text) return null
+  const { text, documents, images } = userMessageContent(message)
+  if (!text && documents.length === 0 && images.length === 0) return null
   return (
     <div className="flex justify-end">
-      <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end sm:max-w-[75%]">
-        <UserMessageBubble className="ml-auto max-w-full" contentClassName="whitespace-normal">
-          <MarkdownMessage text={text} isStreaming={false} />
-        </UserMessageBubble>
+      <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end gap-1.5 sm:max-w-[75%]">
+        {images.length > 0 ? (
+          <div className="flex w-full flex-wrap justify-end gap-1.5">
+            {images.map((image, index) => (
+              // Data URLs from this computer; next/image can't optimize them.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={index} src={image.url} alt={image.name} className="max-h-[200px] max-w-[200px] rounded-xl object-cover" />
+            ))}
+          </div>
+        ) : null}
+        {documents.length > 0 ? (
+          <div className="flex w-full flex-wrap justify-end gap-1.5">
+            {documents.map((name, index) => (
+              <div key={index} className="flex max-w-[220px] items-center gap-1.5 rounded-xl bg-(--surface-elevated) px-2.5 py-1.5 text-xs text-(--muted)">
+                <FileText size={13} className="shrink-0" />
+                <span className="truncate font-medium text-(--foreground)">{name}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {text ? (
+          <UserMessageBubble className="ml-auto max-w-full" contentClassName="whitespace-normal">
+            <MarkdownMessage text={text} isStreaming={false} />
+          </UserMessageBubble>
+        ) : null}
       </div>
     </div>
   )

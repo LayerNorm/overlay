@@ -93,7 +93,7 @@ test('a call waiting for approval is never running, done or failed, and one left
   assert.equal(stateOf(waiting), 'approval-requested')
   assert.equal(stateOf(waiting, { approvalsClosed: false }), 'approval-requested')
   assert.equal(stateOf(waiting, { approvalsClosed: true }), 'output-denied')
-  for (const terminalState of ['completed', 'error', 'cancelled', 'interrupted'] as const) {
+  for (const terminalState of ['error', 'cancelled', 'interrupted'] as const) {
     assert.equal(stateOf(waiting, { terminalState }), 'output-denied')
   }
 })
@@ -101,8 +101,22 @@ test('a call waiting for approval is never running, done or failed, and one left
 test('decided calls show what happened, and one approved without a result is never shown as done', () => {
   const approved = { state: 'input-available', approvalStatus: 'approved' }
   assert.equal(stateOf(approved), 'input-available')
-  assert.equal(stateOf(approved, { terminalState: 'completed' }), 'output-error')
+  assert.equal(stateOf(approved, { terminalState: 'completed' }), 'input-available')
+  assert.equal(stateOf(approved, { terminalState: 'error' }), 'output-error')
+  assert.equal(stateOf(approved, { approvalsClosed: true }), 'output-error')
   assert.equal(stateOf({ state: 'output-available', approvalStatus: 'requested' }), 'output-available')
   assert.equal(stateOf({ state: 'output-denied', approvalStatus: 'denied' }), 'output-denied')
   assert.equal(stateOf({ state: 'output-error' }, { approvalsClosed: true }), 'output-error')
+})
+
+// A personal chat's reply can read as completed while it waits, because its step is already saved.
+test('a call waiting for approval keeps waiting in a settled reply, and was not run when the turn fails', () => {
+  const parts = [{ type: 'tool-invocation', toolInvocation: {
+    toolCallId: 'read-1', toolName: 'computer_read_file', state: 'input-available', approvalStatus: 'requested',
+    toolInput: { path: '/notes.txt' },
+  } }]
+  const waiting = buildAssistantVisualSequence(parts as never, { terminalState: 'completed' })
+  assert.equal(waiting.find((block) => block.kind === 'tool')?.state, 'approval-requested')
+  const failed = buildAssistantVisualSequence(parts as never, { terminalState: 'error' })
+  assert.equal(failed.find((block) => block.kind === 'tool')?.state, 'output-denied')
 })

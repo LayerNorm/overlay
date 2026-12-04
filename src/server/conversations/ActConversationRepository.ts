@@ -75,6 +75,8 @@ export type ConversationListRow = {
   shareToken?: string | null
   isAutomation?: boolean
   conversationType?: 'personal' | 'dm' | 'channel'
+  /** A channel's visibility; a missing value on a channel means public (`isSharedRoom`). */
+  channelVisibility?: 'public' | 'private'
   createdByPrincipalId?: string
   /** Sidebar scope for AI chats; missing means personal. */
   scope?: 'personal' | 'workspace'

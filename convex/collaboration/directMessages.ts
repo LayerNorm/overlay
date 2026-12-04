@@ -21,6 +21,7 @@ import { mergeHarnessFailureTranscript } from '../lib/harnessFailureTranscript'
 import { enqueueNativeTurn } from './nativeTurnQueue'
 import { cleanupTerminalPublicStreams, readActivePublicStreams } from '../lib/publicStreamRead'
 import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
+import { assertPersonalChannelPrincipal, isPersonalChannel } from '../lib/personalChannels'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
 import { transcriptPartIdentity } from '../../src/shared/chat/transcript-part-identity'
 import { mergeAgentToolProgressPart } from '../../src/shared/chat/agent-tool-progress'
@@ -332,6 +333,10 @@ export const getAccessibleConversation = query({
       shareToken: conversation.shareToken,
       isAutomation: conversation.isAutomation,
       conversationType: conversation.conversationType ?? 'personal',
+      // The room rule (`isSharedRoom`) needs this: without it every private channel reads as public, and agents there
+      // lose personal providers and context.
+      channelVisibility: conversation.channelVisibility,
+      scope: conversation.scope,
       otherParticipantTypes: await otherParticipantTypes(ctx, conversation._id, access.actor.principalId),
       workspaceId: conversation.workspaceId,
       externalPlatform: conversation.externalPlatform,
@@ -1660,7 +1665,10 @@ export async function addParticipantFor(ctx: MutationCtx, args: ObjectType<typeo
     || (principal.type !== 'human' && principal.type !== 'agent')
     || membership?.status !== 'active'
   ) throw new Error('Participant is not eligible')
-  if (principal.type === 'agent' && principal.agentId) {
+  if (isPersonalChannel(access.conversation)) {
+    // A personal channel holds its creator and agents only; the creator's own personal agents may join.
+    await assertPersonalChannelPrincipal(ctx, { actor: access.actor, principal })
+  } else if (principal.type === 'agent' && principal.agentId) {
     // Shared rooms never take a personal chief or a creator-only agent: they live in their owner's Personal mode.
     const agentId = principal.agentId
     const agent = await ctx.db.query('workspaceAgentDefinitions')
@@ -2284,6 +2292,7 @@ export async function listNotificationRows(
   const conversationStateById = new Map<string, 'archived' | 'deleted'>()
   // Carried on each notification so opening it routes without looking the room up.
   const conversationTypeById = new Map<string, 'personal' | 'dm' | 'channel'>()
+  const personalChannelIds = new Set<string>()
   await Promise.all(conversationIds.map(async (conversationId) => {
     const [conversation, participant] = await Promise.all([
       ctx.db.get(conversationId),
@@ -2298,6 +2307,7 @@ export async function listNotificationRows(
     })
     if (state) conversationStateById.set(String(conversationId), state)
     if (conversation) conversationTypeById.set(String(conversationId), conversation.conversationType ?? 'personal')
+    if (isPersonalChannel(conversation)) personalChannelIds.add(String(conversationId))
   }))
   return notifications.map((row) => ({
     id: row.notificationId,
@@ -2315,6 +2325,7 @@ export async function listNotificationRows(
     createdAt: row.createdAt,
     readAt: row.readAt,
     conversationType: conversationTypeById.get(String(row.conversationId)),
+    ...(personalChannelIds.has(String(row.conversationId)) ? { conversationScope: 'personal' as const } : {}),
     conversationState: conversationStateById.get(String(row.conversationId)),
   }))
 }

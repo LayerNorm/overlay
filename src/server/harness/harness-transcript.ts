@@ -28,6 +28,11 @@ function transcriptError(error: unknown): Error {
   return new HarnessPersistenceError()
 }
 
+/**
+ * WorkflowAgent ends a step that pauses for approval with the paused calls and no result. The runner names them in
+ * `awaitingApproval`, so they're saved as waiting, not with the missing-result error that reads as failed. Any other call
+ * without a result still did not finish.
+ */
 export function publicHarnessStepPersistence(
   step: StepResult<ToolSet>,
   activeToolNames: ReadonlySet<string>,

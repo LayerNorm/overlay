@@ -271,3 +271,11 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
     work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
 }
+
+/** Local MCP tools are named `server__tool`, so they never take the name of a computer or Overlay tool. */
+export function withLocalMcpTools(tools: ToolSet, localMcp: LocalMcpTurn | null): ToolSet {
+  if (!localMcp) return tools
+  const merged: ToolSet = { ...tools }
+  for (const [name, definition] of Object.entries(localMcp.tools)) if (!(name in merged)) merged[name] = definition
+  return merged
+}

@@ -10,6 +10,7 @@ import { asConversationId } from '@/server/conversations/ActConversationReposito
 import { AgentRunInputRequest } from '@/shared/schemas/chat'
 import type { AgentRun } from '@/shared/agents/agent-run'
 import { isRetiredNativeRun, NATIVE_RUN_RETIRED_CODE, NATIVE_RUN_RETIRED_MESSAGE } from '@/shared/agents/native-run-retirement'
+import { wakeWaitingHarnessRun } from '@/server/harness/wake-waiting-run'
 import { ConvexHarnessRepository } from '@/server/harness/ConvexHarnessRepository'
 
 type Repositories = ReturnType<typeof getOverlayServerContext>['appData']['repositories']
@@ -18,6 +19,7 @@ type InputRouteDependencies = {
   collaboration?: Pick<Repositories['conversationCollaboration'], 'getAccessibleConversation'>
   resume: (token: string, reply: { text: string }) => Promise<unknown>
   submitWaitReply?: ConvexHarnessRepository['submitWaitReply']
+  wake?: typeof wakeWaitingHarnessRun
 }
 
 const inactive = () => NextResponse.json({ error: 'This input request is no longer active.' }, { status: 409 })
@@ -60,11 +62,15 @@ async function submitAuthorizedInputReply(input: {
   text: string
   submit?: ConvexHarnessRepository['submitWaitReply']
   resume: InputRouteDependencies['resume']
+  wake?: typeof wakeWaitingHarnessRun
 }) {
   if (input.run.harnessRunId && input.submit && await input.submit({
     actorUserId: input.actorUserId, workspaceId: input.workspaceId, deliveryAgentRunId: input.run.id,
     token: input.token, reply: { text: input.text },
-  })) return
+  })) {
+    await input.wake?.({ actorUserId: input.actorUserId, harnessRunId: input.run.harnessRunId })
+    return
+  }
   await input.resume(input.token, { text: input.text })
 }
 
@@ -95,6 +101,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext, de
     await submitAuthorizedInputReply({
       run, actorUserId, workspaceId: context.workspace.workspace.id, token: body.data.token,
       text: body.data.text, submit, resume: dependencies?.resume ?? resumeHook,
+      wake: dependencies ? dependencies.wake : wakeWaitingHarnessRun,
     })
     return NextResponse.json({ success: true })
   } catch (error) {

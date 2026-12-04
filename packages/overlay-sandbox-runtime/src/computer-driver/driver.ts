@@ -3,7 +3,7 @@ import { COMPUTER_FILE_DRIVER_SOURCE } from './file-driver'
 import { COMPUTER_TERMINAL_DRIVER_SOURCE } from './terminal-driver'
 import { COMPUTER_RECORDING_DRIVER_SOURCE } from './recording-driver'
 
-export const DRIVER_VERSION = '17'
+export const DRIVER_VERSION = '18'
 
 export const COMPUTER_DRIVER_SOURCE = String.raw`#!/usr/bin/env python3
 import base64

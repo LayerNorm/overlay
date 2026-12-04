@@ -1,10 +1,12 @@
-# Private threads (Cloud sync off)
+# Threads on this computer
 
-A thread on **This computer** can be set to **Not synced** before its first message. Its agent loop runs on the
-computer the desktop app is open on, and its transcript is stored only there. It calls the agent's own model from a key
-saved on the computer or, in a paid workspace, through Overlay's servers: the agent's provider connection (a
-subscription or API key from Settings → Providers) or Overlay's metered models. Plan and open phases:
-`internal/plans/LOCAL_PRIVATE_THREADS_PLAN.md`.
+An agent thread runs in one of two places, chosen in the composer's **Runs on** menu before its first message: the
+**cloud** (a Convex conversation, readable on any device) or **this computer** (the desktop app's own agent loop,
+described here). A thread on this computer has the same tools, memory, attachments and + menu as a cloud thread, and
+its transcript is stored only on the computer until the person turns **Sync** on. It calls the agent's own model from
+a key saved on the computer or, in a paid workspace, through Overlay's servers: the agent's provider connection (a
+subscription or API key from Settings → Providers) or Overlay's metered models. Folders and computers as resources:
+`thread-folders.md` and `local-computer.md`.
 
 ## What runs where
 
@@ -16,6 +18,8 @@ subscription or API key from Settings → Providers) or Overlay's metered models
 | Activity | Tool calls, edited files and totals for the whole thread, for Progress and Changes | host `private-threads-store.ts`; web `usePrivateThreadActivity.ts` |
 | Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
 | Waiting | `harness_wait`, a timer in the host that Stop ends at once (`tool-catalog.md`) | `private-threads-tools.ts` |
+| Coding tools | `computer_search` (read-only ripgrep, no approval), `computer_check` (the project's own tsc and ESLint, approved like a command) and `explore` (a short-lived read-only helper on the thread's model). See **Coding tools** below | `local-tools-search.ts`, `local-tools-diagnostics.ts`, `private-threads-explore.ts` |
+| Undo | A copy of each file a turn writes or edits, so the person can undo the thread's latest turn that changed files | `private-threads-checkpoints.ts` |
 | Project instructions | `AGENTS.md` from the thread's folders, read again each turn (`thread-folders.md`) | `local-project-instructions.ts` |
 | Questions and plans | `harness_report_blocker`, `harness_set_plan` and `harness_update_step`: the cloud's names, question rules and card | `private-threads-control.ts`; bridge protocol `run-question-tool.ts`, `run-plan.ts` |
 | Titles | One call to the thread's own model after its first message | `private-threads-title.ts` |
@@ -32,6 +36,32 @@ The desktop app bans AI SDKs in its own source (`check:no-provider-sdks`), so ev
 the Agent Host package. Overlay Desktop ships the host from npm (`agent-host-bundle/package.json` pins
 `@layernorm/overlay-agent-host`), so a host change reaches the app only after the package is published and the pin is
 bumped.
+
+## Sync
+
+The **Sync** switch, last on the row under the message box, copies the thread to the person's workspace after each
+turn so they can read it on any device. Off, nothing of it is stored by Overlay.
+
+- **What is copied.** `useLocalThreadSync` reads the thread through the bridge from the last copied message and sends
+  new or changed messages to `agents/localThreadCopies:append` (50 a call, by position). Each message is the AI SDK UI
+  message without images and with tool input and output cut to 4,000 characters (`src/shared/agents/local-thread-copy.ts`).
+  Rows: `localThreadCopies` and `localThreadCopyMessages`; only the person who synced it can read or change them.
+- **Thread and folder, or thread only.** Turning Sync on in a thread with a folder asks which. With the folder, after
+  each turn `POST /api/v1/agent-environments/{id}/mirror-to-files` uploads changed files into one Overlay Files folder and
+  removes files deleted on the computer, from a manifest of hashes saved on the copy (`mirrorMacFolderToFiles`).
+  Copy to Overlay Files is gone. The upload reads the folder through this computer's connection to the workspace, which
+  reads only approved folders: until it is connected (Settings → Desktop → This computer) the dialog offers thread only
+  and says how to connect it, and choosing Thread and folder approves the folder there (the option says cloud agents can
+  then use it, asking first).
+- **Turning it off deletes the copy** (`stop`, in batches of 200). Deleting the thread does too. Files already
+  mirrored stay in Overlay Files like any other file.
+- **Elsewhere.** The sidebar lists synced threads not on this computer (`localThreadCopies.list`). Opening one shows
+  the copy read-only (`SyncedThreadCopy`) with **Continue in the cloud**, which starts a cloud thread with the same
+  agent (`continueInCloud`, `conversations.continuedFrom`); that agent reads the copy's text first
+  (`continuedThreadInstructions`, at most 60,000 characters).
+- **Attachments.** Images go to the model as files; documents are read in the page and sent as text in an
+  `<overlay-files>` block (`private-message-files.ts`). Needs the bridge capability `threadComposer` and Agent Host
+  `overlay-private-thread-files`; older apps keep the text-only composer.
 
 ## Any length
 
@@ -128,9 +158,12 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 
 ## Rules
 
-- **Chosen before the first message, fixed after it.** Choosing Not synced on a new synced thread creates an empty
-  private thread with the same agent and folder and deletes the empty synced one (`usePrivateThreadSwitch`); choosing
-  Synced does the reverse. Convex refuses to delete an agent's last thread, which then simply stays.
+- **Chosen before the first message, fixed after it.** In the desktop app a new thread starts on this computer
+  (`ThreadWorkFooter` moves an untouched new cloud thread here once); choosing Cloud in Runs on creates an empty cloud
+  thread with the same agent and deletes the empty local one (`usePrivateThreadSwitch.moveToCloud`), and This computer
+  does the reverse. Convex refuses to delete an agent's last thread, which then simply stays. Threads that were
+  "synced threads on this computer" before 2026-12 are cloud threads that use the computer: they show **Cloud · Uses
+  <computer>** and can be continued anywhere.
 - **Owned by one person in one workspace.** Every bridge call names `{userId, workspaceId}`; the host lists and opens
   only that owner's threads. Another account on the same computer sees none of them.
 - **Folders the page cannot invent.** `create` and `update` accept only `~/Overlay Files`, folders chosen in the system
@@ -270,13 +303,19 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   the last finished step. Signing out keeps threads on disk.
 - **The conversation is never stored by Overlay.** With a key on the computer, a private turn sends its transcript only
   to the chosen model provider. With a provider connection or Overlay's models, each call (messages and any file
-  contents the agent sends) passes through Overlay's servers to the provider and is not stored. The Cloud sync menu
-  (in the info tip beside Not synced), Settings → Desktop → Model keys and desktop setup say so.
+  contents the agent sends) passes through Overlay's servers to the provider and is not stored, unless the person turns
+  Sync on (below). Settings → Desktop → Model keys and desktop setup say so.
   Overlay tools are called over `/api/mcp` with the arguments of each call; the page never holds the token, and the
   desktop sends it only to its own server's `/api/mcp`. Without a token (signed out, offline) the turn runs with this
   computer's tools only.
-- **Which Overlay tools.** The agent's own tool grant, minus what `/api/mcp` withholds from outside apps (computers,
-  generated UI, agent editing, posting). Paid workspace: the whole grant, charged to the workspace like any agent
+- **Which Overlay tools.** The agent's own tool grant, minus what a thread on this computer can't show or run
+  (`PRIVATE_THREAD_WITHHELD_TOOL_IDS` in `src/shared/mcp/access.ts`: generated UI, Chrome, drafting skills and
+  automations from the chat, assignments). Posting, creating or changing agents, moving, archiving and restoring ask
+  first (`PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`, matched by the host's `OVERLAY_TOOLS_THAT_ASK`). Only a host that
+  asks sends `x-overlay-asks-first: 1` (`ASKS_FIRST_HEADER`); without it the server withholds those tools
+  (`withAsksFirst`), so an older Agent Host never runs them unasked. With memory on, the
+  token's instructions carry the agent's memories (`buildMemoryContext`) and the memory tools join; the composer's
+  memory switch turns both off for the turn (`memory: false`, sealed in the token as `mem:0`). Paid workspace: the whole grant, charged to the workspace like any agent
   turn. Unpaid workspace with only this person: the free tier (`src/shared/billing/private-thread-allowance.ts`),
   memory, files and notes, tasks, skills and web search; memory and file search match words only, because without
   budget for embeddings `convex/knowledge/knowledge.ts` stores chunks without them and searches by text; storage is the person's free amount
@@ -316,6 +355,34 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
     redaction can't clean.
 - **Memory is the person's.** Tool saves from a private thread go through the outside-app path, which saves to the
   person, not the workspace; nothing is extracted from a private conversation automatically.
+
+## Coding tools
+
+- **`computer_search`** runs ripgrep with arguments the host builds (`--no-config`, never `--pre` or `--search-zip`,
+  which start other programs), inside the thread's folders, with a minimal environment. That is why it needs no
+  approval while `computer_exec` does. It uses the pinned `rg` once installed (`search-tools.ts`), else `rg` on PATH.
+- **`computer_check`** finds the nearest `package.json` and runs that project's own `typescript/bin/tsc --noEmit` and
+  `eslint/bin/eslint.js --format json` with the host's Node.js, then keeps only problems in the files asked about
+  (by default, the files this turn wrote or edited). TypeScript errors elsewhere are counted, not listed; at most 100
+  are returned. ESLint configs and TypeScript plugins are project code, so Ask mode asks first.
+- **`explore`** runs `generateText` on the thread's model with only `computer_read_file`, `computer_list_files` and
+  `computer_search`, and returns its answer. It never sees the conversation, can't start another explorer, makes at
+  most 25 model calls or reads about 400,000 characters, and three run at once per turn. Its calls are the turn's:
+  same key or Overlay connection, same Stop.
+- **Cloud agents** don't get these: they already have `harness_delegate` for sub-agents and run `rg` and `fd` through
+  `computer_exec`.
+
+## Undo
+
+- **What is kept.** Before a turn first writes or edits a file through `computer_write_file` or `computer_edit_file`,
+  the host copies it (up to 10 MB, 500 files a turn) into `checkpoints/` in its state folder, and records the file's
+  SHA-256 after each change. The turn's first change replaces the thread's previous checkpoint, so only the latest
+  turn that changed files can be undone. Deleting the thread deletes its copies.
+- **Undo** (`checkpoint` and `undo`, desktop `localThreads.checkpoint` / `localThreads.undo`, capability
+  `threadUndo`, host feature `overlay-private-thread-undo`) puts back a file only if it still holds what the turn left,
+  and removes files the turn created. Anything changed since is left alone and reported. It refuses while the thread
+  runs, and does nothing the second time.
+- **Not covered:** changes made by shell commands, terminal sessions or other programs. The confirmation says so.
 
 ## Testing
 

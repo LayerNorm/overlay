@@ -72,7 +72,7 @@ type SidebarNavConfigArgs = {
   user: ReturnType<typeof useAuth>['user']
 }
 
-const CHAT_SECTION_VIEWS = ['personal', 'workspace-chats', 'dms', 'channels'] as const
+const CHAT_SECTION_VIEWS = ['personal', 'personal-channels', 'workspace-chats', 'dms', 'channels'] as const
 
 function useSidebarNavConfig({ appShell, capabilities, allows,  user }: SidebarNavConfigArgs) {
   const availableToolsInlineItems = useMemo(
@@ -336,9 +336,11 @@ function useSidebarPanelChrome(args: {
 
   const solo = useIsSoloWorkspace()
   const convex = useConvex()
-  const findRooms = useCallback(async (kind: 'dm' | 'channel') => (
+  const findRooms = useCallback(async (kind: 'dm' | 'channel', scope: 'personal' | 'workspace' = 'workspace') => (
     activeWorkspaceId
-      ? (await convex.query(api.collaboration.roomList.list, { workspaceId: activeWorkspaceId, kind }))?.rooms ?? null
+      ? (await convex.query(api.collaboration.roomList.list, {
+        workspaceId: activeWorkspaceId, kind, ...(scope === 'personal' ? { scope } : {}),
+      }))?.rooms ?? null
       : null
   ), [activeWorkspaceId, convex])
   const panelNav = resolveSecondaryPanelNav({

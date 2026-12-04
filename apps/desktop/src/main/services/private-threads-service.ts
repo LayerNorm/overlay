@@ -23,7 +23,7 @@ import { loginShellPath } from './login-shell'
 import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
 
 /**
- * Private threads ("Cloud sync" off) run in the bundled Agent Host, started as
+ * Threads on this computer run in the bundled Agent Host, started as
  * `overlay-agent-host private` with a Node.js IPC channel and no network port.
  * This process keeps the person's model keys in the system keychain and hands
  * the host only what the run that needs it uses: a key, or a short-lived token
@@ -50,6 +50,10 @@ const LOCAL_MCP_FEATURE = 'overlay-private-local-mcp-servers'
 const QUESTIONS_FEATURE = 'overlay-private-thread-questions'
 /** The bundled host's ready message names this when it returns pages and keeps the history itself (protocol 2, 0.10.0 and later). */
 const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
+/** The bundled host names this when it keeps per-turn file checkpoints (`checkpoint` and `undo`). */
+const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
+/** The bundled host names this when a new message can carry images. */
+const THREAD_FILES_FEATURE = 'overlay-private-thread-files'
 const MAX_PROTOCOL_VERSION = 2
 const START_TIMEOUT_MS = 15_000
 /** This app's own server, with its own signed-in session. */
@@ -101,6 +105,16 @@ class PrivateThreadsService {
   /** Pages, sends without history and activity need a bundled Agent Host with protocol 2 (0.10.0 and later). */
   supportsPages(): boolean {
     return this.hostHas(THREAD_PAGES_FEATURE)
+  }
+
+  /** Undoing a turn's file changes needs a bundled Agent Host that keeps checkpoints. */
+  supportsUndo(): boolean {
+    return this.supportsPages() && this.hostHas(THREAD_UNDO_FEATURE)
+  }
+
+  /** Images with a message, and the Memory switch. */
+  supportsComposer(): boolean {
+    return this.supportsPages() && this.hostHas(THREAD_FILES_FEATURE)
   }
 
   /** Read from the bundled file, because the page asks before the host starts. */
@@ -279,6 +293,20 @@ class PrivateThreadsService {
     return await this.request({ method: 'search', ...input })
   }
 
+  async checkpoint(input: Input<'localThreads.checkpoint'>): Promise<Results['localThreads.checkpoint']> {
+    this.requireUndo()
+    return await this.request({ method: 'checkpoint', ...input })
+  }
+
+  async undo(input: Input<'localThreads.undo'>): Promise<Results['localThreads.undo']> {
+    this.requireUndo()
+    return await this.request({ method: 'undo', ...input })
+  }
+
+  private requireUndo(): void {
+    if (!this.supportsUndo()) throw new Error('Update Overlay to undo changes. Nothing was changed.')
+  }
+
   private requirePages(): void {
     if (!this.supportsPages()) throw new Error('Update Overlay to open this thread. Nothing was changed.')
   }
@@ -296,6 +324,10 @@ class PrivateThreadsService {
 
   async send(input: Input<'localThreads.send'>) {
     if ('input' in input) this.requirePages()
+    if ('input' in input && 'message' in input.input && input.input.message.files?.length && !this.supportsComposer()) {
+      throw new Error('Update Overlay to send images in this thread. Nothing was sent.')
+    }
+    const memory = input.memory === false ? { memory: false as const } : {}
     const { stops } = this
     const { thread } = await this.request<Results['localThreads.get']>({ method: 'get', owner: input.owner, threadId: input.threadId })
     const roots = [thread.folder ?? ensureLocalComputerWorkFolder()]
@@ -304,7 +336,7 @@ class PrivateThreadsService {
     const [model, tools] = await Promise.all([
       this.turnModel(input.model, turn),
       // Without one (signed out, offline, older server) the turn runs with this computer's tools only.
-      requestAccess('tools', turn, accessServer).catch(() => null)
+      requestAccess('tools', turn, accessServer, memory).catch(() => null)
     ])
     const overlay = tools ? { url: `${getWebShellOrigin()}/api/mcp`, ...this.tokenFor(tools) } : null
     const { localMcp: mayUseLocalMcp, ...agent } = input.agent
@@ -312,7 +344,7 @@ class PrivateThreadsService {
     const localMcp = mayUseLocalMcp && this.supportsLocalMcp() ? await withLoginPath(this.localMcpStore().launches()) : []
     if (stops !== this.stops) throw new Error('Sign in to Overlay first.')
     const kinds = new Set<AccessKind>([...(input.model.provider === 'overlay' ? ['model' as const] : []), ...(tools ? ['tools' as const] : [])])
-    this.renewals.start(input.turnId, { ...turn, kinds, ...(tools?.tier ? { tier: tools.tier } : {}) })
+    this.renewals.start(input.turnId, { ...turn, kinds, ...(tools?.tier ? { tier: tools.tier } : {}), ...memory })
     return await this.request<Results['localThreads.send']>({
       method: 'send', owner: input.owner, threadId: input.threadId, turnId: input.turnId,
       ...(hasPages(input) ? { input: input.input } : this.supportsPages() ? { input: legacyInput(input.messages) } : { messages: input.messages }),

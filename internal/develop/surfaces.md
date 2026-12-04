@@ -51,9 +51,13 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   package in `minimumReleaseAgeExcludes`, pin the exact version in `overrides`, and remove the entry when that version
   is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others: adding
   the cross-spawn override downgraded `undici8`.
-  Overrides are top-level only (Bun has no nested or range-keyed overrides): pin a
-  vulnerable transitive by overriding the package that depends on it, or by an override of
-  the package itself when one version fits everyone.
+  Overrides can't be range-keyed. Prefer a parent update within its range, then a top-level
+  override when one version fits everyone. When a parent pins an exact vulnerable version and
+  other users need another major (as with `ws` 7.x for React Native), scope it:
+  `"convex": { "ws": "8.23.0" }`. Bun 1.4.5 accepts nested overrides in our lockfile, but any
+  install that re-resolves rewrites the whole lock, so edit `bun.lock` by hand (the overrides
+  block and the affected entries), then confirm `bun install --frozen-lockfile` and a plain
+  `bun install` leave it byte-identical.
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),
@@ -141,6 +145,11 @@ releases install without a restored cache.
   iOS holds the reader's place (`maintainVisibleContentPosition`). But when content gets shorter, iOS
   first limits its place to the new length, then moves it by the full change. Brief space after the last
   row prevents this, so don't remove it without testing on iOS: React Native for web can't show the bug.
+- **Mobile tab bar and tool rows match the web.** On iOS 26 the tab bar stays clear (no blur, background
+  or shadow line) and never minimizes, because the minimized bar splits into two far-apart buttons and the
+  default bar paints a band its glass capsule crosses. Agent replies describe tool calls with
+  `describeToolCall` / `getDescriptiveToolLabel` from `@overlay/chat-core`, as one text line, never the raw
+  tool name or its JSON.
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
   exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a
@@ -171,6 +180,7 @@ open in a new tab there.
 | Agents and agent threads | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
+| Personal channels (one person and their agents) | Yes | Not yet | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
@@ -183,5 +193,6 @@ open in a new tab there.
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes (Settings → Browser); no screenshots, downloads, tab sharing, console or network yet |
 | This Mac (local computer), private threads, first-run setup | Desktop only | No | No |
+| Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
 | Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |

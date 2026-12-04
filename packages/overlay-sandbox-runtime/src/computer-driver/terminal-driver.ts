@@ -100,12 +100,16 @@ def terminal_running_count():
 
 def terminal_start(request):
     command = request.get("terminalCommand")
+    # Runs first, in the same shell; only the command is saved, so listing shows what the agent ran.
+    prelude = request.get("terminalPrelude")
     cwd = request.get("cwd")
     interactive = request.get("interactive", False)
     if not isinstance(interactive, bool):
         raise DriverError("invalid_input", "interactive must be true or false.")
     if not isinstance(command, str) or not command.strip() or len(command) > 100000 or "\x00" in command:
         raise DriverError("invalid_input", "command must contain between 1 and 100000 characters.")
+    if prelude is not None and (not isinstance(prelude, str) or len(prelude) > 20000 or "\x00" in prelude):
+        raise DriverError("invalid_input", "terminalPrelude must be a short string.")
     if cwd is not None and (
         not isinstance(cwd, str) or not cwd or len(cwd) > 4096 or "\x00" in cwd
     ):
@@ -141,7 +145,7 @@ def terminal_start(request):
                 input_descriptor = os.open(os.path.join(directory, "stdin"), os.O_RDWR)
             with open(output_path, "ab") as output:
                 process = subprocess.Popen(
-                    [setsid, shell, "-c", wrapper, "overlay-terminal", command, directory],
+                    [setsid, shell, "-c", wrapper, "overlay-terminal", (prelude + "\n" + command) if prelude else command, directory],
                     cwd=cwd,
                     stdin=subprocess.DEVNULL if input_descriptor is None else input_descriptor,
                     stdout=output,

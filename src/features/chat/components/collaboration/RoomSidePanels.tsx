@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import { Bell, BellOff, Pin, Send, UserPlus } from 'lucide-react'
+import { Bell, BellOff, Lock, Pin, Plus, Send, UserPlus, X } from 'lucide-react'
 import { Button, Textarea } from '@overlay/ui/primitives'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import type { ConversationParticipant, ConversationPresence } from '@overlay/workspace-contracts'
@@ -24,19 +24,26 @@ export function RoomPeoplePanel({
   presence,
   currentPrincipalId,
   onAddPeople,
+  personal = false,
+  onRemoveAgent,
   onClose,
   header,
 }: {
   participants: ConversationParticipant[]
   /** Each agent's creature identity; an agent missing here shows its initial. */
-  agentsByPrincipal?: ReadonlyMap<string, { avatarColor?: string; avatarShape?: string; isDefault?: boolean }>
+  agentsByPrincipal?: ReadonlyMap<string, { avatarColor?: string; avatarShape?: string; isDefault?: boolean; visibility?: string; agentRole?: string }>
   presence: ConversationPresence[]
   currentPrincipalId: string
   onAddPeople?: () => void
+  /** A personal channel: only its creator and agents, so it offers agents instead of people. */
+  personal?: boolean
+  /** Personal channels only: takes an agent out of the channel. The last agent stays. */
+  onRemoveAgent?: (principalId: string) => void
   onClose: () => void
   /** Replaces the title row, as the tabs of the room's views do. */
   header?: ReactNode
 }) {
+  const agentCount = participants.filter((participant) => participant.principalType === 'agent').length
   return (
     <AppScreenSidePanel
       header={header}
@@ -45,10 +52,19 @@ export function RoomPeoplePanel({
       onClose={onClose}
     >
       <div className="space-y-1 p-3">
+        {personal ? (
+          <p className="mb-2 flex gap-2.5 rounded-lg px-3 py-2 text-xs leading-5 text-(--muted)">
+            <Lock size={13} className="mt-[3px] shrink-0 text-(--foreground)" aria-hidden />
+            <span>
+              <span className="font-medium text-(--foreground)">Only you can see this channel.</span>{' '}
+              Agents here use your personal memories, files and connections, the same as in your own chats.
+            </span>
+          </p>
+        ) : null}
         {participants.map((participant) => (
           <div
             key={participant.principalId}
-            className='flex items-center gap-3 rounded-lg px-3 py-2'
+            className='group/member flex items-center gap-3 rounded-lg px-3 py-2'
           >
             <PrincipalAvatar
               principal={{
@@ -62,18 +78,44 @@ export function RoomPeoplePanel({
               <span className="block truncate text-sm">
                 {participant.principalId === currentPrincipalId ? 'You' : participant.displayName}
               </span>
-              <span className="block text-[11px] capitalize text-(--muted-light)">
-                {participant.principalType === 'agent' ? 'Agent' : participant.role}
+              <span className="block text-[11px] text-(--muted-light) [&:first-letter]:uppercase">
+                {participant.principalType !== 'agent' ? participant.role
+                  : personal ? personalAgentLabel(agentsByPrincipal?.get(participant.principalId)) : 'Agent'}
               </span>
             </span>
-            <span className={`h-2 w-2 rounded-full ${
-              presence.find((row) => row.principalId === participant.principalId)?.status === 'online'
-                ? 'bg-emerald-500'
-                : 'bg-(--border)'
-            }`} />
+            {personal && participant.principalType === 'agent' && onRemoveAgent && agentCount > 1 ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                aria-label={`Remove ${participant.displayName}`}
+                onClick={() => onRemoveAgent(participant.principalId)}
+                className="size-7 shrink-0 text-(--muted) opacity-0 hover:text-(--foreground) focus-visible:opacity-100 group-hover/member:opacity-100"
+              >
+                <X size={14} />
+              </Button>
+            ) : personal ? null : (
+              <span className={`h-2 w-2 rounded-full ${
+                presence.find((row) => row.principalId === participant.principalId)?.status === 'online'
+                  ? 'bg-emerald-500'
+                  : 'bg-(--border)'
+              }`} />
+            )}
           </div>
         ))}
-        {onAddPeople ? (
+        {onAddPeople && personal ? (
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={onAddPeople}
+            className="mt-2 h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm font-normal text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-(--border)">
+              <Plus size={14} />
+            </span>
+            Add agent
+          </Button>
+        ) : onAddPeople ? (
           <Button
             variant="ghost"
             type="button"
@@ -89,6 +131,11 @@ export function RoomPeoplePanel({
       </div>
     </AppScreenSidePanel>
   )
+}
+
+function personalAgentLabel(agent: { visibility?: string; agentRole?: string } | undefined) {
+  if (agent?.agentRole === 'personal_chief') return 'Your chief'
+  return agent?.visibility === 'creator' ? 'Your agent' : 'Workspace agent'
 }
 
 export function RoomThreadPanel({

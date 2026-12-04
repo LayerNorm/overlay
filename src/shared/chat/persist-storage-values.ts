@@ -64,7 +64,7 @@ function shortFields(value: unknown, depth: number): unknown {
   const fields = Object.entries(value)
     .map(([key, item]) => [key, shortFields(item, depth + 1)] as const)
     .filter(([, item]) => item !== undefined)
-  return fields.length ? Object.fromEntries(fields) : undefined
+  return fields.length ? convexSafeObject(fields) : undefined
 }
 
 /** The short fields that fit, smallest first, so one long list can't push out a file name. */
@@ -72,7 +72,7 @@ function keptDetails(value: object): Record<string, unknown> {
   if (Array.isArray(value)) return {}
   const fields = Object.entries(value)
     .filter(([key]) => !WRAPPER_FIELDS.has(key))
-    .map(([key, item]) => ({ key, item: shortFields(item, 1) }))
+    .map(([key, item]) => ({ key: convexFieldName(key), item: shortFields(item, 1) }))
     .filter(({ item }) => item !== undefined)
     .map(field => ({ ...field, chars: JSON.stringify(field.key).length + JSON.stringify(field.item).length + 2 }))
     .sort((left, right) => left.chars - right.chars)
@@ -81,7 +81,7 @@ function keptDetails(value: object): Record<string, unknown> {
   for (const field of fields) {
     chars += field.chars
     if (chars > MAX_KEPT_DETAILS_CHARS) break
-    kept[field.key] = field.item
+    if (!Object.hasOwn(kept, field.key)) kept[field.key] = field.item
   }
   return kept
 }
@@ -127,11 +127,36 @@ export function clampNestingDepth(value: unknown, maxDepth = 10, currentDepth = 
     return value.map((item) => clampNestingDepth(item, maxDepth, currentDepth + 1))
   }
   if (value !== null && typeof value === 'object') {
-    const result: Record<string, unknown> = {}
-    for (const key of Object.keys(value as object)) {
-      result[key] = clampNestingDepth((value as Record<string, unknown>)[key], maxDepth, currentDepth + 1)
-    }
-    return result
+    return convexSafeObject(Object.keys(value as object).map(key =>
+      [key, clampNestingDepth((value as Record<string, unknown>)[key], maxDepth, currentDepth + 1)] as const))
   }
   return value
+}
+
+const MAX_CONVEX_FIELD_NAME_CHARS = 1024
+
+/**
+ * A field name Convex accepts. Tool values carry whatever keys an outside API sent, and Convex rejects a whole write
+ * when one key starts with `$` (JSON Schema's `$schema`, `$ref`, `$defs`), holds a character outside printable
+ * ASCII, or runs past 1024 characters. Such keys are escaped (`$schema` becomes `\$schema`, `é` becomes `\u00e9`);
+ * the full value is still kept unchanged in the transcript's file storage.
+ */
+export function convexFieldName(key: string): string {
+  let safe = ''
+  for (let index = 0; index < key.length; index++) {
+    const code = key.charCodeAt(index)
+    safe += code >= 32 && code < 127 ? key[index] : `\\u${code.toString(16).padStart(4, '0')}`
+  }
+  if (safe.startsWith('$')) safe = `\\${safe}`
+  return safe.length > MAX_CONVEX_FIELD_NAME_CHARS ? safe.slice(0, MAX_CONVEX_FIELD_NAME_CHARS) : safe
+}
+
+/** Builds an object from entries with every key made safe for Convex. A key whose escaped name is taken is dropped. */
+function convexSafeObject(entries: ReadonlyArray<readonly [string, unknown]>): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const [key, item] of entries) {
+    const name = convexFieldName(key)
+    if (!Object.hasOwn(result, name)) result[name] = item
+  }
+  return result
 }

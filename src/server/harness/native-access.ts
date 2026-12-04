@@ -239,7 +239,7 @@ function assertRoomIdentity(
   if (!human || !author) throw new FatalError('Native room participation was revoked.')
   const shared = inheritedSharedRoom || isSharedRoom({
     conversationType: room.conversationType,
-    channelVisibility: (room.conversation as { channelVisibility?: string | null }).channelVisibility,
+    channelVisibility: room.conversation.channelVisibility,
     humanParticipants: room.participants.filter(participant => participant.principalType === 'human').length,
   })
   if (shared && !context.sharedRoom) throw new FatalError('Room visibility changed; private context cannot be reused.')

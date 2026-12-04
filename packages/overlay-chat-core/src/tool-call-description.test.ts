@@ -108,3 +108,17 @@ test('saving an API file reads as a save to Files', () => {
     { verb: 'Saved', target: 'mug.glb', detail: 'to Files', fileId: 'f1' })
   assert.equal(done('save_api_file', { runId: 'r', url: 'https://x/model.glb' }, { success: false, error: 'not_in_output' })?.fileId, undefined)
 })
+
+test('search, check and explore rows say what they did', () => {
+  assert.deepEqual(done('computer_search', { path: '/repo/src', pattern: 'useChat' }),
+    { verb: 'Searched', target: '/repo/src', detail: 'for “useChat”', title: '/repo/src' })
+  assert.deepEqual(done('computer_search', { path: '/repo', glob: '*.md' }),
+    { verb: 'Listed', target: '/repo', detail: '*.md', title: '/repo' })
+  assert.deepEqual(done('computer_check', { paths: ['/repo/src/a.ts'] }, { success: true, checked: 1, errors: 2 }),
+    { verb: 'Checked', target: 'a.ts', title: '/repo/src/a.ts', detail: '2 errors' })
+  assert.deepEqual(done('computer_check', {}, { success: true, checked: 3, errors: 0 }),
+    { verb: 'Checked', target: '3 files', detail: 'no errors' })
+  assert.equal(describeToolCall('computer_check', {}, undefined, 'running')?.target, 'changed files')
+  assert.deepEqual(done('explore', { question: 'Where is\n  auth handled?' }),
+    { verb: 'Explored', target: 'Where is auth handled?', title: 'Where is\n  auth handled?' })
+})

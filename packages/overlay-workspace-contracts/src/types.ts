@@ -498,6 +498,8 @@ export type WorkspaceNotification = {
   readAt?: number
   /** Lets a notification open its room without looking the room up. */
   conversationType?: 'personal' | 'dm' | 'channel'
+  /** `personal` for a channel in its creator's Personal mode; absent for workspace rooms. */
+  conversationScope?: 'personal'
   /** Set when the related conversation is archived for this actor or deleted. */
   conversationState?: 'archived' | 'deleted'
 }
@@ -531,6 +533,8 @@ export type ChannelSummary = {
   slug: string
   topic?: string
   visibility: ChannelVisibility
+  /** `personal`: a channel in its creator's Personal mode, with no other person in it. Missing means workspace. */
+  scope?: 'personal' | 'workspace'
   participantCount: number
   createdAt: number
   updatedAt: number
@@ -540,6 +544,8 @@ export type ChannelCreateInput = {
   name: string
   topic?: string
   visibility: ChannelVisibility
+  /** `personal` makes a Personal-mode channel: private, its creator plus the agents in `principalIds`. */
+  scope?: 'personal' | 'workspace'
   principalIds?: string[]
 }
 
@@ -725,6 +731,8 @@ export type WorkspaceAgentThread = {
   isMain: boolean
   /** Set when the thread started in Slack (internal/develop/slack-integration.md). */
   origin?: { platform: 'slack'; kind: 'channel' | 'dm' }
+  /** A thread on someone's computer whose Sync is on, so it can be read on any device. */
+  synced?: boolean
 }
 
 /** An automation created inside an agent thread; runs append to its own thread. */

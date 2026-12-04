@@ -7,6 +7,7 @@ import type { Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { validateServerSecret } from '../lib/auth'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
+import { assertPersonalChannelPrincipal } from '../lib/personalChannels'
 import { recordConversationEvent } from './events'
 
 type Ctx = (Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>) & { auth?: QueryCtx['auth'] }
@@ -85,11 +86,15 @@ export const createChannel = mutation({
     principalIds: v.optional(v.array(v.string())),
     topic: v.optional(v.string()),
     visibility: v.union(v.literal('public'), v.literal('private')),
+    /** `personal`: a channel in its creator's Personal mode, with no other person in it (see `assertPersonalChannelPrincipal`). */
+    scope: v.optional(v.union(v.literal('personal'), v.literal('workspace'))),
     workspaceId: v.string(),
     serverSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { principal: actor } = await requireActor(ctx, args)
+    const personal = args.scope === 'personal'
+    if (personal && args.visibility !== 'private') throw new Error('PERSONAL_CHANNEL_PRIVATE')
     const workspace = await ctx.db.query('workspaces')
       .withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId))
       .unique()
@@ -99,19 +104,32 @@ export const createChannel = mutation({
     const name = args.name.trim().replace(/\s+/g, ' ').slice(0, 120)
     const slug = slugify(name)
     if (!name || !slug) throw new Error('Channel name is required')
-    const existing = await ctx.db.query('conversations')
+    // Workspace channel names are unique in the workspace; a personal channel's only among its creator's own.
+    const sameSlug = await ctx.db.query('conversations')
       .withIndex('by_workspaceId_channelSlug', (q) => (
         q.eq('workspaceId', args.workspaceId).eq('channelSlug', slug)
-      )).filter((q) => q.eq(q.field('deletedAt'), undefined)).first()
+      )).filter((q) => q.eq(q.field('deletedAt'), undefined)).collect()
+    const existing = sameSlug.find((row) => personal
+      ? row.scope === 'personal' && row.userId === args.actorUserId
+      : row.scope !== 'personal')
     if (existing) throw new Error('A channel with this name already exists')
 
     const requested = new Set([actor.principalId, ...(args.principalIds ?? [])])
     const principals = await ctx.db.query('workspacePrincipals')
       .withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId))
       .take(5_000)
-    // Channels are shared rooms: personal chiefs and creator-only agents never join one, like `insertAgent` and
-    // `insertChief` already keep them out of channels made before them.
-    const definitions = await ctx.db.query('workspaceAgentDefinitions')
+    if (personal) {
+      for (const principalId of requested) {
+        if (principalId === actor.principalId) continue
+        const principal = principals.find((row) => row.principalId === principalId)
+        if (!principal) throw new Error('Every participant must be active in this workspace')
+        await assertPersonalChannelPrincipal(ctx, { actor, principal })
+      }
+      if (requested.size < 2) throw new Error('PERSONAL_CHANNEL_NEEDS_AGENT')
+    }
+    // Workspace channels are shared rooms: personal chiefs and creator-only agents never join one, like `insertAgent`
+    // and `insertChief` already keep them out of channels made before them.
+    const definitions = personal ? [] : await ctx.db.query('workspaceAgentDefinitions')
       .withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId))
       .take(5_000)
     const personalAgentPrincipals = new Set(definitions
@@ -149,6 +167,7 @@ export const createChannel = mutation({
       channelSlug: slug,
       channelVisibility: args.visibility,
       channelTopic: args.topic?.trim().replace(/\s+/g, ' ').slice(0, 240) || undefined,
+      ...(personal ? { scope: 'personal' as const } : {}),
     })
     await Promise.all(eligible.map(({ principal, membership }) =>
       ctx.db.insert('conversationParticipants', {
@@ -186,6 +205,7 @@ export const createChannel = mutation({
       slug,
       topic: args.topic?.trim().replace(/\s+/g, ' ').slice(0, 240) || undefined,
       visibility: args.visibility,
+      scope: personal ? 'personal' as const : 'workspace' as const,
       participantCount: eligible.length,
       createdAt: now,
       updatedAt: now,
@@ -205,8 +225,9 @@ export const listChannels = query({
       .collect()
     const conversations = await Promise.all(participants.map((participant) =>
       ctx.db.get(participant.conversationId)))
+    // Workspace channels only: personal channels belong to their creator's Personal mode (`collaboration/roomList`).
     const channelConversations = conversations.filter((conversation): conversation is NonNullable<typeof conversation> =>
-      !!conversation && !conversation.deletedAt && conversation.conversationType === 'channel')
+      !!conversation && !conversation.deletedAt && conversation.conversationType === 'channel' && conversation.scope !== 'personal')
     const memberLists = await Promise.all(channelConversations.map((conversation) =>
       ctx.db.query('conversationParticipants')
         .withIndex('by_conversationId_status', (q) => (
@@ -446,18 +467,20 @@ export const searchWorkspaceChats = query({
       .withIndex('by_workspaceId_principalId_status', (q) => (
         q.eq('workspaceId', args.workspaceId).eq('principalId', principal.principalId).eq('status', 'active')
       )).collect()
+    const memberOf = new Set(participants.map((row) => row.conversationId))
+    // Readable: rooms the actor is in, their own AI chats, and public workspace channels anyone can join. Private and
+    // personal channels the actor is not in never match, by title or by message.
+    const readable = (c: (typeof titleMatches)[number]) => memberOf.has(c._id)
+      || ((c.conversationType ?? 'personal') === 'personal' && c.userId === args.actorUserId)
+      || (c.conversationType === 'channel' && c.channelVisibility === 'public' && c.scope !== 'personal')
     const accessibleIds = new Set<Id<'conversations'>>([
-      ...participants.map((row) => row.conversationId),
-      ...titleMatches
-        .filter((c) => c.userId === args.actorUserId || c.conversationType === 'channel')
-        .map((c) => c._id),
+      ...memberOf,
+      ...titleMatches.filter(readable).map((c) => c._id),
     ])
 
     const results: Array<Record<string, unknown> & { createdAt: number }> = []
     for (const conversation of titleMatches) {
-      // Include channels (visible to all workspace members) and personal
-      // conversations owned by the actor.
-      if (conversation.conversationType === 'channel' || conversation.userId === args.actorUserId) {
+      if (readable(conversation)) {
         results.push({
           conversationId: conversation._id,
           conversationType: conversation.conversationType ?? 'personal',

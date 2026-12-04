@@ -38,6 +38,16 @@ export const capabilities = [
    * `part` exist.
    */
   "localThreadPages",
+  /**
+   * Private threads keep a copy of the files each turn writes or edits: `localThreads.checkpoint` names the latest turn
+   * that changed files and `localThreads.undo` puts them back.
+   */
+  "threadUndo",
+  /**
+   * Private threads have the whole message box: `localThreads.send` takes images with a message (`files`) and the
+   * agent's Memory switch (`memory`).
+   */
+  "threadComposer",
   "updates",
   "diagnostics",
 ] as const;

@@ -1,4 +1,5 @@
 import { logger } from '@/server/observability/logger'
+import { askBeforeComputerInChat } from '@/server/agents/ask-before-computer'
 import type { ToolSet } from '@/server/ai/sdk'
 import {
   getOverlayRuntimeConfig,
@@ -344,6 +345,8 @@ export async function prepareActTooling(params: {
   })
 
   Object.assign(tooling.tools, threadHistoryToolsFor(params))
+  // A cloud thread asks before a call first reaches the person's own computer (internal/develop/local-computer.md).
+  tooling.tools = await askBeforeComputerInChat(tooling.tools, params)
   tooling.ttft = { mcpCatalogMs: +mcpCatalogMs.toFixed(1) }
 
   const compatible = await filterGatewayCompatibleToolSet(tooling.tools)

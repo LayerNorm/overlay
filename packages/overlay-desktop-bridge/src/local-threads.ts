@@ -43,9 +43,22 @@ const localTurn = {
   approvalMode: z.enum(["ask", "auto"]),
   /** The page can show questions. Send it only to a desktop app with `threadQuestions`. */
   questions: z.boolean().optional(),
+  /** Needs `threadComposer`. False turns the agent's memory off for this turn, as the + menu's Memory switch does. */
+  memory: z.boolean().optional(),
 };
 /** About a million tokens, more than models can read at once. Longer text can go in a file in the thread's folder. */
 export const MAX_LOCAL_MESSAGE_CHARACTERS = 4_000_000;
+/** Images the page scaled down before sending, as data URLs. The same limits as a cloud thread's message box. */
+export const MAX_LOCAL_MESSAGE_FILES = 8;
+export const MAX_LOCAL_FILE_CHARACTERS = 1_600_000;
+export const MAX_LOCAL_FILES_CHARACTERS = 4_500_000;
+export const localMessageFile = z
+  .object({
+    name: z.string().trim().min(1).max(255),
+    mediaType: z.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]),
+    url: z.string().startsWith("data:image/").max(MAX_LOCAL_FILE_CHARACTERS),
+  })
+  .strict();
 const localFolder = z.string().trim().min(1).max(4096).startsWith("/");
 
 export const localThreadSchemas = {
@@ -108,7 +121,11 @@ export const localThreadSchemas = {
       after: cursor.optional(),
     })
     .strict(),
-  /** Choosing "Not synced" before the first message creates the thread on this computer only. */
+  /** Needs `threadUndo`: the latest turn whose file changes can be undone. */
+  "localThreads.checkpoint": z.object({ ...thread }).strict(),
+  /** Needs `threadUndo`: puts back the files that turn wrote or edited, unless they changed since. */
+  "localThreads.undo": z.object({ ...thread, turnId: id }).strict(),
+  /** Choosing "This computer" before the first message creates the thread on this computer. */
   "localThreads.create": z
     .object({ ...thread, agentId: id, folder: localFolder.nullable() })
     .strict(),
@@ -126,9 +143,20 @@ export const localThreadSchemas = {
               message: z
                 .object({
                   id,
-                  text: z.string().min(1).max(MAX_LOCAL_MESSAGE_CHARACTERS),
+                  text: z.string().max(MAX_LOCAL_MESSAGE_CHARACTERS),
+                  /** Needs `threadComposer`. */
+                  files: z.array(localMessageFile).max(MAX_LOCAL_MESSAGE_FILES).optional(),
                 })
-                .strict(),
+                .strict()
+                .refine(
+                  (message) => message.text.length > 0 || (message.files?.length ?? 0) > 0,
+                  "Write a message first.",
+                )
+                .refine(
+                  (message) =>
+                    (message.files ?? []).reduce((total, file) => total + file.url.length, 0) <= MAX_LOCAL_FILES_CHARACTERS,
+                  "Too much image data attached. Remove an image or use smaller ones.",
+                ),
             })
             .strict(),
           z
@@ -289,6 +317,14 @@ export type LocalThreadSearch = {
    */
   complete: boolean;
 };
+export type LocalThreadCheckpoint = { turnId: string; createdAt: number; files: number };
+export type LocalThreadUndo = {
+  restored: string[];
+  /** Files the turn created, removed again. */
+  removed: string[];
+  /** Left as they are: changed since the turn, too large to have been copied, or unreadable. */
+  skipped: { path: string; reason: "changed" | "too_large" | "failed" }[];
+};
 export type LocalThreadTurnState = "running" | "finished" | "stopped" | "error";
 export type LocalModelKeys = Record<LocalModelProvider, boolean>;
 
@@ -317,6 +353,9 @@ export type LocalThreadResults = {
   "localThreads.activity": LocalThreadActivity;
   "localThreads.edits": LocalThreadEdits;
   "localThreads.search": LocalThreadSearch;
+  "localThreads.checkpoint": { checkpoint: LocalThreadCheckpoint | null };
+  /** Null when those changes were already undone, or a later turn changed files. */
+  "localThreads.undo": { undone: LocalThreadUndo | null };
   "localThreads.create": { thread: LocalThread };
   "localThreads.send": { turnId: string };
   "localThreads.stop": { stopped: boolean };

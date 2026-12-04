@@ -550,3 +550,25 @@ test('only a cut answer counts as cut, however its start or end was removed', ()
     assert.equal(assistantPartsIncomplete([says(cut)]), true, cut)
   }
 })
+
+test('tool values with keys Convex rejects are saved with those keys escaped', async () => {
+  const { convexToJson } = await import('convex/values')
+  const schema = {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    type: 'object',
+    properties: { q: { $ref: '#/$defs/query' }, 'café': { type: 'string' } },
+    $defs: { query: { type: 'string' } },
+  }
+  const parts = [
+    { type: 'tool-invocation', toolInvocation: { toolCallId: 'small', toolName: 'inspect_api', state: 'output-available', toolInput: { provider: 'apollo' }, toolOutput: { success: true, input: { body: schema } } } },
+    { type: 'tool-invocation', toolInvocation: { toolCallId: 'large', toolName: 'inspect_api', state: 'output-available', toolInput: { provider: 'apollo' }, toolOutput: { $schema: 'x', notes: 'n'.repeat(10_000), input: { body: schema } } } },
+    { type: 'data', dataType: 'other', data: { $id: 'kept' } },
+  ]
+  const { parts: stored } = compactAssistantPersistenceForConvex({ content: '', parts })
+  // Convex's own check: throws on a `$` key or a non-ASCII field name.
+  assert.doesNotThrow(() => convexToJson(stored as never))
+  const small = (stored[0]!.toolInvocation as { toolOutput: { input: { body: Record<string, unknown> } } }).toolOutput.input.body
+  assert.equal(small['\\$schema'], 'http://json-schema.org/draft-07/schema#')
+  assert.deepEqual(Object.keys(small.properties as object), ['q', 'caf\\u00e9'])
+  assert.deepEqual(compactAssistantPersistenceForConvex({ content: '', parts: stored }).parts, stored)
+})

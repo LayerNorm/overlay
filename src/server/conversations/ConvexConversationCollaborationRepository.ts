@@ -316,6 +316,7 @@ implements ConversationCollaborationRepository {
     actorUserId: string
     name: string
     principalIds?: string[]
+    scope?: 'personal' | 'workspace'
     topic?: string
     visibility: 'public' | 'private'
     workspaceId: string

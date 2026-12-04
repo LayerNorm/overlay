@@ -27,6 +27,13 @@ Important native and model components include:
   `native-artifacts.json` and downloaded by `scripts/build-agent-host-bundle.mjs`.
   It runs the bundled Agent Host. Its license, which also covers the libraries
   compiled into it, is preserved as `third_party/licenses/Node-LICENSE`.
+- agent-desktop (vercel-labs/agent-desktop) — Apache-2.0, version 1.3.1 from
+  npm, released from commit `b0b7277bea09b770ef9d1fb45aad667bc432cd57`. Its
+  Apple silicon CLI and macOS helper run beside the bundled Agent Host so agents
+  can use apps through the accessibility tree. They are pinned by
+  `agent-host-bundle/package-lock.json` and by checksum in
+  `native-artifacts.json`, and are re-signed and notarized with the app. Its
+  license is preserved as `third_party/licenses/agent-desktop-LICENSE`.
 - Overlay Agent Host (`@layernorm/overlay-agent-host`) — first-party, under the
   same Business Source License 1.1 as the app (`LICENSE`), and pinned by
   `agent-host-bundle/package-lock.json`.

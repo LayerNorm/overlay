@@ -161,4 +161,38 @@ describe('thread work', () => {
     expect(await convex.mutation(update, { serverSecret: secret, copyId: 'run-1:f', expectedStatus: 'copied', status: 'saving' })).toEqual({ updated: false, status: 'saving' })
     await expect(convex.query(fn('files/folderCopies:listForRunByServer', 'query'), { serverSecret: 'wrong', agentRunId: 'run-1' })).rejects.toThrow()
   })
+
+  test('a cloud thread remembers the computer its owner let it use, and only their own', async () => {
+    const { convex, conversationId } = await seed()
+    const allow = fn('agents/threadWork:allowComputerByServer', 'mutation')
+    const allowed = fn('agents/threadWork:allowedComputerByServer', 'query')
+    const base = { serverSecret: secret, conversationId, workspaceId }
+    await expect(convex.query(allowed, { serverSecret: secret, conversationId })).resolves.toBeNull()
+    await expect(convex.mutation(allow, { ...base, userId: 'alice', environmentId: 'mac-bob' })).rejects.toThrow(/THREAD_WORK_MAC_UNAVAILABLE/)
+    await expect(convex.mutation(allow, { ...base, userId: 'bob', environmentId: 'mac-bob' })).rejects.toThrow(/THREAD_NOT_FOUND/)
+    await expect(convex.mutation(allow, { ...base, serverSecret: 'wrong', userId: 'alice', environmentId: 'mac-alice' })).rejects.toThrow()
+    await convex.mutation(allow, { ...base, userId: 'alice', environmentId: 'mac-alice' })
+    await expect(convex.query(allowed, { serverSecret: secret, conversationId })).resolves.toBe('mac-alice')
+    // The thread still runs in the cloud.
+    const work = await convex.run(async (ctx) => (await ctx.db.get(conversationId as Id<'conversations'>))?.work)
+    expect(work?.computer?.kind).not.toBe('mac')
+  })
+
+  test('only a computer’s owner can turn it off or choose its automation agents', async () => {
+    const { convex, as } = await seed()
+    const setPaused = fn('agents/computers:setPaused', 'mutation')
+    const setAgents = fn('agents/computers:setAutomationAgents', 'mutation')
+    await expect(as('bob').mutation(setPaused, { workspaceId, environmentId: 'mac-alice', paused: true })).rejects.toThrow(/COMPUTER_NOT_FOUND/)
+    await expect(as('bob').mutation(setAgents, { workspaceId, environmentId: 'mac-alice', agentIds: ['atlas'] })).rejects.toThrow(/COMPUTER_NOT_FOUND/)
+    await as('alice').mutation(setPaused, { workspaceId, environmentId: 'mac-alice', paused: true })
+    await as('alice').mutation(setAgents, { workspaceId, environmentId: 'mac-alice', agentIds: ['atlas', 'atlas'] })
+    const row = await convex.run(async (ctx) => await ctx.db.query('agentEnvironments')
+      .withIndex('by_environmentId', q => q.eq('environmentId', 'mac-alice')).unique())
+    expect(row?.pausedAt).toBeTypeOf('number')
+    expect(row?.automationAgentIds).toEqual(['atlas'])
+    await as('alice').mutation(setPaused, { workspaceId, environmentId: 'mac-alice', paused: false })
+    const after = await convex.run(async (ctx) => await ctx.db.query('agentEnvironments')
+      .withIndex('by_environmentId', q => q.eq('environmentId', 'mac-alice')).unique())
+    expect(after?.pausedAt).toBeUndefined()
+  })
 })

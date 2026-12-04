@@ -48,10 +48,14 @@ export function WorkMarkdown({
         h2: { fontFamily: 'GeistSemibold', color: theme.foreground as string, fontSize: chat ? 19 : 17, lineHeight: chat ? 25 : undefined, marginTop: chat ? 8 : 0, marginBottom: chat ? 6 : 0 },
         h3: { fontFamily: 'GeistSemibold', color: theme.foreground as string, fontSize: chat ? 17 : 15, marginTop: chat ? 6 : 0, marginBottom: chat ? 4 : 0 },
         link: { color: theme.foreground as string, underline: true },
+        // Inline code as on the web: a soft fill at 90% of the text size, no
+        // outline, so a value in backticks reads as text rather than a boxed chip.
         code: {
           color: theme.foreground as string,
-          backgroundColor: theme.surfaceMuted as string,
+          backgroundColor: theme.surfaceSubtle as string,
+          borderColor: theme.surfaceSubtle as string,
           fontFamily: 'Menlo',
+          fontSize: Math.round(body.fontSize * 0.9 * 10) / 10,
         },
         codeBlock: {
           fontFamily: 'Menlo',

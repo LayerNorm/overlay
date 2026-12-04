@@ -38,7 +38,7 @@ import { ThreadSearchSheet } from '../chat/ThreadSearchSheet'
 import type { TranscriptTarget } from '../chat/TranscriptList'
 import { subscribeRoomState, type NativeRoomState } from '../../services/collaborationService'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
-import { T, Button } from '../shell/primitives'
+import { T } from '../shell/primitives'
 import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { AgentProfileSheet } from './AgentProfileSheet'
@@ -80,27 +80,23 @@ function AgentGone({ title, detail }: { title: string; detail: string }) {
   )
 }
 
-function AgentState({ text, retry }: { text: string; retry?: () => void }) {
+/** A centred state for a screen that can't show its usual content: what happened, why, and the way forward. */
+function AgentState({
+  text,
+  title = 'Something went wrong',
+  retry,
+  action = 'Try again',
+}: {
+  text: string
+  title?: string
+  retry?: () => void
+  action?: string
+}) {
   const { theme } = useTheme()
   return (
-    <View
-      style={{
-        flex: 1,
-        padding: 28,
-        justifyContent: 'center',
-        gap: 14,
-        backgroundColor: theme.surface,
-      }}
-    >
-      <T accessibilityRole="alert" style={{ color: theme.muted }}>
-        {text}
-      </T>
-      {retry ? (
-        <Button theme={theme} secondary onPress={retry}>
-          Retry
-        </Button>
-      ) : null}
-    </View>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: 1 }}>
+      <CreatureEmpty title={title} detail={text} shape="cloud" color="#94a3b8" action={retry ? action : undefined} onAction={retry} />
+    </ScrollView>
   )
 }
 
@@ -389,7 +385,7 @@ function ConnectedAgentThread({
     bundle === undefined ||
     compatibility === undefined ||
     (allowed && loaded === undefined)
-  if (!user) return <AgentState text="Sign in to continue." />
+  if (!user) return <AgentState title="Signed out" text="Sign in to continue." />
   if (error && (!agent || opening))
     return (
       <AgentState
@@ -641,7 +637,14 @@ function ConnectedAgentDirectory({
     )
   if (directory === undefined) return <AgentLoading />
   if (!directory)
-    return <AgentState text="Agents are unavailable in this workspace." />
+    return (
+      <AgentState
+        title="Can't show agents"
+        text="You don't have access to this workspace's agents right now. Switch workspaces from your account, or try again."
+        action="Open account"
+        retry={() => router.push('/account')}
+      />
+    )
   if (!directory.length)
     return (
       <>
@@ -650,7 +653,16 @@ function ConnectedAgentDirectory({
             <Stack.Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
           ) : null}
         </TabToolbar>
-        <AgentState text={mode === 'personal' ? 'Your Personal Chief is getting ready.' : 'No workspace agents yet.'} />
+        {mode === 'personal' ? (
+          <AgentState title="Getting ready" text="Your Personal Chief is being set up. It shows up here in a moment." />
+        ) : (
+          <AgentState
+            title="No agents yet"
+            text="Agents shared with this workspace show up here."
+            action="New agent"
+            retry={canCreate ? () => router.push('/agent-create') : undefined}
+          />
+        )}
       </>
     )
   return (

@@ -63,7 +63,7 @@ function DialogContent({
         data-slot="dialog-content"
         aria-modal={modal || undefined}
         className={cn(
-          'fixed left-[50%] top-[50%] z-10070 grid w-[min(420px,92vw)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-(--border) bg-(--surface-elevated) p-5 shadow-2xl duration-200 ease-(--overlay-ease) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+          'fixed left-[50%] top-[50%] z-10070 grid w-[min(420px,92vw)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-(--border) bg-(--surface-elevated) p-5 shadow-2xl duration-200 ease-(--overlay-ease) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
           className,
         )}
         {...props}

@@ -81,6 +81,7 @@
     "build": "next build --webpack",
     "analyze": "NEXT_DIST_DIR=.next-analyze ANALYZE=true SENTRY_AUTH_TOKEN= SENTRY_ORG= SENTRY_PROJECT= next build --webpack && node scripts/ci/check-bundle-budgets.mjs --dist-dir=.next-analyze --require-analyzer",
     "check:bundle-budgets": "node scripts/ci/check-bundle-budgets.mjs",
+    "check:static-shell-scripts": "node --require=./scripts/ci/register-server-only.cjs --import tsx scripts/ci/check-static-shell-scripts.ts",
     "start": "next start",
     "lint": "eslint",
     "test:all": "node scripts/ci/run-all-tests.mjs",
@@ -382,7 +383,13 @@
     "source-map-js": "1.2.2",
     "undici8": "npm:undici@8.12.2",
     "@vercel/cli-config": "0.4.0",
-    "@vercel/cli-auth": "0.4.2"
+    "@vercel/cli-auth": "0.4.2",
+    "convex": {
+      "ws": "8.23.0"
+    },
+    "viem": {
+      "ws": "8.23.0"
+    }
   },
   "trustedDependencies": [
     "@sentry/cli",

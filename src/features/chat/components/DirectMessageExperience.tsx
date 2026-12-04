@@ -38,7 +38,7 @@ import {
   RoomTranscript,
 } from './DirectMessageExperience.parts'
 import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
-import { LocalThreadNotice, ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
+import { ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
@@ -123,6 +123,7 @@ function resolveRoomRightPanel({
         actions={room.actions}
         sendMessage={room.sendMessage}
         onAddPeople={() => room.setAddPeopleOpen(true)}
+        personalChannel={room.collab.channel?.scope === 'personal'}
         onClosePanel={() => room.setRoomPanel(null)}
         onSelectView={room.setRoomPanel}
         ctx={messageCtx}
@@ -302,19 +303,18 @@ export function DirectMessageExperience({
   // Stable while the thread's work settings are unchanged, so a streamed reply does not re-render the composer.
   const threadWorkControls = useForwardedHandlers(threadWork, NO_RENDER_FUNCTIONS)
   const privateSwitch = usePrivateThreadSwitch(activeWorkspaceId)
-  const privateFolder = threadWork.folder?.source === 'mac' ? threadWork.folder.path : null
   const { available: privateAvailable, makePrivate: switchToPrivate } = privateSwitch
   const makePrivate = useMemo(
     () => privateAvailable && agentId
-      ? () => void switchToPrivate({ agentId, conversationId, folder: privateFolder })
+      ? () => void switchToPrivate({ agentId, conversationId, folder: null })
       : undefined,
-    [agentId, conversationId, privateAvailable, privateFolder, switchToPrivate],
+    [agentId, conversationId, privateAvailable, switchToPrivate],
   )
   const threadWorkFooter = useMemo(
     () => threadWorkEnabled
-      ? <ThreadWorkFooter controls={threadWorkControls} onMakePrivate={makePrivate} switching={privateSwitch.switching} />
+      ? <ThreadWorkFooter controls={threadWorkControls} conversationId={conversationId} onMakePrivate={makePrivate} switching={privateSwitch.switching} />
       : undefined,
-    [makePrivate, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
+    [conversationId, makePrivate, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
   )
   const threadFolderMenuItems = useMemo(
     () => threadWorkEnabled
@@ -444,7 +444,6 @@ export function DirectMessageExperience({
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}
             />
-            {threadWork.readOnly ? <LocalThreadNotice computerName={threadWork.computerName} /> : (
             <RoomComposerArea
               safety={room.nativeThreadSafety}
               onNewThread={room.startNewNativeThread}
@@ -469,7 +468,6 @@ export function DirectMessageExperience({
                 currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),
               }}
             />
-            )}
           </AppScreenBody>
         </div>
       </AppScreenShell>
@@ -487,6 +485,7 @@ export function DirectMessageExperience({
         onAddPeopleOpenChange={room.setAddPeopleOpen}
         conversationId={conversationId}
         conversationType={conversationType}
+        personalChannel={collab.channel?.scope === 'personal'}
         title={vm.title}
         currentParticipant={vm.currentParticipant}
         participants={roster.participants}
