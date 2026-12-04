@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix agent replies stalling for good after a Data and APIs lookup (`inspect_api`). Monid's input schemas carry keys like `$schema`, which Convex refuses, so the step could never be saved and the turn sat "in progress". Tool results now escape such keys (a leading `$`, non-ASCII characters) before they are stored; the full result is kept unchanged in file storage.
 - Make a chat with Overlay itself ask before it first uses your computer, as agents' threads already did: it read files on a connected Mac without asking, although Settings → Computers says a cloud thread asks first.
 - Tighten three checks on using your computers: a cloud thread's approval now covers only the computer you approved, a computer or browser turned off in Settings → Computers is never used, even by a call queued just before, and older Agent Hosts that can't ask first no longer get the Overlay tools that must ask.
 - Fix Sync's Thread and folder failing to upload a folder this computer hadn't approved: choosing it now approves the folder for this computer, and the option says cloud agents can then use it, asking first.

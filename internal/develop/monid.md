@@ -58,6 +58,7 @@ Runs Monid does not charge (failed, timed out, blocked, stopped, provider 402) r
 - Many providers return plain links instead (Meshy's `model_urls`, PDF or audio URLs). `run_api` lists up to 12 links that end in a file extension as `fileLinks`; the agent saves the ones the person wants with `save_api_file`. That tool reads the run back and saves only when the run's `tag` is this workspace (the Monid account is shared, so a run id proves nothing) and the URL is exactly a string in the run's output. Downloads use the same SSRF guard.
 - Output over 40,000 characters of JSON is saved whole to Files as `<provider-endpoint>-<runId>.json` and only a preview is returned; the agent reads the rest with `read_file`.
 - Everything a run returns is untrusted data; the instructions say so.
+- Tool results are stored in Convex, which rejects field names that start with `$` or hold non-ASCII characters. Monid's schemas use `$schema`, `$ref` and `$defs`, so `convexFieldName` (`src/shared/chat/persist-storage-values.ts`) escapes such keys (`\$schema`, `\u00e9`) when chat parts and transcripts are saved. Before this fix, one such key failed the transcript write on every retry and the turn hung.
 
 ## Operations
 
