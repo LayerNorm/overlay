@@ -10,7 +10,7 @@ import { buildHarnessStepInstructions } from './context'
 import { createHarnessTools } from './tools'
 import { getLanguageModel } from '@/server/ai/model-runtime'
 import { executePersonalChatWorkToolResult } from '@/server/conversations/personal-chat-work-tools'
-import { HARNESS_CUT_OFF_CONTINUATION_MESSAGE, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
+import { firstUnsettledModelCall, HARNESS_CUT_OFF_CONTINUATION_MESSAGE, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import { publicHarnessStepPersistence } from './harness-transcript'
 import { buildNativeHarnessDelivery } from './native-tool-metrics'
@@ -316,6 +316,13 @@ test('an internal fault is replayed however many times it repeats, after tools s
   expect(recover).not.toHaveBeenCalled()
   await expect(settleInternalFault(fault, f.ports, { ...execution, toolsStarted: 1, resumes: 9 })).resolves.toBe(1)
   expect(recover).toHaveBeenCalledExactlyOnceWith('model:0', fault, { internalFault: true })
+})
+
+test('a replayed step moves past a model call that already settled instead of waiting on it forever', () => {
+  expect(firstUnsettledModelCall({ latestReceipt: { id: 'model:33' } as never }, 33)).toBe(34)
+  expect(firstUnsettledModelCall({ latestReceipt: { id: 'model:32' } as never }, 33)).toBe(33)
+  expect(firstUnsettledModelCall({ latestReceipt: { id: 'summary:model:33:0' } as never }, 33)).toBe(33)
+  expect(firstUnsettledModelCall({ latestReceipt: undefined }, 0)).toBe(0)
 })
 
 test('a permanent failure is not replayed as a temporary fault', async () => {
@@ -1102,7 +1109,7 @@ test('approval-resume persists the authenticated execution output once for perso
   expect(provider.doStreamCalls.length).toBe(2)
 })
 
-test('computer results replace early missing-result entries after approval resume', async () => {
+test('computer results replace calls saved as waiting for approval after the resume', async () => {
   const f = fixture(false, ['computer_exec', 'computer_terminal'])
   const execOutput = { success: true, exitCode: 0, stdout: 'ok' }
   const terminalOutput = { success: true, action: 'started', sessionId: 'terminal-1' }
@@ -1210,11 +1217,13 @@ test('computer results replace early missing-result entries after approval resum
     steps: settledSteps,
     newestSequence: settledSteps.at(-1)?.sequence ?? null,
   }
+  // Saved before the approval, each call waits for it rather than reading as failed.
   for (const step of settledSteps) {
     expect(step.persistence.parts).toContainEqual(expect.objectContaining({
       type: 'tool-invocation',
-      toolInvocation: expect.objectContaining({ state: 'output-error' }),
+      toolInvocation: expect.objectContaining({ state: 'input-available', approvalStatus: 'requested' }),
     }))
+    expect(JSON.stringify(step.persistence)).not.toContain('output-error')
   }
 
   const resumedDelivery = buildNativeHarnessDelivery(result, activeToolNames, settledTranscript)

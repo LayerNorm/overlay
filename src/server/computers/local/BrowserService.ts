@@ -14,6 +14,7 @@ export type ConnectedBrowser = { environmentId: string; workspaceId: string; nam
 
 export type BrowserUnavailableReason =
   | { kind: 'offline'; name: string; lastSeenAt?: number }
+  | { kind: 'paused'; name: string }
   | { kind: 'not_set_up' }
   | { kind: 'connected_later' }
 
@@ -60,7 +61,7 @@ export class BrowserService {
 
   async findForUser(input: BrowserRequest): Promise<ConnectedBrowser | null> {
     const { chosen } = await this.choose(input)
-    return chosen && !isRevoked(chosen) && browserToolsCapabilitySchema.safeParse(chosen.capabilities.browserTools).success
+    return chosen && !isRevoked(chosen) && chosen.pausedAt === undefined && browserToolsCapabilitySchema.safeParse(chosen.capabilities.browserTools).success
       && effectiveAgentEnvironmentStatus(chosen, this.now()) === 'online'
       ? { environmentId: chosen.id, workspaceId: chosen.workspaceId, name: chosen.name } : null
   }
@@ -69,6 +70,7 @@ export class BrowserService {
     const { chosen, later } = await this.choose(input)
     if (later) return { kind: 'connected_later' }
     if (!chosen || isRevoked(chosen)) return { kind: 'not_set_up' }
+    if (chosen.pausedAt !== undefined) return { kind: 'paused', name: chosen.name }
     return { kind: 'offline', name: chosen.name, ...(chosen.lastSeenAt ? { lastSeenAt: chosen.lastSeenAt } : {}) }
   }
 

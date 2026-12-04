@@ -35,7 +35,6 @@ export interface MonidToolDeps {
   billableCents(providerCostUsd: number): number
   download(url: string): Promise<{ bytes: Uint8Array; mimeType: string }>
   saveBytes(args: { bytes: Uint8Array; name: string; mimeType: string; userId: string; workspaceId?: string; scope: 'personal' | 'workspace'; byAgent: boolean }): Promise<string>
-  saveText(args: { text: string; name: string; mimeType: string; userId: string; workspaceId?: string; scope: 'personal' | 'workspace'; byAgent: boolean }): Promise<string>
   sleep(ms: number, signal?: AbortSignal): Promise<void>
   now(): number
 }
@@ -100,14 +99,6 @@ export function defaultMonidToolDeps(): MonidToolDeps {
     async saveBytes(args) {
       const created = await fileService.createFileFromBytes(args)
       return created.id
-    },
-    async saveText(args) {
-      const created = await fileService.createFile({
-        body: { name: args.name, type: 'file', kind: 'upload', textContent: args.text, mimeType: args.mimeType, scope: args.scope, byAgent: args.byAgent },
-        userId: args.userId,
-        workspaceId: args.workspaceId,
-      })
-      return String(created.id)
     },
     sleep(ms, signal) {
       return new Promise<void>((resolve, reject) => {

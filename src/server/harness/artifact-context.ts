@@ -125,29 +125,62 @@ export async function harnessArtifactId(runId: string, toolCallId: string, diges
   return `ha_${identity}`
 }
 
-export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFACT_MAX_EXCERPT): string {
-  const chunks: string[] = []
-  const visit = (value: unknown) => {
-    if (typeof value === 'string') {
-      if (!value.startsWith('data:') && value.length < 512) chunks.push(value)
-      else if (value.length >= 512) chunks.push(keepStartAndEnd(value, maxChars, EXCERPT_GAP))
-      return
-    }
-    if (value instanceof Uint8Array) return
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item)
-      return
-    }
+const BINARY_KEYS = new Set(['data', 'base64', 'bytes', 'image', 'binary'])
+
+/**
+ * A tool output as the model reads it: text stays text, and structured results stay JSON with their keys, so a read
+ * of a stored result shows which value belongs to which field. Binary and inline media are left out.
+ */
+export function renderHarnessToolOutputText(output: unknown): string {
+  const strip = (value: unknown): unknown => {
+    if (value instanceof Uint8Array) return undefined
+    if (typeof value === 'string') return value.startsWith('data:') && value.includes(';base64,') ? undefined : value
+    if (Array.isArray(value)) return value.map(strip).filter(item => item !== undefined)
     if (value && typeof value === 'object') {
-      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-        if (['data', 'base64', 'bytes', 'image', 'binary'].includes(key.toLowerCase())) continue
-        visit(entry)
+      const entries = Object.entries(value as Record<string, unknown>)
+        .filter(([key, entry]) => !BINARY_KEYS.has(key.toLowerCase())
+          && !(entry && typeof entry === 'object' && '__harnessBinaryPart' in entry))
+        .map(([key, entry]) => [key, strip(entry)] as const)
+        .filter(([key, entry]) => entry !== undefined && key !== '__harnessBinaryPart')
+      return Object.fromEntries(entries)
+    }
+    return value
+  }
+  const render = (value: unknown): string => {
+    if (typeof value === 'string') return value
+    if (value == null) return ''
+    if (Array.isArray(value)) return value.map(render).filter(Boolean).join('\n')
+    if (typeof value === 'object') {
+      const record = value as Record<string, unknown>
+      // Tool result envelopes ({ type: 'text' | 'json' | 'content', value }) and text parts ({ type: 'text', text }).
+      if ((record.type === 'text' || record.type === 'error-text') && typeof record.value === 'string') return record.value
+      if ((record.type === 'json' || record.type === 'error-json') && 'value' in record) return render(record.value)
+      if (record.type === 'content' && Array.isArray(record.value)) return render(record.value)
+      if (record.type === 'text' && typeof record.text === 'string') return record.text
+      if (record.type === 'image' || record.type === 'file' || record.type === 'media' || record.type === 'image-data'
+        || record.type === 'file-data') return ''
+      // An MCP result is a list of content parts; its text is what the server returned.
+      if (Array.isArray(record.content) && Object.keys(record).every(key => key === 'content' || key === 'isError')) {
+        return render(record.content)
       }
     }
+    const stripped = strip(value)
+    if (typeof stripped === 'string') return stripped
+    // One line per top-level field: text fields stay readable (a command's output, a page's text) and everything
+    // else stays compact JSON.
+    if (stripped && typeof stripped === 'object' && !Array.isArray(stripped)) {
+      return Object.entries(stripped as Record<string, unknown>)
+        .map(([key, entry]) => `${key}: ${typeof entry === 'string' ? entry : JSON.stringify(entry)}`)
+        .join('\n')
+    }
+    return JSON.stringify(stripped) ?? ''
   }
-  visit(output)
+  return render(output)
+}
+
+export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFACT_MAX_EXCERPT): string {
   // Both ends stay: a test run or build usually reports its failure last.
-  return keepStartAndEnd(chunks.join('\n').replace(/\s+/g, ' ').trim(), maxChars, EXCERPT_GAP)
+  return keepStartAndEnd(renderHarnessToolOutputText(output).replace(/\s+/g, ' ').trim(), maxChars, EXCERPT_GAP)
 }
 
 export function harnessArtifactReference(metadata: HarnessArtifactMetadata, excerpt: string): string {
@@ -258,19 +291,7 @@ export function externalizeOlderHarnessToolResults(
 export function readHarnessArtifactText(bytes: Uint8Array, start: number, end: number): string {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start
     || end - start > HARNESS_ARTIFACT_MAX_READ_CHARS) throw new Error('Harness artifact text range exceeds its bounds.')
-  const content = parseHarnessArtifactOutput(bytes)
-  const chunks: string[] = []
-  const visit = (value: unknown) => {
-    if (typeof value === 'string' && !value.startsWith('data:')) chunks.push(value)
-    else if (Array.isArray(value)) value.forEach(visit)
-    else if (value && typeof value === 'object') {
-      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-        if (!['data', 'base64'].includes(key.toLowerCase()) && !(entry && typeof entry === 'object' && '__harnessBinaryPart' in entry)) visit(entry)
-      }
-    }
-  }
-  visit(content.output)
-  const text = chunks.join('\n')
+  const text = renderHarnessToolOutputText(parseHarnessArtifactOutput(bytes).output)
   const excerpt = text.slice(start, end)
   const prefix = start > 0 ? `[Incomplete: characters before ${start} were omitted.]\n` : ''
   const suffix = end < text.length ? `\n[Incomplete: more artifact text is available after character ${end}.]` : ''

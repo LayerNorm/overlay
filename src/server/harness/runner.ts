@@ -197,6 +197,15 @@ async function resumeAfterInternalFault(
   }
 }
 
+/**
+ * The first model call number not used yet. A call whose receipt is saved already happened, so its number can't be
+ * reserved again: replaying it would reuse the recorded reservation, find no open one, and yield forever.
+ */
+export function firstUnsettledModelCall(state: Pick<HarnessSnapshot, 'latestReceipt'>, modelCall: number): number {
+  const settled = /^model:(\d+)$/.exec(state.latestReceipt?.id ?? '')
+  return settled && Number(settled[1]) >= modelCall ? Number(settled[1]) + 1 : modelCall
+}
+
 /** Returns the next model call number when the run may replay from its last boundary, else null. */
 export async function settleInternalFault(
   error: unknown,
@@ -219,7 +228,7 @@ export async function settleInternalFault(
   }
   if (!reservation) {
     await ports.pause?.(harnessRetryPauseMs(execution.resumes))
-    return execution.modelCall
+    return firstUnsettledModelCall(state, execution.modelCall)
   }
   // The interrupted call is settled as a zero-usage receipt, which also paces the retry.
   if (!await ports.recoverModelFailure?.(reservation.id, error, { internalFault: true })) return null
@@ -541,6 +550,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         // Preparing the call refreshes authority and renews the lease, and dispatch does both again right before the
         // provider request. These boundaries only re-read the run's status and deadline.
         let current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`)
+        modelCall = firstUnsettledModelCall(current, modelCall)
         const assignmentIssues = await ports.readAssignmentIssues?.() ?? []
         const instructionContext = {
           instructions,

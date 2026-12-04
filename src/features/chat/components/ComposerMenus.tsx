@@ -176,7 +176,7 @@ export function RunsOnMenu({ label, local, disabled, computerName, canRunHere, h
         info={canRunHere ? `Runs on ${computerName ?? 'this computer'}. You can only continue the thread here.` : 'Turn on Local computer in the agent’s settings.'} />
       <ComposerMenuRow Icon={Cloud} label="Cloud" selected={!local} onSelect={onCloud}
         info={hasCloud ? 'Runs in the cloud. You can continue the thread on any device.' : 'Turn on Cloud computer in the agent’s settings.'} />
-      <ComposerMenuRow Icon={Settings} label="Computer settings" onSelect={onSettings} />
+      <ComposerMenuRow Icon={Settings} label="Computers" onSelect={onSettings} />
     </ComposerMenu>
   )
 }

@@ -319,13 +319,17 @@ export const webApiBoundaryDefinitions = [
     publicReference: false,
   },
   {
-    method: 'POST', path: '/api/v1/agent-environments/{environmentId}/copy-to-files', routePath: '/api/v1/agent-environments/[environmentId]/copy-to-files',
-    pattern: /^\/api\/v1\/agent-environments\/[^/]+\/copy-to-files$/,
+    method: 'POST', path: '/api/v1/agent-environments/{environmentId}/mirror-to-files', routePath: '/api/v1/agent-environments/[environmentId]/mirror-to-files',
+    pattern: /^\/api\/v1\/agent-environments\/[^/]+\/mirror-to-files$/,
     schema: {
-      json: z.object({ path: z.string().min(1).max(1024), scope: z.enum(['personal', 'workspace']).optional() }).strict(),
+      json: z.object({
+        path: z.string().min(1).max(1024),
+        folderId: z.string().min(1).max(200).nullable(),
+        manifest: z.record(z.object({ sha256: z.string(), fileId: z.string() }).strict()),
+      }).strict(),
       response: UnknownResponse,
     },
-    summary: 'Copy a folder on your own connected Mac into Overlay Files once', tag: 'Agent environments',
+    summary: 'Mirror a synced thread\'s folder on your own connected Mac into Overlay Files', tag: 'Agent environments',
     publicReference: false,
   },
   {

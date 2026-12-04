@@ -174,13 +174,13 @@ test('tool presets never include computer and are recognised from their groups',
   assert.equal(agentToolPresetFor(new Set(['files'])), null)
 })
 
-test('a thread on the person’s own computer gets the computer tools; a cloud thread adds none', () => {
+test('every thread of the person gets their computer’s tools with the Local computer group; cloud threads ask first', () => {
   const local = new Set<'local_computer'>(['local_computer'])
   assert.deepEqual(localThreadComputerToolIds({ computer: { kind: 'mac' } }, local), COMPUTER_TOOL_IDS)
-  assert.deepEqual(localThreadComputerToolIds({ computer: { kind: 'cloud' } }, local), [])
-  assert.deepEqual(localThreadComputerToolIds({}, local), [])
-  assert.deepEqual(localThreadComputerToolIds(undefined, local), [])
-  // Without the Local computer group the thread's computer is out of reach.
+  // A cloud thread gets them too; askBeforeFirstComputerUse (agent-tooling.ts) asks before a call reaches the computer.
+  assert.deepEqual(localThreadComputerToolIds({ computer: { kind: 'cloud' } }, local), COMPUTER_TOOL_IDS)
+  assert.deepEqual(localThreadComputerToolIds(undefined, local), COMPUTER_TOOL_IDS)
+  // Without the Local computer group the person's computer is out of reach.
   assert.deepEqual(localThreadComputerToolIds({ computer: { kind: 'mac' } }, new Set()), [])
 })
 

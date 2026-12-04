@@ -56,7 +56,7 @@ export async function POST(
       decision: { approved: body.data.approved, ...(body.data.reason ? { reason: body.data.reason } : {}) },
     }, {
       getLatestAgentRun: (args) => conversations.getLatestAgentRun(args),
-      ...(dependencies ? { resume: dependencies.resume, submitWaitReply: dependencies.submitWaitReply ?? null } : {}),
+      ...(dependencies ? { resume: dependencies.resume, submitWaitReply: dependencies.submitWaitReply ?? null, wake: async () => false } : {}),
     })
     if (access === 'inactive') {
       return NextResponse.json({ error: 'This approval request is no longer active.' }, { status: 409 })

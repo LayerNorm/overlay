@@ -27,6 +27,10 @@ export type AgentEnvironment = {
   revokedAt?: number
   createdAt: number
   updatedAt: number
+  /** Its owner turned it off: nothing may use it until they turn it on. */
+  pausedAt?: number
+  /** Agents whose automations may use it without asking. */
+  automationAgentIds?: string[]
 }
 
 export const AGENT_SANDBOX_LEASE_STATUSES = [

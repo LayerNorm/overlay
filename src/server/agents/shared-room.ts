@@ -27,7 +27,7 @@ export async function resolveSharedRoom(args: {
       if (!conversation) return true
       return isSharedRoom({
         conversationType: conversation.conversationType ?? 'personal',
-        channelVisibility: (conversation as { channelVisibility?: string | null }).channelVisibility,
+        channelVisibility: conversation.channelVisibility,
         humanParticipants: participants.filter((participant) => participant.principalType === 'human').length,
       })
     }

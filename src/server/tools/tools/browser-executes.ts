@@ -15,6 +15,10 @@ export function browserUnavailableMessage(reason: BrowserUnavailableReason, now 
     return 'The user connected this browser after they sent this request, and a request never moves to another browser. '
       + 'Do not retry. Ask them to send it again.'
   }
+  if (reason.kind === 'paused') {
+    return `The user turned off "${reason.name}" in Settings → Computers, so no agent may use it. Do not retry. `
+      + 'Tell the user: turn it on in Settings → Computers.'
+  }
   if (reason.kind === 'offline') {
     return `The user's browser "${reason.name}" is offline: it last checked in ${reason.lastSeenAt ? timeAgo(reason.lastSeenAt, now) : 'never'}. `
       + `Do not retry. Tell the user to open Chrome. If that does not help: ${TURN_ON}`

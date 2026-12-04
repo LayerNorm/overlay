@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyComputerChoice, applyFolderChoice, isExcludedWorkPath, localWorkBase, sameThreadWork, threadWorkProblem,
-  workDirectoryName,
+  threadWorkErrorText, workDirectoryName,
   type ThreadFolder,
 } from './thread-work'
 
@@ -59,4 +59,14 @@ test('the same computer and folders compare equal, whatever the cloud default lo
   assert.equal(sameThreadWork({ folders: [folder] }, { computer: { kind: 'cloud' }, folders: [{ ...folder, name: 'Renamed' }] }), true)
   assert.equal(sameThreadWork({ folders: [] }, { computer: { kind: 'mac', environmentId: 'env-a' }, folders: [] }), false)
   assert.equal(sameThreadWork({ folders: [folder] }, { folders: [] }), false)
+})
+
+test('a refused choice says why, even when production Convex hides the message', () => {
+  const production = Object.assign(new Error('[CONVEX M(agents/threadWork:set)] [Request ID: x] Server Error'), { data: 'THREAD_WORK_MAC_UNAVAILABLE' })
+  assert.equal(threadWorkErrorText(production, 'fallback'), 'That computer isn’t connected to your account anymore.')
+  const locked = Object.assign(new Error('Server Error'), { data: 'A thread’s computer and folder can’t be changed after its first message.' })
+  assert.equal(threadWorkErrorText(locked, 'fallback'), 'A thread’s computer and folder can’t be changed after its first message.')
+  assert.equal(threadWorkErrorText(new Error('Uncaught ConvexError: THREAD_NOT_FOUND\n  at handler'), 'fallback'), 'This thread isn’t available to you.')
+  assert.equal(threadWorkErrorText(new Error('[Request ID: x] Server Error'), 'fallback'), 'fallback')
+  assert.equal(threadWorkErrorText(Object.assign(new Error('x'), { data: 'SOMETHING_NEW' }), 'fallback'), 'fallback')
 })

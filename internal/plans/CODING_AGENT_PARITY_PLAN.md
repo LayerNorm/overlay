@@ -1,8 +1,7 @@
 # Coding agent parity
 
-Status: Merged in PR 757 and live on the web, with Agent Host 0.12.0 on npm. Desktop 0.11.0 bundles it; until that
-release is published, Mac features (Phase 1 on a Mac, and Phases 2–4, which are private-thread features) don't reach
-people. Not yet tried in Overlay Desktop. The Linux download was checked on a preview's cloud Computer.
+Status: Merged in PR 757 and live on the web. Agent Host 0.12.0 is on npm and ships in Desktop 0.11.0 (released, signed
+and notarized). Not yet tried by hand in Overlay Desktop: run the Rollout step 3 checks, then delete this plan.
 
 ## Goal
 

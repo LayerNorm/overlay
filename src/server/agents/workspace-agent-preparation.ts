@@ -77,7 +77,7 @@ export async function prepareWorkspaceAgentInputs(input: {
     agentName: agent.name,
     agentPrincipalId: agent.principalId,
     billingProgrammaticSubjectId: `agent:${agent.id}`,
-    channelVisibility: (room.conversation as { channelVisibility?: string | null }).channelVisibility,
+    channelVisibility: room.conversation.channelVisibility,
     conversationTitle: room.conversation.title,
     conversationType: room.conversationType,
     idempotencyKey: `${identity.invocationNonce}:context`,

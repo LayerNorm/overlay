@@ -1136,6 +1136,9 @@ export function localComputerUnavailableMessage(reason: LocalComputerUnavailable
     case 'computer_control_off':
       return `The user's Mac "${reason.name}" is connected to Overlay, but computer control is turned off on it. ${noRetry} `
         + `Tell the user: ${TURN_ON_THIS_COMPUTER} ${CLOUD_PANEL_NOTE}`
+    case 'paused':
+      return `The user turned off "${reason.name}" in Settings → Computers, so no agent may use it. ${noRetry} `
+        + 'Tell the user: turn it on in Settings → Computers, or use the cloud Computer.'
     case 'not_set_up':
       return `The user has not connected their own computer to Overlay. ${noRetry} Tell the user: install the Overlay desktop app, `
         + `sign in, then open Settings → Desktop → This computer and turn it on. Or use the cloud Computer. ${CLOUD_PANEL_NOTE}`
@@ -1146,6 +1149,10 @@ const ROOM_PERSONAL_COMPUTER_ERROR =
   'In a room others can read, or a workspace automation, agents can only use their own cloud computer, never a person\'s '
   + 'own computer. Do not retry with target "local". Ask the person to run this from a personal chat instead.'
 
+const AUTOMATION_NOT_ALLOWED = (name: string) =>
+  `This automation's agent may not use the user's computer "${name}" without asking. Do not retry with target "local". `
+  + 'Tell the user: allow this agent\'s automations on that computer in Settings → Computers, or use the cloud Computer.'
+
 const PINNED_MAC_UNAVAILABLE =
   'This thread runs on a computer that is offline, or that belongs to someone else. Do not retry computer tools. '
   + 'Tell the user: open Overlay on that computer, or start a new thread in the cloud. '
@@ -1154,15 +1161,21 @@ const PINNED_MAC_UNAVAILABLE =
 /** Resolves the user's own Mac for computer tools, or why it cannot be used for this turn. */
 async function localComputerFor(options: OverlayToolsOptions, toolName: string) {
   if (!options.workspaceId) return { ok: false as const, error: 'Computers need a workspace context.' }
-  if (options.computerApprovalContext === 'automation') {
+  const automation = options.computerApprovalContext === 'automation'
+  if (automation && !options.agentId) {
     return { ok: false as const, error: "Automations cannot use the user's computer. Use the cloud Computer instead." }
   }
   const service = getOverlayServerContext().localComputerService
   if (!service) return { ok: false as const, error: LOCAL_TARGET_UNAVAILABLE }
-  const computer = await service.findForUser({
+  const found = await service.findForUser({
     workspaceId: options.workspaceId, userId: options.userId,
     ...(options.localEnvironmentId ? { environmentId: options.localEnvironmentId } : {}),
   })
+  // Nobody is there to ask during an automation: only an agent the person allowed in Settings → Computers may use it.
+  if (automation && found && !found.automationAgentIds.includes(options.agentId!)) {
+    return { ok: false as const, error: AUTOMATION_NOT_ALLOWED(found.name) }
+  }
+  const computer = found
   if (!computer) {
     if (options.localEnvironmentId) return { ok: false as const, error: PINNED_MAC_UNAVAILABLE }
     const reason = await service.unavailableReason({ workspaceId: options.workspaceId, userId: options.userId })

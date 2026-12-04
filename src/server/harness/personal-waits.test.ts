@@ -242,7 +242,7 @@ test('a wait rolls over after an hour without resolving its row and the successo
   mocks.readReply.mockResolvedValue(null)
   mocks.sleep.mockImplementation(async () => { now += 60 * 60_000 })
   const original = createPersonalHarnessWaitPorts({
-    access, wake: { next: vi.fn() }, renewLease: vi.fn(async () => {}),
+    access, wake: { next: vi.fn(() => new Promise<IteratorResult<unknown>>(() => {})) }, renewLease: vi.fn(async () => {}),
   })
 
   try {
@@ -276,4 +276,17 @@ test('an expired explicit deadline rejects a persisted input reply without resol
   await expect(ports.waitForInput(state)).rejects.toThrow('explicit harness task deadline')
   expect(mocks.readReply).not.toHaveBeenCalled()
   expect(mocks.resolve).not.toHaveBeenCalled()
+})
+
+test('an approval wait picks up the answer when the run is woken, without sleeping out its minute', async () => {
+  const requests = [{ approvalId: 'approval-1', toolCallId: 'call-1', toolName: 'computer_read_file', input: { path: '/notes.txt' } }]
+  mocks.readReply.mockResolvedValueOnce(null).mockResolvedValueOnce({ approved: true })
+  let wakeUp: (value: IteratorResult<unknown>) => void = () => {}
+  const next = vi.fn(() => new Promise<IteratorResult<unknown>>(resolve => { wakeUp = resolve }))
+  const ports = createPersonalHarnessWaitPorts({ access, wake: { next }, renewLease: vi.fn(async () => {}) })
+  const decided = ports.waitForApproval(requests)
+  await vi.waitFor(() => expect(next).toHaveBeenCalled())
+  wakeUp({ done: false, value: { waitReply: 'run' } })
+  await expect(decided).resolves.toEqual([{ approvalId: 'approval-1', approved: true }])
+  expect(mocks.readReply).toHaveBeenCalledTimes(2)
 })

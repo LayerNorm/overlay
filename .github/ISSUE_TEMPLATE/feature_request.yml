@@ -34,3 +34,10 @@ body:
         - Browser extension
         - Documentation
         - Other
+  - type: checkboxes
+    id: feedback-terms
+    attributes:
+      label: Feedback terms
+      options:
+        - label: I agree that LayerNorm Inc. may use what I post here as feedback under section 8 of [CLA.md](https://github.com/LayerNorm/overlay/blob/main/CLA.md).
+          required: true

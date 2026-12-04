@@ -32,6 +32,12 @@ import type { RoomMessageRecord } from '../../lib/roomMessages'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { TranscriptList, type TranscriptTarget } from '../chat/TranscriptList'
 import {
+  TOOL_UI_DONE_STATES,
+  describeToolCall,
+  getDescriptiveToolLabel,
+  toolCallDescriptionText,
+} from '@overlay/chat-core'
+import {
   agentMessageProjection,
   decodeRunQuestions,
   formatRunAnswers,
@@ -124,6 +130,52 @@ export function AgentHeader({
         theme={theme}
         onPress={onOptions}
       />
+    </View>
+  )
+}
+
+type ToolBlock = Extract<ReturnType<typeof agentMessageProjection>['blocks'][number], { kind: 'tool' }>
+
+/**
+ * One tool call, as the web app shows it: a quiet line saying what the call did
+ * ("Searched memory for “launch”", "Read auth.ts", "Ran `npm test`"), with the
+ * file or command in the foreground. No raw tool names, chevrons or JSON.
+ */
+function AgentToolRow({ block, theme }: { block: ToolBlock; theme: Theme }) {
+  const failed = block.state === 'input-error' || block.state === 'output-error'
+  const phase =
+    block.state === 'output-denied'
+      ? 'denied'
+      : failed
+        ? 'error'
+        : TOOL_UI_DONE_STATES.has(block.state)
+          ? 'complete'
+          : 'running'
+  const description = describeToolCall(block.name, block.toolInput, block.toolOutput, phase)
+  const label = description ? toolCallDescriptionText(description) : getDescriptiveToolLabel(block.name, block.toolInput, phase)
+  return (
+    <View accessible accessibilityLabel={label} style={{ paddingVertical: 4, flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+      {description ? (
+        <T numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, color: failed ? theme.chatAlertErrorText : theme.muted }}>
+          {description.verb}
+          {description.target ? (
+            <T style={{ color: theme.foreground }}>
+              {` ${description.target}`}
+              {description.range ? <T style={{ color: theme.muted }}>{description.range}</T> : null}
+            </T>
+          ) : null}
+          {description.detail ? ` ${description.detail}` : ''}
+          {description.code ? (
+            <T style={{ color: theme.foreground, fontFamily: 'Menlo', fontSize: 13 }}>{` ${description.code}`}</T>
+          ) : null}
+          {description.added !== undefined ? ` +${description.added}` : ''}
+          {description.removed !== undefined ? ` −${description.removed}` : ''}
+        </T>
+      ) : (
+        <T numberOfLines={2} style={{ flexShrink: 1, fontSize: 14, color: failed ? theme.chatAlertErrorText : theme.muted }}>
+          {label}
+        </T>
+      )}
     </View>
   )
 }
@@ -452,15 +504,7 @@ const AgentReply = memo(function AgentReply({
             </View>
           ) : null
         ) : block.kind === 'tool' ? (
-          <AgentFold key={index} theme={theme} title={block.name}>
-            <T selectable style={{ color: theme.muted, fontSize: 12 }}>
-              {JSON.stringify(
-                { input: block.toolInput, output: block.toolOutput },
-                null,
-                2,
-              )}
-            </T>
-          </AgentFold>
+          <AgentToolRow key={index} theme={theme} block={block} />
         ) : block.kind === 'reasoning' ? (
           <AgentFold key={index} theme={theme} title="Reasoning">
             <WorkMarkdown text={block.text} theme={theme} />

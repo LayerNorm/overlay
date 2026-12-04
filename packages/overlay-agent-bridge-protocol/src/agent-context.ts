@@ -98,6 +98,67 @@ function serializeHarnessTranscript(candidates: CompactableMessage[]): string {
   })).map(message => JSON.stringify(message)).join('\n')
 }
 
+/** The longest working summary a run stores. */
+export const MAX_HARNESS_SUMMARY_CHARS = 8_000
+const SUMMARY_CUT_MARKER = '\n\n[Summary shortened to fit.]'
+
+/**
+ * A summary within `maxTokens` and the stored limit. Models often run a little past the length they were asked for;
+ * a long summary is cut at its last paragraph that fits instead of being thrown away, which used to leave the run
+ * with no way to shrink its history. Empty when nothing usable is left.
+ */
+export function fitHarnessSummary(summary: string, maxTokens: number): string {
+  const text = summary.trim()
+  const fits = (value: string) => value.length <= MAX_HARNESS_SUMMARY_CHARS && estimateContextTokens(value) <= maxTokens
+  if (fits(text)) return summary
+  let room = Math.min(text.length, MAX_HARNESS_SUMMARY_CHARS, maxTokens * 4) - SUMMARY_CUT_MARKER.length
+  while (room > 0) {
+    const head = text.slice(0, room)
+    const paragraph = head.lastIndexOf('\n\n')
+    const cut = `${(paragraph > room / 2 ? head.slice(0, paragraph) : head).trimEnd()}${SUMMARY_CUT_MARKER}`
+    if (fits(cut)) return cut
+    room = Math.floor(room * 0.9)
+  }
+  return ''
+}
+
+/**
+ * When a summary can't be made, the newest history that fits: the latest request, then the most recent complete tool
+ * exchanges, after a note that earlier steps were left out. The run's working summary and stored tool artifacts still
+ * cover them. Null when even the newest exchange does not fit, so the caller can stop and say so.
+ */
+export function newestHarnessHistory<M extends CompactableMessage>(
+  messages: M[],
+  budgetTokens: number,
+  estimatePromptTokens: (value: unknown) => number = estimateContextTokens,
+  note: (dropped: number) => M,
+): M[] | null {
+  const history = messages.filter(message => message.role !== 'system')
+  let latestUser = -1
+  const boundaries: number[] = []
+  const pending = new Set<string>()
+  for (let index = 0; index < history.length; index++) {
+    const message = history[index]
+    if (message.role === 'user') latestUser = index
+    for (const part of partsOf(message)) {
+      if (part.type === 'tool-call' && part.toolCallId) pending.add(part.toolCallId)
+      if (part.type === 'tool-result' && part.toolCallId) pending.delete(part.toolCallId)
+    }
+    // A cut may only start a message after every earlier tool call has its result.
+    if (!pending.size && index + 1 < history.length) boundaries.push(index + 1)
+  }
+  for (const cut of boundaries) {
+    const tail = history.slice(cut)
+    const request = latestUser >= 0 && latestUser < cut ? [history[latestUser]] : []
+    const dropped = cut - request.length
+    const candidate = [...request, note(dropped), ...tail]
+    // A tail that opens with tool results would orphan them; the cut must start at a model turn or a request.
+    if (tail[0]?.role === 'tool') continue
+    if (estimatePromptTokens(candidate) <= budgetTokens) return candidate
+  }
+  return null
+}
+
 /** A UI message, reduced to what a summary reads. */
 export type SummaryMessage = { id: string; role: string; parts?: ReadonlyArray<{ type: string; text?: string }> }
 
@@ -213,8 +274,8 @@ export async function compactHarnessPrompt<M extends CompactableMessage>(params:
         targetSummaryTokens,
       })
       if (estimateContextTokens(prompt) + targetSummaryTokens > params.contextWindow) return unchanged(true)
-      summary = (await params.generateSummaryText({ prompt, targetSummaryTokens })).trim()
-      if (!summary || summary.length > 8_000 || estimateContextTokens(summary) > targetSummaryTokens) return unchanged(true)
+      summary = fitHarnessSummary(await params.generateSummaryText({ prompt, targetSummaryTokens }), targetSummaryTokens)
+      if (!summary) return unchanged(true)
       offset += chunk.length
     }
     const finalEstimatedTokens = estimate(retained, summary)

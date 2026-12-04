@@ -324,6 +324,20 @@ a reasoning model needs room for both. A reply longer than one call continues in
 next call as described above. `HARNESS_PREVIEW_CONTEXT_TOKENS` is a Preview-only QA
 hook that shrinks the working context for one test user to exercise compaction.
 
+Compaction must never leave a run stuck. A summary that runs past its target is cut at
+its last paragraph that fits (`fitHarnessSummary`) instead of being rejected, and one
+cut off by its output limit is used the same way. When no summary can be made and the
+full history no longer fits, the step keeps the latest request and the newest whole
+tool exchanges that fit, after a note that earlier messages were left out
+(`newestHarnessHistory`); the working summary and stored tool results still cover them.
+Only when even the newest exchange does not fit does the run stop and ask. A cycle that
+spent its retry is closed, so the next step tries a fresh summary. Stored tool results
+(`harness_read_artifact`) read as text, with structured results kept as one
+`field: value` line per top-level field so the model sees which value is which.
+After a replayed fault the runner moves past a model call that already settled
+(`firstUnsettledModelCall`); reusing its id made the reservation a no-op and the run
+waited forever.
+
 A settled transcript step is never refused for its size. `harness/runs:writeTranscriptStep`
 stores a shortened copy (`compactTranscriptSnapshot`, at most 240 KiB) so the row
 fits Convex's document limit; the full step is uploaded to file storage first and
