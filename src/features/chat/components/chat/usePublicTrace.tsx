@@ -5,7 +5,7 @@ import { normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@o
 import { Button } from '@overlay/ui/primitives'
 import { assistantAnswerCut, assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { mergeTrace, readPublicTrace } from './public-trace'
+import { mergeLiveTrace, mergeTrace, readPublicTrace } from './public-trace'
 
 type Trace = {
   /** Every page loaded so far, oldest first. */
@@ -40,13 +40,16 @@ function needsPage(state: TraceState | null, merged: { parts: readonly unknown[]
 }
 
 /**
- * What a finished reply shows when its work is opened. A reply saved in full shows at once and asks the server for
- * nothing. One that was shortened loads its stored steps newest first, a page at a time: they replace their shortened
- * copies without asking, and steps from before the saved ones load when the reader asks for them.
+ * What a reply shows when its work is opened. A reply saved in full shows at once and asks the server for nothing.
+ * One that was shortened loads its stored steps newest first, a page at a time: they replace their shortened copies
+ * without asking, and steps from before the saved ones load when the reader asks for them. A reply still running
+ * (`live`) shows the stored steps followed by its newest live ones, so a long run never hides its earlier steps.
  */
-export function usePublicTrace({ messageId, enabled, parts, blocks, terminalState = 'completed' }: {
+export function usePublicTrace({ messageId, enabled, live = false, parts, blocks, terminalState = 'completed' }: {
   messageId?: string | null
   enabled: boolean
+  /** The reply is still running. */
+  live?: boolean
   /** The reply as it was saved. */
   parts: readonly unknown[] | undefined
   blocks: AssistantVisualBlock[]
@@ -60,9 +63,10 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
   /** The reader asked for the next page of steps from before the saved ones. */
   const [asked, setAsked] = useState(false)
   const saved = useMemo(() => parts ?? [], [parts])
-  const incomplete = useMemo(() => Boolean(enabled && messageId && assistantPartsIncomplete(saved)), [enabled, messageId, saved])
-  // A reply that runs again keeps its id, so its steps must load again.
-  const key = incomplete ? messageId! : ''
+  const incomplete = useMemo(() => Boolean((enabled || live) && messageId && assistantPartsIncomplete(saved)),
+    [enabled, live, messageId, saved])
+  // A reply that runs again keeps its id, and one that finishes has steps a live load didn't, so its steps load again.
+  const key = incomplete ? `${live ? 'live' : 'saved'}:${messageId}` : ''
   const [shownKey, setShownKey] = useState(key)
   if (shownKey !== key) {
     setShownKey(key)
@@ -72,16 +76,17 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
   }
   const current = state?.key === key ? state : null
   const trace = current?.trace ?? null
-  const merged = useMemo(() => trace
-    ? mergeTrace(saved, trace.parts, trace.earlier === null)
-    : { parts: saved, reachedSaved: false }, [saved, trace])
+  const merged = useMemo(() => !trace ? { parts: saved, reachedSaved: false, stale: false }
+    : live ? mergeLiveTrace(saved, trace.parts, trace.earlier === null)
+      : { ...mergeTrace(saved, trace.parts, trace.earlier === null), stale: false }, [live, saved, trace])
+  if (merged.stale && current?.status === 'ready') setState(null)
   const loading = showing && incomplete && needsPage(current, merged, asked)
   const before = trace?.earlier ?? null
 
   useEffect(() => {
     if (!loading) return
     const controller = new AbortController()
-    const query = `messageId=${encodeURIComponent(key)}${before === null ? '' : `&before=${before}`}`
+    const query = `messageId=${encodeURIComponent(messageId ?? '')}${before === null ? '' : `&before=${before}`}`
     void overlayAppClient.request(`/api/v1/conversations/trace?${query}`, { signal: controller.signal })
       .then(readPublicTrace).then((page) => {
         if (controller.signal.aborted) return
@@ -93,7 +98,7 @@ export function usePublicTrace({ messageId, enabled, parts, blocks, terminalStat
         }
       })
     return () => controller.abort()
-  }, [before, key, loading])
+  }, [before, key, loading, messageId])
 
   const normalized = useMemo(() => trace && merged.parts !== saved
     ? normalizeTranscriptAssistantParts(merged.parts, { terminalState }) : null, [merged.parts, saved, terminalState, trace])

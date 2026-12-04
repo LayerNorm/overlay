@@ -3,7 +3,7 @@ import { WorkflowAgent } from '@ai-sdk/workflow'
 import { isLoopFinished } from 'ai'
 import { sleep } from 'workflow'
 import { effectiveHarnessDeadlineAt, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
-import { estimateContextTokens } from '@/server/chat/context-compaction-core'
+import { estimateContextTokens, fitHarnessSummary } from '@/server/chat/context-compaction-core'
 import { harnessSummaryInstructions } from './continuity-policy'
 import type { HarnessExecutionPorts } from './ports'
 import { HarnessLanguageModel } from './secure-model'
@@ -140,13 +140,14 @@ async function readSummaryState(
   return state
 }
 
-function validateSummary(summary: string, prompt: string, targetSummaryTokens: number): void {
-  const summaryTokens = estimateContextTokens(summary)
-  const sourceTokens = estimateContextTokens(prompt)
-  if (summary.trim().length < 200 || summaryTokens > targetSummaryTokens
-    || summaryTokens >= sourceTokens || /^\s*(user|response) safety\s*:/im.test(summary)) {
+/** The summary cut to its target (models often run a little long), or an error when nothing usable is left. */
+export function usableSummary(text: string, prompt: string, targetSummaryTokens: number): string {
+  const summary = fitHarnessSummary(text, targetSummaryTokens)
+  if (summary.trim().length < 200 || estimateContextTokens(summary) >= estimateContextTokens(prompt)
+    || /^\s*(user|response) safety\s*:/im.test(summary)) {
     throw new Error('Context summarization did not produce a usable summary; the full history was preserved.')
   }
+  return summary
 }
 
 async function invokeSummary(
@@ -200,12 +201,13 @@ async function invokeSummary(
     }
   }
   if ('error' in result && result.error) throw result.error
-  if (result.steps.length !== 1 || result.steps[0].finishReason !== 'stop') {
+  // A summary that ran out of room is still useful once cut at a paragraph that fits.
+  if (result.steps.length !== 1 || !['stop', 'length'].includes(result.steps[0].finishReason)) {
     throw new Error('Context summarization did not finish; the full history was preserved.')
   }
-  const summary = result.steps[0].text
+  let summary: string
   try {
-    validateSummary(summary, attempt.prompt, attempt.targetSummaryTokens)
+    summary = usableSummary(result.steps[0].text, attempt.prompt, attempt.targetSummaryTokens)
   } catch (error) {
     await applyHarnessOperation(dependencies.reference, `compaction-validation:${attempt.receiptId}`, {
       type: 'set_compaction',

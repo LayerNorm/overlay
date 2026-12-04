@@ -34,7 +34,6 @@ type Harness = {
     charge: Array<Parameters<MonidToolDeps['charge']>[0]>
     budget: number
     saveBytes: Array<Parameters<MonidToolDeps['saveBytes']>[0]>
-    saveText: Array<Parameters<MonidToolDeps['saveText']>[0]>
     download: string[]
     sleep: number[]
   }
@@ -53,7 +52,7 @@ function harness(options: {
   inspect?: MonidClient['inspect']
   clock?: { now: number }
 } = {}): Harness {
-  const calls: Harness['calls'] = { run: [], getRun: [], stopRun: [], charge: [], budget: 0, saveBytes: [], saveText: [], download: [], sleep: [] }
+  const calls: Harness['calls'] = { run: [], getRun: [], stopRun: [], charge: [], budget: 0, saveBytes: [], download: [], sleep: [] }
   const clock = options.clock ?? { now: 0 }
   let runAttempt = 0
   let getAttempt = 0
@@ -98,10 +97,6 @@ function harness(options: {
     saveBytes: async (args) => {
       calls.saveBytes.push(args)
       return `file_${calls.saveBytes.length}`
-    },
-    saveText: async (args) => {
-      calls.saveText.push(args)
-      return 'file_json'
     },
     sleep: async (ms) => {
       calls.sleep.push(ms)
@@ -393,31 +388,26 @@ test('at most ten files are saved from one run', async () => {
   assert.equal(h.calls.saveBytes.length, 10)
 })
 
-test('a large output is saved whole to Files and previewed', async () => {
-  const people = Array.from({ length: 2_000 }, (_, i) => ({ name: `Person ${i}`, title: 'VP of Sales', company: `Company ${i}` }))
+test('a large output is returned whole, with empty fields left out and no copy in Files', async () => {
+  const people = Array.from({ length: 2_000 }, (_, i) => ({ name: `Person ${i}`, title: 'VP of Sales', email: null, phone: '', tags: [], org: {} }))
   const h = harness({ run: async () => completed({ output: { total: 2_000, people } }) })
   const result = await executeRunApi(context, runInput, {}, h.deps) as {
-    success: boolean; outputTruncated: boolean; fullOutputFile: { fileId: string; name: string }
-    output: { total: number; people: { firstItems: unknown[]; totalItems: number } }
+    success: boolean; outputTruncated?: boolean; output: { total: number; people: Array<Record<string, unknown>> }
   }
   assert.equal(result.success, true)
-  assert.equal(result.outputTruncated, true)
-  assert.equal(result.fullOutputFile.fileId, 'file_json')
-  assert.equal(result.fullOutputFile.name, 'apollo-people-search-run_1.json')
-  assert.equal(result.output.total, 2_000)
-  assert.equal(result.output.people.totalItems, 2_000)
-  assert.ok(result.output.people.firstItems.length > 10)
-  assert.ok(JSON.stringify(result).length < 60_000)
-  assert.equal(JSON.parse(h.calls.saveText[0]!.text).people.length, 2_000)
-  assert.equal(h.calls.saveText[0]!.mimeType, 'application/json')
+  assert.equal(result.outputTruncated, undefined)
+  assert.equal(result.output.people.length, 2_000)
+  assert.deepEqual(result.output.people[0], { name: 'Person 0', title: 'VP of Sales' })
+  assert.equal(h.calls.saveBytes.length, 0)
 })
 
 test('a large top-level array is previewed by items', async () => {
-  const rows = Array.from({ length: 3_000 }, (_, i) => ({ id: i, text: 'x'.repeat(30) }))
+  const rows = Array.from({ length: 6_000 }, (_, i) => ({ id: i, text: 'x'.repeat(30) }))
   const h = harness({ run: async () => completed({ output: rows }) })
-  const result = await executeRunApi(context, runInput, {}, h.deps) as { output: { firstItems: unknown[]; totalItems: number } }
-  assert.equal(result.output.totalItems, 3_000)
-  assert.ok(result.output.firstItems.length > 0 && result.output.firstItems.length < 3_000)
+  const result = await executeRunApi(context, runInput, {}, h.deps) as { outputTruncated: boolean; output: { firstItems: unknown[]; totalItems: number } }
+  assert.equal(result.outputTruncated, true)
+  assert.equal(result.output.totalItems, 6_000)
+  assert.ok(result.output.firstItems.length > 0 && result.output.firstItems.length < 6_000)
 })
 
 test('artifacts nested deeply are still found, and plain data is untouched', async () => {

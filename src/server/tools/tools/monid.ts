@@ -21,6 +21,7 @@ import {
   stringValuesIn,
   fileUrl,
   previewOutput,
+  withoutEmptyFields,
   replaceArtifacts,
   withExtension,
   type SavedApiFile,
@@ -355,19 +356,9 @@ async function settle(
   })
 
   const fileLinks = fileLinksIn(output)
-  const outputText = JSON.stringify(output ?? null)
-  let shapedOutput: unknown = output
-  let fullOutput: { fileId: string; url: string; name: string } | undefined
-  if (outputText.length > MAX_INLINE_OUTPUT_CHARS) {
-    const name = `${baseName}-${run.runId}.json`
-    try {
-      const fileId = await deps.saveText({ ...owner, text: JSON.stringify(output, null, 2), name, mimeType: 'application/json' })
-      fullOutput = { fileId, url: fileUrl(fileId), name }
-    } catch (error) {
-      fileErrors.push(errorMessage(error))
-    }
-    shapedOutput = previewOutput(output)
-  }
+  const pruned = withoutEmptyFields(output ?? null)
+  const outputTruncated = JSON.stringify(pruned ?? null).length > MAX_INLINE_OUTPUT_CHARS
+  const shapedOutput = outputTruncated ? previewOutput(pruned) : pruned
 
   return compact({
     success: true as const,
@@ -377,16 +368,15 @@ async function settle(
     ...cost,
     resultCount: run.resultCount,
     output: shapedOutput,
-    outputTruncated: fullOutput || outputText.length > MAX_INLINE_OUTPUT_CHARS ? true : undefined,
-    fullOutputFile: fullOutput,
+    outputTruncated: outputTruncated ? true : undefined,
     files: files.length ? files : undefined,
     fileLinks: fileLinks.length ? fileLinks : undefined,
     saveHint: fileLinks.length
       ? 'The output links to files that are not saved yet. Save the ones the user wants (one format is usually enough) with save_api_file and this runId.'
       : undefined,
     fileErrors: fileErrors.length ? fileErrors : undefined,
-    note: fullOutput
-      ? `The whole output is saved in Files as ${fullOutput.name}; read it with read_file. Only a preview is shown here.`
+    note: outputTruncated
+      ? 'The output is too large to return whole; this is a preview. Narrow the request (fewer results, a filter or the next page) to see the rest.'
       : undefined,
   })
 }
