@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Show Data and APIs (Monid) runs as their own line in a workspace's usage breakdown instead of folding them into Models, so their cost is visible. Charges from earlier this period move to the new line too.
 - Keep long agent runs going when their context fills up. A summary that ran a little long, or one failed retry, used to stop the run with "no safe compacted continuation is available"; summaries are now shortened to fit, and when none can be made the run keeps the newest steps that fit. Also fix a run that could wait forever on "Writing the reply" after an internal fault.
 - Stop Data and APIs (`run_api`) from saving large results as JSON files in your workspace, and leave out empty fields so results take less room. Opening a running reply's work now shows every step instead of "additional assistant parts omitted for storage".
 - Stop a tool call that is waiting for your approval from showing as failed ("Reading failed") or as already done above its Approve card: it now shows as the action about to run, without a separate "Thinking" line.

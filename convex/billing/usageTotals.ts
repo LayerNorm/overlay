@@ -142,7 +142,10 @@ export async function spendByUserFor(ctx: Pick<QueryCtx, 'db'>, args: { billingA
 }
 
 function addDayRow(totals: ReturnType<typeof totalUsage>, day: Doc<'usageDays'>) {
-  const resource = day.resource as ReturnType<typeof totalUsage>[number]['resource']
+  // Day rows saved before Data and APIs had its own line sit under Models with their `monid/…` model.
+  const resource = day.resource === 'models'
+    ? usageResourceFor({ kind: 'generation', modelId: day.modelId })
+    : day.resource as ReturnType<typeof totalUsage>[number]['resource']
   let total = totals.find((entry) => entry.resource === resource)
   if (!total) {
     total = { resource, cents: 0, count: 0, tokens: 0, seconds: 0 }

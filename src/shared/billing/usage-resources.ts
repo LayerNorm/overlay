@@ -7,6 +7,7 @@ export type UsageResourceKey =
   | 'automations'
   | 'computers'
   | 'web_search'
+  | 'data_apis'
   | 'browser_tasks'
   | 'images'
   | 'video'
@@ -19,6 +20,7 @@ export const USAGE_RESOURCE_LABELS: Record<UsageResourceKey, string> = {
   automations: 'Automations',
   computers: 'Overlay Cloud computers',
   web_search: 'Web search',
+  data_apis: 'Data and APIs',
   browser_tasks: 'Browser tasks',
   images: 'Image generation',
   video: 'Video generation',
@@ -38,6 +40,8 @@ export function usageResourceFor(charge: UsageCharge): UsageResourceKey {
   if (charge.kind === 'sandbox') return 'computers'
   if (charge.kind === 'transcription' || op.startsWith('audio.')) return 'transcription'
   if (op.startsWith('websearch.')) return 'web_search'
+  // Data and API runs (Monid) are charged under the pseudo-model `monid/<provider>/<endpoint>`.
+  if (op.startsWith('monid.') || (charge.modelId ?? '').startsWith('monid/')) return 'data_apis'
   // Automation runs are metered per workflow step under the pseudo-model `workflow-steps`; model calls an automation
   // makes stay under Models, with their model.
   if (/(^|\/)workflow-steps$/.test(charge.modelId ?? '')) return 'automations'
@@ -93,6 +97,7 @@ const COUNT_UNITS: Record<UsageResourceKey, [singular: string, plural: string]> 
   automations: ['step', 'steps'],
   computers: ['session', 'sessions'],
   web_search: ['search', 'searches'],
+  data_apis: ['call', 'calls'],
   browser_tasks: ['task', 'tasks'],
   images: ['image', 'images'],
   video: ['video', 'videos'],
