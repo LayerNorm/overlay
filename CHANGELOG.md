@@ -4,11 +4,12 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Split two harness functions that went over the complexity limit, `render` in `artifact-context.ts` and `prepareModel` in `model-ports.ts`, so CI's complexity check passes again. Nothing they do changes.
+- Show Data and APIs (Monid) runs as their own line in a workspace's usage breakdown instead of folding them into Models, so their cost is visible. Charges from earlier this period move to the new line too.
 - Keep long agent runs going when their context fills up. A summary that ran a little long, or one failed retry, used to stop the run with "no safe compacted continuation is available"; summaries are now shortened to fit, and when none can be made the run keeps the newest steps that fit. Also fix a run that could wait forever on "Writing the reply" after an internal fault.
 - Stop Data and APIs (`run_api`) from saving large results as JSON files in your workspace, and leave out empty fields so results take less room. Opening a running reply's work now shows every step instead of "additional assistant parts omitted for storage".
 - Stop a tool call that is waiting for your approval from showing as failed ("Reading failed") or as already done above its Approve card: it now shows as the action, then "waiting for approval", without a separate "Thinking" line.
 - Make Approve and answers to an agent's question take effect at once. A run waiting on you checked for your answer only once a minute, so after Approve the page sat on "Thinking" for up to a minute; the answer now wakes the run.
+- Split two harness functions that went over the complexity limit, `render` in `artifact-context.ts` and `prepareModel` in `model-ports.ts`, so CI's complexity check passes again. Nothing they do changes.
 - Say why a thread's computer or folder couldn't be changed, instead of a bare "[CONVEX M(agents/threadWork:set)] Server Error": production Convex hides the reason from the error's message, so the page now reads it from the error's data.
 - Fix agent replies stalling for good after a Data and APIs lookup (`inspect_api`). Monid's input schemas carry keys like `$schema`, which Convex refuses, so the step could never be saved and the turn sat "in progress". Tool results now escape such keys (a leading `$`, non-ASCII characters) before they are stored; the full result is kept unchanged in file storage.
 - Make a chat with Overlay itself ask before it first uses your computer, as agents' threads already did: it read files on a connected Mac without asking, although Settings → Computers says a cloud thread asks first.

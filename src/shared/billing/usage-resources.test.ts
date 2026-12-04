@@ -13,6 +13,9 @@ test('charges map to the resource a person pays for', () => {
   assert.equal(usageResourceFor({ kind: 'generation', operationId: 'knowledge.compile-memory-profile' }), 'memory')
   assert.equal(usageResourceFor({ kind: 'embedding', operationId: 'knowledge.index-message-content' }), 'knowledge')
   assert.equal(usageResourceFor({ kind: 'agent', operationId: 'conversation.act', modelId: 'gpt-5.4' }), 'models')
+  assert.equal(usageResourceFor({ kind: 'generation', operationId: 'monid.run:r1', modelId: 'monid/apollo/people/match' }), 'data_apis')
+  assert.equal(usageResourceFor({ kind: 'generation', modelId: 'monid/apollo/people/match' }), 'data_apis')
+  assert.equal(formatUsageQuantity({ resource: 'data_apis', count: 3, tokens: 0, seconds: 0 }), '3 calls')
 })
 
 test('totals add up per resource, largest first, with models split per model', () => {
