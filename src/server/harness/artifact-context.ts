@@ -151,18 +151,8 @@ export function renderHarnessToolOutputText(output: unknown): string {
     if (value == null) return ''
     if (Array.isArray(value)) return value.map(render).filter(Boolean).join('\n')
     if (typeof value === 'object') {
-      const record = value as Record<string, unknown>
-      // Tool result envelopes ({ type: 'text' | 'json' | 'content', value }) and text parts ({ type: 'text', text }).
-      if ((record.type === 'text' || record.type === 'error-text') && typeof record.value === 'string') return record.value
-      if ((record.type === 'json' || record.type === 'error-json') && 'value' in record) return render(record.value)
-      if (record.type === 'content' && Array.isArray(record.value)) return render(record.value)
-      if (record.type === 'text' && typeof record.text === 'string') return record.text
-      if (record.type === 'image' || record.type === 'file' || record.type === 'media' || record.type === 'image-data'
-        || record.type === 'file-data') return ''
-      // An MCP result is a list of content parts; its text is what the server returned.
-      if (Array.isArray(record.content) && Object.keys(record).every(key => key === 'content' || key === 'isError')) {
-        return render(record.content)
-      }
+      const text = envelopeText(value as Record<string, unknown>, render)
+      if (text !== undefined) return text
     }
     const stripped = strip(value)
     if (typeof stripped === 'string') return stripped
@@ -176,6 +166,25 @@ export function renderHarnessToolOutputText(output: unknown): string {
     return JSON.stringify(stripped) ?? ''
   }
   return render(output)
+}
+
+const MEDIA_PART_TYPES = new Set(['image', 'file', 'media', 'image-data', 'file-data'])
+
+/**
+ * The text of a tool result envelope ({ type: 'text' | 'json' | 'content', value }), a text part ({ type: 'text', text })
+ * or an MCP result, or undefined for any other object. Media parts have no text.
+ */
+function envelopeText(record: Record<string, unknown>, render: (value: unknown) => string): string | undefined {
+  if ((record.type === 'text' || record.type === 'error-text') && typeof record.value === 'string') return record.value
+  if ((record.type === 'json' || record.type === 'error-json') && 'value' in record) return render(record.value)
+  if (record.type === 'content' && Array.isArray(record.value)) return render(record.value)
+  if (record.type === 'text' && typeof record.text === 'string') return record.text
+  if (typeof record.type === 'string' && MEDIA_PART_TYPES.has(record.type)) return ''
+  // An MCP result is a list of content parts; its text is what the server returned.
+  if (Array.isArray(record.content) && Object.keys(record).every(key => key === 'content' || key === 'isError')) {
+    return render(record.content)
+  }
+  return undefined
 }
 
 export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFACT_MAX_EXCERPT): string {

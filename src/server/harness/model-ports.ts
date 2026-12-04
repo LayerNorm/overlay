@@ -106,6 +106,40 @@ export function harnessReasoningSetting(
   return isKimiK3ModelId(modelId) && requested !== undefined ? 'xhigh' : requested
 }
 
+/** No summary can be made and the history doesn't fit, so the run stops here and says why. */
+async function blockUnavailableCompaction(
+  reference: HarnessExecutionReference,
+  state: HarnessSnapshot,
+  receiptId: string,
+): Promise<never> {
+  if (state.status === 'running') {
+    await applyHarnessOperation(reference, `compaction-unavailable:${receiptId}`, {
+      type: 'block',
+      blocker: {
+        kind: 'stuck',
+        question: state.modelReservation
+          ? 'Compaction is awaiting provider settlement. Full history is preserved.'
+          : 'The full history exceeds the provider context window; no safe compacted continuation is available.',
+      },
+    })
+  }
+  throw new HarnessYield()
+}
+
+/** Closes a cycle that used its retry, so the next step tries a fresh summary instead of failing the same way forever. */
+async function closeSpentCompactionCycle(
+  reference: HarnessExecutionReference,
+  cycle: NonNullable<HarnessSnapshot['compaction']>,
+): Promise<void> {
+  await applyHarnessOperation(reference, `compaction-abandon:${cycle.cycleId}`, {
+    type: 'set_compaction',
+    compaction: {
+      cycleId: cycle.cycleId, attemptId: cycle.attemptId, status: 'completed',
+      retryCount: cycle.retryCount, updatedAt: Date.now(),
+    },
+  })
+}
+
 export function createHarnessModelPorts(input: {
   reference: HarnessExecutionReference
   modelId: string
@@ -259,29 +293,9 @@ export function createHarnessModelPorts(input: {
           }) as (typeof fallbackMessages)[number],
         )
         if (state.modelReservation || (!fitsFullHistory && !newest)) {
-          if (state.status === 'running') {
-            await applyHarnessOperation(reference, `compaction-unavailable:${request.receiptId}`, {
-              type: 'block',
-              blocker: {
-                kind: 'stuck',
-                question: state.modelReservation
-                  ? 'Compaction is awaiting provider settlement. Full history is preserved.'
-                  : 'The full history exceeds the provider context window; no safe compacted continuation is available.',
-              },
-            })
-          }
-          throw new HarnessYield()
+          await blockUnavailableCompaction(reference, state, request.receiptId)
         }
-        if (resumableCycle && resumableCycle.retryCount >= 1) {
-          // Close the spent cycle so the next step tries a fresh summary instead of failing the same way forever.
-          await applyHarnessOperation(reference, `compaction-abandon:${resumableCycle.cycleId}`, {
-            type: 'set_compaction',
-            compaction: {
-              cycleId: resumableCycle.cycleId, attemptId: resumableCycle.attemptId, status: 'completed',
-              retryCount: resumableCycle.retryCount, updatedAt: Date.now(),
-            },
-          })
-        }
+        if (resumableCycle && resumableCycle.retryCount >= 1) await closeSpentCompactionCycle(reference, resumableCycle)
         // eslint-disable-next-line no-console
         console.warn(newest
           ? '[harness] compaction failed; continuing with the newest history that fits'
