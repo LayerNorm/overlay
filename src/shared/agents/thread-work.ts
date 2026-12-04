@@ -126,3 +126,23 @@ export function isExcludedWorkPath(relativePath: string): boolean {
   return relativePath.split('/').some((segment) => EXCLUDED_NAMES.has(segment)
     || segment === '.env' || (segment.startsWith('.env.') && segment !== '.env.example'))
 }
+
+const THREAD_WORK_ERRORS: Readonly<Record<string, string>> = {
+  AGENT_NOT_FOUND: 'This agent isn’t available to you.',
+  THREAD_NOT_FOUND: 'This thread isn’t available to you.',
+  THREAD_WORK_FOLDER_UNAVAILABLE: 'That folder isn’t available anymore.',
+  THREAD_WORK_MAC_UNAVAILABLE: 'That computer isn’t connected to your account anymore.',
+  THREAD_WORK_REPOSITORY_UNAVAILABLE: 'That GitHub connection was removed. Connect GitHub again.',
+}
+
+/**
+ * What to tell the person when choosing a thread's computer or folder is refused. Production Convex replaces an error's
+ * message with "Server Error" and sends the refusal only as `data`, so read that first.
+ */
+export function threadWorkErrorText(error: unknown, fallback: string): string {
+  const data = typeof error === 'object' && error !== null && 'data' in error ? error.data : undefined
+  const reason = typeof data === 'string' ? data
+    : error instanceof Error ? /ConvexError: ([^\n]+)/.exec(error.message)?.[1] : undefined
+  if (!reason) return fallback
+  return THREAD_WORK_ERRORS[reason.trim()] ?? (/^[A-Z_]+$/.test(reason.trim()) ? fallback : reason.trim())
+}

@@ -8,7 +8,7 @@ import { api } from '../../../../../convex/_generated/api'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import {
-  applyComputerChoice, applyFolderChoice, type ThreadComputer, type ThreadFolder, type ThreadWork,
+  applyComputerChoice, applyFolderChoice, threadWorkErrorText, type ThreadComputer, type ThreadFolder, type ThreadWork,
 } from '@/shared/agents/thread-work'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
 
@@ -18,9 +18,6 @@ import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
  * computers, chosen before it started (threads from before computers were asked for) or allowed when the agent asks;
  * it can be continued on any device.
  */
-
-const errorText = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] || fallback : fallback
 
 const CLOUD_COMPUTER: ThreadComputer = { kind: 'cloud' }
 
@@ -47,7 +44,7 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
   const update = useCallback((next: ThreadWork) => {
     if (!scope) return
     void save({ ...scope, conversationId: conversationId as never, work: next }).catch((error: unknown) => {
-      toast.error(errorText(error, 'Couldn’t change where this thread works.'))
+      toast.error(threadWorkErrorText(error, 'Couldn’t change where this thread works.'))
     })
   }, [conversationId, save, scope])
 

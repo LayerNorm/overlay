@@ -80,6 +80,11 @@ approval and input cards) stays around it. There is no separate dots row.
 The Notebook assistant panel renders its note conversation with `ChatExchange`
 itself (through `EmbeddedPersonalTranscript`), so it shows the same body and mark.
 
+A tool call that waits for the person's approval is saved as waiting (`input-available`, `approvalStatus: 'requested'`),
+so its row reads as the action about to run ("Reading notes.txt") above the Approve card, never as failed. The
+workflow agent ends that step with the bare call and no approval part, so `publicHarnessStepPersistence` adds one
+(`withPausedApprovalRequests`); the result replaces the row once the person approves.
+
 Work task status and priority live in an anchored settings popover. Their values
 remain in the composer draft when the popover closes and reset only after successful
 submission. Opening the menu must not change the composer height.
