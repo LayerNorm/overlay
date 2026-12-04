@@ -5,6 +5,7 @@ import type { AgentRun } from '@/shared/agents/agent-run'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { agentRunApprovalAccess, type AgentRunApprovalAccess } from '@/server/agents/agent-approval-authority'
 import { ConvexHarnessRepository } from '@/server/harness/ConvexHarnessRepository'
+import { wakeWaitingHarnessRun } from '@/server/harness/wake-waiting-run'
 
 export type AgentRunApprovalDecision = { approved: boolean; reason?: string }
 
@@ -13,6 +14,7 @@ export type SubmitAgentRunApprovalDependencies = {
   resume?: (token: string, decision: AgentRunApprovalDecision) => Promise<unknown>
   /** null skips the Harness wait, for callers that inject only a hook. */
   submitWaitReply?: ConvexHarnessRepository['submitWaitReply'] | null
+  wake?: typeof wakeWaitingHarnessRun
 }
 
 /**
@@ -47,7 +49,10 @@ export async function submitAgentRunApproval(
     : ((input: Parameters<ConvexHarnessRepository['submitWaitReply']>[0]) => new ConvexHarnessRepository().submitWaitReply(input))
   if (run?.harnessRunId && submit && await submit({
     actorUserId: args.actorUserId, workspaceId: args.workspaceId, deliveryAgentRunId: run.id, token: args.token, reply: decision,
-  })) return 'allowed'
+  })) {
+    await (dependencies.wake ?? wakeWaitingHarnessRun)({ actorUserId: args.actorUserId, harnessRunId: run.harnessRunId })
+    return 'allowed'
+  }
   await (dependencies.resume ?? resumeHook)(args.token, decision)
   return 'allowed'
 }

@@ -79,3 +79,14 @@ test('plan and question tools are not shown as work, but a wait is', () => {
   ])
   assert.deepEqual(blocks.map(block => block.kind === 'tool' ? block.name : block.kind), ['harness_wait', 'web_search'])
 })
+
+test('a call waiting for approval stays about to run in a settled reply, and settles when the turn fails', () => {
+  const parts = [{ type: 'tool-invocation', toolInvocation: {
+    toolCallId: 'read-1', toolName: 'computer_read_file', state: 'input-available', approvalStatus: 'requested',
+    toolInput: { path: '/notes.txt' },
+  } }]
+  const waiting = buildAssistantVisualSequence(parts as never, { terminalState: 'completed' })
+  assert.equal(waiting.find((block) => block.kind === 'tool')?.state, 'input-available')
+  const failed = buildAssistantVisualSequence(parts as never, { terminalState: 'error' })
+  assert.equal(failed.find((block) => block.kind === 'tool')?.state, 'output-error')
+})

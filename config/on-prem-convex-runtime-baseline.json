@@ -557,6 +557,7 @@
     "src/server/harness/request-usage.ts",
     "src/server/harness/settle-model-billing-step.ts",
     "src/server/harness/state-steps.ts",
+    "src/server/harness/wake-waiting-run.ts",
     "src/server/idempotency/ConvexIdempotencyRepository.ts",
     "src/server/idempotency/index.ts",
     "src/server/integrations/ConvexWorkspaceConnectorRepository.ts",

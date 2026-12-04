@@ -4,7 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Stop a tool call that is waiting for your approval from showing as failed ("Reading failed") above its Approve card: it now shows as the action about to run.
+- Stop a tool call that is waiting for your approval from showing as failed ("Reading failed") or as already done above its Approve card: it now shows as the action about to run, without a separate "Thinking" line.
+- Make Approve and answers to an agent's question take effect at once. A run waiting on you checked for your answer only once a minute, so after Approve the page sat on "Thinking" for up to a minute; the answer now wakes the run.
 - Say why a thread's computer or folder couldn't be changed, instead of a bare "[CONVEX M(agents/threadWork:set)] Server Error": production Convex hides the reason from the error's message, so the page now reads it from the error's data.
 - Fix agent replies stalling for good after a Data and APIs lookup (`inspect_api`). Monid's input schemas carry keys like `$schema`, which Convex refuses, so the step could never be saved and the turn sat "in progress". Tool results now escape such keys (a leading `$`, non-ASCII characters) before they are stored; the full result is kept unchanged in file storage.
 - Make a chat with Overlay itself ask before it first uses your computer, as agents' threads already did: it read files on a connected Mac without asking, although Settings → Computers says a cloud thread asks first.
