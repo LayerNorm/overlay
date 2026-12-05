@@ -74,7 +74,9 @@ export function agentMessageProjection(message: RoomMessageRecord) {
       ? { ...part, text: completeMarkdown(part.text ?? '', true) }
       : part,
   )
-  const blocks: AssistantVisualBlock[] = buildAssistantVisualSequence(chunks)
+  const blocks: AssistantVisualBlock[] = buildAssistantVisualSequence(chunks, {
+    approvalsClosed: message.status !== 'generating',
+  })
   return {
     approval,
     question,

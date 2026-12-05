@@ -25,8 +25,10 @@ import { harnessModelResponseFailure } from './model-usage'
 import { HarnessYield, runHarnessModelInvocation, terminateOnProviderFailure } from './model-recovery'
 import {
   captureObservedToolOutcome,
+  observedOutcomePart,
   withObservedToolOutcomes,
   type AuthenticatedToolDenial,
+  type HarnessToolCallOutcomePart,
   type ObservedToolOutcome,
 } from './tool-outcome-persistence'
 import { stripTextualToolCalls, TEXTUAL_TOOL_CALL_MARKERS } from './textual-tool-calls'
@@ -37,6 +39,7 @@ import { buildHarnessRunnerCheckpoint } from './runner-checkpoint'
 import {
   handleWaitingState as handleHarnessWaitingState,
   resumePendingApprovals,
+  pausedApprovalCallIds,
   unresolvedApprovalCalls,
 } from './runner-waiting'
 
@@ -78,11 +81,12 @@ async function processHarnessWait(input: {
   tools: ToolSet
   approvals: HarnessToolApprovals
   authenticatedDenials: Map<string, AuthenticatedToolDenial>
+  showOutcome: (part: HarnessToolCallOutcomePart) => Promise<void>
 }): Promise<HarnessWaitingOutcome | { kind: 'handoff' } | null> {
   try {
     if (input.pendingApproval) {
       const approval = await resumePendingApprovals(input.pendingApproval.requests, input.tools, input.messages,
-        input.ports, input.pendingApproval.segment, input.approvals, input.authenticatedDenials)
+        input.ports, input.pendingApproval.segment, input.approvals, input.authenticatedDenials, input.showOutcome)
       if (approval.kind === 'blocked') return approval
       return { kind: 'restart', messages: approval.messages, invocation: input.invocation, resetStagnation: approval.resetStagnation }
     }
@@ -444,6 +448,14 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
   const segmentStartedAt = Date.now()
   const segmentModelCallStart = modelCall
   let pendingApproval = input.continuation?.pendingApproval
+  // Only a call that paused for approval has a saved step before it runs, so this does nothing for any other call.
+  const showOutcome = async (part: HarnessToolCallOutcomePart) => {
+    const { toolCallId, toolName } = part.type === 'tool-approval-response' ? part.toolCall : part
+    const index = deliverySteps.findLastIndex(step => step.toolCalls
+      .some(call => call.toolCallId === toolCallId && call.toolName === toolName))
+    const receiptId = stepReceiptIds[index]
+    if (receiptId) await ports.showToolCallOutcome?.({ receiptId, stepNumber: deliverySteps[index]!.stepNumber }, part)
+  }
   const handoff = async (): Promise<HarnessExecutionResult> => {
     const checkpoint = buildHarnessRunnerCheckpoint({
       messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse,
@@ -463,7 +475,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     }
     if (joinRolledOver || segmentLimitReached(state, modelCall, segmentModelCallStart, segmentStartedAt)) return handoff()
     const waiting = await processHarnessWait({
-      state, messages, ports, invocation, pendingApproval, tools, approvals, authenticatedDenials,
+      state, messages, ports, invocation, pendingApproval, tools, approvals, authenticatedDenials, showOutcome,
     })
     if (waiting?.kind === 'handoff') return handoff()
     if (waiting) {
@@ -497,26 +509,31 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     const recordedSteps = new Set<number>()
     const receiptByStepNumber = new Map<number, string>()
     // Steps the SDK reported whose usage is not saved yet. It hides callback errors, so the runner saves them itself.
-    const unsavedSteps = new Map<number, Parameters<HarnessExecutionPorts['recordModelStep']>[0]>()
-    const recordModelStep = async (step: Parameters<HarnessExecutionPorts['recordModelStep']>[0]) => {
+    const unsavedSteps = new Map<number, {
+      step: Parameters<HarnessExecutionPorts['recordModelStep']>[0]; awaitingApproval?: ReadonlySet<string>
+    }>()
+    let streamFailed = false
+    const recordModelStep = async (
+      step: Parameters<HarnessExecutionPorts['recordModelStep']>[0], awaitingApproval?: ReadonlySet<string>,
+    ) => {
       const receiptId = receiptByStepNumber.get(step.stepNumber) ?? `model:${modelCall++}`
       receiptByStepNumber.set(step.stepNumber, receiptId)
       receiptIdsByStep.set(step as StepResult<ToolSet>, receiptId)
       if (recordedSteps.has(step.stepNumber)) return
-      unsavedSteps.set(step.stepNumber, step)
-      await ports.recordModelStep(step, receiptId)
+      unsavedSteps.set(step.stepNumber, { step, awaitingApproval })
+      await ports.recordModelStep(step, receiptId, awaitingApproval)
       unsavedSteps.delete(step.stepNumber)
       recordedSteps.add(step.stepNumber)
       settledSteps.push(step)
     }
     const saveUnsavedSteps = async () => {
-      for (const step of [...unsavedSteps.values()]) {
+      for (const { step, awaitingApproval } of [...unsavedSteps.values()]) {
         await saveObservedUsage({
           runId: acquisition.initial.runId,
           receiptId: receiptByStepNumber.get(step.stepNumber)!,
           owner: { workflowRunId: executionOwner, executionGeneration },
           read: ports.read,
-          save: () => recordModelStep(step),
+          save: () => recordModelStep(step, awaitingApproval),
           pause: async milliseconds => { await ports.pause?.(milliseconds) },
         })
       }
@@ -614,6 +631,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         if (!controls.has(event.toolCall.toolName)) {
           await ports.recordToolResult(event)
           captureObservedToolOutcome(event, executionOutcomes)
+          await showOutcome(observedOutcomePart(executionOutcomes.get(event.toolCall.toolCallId)!))
           const output = event.output as { success?: unknown; isError?: unknown } | undefined
           if (!event.success || event.error !== undefined || output?.success === false || output?.isError === true) {
             failedToolResultObserved = true
@@ -625,7 +643,9 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         // WorkflowAgent returns approval-paused steps before its iterator's
         // onStepEnd callback. Model usage is already known and must settle
         // before suspension or another preparation/compaction reservation.
-        for (const step of result.steps) await recordModelStep(step)
+        const awaitingApproval = streamFailed || observedState.status !== 'running'
+          ? undefined : pausedApprovalCallIds(result)
+        for (const step of result.steps) await recordModelStep(step, awaitingApproval)
         invocationSteps = result.steps
         invocationMessages = result.messages
       },
@@ -635,7 +655,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     const invocationResult = await resumeAfterInternalFault(() => runHarnessModelInvocation(
       async () => {
         try {
-          return await agent.stream({ messages })
+          return await agent.stream({ messages, onError: () => { streamFailed = true } })
         } finally {
           await saveUnsavedSteps()
         }

@@ -51,6 +51,19 @@ test('edits to the same file add up their line counts', () => {
   assert.deepEqual(activity.edits, [{ path: 'src/a.ts', added: 5, removed: 3 }])
 })
 
+test('a call waiting for approval stays waiting only while its reply is open', () => {
+  const state = (status: 'generating' | 'completed' | 'error', waiting?: boolean) => threadActivity([{
+    id: '1', authorKind: 'agent', createdAt: 1, status, waiting,
+    parts: [{ type: 'tool-invocation', toolInvocation: {
+      toolCallId: 'gated', toolName: 'call_mcp_tool', state: 'input-available', approvalStatus: 'requested',
+    } }],
+  }]).calls[0]?.state
+  assert.equal(state('generating'), 'approval-requested')
+  assert.equal(state('completed'), 'output-denied')
+  assert.equal(state('error'), 'output-denied')
+  assert.equal(state('completed', true), 'approval-requested')
+})
+
 test('saved activity takes its newer versions from the loaded messages and skips a gap before it', () => {
   const at = (id: string, createdAt: number, status: 'generating' | 'completed' = 'completed') => ({ id, authorKind: 'agent', createdAt, status })
   const saved = [at('m5', 5), at('m6', 6)]

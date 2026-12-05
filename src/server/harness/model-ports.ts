@@ -1,4 +1,6 @@
-import { publicHarnessStepPersistence, writeSettledHarnessTranscriptStep } from './harness-transcript'
+import {
+  publicHarnessStepPersistence, toolCallOutcomeParts, updateSettledHarnessToolCall, writeSettledHarnessTranscriptStep,
+} from './harness-transcript'
 import type { LanguageModelV4CallOptions } from '@ai-sdk/provider'
 import { FatalError } from 'workflow'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
@@ -143,7 +145,7 @@ export function createHarnessModelPorts(input: {
     options: LanguageModelV4CallOptions
   }) => Promise<PreparedHarnessModel>
   contextBudgetTokens?: number
-}): Pick<HarnessExecutionPorts, 'prepareModel' | 'recordModelStep' | 'recoverModelFailure'> {
+}): Pick<HarnessExecutionPorts, 'prepareModel' | 'recordModelStep' | 'recoverModelFailure' | 'showToolCallOutcome'> {
   const preparedCalls = new Map<string, PreparedHarnessModel>()
   const publicProgressReceipts = new Map<string, boolean>()
   const { reference, prepare } = input
@@ -341,18 +343,27 @@ export function createHarnessModelPorts(input: {
         },
       }
     },
-    recordModelStep: async (step, receiptId) => {
+    recordModelStep: async (step, receiptId, awaitingApproval) => {
       const prepared = preparedCalls.get(receiptId)
       if (!prepared) {
         if ((await readHarnessState(reference)).latestReceipt?.id === receiptId) return
         throw new FatalError('Model usage has no corresponding prepared dispatch.')
       }
       await settle(step, receiptId, prepared)
-      const persistence = publicHarnessStepPersistence(step, activeToolNames, { textOnly: publicProgressReceipts.get(receiptId) === true })
+      const persistence = publicHarnessStepPersistence(step, activeToolNames, {
+        textOnly: publicProgressReceipts.get(receiptId) === true, awaitingApproval,
+      })
       await writeSettledHarnessTranscriptStep(reference, receiptId, step.stepNumber, persistence)
       if (persistence.content || persistence.parts.length) lastOutputCutOff = persistence.outputLimitReached === true
       preparedCalls.delete(receiptId)
       publicProgressReceipts.delete(receiptId)
+    },
+    showToolCallOutcome: async (origin, part) => {
+      try {
+        await updateSettledHarnessToolCall(reference, { ...origin, parts: toolCallOutcomeParts(part) })
+      } catch (_error) {
+        // A row that can't update must not stop the run. The final reply is built from the run's own results.
+      }
     },
   }
 }

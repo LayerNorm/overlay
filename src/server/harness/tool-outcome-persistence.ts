@@ -14,6 +14,32 @@ export type AuthenticatedToolDenial = {
   toolCall: { type: 'tool-call'; toolCallId: string; toolName: string; input: unknown }
 }
 
+/** What is now known about a call whose model step was saved while it waited for approval. */
+export type HarnessToolCallOutcomePart =
+  | { type: 'tool-approval-response'; approvalId: string; approved: boolean; reason?: string
+    toolCall: AuthenticatedToolDenial['toolCall'] }
+  | { type: 'tool-result'; toolCallId: string; toolName: string; input: unknown; output: unknown }
+  | { type: 'tool-error'; toolCallId: string; toolName: string; input: unknown; error: unknown }
+
+export function approvalDecisionPart(
+  request: HarnessApprovalRequest,
+  decision: { approved: boolean; reason?: string },
+): HarnessToolCallOutcomePart {
+  const { approvalId, toolCallId, toolName, input } = request
+  return {
+    type: 'tool-approval-response', approvalId, approved: decision.approved,
+    ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+    toolCall: { type: 'tool-call', toolCallId, toolName, input },
+  }
+}
+
+export function observedOutcomePart(outcome: ObservedToolOutcome): HarnessToolCallOutcomePart {
+  const { toolCallId, toolName, input } = outcome
+  return outcome.success
+    ? { type: 'tool-result', toolCallId, toolName, input, output: outcome.output }
+    : { type: 'tool-error', toolCallId, toolName, input, error: outcome.error }
+}
+
 export function captureObservedToolOutcome(
   event: WorkflowAgentToolExecutionEndEvent<ToolSet>,
   outcomes: Map<string, ObservedToolOutcome>,
@@ -105,23 +131,7 @@ function normalizeExecutionSteps(
             ...(denial.reason === undefined ? {} : { reason: denial.reason }),
             toolCall: denial.toolCall,
           }
-        : outcome?.success
-          ? {
-              type: 'tool-result' as const,
-              toolCallId,
-              toolName,
-              input: outcome.input,
-              output: outcome.output,
-            }
-          : outcome
-            ? {
-                type: 'tool-error' as const,
-                toolCallId,
-                toolName,
-                input: outcome.input,
-                error: outcome.error,
-              }
-            : null
+        : outcome ? observedOutcomePart(outcome) as Exclude<HarnessToolCallOutcomePart, { type: 'tool-approval-response' }> : null
       if (!part) continue
 
       const nextContent = ensureContent()

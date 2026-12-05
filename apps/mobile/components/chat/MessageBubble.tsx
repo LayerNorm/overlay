@@ -13,8 +13,11 @@ import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
 import type { MarkdownStyle as EnrichedMarkdownStyle } from 'react-native-enriched-markdown'
 import { Feather } from '@expo/vector-icons'
 import {
+  TOOL_AWAITING_APPROVAL_STATE,
   buildAssistantVisualSegments,
   getDraftFromToolBlock,
+  isToolRunning,
+  toolNotRunNote,
   type AssistantVisualBlock,
   type AssistantVisualSegment,
   type ChatTranscriptSourceView,
@@ -210,8 +213,9 @@ function ReasoningBlock({
 // ─── Tool call row ────────────────────────────────────────────────────────────
 
 function ToolCallRow({ tool, theme }: { tool: ToolInvocationSummary; theme: Theme }) {
-  const isError = tool.state === 'output-error' || tool.state === 'output-denied'
-  const label = getToolLabel(tool.toolName)
+  const isError = tool.state === 'output-error'
+  const note = toolNotRunNote(tool.state)
+  const label = note ? `${getToolLabel(tool.toolName)} · ${note}` : getToolLabel(tool.toolName)
 
   return (
     <View style={styles.toolRow}>
@@ -235,9 +239,9 @@ function ToolGroupBlock({
   const tools = items.filter(
     (item): item is Extract<AssistantVisualBlock, { kind: 'tool' }> => item.kind === 'tool',
   )
-  const anyRunning = tools.some((tool) => !DONE_STATES.has(tool.state ?? ''))
+  const anyRunning = tools.some((tool) => isToolRunning(tool.state))
   const anyError = tools.some(
-    (tool) => tool.state === 'output-error' || tool.state === 'output-denied',
+    (tool) => tool.state === 'output-error',
   )
 
   // Small groups render inline — collapsing two rows saves nothing.
@@ -276,7 +280,11 @@ function ToolGroupBlock({
     )
   }
 
-  const label = anyRunning
+  const anyWaiting = tools.some((tool) => tool.state === TOOL_AWAITING_APPROVAL_STATE)
+
+  const label = anyWaiting
+    ? `${tools.length} actions · waiting for approval`
+    : anyRunning
     ? `${tools.length} actions…`
     : anyError
       ? `${tools.length} actions — some failed`

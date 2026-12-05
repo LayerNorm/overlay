@@ -103,7 +103,7 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
   onApprove(id: string, approved: boolean): void
   onAnswer(toolCallId: string, answer: string): void
 }) {
-  const blocks = useMemo(() => buildAssistantVisualSequence(message.parts), [message.parts])
+  const blocks = useMemo(() => buildAssistantVisualSequence(message.parts, { approvalsClosed: !latest }), [latest, message.parts])
   const pending = latest ? pendingPrivateApprovals(message) : []
   const questions = latest ? pendingPrivateQuestions(message) : []
   const plan = useMemo(() => runPlanFromParts(message.parts), [message.parts])

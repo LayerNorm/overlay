@@ -8,7 +8,7 @@ import {
   buildStreamingGeneratedUiPart,
   isGeneratedUiPart,
 } from './generated-ui'
-import { TOOL_UI_DONE_STATES } from './constants'
+import { TOOL_AWAITING_APPROVAL_STATE, TOOL_UI_DONE_STATES } from './constants'
 import type { AssistantVisualBlock, ToolVisualBlock } from './types'
 import { getToolName, isReasoningUIPart, isToolUIPart } from './ui-parts'
 
@@ -23,7 +23,11 @@ function isHarnessControlTool(toolName: string | undefined): boolean {
 
 export function buildAssistantVisualSequence(
   parts: unknown[] | undefined,
-  options: { terminalState?: TerminalAssistantState } = {},
+  options: {
+    terminalState?: TerminalAssistantState
+    /** The reply has ended, so nothing can still be approved. Implied by `terminalState`. */
+    approvalsClosed?: boolean
+  } = {},
 ): AssistantVisualBlock[] {
   if (!parts?.length) return []
   const remoteRunOutcome = getRemoteRunOutcome(parts)
@@ -49,6 +53,7 @@ export function buildAssistantVisualSequence(
         state?: string
         toolInput?: Record<string, unknown>
         toolOutput?: unknown
+        approvalStatus?: string
       }
     }
     if (legacy?.type === 'tool-invocation' && legacy.toolInvocation?.toolName) {
@@ -84,9 +89,8 @@ export function buildAssistantVisualSequence(
         kind: 'tool',
         key: (inv.toolCallId && inv.toolCallId.trim()) || `legacy-inv-${out.length}`,
         name: inv.toolName as string,
-        state: awaitsApproval(inv, options.terminalState)
-          ? 'input-available'
-          : resolveToolState(inv.toolName, inv.state, remoteRunOutcome, options.terminalState),
+        state: resolveApprovalState(inv.state, inv.approvalStatus, options)
+          ?? resolveToolState(inv.toolName, inv.state, remoteRunOutcome, options.terminalState),
         toolInput: inv.toolInput,
         toolOutput: inv.toolOutput,
       })
@@ -131,7 +135,8 @@ export function buildAssistantVisualSequence(
         kind: 'tool',
         key: (part.toolCallId && part.toolCallId.trim()) || `sdk-tool-${out.length}`,
         name: toolName,
-        state: resolveToolState(toolName, part.state, remoteRunOutcome, options.terminalState),
+        state: resolveApprovalState(part.state, undefined, options)
+          ?? resolveToolState(toolName, part.state, remoteRunOutcome, options.terminalState),
         toolInput: part.input,
         toolOutput: part.output,
       })
@@ -240,13 +245,23 @@ function getRemoteRunOutcome(parts: unknown[]): RemoteRunOutcome | null {
   return null
 }
 
-/**
- * A call saved while it waits for the person's approval. The step around it has settled, so the reply reads as
- * complete, but the call has not run: it shows as about to run ("Reading notes.txt") until the result replaces it.
- */
-function awaitsApproval(invocation: { state?: string; approvalStatus?: unknown }, terminalState?: TerminalAssistantState) {
-  return invocation.state === 'input-available' && invocation.approvalStatus === 'requested'
-    && (terminalState === undefined || terminalState === 'completed')
+/** The state of a call still tied to an approval, or null when its saved state already says what happened. */
+function resolveApprovalState(
+  state: string | undefined,
+  approvalStatus: string | undefined,
+  options: { terminalState?: TerminalAssistantState; approvalsClosed?: boolean },
+): string | null {
+  const requested = state === TOOL_AWAITING_APPROVAL_STATE
+    || (state === 'input-available' && approvalStatus === 'requested')
+  // A personal chat can read as completed while it waits, because its step is saved, so only a failed, stopped or
+  // interrupted reply, or one the caller knows has ended, closes the approval.
+  const ended = options.approvalsClosed === true
+    || (options.terminalState !== undefined && options.terminalState !== 'completed')
+  // A reply that ended while waiting never ran the call.
+  if (requested) return ended ? 'output-denied' : TOOL_AWAITING_APPROVAL_STATE
+  // Approved and still running, until its result replaces it. A reply that ended without one can't show it as done.
+  if (state === 'input-available' && approvalStatus === 'approved') return ended ? 'output-error' : 'input-available'
+  return null
 }
 
 function resolveToolState(

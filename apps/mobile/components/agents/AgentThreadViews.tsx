@@ -32,10 +32,11 @@ import type { RoomMessageRecord } from '../../lib/roomMessages'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { TranscriptList, type TranscriptTarget } from '../chat/TranscriptList'
 import {
-  TOOL_UI_DONE_STATES,
   describeToolCall,
   getDescriptiveToolLabel,
   toolCallDescriptionText,
+  isToolRunning,
+  toolNotRunNote,
 } from '@overlay/chat-core'
 import {
   agentMessageProjection,
@@ -143,16 +144,12 @@ type ToolBlock = Extract<ReturnType<typeof agentMessageProjection>['blocks'][num
  */
 function AgentToolRow({ block, theme }: { block: ToolBlock; theme: Theme }) {
   const failed = block.state === 'input-error' || block.state === 'output-error'
-  const phase =
-    block.state === 'output-denied'
-      ? 'denied'
-      : failed
-        ? 'error'
-        : TOOL_UI_DONE_STATES.has(block.state)
-          ? 'complete'
-          : 'running'
+  // A call that hasn't run keeps its action's plain words, with the reason after them, as on the web.
+  const note = toolNotRunNote(block.state)
+  const phase = failed ? 'error' : isToolRunning(block.state) || note ? 'running' : 'complete'
   const description = describeToolCall(block.name, block.toolInput, block.toolOutput, phase)
-  const label = description ? toolCallDescriptionText(description) : getDescriptiveToolLabel(block.name, block.toolInput, phase)
+  const action = description ? toolCallDescriptionText(description) : getDescriptiveToolLabel(block.name, block.toolInput, phase)
+  const label = note ? `${action} · ${note}` : action
   return (
     <View accessible accessibilityLabel={label} style={{ paddingVertical: 4, flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
       {description ? (
@@ -170,6 +167,7 @@ function AgentToolRow({ block, theme }: { block: ToolBlock; theme: Theme }) {
           ) : null}
           {description.added !== undefined ? ` +${description.added}` : ''}
           {description.removed !== undefined ? ` −${description.removed}` : ''}
+          {note ? ` · ${note}` : ''}
         </T>
       ) : (
         <T numberOfLines={2} style={{ flexShrink: 1, fontSize: 14, color: failed ? theme.chatAlertErrorText : theme.muted }}>
