@@ -3,6 +3,7 @@ import { z } from 'zod/v3'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { McpOAuthError } from '@/server/mcp/McpAccessService'
+import { ensureWorkspaceBillingForMcp } from '@/server/mcp/ensure-workspace-billing'
 import { mcpRouteError, NO_STORE } from '../shared'
 
 const bodySchema = z.object({
@@ -34,6 +35,7 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
       userId: context.auth.userId, workspaceId: body.workspaceId, access: body.access, clientId: body.clientId,
       redirectUri: body.redirectUri, codeChallenge: body.codeChallenge, ...(body.state ? { state: body.state } : {}),
     })
+    await ensureWorkspaceBillingForMcp(context.auth.userId, body.workspaceId)
     return NextResponse.json(result, { headers: NO_STORE })
   } catch (error) {
     return mcpRouteError(error)
