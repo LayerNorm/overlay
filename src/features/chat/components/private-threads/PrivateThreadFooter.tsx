@@ -1,7 +1,7 @@
 'use client'
 
+import { openSettings } from '@/shared/app/settings-location'
 import type { ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 import { Folder, Laptop } from 'lucide-react'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
@@ -26,7 +26,6 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
   sync: ReturnType<typeof useLocalThreadSync>
   onFolder(folder: string | null): void | Promise<void>
 }) {
-  const router = useRouter()
   const thisComputer = useThisComputer(thread.workspaceId)
   const switcher = usePrivateThreadSwitch(thread.workspaceId)
   const folderLabelText = thread.folder ? folderName(thread.folder) : 'No folder'
@@ -61,7 +60,7 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
         hasCloud
         onThisComputer={NOOP}
         onCloud={() => void switcher.moveToCloud({ agentId: thread.agentId, threadId: thread.id })}
-        onSettings={() => router.push('/app/settings?section=computers')}
+        onSettings={() => openSettings('/app/settings?section=computers')}
       />
       <FolderMenu
         label={folderLabelText}

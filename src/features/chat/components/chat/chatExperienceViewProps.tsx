@@ -1,6 +1,7 @@
 'use client'
 
 
+import { openSettings } from '@/shared/app/settings-location'
 import { composerTabScope } from './composer-tab-scope'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
 import { latestContextUsage, UsageExhaustedNotice } from '@overlay/chat-react'
@@ -125,7 +126,7 @@ export function buildChatExperienceViewProps(
       },
       onUpgrade: () => {
         c.setUpgradeModel(null)
-        c.router.push('/app/settings?section=workspace&workspace_tab=billing&upgrade=1')
+        openSettings('/app/settings?section=workspace&workspace_tab=billing&upgrade=1')
       },
     },
     messageListProps:

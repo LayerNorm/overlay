@@ -98,6 +98,16 @@ Settings is unscoped: its header starts with Settings and links to `/app/setting
 without a Personal/Workspace prefix or scope query. The legacy Archived and Memories
 surfaces use the same Settings root because they redirect into Settings.
 
+Settings is a dialog over the current page (`SettingsDialogHost` in
+`src/app/_components/settings/`), not a page: a section list on the left and the open
+section on the right, full screen on phones. `openSettings(href)` from
+`@/shared/app/settings-location` opens it, and so does any same-origin link to a settings
+URL. A direct visit to `/app/settings?…` (emails, Stripe and OAuth returns) opens the dialog
+with those params and puts the URL back on the page that was open, or on the workspace's
+Agents page. Panels read and change their place with `useSettingsParams` and
+`useSettingsNavigate` (`@/components/settings/settings-location-context`), never the page
+URL. Following a link out of Settings closes it.
+
 ## Tailwind CSS v4 configuration
 
 `postcss.config.mjs` loads `@tailwindcss/postcss`. The app imports `tailwindcss`

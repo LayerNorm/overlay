@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { CircleAlert, CreditCard, Loader2, WalletCards } from 'lucide-react'
 import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, EmptyState, Toggle, toast } from '@overlay/ui/primitives'
 import type { WorkspaceBillingSummaryResponse, WorkspaceSummary } from '@overlay/workspace-contracts'
@@ -26,6 +25,7 @@ import { PLAN_TIER_COPY, WorkspacePlanPicker } from './WorkspacePlanPicker'
 import { WorkspaceUsagePanel } from './WorkspaceUsagePanel'
 import { WorkspaceMemberSpendCard } from './WorkspaceMemberSpendCard'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
+import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
 
 
 /** PR previews (pr-<n>.preview.overlay.works) offer a card-free paid plan for testing; the server enforces it too. */
@@ -74,8 +74,8 @@ type WorkspaceBilling = ReturnType<typeof useWorkspaceBilling>
 const handledCheckoutKeys = new Set<string>()
 
 function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: WorkspaceSummary) {
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const navigate = useSettingsNavigate()
+  const searchParams = useSettingsParams()
   // Live: a payment confirmed by the Stripe webhook, a top-up, a charge or a change by another admin shows at once.
   const live = useLiveWorkspaceBilling(workspace.id)
   const state = useMemo<BillingState>(() => (live === undefined ? { status: 'loading' }
@@ -105,10 +105,10 @@ function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: Works
     if (state.status !== 'ready' || handledUpgradeParamRef.current) return
     handledUpgradeParamRef.current = true
     if (!isPaidWorkspaceBilling(state.summary) && state.summary.canManage) setUpgradeDialogOpen(true)
-    const url = new URL(window.location.href)
-    url.searchParams.delete('upgrade')
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
-  }, [searchParams, state])
+    const next = new URLSearchParams(searchParams)
+    next.delete('upgrade')
+    navigate(`/app/settings?${next.toString()}`)
+  }, [navigate, searchParams, state])
 
   useEffect(() => {
     const sessionId = searchParams?.get('workspace_session_id')
@@ -130,13 +130,9 @@ function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: Works
       .catch((error) => toast.error(error instanceof Error ? error.message : 'Checkout verification failed.'))
       .finally(() => {
         setBusy(null)
-        window.history.replaceState(
-          null,
-          '',
-          '/app/settings?section=workspace&workspace_tab=billing',
-        )
+        navigate('/app/settings?section=workspace&workspace_tab=billing')
       })
-  }, [client, router, searchParams, workspace.id])
+  }, [client, navigate, searchParams, workspace.id])
 
   const run = async (key: string, operation: () => Promise<{ url: string | null } | WorkspaceBillingSummaryResponse>) => {
     setBusy(key)

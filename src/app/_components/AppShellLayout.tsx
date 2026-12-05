@@ -28,6 +28,7 @@ import { getSelectedIntegrationProviderId } from '@/server/integrations'
 import { WorkspaceAppBoundary } from '@/features/workspaces/components/WorkspaceAppBoundary'
 import { WorkspaceScopedContentBoundary } from '@/features/workspaces/components/WorkspaceScopedContentBoundary'
 import { AppBreadcrumbProvider } from '@/components/layout/AppBreadcrumbProvider'
+import { SettingsDialogHost } from '@/app/_components/settings/SettingsDialog'
 import { CollaborationRealtimeProvider } from '@/features/chat/components/collaboration/CollaborationRealtimeProvider'
 import { PersonalChatProvider } from '@/components/providers/PersonalChatProvider'
 
@@ -122,7 +123,7 @@ async function AppShellContent({
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={<AppMainFallback />}>
                             <WorkspaceScopedContentBoundary fallback={<WorkspaceSwitchFallback />}>
-                              <AppBreadcrumbProvider><AuthorizationRouteGuard><ChatFilesHostProvider>{children}</ChatFilesHostProvider></AuthorizationRouteGuard></AppBreadcrumbProvider>
+                              <AppBreadcrumbProvider><ChatFilesHostProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard><SettingsDialogHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
                             </WorkspaceScopedContentBoundary>
                           </Suspense>
                         </OnboardingShell>
