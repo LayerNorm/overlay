@@ -2,6 +2,8 @@ import { createUnsubscribedEntitlements } from '../entitlements'
 import { paidInvoiceFunding, type PaidInvoice } from '../paid-invoice'
 import type {
   BillingProvider,
+  ChangePlanArgs,
+  ChangePlanResult,
   CheckoutArgs,
   CheckoutResult,
   CheckoutSessionVerificationArgs,
@@ -41,6 +43,7 @@ export interface StripeCustomer {
 }
 
 export interface StripeSubscriptionItem {
+  id?: string
   current_period_end?: number | null
   current_period_start?: number | null
   price?: { id?: string | null } | null
@@ -250,6 +253,29 @@ export class StripeBillingProvider implements BillingProvider {
       trial_end: 'now', proration_behavior: 'none', payment_behavior: 'error_if_incomplete',
     }, { idempotencyKey: `overlay_end_trial_${args.subscriptionId}_${Math.floor(Date.now() / 60_000)}` })
     return 'charged'
+  }
+
+  /**
+   * Moves a live subscription to another plan tier and monthly amount. The difference is prorated onto the next
+   * invoice; the new amount's credit starts with the next paid period, like any plan change.
+   */
+  async changePlan(args: ChangePlanArgs): Promise<ChangePlanResult> {
+    const subscriptions = this.options.stripe.subscriptions
+    if (!subscriptions?.update) throw new Error('Stripe subscription updates are not available')
+    const subscription = await subscriptions.retrieve(args.subscriptionId)
+    if (subscription.metadata?.billingAccountId !== args.billingAccountId) throw new Error('Subscription mismatch')
+    if (subscription.status !== 'active') throw new Error('subscription_not_active')
+    const item = subscription.items?.data?.[0]
+    if (!item?.id) throw new Error('subscription_item_missing')
+    const planAmountCents = this.normalizePlanAmount(Number(args.planAmountCents))
+    const quantity = this.options.planQuantityForAmountCents?.(planAmountCents) ?? centsToDollarsQuantity(planAmountCents)
+    const updated = await subscriptions.update(args.subscriptionId, {
+      items: [{ id: item.id, quantity }],
+      metadata: { ...subscription.metadata, overlayPlanTier: args.planTier, planAmountCents: String(planAmountCents), stripeQuantity: String(quantity) },
+      proration_behavior: 'create_prorations',
+      payment_behavior: 'error_if_incomplete',
+    }, { idempotencyKey: `overlay_change_plan_${args.subscriptionId}_${args.planTier}_${quantity}_${Math.floor(Date.now() / 60_000)}` })
+    return { planAmountCents, quantity, status: updated.status ?? undefined }
   }
 
   private async createPaidPlanCheckoutSession(args: CheckoutArgs): Promise<CheckoutResult> {

@@ -8,13 +8,12 @@ test('saved task copy distinguishes paid, free member, and free manager', () => 
   assert.equal(onboardingTaskMessage({ canManage: true, executionAccess: { state: 'subscription_required', canExecute: false } }, 'Acme'), "I've saved your first task. We'll check your workspace budget before we start.")
 })
 
-test('a free trial is only mentioned when one is running or available', () => {
+test('the first-task reply asks for a plan and mentions a running trial', () => {
   const ready = { canManage: true, executionAccess: { state: 'ready' as const, canExecute: true } }
   const trial = { planKind: 'paid', status: 'trialing' } as never
   const paid = { planKind: 'paid', status: 'active' } as never
-  assert.match(onboardingFirstTaskMessage({ ...ready, subscription: trial }, 'Acme'), /free trial's \$1/)
+  assert.equal(onboardingFirstTaskMessage({ ...ready, subscription: trial }, 'Acme'), 'Got it. Your free trial covers this.')
   assert.equal(onboardingFirstTaskMessage({ ...ready, subscription: paid }, 'Acme'), "Got it. Acme's budget covers this.")
   const unpaid = { canManage: true, executionAccess: { state: 'subscription_required' as const, canExecute: false }, subscription: paid }
-  assert.match(onboardingFirstTaskMessage({ ...unpaid, trial: { available: true } }, 'Acme'), /Start your free trial/)
-  assert.equal(onboardingFirstTaskMessage(unpaid, 'Acme'), "I've saved your first task. I can start once this workspace has a plan.")
+  assert.equal(onboardingFirstTaskMessage(unpaid, 'Acme'), "I've saved your first task. Choose a plan and I'll be ready to work on it.")
 })

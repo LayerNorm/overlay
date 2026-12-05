@@ -22,14 +22,47 @@ import { openMcpValue, PRIVATE_MODEL_TOKEN_TTL_MS, sealMcpValue } from '@/server
  * Overlay's models and provider connections in private threads (internal/develop/private-threads.md). The agent loop
  * runs on the person's computer; the Agent Host sends each model call here with a short-lived token Overlay Desktop
  * asked for with its own session. The call is rebuilt from known fields (relay-call-options.ts) and may run only the
- * agent's own saved model. Every call needs a paid workspace with at least 2% of its budget left, like the agent's cloud
- * turns; nothing is estimated or held. Overlay's models are charged to the workspace from the reported usage, even when
+ * agent's own saved model. Overlay's models need a paid workspace with at least 2% of its budget left, like the agent's
+ * cloud turns; nothing is estimated or held. They are charged to the workspace from the reported usage, even when
  * the computer disconnects first. A provider connection (subscription or API key) is billed by its provider, so the
- * workspace isn't charged. Nothing about a
+ * workspace is never charged: a paid workspace still needs 2% of its budget left, and a Free workspace with only this
+ * person may use their connections without a budget (`privateModelAccessDecision`). Nothing about a
  * call is stored or logged: no prompt, no reply, no thread.
  */
 
 export type PrivateModelClaims = { userId: string; workspaceId: string; agentId: string }
+
+export type PrivateModelRefusal = { ok: false; status: number; code: string; message: string }
+/** `free`: a Free workspace with only this person, using their own provider connection. Never charged, no budget. */
+export type PrivateModelAccess = { ok: true; free: boolean } | PrivateModelRefusal
+
+export const FREE_HOSTED_MODEL_REFUSAL: PrivateModelRefusal = {
+  ok: false, status: 402, code: 'paid_plan_required',
+  message: 'Overlay’s models need a paid plan. On Free, use your own ChatGPT, Claude or API key.',
+}
+export const FREE_SHARED_WORKSPACE_REFUSAL: PrivateModelRefusal = {
+  ok: false, status: 402, code: 'paid_plan_required',
+  message: 'A workspace with other people needs a paid plan to use Overlay’s servers. Use an API key saved on this computer instead.',
+}
+
+/**
+ * Who may use the relay for a model. A paid workspace (or a deployment without billing) may use Overlay's models and
+ * connections. Free means the person's own models: a Free workspace with only this person may use their provider
+ * connection (`byok/…`), the same condition as the free tier of Overlay's tools, but never Overlay's hosted models.
+ * Any other billing state (past due, payment pending) refuses with its own reason.
+ */
+export async function privateModelAccessDecision(args: {
+  access: { canExecute: boolean; state: string }
+  connection: boolean
+  /** Asked only when the answer depends on it. */
+  humanMemberCount: () => Promise<number>
+  stateRefusal: (state: string) => PrivateModelRefusal
+}): Promise<PrivateModelAccess> {
+  if (args.access.canExecute) return { ok: true, free: false }
+  if (args.access.state !== 'subscription_required') return args.stateRefusal(args.access.state)
+  if (!args.connection) return FREE_HOSTED_MODEL_REFUSAL
+  return (await args.humanMemberCount()) <= 1 ? { ok: true, free: true } : FREE_SHARED_WORKSPACE_REFUSAL
+}
 
 export function issuePrivateModelToken(claims: PrivateModelClaims): { token: string; expiresAt: number } | null {
   const token = sealMcpValue('private_model', { uid: claims.userId, ws: claims.workspaceId, ag: claims.agentId }, PRIVATE_MODEL_TOKEN_TTL_MS)
@@ -54,7 +87,10 @@ export type PrivateModelRelayDependencies = {
    * anything else.
    */
   resolveModel(claims: PrivateModelClaims, modelId: string): Promise<{ model: LanguageModelV4; limits: RelayModelLimits } | null>
-  /** The cloud's checks: model permission, data retention setting, a paid workspace and at least 2% of its budget left. */
+  /**
+   * The cloud's checks: model permission, data retention setting, a paid workspace and at least 2% of its budget left,
+   * or a Free workspace with only this person on their own connection.
+   */
   admit(claims: PrivateModelClaims, modelId: string): Promise<{ ok: true } | { ok: false; status: number; message: string; code: string }>
   /** Charges the call's reported usage to the workspace, under the agent like its cloud turns. */
   charge(claims: PrivateModelClaims, modelId: string, usage: PrivateModelUsage, providerCostUsd: number | null): Promise<void>
@@ -77,8 +113,11 @@ const CALL_TIMEOUT_MS = 780_000
 export function agentConnectionScope(
   agent: { modelId: string; visibility?: 'workspace' | 'creator' } | null,
   modelId: string,
+  soleHuman = false,
 ): { workspaceOnly: boolean } | null {
-  return agent && agent.modelId === modelId ? { workspaceOnly: agent.visibility !== 'creator' } : null
+  // A workspace agent keeps to workspace connections only where someone else could read. With one person in the
+  // workspace (every Free or Personal workspace), it may use that person's own connection.
+  return agent && agent.modelId === modelId ? { workspaceOnly: agent.visibility !== 'creator' && !soleHuman } : null
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -151,7 +190,7 @@ async function relay(request: Request, dependencies: PrivateModelRelayDependenci
     return refusal(403, 'You no longer have access to this workspace.', 'forbidden')
   }
   const connection = isByokModelId(body.modelId)
-  // Paid access comes first, so an unpaid workspace never opens a saved credential.
+  // Plan access comes first, so a workspace that may not use the relay never opens a saved credential.
   const admission = await dependencies.admit(claims, body.modelId)
   if (!admission.ok) return refusal(admission.status, admission.message, admission.code)
   const resolved = await dependencies.resolveModel(claims, body.modelId).catch((_error) => null)

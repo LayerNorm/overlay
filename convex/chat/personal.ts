@@ -10,6 +10,7 @@ import { nativePersonalChatScope, requireNativePersonalChat, requireNativeWorksp
 import { recordConversationEvent } from '../collaboration/events'
 import { sanitizeChatTitle } from '@/shared/chat/chat-title'
 import { requireNativeCapability } from '../lib/nativeCapabilities'
+import { requireTeamsPlan } from '../billing/planTier'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { buildPersistedMessageContent, sanitizeMessagePartsForPersistence } from '@/shared/chat/chat-message-persistence'
@@ -310,6 +311,8 @@ async function createPersonalConversation(ctx: MutationCtx, args: {
       if (!await nativePersonalChatScope(ctx, viewer, existing)) throw new Error('CONVERSATION_ACCESS_DENIED')
       return existing._id
     }
+    // Workspace-scoped chats are Teams-only (or billing off).
+    if (args.scope === 'workspace') await requireTeamsPlan(ctx, viewer.workspaceId)
     await admitWrite(ctx, viewer.userId)
     const now = Date.now()
     const conversationId = await ctx.db.insert('conversations', {

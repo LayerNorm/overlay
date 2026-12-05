@@ -1,5 +1,6 @@
 import type { Doc } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
+import { requireTeamsPlan } from '../billing/planTier'
 
 /**
  * Puts an agent in every public channel of its workspace, as a member who answers mentions. A workspace-visible agent
@@ -29,10 +30,11 @@ export async function joinPublicChannels(ctx: MutationCtx, args: { workspaceId: 
 
 /**
  * Moves a creator-only agent to the workspace: everyone can see it, and it joins the public channels like a new
- * workspace agent. One-way: nothing moves an agent back to creator-only.
+ * workspace agent. One-way: nothing moves an agent back to creator-only. Needs the Teams plan (or billing off).
  */
 export async function moveAgentToWorkspace(ctx: MutationCtx, row: Doc<'workspaceAgentDefinitions'>, now: number) {
   if ((row.visibility ?? 'workspace') === 'workspace') return
+  await requireTeamsPlan(ctx, row.workspaceId)
   await ctx.db.patch(row._id, { visibility: 'workspace', updatedAt: now })
   await joinPublicChannels(ctx, { workspaceId: row.workspaceId, principalId: row.principalId, now })
 }

@@ -14,6 +14,7 @@ import { workAssignmentMessage } from '@/shared/work/assignment-message'
 import { startWorkspaceAgentTurns } from '@/server/agents/start-agent-turns'
 import { requireWorkspaceExecution, WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { parseWorkErrorReason, workErrorMessage, workErrorStatus } from '@/shared/work/errors'
+import { scopeErrorMessage } from '@/shared/workspaces/resource-scope'
 import type { WorkRepository } from './WorkRepository'
 
 /** A refusal with the HTTP status and plain message to send back. */
@@ -249,6 +250,9 @@ export function translateWorkError(error: unknown): Error {
   const message = error instanceof Error ? error.message : ''
   if (message.includes('RESOURCE_SCOPE_FORBIDDEN:workspace_creation_restricted')) {
     return new WorkServiceError('Only owners and admins can create tasks in this workspace.', 403, 'resource_scope_forbidden')
+  }
+  if (message.includes('RESOURCE_SCOPE_FORBIDDEN:teams_plan_required')) {
+    return new WorkServiceError(scopeErrorMessage('teams_plan_required'), 402, 'teams_plan_required')
   }
   if (message.includes('RESOURCE_SCOPE_FORBIDDEN:workspace_required')) {
     return new WorkServiceError('Choose a workspace first.', 403, 'resource_scope_forbidden')

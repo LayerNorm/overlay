@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Replace the single $8 plan and its free trial with four plans: Free (Desktop with your own models), Personal from $8 a month, Teams from $50 a month and Enterprise (talk to the founder). Only Teams can invite people or use the workspace scope, and owners can switch between Personal and Teams or change the amount with Change plan in Billing, prorated. The pricing page, onboarding and Billing show the new plans.
+- Free gets its limits and its own models: 1 GB of storage, 500 memories per workspace and 100 synced threads, each refused with a plain message that says what to do. Desktop threads on Free can now use the person's own ChatGPT, Claude or API-key connection through Overlay (never charged), while Overlay's hosted models stay on paid plans.
 - Match the site's page title, search description and link previews to the new "AI teammates that work with your team" headline.
 - Change the landing page headline to "AI teammates that work with your team", so the hero leads with the agents rather than the Chief of Staff.
 - Show Data and APIs (Monid) runs as their own line in a workspace's usage breakdown instead of folding them into Models, so their cost is visible. Charges from earlier this period move to the new line too.

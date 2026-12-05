@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { billingErrorResponse, workspaceBillingService } from '@/server/billing/http'
 import { requiredWorkspaceParam } from '@/server/app-api/v1/workspaces/inputs'
+import type { PaidPlanTier } from '@/shared/billing/billing-pricing'
 import {
   recordLegalAcceptance,
   requireCurrentLegalAcceptance,
@@ -25,7 +26,7 @@ export async function POST(request: Request, context: AppApiRouteContext) {
       planAmountCents: Number(context.parsedJson.planAmountCents),
       topUpAmountCents: Number(context.parsedJson.topUpAmountCents),
       autoTopUpEnabled: Boolean(context.parsedJson.autoTopUpEnabled),
-      trial: context.parsedJson.trial === true,
+      planTier: context.parsedJson.planTier as PaidPlanTier,
       ...(context.parsedJson.returnTo === 'onboarding' ? { returnTo: 'onboarding' } : {}),
     }))
   } catch (error) {

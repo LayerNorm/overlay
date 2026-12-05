@@ -4,13 +4,13 @@ import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import { MarketingPageHead, StaticMarketingShell } from '@/features/marketing/components/StaticMarketingShell'
 import { getMarketingAppHref } from '@/shared/marketing/marketing'
-import { PricingBill } from './PricingBill'
-import { PricingEnd, PricingFaq, PricingHero, PricingKinds, PricingTrust } from './PricingSections'
+import { PricingPlans } from './PricingPlans'
+import { PricingCompare, PricingEnd, PricingFaq, PricingHero, PricingScopes, PricingTrust } from './PricingSections'
 import s from './pricing.module.css'
 
 /**
- * Workspace pricing starts at $8 a month and converts to usage credit.
- * Usage can stop at the budget or use automatic top-ups up to a monthly limit.
+ * Free, Personal (from $8), Teams (from $50) and Enterprise. Paid plans turn their monthly
+ * amount into usage credit; Teams alone has the workspace scope.
  */
 export function PricingPage({ billingEnabled }: { billingEnabled: boolean }) {
   const { isAuthenticated } = useAuth()
@@ -19,14 +19,15 @@ export function PricingPage({ billingEnabled }: { billingEnabled: boolean }) {
     <StaticMarketingShell>
       {billingEnabled ? (
         <main>
-          <PricingHero appHref={appHref} />
+          <PricingHero />
           <div className={s.root}>
-            <PricingKinds />
-            <PricingBill />
+            <PricingPlans appHref={appHref} />
+            <PricingScopes />
+            <PricingCompare />
             <PricingTrust />
             <PricingFaq />
           </div>
-          <PricingEnd appHref={appHref} />
+          <PricingEnd />
         </main>
       ) : (
         <main>

@@ -8,6 +8,7 @@ import { DEFAULT_CHAT_TITLE } from '../chat-interface/constants'
 import { legacyWorkspaceScopeForRoute, readWorkspacePathScope } from '@/shared/workspaces/routing'
 import { resolvePanelScope } from '@/shared/workspaces/panel-scope'
 import { readRememberedPanelScope } from '@/hooks/use-panel-scope'
+import { isWorkspaceScopeBlocked } from '@/hooks/use-workspace-scope'
 import { peekResolvedTitle } from '@/features/chat/lib/generate-title'
 import { markConversationScopeVerified } from '../conversationScopeVerification'
 import type {
@@ -263,6 +264,8 @@ export async function createNewChatForSend({
  */
 export function workspaceChatsViewActive(): boolean {
   if (typeof window === 'undefined') return false
+  // Free and Personal plans have no Workspace mode (Teams-only).
+  if (isWorkspaceScopeBlocked()) return false
   const pathScope = readWorkspacePathScope(window.location.pathname)
   const routeScope = pathScope ?? legacyWorkspaceScopeForRoute(
     'chat',

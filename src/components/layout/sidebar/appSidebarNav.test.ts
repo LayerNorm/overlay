@@ -168,3 +168,25 @@ test('agent links encode the selected path scope and merge legacy ID queries', (
     '/app/w/ws_1/agents?scope=personal&agent=agent-1',
   )
 })
+
+test('without the workspace scope (Free or Personal plan) every section is Personal, whatever the URL says', () => {
+  for (const pathname of ['/w/team/workspace/chat', '/w/team/workspace/work', '/app/files']) {
+    const state = resolveSidebarRouteState({
+      pathname,
+      searchParams: new URLSearchParams('scope=workspace&view=dms'),
+      resolveWorkspaceSurface,
+      automationsEnabled: true,
+      savedScope: 'workspace',
+      personalOnly: true,
+    })
+    assert.equal(state.scope, 'personal', pathname)
+  }
+  const chat = resolveSidebarRouteState({
+    pathname: '/w/team/workspace/chat',
+    searchParams: new URLSearchParams('view=channels'),
+    resolveWorkspaceSurface,
+    automationsEnabled: true,
+    personalOnly: true,
+  })
+  assert.notEqual(chat.chatsView, 'channels')
+})
