@@ -11,13 +11,14 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "sw
 export const metadata: Metadata = {
   metadataBase: new URL("https://overlay.works"),
   title: {
-    default: "Overlay: The AI Chief of Staff that works with your team",
+    default: "Overlay: AI teammates that work with your team",
     template: "%s | Overlay",
   },
   description:
-    "Overlay is the AI Chief of Staff that works with your team. Create, manage and deploy swarms of AI coworkers to solve your hardest problems, on the web, on Mac, in Slack and in any MCP app.",
+    "Overlay gives you AI teammates that work with your team. Create, manage and deploy swarms of AI coworkers to solve your hardest problems, on the web, on Mac, in Slack and in any MCP app.",
   applicationName: "Overlay",
   keywords: [
+    "AI teammates",
     "AI chief of staff",
     "self-driving companies",
     "control plane for AI employees",
@@ -58,9 +59,9 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: "Overlay: The AI Chief of Staff that works with your team",
+    title: "Overlay: AI teammates that work with your team",
     description:
-      "Create, manage and deploy swarms of AI coworkers to solve your hardest problems. Overlay runs them like a chief of staff, with your team.",
+      "Create, manage and deploy swarms of AI coworkers to solve your hardest problems. Overlay runs them alongside your team.",
     type: "website",
     url: "https://overlay.works",
     siteName: "Overlay",
@@ -76,9 +77,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Overlay: The AI Chief of Staff that works with your team",
+    title: "Overlay: AI teammates that work with your team",
     description:
-      "Create, manage and deploy swarms of AI coworkers to solve your hardest problems. Overlay runs them like a chief of staff, with your team.",
+      "Create, manage and deploy swarms of AI coworkers to solve your hardest problems. Overlay runs them alongside your team.",
     images: ["https://overlay.works/assets/overlay-share-linkedin-thumb.png"],
   },
 };

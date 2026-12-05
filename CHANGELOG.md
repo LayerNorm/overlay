@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Match the site's page title, search description and link previews to the new "AI teammates that work with your team" headline.
 - Change the landing page headline to "AI teammates that work with your team", so the hero leads with the agents rather than the Chief of Staff.
 - Show Data and APIs (Monid) runs as their own line in a workspace's usage breakdown instead of folding them into Models, so their cost is visible. Charges from earlier this period move to the new line too.
 - Keep long agent runs going when their context fills up. A summary that ran a little long, or one failed retry, used to stop the run with "no safe compacted continuation is available"; summaries are now shortened to fit, and when none can be made the run keeps the newest steps that fit. Also fix a run that could wait forever on "Writing the reply" after an internal fault.
