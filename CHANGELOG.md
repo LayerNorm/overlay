@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix new desktop threads jumping back to This computer after choosing Cloud, which also left some people on a "Could not open your agent" error. The Cloud choice was never saved, so the app moved the thread back and deleted the cloud one.
 - Match the site's page title, search description and link previews to the new "AI teammates that work with your team" headline.
 - Change the landing page headline to "AI teammates that work with your team", so the hero leads with the agents rather than the Chief of Staff.
 - Show Data and APIs (Monid) runs as their own line in a workspace's usage breakdown instead of folding them into Models, so their cost is visible. Charges from earlier this period move to the new line too.
