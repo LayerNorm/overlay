@@ -104,6 +104,32 @@ export function harnessReasoningSetting(
   return isKimiK3ModelId(modelId) && requested !== undefined ? 'xhigh' : requested
 }
 
+/**
+ * Writes compaction summaries for one model step. A cycle that was interrupted (or awaits reconciliation) is retried
+ * once under its own id; a cycle that already used its retry is not tried again, and the newest-history fallback keeps
+ * the run going.
+ */
+function resumableCompactionCycle(cycle: HarnessSnapshot['compaction']) {
+  return cycle && (cycle.status === 'interrupted' || cycle.status === 'awaiting_reconciliation') ? cycle : undefined
+}
+
+function summaryGenerator(
+  compaction: ReturnType<typeof createHarnessCompactionPort>,
+  resumable: ReturnType<typeof resumableCompactionCycle>,
+  receiptId: string,
+) {
+  let resumeUsed = false
+  let summaryIndex = 0
+  return ({ prompt, targetSummaryTokens }: { prompt: Parameters<typeof compaction.summarize>[0]; targetSummaryTokens: number }) => {
+    if (resumable && !resumeUsed) {
+      resumeUsed = true
+      if (resumable.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
+      return compaction.summarize(prompt, targetSummaryTokens, `${resumable.cycleId}:retry:${resumable.retryCount + 1}`)
+    }
+    return compaction.summarize(prompt, targetSummaryTokens, `summary:${receiptId}:${summaryIndex++}`)
+  }
+}
+
 export function createHarnessModelPorts(input: {
   reference: HarnessExecutionReference
   modelId: string
@@ -208,11 +234,7 @@ export function createHarnessModelPorts(input: {
       const fixedState: HarnessSnapshot = { ...state, workingSummary: '' }
       const fixedOverheadTokens = estimateContextTokens(buildHarnessStepInstructions(fixedState, request.instructionContext))
         + estimateContextTokens(request.toolDefinitions)
-      let summaryIndex = 0
-      const resumableCycle = state.compaction
-        && (state.compaction.status === 'interrupted' || state.compaction.status === 'awaiting_reconciliation')
-        ? state.compaction : undefined
-      let resumeCycleUsed = false
+      const resumableCycle = resumableCompactionCycle(state.compaction)
       const compacted = await compactHarnessPrompt({
         messages: promptMessages,
         contextWindow,
@@ -220,16 +242,7 @@ export function createHarnessModelPorts(input: {
         fixedOverheadTokens,
         previousSummary: state.workingSummary,
         estimatePromptTokens: estimateHarnessPromptTokens,
-        generateSummaryText: ({ prompt, targetSummaryTokens }) => {
-          if (resumableCycle && !resumeCycleUsed) {
-            resumeCycleUsed = true
-            // A cycle that already used its retry is not tried again: the newest-history fallback below keeps the run going.
-            if (resumableCycle.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
-            return compaction.summarize(prompt, targetSummaryTokens,
-              `${resumableCycle.cycleId}:retry:${resumableCycle.retryCount + 1}`)
-          }
-          return compaction.summarize(prompt, targetSummaryTokens, `summary:${request.receiptId}:${summaryIndex++}`)
-        },
+        generateSummaryText: summaryGenerator(compaction, resumableCycle, request.receiptId),
       })
       let messages = compacted.messages
       let responseMaxOutputTokens = maxOutputTokens
