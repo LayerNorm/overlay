@@ -59,11 +59,13 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
     setSwitching(true)
     try {
       const thread = await createSynced({ workspaceId, agentId: args.agentId })
-      // Chosen on purpose, so the desktop app doesn't move it back to this computer.
-      await setWork({
-        workspaceId, agentId: args.agentId, conversationId: thread.conversationId as Id<'conversations'>,
-        work: { computer: { kind: 'cloud' }, folders: [] },
-      }).catch(() => undefined)
+      const conversationId = thread.conversationId as Id<'conversations'>
+      // Saved on purpose, so the desktop app doesn't move it back to this computer. Without it, stay on this thread.
+      await setWork({ workspaceId, agentId: args.agentId, conversationId, work: { computer: { kind: 'cloud' }, folders: [] } })
+        .catch((error: unknown) => {
+          void removeSynced({ workspaceId, agentId: args.agentId, conversationId }).catch(() => undefined)
+          throw error
+        })
       open(thread.conversationId)
       void bridge.call('localThreads.delete', { owner, threadId: args.threadId }).catch(() => undefined)
     } catch (error) {
@@ -72,7 +74,7 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
       busy.current = false
       setSwitching(false)
     }
-  }, [bridge, createSynced, open, owner, setWork, workspaceId])
+  }, [bridge, createSynced, open, owner, removeSynced, setWork, workspaceId])
 
   const available = Boolean(bridge && owner)
   return useMemo(() => ({ available, switching, makePrivate, moveToCloud }), [available, makePrivate, moveToCloud, switching])

@@ -69,6 +69,13 @@ describe('thread work', () => {
     await expect(as('bob').mutation(set, { ...args, work: own })).rejects.toThrow(/THREAD_WORK_MAC_UNAVAILABLE/)
   })
 
+  test('choosing Cloud on a new thread is saved, so the desktop app doesn’t move it back to this computer', async () => {
+    const { as, args } = await seed()
+    const cloud = { computer: { kind: 'cloud' }, folders: [] }
+    await expect(as('alice').mutation(fn('agents/threadWork:set', 'mutation'), { ...args, work: cloud })).resolves.toEqual(cloud)
+    await expect(as('alice').query(fn('agents/threadWork:get', 'query'), args)).resolves.toEqual(cloud)
+  })
+
   test('the computer and folder are fixed after the first message', async () => {
     const { convex, as, args, folderId, conversationId } = await seed()
     const set = fn('agents/threadWork:set', 'mutation')
