@@ -2,6 +2,7 @@
 
 import { Suspense, type ReactNode } from 'react'
 import Link from 'next/link'
+import { Plug } from 'lucide-react'
 import { AuthBoundary } from '@/contexts/AuthContext'
 import { LandingThemeProvider } from '@/contexts/LandingThemeContext'
 import { BrandLockup } from '@/components/brand/BrandLockup'
@@ -12,6 +13,23 @@ function AuthBrandMark({ className = '' }: { className?: string }) {
     <Link href="/" className={`inline-flex text-(--foreground) ${className}`}>
       <BrandLockup style={{ fontSize: 20 }} />
     </Link>
+  )
+}
+
+/** Signing in on the way to `/oauth/authorize`: an AI app sent the person here to connect to Overlay. */
+export function isConnectingAppRedirect(redirectUrl: string): boolean {
+  return redirectUrl.startsWith('/oauth/authorize?') || redirectUrl.startsWith('/oauth/approve?')
+}
+
+/** Tells someone an AI app sent here why they're signing in, and that they come back to it after. */
+export function ConnectingAppNotice({ redirectUrl }: { redirectUrl: string }) {
+  if (!isConnectingAppRedirect(redirectUrl)) return null
+  const approving = redirectUrl.startsWith('/oauth/approve?')
+  return (
+    <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-(--border) bg-(--surface-subtle) px-3 py-1.5 text-xs text-(--muted)">
+      <Plug size={13} strokeWidth={1.8} aria-hidden />
+      {approving ? 'An AI app is asking you to approve a change' : 'An AI app is connecting to Overlay'}
+    </p>
   )
 }
 

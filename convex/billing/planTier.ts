@@ -1,5 +1,6 @@
 import { v } from 'convex/values'
 import { query, type QueryCtx } from '../_generated/server'
+import { requireServerSecret } from '../lib/auth'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { nativeDeploymentFeatureEnabled } from '../lib/nativeDeploymentPolicy'
 import { workspaceBillingAccountFor } from './accounts'
@@ -43,6 +44,18 @@ export const forWorkspace = query({
     } catch {
       return null
     }
+    return await workspacePlanTierFor(ctx, workspaceId)
+  },
+})
+
+const tierValidator = v.union(v.literal('free'), v.literal('personal'), v.literal('teams'), v.literal('unlimited'))
+
+/** The same tier for Overlay's server, which has already checked the caller is a member (an app connected over MCP). */
+export const forWorkspaceByServer = query({
+  args: { serverSecret: v.string(), workspaceId: v.string() },
+  returns: tierValidator,
+  handler: async (ctx, { serverSecret, workspaceId }) => {
+    requireServerSecret(serverSecret)
     return await workspacePlanTierFor(ctx, workspaceId)
   },
 })

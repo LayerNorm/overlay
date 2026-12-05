@@ -3,7 +3,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/
 import { requireServerSecret } from '../lib/auth'
 import type { Doc } from '../_generated/dataModel'
 
-const accessValidator = v.union(v.literal('read'), v.literal('write'), v.literal('full'))
+const accessValidator = v.union(v.literal('read'), v.literal('write'), v.literal('full'), v.literal('admin'))
 const kindValidator = v.union(v.literal('oauth'), v.literal('token'))
 
 const grantValidator = v.object({

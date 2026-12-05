@@ -63,6 +63,7 @@ import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { AgentAskService } from '@/server/agents/agent-asks/AgentAskService'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { McpAccessService } from '@/server/mcp/McpAccessService'
+import { McpApprovalService } from '@/server/mcp/workspace-admin/mcp-approvals'
 import { McpAgentNetworkService } from '@/server/mcp/agent-network/McpAgentNetworkService'
 import { ConvexMcpAgentNetworkRepository } from '@/server/mcp/agent-network/McpAgentNetworkRepository'
 import { stopComputerBrowserDebug } from '@/server/computers/ComputerDesktopDriver'
@@ -123,6 +124,7 @@ export interface OverlayServerContext extends OverlayProviderContext {
   workspaceAgentService: WorkspaceAgentService
   connectedAgentControlPlane: ConnectedAgentControlPlaneService
   mcpAccess: McpAccessService
+  mcpApprovals: McpApprovalService
   /** Outside agents that joined a workspace over MCP: requests, approval, rooms, and their inbox. */
   mcpAgentNetwork: McpAgentNetworkService
   agentAsks: AgentAskService
@@ -316,6 +318,16 @@ export function createOverlayServerContext(
     audit: auditService,
     onRevoked: (grantId) => mcpAgentNetwork.onGrantRevoked(grantId),
   })
+  const mcpApprovals = new McpApprovalService({
+    workspaces: workspaceService,
+    grant: (grantId) => appData.repositories.mcpGrants.get({ grantId }),
+    audit: async (action, userId, request, decision) => {
+      await auditService.record({
+        action, actorType: 'user', actorUserId: userId, outcome: 'success', resourceType: 'mcp_grant', resourceId: request.grantId,
+        metadata: { workspaceId: request.workspaceId, change: request.action.kind, decision: decision ?? null },
+      }).catch((_error: unknown) => undefined)
+    },
+  })
   const agentAsks: AgentAskService = new AgentAskService({
     collaboration: appData.repositories.conversationCollaboration,
     availability: (_workspaceId, agentIds) => mcpAgentNetwork.availability(agentIds),
@@ -425,6 +437,7 @@ export function createOverlayServerContext(
     workspaceAgentService,
     connectedAgentControlPlane,
     mcpAccess,
+    mcpApprovals,
     mcpAgentNetwork,
     agentAsks,
     managedAgentSandboxBilling,

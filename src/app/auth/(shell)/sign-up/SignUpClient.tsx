@@ -5,7 +5,7 @@ import { Button, Input } from '@overlay/ui/primitives'
 import { useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { LandingAuthPageChrome } from '../../_components/AuthPageChrome'
+import { ConnectingAppNotice, LandingAuthPageChrome } from '../../_components/AuthPageChrome'
 import { sanitizeClientAuthRedirect } from '@/shared/auth/auth-redirect'
 import {
   persistMobilePkceChallengeFromUrl,
@@ -458,6 +458,7 @@ export function SignUpClient({
   return (
     <LandingAuthPageChrome>
       <div>
+        <ConnectingAppNotice redirectUrl={redirectUrl} />
         <h1 className={`text-2xl font-serif mb-2 ${labelText}`}>
           {showPasswordSignUp ? 'Create your account' : 'Sign in with SSO'}
         </h1>

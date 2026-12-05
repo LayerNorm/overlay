@@ -5,6 +5,13 @@
 - [ ] **Find out why each cloud Computer call takes about 4 seconds** (added 2026-11-30). On a preview, a 2 ms command started about 4 seconds after the one before it. Measure each part: access checks (`authorized-tools.ts`, `native-tool-steps.ts`), the Workflow step, the Computer lease, and the provider starting the command and checking for its result (Box checks every 750 ms, `packages/overlay-sandbox-runtime/src/box.ts`). Don't weaken access checks. Background: Phase 4 in `internal/plans/CODING_TOOLS_PLAN.md`.
 - [ ] **Try codemode: agents write a short script that calls their tools** (added 2026-12-02). Like [pi's `codemode`](https://docs.pi.dev/latest/cli#tools), a script in a sandbox (pi uses QuickJS) calls tools, MCP tools included, runs them in parallel, and filters large output so only the result reaches the model. This saves calls and context, and lets people and agents build their own workflows from existing tools. Every call inside a script must still go through the same access checks, approvals, locks and billing as a direct call. Background: `internal/plans/CODING_AGENT_PARITY_PLAN.md`.
 
+## Agents as the way in (MCP gateway)
+
+Shipped: `internal/develop/mcp-access.md` ("Agents as the way in").
+
+- [ ] **Pay for a plan inside the connection flow** (added 2026-12-05). Today a workspace made on the consent page starts on Free and the agent sends a Billing link later (`start_plan_change`). Paying during sign-up would need a checkout `returnTo` that comes back to `/oauth/authorize` with the request, and the checkout check that the billing page runs now.
+- [ ] **Show approval requests in Overlay too** (added 2026-12-05). Role changes and removals reach the person only as the link the agent gives them. A notification or a card in Settings → Connected apps would let them approve without it.
+
 ## Overlay in Slack (needs Divyansh)
 
 Plan: `internal/plans/SLACK_WORKSPACE_OVERLAY_PLAN.md`. Setup and status: `internal/develop/slack-integration.md`.
