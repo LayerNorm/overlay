@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import { preloadWhenIdle } from '@/shared/app/preload-when-idle'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
+import { NewAgentDialog, replaceThreadAddress } from './AgentConversationWorkspace.lazy'
 import { AssignmentsPanel } from '@/features/chat/components/AssignmentsPanel'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
@@ -45,19 +45,13 @@ import { openAgentComputerControl } from '../lib/agent-computer-control'
 import { captureNavigationIntent } from '@/shared/app/navigation-intent'
 import { useOnboardingHandoffReady } from '@/components/providers/OnboardingHandoff'
 
-// Private threads (desktop app only) and the new-agent dialog load on first use, not with every agent page.
+// Private threads run only in the desktop app; their code loads on first use.
 const PrivateThreadExperience = dynamic(
   () => import('@/features/chat/components/private-threads/PrivateThreadExperience')
     .then((module) => ({ default: module.PrivateThreadExperience })),
   { loading: () => <ConversationRouteSkeleton /> },
 )
-const loadNewAgentDialog = () => import('./NewAgentDialog')
-const NewAgentDialog = dynamic(
-  () => loadNewAgentDialog().then((module) => ({ default: module.NewAgentDialog })),
-  { loading: () => null },
-)
-// Ready by the time someone clicks New agent, without competing with startup.
-preloadWhenIdle(loadNewAgentDialog)
+
 
 type EditorMode = 'new' | 'edit' | null
 
@@ -131,20 +125,6 @@ function useWorkspaceAgentDirectory(
     loadError: live.status === 'unavailable' ? 'Could not load your agents. Check your connection and retry.' : null,
     refreshing: false,
   }
-}
-
-/**
- * Records the opened thread in the address. When only the query changes the page already has everything it needs, so
- * the address is updated in place (Next keeps `useSearchParams` in step) instead of asking the server to render the
- * same page again, which was a full extra round trip before the first thread appeared.
- */
-function replaceThreadAddress(router: { replace(href: string): void }, href: string): void {
-  const next = new URL(href, window.location.href)
-  if (next.origin === window.location.origin && next.pathname === window.location.pathname) {
-    window.history.replaceState(null, '', `${next.pathname}${next.search}${next.hash}`)
-    return
-  }
-  router.replace(href)
 }
 
 /** Opens the picked agent's conversation. Own budget, kept out of the component. */
@@ -347,9 +327,6 @@ function AgentConversationWorkspaceContent() {
   }
 
   const [createOpen, setCreateOpen] = useState(false)
-  // The dialog's code loads the first time it opens and then stays mounted, so closing it still animates.
-  const [createEverOpened, setCreateEverOpened] = useState(false)
-  if (createOpen && !createEverOpened) setCreateEverOpened(true)
 
   // "New agent" opens the creation dialog; nothing is created until the
   // person confirms.
@@ -432,7 +409,7 @@ function AgentConversationWorkspaceContent() {
   // as a plain sibling stacks it under the content instead of beside it.
   const sideEditor = panelMode === 'side' ? editor : null
   const dialogEditor = panelMode === 'dialog' ? editor : null
-  const createDialog = createEverOpened && (
+  const createDialog = (
     <NewAgentDialog
       open={createOpen}
       workspaceId={activeWorkspaceId}
