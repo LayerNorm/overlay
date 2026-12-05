@@ -1,6 +1,6 @@
 FROM oven/bun:1.4.5 AS bun
 
-FROM node:22-bookworm AS deps
+FROM node:22.23.5-bookworm AS deps
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -16,7 +16,7 @@ COPY apps/mobile/package.json ./apps/mobile/
 # The web app and every shared package: `next build` type-checks all of packages/, used by web or not.
 RUN bun install --frozen-lockfile --filter getoverlay-landing --filter './packages/*'
 
-FROM node:22-bookworm AS builder
+FROM node:22.23.5-bookworm AS builder
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -28,7 +28,7 @@ COPY --from=deps /app/packages ./packages
 COPY . .
 RUN bun run build
 
-FROM node:22-bookworm-slim AS runner
+FROM node:22.23.5-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

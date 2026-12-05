@@ -91,9 +91,15 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 | Mobile | `bun run --filter '@layernorm/overlay-agent-*' build` once, then in `apps/mobile`: `bun run check`, `node scripts/lint-mobile.cjs`, node tests, `bun run test:native-transcript`, `bunx expo export` + asset verification | `Mobile app` (`apps/mobile/**`, `packages/**`, `src/shared/**`, `src/features/automations/**`, `convex/**`, `bun.lock`) | EAS Build from `apps/mobile`: EAS installs the workspace with Bun (`bun` in `eas.json`); `eas-build-post-install` builds the agent packages and shared Markdown CSS |
 | Chrome | in `apps/chrome`: `bun run check`; bridge contract: `bun run --cwd packages/overlay-chrome-bridge test` | `Chrome extension` (`apps/chrome/**`, `packages/overlay-chrome-bridge/**`, `bun.lock`) | Built `dist/` loaded unpacked (frames overlay.works; `VITE_OVERLAY_APP_ORIGIN` selects a preview or localhost); no store release yet |
 
-Every workflow installs through `.github/actions/ci-dependencies` (pinned Node.js, Bun from
-`package.json`, Bun's download cache, `bun install --frozen-lockfile`); signed desktop
-releases install without a restored cache.
+Monorepo installs go through `.github/actions/ci-dependencies` (Bun from `package.json`,
+Bun's download cache, `bun install --frozen-lockfile`). The action pins Node.js 22 to
+22.23.5 and Node.js 24 to 24.22.3. 22.23.5 bundles OpenSSL 3.5, which keeps Node's
+default key shares (`X25519MLKEM768` and `X25519`); do not float Node 22 or set
+`ecdhCurve` or a cipher list. Desktop release and preview recovery pass that same
+22.23.5 patch to `actions/setup-node`. Web and self-host images use `node:22.23.5`.
+`vercel.json` `services.*.runtime` accepts a lambda major such as `nodejs22.x`, not a
+patch, so it does not pin the function runtime; Vercel's Node 22 runtime already offers
+the hybrid. Signed desktop releases install without a restored cache.
 
 - Root lint (`eslint.config.mjs` ignores `apps/**`), typecheck (`tsconfig.json` excludes
   `apps`), the test runner (`scripts/ci/run-all-tests.mjs` skips `apps/desktop|mobile|chrome`),
