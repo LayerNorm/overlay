@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Better Auth session JWTs are now generated as 3072-bit RS256 keys instead of 2048. Better Auth and Convex still have no ML-DSA algorithm, so this is the larger-RSA stopgap, and Better Auth's own rotation keeps a replaced key in the JWKS for 30 days.
 - Pin CI, release, and container Node.js 22 to 22.23.5 so outbound TLS stays on OpenSSL 3.5's default hybrid key agreement instead of a floating older 22. The self-hosted Convex example now requires Postgres TLS unless you turn that off for the bundled local database, and its public origins stay HTTPS except on localhost.
 - Split three long functions (tool result text, model step preparation, adding a provider connection) so the code complexity check, which was failing on main, passes again. Behavior is unchanged.
 - Replace the single $8 plan and its free trial with four plans: Free (Desktop with your own models), Personal from $8 a month, Teams from $50 a month and Enterprise (talk to the founder). Only Teams can invite people or use the workspace scope, and owners can switch between Personal and Teams or change the amount with Change plan in Billing; the difference is charged or credited right away. The pricing page, onboarding and Billing show the new plans.

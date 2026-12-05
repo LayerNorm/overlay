@@ -83,8 +83,15 @@ export function createBetterAuthOptions(
           jwksPath: BETTER_AUTH_JWKS_PATH,
           keyPairConfig: {
             alg: 'RS256',
-            modulusLength: 2048,
+            // 3072-bit stopgap. Better Auth 1.7.16 has no ML-DSA key algorithm,
+            // and Convex customJwt accepts only RS256 and ES256.
+            modulusLength: 3072,
           },
+          // Library rotation. A key minted with this set expires after the
+          // interval, and the JWKS keeps it for gracePeriod after that. A key
+          // already stored with no expiresAt is not replaced.
+          rotationInterval: 60 * 60 * 24 * 90,
+          gracePeriod: 60 * 60 * 24 * 30,
         },
         jwt: {
           issuer: resolved.jwtIssuer,

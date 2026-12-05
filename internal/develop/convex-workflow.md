@@ -269,7 +269,9 @@ fallbacks. Set `OVERLAY_PROVIDER_AUTH` explicitly before the backend upgrade:
 PR backend before auth evaluation; Production is never touched by this preflight.
 
 OIDC requires `OIDC_ISSUER_URL` and the effective `OIDC_AUDIENCE`, matching the JWT
-exactly. Better Auth uses RS256 and requires explicit `BETTER_AUTH_URL`,
+exactly. Better Auth signs session JWTs with RS256 and a 3072-bit modulus, a
+stopgap until Better Auth and Convex customJwt offer ML-DSA, and requires
+explicit `BETTER_AUTH_URL`,
 `BETTER_AUTH_JWT_ISSUER`, `BETTER_AUTH_JWT_AUDIENCE` and `BETTER_AUTH_JWKS_URL`.
 Resolve defaults and aliases from the web configuration before setting these
 backend values. Only selected-provider settings are read. Only the
