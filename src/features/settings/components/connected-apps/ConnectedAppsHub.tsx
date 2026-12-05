@@ -1,7 +1,6 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { useConvexAuth, useQuery } from 'convex/react'
 import { ChevronRight, MessageSquareMore, Plug } from 'lucide-react'
 import { unstyledButton } from '@overlay/ui/control-reset'
@@ -14,6 +13,7 @@ import { ConnectedAppsSettings } from '../ConnectedAppsSettings'
 import { GitHubSettings } from './GitHubSettings'
 import { SlackSettings } from './SlackSettings'
 import { api } from '../../../../../convex/_generated/api'
+import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
 
 export const CONNECTED_APPS_HREF = '/app/settings?section=connected-apps'
 
@@ -32,7 +32,7 @@ export function connectedAppHeader(section: string, app: string | null | undefin
 
 /** Settings › Connected apps: the list of apps, or one app's page when ?app= is set. */
 export function ConnectedAppsHub() {
-  const app = useSearchParams()?.get('app')
+  const app = useSettingsParams().get('app')
   if (app === 'github') return <GitHubSettings />
   if (app === 'slack') return <SlackSettings />
   if (app === 'mcp') return <ConnectedAppsSettings />
@@ -42,7 +42,7 @@ export function ConnectedAppsHub() {
 const plural = (count: number, one: string, many: string) => count + ' ' + (count === 1 ? one : many)
 
 function ConnectedAppsList() {
-  const router = useRouter()
+  const navigate = useSettingsNavigate()
   const { activeWorkspaceId } = useWorkspace()
   const { isAuthenticated, isLoading } = useConvexAuth()
   const args = activeWorkspaceId && isAuthenticated && !isLoading ? { workspaceId: activeWorkspaceId } : 'skip'
@@ -70,7 +70,7 @@ function ConnectedAppsList() {
           key={app.id}
           variant="ghost"
           type="button"
-          onClick={() => router.push(CONNECTED_APPS_HREF + '&app=' + app.id)}
+          onClick={() => navigate(CONNECTED_APPS_HREF + '&app=' + app.id)}
           className={unstyledButton('flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors hover:bg-(--surface-muted)')}
         >
           <span className="flex min-w-0 items-start gap-3">

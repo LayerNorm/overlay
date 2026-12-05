@@ -98,6 +98,17 @@ response runs" in `interface-design.md`). Steering stops each generating
 reply, including one that appears after the request, then sends the message.
 Side-thread replies do not count as running for the main composer.
 
+Opening a chat, agent room or private thread puts the cursor in its composer, and `/`
+outside another text field jumps there (`src/features/chat/components/chat/useComposerFocus.ts`).
+Focus is left alone on touch screens, under an open dialog and when another field has it.
+
+A reply that could not start for a billing reason (`budget_exhausted`,
+`subscription_required`, `payment_pending`, `billing_suspended`) shows the collapsed
+"I ran into an error!" line (its reason one click away) with one button that opens Settings › Workspace › Billing (`billingRecoveryAction` in
+`src/features/chat/components/collaboration/billing-recovery.ts`). `upgrade=1` opens
+Choose a plan when the workspace has no plan; a paid workspace lands on its credits and
+top-ups.
+
 ## Thread panel
 
 The right panel of an agent thread (`ThreadPanel`, rendered by

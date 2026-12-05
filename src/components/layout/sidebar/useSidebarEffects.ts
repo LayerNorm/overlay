@@ -1,5 +1,6 @@
 'use client'
 
+import { openSettings } from '@/shared/app/settings-location'
 import { useLiveWorkspaceEntitlements } from '@/hooks/use-billing'
 import { useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
@@ -142,11 +143,10 @@ export function useSidebarNavHotkeys({
       if (settingsPathActive) return
       if (isGuestConfirmed) { requireAuth('settings'); return }
       closeMobileDrawer()
-      setPendingNav({ href: '/app/settings', fromPath: pathname })
-      router.push('/app/settings')
+      openSettings()
     },
     NAV_HOTKEY_OPTIONS,
-    [isGuestConfirmed, pathname, requireAuth, router, settingsPathActive],
+    [closeMobileDrawer, isGuestConfirmed, requireAuth, settingsPathActive],
   )
 
   useHotkeys(

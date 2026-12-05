@@ -25,6 +25,8 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   '/api/auth/convex-policy': ['GET'],
   '/api/auth/desktop-link': ['GET', 'POST'],
   '/api/auth/forgot-password': ['POST'],
+  // Signed-in entry redirect; reads the session and only ever answers with a same-origin 307.
+  '/api/auth/landing': ['GET'],
   '/api/auth/native/authorize': ['POST'],
   '/api/auth/native/exchange': ['POST'],
   '/api/auth/native/refresh': ['POST'],

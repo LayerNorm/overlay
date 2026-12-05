@@ -245,3 +245,29 @@ test('only this site and the Chrome extension side panel may frame the app, even
   assert.equal(enforced, `frame-ancestors 'self' ${CHROME_EXTENSION_ORIGIN}`)
   assert.match(response.headers.get('content-security-policy-report-only') ?? '', new RegExp(`frame-ancestors 'self' ${CHROME_EXTENSION_ORIGIN};`))
 })
+
+test('a signed-in visit to / or /app goes straight to the landing redirect; guests and queries render as before', async () => {
+  process.env.AUTH_PROVIDER = 'workos'
+  const payload = 'synthetic-session-payload'
+  const signature = createHmac('sha256', secret).update(payload).digest('hex')
+  const signedIn = { cookie: `overlay_session=${payload}.${signature}` }
+  const rewriteOf = (response: Response) => response.headers.get('x-middleware-rewrite')
+
+  const root = await proxy(new NextRequest(origin + '/', { headers: signedIn }))
+  assert.equal(new URL(rewriteOf(root)!).pathname, '/api/auth/landing')
+  assert.equal(new URL(rewriteOf(root)!).searchParams.get('from'), 'root')
+  const app = await proxy(new NextRequest(origin + '/app', { headers: signedIn }))
+  assert.equal(new URL(rewriteOf(app)!).pathname, '/api/auth/landing')
+  assert.equal(new URL(rewriteOf(app)!).searchParams.get('from'), null)
+
+  for (const [url, headers] of [
+    ['/', {}],
+    ['/', { cookie: 'overlay_session=invalid.signature' }],
+    ['/app', {}],
+    ['/app?signin=nav', signedIn],
+    ['/app/agents', signedIn],
+  ] as const) {
+    const response = await proxy(new NextRequest(origin + url, { headers }))
+    assert.notEqual(rewriteOf(response) && new URL(rewriteOf(response)!).pathname, '/api/auth/landing', url)
+  }
+})

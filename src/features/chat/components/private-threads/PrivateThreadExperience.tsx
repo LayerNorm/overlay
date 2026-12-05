@@ -1,5 +1,6 @@
 'use client'
 
+import { openSettings } from '@/shared/app/settings-location'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
@@ -25,6 +26,7 @@ import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
+import { useFocusComposerOnOpen, useSlashFocusesComposer } from '../chat/useComposerFocus'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
@@ -191,6 +193,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [input, setInput] = useState('')
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
+  useSlashFocusesComposer(textareaRef)
+  useFocusComposerOnOpen(textareaRef, threadId)
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
   const send = useCallback(() => {
     if (running || !turnSettings) return
@@ -442,13 +446,12 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
 }
 
 function AddKeyNotice({ text }: { text: string }) {
-  const router = useRouter()
   return (
     <div className="mx-auto w-full max-w-[896px] px-3 lg:px-0">
       <div role="note" className="mx-3 mb-1 flex items-center gap-3 rounded-xl border border-(--border) bg-(--surface-subtle) px-3 py-2 sm:mx-4">
         <KeyRound size={14} strokeWidth={1.75} className="shrink-0 text-(--muted)" />
         <p className="min-w-0 flex-1 text-xs leading-relaxed text-(--muted)">{text}</p>
-        <Button variant="ghost" size="xs" className="shrink-0 text-xs" onClick={() => router.push('/app/settings?section=desktop')}>Set up</Button>
+        <Button variant="ghost" size="xs" className="shrink-0 text-xs" onClick={() => openSettings('/app/settings?section=desktop')}>Set up</Button>
       </div>
     </div>
   )

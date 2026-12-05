@@ -3,7 +3,7 @@
 import { Button, toast } from '@overlay/ui/primitives'
 
 import { useCallback, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useSettingsParams } from '@/components/settings/settings-location-context'
 import { AlertCircle, KeyRound, Loader2, Plus } from 'lucide-react'
 import { ConfirmDialog } from '@overlay/ui/overlays'
 import {
@@ -43,7 +43,7 @@ export function ProviderConnectionsSetting() {
   const { models: gatewayModels, isLoading: gatewayLoading, refresh: refreshGateway } = useGatewayModelCatalog()
   const { settings, isSaving, updateSettings } = useAppSettings()
   const [openedDialog, setDialog] = useState<DialogState>(null)
-  const reconnectId = useSearchParams()?.get('reconnect')
+  const reconnectId = useSettingsParams().get('reconnect')
   const [dismissedReconnectId, setDismissedReconnectId] = useState<string | null>(null)
   const reconnectTarget = reconnectId && reconnectId !== dismissedReconnectId
     ? connections.find((connection) => connection._id === reconnectId && connection.authKind === 'subscription')

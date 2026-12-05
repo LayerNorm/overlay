@@ -1,7 +1,7 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { FileListSkeleton, SettingsSectionSkeleton } from '@overlay/ui/feedback'
+import { FileListSkeleton } from '@overlay/ui/feedback'
 import { AppScreenBody, AppScreenShell } from '@overlay/modules-react/shell'
 import { ExtensionCatalogPageSkeleton } from '@overlay/modules-react/extensions'
 import { KnowledgeFileCardsSkeleton } from '@overlay/modules-react/knowledge'
@@ -39,22 +39,6 @@ export function FilesRouteSkeleton({ layout = 'list' }: { layout?: FilesRouteSke
         {layout === 'cards' ? <KnowledgeFileCardsSkeleton /> : <FileListSkeleton />}
       </div>
     </div>
-  )
-}
-
-/** A header title that is not known until the page loads (the open settings section, for example). */
-const pendingTitle = <span className="flex h-5 items-center"><span className="ui-skeleton-line block h-3 w-20 rounded-sm" /></span>
-
-/** Settings: the `SettingsPageShell` frame (header `px-6` under the Settings breadcrumb, `max-w-3xl` column) around one group. */
-export function SettingsRouteSkeleton() {
-  return (
-    <AppScreenShell header={<RouteSkeletonHeader title={pendingTitle} breadcrumbs={[{ label: 'Settings' }]} className="px-6" />}>
-      <AppScreenBody padding="none" maxWidth="none" className="px-6 py-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-          <SettingsSectionSkeleton />
-        </div>
-      </AppScreenBody>
-    </AppScreenShell>
   )
 }
 
