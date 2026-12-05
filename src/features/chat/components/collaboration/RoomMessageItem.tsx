@@ -11,6 +11,7 @@ import {
 } from 'react'
 import {
   Bookmark,
+  CreditCard,
   FileText,
   Flag,
   Link2,
@@ -43,6 +44,8 @@ import type { NativeAgentApproval } from '@/shared/agents/native-agent-approval'
 import type { NativeAgentInput } from '@/shared/agents/native-agent-input'
 import type { FolderSavesData } from '@/shared/agents/folder-saves'
 import { FolderSavesCard } from '../thread-work/FolderSavesCard'
+import { openSettings } from '@/shared/app/settings-location'
+import { billingRecoveryAction } from './billing-recovery'
 import { ResponseAssignments } from '../AgentAssignmentSubscription'
 
 export type RoomMessageReaction = {
@@ -104,6 +107,8 @@ export type RoomMessageView = {
   plan?: readonly RunPlanStep[]
   planPhase?: RunPlanPhase
   generationError?: string
+  /** The stored failure code, such as `budget_exhausted`, when the reply failed. */
+  generationErrorCode?: string
   /** Persisted turn time for agent messages (assistant row createdAt→updatedAt). */
   workedDurationMs?: number
 }
@@ -764,8 +769,24 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
       {message.nativeApproval ? <NativeAgentApprovalCard key={message.nativeApproval.token} approval={message.nativeApproval} /> : null}
       {message.nativeInput ? <NativeAgentInputCard key={message.nativeInput.token} request={message.nativeInput} /> : null}
       {message.folderSaves ? <FolderSavesCard data={message.folderSaves} /> : null}
-      {message.generationError ? <p className="mt-2 text-sm text-destructive" role="alert">{message.generationError}</p> : null}
+      {message.generationError ? <GenerationErrorLine message={message.generationError} code={message.generationErrorCode} /> : null}
     </>
+  )
+}
+
+/** The short failure reason under a failed reply; billing failures add the way to fix them. */
+function GenerationErrorLine({ message, code }: { message: string; code: string | undefined }) {
+  const recovery = billingRecoveryAction(code)
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <p className="text-sm text-destructive" role="alert">{message}</p>
+      {recovery ? (
+        <Button variant="secondary" size="sm" onClick={() => openSettings(recovery.href)}>
+          <CreditCard size={13} />
+          {recovery.label}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 
