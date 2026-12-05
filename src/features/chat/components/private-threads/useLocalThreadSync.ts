@@ -11,6 +11,7 @@ import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL, localThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import { approveThisComputerFolder, folderName } from '@/components/desktop/this-computer'
+import { FREE_PLAN_LIMIT_MESSAGES, freePlanLimitCode } from '@/shared/billing/free-plan-limit-errors'
 import type { LocalThread } from './private-thread-types'
 
 /**
@@ -23,8 +24,12 @@ import type { LocalThread } from './private-thread-types'
 export type SyncChoice = 'thread' | 'folder'
 type Manifest = Record<string, { sha256: string; fileId: string }>
 
-const errorText = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] || fallback : fallback
+const errorText = (error: unknown, fallback: string) => {
+  // Free's sync limit says what to do; the switch stays off because no copy was made.
+  const limit = freePlanLimitCode(error)
+  if (limit) return FREE_PLAN_LIMIT_MESSAGES[limit]
+  return error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] || fallback : fallback
+}
 
 /** Every message from `fromId` (inclusive) to the end, oldest first; the whole thread without it. */
 async function readFrom(

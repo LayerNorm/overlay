@@ -296,6 +296,8 @@ export interface UnifiedSidebarProps {
   activityOnly?: boolean
   onToggleActivity?: () => void
   scope: PanelScope
+  /** Show the Workspace | Personal switch. Off when the workspace has no Workspace mode (Free or Personal plan). */
+  modeSwitch?: boolean
   account: ReactNode
   /** A setup checklist, above the account. */
   setup?: ReactNode
@@ -416,6 +418,7 @@ export function UnifiedSidebar({
   activityOnly,
   onToggleActivity,
   scope,
+  modeSwitch = true,
   account,
   setup,
   keyboardShortcut = false,
@@ -472,7 +475,7 @@ export function UnifiedSidebar({
     >
       {resizable && !collapsed ? <PanelResizeHandle edge="right" width={width} onResize={setWidth} onResizingChange={setResizing} livePreview minWidth={220} maxWidth={420} label="Resize left sidebar" /> : null}
       <SidebarHeaderBar brand={brand} collapsed={collapsed} onCollapsedChange={onCollapsedChange} onSearch={settingsNav ? null : onSearch} activityOnly={activityOnly} onToggleActivity={settingsNav ? undefined : onToggleActivity} />
-      {collapsed || settingsNav ? null : <ScopeToggle scope={scope} onChange={changeScope} />}
+      {collapsed || settingsNav || !modeSwitch ? null : <ScopeToggle scope={scope} onChange={changeScope} />}
       {settingsNav ? (
         <SidebarContent>
           <SettingsSidebarNav nav={settingsNav} collapsed={collapsed} onBack={settingsBack?.onSelect} settingsGroups={settingsGroups} />

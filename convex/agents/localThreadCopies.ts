@@ -6,6 +6,9 @@ import type { Doc, Id } from '../_generated/dataModel'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireServerSecret } from '../lib/auth'
 import { createAgentThread } from './agentThreads'
+import { workspacePlanTierFor } from '../billing/planTier'
+import { FREE_PLAN_SYNCED_THREAD_LIMIT } from '../../src/shared/billing/billing-pricing'
+import { FREE_SYNC_LIMIT } from '../../src/shared/billing/free-plan-limit-errors'
 import {
   LOCAL_THREAD_COPY_MAX_BODY_CHARACTERS,
   LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL,
@@ -108,6 +111,14 @@ export const start = mutation({
       if (existing.workspaceId !== args.workspaceId) throw new ConvexError('THREAD_NOT_FOUND')
       await ctx.db.patch(existing._id, { title, folderMode: args.folderMode, folderName: args.folderName?.slice(0, 255), updatedAt: now })
       return existing._id
+    }
+    // Free syncs a limited number of threads per person in the workspace. Copies are deleted when Sync is turned off,
+    // so every row counts.
+    if (await workspacePlanTierFor(ctx, args.workspaceId) === 'free') {
+      const synced = await ctx.db.query('localThreadCopies')
+        .withIndex('by_workspaceId_userId_updatedAt', q => q.eq('workspaceId', args.workspaceId).eq('userId', viewer.userId))
+        .take(FREE_PLAN_SYNCED_THREAD_LIMIT)
+      if (synced.length >= FREE_PLAN_SYNCED_THREAD_LIMIT) throw new ConvexError(FREE_SYNC_LIMIT)
     }
     if (args.environmentId) {
       const environment = await ctx.db.query('agentEnvironments')

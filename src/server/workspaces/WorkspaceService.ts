@@ -63,6 +63,7 @@ export class WorkspaceServiceError extends Error {
       | 'invitation_invalid'
       | 'last_owner'
       | 'not_found'
+      | 'teams_plan_required'
       | 'validation',
   ) {
     super(message)
@@ -683,7 +684,7 @@ export class WorkspaceService {
     const expiresAt = args.expiresAt
       ?? now + (this.options.invitationTtlMs ?? 7 * 24 * 60 * 60 * 1_000)
     if (expiresAt <= now) throw validation('Invitation expiry must be in the future')
-    const invitation = await this.repository.createInvitationReplacingPending({
+    const invitation = await withTeamsPlanError(() => this.repository.createInvitationReplacingPending({
       id: this.id(),
       workspaceId: actor.workspace.id,
       email,
@@ -691,7 +692,7 @@ export class WorkspaceService {
       invitedByPrincipalId: actor.principal.id,
       expiresAt,
       now,
-    })
+    }))
     await this.publishInvitationSent({
       actorUserId: args.actorUserId,
       invitation,
@@ -753,6 +754,13 @@ export class WorkspaceService {
     if (result.status === 'not_pending') {
       throw new WorkspaceServiceError('Invitation is no longer available', 409, 'invitation_invalid')
     }
+    if (result.status === 'teams_plan_required') {
+      throw new WorkspaceServiceError(
+        'This workspace can\'t add people on its current plan. Ask an owner to change the plan to Teams in Workspace → Billing.',
+        402,
+        'teams_plan_required',
+      )
+    }
     throw notFound('Invitation not found')
   }
 
@@ -803,7 +811,7 @@ export class WorkspaceService {
       throw new WorkspaceServiceError('Invitation can no longer be resent', 409, 'conflict')
     }
     const now = this.now()
-    const invitation = await this.repository.createInvitationReplacingPending({
+    const invitation = await withTeamsPlanError(() => this.repository.createInvitationReplacingPending({
       id: this.id(),
       workspaceId: actor.workspace.id,
       email: existing.email,
@@ -811,7 +819,7 @@ export class WorkspaceService {
       invitedByPrincipalId: actor.principal.id,
       expiresAt: now + (this.options.invitationTtlMs ?? 7 * 24 * 60 * 60 * 1_000),
       now,
-    })
+    }))
     await this.publishInvitationSent({
       actorUserId: args.actorUserId,
       invitation,
@@ -1169,6 +1177,22 @@ function hasWorkspaceHandleConflict(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return message.includes('WORKSPACE_HANDLE_ALREADY_EXISTS')
     || message.includes('WORKSPACE_SLUG_ALREADY_EXISTS')
+}
+
+/** Convex refuses invitations (`TEAMS_PLAN_REQUIRED`) unless the workspace is on Teams or has billing off. */
+export const TEAMS_PLAN_INVITE_MESSAGE =
+  'Inviting people needs the Teams plan. An owner can change the plan in Workspace → Billing.'
+
+async function withTeamsPlanError<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (message.includes('TEAMS_PLAN_REQUIRED')) {
+      throw new WorkspaceServiceError(TEAMS_PLAN_INVITE_MESSAGE, 402, 'teams_plan_required')
+    }
+    throw error
+  }
 }
 
 function forbidden(): WorkspaceServiceError {

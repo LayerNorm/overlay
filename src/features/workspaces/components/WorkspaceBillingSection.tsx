@@ -8,13 +8,13 @@ import type { WorkspaceBillingSummaryResponse, WorkspaceSummary } from '@overlay
 import { currentLegalAcceptancePayload } from '@/shared/legal/legal-documents'
 import type { WorkspaceManagementClient } from '@/shared/workspaces/types'
 import {
-  PAID_PLAN_MAX_AMOUNT_CENTS,
-  PAID_PLAN_MIN_AMOUNT_CENTS,
+  FREE_PLAN_LIMIT_LABELS,
+  PLAN_TIER_MIN_AMOUNT_CENTS,
   TOP_UP_MAX_AMOUNT_CENTS,
   TOP_UP_MIN_AMOUNT_CENTS,
+  type PaidPlanTier,
 } from '@/shared/billing/billing-pricing'
 import { isWorkspaceTrial } from '@/shared/billing/execution-access'
-import { TRIAL_REFUSED_MESSAGES, trialTerms } from '@/shared/billing/trial-copy'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { publicEnv } from '@/shared/env/public-env'
 import { PREVIEW_ORIGIN_PATTERN } from '@/shared/web/preview-origin'
@@ -22,6 +22,7 @@ import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { DollarAmountInput } from './DollarAmountInput'
 import { WorkspaceAutoTopUpCard } from './WorkspaceAutoTopUpCard'
 import { WorkspaceTrialCard } from './WorkspaceTrialCard'
+import { PLAN_TIER_COPY, WorkspacePlanPicker } from './WorkspacePlanPicker'
 import { WorkspaceUsagePanel } from './WorkspaceUsagePanel'
 import { WorkspaceMemberSpendCard } from './WorkspaceMemberSpendCard'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
@@ -81,14 +82,17 @@ function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: Works
     : live === null ? { status: 'error', message: 'You no longer have access to this workspace.' }
       : { status: 'ready', summary: live }), [live])
   const [busy, setBusy] = useState<string | null>(null)
-  const [planAmountCents, setPlanAmountCents] = useState(800)
+  const [plan, setPlan] = useState<{ tier: PaidPlanTier; amountCents: number }>({ tier: 'personal', amountCents: PLAN_TIER_MIN_AMOUNT_CENTS.personal })
   const [topUpAmountCents, setTopUpAmountCents] = useState(800)
-  // The plan amount starts at the current plan once it is known, then stays the person's choice.
-  const [planAmountSeeded, setPlanAmountSeeded] = useState(false)
-  if (live && !planAmountSeeded) {
-    setPlanAmountSeeded(true)
-    if (live.subscription.planAmountCents >= 800) setPlanAmountCents(live.subscription.planAmountCents)
+  // The plan starts at the current plan once it is known, then stays the person's choice.
+  const [planSeeded, setPlanSeeded] = useState(false)
+  if (live && !planSeeded) {
+    setPlanSeeded(true)
+    if (live.subscription.planKind === 'paid') {
+      setPlan({ tier: live.subscription.planTier ?? 'personal', amountCents: Math.max(live.subscription.planAmountCents, PLAN_TIER_MIN_AMOUNT_CENTS.personal) })
+    }
   }
+  const [changePlanOpen, setChangePlanOpen] = useState(false)
   const [acceptedCheckoutTerms, setAcceptedCheckoutTerms] = useState(false)
   const [upgradeDialogOpen, setUpgradeDialogOpen] = useState(false)
   const handledUpgradeParamRef = useRef(false)
@@ -121,7 +125,7 @@ function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: Works
     void client
       .verifyBillingCheckout(workspace.id, { kind, sessionId })
       .then((result) => {
-        toast.success(kind === 'paid_plan' ? (result.amountCents > 0 ? 'Workspace subscription activated.' : 'Your free trial has started.') : 'Workspace credits added.')
+        toast.success(kind === 'paid_plan' ? (result.amountCents > 0 ? 'Your plan is active.' : 'Your free trial has started.') : 'Workspace credits added.')
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : 'Checkout verification failed.'))
       .finally(() => {
@@ -153,8 +157,10 @@ function useWorkspaceBilling(client: WorkspaceManagementClient, workspace: Works
   return {
     state,
     busy,
-    planAmountCents,
-    setPlanAmountCents,
+    plan,
+    setPlan,
+    changePlanOpen,
+    setChangePlanOpen,
     topUpAmountCents,
     setTopUpAmountCents,
     acceptedCheckoutTerms,
@@ -227,22 +233,19 @@ function WalletSetupCard({
   onUpgrade: () => void
   onPreviewTestPlan?: () => void
 }) {
-  const refused = summary.trial?.refused
   return (
     <div className="rounded-xl border border-(--border) p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-(--foreground)">{summary.trial?.available ? 'Free trial' : 'Workspace setup'}</p>
+          <p className="text-sm font-medium text-(--foreground)">Free</p>
           <p className="mt-1 max-w-xl text-xs leading-5 text-(--muted)">
-            {refused ? TRIAL_REFUSED_MESSAGES[refused]
-              : summary.trial?.available ? trialTerms(PAID_PLAN_MIN_AMOUNT_CENTS)
-                : 'Set up your workspace before payment. Model execution starts after the $8/month usage credit is active; bring your own model credentials if you prefer.'}
+            Overlay Desktop with your own models, {FREE_PLAN_LIMIT_LABELS.storage} of storage, {FREE_PLAN_LIMIT_LABELS.memories} memories and {FREE_PLAN_LIMIT_LABELS.syncedThreads} synced threads. Personal adds hosted models and Overlay Cloud from $8 a month. Teams adds your team and a shared workspace from $50.
           </p>
         </div>
         {summary.canManage ? (
           <div className="flex shrink-0 gap-2">
             {onPreviewTestPlan ? <Button size="sm" variant="secondary" disabled={busy !== null} onClick={onPreviewTestPlan}>{busy === 'preview-plan' ? <Loader2 size={13} className="animate-spin" /> : null}Make paid for testing</Button> : null}
-            <Button size="sm" disabled={busy !== null} onClick={onUpgrade}><WalletCards size={13} />{summary.trial?.available ? 'Start free trial' : 'Upgrade'}</Button>
+            <Button size="sm" disabled={busy !== null} onClick={onUpgrade}><WalletCards size={13} />Choose a plan</Button>
           </div>
         ) : null}
       </div>
@@ -266,7 +269,6 @@ function WorkspaceUpgradeDialog({
   billing: WorkspaceBilling
 }) {
   const [checkoutBusy, setCheckoutBusy] = useState(false)
-  const trial = summary.trial?.available === true
 
   const continueToPayment = async () => {
     if (!billing.acceptedCheckoutTerms || checkoutBusy) return
@@ -274,10 +276,10 @@ function WorkspaceUpgradeDialog({
     try {
       if (!summary.initialized) await client.initializeBilling(workspaceId)
       const { url } = await client.createBillingCheckout(workspaceId, {
-        planAmountCents: billing.planAmountCents,
+        planTier: billing.plan.tier,
+        planAmountCents: billing.plan.amountCents,
         topUpAmountCents: billing.topUpAmountCents,
         autoTopUpEnabled: false,
-        trial,
         ...currentLegalAcceptancePayload(),
       })
       if (!url) throw new Error('Could not start workspace checkout.')
@@ -295,17 +297,10 @@ function WorkspaceUpgradeDialog({
     }}>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{trial ? 'Start your free trial' : 'Upgrade to a paid workspace'}</DialogTitle>
+          <DialogTitle>Choose a plan</DialogTitle>
         </DialogHeader>
-        <DialogDescription>{trial ? trialTerms(billing.planAmountCents) : 'Monthly credits shared by everyone in this workspace.'}</DialogDescription>
-        <DollarAmountInput
-          label={trial ? 'Monthly amount after the trial' : 'Monthly amount'}
-          valueCents={billing.planAmountCents}
-          minCents={PAID_PLAN_MIN_AMOUNT_CENTS}
-          maxCents={PAID_PLAN_MAX_AMOUNT_CENTS}
-          suffix="/month"
-          onChange={billing.setPlanAmountCents}
-        />
+        <DialogDescription>Your monthly amount becomes usage credit. Change it or cancel any time.</DialogDescription>
+        <WorkspacePlanPicker tier={billing.plan.tier} amountCents={billing.plan.amountCents} disabled={checkoutBusy} onChange={billing.setPlan} />
         <div className="flex items-start gap-2 text-xs leading-5 text-(--muted)">
           <Checkbox
             checked={billing.acceptedCheckoutTerms}
@@ -320,7 +315,7 @@ function WorkspaceUpgradeDialog({
           <Button variant="ghost" disabled={checkoutBusy} onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button disabled={!billing.acceptedCheckoutTerms || checkoutBusy} onClick={() => void continueToPayment()}>
             {checkoutBusy ? <Loader2 size={13} className="animate-spin" /> : null}
-            {trial ? 'Add a card' : 'Continue to payment'}
+            Continue to payment
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -367,6 +362,7 @@ function WalletOverview({
       ) : null}
 
       {checkoutAvailable ? <CheckoutActions client={client} workspaceId={workspaceId} summary={summary} billing={billing} /> : null}
+      {summary.canManage && !trial ? <WorkspaceChangePlanDialog client={client} workspaceId={workspaceId} summary={summary} billing={billing} /> : null}
 
       {summary.canManage ? (
         <div className="flex justify-end"><Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run('portal', () => client.createBillingPortal(workspaceId))}>Manage billing</Button></div>
@@ -411,10 +407,11 @@ function WalletCreditsCard({ summary }: { summary: WorkspaceBillingSummaryRespon
 }
 
 function WalletSubscriptionCard({ summary }: { summary: WorkspaceBillingSummaryResponse }) {
+  const tier = summary.subscription.planTier ?? 'personal'
   return (
     <div className="rounded-xl border border-(--border) p-4">
-      <p className="text-sm font-medium text-(--foreground)">{summary.subscription.planKind === 'paid' ? `$${summary.subscription.planAmountCents / 100}/month` : 'No subscription'}</p>
-      <p className="mt-1 text-xs leading-5 text-(--muted)">One plan for the whole workspace. Unlimited members. Owners and admins control funding.</p>
+      <p className="text-sm font-medium text-(--foreground)">{summary.subscription.planKind === 'paid' ? `${PLAN_TIER_COPY[tier].name} · $${summary.subscription.planAmountCents / 100}/month` : 'No plan'}</p>
+      <p className="mt-1 text-xs leading-5 text-(--muted)">{summary.subscription.planKind === 'paid' ? PLAN_TIER_COPY[tier].description : 'Top-up credit only. Choose a plan for monthly credit.'}</p>
       {summary.subscription.status ? <span className="mt-3 inline-flex rounded-full bg-(--surface-subtle) px-2 py-1 text-[10px] font-medium capitalize text-(--muted)">{summary.subscription.status}</span> : null}
     </div>
   )
@@ -433,8 +430,6 @@ function CheckoutActions({
 }) {
   const {
     busy,
-    planAmountCents,
-    setPlanAmountCents,
     topUpAmountCents,
     setTopUpAmountCents,
     acceptedCheckoutTerms,
@@ -446,12 +441,11 @@ function CheckoutActions({
   return (
     <>
       <div className="grid gap-3 lg:grid-cols-2">
-        {summary.canManage && hasPlan ? <BillingActionCard title="Monthly workspace credits" description="Change or cancel the monthly amount in the billing portal. Use a top-up to add credits now.">
-          <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run('portal', () => client.createBillingPortal(workspaceId))}>{busy === 'portal' ? <Loader2 size={13} className="animate-spin" /> : <CreditCard size={13} />}Change plan</Button>
+        {summary.canManage && hasPlan ? <BillingActionCard title="Plan" description="Move between Personal and Teams or change the monthly amount. The difference is charged or credited right away.">
+          <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => billing.setChangePlanOpen(true)}><CreditCard size={13} />Change plan</Button>
         </BillingActionCard> : null}
-        {summary.canManage && !hasPlan ? <BillingActionCard title="Monthly workspace credits" description="Choose a monthly amount from $8 to $500. It becomes the workspace’s credit each month.">
-          <DollarAmountInput label="Workspace monthly plan" valueCents={planAmountCents} minCents={PAID_PLAN_MIN_AMOUNT_CENTS} maxCents={PAID_PLAN_MAX_AMOUNT_CENTS} suffix="/month" onChange={setPlanAmountCents} />
-          <Button size="sm" disabled={busy !== null || !acceptedCheckoutTerms} onClick={() => void run('checkout', () => client.createBillingCheckout(workspaceId, { planAmountCents, topUpAmountCents, autoTopUpEnabled: false, ...currentLegalAcceptancePayload() }))}>{busy === 'checkout' ? <Loader2 size={13} className="animate-spin" /> : <CreditCard size={13} />}Subscribe</Button>
+        {summary.canManage && !hasPlan ? <BillingActionCard title="Plan" description="Personal from $8 a month, Teams from $50. The amount becomes the workspace’s credit each month.">
+          <Button size="sm" disabled={busy !== null} onClick={() => billing.setUpgradeDialogOpen(true)}><CreditCard size={13} />Choose a plan</Button>
         </BillingActionCard> : null}
         <BillingActionCard title="One-time top-up" description="Add credits to this workspace now. Like the monthly credit, it does not carry over to next month.">
           <DollarAmountInput label="Workspace top-up" valueCents={topUpAmountCents} minCents={TOP_UP_MIN_AMOUNT_CENTS} maxCents={TOP_UP_MAX_AMOUNT_CENTS} suffix="credit" onChange={setTopUpAmountCents} />
@@ -461,6 +455,50 @@ function CheckoutActions({
 
       <div className="flex items-start gap-3 text-xs leading-5 text-(--muted)"><Toggle checked={acceptedCheckoutTerms} onCheckedChange={setAcceptedCheckoutTerms} aria-label="Agree to the Terms of Service, Privacy Policy, and billing terms" /><span>I agree to the current <a className="underline" href="/terms">Terms of Service</a>, <a className="underline" href="/privacy">Privacy Policy</a>, and <a className="underline" href="/refunds">billing and cancellation terms</a>.</span></div>
     </>
+  )
+}
+
+function WorkspaceChangePlanDialog({
+  client,
+  workspaceId,
+  summary,
+  billing,
+}: {
+  client: WorkspaceManagementClient
+  workspaceId: string
+  summary: WorkspaceBillingSummaryResponse
+  billing: WorkspaceBilling
+}) {
+  const current = { tier: summary.subscription.planTier ?? 'personal', amountCents: summary.subscription.planAmountCents }
+  const unchanged = billing.plan.tier === current.tier && billing.plan.amountCents === current.amountCents
+  const saving = billing.busy === 'change-plan'
+  const onOpenChange = (open: boolean) => {
+    if (!saving) billing.setChangePlanOpen(open)
+  }
+  const save = () => billing.run('change-plan', async () => {
+    const next = await client.changeBillingPlan(workspaceId, { planTier: billing.plan.tier, planAmountCents: billing.plan.amountCents })
+    billing.setChangePlanOpen(false)
+    return next
+  })
+  return (
+    <Dialog open={billing.changePlanOpen} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>Change plan</DialogTitle>
+        </DialogHeader>
+        <DialogDescription>
+          You’re on {PLAN_TIER_COPY[current.tier].name} at ${current.amountCents / 100} a month. We charge the difference for the rest of this period now, or credit it to your next invoice, and the new monthly credit starts with your next billing period.
+        </DialogDescription>
+        <WorkspacePlanPicker tier={billing.plan.tier} amountCents={billing.plan.amountCents} disabled={saving} onChange={billing.setPlan} />
+        <DialogFooter>
+          <Button variant="ghost" disabled={saving} onClick={() => billing.setChangePlanOpen(false)}>Cancel</Button>
+          <Button disabled={saving || unchanged} onClick={() => void save()}>
+            {saving ? <Loader2 size={13} className="animate-spin" /> : null}
+            Change plan
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

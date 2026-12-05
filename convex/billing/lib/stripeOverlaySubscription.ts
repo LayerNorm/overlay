@@ -1,6 +1,6 @@
 import type Stripe from 'stripe'
 import { paidInvoiceFunding, stripeReferenceId, type PaidInvoice } from '../../../packages/overlay-billing/src/paid-invoice'
-import { quantityToPlanAmountCents } from '../../../src/shared/billing/billing-pricing'
+import { PLAN_TIER_METADATA_KEY, parsePaidPlanTier, quantityToPlanAmountCents } from '../../../src/shared/billing/billing-pricing'
 
 function resolveStripeEnvValue(primary: string, devKey: string): string | undefined {
   if (process.env.VERCEL_ENV === 'production') {
@@ -153,6 +153,7 @@ export function stripeSubscriptionFields(subscription: Stripe.Subscription) {
     stripeQuantity: plan.stripeQuantity,
     planKind: plan.planKind,
     planAmountCents: plan.planAmountCents,
+    planTier: parsePaidPlanTier(subscription.metadata?.[PLAN_TIER_METADATA_KEY]),
     autoTopUpEnabled: readBooleanMetadata(subscription.metadata?.autoTopUpEnabled),
     autoTopUpAmountCents: readNumberMetadata(subscription.metadata?.topUpAmountCents),
     offSessionConsentAt: readNumberMetadata(subscription.metadata?.offSessionConsentAt),

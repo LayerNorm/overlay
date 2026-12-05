@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { WorkspaceManagementContent, WorkspaceSharingPolicySection } from './WorkspaceSettingsPanel'
+import { TeamsPlanInviteNotice, WorkspaceManagementContent, WorkspaceSharingPolicySection } from './WorkspaceSettingsPanel'
 
 // Package components compile with the classic JSX runtime under the app's
 // tsconfig, so they resolve React from the global.
@@ -231,4 +231,16 @@ test('operational signals appear for managers', () => {
     <WorkspaceSharingPolicySection state={READY_POLICY} onToggle={() => undefined} />,
   )
   assert.doesNotMatch(withoutMetrics, /workspace-operational-metrics/)
+})
+
+test('without the Teams plan, inviting is turned off with one line and a way to Billing for owners and admins', () => {
+  const empty = renderToStaticMarkup(
+    <WorkspaceManagementContent tab="people" state={{ ...READY_STATE, items: [] }} onPrimaryAction={() => undefined} primaryActionBlocked />,
+  )
+  assert.match(empty, /<button[^>]*disabled=""[^>]*>Invite people<\/button>/)
+  const owner = renderToStaticMarkup(<TeamsPlanInviteNotice canChangePlan onOpenBilling={() => undefined} />)
+  assert.match(owner, /Inviting people needs the Teams plan\./)
+  assert.match(owner, /Go to Billing/)
+  const member = renderToStaticMarkup(<TeamsPlanInviteNotice canChangePlan={false} onOpenBilling={() => undefined} />)
+  assert.doesNotMatch(member, /Go to Billing/)
 })

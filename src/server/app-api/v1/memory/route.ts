@@ -310,7 +310,7 @@ export async function DELETE(request: NextRequest, context: AppApiRouteContext) 
 function memoryErrorResponse(method: string, error: unknown) {
   logger.error(`[Memory API] ${method} error:`, error)
   if (error instanceof MemoryServiceError) {
-    return NextResponse.json({ error: error.message }, { status: error.statusCode })
+    return NextResponse.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, { status: error.statusCode })
   }
   return NextResponse.json({ error: 'Memory operation failed' }, { status: 500 })
 }

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys } from '@overlay/desktop-bridge'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
+import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
+import { isSoloWorkspace } from '@/shared/workspaces/solo-workspace'
 import { getModel } from '@/shared/ai/gateway/model-data'
 import { privateModelIdentity, resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
 import { PRIVATE_MODEL_PROVIDERS, PRIVATE_PROVIDER_NAMES, type PrivateModelProvider } from '@/shared/agents/private-threads'
@@ -71,7 +73,7 @@ function missingModelNotice(provider: string | undefined, upgrade: 'connection' 
   const addKey = `To run it on this computer, add ${direct ? `${article(direct)} ${direct} or OpenRouter` : 'an OpenRouter'} key.`
   if (!upgrade) return addKey
   return `${addKey} ${upgrade === 'connection'
-    ? 'A paid workspace can use your connected provider.' : 'A paid workspace can also use Overlay’s models.'}`
+    ? 'A paid plan can use your connected provider here.' : 'A paid plan can also use Overlay’s models.'}`
 }
 
 /**
@@ -91,13 +93,19 @@ export function usePrivateModel(
   const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
   // The catalog also holds the person's own connections, which Overlay's models can't run.
   const hosted = Boolean(catalog) && !connection
-  // Only a workspace without a plan counts as unpaid. One that is paid but low on budget, or has a billing problem,
-  // still goes through Overlay's servers, which say what to do: it never moves to a key here instead.
+  // Only a workspace without a plan counts as unpaid (Free). One that is paid but low on budget, or has a billing
+  // problem, still goes through Overlay's servers, which say what to do: it never moves to a key here instead.
   const unpaid = billing?.executionAccess?.state === 'subscription_required'
-  const available = relay && !unpaid
+  // Free is the person's own models: with only this person in the workspace, their provider connection still runs
+  // through Overlay's servers (never charged). Overlay's hosted models need a paid plan. A Free workspace with other
+  // people can't use the relay at all.
+  const workspace = useOptionalWorkspace()?.activeWorkspace
+  const solo = workspace?.id === workspaceId && isSoloWorkspace(workspace)
+  const connections = relay && (!unpaid || solo)
+  const models = relay && !unpaid && hosted
   // Nothing is chosen until billing is known, so a connection's thread never starts on a key by accident.
   const chosen = keyModels && billing !== undefined
-    ? resolvePrivateModel(agentModelId, catalog?.provider, keyModels.lists, { connections: available, models: available && hosted })
+    ? resolvePrivateModel(agentModelId, catalog?.provider, keyModels.lists, { connections, models })
     : null
   // A key we couldn't reach may have this model, so don't spend the workspace's budget instead. A rejected key can't
   // run anything, so it doesn't stand in the way.

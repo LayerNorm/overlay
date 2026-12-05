@@ -8,7 +8,7 @@ import { isRetiredHarnessModelId } from '@/shared/agents/agent-model'
 
 export class WorkspaceAgentServiceError extends Error {
   constructor(
-    public readonly code: 'forbidden' | 'not_found' | 'validation' | 'conflict',
+    public readonly code: 'forbidden' | 'not_found' | 'validation' | 'conflict' | 'teams_plan_required',
     message: string,
   ) {
     super(message)

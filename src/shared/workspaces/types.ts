@@ -19,6 +19,7 @@ export type {
   WorkspaceManagementResponse,
   WorkspaceManagementView,
   WorkspaceBillingCheckoutInput,
+  WorkspaceBillingPlanChangeInput,
   WorkspaceBillingSummaryResponse,
   WorkspaceBillingAutoTopUpInput,
   WorkspaceBillingTopUpInput,
@@ -34,6 +35,7 @@ import type {
   WorkspaceInviteResponse,
   WorkspaceManagementView,
   WorkspaceBillingCheckoutInput,
+  WorkspaceBillingPlanChangeInput,
   WorkspaceBillingSummaryResponse,
   WorkspaceBillingAutoTopUpInput,
   WorkspaceBillingTopUpInput,
@@ -75,6 +77,8 @@ export interface WorkspaceManagementClient {
   /** Owners and admins: a member's monthly spending cap, or null to remove it. */
   setMemberSpendCap(workspaceId: string, input: { userId: string; capCents: number | null }): Promise<{ capCents: number | null }>
   createBillingPortal(workspaceId: string): Promise<{ url: string | null }>
+  /** Owners and admins: move the plan between Personal and Teams or change its monthly amount. */
+  changeBillingPlan(workspaceId: string, input: WorkspaceBillingPlanChangeInput): Promise<WorkspaceBillingSummaryResponse>
   /** Owners and admins: end the free trial now and charge the saved card. */
   startPlanNow(workspaceId: string): Promise<{ charged: boolean }>
   /** PR previews only: makes the workspace paid for testing, without a card. */

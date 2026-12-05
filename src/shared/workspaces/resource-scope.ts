@@ -97,7 +97,7 @@ export function canEditResource(row: ScopedRow, viewer: ResourceViewer): boolean
   return rowScope(row) === 'workspace' && isManager(viewer)
 }
 
-export type MoveDenial = 'one_way' | 'not_creator' | 'archived' | 'same_scope' | 'move_disabled' | 'workspace_creation_restricted'
+export type MoveDenial = 'one_way' | 'not_creator' | 'archived' | 'same_scope' | 'move_disabled' | 'workspace_creation_restricted' | 'teams_plan_required'
 
 /**
  * Moving an item from Personal to Workspace: only its creator, only when the policy lets members move items (owners and
@@ -174,6 +174,7 @@ export function scopeErrorMessage(reason: string): string {
     case 'same_scope': return 'It is already there.'
     case 'move_disabled': return 'This workspace does not let members move items to Workspace.'
     case 'workspace_creation_restricted': return 'Only owners and admins can create this in the workspace.'
+    case 'teams_plan_required': return 'Sharing with the workspace needs the Teams plan. An owner can change the plan in Workspace → Billing.'
     case 'already_archived': return 'It is already archived.'
     case 'not_archived': return 'It is not archived.'
     case 'not_found': return 'Not found.'

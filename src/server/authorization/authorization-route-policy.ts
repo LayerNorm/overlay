@@ -240,6 +240,7 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     methods: { GET: authenticated(), POST: authenticated() },
   },
   { path: '/api/v1/workspaces/:workspaceId/billing/checkout', methods: { POST: authenticated() } },
+  { path: '/api/v1/workspaces/:workspaceId/billing/plan', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/portal', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/start-plan', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/top-ups', methods: { POST: authenticated() } },

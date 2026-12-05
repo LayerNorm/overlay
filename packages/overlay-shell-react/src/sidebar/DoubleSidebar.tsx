@@ -65,7 +65,7 @@ const ignoreResizing = () => {}
 export function DoubleSidebar({
   railBrand, title, collapsed, onCollapsedChange, items, footerItems = [], panelKind,
   panelNav, panelAction, sectionActions, renderSection, sectionRows, onSearch, activityOnly, onToggleActivity, scope,
-  account, setup, keyboardShortcut = false, resizable = false, settingsGroups, customization, children,
+  modeSwitch = true, account, setup, keyboardShortcut = false, resizable = false, settingsGroups, customization, children,
   className, panelId, themePreset,
 }: DoubleSidebarProps) {
   const { rememberScope } = useShellAdapter()
@@ -129,7 +129,7 @@ export function DoubleSidebar({
               <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
             </SidebarMenu>
           </nav>
-          <RailModeSwitch scope={scope} onChange={changeScope} />
+          {modeSwitch ? <RailModeSwitch scope={scope} onChange={changeScope} /> : null}
         </SidebarContent>
         <div className="mt-auto flex flex-col gap-1">
           <SidebarMenu className="gap-1">{footerItems.map((item) => <NavRow key={item.id} item={item} collapsed />)}</SidebarMenu>

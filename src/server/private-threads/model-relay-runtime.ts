@@ -11,22 +11,45 @@ import { chargeProviderUsage, ensureProviderBudgetNotLow, getPayerEntitlements }
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { resolveAuthorizedModelIds } from '@/server/ai/model-policy-authority'
 import { ActConversationServiceError } from '@/server/conversations/ActEntitlementService'
-import { actEntitlementService } from '@/server/conversations/http'
 import { WorkspaceExecutionError, workspaceExecutionPolicy } from '@/server/billing/WorkspaceExecutionPolicy'
 import { EXECUTION_ACCESS_MESSAGES } from '@/shared/billing/execution-access'
 import { logger } from '@/server/observability/logger'
 import { assertUserCanUseByokModel, getLanguageModel } from '@/server/ai/model-runtime'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import { getModel, modelSupportsZeroDataRetention } from '@/shared/ai/gateway/model-data'
-import { agentConnectionScope, newPrivateModelOperationId, type PrivateModelClaims, type PrivateModelRelayDependencies } from './model-relay'
+import {
+  agentConnectionScope,
+  FREE_HOSTED_MODEL_REFUSAL,
+  newPrivateModelOperationId,
+  privateModelAccessDecision,
+  type PrivateModelAccess,
+  type PrivateModelClaims,
+  type PrivateModelRelayDependencies,
+} from './model-relay'
+import { actConversationRepository, actEntitlementService } from '@/server/conversations/http'
 
 const subject = (agentId: string) => `agent:${agentId}`
-/** Why a workspace can't use Overlay's servers here: no plan (use a key on the computer), or a billing problem to fix. */
-export async function privateModelAccessRefusal(claims: Pick<PrivateModelClaims, 'userId' | 'workspaceId'>) {
-  const { access } = await (await workspaceExecutionPolicy()).inspect({ ...claims, checkBudget: false })
-  if (access.canExecute) return null
-  if (access.state === 'subscription_required') return PAID_ONLY
-  return { ok: false, status: 402, code: access.state, message: EXECUTION_ACCESS_MESSAGES[access.state] } as const
+/**
+ * Whether this workspace may use Overlay's servers for the model, and whether as Free (a provider connection in a
+ * Free workspace with only this person: never charged, no budget check). Otherwise why not: no plan (use a key on the
+ * computer), Overlay's hosted models on Free, or a billing problem to fix.
+ */
+export async function privateModelAccess(
+  claims: Pick<PrivateModelClaims, 'userId' | 'workspaceId'>,
+  modelId: string,
+): Promise<PrivateModelAccess> {
+  const { access } = await (await workspaceExecutionPolicy()).inspect({ userId: claims.userId, workspaceId: claims.workspaceId, checkBudget: false })
+  return await privateModelAccessDecision({
+    access,
+    connection: isByokModelId(modelId),
+    humanMemberCount: async () => (await getOverlayServerContext().workspaceService.countMemberKinds({
+      actorUserId: claims.userId, workspaceId: claims.workspaceId,
+    })).humanMemberCount,
+    stateRefusal: (state) => ({
+      ok: false, status: 402, code: state,
+      message: EXECUTION_ACCESS_MESSAGES[state as keyof typeof EXECUTION_ACCESS_MESSAGES] ?? 'Workspace billing needs attention before work can continue.',
+    }),
+  })
 }
 
 /** How much the model can read at once, so the computer knows when to summarize. Connections aren't in the catalog. */
@@ -36,7 +59,7 @@ export async function catalogContextWindow(modelId: string): Promise<number | nu
   return Number.isSafeInteger(window) && window! > 0 ? window! : null
 }
 
-const PAID_ONLY = { ok: false, status: 402, code: 'paid_plan_required', message: 'Overlay’s models and connected providers in private threads need a paid workspace. Use an API key saved on this computer instead.' } as const
+const ZDR_ONLY = { ok: false, status: 400, code: 'zdr_model_required', message: 'Your settings only allow zero data retention models. Choose a ZDR-supported model to continue.' } as const
 
 const NO_PERMISSION = { ok: false, status: 403, code: 'model_not_allowed', message: 'You don’t have permission to use this agent’s model.' } as const
 
@@ -82,7 +105,9 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
     const agent = await getOverlayServerContext().workspaceAgentService.get({
       actorUserId: claims.userId, workspaceId: claims.workspaceId, agentId: claims.agentId,
     })
-    const scope = agentConnectionScope(agent, modelId)
+    const soleHuman = isByokModelId(modelId) && agent?.visibility !== 'creator' && (await getOverlayServerContext().workspaceService
+      .countMemberKinds({ actorUserId: claims.userId, workspaceId: claims.workspaceId })).humanMemberCount === 1
+    const scope = agentConnectionScope(agent, modelId, soleHuman)
     if (!scope) return null
     if (isByokModelId(modelId)) {
       return { model: await connectionModel(claims, modelId, scope), limits: { maxOutputTokens: null, zeroDataRetention: false } }
@@ -101,15 +126,21 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
   },
 
   async admit(claims, modelId) {
-    // Paid workspaces only: the free tier runs private threads on keys saved on the computer.
-    const refused = await privateModelAccessRefusal({ userId: claims.userId, workspaceId: claims.workspaceId })
-    if (refused) return refused
+    // Paid workspaces, or Free with only this person on their own connection. Free never uses Overlay's models.
+    const access = await privateModelAccess(claims, modelId)
+    if (!access.ok) return access
     if (!await mayUseModel(claims.userId, modelId)) return NO_PERMISSION
     const programmaticSubjectId = subject(claims.agentId)
     const gate = { effectiveModelId: modelId, userId: claims.userId, workspaceId: claims.workspaceId, programmaticSubjectId }
     try {
       if (isByokModelId(modelId)) {
-        // The provider bills the call, but like cloud turns it needs at least 2% of the workspace's budget.
+        // Free: the provider bills the call and Overlay charges nothing, so there is no budget to check. The data
+        // retention setting still refuses connections, as in the cloud.
+        if (access.free) {
+          const settings = await actConversationRepository.getAppSettings({ userId: claims.userId })
+          return settings?.onlyAllowZdrModels && !modelSupportsZeroDataRetention(modelId) ? ZDR_ONLY : { ok: true }
+        }
+        // The provider bills the call, but like cloud turns a paid workspace needs at least 2% of its budget.
         await actEntitlementService.gateModelAccess(gate)
         return { ok: true }
       }
@@ -119,7 +150,7 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
       return refusalFrom(error)
     }
     const entitlements = await getPayerEntitlements({ userId: claims.userId, workspaceId: claims.workspaceId, programmaticSubjectId })
-    if (!entitlements) return PAID_ONLY
+    if (!entitlements) return FREE_HOSTED_MODEL_REFUSAL
     const check = await ensureProviderBudgetNotLow({
       userId: claims.userId,
       entitlements,

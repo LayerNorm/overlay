@@ -63,7 +63,9 @@ workspace computers) is in `todos.md`.
   error's `data`, so the UI reads it through `threadWorkErrorText`, which turns codes such as
   `THREAD_WORK_MAC_UNAVAILABLE` into plain sentences.
 - **Where the choice is made.** The desktop app shows "Runs on" and the folder under the message box; a new thread
-  defaults to this computer once it has connected, and to the cloud before that. The web shows nothing under the
+  defaults to this computer once it has connected, and to the cloud before that. A cloud thread with nothing chosen
+  counts as new, so choosing Cloud saves `{ kind: 'cloud' }` even though it runs the same; otherwise the desktop app
+  moves it back to this computer. The web shows nothing under the
   message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which
   opens the same folder rows as the desktop app); a
   chosen folder shows as a small removable label.

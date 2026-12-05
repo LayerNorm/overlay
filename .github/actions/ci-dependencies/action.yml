@@ -12,7 +12,9 @@ runs:
   using: composite
   steps:
     # Exact patch versions keep the cache key stable across runner images. Bump
-    # both together.
+    # both together. Node 22.23.5 (22.22 or later) bundles OpenSSL 3.5, so the
+    # default key shares stay X25519MLKEM768 and X25519. Do not float 22, drop
+    # this patch below 22.22, or set ecdhCurve or a cipher list.
     - name: Resolve pinned Node.js version
       id: pinned
       shell: bash

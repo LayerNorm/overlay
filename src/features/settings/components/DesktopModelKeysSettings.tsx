@@ -35,7 +35,7 @@ export function DesktopModelKeysSettings() {
   return (
     <DesktopSection
       title="Model keys"
-      description="Threads that aren’t synced can use keys saved here. They stay in this computer’s keychain and go only to their provider. In a paid workspace, an agent set to a connected provider uses that provider instead, and a model with no key here uses Overlay’s models, charged to the workspace. Those messages pass through Overlay’s servers but aren’t stored there."
+      description="Threads that aren’t synced can use keys saved here. They stay in this computer’s keychain and go only to their provider. An agent set to a connected provider uses that provider instead, on any plan in a workspace that is just you. In a paid workspace, a model with no key here uses Overlay’s models, charged to the workspace. Those messages pass through Overlay’s servers but aren’t stored there."
     >
       <SettingsGroup>
         {PRIVATE_MODEL_PROVIDERS.map((provider) => (

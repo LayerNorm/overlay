@@ -79,7 +79,7 @@ requireText(
   'release workflow must require an immutable source SHA'
 )
 requireText(workflow, 'persist-credentials: false', 'checkout credentials must not persist')
-requireText(workflow, "node-version: '22'", 'release Node version must match package engines')
+requireText(workflow, "node-version: '22.23.5'", 'release Node must be the OpenSSL 3.5 patch 22.23.5')
 const buildIndex = workflow.indexOf('Build, sign, and notarize')
 // Same-repo publish uses GITHUB_TOKEN only in the publish job (after build).
 const publishIndex = workflow.indexOf('Publish verified artifacts to this repository')
