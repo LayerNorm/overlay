@@ -110,6 +110,8 @@ export default defineSchema({
     planKind: v.union(v.literal('free'), v.literal('paid')),
     planVersion: v.literal('variable_v2'),
     planAmountCents: v.number(),
+    /** Personal or Teams (`effectivePaidPlanTier`); plans from before tiers have none and are Personal. */
+    planTier: v.optional(v.union(v.literal('personal'), v.literal('teams'))),
     markupBasisPoints: v.number(),
     status: v.union(
       v.literal('active'),
@@ -1992,7 +1994,9 @@ export default defineSchema({
     .index('by_workspaceId_userId', ['workspaceId', 'userId'])
     .index('by_userId', ['userId'])
     .index('by_userId_clientId', ['userId', 'clientId'])
-    .index('by_userId_updatedAt', ['userId', 'updatedAt']),
+    .index('by_userId_updatedAt', ['userId', 'updatedAt'])
+    // Live memories (not deleted or replaced) in a workspace, for the Free plan's memory limit.
+    .index('by_workspaceId_live', ['workspaceId', 'deletedAt', 'supersededAt']),
 
   // Compiled owner profile — a stable, model-synthesized "who is this" block
   // regenerated periodically instead of injecting raw top-N memories.

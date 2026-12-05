@@ -17,6 +17,7 @@ import {
 } from './sidebar/AppSidebarChrome'
 import { signOutToLanding } from './sidebar/appSidebarNav'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
 import { useAppSidebarState } from './sidebar/useAppSidebarState'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
@@ -139,6 +140,8 @@ export default function AppSidebar({
     workspace,
   })
   const { activityOnly, onToggleActivity } = useSidebarActivityFilter(s.routeState.panelKind)
+  // Workspace mode is Teams-only: without it there is nothing to switch to.
+  const workspaceScopeAvailable = useWorkspaceScopeAvailable()
   const appSettings = useOptionalAppSettings()
   const [bugReportOpen, setBugReportOpen] = useState(false)
   const classicLayout = appSettings?.settings.useSecondarySidebar !== false
@@ -319,6 +322,7 @@ export default function AppSidebar({
     renderSection,
     sectionRows,
     scope: s.routeState.scope,
+    modeSwitch: workspaceScopeAvailable,
     activityOnly,
     onToggleActivity,
   }

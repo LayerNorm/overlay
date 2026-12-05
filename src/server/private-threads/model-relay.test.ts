@@ -13,6 +13,7 @@ import {
   handlePrivateModelRelay,
   issuePrivateModelToken,
   openPrivateModelToken,
+  privateModelAccessDecision,
   relayUsage,
   type PrivateModelRelayDependencies,
   type PrivateModelUsage,
@@ -168,11 +169,43 @@ test('an unpaid workspace never reaches a connection’s saved credential', asyn
   assert.equal(opened, false)
 })
 
+test('Free with only this person may use their own connection, never Overlay’s models, and is never charged', async () => {
+  const stateRefusal = (state: string) => ({ ok: false as const, status: 402, code: state, message: state })
+  let asked = 0
+  const decide = (access: { canExecute: boolean; state: string }, connection: boolean, people = 1) => privateModelAccessDecision({
+    access, connection, stateRefusal, humanMemberCount: async () => { asked += 1; return people },
+  })
+  const free = { canExecute: false, state: 'subscription_required' }
+  assert.deepEqual(await decide({ canExecute: true, state: 'ready' }, true), { ok: true, free: false })
+  assert.deepEqual(await decide({ canExecute: true, state: 'ready' }, false), { ok: true, free: false })
+  assert.equal(asked, 0)
+  assert.deepEqual(await decide(free, true), { ok: true, free: true })
+  const hosted = await decide(free, false)
+  assert.deepEqual([hosted.ok, !hosted.ok && hosted.code], [false, 'paid_plan_required'])
+  assert.match(!hosted.ok ? hosted.message : '', /own ChatGPT, Claude or API key/)
+  const shared = await decide(free, true, 2)
+  assert.deepEqual([shared.ok, !shared.ok && shared.status], [false, 402])
+  // A paid workspace with a billing problem is not Free: it keeps its own reason, connection or not.
+  for (const state of ['billing_suspended', 'payment_pending']) {
+    const refused = await decide({ canExecute: false, state }, true)
+    assert.equal(!refused.ok && refused.code, state)
+  }
+
+  // The relay itself never charges a connection, so a Free connection call is never billed.
+  const { deps, charges } = dependencies({ resolveModel: async () => ({ model: fakeModel([]), limits }) })
+  const response = await handlePrivateModelRelay(relayRequest({ modelId: 'byok/rs7connection/claude-opus-5-5' }), deps)
+  assert.equal(response.status, 200)
+  await response.text()
+  assert.equal(charges.length, 0)
+})
+
 test('a token reaches only its agent’s own connection, and workspace agents only workspace connections', () => {
   const modelId = 'byok/rs7connection/claude-opus-5-5'
   assert.deepEqual(agentConnectionScope({ modelId, visibility: 'creator' }, modelId), { workspaceOnly: false })
   assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace' }, modelId), { workspaceOnly: true })
   assert.deepEqual(agentConnectionScope({ modelId }, modelId), { workspaceOnly: true })
+  // With one person in the workspace nobody else can read, so a workspace agent may use their own connection.
+  assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace' }, modelId, true), { workspaceOnly: false })
   assert.equal(agentConnectionScope({ modelId, visibility: 'creator' }, 'byok/other/claude-opus-5-5'), null)
   assert.equal(agentConnectionScope(null, modelId), null)
 })

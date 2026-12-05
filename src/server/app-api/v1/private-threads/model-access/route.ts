@@ -3,7 +3,7 @@ import { z } from 'zod/v3'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { issuePrivateModelToken } from '@/server/private-threads/model-relay'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { catalogContextWindow, privateModelAccessRefusal } from '@/server/private-threads/model-relay-runtime'
+import { catalogContextWindow, privateModelAccess } from '@/server/private-threads/model-relay-runtime'
 import { privateThreadRenewalRefusal, privateThreadRenewalSchema } from '@/server/private-threads/renewal'
 import { logger } from '@/server/observability/logger'
 
@@ -19,8 +19,9 @@ const bodySchema = z.object({
  * Overlay Desktop asks for this before a private thread turn that runs on Overlay's models or the
  * agent's provider connection
  * (internal/develop/private-threads.md): a one-hour token for `/api/private-threads/model` naming this person,
- * workspace and agent, and the context window of the agent's model when the catalog lists it. Paid workspaces only; the free tier uses keys saved on the computer. Nothing about the
- * conversation is sent.
+ * workspace and agent, and the context window of the agent's model when the catalog lists it. Paid workspaces, or
+ * Free with only this person when the agent runs on their provider connection (never Overlay's models on Free). Every
+ * model call is checked again. Nothing about the conversation is sent.
  */
 export async function POST(_request: NextRequest, context: AppApiRouteContext) {
   try {
@@ -31,8 +32,10 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     const server = getOverlayServerContext()
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
-    const refused = (renewal && await privateThreadRenewalRefusal({ renewal, userId, workspaceId, tier: 'model' }))
-      ?? await privateModelAccessRefusal({ userId, workspaceId })
+    const access = await privateModelAccess({ userId, workspaceId }, agent.modelId)
+    const tier = access.ok && access.free ? 'free_model' : 'model'
+    const refused = (renewal && await privateThreadRenewalRefusal({ renewal, userId, workspaceId, tier }))
+      ?? (access.ok ? null : access)
     if (refused) return NextResponse.json({ error: refused.message, code: refused.code }, { status: refused.status, headers: NO_STORE })
     const issued = issuePrivateModelToken({ userId, workspaceId, agentId: agent.id })
     if (!issued) return NextResponse.json({ error: 'Overlay’s models are not configured on this server.', code: 'unavailable' }, { status: 503, headers: NO_STORE })

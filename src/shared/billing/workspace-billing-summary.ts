@@ -1,5 +1,6 @@
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
 import { centsToBillingCredits } from '@/shared/billing/billing-account'
+import { effectivePaidPlanTier } from '@/shared/billing/billing-pricing'
 import { autoTopUpFitsLimit } from '@/shared/billing/auto-top-up'
 import { isWorkspaceTrial, workspaceExecutionAccess } from '@/shared/billing/execution-access'
 import type { UsageTotal } from '@/shared/billing/usage-resources'
@@ -9,6 +10,7 @@ import { workspaceUsageSummary } from './workspace-usage-summary'
 export type WorkspaceBillingPlan = {
   planKind?: 'free' | 'paid'
   planAmountCents?: number
+  planTier?: 'personal' | 'teams'
   status?: 'active' | 'canceled' | 'past_due' | 'trialing'
   autoTopUpEnabled?: boolean
   autoTopUpAmountCents?: number
@@ -120,6 +122,7 @@ export function composeWorkspaceBillingSummary(args: {
     subscription: {
       planKind: plan?.planKind ?? 'free',
       planAmountCents: plan?.planAmountCents ?? 0,
+      ...(plan?.planKind === 'paid' ? { planTier: effectivePaidPlanTier(plan.planTier, plan.planAmountCents ?? 0) } : {}),
       ...(plan?.status ? { status: plan.status } : {}),
       ...(plan?.currentPeriodEnd ? { currentPeriodEnd: plan.currentPeriodEnd } : {}),
     },

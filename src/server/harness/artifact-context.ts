@@ -170,10 +170,7 @@ export function renderHarnessToolOutputText(output: unknown): string {
 
 const MEDIA_PART_TYPES = new Set(['image', 'file', 'media', 'image-data', 'file-data'])
 
-/**
- * The text of a tool result envelope ({ type: 'text' | 'json' | 'content', value }), a text part ({ type: 'text', text })
- * or an MCP result, or undefined for any other object. Media parts have no text.
- */
+/** Tool result envelopes ({ type: 'text' | 'json' | 'content', value }), text parts and MCP content lists. */
 function envelopeText(record: Record<string, unknown>, render: (value: unknown) => string): string | undefined {
   if ((record.type === 'text' || record.type === 'error-text') && typeof record.value === 'string') return record.value
   if ((record.type === 'json' || record.type === 'error-json') && 'value' in record) return render(record.value)

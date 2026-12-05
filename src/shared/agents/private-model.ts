@@ -5,11 +5,12 @@ import type { PrivateModelProvider, PrivateModelSource } from './private-threads
  * A private thread runs the agent's own model (internal/develop/private-threads.md). Where it runs depends on the model:
  *
  * - A provider connection ("byok/<connection>/claude-opus-5-5", a subscription or API key from Settings → Providers)
- *   runs through Overlay's servers in a paid workspace, like the agent's cloud turns. It never falls back to a key on
- *   this computer or to Overlay's metered models. Where connections can't be used at all (an unpaid workspace or an
- *   older app), a key on this computer that has the same model runs it.
+ *   runs through Overlay's servers, like the agent's cloud turns: in a paid workspace, or on Free in a workspace with
+ *   only this person (the provider bills it; Overlay never charges a Free workspace). It never falls back to a key on
+ *   this computer or to Overlay's metered models. Where connections can't be used at all (a Free workspace with other
+ *   people, or an older app), a key on this computer that has the same model runs it.
  * - Any other model runs from the provider's key on this computer, then an OpenRouter key, then Overlay's metered
- *   models when the workspace pays for them.
+ *   models when the workspace pays for them. Free never uses Overlay's metered models.
  *
  * Ids differ between Overlay's catalog and providers ("anthropic/claude-sonnet-4.5" is "claude-sonnet-4-5-20250929" at
  * Anthropic), so key matching ignores the catalog prefix, treats "." and "-" alike and accepts dated releases.

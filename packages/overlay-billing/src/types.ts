@@ -50,6 +50,19 @@ export interface CheckoutArgs {
   metadata?: Record<string, string | number | boolean | null | undefined>
 }
 
+export interface ChangePlanArgs {
+  subscriptionId: string
+  billingAccountId: string
+  planTier: 'personal' | 'teams'
+  planAmountCents: number
+}
+
+export interface ChangePlanResult {
+  planAmountCents: number
+  quantity: number
+  status?: string
+}
+
 export interface CheckoutResult {
   url: string
   providerSessionId?: string
@@ -138,4 +151,6 @@ export interface BillingProvider {
    * with the trial unchanged, when the charge fails.
    */
   endTrialNow?(args: { subscriptionId: string; billingAccountId: string }): Promise<'charged' | 'canceled' | 'over'>
+  /** Moves a live plan to another tier and amount, prorated. */
+  changePlan?(args: ChangePlanArgs): Promise<ChangePlanResult>
 }

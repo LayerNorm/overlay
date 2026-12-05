@@ -12,6 +12,8 @@ async function requireCanonicalAccountById(ctx: { db: MutationCtx['db'] }, billi
   requireCanonicalBalanceAccount(account)
 }
 
+const paidPlanTier = v.union(v.literal('personal'), v.literal('teams'))
+
 const subscriptionStatus = v.union(
   v.literal('active'),
   v.literal('canceled'),
@@ -26,6 +28,7 @@ const subscriptionRecord = v.object({
   tier: v.union(v.literal('free'), v.literal('pro'), v.literal('max')),
   planKind: v.union(v.literal('free'), v.literal('paid')),
   planAmountCents: v.number(),
+  planTier: v.optional(paidPlanTier),
   status: subscriptionStatus,
   autoTopUpEnabled: v.boolean(),
   autoTopUpAmountCents: v.number(),
@@ -128,6 +131,7 @@ export async function accountPlanFor(ctx: Pick<QueryCtx, 'db'>, args: { billingA
     tier: row.planKind === 'paid' ? 'pro' as const : 'free' as const,
     planKind: row.planKind,
     planAmountCents: row.planAmountCents,
+    ...(row.planTier ? { planTier: row.planTier } : {}),
     status: row.status,
     autoTopUpEnabled: row.autoTopUpEnabled,
     autoTopUpAmountCents: row.autoTopUpAmountCents,
@@ -253,6 +257,7 @@ export const upsertByServer = mutation({
     stripeQuantity: v.optional(v.number()),
     planKind: v.optional(v.union(v.literal('free'), v.literal('paid'))),
     planAmountCents: v.optional(v.number()),
+    planTier: v.optional(paidPlanTier),
     markupBasisPoints: v.optional(v.number()),
     status: v.optional(subscriptionStatus),
     autoTopUpEnabled: v.optional(v.boolean()),
@@ -312,6 +317,7 @@ export const upsertByServer = mutation({
       planKind,
       planVersion: 'variable_v2' as const,
       planAmountCents,
+      planTier: args.planTier ?? (args.stripeSubscriptionId && args.stripeSubscriptionId !== existing?.providerSubscriptionId ? undefined : existing?.planTier),
       markupBasisPoints: args.markupBasisPoints ?? existing?.markupBasisPoints ?? account.markupBasisPoints,
       status: args.status ?? existing?.status ?? 'active' as const,
       autoTopUpEnabled: isCancellation ? false : args.autoTopUpEnabled ?? existing?.autoTopUpEnabled ?? false,
@@ -793,6 +799,7 @@ export const upsertFromStripeInternal = internalMutation({
     stripeQuantity: v.optional(v.number()),
     planKind: v.optional(v.union(v.literal('free'), v.literal('paid'))),
     planAmountCents: v.optional(v.number()),
+    planTier: v.optional(paidPlanTier),
     status: subscriptionStatus,
     autoTopUpEnabled: v.optional(v.boolean()),
     autoTopUpAmountCents: v.optional(v.number()),
@@ -849,6 +856,7 @@ export const upsertFromStripeInternal = internalMutation({
       planKind: args.planKind ?? existing?.planKind ?? 'free',
       planVersion: 'variable_v2' as const,
       planAmountCents: args.planAmountCents ?? existing?.planAmountCents ?? 0,
+      planTier: args.planTier ?? (sameSubscription ? existing?.planTier : undefined),
       markupBasisPoints: account.markupBasisPoints,
       status: args.status === 'active' && !args.paymentConfirmed && sameSubscription && isWorkspaceTrial(existing) ? 'trialing' as const : args.status,
       ...(args.cancelAtPeriodEnd === undefined ? {} : { cancelAtPeriodEnd: args.cancelAtPeriodEnd }),

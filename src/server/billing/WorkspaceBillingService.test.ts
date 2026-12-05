@@ -21,6 +21,7 @@ test('workspace billing checkout binds payment to the account while retaining th
 
   assert.deepEqual(await service.createSubscriptionCheckout({
     actorUserId: 'admin_1',
+    planTier: 'personal',
     workspaceId: 'workspace_1',
     planAmountCents: 800,
     topUpAmountCents: 800,
@@ -45,7 +46,7 @@ test('a workspace with a plan cannot start a second subscription checkout', asyn
     }),
   })
   await assert.rejects(
-    service.createSubscriptionCheckout({ actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 1000, topUpAmountCents: 2000 }),
+    service.createSubscriptionCheckout({ planTier: 'personal', actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 1000, topUpAmountCents: 2000 }),
     (error: unknown) => error instanceof BillingServiceError && error.statusCode === 409,
   )
   assert.equal(providerCalls, 0)
@@ -59,7 +60,7 @@ test('a canceled plan can be started again', async () => {
     }),
   })
   assert.deepEqual(
-    await service.createSubscriptionCheckout({ actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 1000, topUpAmountCents: 800 }),
+    await service.createSubscriptionCheckout({ planTier: 'personal', actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 1000, topUpAmountCents: 800 }),
     { url: 'https://stripe.test/checkout' },
   )
 })
@@ -95,7 +96,7 @@ test('checkout, top-up and portal return to the initiating workspace when anothe
       return { url: 'https://stripe.test/portal' }
     },
   }) })
-  await service.createSubscriptionCheckout({ actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800 })
+  await service.createSubscriptionCheckout({ planTier: 'personal', actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800 })
   await service.createTopUp({ actorUserId: 'owner_1', workspaceId: 'workspace_1', amountCents: 800 })
   await service.createPortal({ actorUserId: 'owner_1', workspaceId: 'workspace_1' })
   const expected = 'https://overlay.test/app/w/workspace_1/settings?'
@@ -125,7 +126,7 @@ test('members may add usage only when the workspace lets them, and never change 
   assert.equal((await allowed.summary({ actorUserId: 'member_1', workspaceId: 'workspace_1' })).canManage, false)
   await assert.rejects(
     allowed.createSubscriptionCheckout({
-      actorUserId: 'member_1', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800,
+      planTier: 'personal', actorUserId: 'member_1', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800,
     }),
     (error: unknown) => error instanceof BillingServiceError && error.statusCode === 403,
   )
@@ -179,7 +180,7 @@ test('checkout success without paid invoice proof cannot activate the workspace'
 test('onboarding checkout returns to the initiating workspace without starting a task', async () => {
   const calls: CheckoutArgs[] = []
   const service = fixture({ role: 'owner', provider: provider({ async createCheckoutSession(args) { calls.push(args); return { url: 'https://stripe.test/checkout' } } }) })
-  await service.createSubscriptionCheckout({ actorUserId: 'owner', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800, returnTo: 'onboarding' })
+  await service.createSubscriptionCheckout({ planTier: 'personal', actorUserId: 'owner', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800, returnTo: 'onboarding' })
   assert.equal(calls[0]?.successUrl, 'https://overlay.test/app/w/workspace_1/agents?onboarding_billing=success&onboarding_session_id={CHECKOUT_SESSION_ID}')
   assert.equal(calls[0]?.cancelUrl, 'https://overlay.test/app/w/workspace_1/agents?onboarding_billing=canceled')
 })
@@ -276,24 +277,48 @@ test('a preview test plan creates a missing wallet first, and members cannot gra
   assert.ok(!calls.includes('member-grant'))
 })
 
-test('checkout always matches the terms the person accepted: a trial, or payment today', async () => {
+test('checkout names the tier, never starts a trial, and holds Teams to its $50 minimum', async () => {
   const checkouts: CheckoutArgs[] = []
   const recording = provider({ async createCheckoutSession(args) { checkouts.push(args); return { url: 'https://stripe.test/checkout' } } })
-  const checkout = (available: boolean, trial: boolean) => fixture({ role: 'owner', provider: recording, repository: repository({
-    async workspaceTrialAvailable(args) {
-      assert.deepEqual(args, { workspaceId: 'workspace_1', userId: 'owner_1' })
-      return available
-    },
-  }) }).createSubscriptionCheckout({ actorUserId: 'owner_1', workspaceId: 'workspace_1', planAmountCents: 800, topUpAmountCents: 800, trial })
-  await checkout(true, true)
-  await checkout(true, false)
-  await assert.rejects(checkout(false, true), (error: unknown) => error instanceof BillingServiceError && error.statusCode === 409)
-  assert.deepEqual(checkouts.map((args) => args.trialDays), [3, undefined])
+  const service = fixture({ role: 'owner', provider: recording })
+  const checkout = (planTier: 'personal' | 'teams', planAmountCents: number) =>
+    service.createSubscriptionCheckout({ actorUserId: 'owner_1', workspaceId: 'workspace_1', planTier, planAmountCents, topUpAmountCents: 800 })
+  await checkout('personal', 800)
+  await checkout('teams', 5_000)
+  await assert.rejects(checkout('teams', 4_900), (error: unknown) => error instanceof BillingServiceError && error.statusCode === 400)
+  await assert.rejects(checkout('personal', 700), (error: unknown) => error instanceof BillingServiceError && error.statusCode === 400)
+  assert.deepEqual(checkouts.map((args) => args.metadata?.overlayPlanTier), ['personal', 'teams'])
+  assert.deepEqual(checkouts.map((args) => args.trialDays), [undefined, undefined])
 })
 
-test('billing still loads, without offering a trial, when the trial check fails', async () => {
-  const service = fixture({ role: 'owner', repository: repository({ async workspaceTrialAvailable() { throw new Error('not deployed yet') } }) })
-  assert.equal((await service.summary({ actorUserId: 'owner_1', workspaceId: 'workspace_1' })).trial?.available, false)
+test('billing never offers a new trial', async () => {
+  const service = fixture({ role: 'owner' })
+  assert.notEqual((await service.summary({ actorUserId: 'owner_1', workspaceId: 'workspace_1' })).trial?.available, true)
+})
+
+test('changing plan updates Stripe and the stored tier, only for managers of an active plan', async () => {
+  const changes: unknown[] = []
+  const stored: unknown[] = []
+  const active = { planKind: 'paid', status: 'active', stripeSubscriptionId: 'sub_1', planAmountCents: 800 }
+  const change = (plan: unknown, role: 'owner' | 'member' = 'owner', planTier: 'personal' | 'teams' = 'teams', planAmountCents = 5_000) => fixture({
+    role,
+    provider: provider({ async changePlan(args) { changes.push(args); return { planAmountCents: args.planAmountCents, quantity: args.planAmountCents / 100 } } }),
+    repository: repository({
+      async getBillingAccountSubscriptionByServer() { return plan as never },
+      async upsertBillingAccountSubscription(args) { stored.push(args); return null as never },
+      async getBillingAccountUsageTotalsByServer() { return null as never },
+    }),
+  }).changePlan({ actorUserId: 'owner_1', workspaceId: 'workspace_1', planTier, planAmountCents })
+  const status = (code: number) => (error: unknown) => error instanceof BillingServiceError && error.statusCode === code
+  await change(active)
+  assert.deepEqual(changes, [{ subscriptionId: 'sub_1', billingAccountId: 'ba_workspace', planTier: 'teams', planAmountCents: 5_000 }])
+  assert.deepEqual(stored.map((args) => (args as { planTier: string }).planTier), ['teams'])
+  await assert.rejects(change(active, 'member'), status(403))
+  await assert.rejects(change(active, 'owner', 'teams', 2_000), status(400))
+  await assert.rejects(change(null), status(409))
+  await assert.rejects(change({ ...active, status: 'past_due' }), status(409))
+  await assert.rejects(change({ ...active, status: 'trialing' }), status(409))
+  assert.equal(changes.length, 1)
 })
 
 test('returning from a trial checkout starts the trial or says why not, and never records a payment', async () => {

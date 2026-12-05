@@ -22,7 +22,7 @@ export type OnboardingWorkspaceContext = z.infer<typeof OnboardingWorkspaceConte
 export type OnboardingSession = {
   workspaceContext?: OnboardingWorkspaceContext
   version: 1
-  /** 4: up to four questions, the first task, then a free trial if the workspace needs a plan (see workspace-billing.md). */
+  /** 4: up to four questions, the first task, then a plan if the workspace needs one (see workspace-billing.md). */
   flowVersion?: 2 | 3 | 4
   member?: boolean
   runId: string

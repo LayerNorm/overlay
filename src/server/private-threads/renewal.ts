@@ -30,17 +30,20 @@ export async function privateThreadRenewalRefusal(args: {
   renewal: PrivateThreadRenewal
   userId: string
   workspaceId: string
-  /** The tier now, for Overlay's tools. Model calls always need a paid workspace. */
-  tier: PrivateThreadTier | 'model'
+  /**
+   * The tier now, for Overlay's tools. For model calls, `model` in a paid workspace and `free_model` for Free's own
+   * provider connection, which Overlay never charges, so it has no budget to check.
+   */
+  tier: PrivateThreadTier | 'model' | 'free_model'
 }, { inspect }: Dependencies = production): Promise<Refusal | null> {
   const { renewal, userId, workspaceId, tier } = args
   if (renewal.userId !== userId) {
     return { status: 403, code: 'account_changed', message: 'This thread was started from another account. Send a message to continue.' }
   }
-  if (tier !== 'model' && renewal.tier !== tier) {
+  if (tier !== 'model' && tier !== 'free_model' && renewal.tier !== tier) {
     return { status: 402, code: 'plan_changed', message: 'This workspace’s plan changed. Send a message to continue.' }
   }
-  if (tier === 'free' || tier === 'none') return null
+  if (tier === 'free' || tier === 'none' || tier === 'free_model') return null
   const { access } = await inspect({ userId, workspaceId, checkBudget: true })
   return access.canExecute ? null : { status: 402, code: access.state, message: EXECUTION_ACCESS_MESSAGES[access.state] }
 }

@@ -80,7 +80,7 @@ The workspace balance is the only automatic spending limit, plus an optional fix
 
 Explicit BYO inference still requires a workspace that is not under 2%, and charges no Overlay model usage. Computers and managed sandboxes follow the same rule: they start only with at least 2% left (after a top-up), hold nothing, are charged observed usage by the lease meter, and stop when a charge leaves the workspace under 2% or uses up a spend limit (see `billing-holds-and-machine-metering.md`).
 
-The launch coverage gate lives in `src/server/billing/billable-feature-coverage.ts`. Shared conversations/agents, embeddings/search, browser/sandbox, hosted media/transcription, and automation/API provider calls are metered. Each automation run is also charged a flat 20 Workflow Steps at Vercel's rate ($2.50 per 100,000 steps) with the configured usage markup, after the run. Functions, integrations, and MCP tools have no per-turn step limit: the workspace budget stops the work. An MCP tool result is shortened only past 400,000 characters, and agent runs keep large results as private artifacts the agent can page. File ingestion is bounded by an abuse rate limit (500 requests per hour per user, 1,000 per IP) and the account storage cap. Keep `bun run check:owner-funded-boundary` and the coverage test passing for every hosted-cost entry point.
+The launch coverage gate lives in `src/server/billing/billable-feature-coverage.ts`. Shared conversations/agents, embeddings/search, browser/sandbox, hosted media/transcription, and automation/API provider calls are metered. Each automation run is also charged a flat 20 Workflow Steps at Vercel's rate ($2.50 per 100,000 steps) with the configured usage markup, after the run. Functions, integrations, and MCP tools have no per-turn step limit: the workspace budget stops the work. An MCP tool result is shortened only past 400,000 characters, and agent runs keep large results as private artifacts the agent can page. File ingestion is bounded by an abuse rate limit (500 requests per hour per user, 1,000 per IP) and the per-person storage cap: 1 GB on Free (`FREE_PLAN_STORAGE_BYTES`) and 10 GB for every $8 of the plan of the workspace the person is working in (`getStorageLimitBytes`, `getStorageLimitForUser` in `convex/files/lib/storageQuota.ts`). Free also stops at 500 memories per workspace and 100 synced threads per person (`api-source-of-truth.md`, `private-threads.md`). Keep `bun run check:owner-funded-boundary` and the coverage test passing for every hosted-cost entry point.
 
 The workspace billing contract runs against Convex:
 
@@ -90,9 +90,24 @@ bun run test:workspace-billing-contract:convex
 
 The contract covers removed-member payer denial. The 2% check, direct charges, spend limits and the hold release are covered by unit and Convex tests (`billing-runtime.test.ts`, `provider-budget-check.test.ts`, `convex/retireHolds.convex.test.ts`). The Stripe webhook suite separately proves duplicate event no-ops and stale-event ordering.
 
-## Free trial
+## Plan tiers
 
-A workspace's first plan starts with a 3-day free trial that needs a card and includes $1 of usage. It then becomes the monthly plan chosen at checkout ($8 in setup) unless someone cancels. The length and credit are in `src/shared/billing/execution-access.ts`; the wording is in `src/shared/billing/trial-copy.ts`. Show `trialTerms` beside every button that starts one.
+Overlay has four plans (`internal/plans/PRICING_TIERS_PLAN.md`):
+
+- **Free:** Overlay Desktop with the person's own models, 1 GB of storage, 500 memories and 100 synced threads. Personal scope only.
+- **Personal:** from $8 a month, in whole dollars up to $500. The amount is the workspace's monthly credit. Personal scope only, one person.
+- **Teams:** from $50 a month. Adds members and the workspace scope (channels, workspace agents, shared threads and connections). No seat fee.
+- **Enterprise:** self-hosted with a forward-deployed engineer, sold by talking to the founder. Billing is off there, so the tier is `unlimited`.
+
+There is one Stripe price ($1 × quantity). The tier is the subscription's `overlayPlanTier` metadata and the subscription row's `planTier`. A plan without a tier (started before tiers) is Personal, and Teams under $50 counts as Personal (`effectivePaidPlanTier`). `convex/billing/planTier.ts` (`workspacePlanTierFor`, `requireTeamsPlan`) is the one place that decides; a canceled plan is Free, and a past-due plan keeps its tier because execution access already stops work. Teams-only actions are refused on the server, never only hidden.
+
+Plans change in Overlay, not the Stripe portal: **Change plan** (`billing/plan`) updates the subscription's quantity and metadata, so the tier and amount can't drift. It uses `proration_behavior: always_invoice`: an upgrade is charged at once (that invoice has proration lines, so it never funds a period) and a downgrade becomes customer balance. Nothing stays pending, so the next renewal is a single plan line, and `paidInvoiceFunding` counts balance Stripe applied to it as paid. A subscription from before workspace billing has no `billingAccountId` in its metadata; Change plan adds it. The portal only cancels and updates the card; `scripts/db/stripe-variable-pricing-setup.ts` turns off its quantity changes.
+
+## Free trial (retired)
+
+New trials are no longer offered: checkout never asks for one and the summary never offers one. The code below stays only while a trial that already started can still be running, and is deleted once none is. What follows describes how those trials work.
+
+A workspace's first plan started with a 3-day free trial that needs a card and includes $1 of usage. It then becomes the monthly plan chosen at checkout ($8 in setup) unless someone cancels. The length and credit are in `src/shared/billing/execution-access.ts`; the wording is in `src/shared/billing/trial-copy.ts`. Show `trialTerms` beside every button that starts one.
 
 - **Who gets one:** one per person, one per card and one per workspace that has never had a plan. Billing offers it when `billing/cardTrials:trialAvailableFor` allows it. Checkout is a trial only when the person accepted the trial's terms (`trial: true`). If the trial is no longer available, checkout answers 409 instead of charging today. The card is only known afterwards, so `claimInternal` checks everything again in one transaction. Prepaid cards are refused, and so is anything that isn't a card: only the payment method Stripe will charge is checked, never another saved card. Trial checkout turns Link off, because asking Stripe for cards alone still offers Link and bank payments. `billingTrialCards` keeps only a hash of Stripe's card fingerprint, with no link to a person, so it still works after an account is deleted.
 - **What it is:** a Stripe subscription in its trial, so `planKind: 'paid'` and `status: 'trialing'` (`isWorkspaceTrial`). It has every paid feature but only the trial credit (`institutionalGrantMicros`, tracked by `trialGrantMicros`). Top-ups, automatic top-ups and promotion codes are off. Growth and admin metrics don't count it as paid.

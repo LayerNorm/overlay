@@ -22,6 +22,7 @@ import { assertNativeHarnessRun, assertSupportedAgentExecution } from '../../src
 import { assertNativeThreadWritable, nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import { nativeAgentErrorPart } from '../lib/nativeAgentErrorPart'
 import { workspaceAutomationForThread } from '../lib/roomAudience'
+import { requireTeamsPlan } from '../billing/planTier'
 import { harnessDiagnosticValidator } from '../lib/harnessDiagnosticValidator'
 import { mergeHarnessFailureTranscript } from '../lib/harnessFailureTranscript'
 import { transcriptPartIdentity } from '../../src/shared/chat/transcript-part-identity'
@@ -526,6 +527,8 @@ export const create = mutation({
         return existing._id
       }
     }
+    // Workspace-scoped chats are Teams-only (or billing off).
+    if (scope === 'workspace' && workspaceId) await requireTeamsPlan(ctx, workspaceId)
     const ask = clampAskModels(askModelIds ?? [DEFAULT_MODEL_ID])
     const act = actModelId?.trim() || ask[0] || DEFAULT_MODEL_ID
     const now = Date.now()

@@ -14,6 +14,7 @@ import { folderName } from '@/components/desktop/this-computer'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { workspaceClient } from '@/features/workspaces/lib/workspace-client'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import { FREE_PLAN_LIMIT_LABELS, PLAN_TIER_MIN_AMOUNT_CENTS, type PaidPlanTier } from '@/shared/billing/billing-pricing'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import type { OnboardingPrefill, OnboardingSessionResponse } from '@/shared/onboarding/session'
 import { requestOnboarding } from '../onboarding-client'
@@ -46,17 +47,17 @@ export function DesktopOnboarding({ userId, userName, personalWorkspaceId, onSta
   // Until the app's bridge answers, which screens exist is unknown; don't fall back to the first one.
   if (!capabilities) return <div className="grid h-full place-items-center bg-background"><Loader2 size={18} className="animate-spin text-(--muted)" /></div>
 
-  const finish = async (paid: boolean, billingInitialized: boolean) => {
+  const finish = async (planTier: PaidPlanTier | null, billingInitialized: boolean) => {
     const prefill: OnboardingPrefill = {
       name: state.name.trim(), about: state.about.trim(),
       team: state.forTeam ? `A team: ${state.workspaceName.trim()}` : 'Just me',
     }
     const result = await requestOnboarding(state.workspaceId, { action: 'start', prefill })
     writeDesktopSetup(userId, null)
-    if (paid) {
+    if (planTier) {
       if (!billingInitialized) await overlayAppClient.workspaces.initializeBilling(state.workspaceId)
       const { url } = await overlayAppClient.workspaces.createBillingCheckout(state.workspaceId, {
-        planAmountCents: 800, topUpAmountCents: 800, autoTopUpEnabled: false, returnTo: 'onboarding',
+        planTier, planAmountCents: PLAN_TIER_MIN_AMOUNT_CENTS[planTier], topUpAmountCents: 800, autoTopUpEnabled: false, returnTo: 'onboarding',
         ...currentLegalAcceptancePayload(),
       })
       if (!url) throw new Error('Checkout could not be opened. You can subscribe from Settings.')
@@ -252,7 +253,7 @@ function ModelsStep({ onBack, onNext }: { onBack(): void; onNext(): void }) {
   const found = scan?.shellKeys ?? []
   const others = (Object.keys(PROVIDER_LABEL) as LocalModelProvider[]).filter((provider) => !found.some((key) => key.provider === provider))
   return <>
-    <Heading title="How private threads think" detail="Private threads can use a model key saved on this computer. In a paid workspace, they can also use connected providers or Overlay’s models through Overlay’s servers, which don’t store the messages." />
+    <Heading title="How private threads think" detail="Private threads can use a model key saved on this computer, or your own connected ChatGPT, Claude or API key through Overlay’s servers, which don’t store the messages. Paid plans can also use Overlay’s models." />
     {found.length ? <>
       <Label>Found on this computer</Label>
       <List>{found.map((key) => <Row key={key.provider} icon={<ProviderLogo provider={key.provider} size={16} />} title={PROVIDER_LABEL[key.provider]}
@@ -331,23 +332,25 @@ function ComputerStep({ workspaceId, onBack, onNext }: { workspaceId: string; on
   </>
 }
 
-function PlanStep({ state, onBack, onFinish }: { state: DesktopSetupState; onBack(): void; onFinish(paid: boolean, billingInitialized: boolean): Promise<void> }) {
+type PlanChoice = 'free' | PaidPlanTier
+
+function PlanStep({ state, onBack, onFinish }: { state: DesktopSetupState; onBack(): void; onFinish(planTier: PaidPlanTier | null, billingInitialized: boolean): Promise<void> }) {
   const team = state.forTeam
   const billing = useLiveWorkspaceBilling(state.workspaceId)
-  const [plan, setPlan] = useState<'free' | 'paid'>(team ? 'paid' : 'free')
+  const [plan, setPlan] = useState<PlanChoice>(team ? 'teams' : 'free')
   const [accepted, setAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const alreadyPaid = billing?.executionAccess?.canExecute === true
-  const paid = plan === 'paid' && !alreadyPaid
+  const paid = plan !== 'free' && !alreadyPaid
   const go = async () => {
     setBusy(true); setError(null)
-    try { await onFinish(paid && accepted, billing?.initialized === true) }
+    try { await onFinish(paid && accepted ? plan as PaidPlanTier : null, billing?.initialized === true) }
     catch (failure) { setError(errorText(failure, 'Something went wrong. Try again.')); setBusy(false) }
   }
   const feature = (text: string) => <li key={text} className="flex items-start gap-2"><Check size={14} className="mt-0.5 shrink-0 text-(--muted)" /><span>{text}</span></li>
-  const card = (id: 'free' | 'paid', title: string, price: string, unit: string, items: string[]) => (
-    <Button variant="outline" aria-pressed={plan === id} disabled={busy || (id === 'free' && team)} onClick={() => setPlan(id)}
+  const card = (id: PlanChoice, title: string, price: string, unit: string, items: string[]) => (
+    <Button variant="outline" aria-pressed={plan === id} disabled={busy || (team && id !== 'teams')} onClick={() => setPlan(id)}
       className={`h-auto flex-col items-stretch justify-start gap-3.5 whitespace-normal rounded-[10px] bg-(--surface-elevated) p-4 text-left font-normal ${plan === id ? 'border-(--muted-light)' : ''}`}>
       <span className="flex items-start justify-between"><span className="text-sm font-medium">{title}</span>
         <span className={`grid size-4 place-items-center rounded-full border-[1.5px] ${plan === id ? 'border-foreground' : 'border-(--muted-light)'}`}>{plan === id ? <span className="size-2 rounded-full bg-foreground" /> : null}</span></span>
@@ -356,16 +359,18 @@ function PlanStep({ state, onBack, onFinish }: { state: DesktopSetupState; onBac
     </Button>
   )
   return <>
-    <Heading title="Pick a plan" detail={alreadyPaid ? 'This workspace already has a plan.' : team ? `${state.workspaceName.trim() || 'Your workspace'} is a team workspace, so it needs the paid plan` : 'Start free on this computer. Upgrade any time in Settings.'} />
-    <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {card('free', 'Free', '$0', 'forever', ['Private threads on this computer', 'Your own model keys', 'Memory, notes, tasks and files up to 100 MB', '50 web searches a month'])}
-      {card('paid', 'Overlay', '$8', '/ month', ['Everything in Free', '$8 of usage credit every month', 'Overlay’s models, synced threads and Cloud computer', 'Gmail, Calendar, Slack, Notion and more', 'Invite your team'])}
+    <Heading title="Pick a plan" detail={alreadyPaid ? 'This workspace already has a plan.' : team ? `${state.workspaceName.trim() || 'Your workspace'} is a team workspace, so it needs Teams.` : 'Start free on this computer. Upgrade any time in Settings.'} />
+    <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {card('free', 'Free', '$0', 'forever', ['Overlay Desktop with your own models', 'Your own ChatGPT, Claude or API key', `${FREE_PLAN_LIMIT_LABELS.storage} of storage`, `${FREE_PLAN_LIMIT_LABELS.memories} memories`, `${FREE_PLAN_LIMIT_LABELS.syncedThreads} synced threads`])}
+      {card('personal', 'Personal', '$8', '/ month', ['Everything in Free', 'Your monthly amount as usage credit', 'Overlay’s models and Cloud computers', 'Gmail, Calendar, Slack, Notion and more'])}
+      {card('teams', 'Teams', '$50', '/ month', ['Everything in Personal', 'Invite your team', 'A shared workspace for people and agents', 'Shared credit, no seat fee'])}
     </div>
+    {paid ? <p className="mt-3 text-xs text-(--muted)">You can raise the monthly amount any time in Settings.</p> : null}
     {paid ? <label className="mt-4 flex items-start gap-2 text-xs text-(--muted)">
       <Checkbox checked={accepted} disabled={busy} onCheckedChange={(value) => setAccepted(value === true)} aria-label="Accept terms and privacy policy" />
       <span>I agree to the <a className="underline" href={LEGAL_DOCUMENTS.terms.href} target="_blank" rel="noreferrer">Terms of Service</a> and <a className="underline" href={LEGAL_DOCUMENTS.privacy.href} target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
     </label> : null}
     <ErrorLine error={error} />
-    <Actions onBack={onBack} next={() => void go()} busy={busy} nextDisabled={paid && !accepted} nextLabel={paid ? 'Subscribe' : plan === 'free' ? 'Continue free' : 'Continue'} />
+    <Actions onBack={onBack} next={() => void go()} busy={busy} nextDisabled={paid && !accepted} nextLabel={paid ? 'Continue to payment' : plan === 'free' ? 'Continue free' : 'Continue'} />
   </>
 }

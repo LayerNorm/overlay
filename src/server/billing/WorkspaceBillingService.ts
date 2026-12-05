@@ -8,12 +8,16 @@ import {
 import type { BillingProvider } from '@overlay/app-core'
 import type { WorkspaceService } from '@/server/workspaces/WorkspaceService'
 import {
-  clampPaidPlanAmountCents,
   clampTopUpAmountCents,
+  isValidPlanAmountForTier,
   isValidTopUpAmount,
+  parsePaidPlanTier,
+  PLAN_TIER_METADATA_KEY,
+  PLAN_TIER_MIN_AMOUNT_CENTS,
   quantityToPlanAmountCents,
+  type PaidPlanTier,
 } from '@/shared/billing/billing-pricing'
-import { WORKSPACE_TRIAL_DAYS, isWorkspaceTrial } from '@/shared/billing/execution-access'
+import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { TRIAL_REFUSED_MESSAGES } from '@/shared/billing/trial-copy'
 import { validateAutoTopUpInput } from '@/shared/billing/auto-top-up'
 import { billingPeriodStartOf, composeWorkspaceBillingSummary } from '@/shared/billing/workspace-billing-summary'
@@ -44,13 +48,11 @@ export class WorkspaceBillingService {
 
   async summary(args: { actorUserId: string; workspaceId: string }): Promise<WorkspaceBillingSummaryResponse> {
     const access = await this.deps.workspaces.resolveActiveWorkspace(args.actorUserId, args.workspaceId)
-    const [account, actorEntitlements, trialAvailable] = await Promise.all([
+    const [account, actorEntitlements] = await Promise.all([
       this.deps.repository.getWorkspaceBillingAccountByWorkspaceIdByServer({
         workspaceId: access.workspace.id,
       }),
       this.deps.repository.getEntitlementsByServer({ userId: args.actorUserId }),
-      // The summary must load even when this can't be checked; then no trial is offered.
-      this.deps.repository.workspaceTrialAvailable({ workspaceId: access.workspace.id, userId: args.actorUserId }).catch((_error) => false),
     ])
     const canManage = canManageWorkspace(access.membership.role)
     const canTopUp = await this.memberMayTopUp(access, args.actorUserId)
@@ -81,7 +83,6 @@ export class WorkspaceBillingService {
       account,
       balance,
       plan,
-      trialAvailable,
       usageTotals,
       now,
     })
@@ -122,38 +123,30 @@ export class WorkspaceBillingService {
     actorUserId: string
     autoTopUpEnabled?: boolean
     planAmountCents: number
+    planTier: PaidPlanTier
     topUpAmountCents: number
-    /** The person accepted the free trial's terms, so checkout must be a trial or not open. */
-    trial?: boolean
     workspaceId: string
     legalMetadata?: Record<string, string>
   }): Promise<{ url: string | null }> {
     const { account, workspaceId } = await this.requireAccountManager(args)
     // A second checkout would start a second Stripe subscription that charges every month but is never applied:
-    // the account keeps the subscription it already has. Plan changes go through the billing portal.
+    // the account keeps the subscription it already has. Plan changes go through Change plan.
     const current = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
     if (current?.planKind === 'paid' && current.status !== 'canceled') {
-      this.fail('This workspace already has a plan. Use Manage billing to change or cancel it.', 409)
+      this.fail('This workspace already has a plan. Use Change plan to change it.', 409)
     }
-    if (!Number.isSafeInteger(args.planAmountCents)
-      || clampPaidPlanAmountCents(args.planAmountCents) !== args.planAmountCents) {
-      this.fail('Unsupported subscription amount.', 400)
-    }
+    this.requirePlanAmount(args.planTier, args.planAmountCents)
     if (!isValidTopUpAmount(args.topUpAmountCents)) this.fail('Unsupported top-up amount.', 400)
-    if (args.trial && !await this.deps.repository.workspaceTrialAvailable({ workspaceId, userId: args.actorUserId })) {
-      this.fail('The free trial is no longer available. Reload the page to review the price before subscribing.', 409)
-    }
     const result = await this.deps.billingProvider().createCheckoutSession({
       userId: args.actorUserId,
       billingAccountId: account.billingAccountId,
       workspaceId,
       email: args.actorEmail,
       kind: 'paid_plan',
-      ...(args.trial ? { trialDays: WORKSPACE_TRIAL_DAYS } : {}),
       planAmountCents: args.planAmountCents,
       topUpAmountCents: args.topUpAmountCents,
       autoTopUpEnabled: Boolean(args.autoTopUpEnabled),
-      metadata: args.legalMetadata,
+      metadata: { ...args.legalMetadata, [PLAN_TIER_METADATA_KEY]: args.planTier },
       successUrl: args.returnTo === 'onboarding'
         ? `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/agents?onboarding_billing=success&onboarding_session_id={CHECKOUT_SESSION_ID}`
         : `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing&workspace_billing_success=true&workspace_session_id={CHECKOUT_SESSION_ID}`,
@@ -187,6 +180,51 @@ export class WorkspaceBillingService {
       cancelUrl: `${this.deps.baseUrl()}/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing&workspace_topup_canceled=true`,
     })
     return { url: result.url }
+  }
+
+  /**
+   * Owners and admins move a live plan between Personal and Teams or change its monthly amount. Stripe prorates the
+   * difference onto the next invoice; the subscription webhook confirms the change, and it is saved here at once.
+   */
+  async changePlan(args: { actorUserId: string; workspaceId: string; planTier: PaidPlanTier; planAmountCents: number }) {
+    const { account } = await this.requireAccountManager(args)
+    this.requirePlanAmount(args.planTier, args.planAmountCents)
+    const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    if (plan?.planKind !== 'paid' || plan.status === 'canceled' || !plan.stripeSubscriptionId) {
+      this.fail('This workspace has no plan to change. Choose a plan first.', 409)
+    }
+    if (plan.status !== 'active' || isWorkspaceTrial(plan)) this.fail('Fix the payment for this plan before changing it.', 409)
+    const provider = this.deps.billingProvider()
+    if (!provider.changePlan) this.fail('Changing plans is unavailable.', 501)
+    let result: Awaited<ReturnType<NonNullable<typeof provider.changePlan>>>
+    try {
+      result = await provider.changePlan({
+        subscriptionId: plan.stripeSubscriptionId,
+        billingAccountId: account.billingAccountId,
+        planTier: args.planTier,
+        planAmountCents: args.planAmountCents,
+      })
+    } catch (error) {
+      const { type, statusCode } = error as { type?: string; statusCode?: number }
+      if (type !== 'StripeCardError' && statusCode !== 402) throw error
+      this.fail('Your card wasn’t charged, so the plan didn’t change. Update it in Manage billing, then try again.', 402)
+    }
+    await this.deps.repository.upsertBillingAccountSubscription({
+      billingAccountId: account.billingAccountId,
+      stripeSubscriptionId: plan.stripeSubscriptionId,
+      stripeQuantity: result.quantity,
+      planKind: 'paid',
+      planAmountCents: result.planAmountCents,
+      planTier: args.planTier,
+    })
+    return await this.summary(args)
+  }
+
+  private requirePlanAmount(tier: PaidPlanTier, amountCents: number): void {
+    if (!parsePaidPlanTier(tier)) this.fail('Choose Personal or Teams.', 400)
+    if (!Number.isSafeInteger(amountCents) || !isValidPlanAmountForTier(amountCents, tier)) {
+      this.fail(`${tier === 'teams' ? 'Teams' : 'Personal'} starts at $${PLAN_TIER_MIN_AMOUNT_CENTS[tier] / 100} a month and goes up in whole dollars to $500.`, 400)
+    }
   }
 
   /** Ends a free trial now, at the person's request: charges the saved card, and the paid invoice funds the plan. */
@@ -274,6 +312,7 @@ export class WorkspaceBillingService {
         stripeQuantity: quantity,
         planKind: 'paid',
         planAmountCents: amountCents,
+        ...(parsePaidPlanTier(verification.metadata?.[PLAN_TIER_METADATA_KEY]) ? { planTier: parsePaidPlanTier(verification.metadata?.[PLAN_TIER_METADATA_KEY]) } : {}),
         autoTopUpEnabled: Boolean(verification.autoTopUpEnabled),
         autoTopUpAmountCents: verification.topUpAmountCents ?? 0,
         offSessionConsentAt: verification.offSessionConsentAt,

@@ -15,6 +15,7 @@ import {
 } from '@overlay/app-core'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSavedPanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { useGuestGate } from '@/components/providers/GuestGateProvider'
 import { useAsyncSessions } from '@/components/providers/async-sessions-store'
@@ -520,6 +521,7 @@ function useSidebarDerivedPanels(args: {
   } = args
   const savedScope = useSavedPanelScope()
   const solo = useIsSoloWorkspace()
+  const personalOnly = !useWorkspaceScopeAvailable()
   const routeState = resolveSidebarRouteState({
     pathname,
     searchParams: currentSearchParams,
@@ -527,6 +529,7 @@ function useSidebarDerivedPanels(args: {
     automationsEnabled,
     savedScope,
     solo,
+    personalOnly,
   })
 
   const closeMobileDrawer = () => {

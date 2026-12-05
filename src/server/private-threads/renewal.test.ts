@@ -38,6 +38,13 @@ test('tools stop when the plan changes mid-turn, and the free tier renews withou
   assert.equal((await ask({ ...free, renewal: { userId: 'user-1' } }))?.code, 'plan_changed')
 })
 
+test('Free’s own connection renews without a plan or budget, but only for the same person', async () => {
+  const spent = billing({ subscription: null, remainingCents: 0 })
+  assert.equal(await ask({ tier: 'free_model' }, spent), null)
+  assert.equal((await ask({ tier: 'free_model', userId: 'user-2' }, spent))?.code, 'account_changed')
+  assert.equal((await ask({ tier: 'model' }, spent))?.code, 'subscription_required')
+})
+
 test('a renewal carries nothing else', () => {
   assert.equal(privateThreadRenewalSchema.safeParse({ userId: 'u', tier: 'paid' }).success, true)
   for (const value of [{}, { userId: '' }, { userId: 'u', expiresAt: 1 }, { userId: 'u', token: 'x' }, { userId: 'u', tier: 'other' }]) {

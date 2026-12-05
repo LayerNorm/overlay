@@ -8,6 +8,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(route.search),
 }))
 vi.mock('@/hooks/use-solo-workspace', () => ({ useIsSoloWorkspace: () => false }))
+const workspaceScope = vi.hoisted(() => ({ available: true }))
+vi.mock('@/hooks/use-workspace-scope', () => ({
+  useWorkspaceScopeAvailable: () => workspaceScope.available,
+  isWorkspaceScopeBlocked: () => !workspaceScope.available,
+}))
 
 import { usePanelScope } from './use-panel-scope'
 
@@ -97,4 +102,23 @@ test('a bare workspace root opens in Workspace even when Personal was remembered
   act(() => { renderer = create(<Harness />) })
   expect(seen.at(-1)).toBe('workspace')
   act(() => renderer.unmount())
+})
+
+test('without the workspace scope (Free or Personal plan) every page is Personal, whatever the URL says', () => {
+  const storage = installWindow('workspace')
+  route.pathname = '/w/team/work'
+  route.search = 'scope=workspace'
+  workspaceScope.available = false
+  const seen: string[] = []
+  function Harness() {
+    seen.push(usePanelScope())
+    return null
+  }
+  let renderer!: ReturnType<typeof create>
+  act(() => { renderer = create(<Harness />) })
+  expect(seen.at(-1)).toBe('personal')
+  // The remembered choice is kept for when the workspace moves to Teams.
+  expect(storage.stored()).toBe('workspace')
+  act(() => renderer.unmount())
+  workspaceScope.available = true
 })

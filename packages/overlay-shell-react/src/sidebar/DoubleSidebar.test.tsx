@@ -117,3 +117,7 @@ test('settings keeps its own navigation and the rail mode switch', () => {
   assert.match(html, /General/)
   assert.equal((html.match(/aria-label="Mode"/g) ?? []).length, 1)
 })
+
+test('without Workspace mode (Free or Personal plan) the rail has no mode switch', () => {
+  assert.doesNotMatch(render({ modeSwitch: false }), /aria-label="Mode"/)
+})

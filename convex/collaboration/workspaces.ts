@@ -1,6 +1,7 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { hasLiveClosingPlan, managers } from '../billing/lib/closingPlans'
+import { requireTeamsPlan } from '../billing/planTier'
 import { v } from 'convex/values'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { mutation, query } from '../_generated/server'
@@ -1015,6 +1016,7 @@ export const inviteByServer = mutation({
     requireServerSecret(args.serverSecret)
     await requireActiveWorkspace(ctx, args.workspaceId)
     await requirePrincipal(ctx, args.workspaceId, args.invitedByPrincipalId)
+    await requireTeamsPlan(ctx, args.workspaceId)
     await requireUnusedId(ctx, 'invitation', args.invitationId)
     const email = requiredEmail(args.email)
     const duplicate = await ctx.db
@@ -1079,6 +1081,7 @@ export const acceptInvitationByServer = mutation({
       throw new Error('WORKSPACE_INVITATION_EMAIL_MISMATCH')
     }
     const workspace = await requireActiveWorkspace(ctx, invitation.workspaceId)
+    await requireTeamsPlan(ctx, workspace.workspaceId)
     let principal = await ctx.db
       .query('workspacePrincipals')
       .withIndex('by_workspaceId_userId', (q) =>

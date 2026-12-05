@@ -146,21 +146,9 @@ async function ensurePortalConfiguration(productId: string, priceId: string) {
         mode: 'at_period_end',
         proration_behavior: 'none',
       },
+      // Plan changes happen in Overlay (Change plan), which keeps the Personal or Teams tier in step with the amount.
       subscription_update: {
-        enabled: true,
-        default_allowed_updates: ['quantity'],
-        proration_behavior: 'none',
-        products: [
-          {
-            product: productId,
-            prices: [priceId],
-            adjustable_quantity: {
-              enabled: true,
-              minimum: 8,
-              maximum: 200,
-            },
-          },
-        ],
+        enabled: false,
       },
     },
   }

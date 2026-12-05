@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { joinPublicChannels } from '../lib/agentVisibility'
 import { loadScopeContext } from '../lib/resourceScope'
+import { requireTeamsPlan } from '../billing/planTier'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
@@ -89,6 +90,10 @@ export const createByServer = mutation({
     await requirePrincipal(ctx, args.workspaceId, args.createdByPrincipalId)
     if (!args.name.trim() || !args.instructions.trim() || !args.modelId.trim()) {
       throw new Error('WORKSPACE_AGENT_INVALID')
+    }
+    // Workspace agents are Teams-only. The default Overlay agent every workspace gets is created by the system.
+    if ((args.visibility ?? 'workspace') === 'workspace' && args.isDefault !== true) {
+      await requireTeamsPlan(ctx, args.workspaceId)
     }
     const duplicate = (
       await ctx.db
@@ -516,7 +521,10 @@ export const updateByServer = mutation({
     if (movingToWorkspace && (!args.updatedByPrincipalId || args.updatedByPrincipalId !== row.createdByPrincipalId)) {
       throw new Error('WORKSPACE_AGENT_EDIT_FORBIDDEN')
     }
-    if (movingToWorkspace) await assertMemberMayMoveToWorkspace(ctx, row.workspaceId, args.updatedByPrincipalId!)
+    if (movingToWorkspace) {
+      await assertMemberMayMoveToWorkspace(ctx, row.workspaceId, args.updatedByPrincipalId!)
+      await requireTeamsPlan(ctx, row.workspaceId)
+    }
     if (
       row.agentRole !== 'personal_chief' &&
       args.name &&

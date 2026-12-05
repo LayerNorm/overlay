@@ -106,38 +106,30 @@ export function harnessReasoningSetting(
   return isKimiK3ModelId(modelId) && requested !== undefined ? 'xhigh' : requested
 }
 
-/** No summary can be made and the history doesn't fit, so the run stops here and says why. */
-async function blockUnavailableCompaction(
-  reference: HarnessExecutionReference,
-  state: HarnessSnapshot,
-  receiptId: string,
-): Promise<never> {
-  if (state.status === 'running') {
-    await applyHarnessOperation(reference, `compaction-unavailable:${receiptId}`, {
-      type: 'block',
-      blocker: {
-        kind: 'stuck',
-        question: state.modelReservation
-          ? 'Compaction is awaiting provider settlement. Full history is preserved.'
-          : 'The full history exceeds the provider context window; no safe compacted continuation is available.',
-      },
-    })
-  }
-  throw new HarnessYield()
+/**
+ * Writes compaction summaries for one model step. A cycle that was interrupted (or awaits reconciliation) is retried
+ * once under its own id; a cycle that already used its retry is not tried again, and the newest-history fallback keeps
+ * the run going.
+ */
+function resumableCompactionCycle(cycle: HarnessSnapshot['compaction']) {
+  return cycle && (cycle.status === 'interrupted' || cycle.status === 'awaiting_reconciliation') ? cycle : undefined
 }
 
-/** Closes a cycle that used its retry, so the next step tries a fresh summary instead of failing the same way forever. */
-async function closeSpentCompactionCycle(
-  reference: HarnessExecutionReference,
-  cycle: NonNullable<HarnessSnapshot['compaction']>,
-): Promise<void> {
-  await applyHarnessOperation(reference, `compaction-abandon:${cycle.cycleId}`, {
-    type: 'set_compaction',
-    compaction: {
-      cycleId: cycle.cycleId, attemptId: cycle.attemptId, status: 'completed',
-      retryCount: cycle.retryCount, updatedAt: Date.now(),
-    },
-  })
+function summaryGenerator(
+  compaction: ReturnType<typeof createHarnessCompactionPort>,
+  resumable: ReturnType<typeof resumableCompactionCycle>,
+  receiptId: string,
+) {
+  let resumeUsed = false
+  let summaryIndex = 0
+  return ({ prompt, targetSummaryTokens }: { prompt: Parameters<typeof compaction.summarize>[0]; targetSummaryTokens: number }) => {
+    if (resumable && !resumeUsed) {
+      resumeUsed = true
+      if (resumable.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
+      return compaction.summarize(prompt, targetSummaryTokens, `${resumable.cycleId}:retry:${resumable.retryCount + 1}`)
+    }
+    return compaction.summarize(prompt, targetSummaryTokens, `summary:${receiptId}:${summaryIndex++}`)
+  }
 }
 
 export function createHarnessModelPorts(input: {
@@ -244,11 +236,7 @@ export function createHarnessModelPorts(input: {
       const fixedState: HarnessSnapshot = { ...state, workingSummary: '' }
       const fixedOverheadTokens = estimateContextTokens(buildHarnessStepInstructions(fixedState, request.instructionContext))
         + estimateContextTokens(request.toolDefinitions)
-      let summaryIndex = 0
-      const resumableCycle = state.compaction
-        && (state.compaction.status === 'interrupted' || state.compaction.status === 'awaiting_reconciliation')
-        ? state.compaction : undefined
-      let resumeCycleUsed = false
+      const resumableCycle = resumableCompactionCycle(state.compaction)
       const compacted = await compactHarnessPrompt({
         messages: promptMessages,
         contextWindow,
@@ -256,16 +244,7 @@ export function createHarnessModelPorts(input: {
         fixedOverheadTokens,
         previousSummary: state.workingSummary,
         estimatePromptTokens: estimateHarnessPromptTokens,
-        generateSummaryText: ({ prompt, targetSummaryTokens }) => {
-          if (resumableCycle && !resumeCycleUsed) {
-            resumeCycleUsed = true
-            // A cycle that already used its retry is not tried again: the newest-history fallback below keeps the run going.
-            if (resumableCycle.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
-            return compaction.summarize(prompt, targetSummaryTokens,
-              `${resumableCycle.cycleId}:retry:${resumableCycle.retryCount + 1}`)
-          }
-          return compaction.summarize(prompt, targetSummaryTokens, `summary:${request.receiptId}:${summaryIndex++}`)
-        },
+        generateSummaryText: summaryGenerator(compaction, resumableCycle, request.receiptId),
       })
       let messages = compacted.messages
       let responseMaxOutputTokens = maxOutputTokens
@@ -293,9 +272,29 @@ export function createHarnessModelPorts(input: {
           }) as (typeof fallbackMessages)[number],
         )
         if (state.modelReservation || (!fitsFullHistory && !newest)) {
-          await blockUnavailableCompaction(reference, state, request.receiptId)
+          if (state.status === 'running') {
+            await applyHarnessOperation(reference, `compaction-unavailable:${request.receiptId}`, {
+              type: 'block',
+              blocker: {
+                kind: 'stuck',
+                question: state.modelReservation
+                  ? 'Compaction is awaiting provider settlement. Full history is preserved.'
+                  : 'The full history exceeds the provider context window; no safe compacted continuation is available.',
+              },
+            })
+          }
+          throw new HarnessYield()
         }
-        if (resumableCycle && resumableCycle.retryCount >= 1) await closeSpentCompactionCycle(reference, resumableCycle)
+        if (resumableCycle && resumableCycle.retryCount >= 1) {
+          // Close the spent cycle so the next step tries a fresh summary instead of failing the same way forever.
+          await applyHarnessOperation(reference, `compaction-abandon:${resumableCycle.cycleId}`, {
+            type: 'set_compaction',
+            compaction: {
+              cycleId: resumableCycle.cycleId, attemptId: resumableCycle.attemptId, status: 'completed',
+              retryCount: resumableCycle.retryCount, updatedAt: Date.now(),
+            },
+          })
+        }
         // eslint-disable-next-line no-console
         console.warn(newest
           ? '[harness] compaction failed; continuing with the newest history that fits'
