@@ -98,6 +98,10 @@ response runs" in `interface-design.md`). Steering stops each generating
 reply, including one that appears after the request, then sends the message.
 Side-thread replies do not count as running for the main composer.
 
+Opening a chat, agent room or private thread puts the cursor in its composer, and `/`
+outside another text field jumps there (`src/features/chat/components/chat/useComposerFocus.ts`).
+Focus is left alone on touch screens, under an open dialog and when another field has it.
+
 ## Thread panel
 
 The right panel of an agent thread (`ThreadPanel`, rendered by

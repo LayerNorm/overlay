@@ -25,6 +25,7 @@ import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
+import { useFocusComposerOnOpen, useSlashFocusesComposer } from '../chat/useComposerFocus'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
@@ -191,6 +192,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [input, setInput] = useState('')
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
+  useSlashFocusesComposer(textareaRef)
+  useFocusComposerOnOpen(textareaRef, threadId)
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
   const send = useCallback(() => {
     if (running || !turnSettings) return
