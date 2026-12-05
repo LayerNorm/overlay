@@ -358,6 +358,9 @@ export async function proxy(request: NextRequest) {
     ), pathname)
   }
 
+  const landingResponse = await rewriteSignedInLanding(request, security)
+  if (landingResponse) return landingResponse
+
   if (isPublicRoute(pathname)) {
     return security.nextResponse()
   }
@@ -500,6 +503,28 @@ function rewriteWorkspaceRoute(
     security.cspHeaderName,
     security.cspPolicy,
   ), pathname)
+}
+
+/**
+ * A signed-in visit to `/` or `/app` goes to the landing route, which answers with one HTTP redirect to the person's
+ * page. Without this the browser loads a page that redirects mid-stream (a client redirect after the whole app shell
+ * has loaded), then the app redirects again to the workspace address. Signed-out visits render as before.
+ */
+async function rewriteSignedInLanding(
+  request: NextRequest,
+  security: ProxySecurityContext,
+): Promise<NextResponse | null> {
+  const { pathname, search } = request.nextUrl
+  if (request.method !== 'GET' || search || (pathname !== '/' && pathname !== '/app')) return null
+  const hasSession = isBetterAuthSelected()
+    ? hasBetterAuthSessionCookie(request)
+    : await hasValidSessionCookieSignature(request.cookies.get(SESSION_COOKIE_NAME)?.value ?? '')
+  if (!hasSession) return null
+  return applyBrowserSecurityHeaders(
+    NextResponse.rewrite(new URL(`/api/auth/landing${pathname === '/' ? '?from=root' : ''}`, request.url), { request: { headers: security.requestHeaders } }),
+    security.cspHeaderName,
+    security.cspPolicy,
+  )
 }
 
 async function handleProtectedRoute(

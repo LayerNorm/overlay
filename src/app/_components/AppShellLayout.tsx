@@ -1,6 +1,7 @@
 import { DesktopProvider } from '@/components/desktop/DesktopProvider'
 import { ChromeExtensionSignedOut } from '@/components/chrome/ChromeExtensionSignedOut'
 import { ensureDefaultUserRole } from '@/server/authorization/ensure-default-user-role'
+import { MEMBER_AUTHORIZATION_ROLE_ID } from '@/shared/authorization/default-member-role'
 import { Suspense } from 'react'
 import { OnboardingShell } from './onboarding/OnboardingShell'
 import { Loader2 } from 'lucide-react'
@@ -16,6 +17,8 @@ import { AuthorizationProvider } from '@/components/providers/AuthorizationProvi
 import { AuthorizationRouteGuard } from '@/components/providers/AuthorizationRouteGuard'
 import { AppClientProviders, GatewayModelCatalogPrefetch } from '@/components/providers/AppClientProviders'
 import type { AppAuthorizationState } from '@overlay/app-core'
+import type { InitialConvexToken } from '@/components/providers/native-convex-token-broker'
+import { resolveNativeConvexToken } from '@/server/auth/native-convex-token'
 import { getOverlayCapabilitiesSync } from '@/server/capabilities'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { getAuthorizationEnforcementMode } from '@/server/authorization'
@@ -27,6 +30,32 @@ import { WorkspaceScopedContentBoundary } from '@/features/workspaces/components
 import { AppBreadcrumbProvider } from '@/components/layout/AppBreadcrumbProvider'
 import { CollaborationRealtimeProvider } from '@/features/chat/components/collaboration/CollaborationRealtimeProvider'
 import { PersonalChatProvider } from '@/components/providers/PersonalChatProvider'
+
+/**
+ * The person's roles. Sign-in already grants the baseline member role, so the grant (a Convex write) runs here only
+ * when the member role is missing, instead of on every page load. A person who has it through a group alone gets no
+ * direct grant; that grant would have added nothing they don't already have.
+ */
+async function resolveSubjectWithDefaultRole(userId: string) {
+  const authorizationService = getOverlayServerContext().authorizationService
+  const subject = await authorizationService.resolveSubject(userId)
+  if (subject.roleIds.includes(MEMBER_AUTHORIZATION_ROLE_ID)) return subject
+  await ensureDefaultUserRole(userId)
+  return authorizationService.resolveSubject(userId)
+}
+
+/** The session's Convex token, so the browser's live queries can start without asking for one. Best effort. */
+async function readInitialConvexToken(
+  session: NonNullable<Awaited<ReturnType<typeof getOverlaySession>>>,
+): Promise<InitialConvexToken | null> {
+  try {
+    const auth = getOverlayServerContext().auth
+    const token = await resolveNativeConvexToken(session, (value) => auth.verifyAccessToken(value))
+    return token ? { userId: session.user.id, token } : null
+  } catch {
+    return null
+  }
+}
 
 function AppMainFallback() {
   return <NeutralRouteSkeleton />
@@ -53,16 +82,17 @@ async function AppShellContent({
   let session: Awaited<ReturnType<typeof getOverlaySession>>
   let capabilities: ReturnType<typeof getOverlayCapabilitiesSync>
   let authorization: AppAuthorizationState | null
+  let initialConvexToken: InitialConvexToken | null = null
   try {
     session = await getOverlaySession()
     capabilities = getOverlayCapabilitiesSync()
     if (session?.user) {
-      const server = getOverlayServerContext()
-      await ensureDefaultUserRole(session.user.id)
-      authorization = {
-        ...(await server.authorizationService.resolveSubject(session.user.id)),
-        enforcementMode: getAuthorizationEnforcementMode(),
-      }
+      const [subject, token] = await Promise.all([
+        resolveSubjectWithDefaultRole(session.user.id),
+        readInitialConvexToken(session),
+      ])
+      authorization = { ...subject, enforcementMode: getAuthorizationEnforcementMode() }
+      initialConvexToken = token
     } else {
       authorization = null
     }
@@ -73,7 +103,7 @@ async function AppShellContent({
   const user = session?.user ?? null
 
   return (
-    <AppClientProviders initialUser={user}>
+    <AppClientProviders initialUser={user} initialConvexToken={initialConvexToken}>
       <DesktopProvider><ChromeExtensionSignedOut /><WorkspaceAppBoundary hasAuthenticatedUser={Boolean(user)}>
         <PersonalChatProvider>
         <GatewayModelCatalogPrefetch />

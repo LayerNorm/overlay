@@ -1,4 +1,5 @@
 'use client'
+import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { roomTabScope, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
 import type { CurrentTab } from '@/shared/chat/current-tab'
 import { parseIncludedItems, type IncludedItem } from '@/shared/agents/included-items'
@@ -1427,7 +1428,12 @@ export function useRoomComposer({
   // absorbed by the draft module, so private browsing simply starts empty.
   useEffect(() => {
 
-    queueMicrotask(() => setInput(readDraft({ workspaceId: activeWorkspaceId, conversationId })))
+    // Text typed into the loading screen's box wins over a stored draft: it is the newest thing written here.
+    const early = takeEarlyComposerDraft()
+    queueMicrotask(() => {
+      setInput(early.text || readDraft({ workspaceId: activeWorkspaceId, conversationId }))
+      if (early.text && early.focused) requestAnimationFrame(() => composerRef.current?.focus())
+    })
   }, [activeWorkspaceId, conversationId, setInput, ])
 
   /**

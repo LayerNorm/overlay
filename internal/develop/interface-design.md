@@ -414,7 +414,9 @@ A loading state looks like the thing that replaces it, so nothing moves when dat
 
 - **Real chrome, placeholder data.** Headers (`RouteSkeletonHeader` renders the real `AppScreenHeader`, which picks up the
   shell's breadcrumbs), view tabs, search, section headers and composers render for real, disabled if needed (Work's
-  `WorkComposerPlaceholder`). Only the data area is a placeholder.
+  `WorkComposerPlaceholder`). Only the data area is a placeholder. The chat and thread skeletons' message box is a real
+  text box (`EarlyComposerInput`): what someone types while the page loads, and the caret, carry into the composer when
+  it mounts (`early-composer-draft.ts`); Enter waits for the real composer.
 - **Same geometry.** A skeleton uses the loaded view's own column, max-width, gutters and row/card classes. Where a line
   of text becomes a bar, a zero-width character in the text's font keeps the line box exactly as tall. Sidebar rows use
   `SidebarRowItemsSkeleton` / `SidebarListSkeleton` (`@overlay/ui/feedback`).
