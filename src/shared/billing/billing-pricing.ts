@@ -7,9 +7,42 @@ export const PAID_PLAN_MAX_AMOUNT_CENTS = 50_000
 export const PAID_PLAN_STEP_AMOUNT_CENTS = 100
 export const PAID_PLAN_UNIT_AMOUNT_CENTS = 100
 
-export const FREE_PLAN_STORAGE_BYTES = 100 * 1024 * 1024
+/** Paid plans: Personal is one person with only the personal scope; Teams adds members and the workspace scope. */
+export type PaidPlanTier = 'personal' | 'teams'
+export const PAID_PLAN_TIERS: readonly PaidPlanTier[] = ['personal', 'teams']
+export const PLAN_TIER_MIN_AMOUNT_CENTS: Record<PaidPlanTier, number> = { personal: 800, teams: 5_000 }
+/** Stripe subscription metadata key that names the tier. */
+export const PLAN_TIER_METADATA_KEY = 'overlayPlanTier'
+
+/** What a workspace can do: `free` without a paid plan, `unlimited` where billing is off (self-hosted, Enterprise). */
+export type WorkspacePlanTier = 'free' | PaidPlanTier | 'unlimited'
+
+export function parsePaidPlanTier(value: unknown): PaidPlanTier | undefined {
+  return value === 'personal' || value === 'teams' ? value : undefined
+}
+
+/** A plan without a tier (started before tiers) is Personal; Teams below its minimum counts as Personal. */
+export function effectivePaidPlanTier(planTier: string | null | undefined, planAmountCents: number): PaidPlanTier {
+  return planTier === 'teams' && planAmountCents >= PLAN_TIER_MIN_AMOUNT_CENTS.teams ? 'teams' : 'personal'
+}
+
+/** Only Teams (and billing-off deployments) have members and the workspace scope. */
+export function tierHasWorkspaceScope(tier: WorkspacePlanTier): boolean {
+  return tier === 'teams' || tier === 'unlimited'
+}
+
+export function isValidPlanAmountForTier(amountCents: number, tier: PaidPlanTier): boolean {
+  return clampPaidPlanAmountCents(amountCents) === amountCents && amountCents >= PLAN_TIER_MIN_AMOUNT_CENTS[tier]
+}
+
+/** Free is Overlay Desktop with the person's own models, plus these cloud limits. */
+export const FREE_PLAN_STORAGE_BYTES = 1024 * 1024 * 1024
+export const FREE_PLAN_MEMORY_LIMIT = 500
+export const FREE_PLAN_SYNCED_THREAD_LIMIT = 100
+export const FREE_PLAN_LIMIT_LABELS = { storage: '1 GB', memories: '500', syncedThreads: '100' } as const
 export const PAID_STORAGE_BASE_PLAN_AMOUNT_CENTS = 800
-export const PAID_STORAGE_BASE_BYTES = 1024 * 1024 * 1024
+/** Paid storage: this much for every $8 of plan. */
+export const PAID_STORAGE_BASE_BYTES = 10 * 1024 * 1024 * 1024
 
 export const TOP_UP_MIN_AMOUNT_CENTS = 800
 export const TOP_UP_MAX_AMOUNT_CENTS = 50_000

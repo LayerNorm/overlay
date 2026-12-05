@@ -165,6 +165,7 @@ export function resolveSidebarRouteState({
   automationsEnabled,
   savedScope = null,
   solo = false,
+  personalOnly = false,
 }: {
   pathname: string
   searchParams: URLSearchParams
@@ -174,10 +175,12 @@ export function resolveSidebarRouteState({
   savedScope?: PanelScope | null
   /** The workspace is one person, so there is no Workspace scope to be in. */
   solo?: boolean
+  /** The workspace has no workspace scope (Free or Personal plan): every section is Personal. */
+  personalOnly?: boolean
 }): SidebarRouteState {
   const workspaceSurface = resolveWorkspaceSurface(pathname)
   const canonicalWorkspaceRoute = pathname.startsWith('/app/w/') || readWorkspaceRouteTarget(pathname)?.kind === 'handle'
-  const pathScope = readWorkspacePathScope(pathname)
+  const pathScope = personalOnly ? 'personal' : readWorkspacePathScope(pathname)
   const notesOpen = pathname.startsWith('/app/notes') || (canonicalWorkspaceRoute && workspaceSurface === 'notes')
   const filesOpen = pathname.startsWith('/app/files') || (canonicalWorkspaceRoute && workspaceSurface === 'files')
   const filesSectionOpen = filesOpen || notesOpen

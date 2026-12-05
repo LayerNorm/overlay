@@ -57,6 +57,12 @@ export async function POST(_request: Request, context: AppApiRouteContext) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode })
     }
     const message = error instanceof Error ? error.message : 'Could not create channel'
+    if (message.includes('TEAMS_PLAN_REQUIRED')) {
+      return NextResponse.json({
+        error: 'Workspace channels need the Teams plan. An owner can change the plan in Workspace → Billing.',
+        code: 'teams_plan_required',
+      }, { status: 402 })
+    }
     return NextResponse.json({ error: message }, {
       status: message.includes('ACCESS_DENIED') || message.startsWith('PERSONAL_') ? 403
         : message.includes('ALREADY') ? 409 : 400,

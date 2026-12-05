@@ -91,7 +91,7 @@ export type AcceptWorkspaceInvitationInput = {
 
 export type InvitationAcceptanceResult =
   | { status: 'accepted'; access: WorkspaceAccess; invitation: WorkspaceInvitation }
-  | { status: 'not_found' | 'not_pending' | 'expired' | 'email_mismatch' }
+  | { status: 'not_found' | 'not_pending' | 'expired' | 'email_mismatch' | 'teams_plan_required' }
 
 export type MembershipMutationResult =
   | { status: 'updated'; membership: WorkspaceMembership }

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { MAX_MEMORY_INGESTION_CHUNKS, segmentMemoryForIngestion } from '@/shared/knowledge/memory-display-segments'
+import { FREE_MEMORY_LIMIT, FREE_PLAN_LIMIT_MESSAGES, freePlanLimitCode } from '@/shared/billing/free-plan-limit-errors'
 import type {
   MemoryActor,
   MemoryRecord,
@@ -59,7 +60,13 @@ export class MemoryService {
         clientId: chunks.length === 1 ? args.clientId?.trim() || undefined : undefined,
         content: chunk,
         source,
-      })))
+      }))).catch((error: unknown) => {
+      // Free holds a limited number of memories; say so plainly instead of failing.
+      if (freePlanLimitCode(error) === FREE_MEMORY_LIMIT) {
+        throw new MemoryServiceError(FREE_PLAN_LIMIT_MESSAGES[FREE_MEMORY_LIMIT], 402, FREE_MEMORY_LIMIT)
+      }
+      throw error
+    })
     const ids: string[] = memories.map((memory) => memory._id)
     const first = memories[0] ?? null
     if (!first) throw new MemoryServiceError('content required', 400)
@@ -119,7 +126,7 @@ export class MemoryService {
 }
 
 export class MemoryServiceError extends Error {
-  constructor(message: string, readonly statusCode: number) {
+  constructor(message: string, readonly statusCode: number, readonly code?: string) {
     super(message)
     this.name = 'MemoryServiceError'
   }

@@ -207,7 +207,7 @@ export class WorkspaceAgentService {
       if (String(error).includes('ALREADY') || String(error).includes('unique')) {
         throw new WorkspaceAgentServiceError('conflict', 'An active agent already uses this name')
       }
-      throw error
+      throw teamsPlanAgentError(error) ?? error
     }
   }
 
@@ -285,7 +285,7 @@ export class WorkspaceAgentService {
       if (error instanceof Error && error.message.includes('WORKSPACE_AGENT_MOVE_DISABLED')) {
         throw new WorkspaceAgentServiceError('forbidden', 'This workspace does not let members move items to Workspace.')
       }
-      throw error
+      throw teamsPlanAgentError(error) ?? error
     })
     if (!updated) throw new WorkspaceAgentServiceError('not_found', 'Agent not found')
     const creator = await this.workspaces.resolvePrincipal(updated.createdByPrincipalId)
@@ -565,4 +565,12 @@ function assertVisibilityMoveAllowed(
   if (agent.createdByPrincipalId !== actorPrincipalId) {
     throw new WorkspaceAgentServiceError('forbidden', 'Only the person who created this agent can move it to the workspace.')
   }
+}
+
+/** Convex refuses workspace agents (create or move) with `TEAMS_PLAN_REQUIRED` unless the workspace is on Teams. */
+function teamsPlanAgentError(error: unknown): WorkspaceAgentServiceError | null {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.includes('TEAMS_PLAN_REQUIRED')
+    ? new WorkspaceAgentServiceError('teams_plan_required', 'Workspace agents need the Teams plan. Make it only visible to you, or ask an owner to change the plan in Workspace → Billing.')
+    : null
 }

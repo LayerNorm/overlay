@@ -5,6 +5,8 @@ import {
   PAID_PLAN_MAX_AMOUNT_CENTS,
   PAID_PLAN_MIN_AMOUNT_CENTS,
   PAID_STORAGE_BASE_BYTES,
+  FREE_PLAN_STORAGE_BYTES,
+  FREE_PLAN_LIMIT_LABELS,
   applyMarkupToDollars,
   parseUsageMarkupBasisPoints,
   getMarkupBasisPoints,
@@ -26,9 +28,18 @@ test('quantity conversion tracks one dollar per quantity', () => {
   assert.equal(planAmountCentsToQuantity(12_300), 123)
 })
 
-test('paid storage scales linearly with spend', () => {
+test('paid storage is 10 GB for every $8 of plan', () => {
+  assert.equal(PAID_STORAGE_BASE_BYTES, 10 * 1024 ** 3)
   assert.equal(getStorageLimitBytes({ planKind: 'paid', planAmountCents: 800 }), PAID_STORAGE_BASE_BYTES)
   assert.equal(getStorageLimitBytes({ planKind: 'paid', planAmountCents: 1_600 }), PAID_STORAGE_BASE_BYTES * 2)
+  assert.equal(getStorageLimitBytes({ planKind: 'paid', planAmountCents: 5_000 }), Math.round(PAID_STORAGE_BASE_BYTES * 6.25))
+})
+
+test('Free storage is 1 GB, and its label says so', () => {
+  assert.equal(FREE_PLAN_STORAGE_BYTES, 1024 ** 3)
+  assert.equal(getStorageLimitBytes({ planKind: 'free', planAmountCents: 0 }), FREE_PLAN_STORAGE_BYTES)
+  assert.equal(getStorageLimitBytes({ planKind: 'free', planAmountCents: 5_000 }), FREE_PLAN_STORAGE_BYTES)
+  assert.equal(FREE_PLAN_LIMIT_LABELS.storage, '1 GB')
 })
 
 test('markup applies to provider spend', () => {

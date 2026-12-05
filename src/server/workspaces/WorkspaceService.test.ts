@@ -847,3 +847,28 @@ test('explicit creation conflicts map to a stable handle conflict', async () => 
       && error.statusCode === 409,
   )
 })
+
+test('without the Teams plan, inviting and accepting are a 402 teams_plan_required with a plain message', async () => {
+  const actor = access({ workspaceId: 'workspace_org', role: 'owner' })
+  const service = new WorkspaceService(repository({
+    async getAccess() { return actor },
+    async listPrincipals() { return [] },
+    async listMemberships() { return [] },
+    async createInvitationReplacingPending() {
+      throw new Error('[CONVEX M(collaboration/workspaces:inviteByServer)] Uncaught Error: TEAMS_PLAN_REQUIRED')
+    },
+    async acceptInvitation() { return { status: 'teams_plan_required' } },
+  }), { now: () => 50, createId: () => 'invite_new' })
+
+  await assert.rejects(
+    () => service.invite({ actorUserId: 'user_1', workspaceId: actor.workspace.id, email: 'new@example.com', role: 'member' }),
+    (error) => assertServiceError(error, 'teams_plan_required')
+      && (error as WorkspaceServiceError).statusCode === 402
+      && /Inviting people needs the Teams plan/.test((error as Error).message),
+  )
+  await assert.rejects(
+    () => service.acceptInvitation({ invitationId: 'invite_1', userId: 'user_2', email: 'new@example.com' }),
+    (error) => assertServiceError(error, 'teams_plan_required')
+      && (error as WorkspaceServiceError).statusCode === 402,
+  )
+})

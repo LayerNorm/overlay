@@ -58,6 +58,7 @@ import type * as billing_paidFirstMigration from "../billing/paidFirstMigration.
 import type * as billing_paidFirstMigrationNode from "../billing/paidFirstMigrationNode.js";
 import type * as billing_planClosing from "../billing/planClosing.js";
 import type * as billing_planClosingNode from "../billing/planClosingNode.js";
+import type * as billing_planTier from "../billing/planTier.js";
 import type * as billing_previewTestPlan from "../billing/previewTestPlan.js";
 import type * as billing_providerBudget from "../billing/providerBudget.js";
 import type * as billing_retireHolds from "../billing/retireHolds.js";
@@ -288,6 +289,7 @@ declare const fullApi: ApiFromModules<{
   "billing/paidFirstMigrationNode": typeof billing_paidFirstMigrationNode;
   "billing/planClosing": typeof billing_planClosing;
   "billing/planClosingNode": typeof billing_planClosingNode;
+  "billing/planTier": typeof billing_planTier;
   "billing/previewTestPlan": typeof billing_previewTestPlan;
   "billing/providerBudget": typeof billing_providerBudget;
   "billing/retireHolds": typeof billing_retireHolds;

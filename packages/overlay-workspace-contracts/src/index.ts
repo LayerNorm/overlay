@@ -45,6 +45,7 @@ export {
   type WorkspaceBillingSubscription,
   type WorkspaceBillingSummaryResponse,
   type WorkspaceBillingCheckoutInput,
+  type WorkspaceBillingPlanChangeInput,
   type WorkspaceBillingAutoTopUpInput,
   type WorkspaceBillingUsage,
   type WorkspaceBillingUsageLine,

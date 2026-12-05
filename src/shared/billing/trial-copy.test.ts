@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { trialStatus, trialTerms } from './trial-copy'
-
-test('the terms say how long, how much, the price, the card and how to avoid paying', () => {
-  for (const part of [/3 days/, /\$1 of usage/, /\$20 a month until you cancel/, /need a card/, /Cancel before/]) assert.match(trialTerms(2_000), part)
-})
+import { trialStatus } from './trial-copy'
 
 test('a running trial says what happens next: the plan, nothing if canceled, or the first payment', () => {
   const status = (canceled: boolean, now = 1) => trialStatus({ running: { endsAt: 10, canceled }, planAmountCents: 800, now, formatDate: () => 'Dec 2' })

@@ -1,10 +1,27 @@
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
 import { internal } from '../_generated/api'
-import { mutation, query } from '../_generated/server'
+import { mutation, query, type MutationCtx } from '../_generated/server'
 import { requireAccessToken, validateServerSecret } from '../lib/auth'
 import { defaultMemoryVisibility } from '../../src/shared/knowledge/memory-visibility'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { retargetMemoryIndex } from '../lib/memoryChunks'
+import { workspacePlanTierFor } from '../billing/planTier'
+import { FREE_PLAN_MEMORY_LIMIT } from '../../src/shared/billing/billing-pricing'
+import { FREE_MEMORY_LIMIT } from '../../src/shared/billing/free-plan-limit-errors'
+
+/**
+ * Free holds at most `FREE_PLAN_MEMORY_LIMIT` live memories in a workspace. The count is per workspace, so a
+ * workspace agent's memories (kept under `agent-memory:<agentId>`) count with the person's: a Free workspace has only
+ * one person, so this is that person's limit. Replacing a memory (`supersede`) and editing one add nothing.
+ */
+async function assertFreeMemoryRoom(ctx: MutationCtx, workspaceId: string | undefined) {
+  if (!workspaceId) return
+  if (await workspacePlanTierFor(ctx, workspaceId) !== 'free') return
+  const live = await ctx.db.query('memories')
+    .withIndex('by_workspaceId_live', (q) => q.eq('workspaceId', workspaceId).eq('deletedAt', undefined).eq('supersededAt', undefined))
+    .take(FREE_PLAN_MEMORY_LIMIT)
+  if (live.length >= FREE_PLAN_MEMORY_LIMIT) throw new ConvexError(FREE_MEMORY_LIMIT)
+}
 
 async function authorizeUserAccess(params: {
   accessToken?: string
@@ -232,6 +249,7 @@ export const add = mutation({
       }
     }
 
+    await assertFreeMemoryRoom(ctx, args.workspaceId)
     const now = Date.now()
     const memoryId = await ctx.db.insert('memories', {
       userId: args.userId,

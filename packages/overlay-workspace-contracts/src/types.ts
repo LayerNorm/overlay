@@ -180,6 +180,8 @@ export interface AccountWorkspaceDirectoryResponse extends WorkspaceListResponse
 export type WorkspaceBillingSubscription = {
   planKind: 'free' | 'paid'
   planAmountCents: number
+  /** Paid plans: Personal (one person, personal scope) or Teams (members and the workspace scope). */
+  planTier?: 'personal' | 'teams'
   status?: 'active' | 'canceled' | 'past_due' | 'trialing'
   currentPeriodEnd?: number
 }
@@ -253,8 +255,7 @@ export type WorkspaceBillingUsage = {
 }
 
 export type WorkspaceBillingCheckoutInput = {
-  /** The person accepted the free trial's terms. Without it, checkout charges today; it never switches between them. */
-  trial?: boolean
+  planTier: 'personal' | 'teams'
   returnTo?: 'onboarding'
   acceptedLegalTerms: true
   privacyVersion: string
@@ -262,6 +263,11 @@ export type WorkspaceBillingCheckoutInput = {
   planAmountCents: number
   topUpAmountCents: number
   autoTopUpEnabled?: boolean
+}
+
+export type WorkspaceBillingPlanChangeInput = {
+  planTier: 'personal' | 'teams'
+  planAmountCents: number
 }
 
 export type WorkspaceBillingAutoTopUpInput = {

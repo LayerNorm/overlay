@@ -138,3 +138,24 @@ test('a new plan checkout closes the workspace’s other open one, and does not 
   await assert.rejects(checkout(), /being paid/)
   assert.deepEqual(calls, ['expire cs_plan', 'create'])
 })
+
+test('changing plan settles the difference now and accepts a subscription from before workspace billing', async () => {
+  const updates: Array<{ id: string; params: Record<string, unknown> }> = []
+  const make = (metadata: Record<string, string>) => new StripeBillingProvider({ stripe: {
+    checkout: { sessions: { async create() { throw new Error('unused') }, async retrieve() { throw new Error('unused') } } },
+    billingPortal: { sessions: { async create() { return { id: 'portal', url: 'https://stripe.test/portal' } } } },
+    subscriptions: {
+      async retrieve(id: string) { return { id, status: 'active', metadata, items: { data: [{ id: 'si_1', quantity: 8 }] } } },
+      async update(id: string, params: Record<string, unknown>) { updates.push({ id, params }); return { id, status: 'active' } },
+    },
+  } as never, baseUrl: 'https://overlay.test', paidPlanPriceId: 'price_paid', normalizePlanAmountCents: value => value })
+  const change = (metadata: Record<string, string>) => make(metadata).changePlan({ subscriptionId: 'sub_1', billingAccountId: 'ba_1', planTier: 'teams', planAmountCents: 5_000 })
+  assert.deepEqual(await change({ billingAccountId: 'ba_1' }), { planAmountCents: 5_000, quantity: 50, status: 'active' })
+  assert.equal(updates[0]?.params.proration_behavior, 'always_invoice')
+  // Started before workspace billing: no billingAccountId yet, so Change plan adds it.
+  await change({ userId: 'person_1' })
+  assert.equal((updates[1]?.params.metadata as Record<string, string>).billingAccountId, 'ba_1')
+  assert.equal((updates[1]?.params.metadata as Record<string, string>).overlayPlanTier, 'teams')
+  await assert.rejects(change({ billingAccountId: 'ba_other' }), /Subscription mismatch/)
+  assert.equal(updates.length, 2)
+})

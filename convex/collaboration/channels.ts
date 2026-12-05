@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { validateServerSecret } from '../lib/auth'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { assertPersonalChannelPrincipal } from '../lib/personalChannels'
+import { requireTeamsPlan } from '../billing/planTier'
 import { recordConversationEvent } from './events'
 
 type Ctx = (Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>) & { auth?: QueryCtx['auth'] }
@@ -101,6 +102,8 @@ export const createChannel = mutation({
     if (!workspace || workspace.status !== 'active') {
       throw new Error('Workspace is not active')
     }
+    // Workspace channels are Teams-only (or billing off); personal channels are always allowed.
+    if (!personal) await requireTeamsPlan(ctx, args.workspaceId)
     const name = args.name.trim().replace(/\s+/g, ' ').slice(0, 120)
     const slug = slugify(name)
     if (!name || !slug) throw new Error('Channel name is required')
