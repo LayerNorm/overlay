@@ -101,7 +101,7 @@ Overlay has four plans (`internal/plans/PRICING_TIERS_PLAN.md`):
 
 There is one Stripe price ($1 × quantity). The tier is the subscription's `overlayPlanTier` metadata and the subscription row's `planTier`. A plan without a tier (started before tiers) is Personal, and Teams under $50 counts as Personal (`effectivePaidPlanTier`). `convex/billing/planTier.ts` (`workspacePlanTierFor`, `requireTeamsPlan`) is the one place that decides; a canceled plan is Free, and a past-due plan keeps its tier because execution access already stops work. Teams-only actions are refused on the server, never only hidden.
 
-Plans change in Overlay, not the Stripe portal: **Change plan** (`billing/plan`) updates the subscription's quantity and metadata with prorations, so the tier and amount can't drift. The portal only cancels and updates the card; `scripts/db/stripe-variable-pricing-setup.ts` turns off its quantity changes.
+Plans change in Overlay, not the Stripe portal: **Change plan** (`billing/plan`) updates the subscription's quantity and metadata, so the tier and amount can't drift. It uses `proration_behavior: always_invoice`: an upgrade is charged at once (that invoice has proration lines, so it never funds a period) and a downgrade becomes customer balance. Nothing stays pending, so the next renewal is a single plan line, and `paidInvoiceFunding` counts balance Stripe applied to it as paid. A subscription from before workspace billing has no `billingAccountId` in its metadata; Change plan adds it. The portal only cancels and updates the card; `scripts/db/stripe-variable-pricing-setup.ts` turns off its quantity changes.
 
 ## Free trial (retired)
 

@@ -441,7 +441,7 @@ function CheckoutActions({
   return (
     <>
       <div className="grid gap-3 lg:grid-cols-2">
-        {summary.canManage && hasPlan ? <BillingActionCard title="Plan" description="Move between Personal and Teams or change the monthly amount. The difference is prorated on your next invoice.">
+        {summary.canManage && hasPlan ? <BillingActionCard title="Plan" description="Move between Personal and Teams or change the monthly amount. The difference is charged or credited right away.">
           <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => billing.setChangePlanOpen(true)}><CreditCard size={13} />Change plan</Button>
         </BillingActionCard> : null}
         {summary.canManage && !hasPlan ? <BillingActionCard title="Plan" description="Personal from $8 a month, Teams from $50. The amount becomes the workspace’s credit each month.">
@@ -487,7 +487,7 @@ function WorkspaceChangePlanDialog({
           <DialogTitle>Change plan</DialogTitle>
         </DialogHeader>
         <DialogDescription>
-          You’re on {PLAN_TIER_COPY[current.tier].name} at ${current.amountCents / 100} a month. The difference is prorated on your next invoice, and the new monthly credit starts with your next billing period.
+          You’re on {PLAN_TIER_COPY[current.tier].name} at ${current.amountCents / 100} a month. We charge the difference for the rest of this period now, or credit it to your next invoice, and the new monthly credit starts with your next billing period.
         </DialogDescription>
         <WorkspacePlanPicker tier={billing.plan.tier} amountCents={billing.plan.amountCents} disabled={saving} onChange={billing.setPlan} />
         <DialogFooter>

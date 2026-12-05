@@ -54,3 +54,12 @@ test('a configured historical fixed-price subscription can prove its existing pa
   assert.equal(paidInvoiceFunding(legacy, expected), null)
   assert.equal(paidInvoiceFunding(legacy, { ...expected, unitAmountCents: -2000 }), null)
 })
+
+test('a renewal paid partly from customer balance (credit from a downgrade) funds the period; a discount does not', () => {
+  const covered = { ...invoice(), amount_paid: 300, total: 800, amount_due: 300 }
+  assert.equal(paidInvoiceFunding(covered, expected)?.amountCents, 800)
+  const fullyCovered = { ...invoice(), amount_paid: 0, total: 800, amount_due: 0 }
+  assert.equal(paidInvoiceFunding(fullyCovered, expected)?.amountCents, 800)
+  const discounted = { ...invoice(), amount_paid: 400, total: 400, amount_due: 400 }
+  assert.equal(paidInvoiceFunding(discounted, expected), null)
+})

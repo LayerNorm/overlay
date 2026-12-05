@@ -256,14 +256,17 @@ export class StripeBillingProvider implements BillingProvider {
   }
 
   /**
-   * Moves a live subscription to another plan tier and monthly amount. The difference is prorated onto the next
-   * invoice; the new amount's credit starts with the next paid period, like any plan change.
+   * Moves a live subscription to another plan tier and monthly amount. The difference is settled at once (charged, or
+   * credited to the customer's balance); the new amount's credit starts with the next paid period.
    */
   async changePlan(args: ChangePlanArgs): Promise<ChangePlanResult> {
     const subscriptions = this.options.stripe.subscriptions
     if (!subscriptions?.update) throw new Error('Stripe subscription updates are not available')
     const subscription = await subscriptions.retrieve(args.subscriptionId)
-    if (subscription.metadata?.billingAccountId !== args.billingAccountId) throw new Error('Subscription mismatch')
+    // The caller read this subscription from the workspace's own billing account. Subscriptions started before plans
+    // moved to workspaces carry no billingAccountId; they get it now, so later events route by metadata.
+    const metadataAccountId = subscription.metadata?.billingAccountId
+    if (metadataAccountId && metadataAccountId !== args.billingAccountId) throw new Error('Subscription mismatch')
     if (subscription.status !== 'active') throw new Error('subscription_not_active')
     const item = subscription.items?.data?.[0]
     if (!item?.id) throw new Error('subscription_item_missing')
@@ -271,8 +274,13 @@ export class StripeBillingProvider implements BillingProvider {
     const quantity = this.options.planQuantityForAmountCents?.(planAmountCents) ?? centsToDollarsQuantity(planAmountCents)
     const updated = await subscriptions.update(args.subscriptionId, {
       items: [{ id: item.id, quantity }],
-      metadata: { ...subscription.metadata, overlayPlanTier: args.planTier, planAmountCents: String(planAmountCents), stripeQuantity: String(quantity) },
-      proration_behavior: 'create_prorations',
+      metadata: {
+        ...subscription.metadata, billingAccountId: args.billingAccountId,
+        overlayPlanTier: args.planTier, planAmountCents: String(planAmountCents), stripeQuantity: String(quantity),
+      },
+      // Settle the difference now: an upgrade is charged at once and a downgrade becomes customer balance. Nothing is
+      // left pending, so the next renewal invoice is a single plan line that funds the period (paid-invoice.ts).
+      proration_behavior: 'always_invoice',
       payment_behavior: 'error_if_incomplete',
     }, { idempotencyKey: `overlay_change_plan_${args.subscriptionId}_${args.planTier}_${quantity}_${Math.floor(Date.now() / 60_000)}` })
     return { planAmountCents, quantity, status: updated.status ?? undefined }

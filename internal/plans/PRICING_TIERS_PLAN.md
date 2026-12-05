@@ -15,7 +15,7 @@ Status: phases 1–5 built on `claude/pricing-tiers` (tiers and Change plan, Tea
 
 - **One Stripe price.** Both paid plans keep the $1 unit price; the amount is the quantity. The tier is `overlayPlanTier` in the subscription's metadata and `planTier` on `billingAccountSubscriptions`.
 - **A Teams plan under $50 counts as Personal** (`effectivePlanTier`), so a quantity changed outside Overlay can't keep Teams below its price.
-- **Plan changes happen in Overlay.** **Change plan** sets the tier and amount through Stripe (`subscriptions.update`, prorated). The Stripe portal keeps payment methods, invoices and cancellation only; its quantity change is turned off in `scripts/db/stripe-variable-pricing-setup.ts`.
+- **Plan changes happen in Overlay.** **Change plan** sets the tier and amount through Stripe (`subscriptions.update` with `always_invoice`: an upgrade is charged at once, a downgrade becomes customer balance). The Stripe portal keeps payment methods, invoices and cancellation only; its quantity change is turned off in `scripts/db/stripe-variable-pricing-setup.ts`.
 - **Existing paid plans have no tier, so they are Personal.** Workspaces with other people keep their members and data but can't invite anyone or use Workspace mode until an owner picks Teams.
 - **Teams-only, enforced on the server:** invitations (create and accept), creating anything in the workspace scope, moving to the workspace, workspace channels and workspace agents. Without Teams the app shows Personal mode only.
 - **Free counts per person in their workspace.** Memories and synced threads are counted when one is added; storage keeps the existing per-person counter with the new 1 GB Free cap. Paid storage is 10 GB for every $8 of plan.

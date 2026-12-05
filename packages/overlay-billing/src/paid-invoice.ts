@@ -5,6 +5,8 @@ export type PaidInvoice = {
   status?: string | null
   currency?: string
   amount_paid?: number
+  total?: number
+  amount_due?: number
   billing_reason?: string | null
   customer?: StripeReference
   parent?: { subscription_details?: { subscription?: StripeReference } | null } | null
@@ -38,6 +40,19 @@ function invoiceLine(invoice: PaidInvoice) {
     : invoice.lines.data[0] ?? null
 }
 
+/**
+ * What the customer paid for the invoice: the charge plus any customer balance Stripe applied (credit from a
+ * downgrade). A discount lowers the total itself, so it never counts as paid.
+ */
+function invoicePaidCents(invoice: PaidInvoice): number | undefined {
+  const paid = invoice.amount_paid
+  if (!Number.isFinite(paid)) return undefined
+  const fromBalance = Number.isFinite(invoice.total) && Number.isFinite(invoice.amount_due)
+    ? Math.max(0, invoice.total! - invoice.amount_due!)
+    : 0
+  return paid! + fromBalance
+}
+
 function invoiceAmount(line: NonNullable<ReturnType<typeof invoiceLine>>, expected: { priceId: string; unitAmountCents?: number }, amountPaid: number | undefined) {
   const quantity = line.quantity ?? 0
   const unitAmountCents = expected.unitAmountCents ?? 100
@@ -67,7 +82,7 @@ export function paidInvoiceFunding(invoice: PaidInvoice, expected: {
   if (!isRecurringInvoice(invoice, expected)) return null
   const line = invoiceLine(invoice)
   if (!line) return null
-  const amount = invoiceAmount(line, expected, invoice.amount_paid)
+  const amount = invoiceAmount(line, expected, invoicePaidCents(invoice))
   const period = invoicePeriod(line)
   if (!amount || !period) return null
   return {
