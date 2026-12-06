@@ -108,6 +108,12 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
     toolIds: ['list_skills', 'find_skills', 'load_skill', 'search_skill_registries', 'save_skill', 'draft_skill_from_chat'],
   },
   {
+    id: 'apps',
+    label: 'Apps',
+    description: 'Build mini apps with a custom UI and save them to Extensions > Apps, and list, load and edit them.',
+    toolIds: ['list_apps', 'get_app', 'save_app', 'update_app'],
+  },
+  {
     id: 'automations',
     label: 'Automations',
     description: 'List, draft, create, update, pause, and delete scheduled automations.',

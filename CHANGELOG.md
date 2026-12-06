@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Turn on Extensions > Apps: mini apps with their own UI, like Claude artifacts. Ask an agent to build one (new `save_app`, `update_app`, `get_app` and `list_apps` tools) or write one in the editor with a live preview, then open it full size in Personal or share it with the Workspace. Apps run sandboxed on an opaque origin, with no access to Overlay, cookies or its APIs.
 - Open the app much faster after sign-in: `/` now redirects once, on the server, straight to your page and workspace instead of loading the app shell and redirecting twice in the browser, and opening an agent thread no longer renders the page a second time. Convex starts with the token the page was rendered with instead of fetching it and then forcing a fresh one, and the shell no longer writes the default member role on every load.
 - Let people type while the app loads: the loading screen's message box is a real one, and its text and cursor carry into the composer when it is ready. The agent page's file viewer, note editor, private threads and new-agent dialog now load on first use instead of at startup.
 - When an agent can't start because the workspace's usage budget is used up (or it has no plan, or billing needs attention), the reply now has a button that opens Workspace Billing in the settings dialog, where you can upgrade or add credits.

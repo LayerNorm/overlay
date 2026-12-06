@@ -23,7 +23,7 @@ function catalogLoading(title: string, noun: string, add = true) {
 const IntegrationsView = dynamic(() => import('@/features/integrations/components/IntegrationsView'), { loading: catalogLoading('Connectors', 'connectors') })
 const SkillsView = dynamic(() => import('@/features/automations/components/SkillsView'), { loading: catalogLoading('Skills', 'skills') })
 const McpServersView = dynamic(() => import('@/features/integrations/components/McpServersView'), { loading: catalogLoading('MCPs', 'MCP servers') })
-const AppsView = dynamic(() => import('@/features/tools/components/AppsView'), { loading: catalogLoading('Apps', 'apps', false) })
+const AppsView = dynamic(() => import('@/features/tools/components/AppsView'), { loading: catalogLoading('Apps', 'apps') })
 
 export default function ToolsView({ userId }: { userId: string }) {
   const searchParams = useSearchParams()
@@ -33,7 +33,8 @@ export default function ToolsView({ userId }: { userId: string }) {
 
   if (view === 'skills' && capabilities.skills) return <SkillsView userId={userId} />
   if (view === 'mcps' && capabilities.mcpServers) return <McpServersView userId={userId} />
-  if (view === 'apps') return <AppsView />
+  // A fresh view per scope: Personal and Workspace apps are different lists.
+  if (view === 'apps') return <AppsView key={scope} />
   if (view === 'all' && (capabilities.skills || capabilities.mcpServers)) return <AllExtensionsComingSoonView />
   if (!capabilities.integrations && capabilities.skills) return <SkillsView userId={userId} />
   if (!capabilities.integrations && capabilities.mcpServers) return <McpServersView userId={userId} />
