@@ -42,6 +42,7 @@ import { T } from '../shell/primitives'
 import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { AgentProfileSheet } from './AgentProfileSheet'
+import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 
 /**
@@ -219,6 +220,7 @@ function ConnectedAgentThread({
   const [error, setError] = useState('')
   const [details, setDetails] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const [room, setRoom] = useState<NativeRoomState | null>(null)
   const [target, setTarget] = useState<TranscriptTarget | null>(null)
   const search = useMemo(() => roomSearch(workspaceId, conversationId), [workspaceId, conversationId])
@@ -471,7 +473,15 @@ function ConnectedAgentThread({
         avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={26} />}
         onPressTitle={() => setDetails(true)}
       >
+        <Stack.Toolbar.Button
+          icon="list.bullet"
+          accessibilityLabel={`Threads (${bundle?.threads.filter((item) => !item.archivedAt).length ?? 0})`}
+          onPress={() => setBrowsing(true)}
+        />
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
+          <Stack.Toolbar.MenuAction icon="list.bullet" onPress={() => setBrowsing(true)}>
+            All threads
+          </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction
             icon="square.and.pencil"
             disabled={busy}
@@ -544,6 +554,20 @@ function ConnectedAgentThread({
           sendAgentMessage(workspaceId, conversationId, text, nonce)
         }
         onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
+      />
+      <AgentThreadsSheet
+        open={browsing}
+        onClose={() => setBrowsing(false)}
+        threads={bundle?.threads ?? []}
+        activeConversationId={conversationId}
+        onOpenThread={(id) => router.replace(`/dm/${id}` as never)}
+        onNewThread={() =>
+          void command(async () => {
+            const result = await openAgentThread(workspaceId, agentId, true)
+            if (result && getRequestWorkspaceId() === workspaceId)
+              router.replace(`/dm/${result.conversationId}` as never)
+          })
+        }
       />
       <ThreadSearchSheet
         open={searching}
