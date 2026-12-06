@@ -124,3 +124,16 @@ describe('the workspace scope is Teams-only', () => {
     await expect(create('overlay', { visibility: 'workspace', isDefault: true })).resolves.toMatchObject({ isDefault: true })
   })
 })
+
+describe('the plan Overlay\'s server reads for apps connected over MCP', () => {
+  const tier = (convex: Convex, serverSecret = secret) => convex.query(makeFunctionReference<'query'>('billing/planTier:forWorkspaceByServer'), { serverSecret, workspaceId })
+
+  test.each([['none', 'free'], ['personal', 'personal'], ['teams', 'teams'], ['teams-below-minimum', 'personal']] as const)('%s reads as %s', async (plan, expected) => {
+    expect(await tier(await seed({ plan }))).toBe(expected)
+  })
+
+  test('billing off reads as unlimited, and only Overlay\'s server may ask', async () => {
+    expect(await tier(await seed({ plan: 'none', billing: false }))).toBe('unlimited')
+    await expect(tier(await seed({ plan: 'teams' }), 'wrong')).rejects.toThrow()
+  })
+})

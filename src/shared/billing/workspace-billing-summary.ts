@@ -83,6 +83,7 @@ export function composeWorkspaceBillingSummary(args: {
   if (!account) {
     return {
       workspaceId,
+      billingEnabled: args.billingEnabled,
       canManage,
       canTopUp,
       initialized: false,
@@ -99,6 +100,7 @@ export function composeWorkspaceBillingSummary(args: {
   const periodStart = plan ? billingPeriodStartOf(plan, args.now) : args.now
   return {
     workspaceId,
+    billingEnabled: args.billingEnabled,
     canManage,
     canTopUp,
     initialized: true,

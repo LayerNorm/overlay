@@ -1,6 +1,6 @@
 import type { HttpContext } from '../shared/http'
 
-export type McpAccessLevelResource = 'read' | 'write' | 'full'
+export type McpAccessLevelResource = 'read' | 'write' | 'full' | 'admin'
 
 export type McpConnectionResource = {
   id: string
@@ -11,6 +11,17 @@ export type McpConnectionResource = {
   createdAt: number
   lastUsedAt: number | null
   expiresAt: number | null
+}
+
+export type McpApprovalResource = {
+  clientName: string
+  workspaceName: string
+  action: 'role' | 'remove'
+  memberName: string
+  memberEmail: string | null
+  currentRole: 'owner' | 'admin' | 'member'
+  newRole: 'owner' | 'admin' | 'member' | null
+  expiresAt: number
 }
 
 export type McpAgentResource = {
@@ -59,5 +70,14 @@ export class McpAccessClient {
     init?: RequestInit,
   ) {
     return this.http.json<{ redirectUrl: string }>('/api/v1/mcp/authorize', this.http.jsonRequest(input, { ...init, method: 'POST' }))
+  }
+
+  /** A change an app connected with Admin asked for (a role change or removal), for the person to approve. */
+  describeApproval(request: string, init?: RequestInit) {
+    return this.http.json<McpApprovalResource>(`/api/v1/mcp/approval?${new URLSearchParams({ request })}`, { cache: 'no-store', ...init })
+  }
+
+  decideApproval(input: { request: string; decision: 'approve' | 'decline' }, init?: RequestInit) {
+    return this.http.json<{ done: true }>('/api/v1/mcp/approval', this.http.jsonRequest(input, { ...init, method: 'POST' }))
   }
 }

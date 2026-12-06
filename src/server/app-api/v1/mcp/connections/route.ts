@@ -3,6 +3,7 @@ import { z } from 'zod/v3'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { McpOAuthError } from '@/server/mcp/McpAccessService'
+import { ensureWorkspaceBillingForMcp } from '@/server/mcp/ensure-workspace-billing'
 import { mcpBaseUrl, mcpUrls } from '@/server/mcp/mcp-http'
 import { mcpRouteError, NO_STORE } from '../shared'
 
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
       userId: context.auth.userId, workspaceId: parsed.data.workspaceId, access: parsed.data.access,
       name: parsed.data.name, ...(parsed.data.ttlDays ? { ttlDays: parsed.data.ttlDays } : {}),
     })
+    await ensureWorkspaceBillingForMcp(context.auth.userId, grant.workspaceId)
     return NextResponse.json({ token, endpoint: mcpUrls(mcpBaseUrl(request)).resource, connection: { id: grant.id, name: grant.clientName, access: grant.access, workspaceId: grant.workspaceId, expiresAt: grant.expiresAt ?? null } }, { status: 201, headers: NO_STORE })
   } catch (error) {
     return mcpRouteError(error)

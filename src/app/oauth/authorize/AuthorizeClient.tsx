@@ -2,12 +2,31 @@
 
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import type { WorkspaceSummary } from '@overlay/workspace-contracts'
-import { Button, ListboxSelect, SegmentedControl } from '@overlay/ui/primitives'
-import { useAuth } from '@/contexts/AuthContext'
+import type { WorkspaceBillingSummaryResponse, WorkspaceSummary } from '@overlay/workspace-contracts'
+import { Button, Input, ListboxSelect, SegmentedControl } from '@overlay/ui/primitives'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { MCP_ACCESS_DESCRIPTION, MCP_ACCESS_LABEL, MCP_ACCESS_LEVELS, isMcpAccessLevel, type McpAccessLevel } from '@/shared/mcp/access'
+import { MCP_ACCESS_DESCRIPTION, MCP_ACCESS_LABEL, MCP_ACCESS_LEVELS, canGrantMcpAccess, isMcpAccessLevel, type McpAccessLevel } from '@/shared/mcp/access'
 import { LandingAuthPageChrome } from '@/app/auth/_components/AuthPageChrome'
+import { useSignInRedirect } from '../useSignInRedirect'
+
+/** The workspace picker's last option: name a new workspace here, then connect the app to it. */
+const NEW_WORKSPACE = '__new__'
+
+type Plan = 'free' | 'personal' | 'teams' | null
+
+/** What the chosen workspace's plan lets a connected app do, in one line. Null where billing is off. */
+export function planLine(plan: Plan): string | null {
+  if (plan === 'free') return 'Free: Personal scope only, and no cloud runs. The app can send you a link to upgrade.'
+  if (plan === 'personal') return 'Personal: Personal scope only. Inviting people and Workspace scope need Teams.'
+  if (plan === 'teams') return 'Teams: Personal and Workspace scope, so the app can work with your whole team.'
+  return null
+}
+
+function planOf(summary: WorkspaceBillingSummaryResponse): Plan {
+  const subscription = summary.subscription
+  if (subscription.planKind !== 'paid' || subscription.status === 'canceled') return 'free'
+  return subscription.planTier === 'teams' ? 'teams' : 'personal'
+}
 
 type Request = { clientId: string; redirectUri: string; state: string; codeChallenge: string; scope: string }
 
@@ -29,16 +48,6 @@ export function initialAccess(scope: string): McpAccessLevel {
   return requested.length === 1 ? requested[0]! : 'write'
 }
 
-function useSignInRedirect() {
-  const { isAuthenticated, isLoading } = useAuth()
-  useEffect(() => {
-    if (isLoading || isAuthenticated) return
-    const back = `${window.location.pathname}${window.location.search}`
-    window.location.replace(`/auth/sign-in?redirect=${encodeURIComponent(back)}`)
-  }, [isAuthenticated, isLoading])
-  return { ready: isAuthenticated && !isLoading }
-}
-
 export function AuthorizeClient() {
   const params = useSearchParams()
   const request = readRequest(new URLSearchParams(params.toString()))
@@ -49,6 +58,24 @@ export function AuthorizeClient() {
   const [access, setAccess] = useState<McpAccessLevel>(() => initialAccess(request?.scope ?? ''))
   const [error, setError] = useState<string | null>(request ? null : 'This connection request is incomplete or not valid.')
   const [busy, setBusy] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [plans, setPlans] = useState<Record<string, Plan>>({})
+  const creating = workspaceId === NEW_WORKSPACE
+  const role = creating ? 'owner' : workspaces.find((workspace) => workspace.id === workspaceId)?.role ?? 'member'
+  const levels = MCP_ACCESS_LEVELS.filter((level) => canGrantMcpAccess(level, role))
+  const chosen = levels.includes(access) ? access : 'full'
+  const plan = creating ? 'free' : plans[workspaceId] ?? null
+
+  // The plan line only explains; if billing can't be read, the page works without it.
+  useEffect(() => {
+    if (!ready || !workspaceId || creating || workspaceId in plans) return
+    let cancelled = false
+    void overlayAppClient.workspaces.billing(workspaceId).then(
+      (summary) => { if (!cancelled) setPlans((current) => ({ ...current, [workspaceId]: summary.billingEnabled === false ? null : planOf(summary) })) },
+      () => { if (!cancelled) setPlans((current) => ({ ...current, [workspaceId]: null })) },
+    )
+    return () => { cancelled = true }
+  }, [ready, workspaceId, creating, plans])
 
   const clientId = request?.clientId
   const redirectUri = request?.redirectUri
@@ -74,10 +101,14 @@ export function AuthorizeClient() {
     setBusy(true)
     setError(null)
     try {
+      // A new workspace is made first, on Free; the app connects to it like any other.
+      const targetId = decision === 'approve' && creating
+        ? (await overlayAppClient.workspaces.create({ name: newName.trim() })).workspace.id
+        : workspaceId
       const result = await overlayAppClient.mcpAccess.authorize({
         clientId: request.clientId, redirectUri: request.redirectUri, decision,
         ...(request.state ? { state: request.state } : {}),
-        ...(decision === 'approve' ? { workspaceId, access, codeChallenge: request.codeChallenge } : {}),
+        ...(decision === 'approve' ? { workspaceId: targetId, access: chosen, codeChallenge: request.codeChallenge } : {}),
       })
       window.location.assign(result.redirectUrl)
     } catch (decideError) {
@@ -106,25 +137,39 @@ export function AuthorizeClient() {
             <ListboxSelect
               aria-label="Workspace"
               value={workspaceId}
-              options={workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name }))}
+              options={[
+                ...workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name })),
+                { value: NEW_WORKSPACE, label: 'New workspace…' },
+              ]}
               onChange={setWorkspaceId}
             />
+            {creating ? (
+              <Input
+                aria-label="New workspace name"
+                className="mt-2"
+                placeholder="Workspace name, e.g. Northwind"
+                maxLength={80}
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+              />
+            ) : null}
+            {planLine(plan) ? <p className="mt-2 text-xs leading-5 text-(--muted)">{planLine(plan)}</p> : null}
           </div>
           <div>
             <p className="mb-1.5 text-xs font-medium text-(--foreground)">What it can do</p>
             <SegmentedControl
               ariaLabel="Access"
               layout="stretch"
-              value={access}
-              options={MCP_ACCESS_LEVELS.map((level) => ({ value: level, label: MCP_ACCESS_LABEL[level] }))}
+              value={chosen}
+              options={levels.map((level) => ({ value: level, label: MCP_ACCESS_LABEL[level] }))}
               onChange={setAccess}
             />
-            <p className="mt-2 text-xs leading-5 text-(--muted)">{MCP_ACCESS_DESCRIPTION[access]}</p>
+            <p className="mt-2 text-xs leading-5 text-(--muted)">{MCP_ACCESS_DESCRIPTION[chosen]}</p>
           </div>
           {error ? <p role="alert" className="text-xs text-red-500">{error}</p> : null}
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => void decide('deny')}>Cancel</Button>
-            <Button variant="primary" className="flex-1" disabled={busy || !workspaceId} onClick={() => void decide('approve')}>{busy ? 'Connecting…' : 'Allow'}</Button>
+            <Button variant="primary" className="flex-1" disabled={busy || !workspaceId || (creating && !newName.trim())} onClick={() => void decide('approve')}>{busy ? 'Connecting…' : 'Allow'}</Button>
           </div>
         </div>
       )}
