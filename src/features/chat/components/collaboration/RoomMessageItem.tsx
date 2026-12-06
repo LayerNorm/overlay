@@ -27,7 +27,7 @@ import type { AssistantVisualBlock } from '@overlay/chat-core'
 import { usePublicTrace } from '../chat/usePublicTrace'
 import { FlashCopyIconButton } from '@overlay/chat-react/draft-review-modal'
 import { UserMessageBubble } from '@overlay/chat-react/user-message-bubble'
-import { AssistantVisualBlocks, ExchangeActions, ExchangeLoadingState, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
+import { AssistantVisualBlocks, ExchangeActions, ExchangeErrorDisclosure, ExchangeLoadingState, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
 import type { AttachmentPreview, ChatMessageMention } from '@overlay/chat-react'
 import { Avatar, AvatarFallback, AvatarImage, Button, Textarea } from '@overlay/ui/primitives'
 import { MarkdownMessage } from '@overlay/chat-react'
@@ -778,8 +778,8 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
 function GenerationErrorLine({ message, code }: { message: string; code: string | undefined }) {
   const recovery = billingRecoveryAction(code)
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <p className="text-sm text-destructive" role="alert">{message}</p>
+    <div className="mt-2 flex flex-wrap items-start gap-x-3 gap-y-2">
+      <ExchangeErrorDisclosure errorMessage={message} />
       {recovery ? (
         <Button variant="secondary" size="sm" onClick={() => openSettings(recovery.href)}>
           <CreditCard size={13} />

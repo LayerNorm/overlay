@@ -103,8 +103,8 @@ outside another text field jumps there (`src/features/chat/components/chat/useCo
 Focus is left alone on touch screens, under an open dialog and when another field has it.
 
 A reply that could not start for a billing reason (`budget_exhausted`,
-`subscription_required`, `payment_pending`, `billing_suspended`) shows its short reason
-with one button that opens Settings › Workspace › Billing (`billingRecoveryAction` in
+`subscription_required`, `payment_pending`, `billing_suspended`) shows the collapsed
+"I ran into an error!" line (its reason one click away) with one button that opens Settings › Workspace › Billing (`billingRecoveryAction` in
 `src/features/chat/components/collaboration/billing-recovery.ts`). `upgrade=1` opens
 Choose a plan when the workspace has no plan; a paid workspace lands on its credits and
 top-ups.
