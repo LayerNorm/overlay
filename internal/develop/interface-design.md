@@ -105,7 +105,8 @@ section on the right, full screen on phones. `openSettings(href)` from
 URL. A direct visit to `/app/settings?…` (emails, Stripe and OAuth returns) opens the dialog
 with those params and puts the URL back on the page that was open, or on the workspace's
 Agents page. That Agents page may redirect to the workspace's address; Settings stays open through
-that redirect (`settingsPageAfterNavigation`). Panels read and change their place with `useSettingsParams` and
+that redirect (`settingsPageAfterNavigation`) and through the workspace switch, which remounts the
+host (`WorkspaceScopedContentBoundary` shows its fallback), by carrying the open dialog for a few seconds. Panels read and change their place with `useSettingsParams` and
 `useSettingsNavigate` (`@/components/settings/settings-location-context`), never the page
 URL. Following a link out of Settings closes it.
 

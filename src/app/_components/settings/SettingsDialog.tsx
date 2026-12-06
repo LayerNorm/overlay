@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ChevronRight, Settings, X } from 'lucide-react'
 import { resolveOverlayAppShellConfig } from '@overlay/app-core'
@@ -79,6 +79,20 @@ export function SettingsDialogHost() {
   )
 }
 
+type SettingsDialogState = { search: string; openedOn: string; landing?: boolean }
+
+// The host unmounts while the workspace switches (`WorkspaceScopedContentBoundary` shows its fallback), as it does
+// when a settings link opens another workspace. The open dialog is carried across that remount, for a few seconds
+// only, so leaving the app shell with Settings open doesn't bring it back later.
+const CARRY_MS = 10_000
+let carriedDialog: { state: SettingsDialogState; at: number } | null = null
+
+function takeCarriedDialog(): SettingsDialogState | null {
+  const carried = carriedDialog
+  carriedDialog = null
+  return carried && Date.now() - carried.at < CARRY_MS ? carried.state : null
+}
+
 function SettingsDialogHostInner() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -86,7 +100,12 @@ function SettingsDialogHostInner() {
   const { isAuthenticated } = useAuth()
   // `openedOn` is the page Settings opened over: leaving it closes Settings. '' adopts the next page (after /app redirects).
   // `landing` marks a direct visit to a settings URL, whose page underneath may still redirect.
-  const [dialog, setDialog] = useState<{ search: string; openedOn: string; landing?: boolean } | null>(null)
+  const [dialog, setDialog] = useState<SettingsDialogState | null>(takeCarriedDialog)
+  const dialogRef = useRef(dialog)
+  useEffect(() => { dialogRef.current = dialog }, [dialog])
+  useEffect(() => () => {
+    carriedDialog = dialogRef.current ? { state: dialogRef.current, at: Date.now() } : null
+  }, [])
   // The last page that was not Settings, and where a visit to a settings URL goes back to.
   const [route, setRoute] = useState<{ key: string | null; lastPage: string | null; backTo: string | null }>(
     { key: null, lastPage: null, backTo: null },
