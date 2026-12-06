@@ -33,3 +33,20 @@ export function openSettings(href = '/app/settings'): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<OpenSettingsDetail>(OPEN_SETTINGS_EVENT, { detail: { href } }))
 }
+
+/**
+ * When the page under an open Settings dialog changes, the page it now stays open over, or null to close it.
+ * `openedOn` '' adopts the next page. A direct visit to a workspace's settings URL (an agent's link, a Stripe
+ * return) opens over that workspace's Agents page, which then redirects to the workspace's address
+ * (`/app/w/<id>/agents` to `/w/<handle>/personal/agents`): while `landing`, an Agents page moving to another
+ * Agents page is that redirect, not the person leaving. Any other new page closes Settings.
+ */
+export function settingsPageAfterNavigation(openedOn: string, landing: boolean, pathname: string): string | null {
+  if (openedOn === '' || openedOn === pathname) return pathname
+  if (landing && isAgentsPathname(openedOn) && isAgentsPathname(pathname)) return pathname
+  return null
+}
+
+function isAgentsPathname(pathname: string): boolean {
+  return /\/agents\/?$/.test(pathname)
+}
