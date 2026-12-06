@@ -400,7 +400,7 @@ type ProxySecurityContext = {
  * policy for `?view=page`. Next.js keeps a header the proxy already set and drops the route's, so the app policy (which
  * allows inline scripts on API responses) must not be set here, or stored HTML would run on the app origin.
  */
-const STORED_CONTENT_PATH = /^\/api\/v1\/(?:files\/[^/]+|outputs\/[^/]+)\/content\/?$/
+const STORED_CONTENT_PATH = /^\/api\/v1\/(?:(?:files\/[^/]+|outputs\/[^/]+)\/content|apps\/[^/]+\/page)\/?$/
 
 export function ownsContentSecurityPolicy(pathname: string): boolean {
   return STORED_CONTENT_PATH.test(pathname)

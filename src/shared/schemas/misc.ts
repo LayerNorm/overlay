@@ -21,7 +21,7 @@ export const EntityListQuery = PaginationQuery.extend({
 })
 
 export const ScopeActionRequest = z.object({
-  resource: z.enum(['files', 'skills', 'mcp-servers', 'connectors', 'automations', 'work']),
+  resource: z.enum(['files', 'skills', 'apps', 'mcp-servers', 'connectors', 'automations', 'work']),
   id: z.string().min(1),
   action: z.enum(['move', 'archive', 'restore']),
   actingAgentPrincipalId: z.string().min(1).optional(),

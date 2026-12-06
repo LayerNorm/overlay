@@ -1015,6 +1015,28 @@ export default defineSchema({
       filterFields: ['userId', 'workspaceId'],
     }),
 
+  // Extensions > Apps: small single-file HTML apps (custom UI) that people and agents build and open in Overlay.
+  apps: defineTable({
+    // Personal / Workspace / Archived. Absent `scope` means personal.
+    scope: v.optional(v.union(v.literal('personal'), v.literal('workspace'))),
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
+    archivedFromScope: v.optional(v.union(v.literal('personal'), v.literal('workspace'))),
+    workspaceId: v.optional(v.string()),
+    userId: v.string(),
+    name: v.string(),
+    description: v.string(),
+    /** The whole app: one HTML document with inline CSS and JS. Served sandboxed, off the app origin. */
+    html: v.string(),
+    /** Who wrote it: a person in the editor, or an agent with save_app. */
+    origin: v.optional(v.union(v.literal('user'), v.literal('agent'))),
+    conversationId: v.optional(v.string()),
+    version: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('by_workspaceId_scope_archivedAt', ['workspaceId', 'scope', 'archivedAt']).index('by_workspaceId_userId_archivedAt', ['workspaceId', 'userId', 'archivedAt'])
+    .index('by_workspaceId', ['workspaceId']).index('by_userId', ['userId']),
+
   personalChiefIdentities: defineTable({
     userId: v.string(),
     name: v.string(),

@@ -230,6 +230,10 @@ test('stored file content owns its security policy so the app policy cannot repl
   const { ownsContentSecurityPolicy } = await import('./proxy')
   assert.equal(ownsContentSecurityPolicy('/api/v1/files/abc123/content'), true)
   assert.equal(ownsContentSecurityPolicy('/api/v1/outputs/out1/content'), true)
+  // An app opened as a page sets its own sandbox policy, like an HTML file opened as a page.
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps/app1/page'), true)
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps'), false)
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps/app1/page/extra'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/files'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/files/abc/content/extra'), false)
   const response = await proxy(new NextRequest(origin + '/api/v1/files/abc123/content?view=page'))

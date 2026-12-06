@@ -2,11 +2,9 @@ import {
   Hash,
   Mail,
   MessageSquare,
-  Package,
   Plug,
   Server,
-  Sparkles,
-} from 'lucide-react'
+  Sparkles, AppWindow } from 'lucide-react'
 import { buildWorkspaceHandleHref, mergeHrefSearchParams, readWorkspaceRouteDescriptor } from '@/shared/workspaces/routing'
 import type { AssignmentExecution } from '@/shared/work/assignment-execution'
 
@@ -65,7 +63,7 @@ export const toolsInlineItems = [
   { id: 'connectors', label: 'Connectors', icon: Plug },
   { id: 'skills', label: 'Skills', icon: Sparkles },
   { id: 'mcps', label: 'MCPs', icon: Server },
-  { id: 'apps', label: 'Apps', icon: Package, locked: true },
+  { id: 'apps', label: 'Apps', icon: AppWindow },
 ] as const
 
 export const chatsInlineItems = [

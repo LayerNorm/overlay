@@ -19,7 +19,7 @@ export const MCP_ACCESS_LABEL: Record<McpAccessLevel, string> = {
 
 export const MCP_ACCESS_DESCRIPTION: Record<McpAccessLevel, string> = {
   read: 'Search and read your memory, files, notes, and tasks. Nothing is changed or spent.',
-  write: 'Read, plus create and edit tasks, notes, files, memory, and skills, and search the web.',
+  write: 'Read, plus create and edit tasks, notes, files, memory, skills, and apps, and search the web.',
   full: 'Write, plus automations, connected apps, your MCP servers, media generation, paid data and APIs, and asking agents. Never editing agents or computers.',
 }
 
@@ -29,11 +29,12 @@ const READ_TOOL_IDS = [
   'search_knowledge', 'search_in_files', 'list_files', 'read_file',
   'list_notes', 'get_note',
   'list_skills', 'find_skills', 'load_skill',
+  'list_apps', 'get_app',
   'list_automations',
   'list_tasks', 'get_task',
 ] as const
 
-const WRITE_GROUP_IDS = ['memory', 'files', 'skills', 'web_search', 'tasks'] as const
+const WRITE_GROUP_IDS = ['memory', 'files', 'skills', 'apps', 'web_search', 'tasks'] as const
 
 /** Never offered to an outside app: it has its own machine, and these need an Overlay conversation to act on. */
 export const MCP_EXTERNAL_WITHHELD_TOOL_IDS: readonly string[] = [
@@ -92,7 +93,7 @@ export const MCP_GROUP_COVERAGE: {
 } = {
   connectedAgents: {
     memory: { exposed: true }, files: { exposed: true }, web_search: { exposed: true },
-    integrations: { exposed: true }, mcp: { exposed: true }, skills: { exposed: true },
+    integrations: { exposed: true }, mcp: { exposed: true }, skills: { exposed: true }, apps: { exposed: true },
     automations: { exposed: true }, media: { exposed: true }, agents: { exposed: true }, tasks: { exposed: true },
     apis: { exposed: true },
     computer: { exposed: false, reason: 'The agent already runs on a machine of its own; a second computer would only duplicate it.' },
@@ -101,7 +102,7 @@ export const MCP_GROUP_COVERAGE: {
   },
   externalApps: {
     memory: { exposed: true }, files: { exposed: true }, web_search: { exposed: true },
-    integrations: { exposed: true }, mcp: { exposed: true }, skills: { exposed: true },
+    integrations: { exposed: true }, mcp: { exposed: true }, skills: { exposed: true }, apps: { exposed: true },
     automations: { exposed: true }, media: { exposed: true },
     // Asking agents is offered; creating and editing them is withheld per tool (MCP_EXTERNAL_WITHHELD_TOOL_IDS).
     agents: { exposed: true },

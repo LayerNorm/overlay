@@ -41,6 +41,7 @@ function describe(resource: ScopedResourceKind, items: readonly Named[], workspa
       return `Everyone in ${workspace} will be able to see ${one ? what : 'them'}.`
     case 'mcp-servers':
     case 'skills':
+    case 'apps':
       return `Everyone in ${workspace} will be able to use ${one ? what : 'them'}.`
     case 'work':
       return `Everyone in ${workspace} will be able to see and work on ${one ? what : 'them'}.`
