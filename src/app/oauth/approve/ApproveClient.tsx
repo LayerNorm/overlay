@@ -11,6 +11,14 @@ import { useSignInRedirect } from '../useSignInRedirect'
 const ROLE: Record<McpApprovalResource['currentRole'], string> = { owner: 'an owner', admin: 'an admin', member: 'a member' }
 
 /** The change in one sentence, as the person will read it before approving. */
+/** The line under the headline: who exactly (their email), and what happens. */
+export function approvalDetail(approval: McpApprovalResource): string {
+  const who = approval.memberEmail && approval.memberEmail !== approval.memberName ? approval.memberEmail : 'They'
+  return approval.action === 'remove'
+    ? `${who} ${who === 'They' ? 'lose' : 'loses'} access to the workspace. You can invite them again later.`
+    : `${who} ${who === 'They' ? 'are' : 'is'} ${ROLE[approval.currentRole]} now.`
+}
+
 export function approvalHeadline(approval: McpApprovalResource): string {
   if (approval.action === 'remove') return `${approval.clientName} wants to remove ${approval.memberName} from ${approval.workspaceName}`
   return `${approval.clientName} wants to make ${approval.memberName} ${ROLE[approval.newRole ?? 'member']} in ${approval.workspaceName}`
@@ -71,9 +79,7 @@ export function ApproveClient() {
           <div>
             <h1 className="font-serif text-2xl leading-snug text-(--foreground)">{approvalHeadline(approval)}</h1>
             <p className="mt-2 text-sm leading-6 text-(--muted)">
-              {approval.action === 'remove'
-                ? 'They lose access to the workspace. You can invite them again later.'
-                : `They are ${ROLE[approval.currentRole]} now.`}
+              {approvalDetail(approval)}
               {' '}Nothing changes unless you approve.
             </p>
           </div>

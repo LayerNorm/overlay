@@ -56,6 +56,7 @@ export type McpApprovalSummary = {
   workspaceName: string
   action: 'role' | 'remove'
   memberName: string
+  memberEmail: string | null
   currentRole: WorkspaceMembershipRole
   newRole: WorkspaceMembershipRole | null
   expiresAt: number
@@ -79,7 +80,8 @@ export class McpApprovalService {
       clientName: request.clientName,
       workspaceName,
       action: request.action.kind,
-      memberName: memberLabel(target),
+      memberName: memberDisplayName(target),
+      memberEmail: target.principal.email?.trim() || null,
       currentRole: target.membership.role,
       newRole: request.action.kind === 'role' ? request.action.role : null,
       expiresAt: request.expiresAt,
@@ -118,4 +120,9 @@ export function memberLabel(member: WorkspaceMember): string {
   const name = member.principal.displayNameOverride?.trim() || member.principal.displayName.trim()
   const email = member.principal.email?.trim()
   return email && email !== name ? `${name} (${email})` : name || email || 'A member'
+}
+
+/** The name alone, for a headline; the email goes on the line below it. */
+function memberDisplayName(member: WorkspaceMember): string {
+  return member.principal.displayNameOverride?.trim() || member.principal.displayName.trim() || member.principal.email?.trim() || 'A member'
 }

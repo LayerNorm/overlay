@@ -50,7 +50,7 @@ test('the person who connected the app sees the change, and it happens only when
   const { service, changes, audits } = setup()
   const summary = await service.describe('user_1', roleRequest())
   assert.deepEqual({ ...summary, expiresAt: 0 }, {
-    clientName: 'Claude Code', workspaceName: 'Northwind', action: 'role', memberName: 'Priya Shah (priya@example.test)',
+    clientName: 'Claude Code', workspaceName: 'Northwind', action: 'role', memberName: 'Priya Shah', memberEmail: 'priya@example.test',
     currentRole: 'member', newRole: 'admin', expiresAt: 0,
   })
   assert.deepEqual(changes, [])

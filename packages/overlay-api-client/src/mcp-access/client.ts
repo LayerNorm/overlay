@@ -18,6 +18,7 @@ export type McpApprovalResource = {
   workspaceName: string
   action: 'role' | 'remove'
   memberName: string
+  memberEmail: string | null
   currentRole: 'owner' | 'admin' | 'member'
   newRole: 'owner' | 'admin' | 'member' | null
   expiresAt: number
