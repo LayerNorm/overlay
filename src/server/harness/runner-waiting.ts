@@ -2,7 +2,7 @@ import type { WorkflowAgentStreamResult } from '@ai-sdk/workflow'
 import type { ModelMessage, ToolSet } from 'ai'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { HarnessApprovalRequest, HarnessExecutionPorts } from './ports'
-import { captureAuthenticatedToolDenials, type AuthenticatedToolDenial } from './tool-outcome-persistence'
+import { approvalDecisionPart, captureAuthenticatedToolDenials, type AuthenticatedToolDenial, type HarnessToolCallOutcomePart } from './tool-outcome-persistence'
 import type { HarnessToolApprovals } from './tool-approvals'
 
 type WaitingStateOutcome =
@@ -69,7 +69,9 @@ function assertPendingApprovalsExecutable(pending: HarnessApprovalRequest[], too
   }
 }
 
-function isInvalidApprovalCall(result: WorkflowAgentStreamResult<ToolSet>, callId: string): boolean {
+type ApprovalCallResult = Pick<WorkflowAgentStreamResult<ToolSet>, 'messages' | 'steps' | 'toolCalls' | 'toolResults'>
+
+function isInvalidApprovalCall(result: ApprovalCallResult, callId: string): boolean {
   const lastStepCall = result.steps.at(-1)?.toolCalls.find(call => call.toolCallId === callId)
   if ((lastStepCall as typeof lastStepCall & { invalid?: boolean })?.invalid === true) return true
   let assistantCallIndex = -1
@@ -90,7 +92,7 @@ function isInvalidApprovalCall(result: WorkflowAgentStreamResult<ToolSet>, callI
   ))
 }
 
-export function unresolvedApprovalCalls(result: WorkflowAgentStreamResult<ToolSet>): HarnessApprovalRequest[] {
+export function unresolvedApprovalCalls(result: ApprovalCallResult): HarnessApprovalRequest[] {
   const lastStep = result.steps.at(-1)
   const lastStepContent = lastStep?.content ?? []
   return result.toolCalls
@@ -104,6 +106,20 @@ export function unresolvedApprovalCalls(result: WorkflowAgentStreamResult<ToolSe
       toolName: call.toolName,
       input: call.input,
     }))
+}
+
+/**
+ * The calls a finished stream paused for approval, read where the SDK reports its steps: before it returns, so before
+ * `unresolvedApprovalCalls` can run on its result. A stream that failed paused nothing.
+ */
+export function pausedApprovalCallIds(result: Pick<ApprovalCallResult, 'messages' | 'steps'>): ReadonlySet<string> {
+  const step = result.steps.at(-1)
+  if (step?.finishReason !== 'tool-calls') return new Set()
+  return new Set(unresolvedApprovalCalls({
+    ...result,
+    toolCalls: step.toolCalls.filter(call => call.providerExecuted !== true),
+    toolResults: step.toolResults,
+  }).map(request => request.toolCallId))
 }
 
 function assertApprovalDecisions(pending: HarnessApprovalRequest[], decisions: HarnessApprovalDecision[]): void {
@@ -132,6 +148,7 @@ export async function resumePendingApprovals(
   segment: number,
   approvals: HarnessToolApprovals,
   authenticatedDenials: Map<string, AuthenticatedToolDenial>,
+  showOutcome: (part: HarnessToolCallOutcomePart) => Promise<void>,
 ): Promise<ApprovalResumeOutcome> {
   assertPendingApprovalsExecutable(pending, tools)
   await ports.apply(`approval:${segment}`, { type: 'block', blocker: { kind: 'approval', question: 'Approval is required before executing these actions.' } })
@@ -141,6 +158,9 @@ export async function resumePendingApprovals(
   if (isTerminal(state)) return { kind: 'restart', messages, resetStagnation: false }
   assertApprovalDecisions(pending, decisions)
   captureAuthenticatedToolDenials(pending, decisions, authenticatedDenials)
+  for (const request of pending) {
+    await showOutcome(approvalDecisionPart(request, decisions.find(item => item.approvalId === request.approvalId)!))
+  }
   const resumedMessages = appendApprovalMessages(messages, pending, decisions)
   await ports.apply(`resume-approval:${segment}`, { type: 'resume' })
   approvals.record(pending, decisions)

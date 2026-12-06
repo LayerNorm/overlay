@@ -6,7 +6,7 @@
 // only: S1 Thinking, S2 Processing, S3 Working, S4 Searching. Styles live in chat-surface.css (`.working-orb`).
 import type { CSSProperties } from 'react'
 import { useEffect, useState } from 'react'
-import { TOOL_UI_DONE_STATES, describeToolCall, redactCommand, type AssistantVisualBlock, type ToolVisualBlock } from '@overlay/chat-core'
+import { TOOL_AWAITING_APPROVAL_STATE, describeToolCall, isToolRunning, redactCommand, type AssistantVisualBlock, type ToolVisualBlock } from '@overlay/chat-core'
 import { getDescriptiveToolLabel } from '../../lib/tool-labels'
 
 export type WorkingOrbKind = 'thinking' | 'asking' | 'tooling' | 'searching'
@@ -23,7 +23,7 @@ function stringInput(block: ToolVisualBlock, key: string) {
 }
 
 const isRunningTool = (block: AssistantVisualBlock): block is ToolVisualBlock =>
-  block.kind === 'tool' && !TOOL_UI_DONE_STATES.has(block.state)
+  block.kind === 'tool' && isToolRunning(block.state)
 
 /** The orb for one kind of tool call. */
 export function orbForTool(name: string): WorkingOrbKind {
@@ -56,6 +56,11 @@ export function currentWorkingStep(blocks: readonly AssistantVisualBlock[]): Wor
 /** Whether a response has a tool call in progress (its row carries the orb, so the bottom line stays hidden). */
 export function hasRunningTool(blocks: readonly AssistantVisualBlock[]): boolean {
   return blocks.some(isRunningTool)
+}
+
+/** Whether a response is paused for a person's decision, when the agent isn't working. */
+export function hasToolAwaitingApproval(blocks: readonly AssistantVisualBlock[]): boolean {
+  return blocks.some(block => block.kind === 'tool' && block.state === TOOL_AWAITING_APPROVAL_STATE)
 }
 
 /**

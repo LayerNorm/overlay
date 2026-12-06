@@ -1204,7 +1204,9 @@ test('computer results replace calls saved as waiting for approval after the res
       ],
       toolResults: [],
     }
-    const source = publicHarnessStepPersistence(beforeExecution, activeToolNames)
+    const source = publicHarnessStepPersistence(beforeExecution, activeToolNames, {
+      awaitingApproval: new Set(step.toolCalls.map(toolCall => toolCall.toolCallId)),
+    })
     const persistence = {
       ...source,
       parts: source.parts.map((part, partIndex) => ({ ...part, id: `early-${index}-${partIndex}` })),
@@ -1397,6 +1399,66 @@ test('authenticated denied approvals persist as denied outcomes without executin
       state: 'output-denied',
     }),
   }))
+})
+
+test.each([
+  ['approved', true, async () => 'Written.', ['tool-approval-response:true', 'tool-result']],
+  ['approved but failed', true, async () => { throw new Error('Write failed.') }, ['tool-approval-response:true', 'tool-error']],
+  ['denied', false, async () => 'Must not run.', ['tool-approval-response:false']],
+] as const)('a call is saved as waiting, then shown as %s', async (_name, approved, run, expected) => {
+  const f = fixture(false)
+  const execute = vi.fn(run)
+  const saved: Array<{ receiptId: string; waiting: string[] }> = []
+  const shown: string[] = []
+  const recordModelStep = f.ports.recordModelStep
+  f.ports.recordModelStep = async (step, receiptId, awaitingApproval) => {
+    saved.push({ receiptId, waiting: [...awaitingApproval ?? []] })
+    await recordModelStep(step, receiptId)
+  }
+  f.ports.showToolCallOutcome = async (origin, part) => {
+    expect(origin).toEqual({ receiptId: 'model:0', stepNumber: 0 })
+    // The decision is shown before anything runs.
+    if (part.type === 'tool-approval-response') expect(execute).not.toHaveBeenCalled()
+    shown.push(part.type === 'tool-approval-response' ? `${part.type}:${part.approved}` : part.type)
+  }
+  model(index => index === 0 ? [call('read', 'ready'), call('write', 'gated')] : 'Done.')
+  f.ports.waitForApproval = async requests => {
+    expect(requests.map(request => request.toolCallId)).toEqual(['gated'])
+    expect(saved).toEqual([{ receiptId: 'model:0', waiting: ['gated'] }])
+    expect(execute).not.toHaveBeenCalled()
+    return requests.map(request => ({ approvalId: request.approvalId, approved }))
+  }
+
+  const result = await runOverlayHarness({ ...input, tools: {
+    read: tool({ inputSchema: z.object({}), execute: async () => 'Read.' }),
+    write: tool({ inputSchema: z.object({}), needsApproval: true, execute }),
+  } }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  expect(execute).toHaveBeenCalledTimes(approved ? 1 : 0)
+  expect(shown).toEqual(expected)
+  expect(saved.slice(1).flatMap(step => step.waiting)).toEqual([])
+})
+
+test('a failed approval check does not save its call as waiting', async () => {
+  const f = fixture(false)
+  const waiting: string[] = []
+  const recordModelStep = f.ports.recordModelStep
+  f.ports.recordModelStep = async (step, receiptId, awaitingApproval) => {
+    waiting.push(...awaitingApproval ?? [])
+    await recordModelStep(step, receiptId)
+  }
+  const execute = vi.fn(async () => 'Must not run.')
+  // The runner replays a step whose check failed, and this time the model answers instead.
+  model(index => index === 0 ? [call('write', 'unchecked')] : 'Done.')
+  f.ports.pause = async () => undefined
+  const result = await runOverlayHarness({ ...input, tools: {
+    write: tool({ inputSchema: z.object({}), execute,
+      needsApproval: async () => { throw new Error('The check failed.') } }),
+  } }, f.ports)
+  expect(result.snapshot.status).toBe('completed')
+  expect(waiting).toEqual([])
+  expect(execute).not.toHaveBeenCalled()
 })
 
 test('an executable tool requiring approval remains pending for the approval wait', async () => {

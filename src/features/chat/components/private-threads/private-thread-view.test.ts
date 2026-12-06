@@ -58,6 +58,17 @@ test('the panel reads the last running reply as still working', () => {
   assert.deepEqual(privateTranscript(messages, false).map(({ authorKind }) => authorKind), ['human', 'agent', 'human', 'agent'])
 })
 
+test('the panel marks only the latest reply as waiting for approval', () => {
+  const asks = (id: string) => agent(id, [{
+    type: 'tool-computer_exec', toolCallId: `call-${id}`, state: 'approval-requested', input: { command: 'ls' }, approval: { id },
+  }])
+  const waiting = (messages: UIMessage[]) => privateTranscript(messages, false).map((message) => message.waiting === true)
+  assert.deepEqual(waiting([user('u1'), asks('a1')]), [false, true])
+  // An approval a newer message passed by can't be answered.
+  assert.deepEqual(waiting([user('u1'), asks('a1'), user('u2'), asks('a2')]), [false, false, false, true])
+  assert.deepEqual(waiting([user('u1'), asks('a1'), user('u2')]), [false, false, false])
+})
+
 const step = { type: 'step-start' }
 const asked = { type: 'tool-harness_report_blocker', toolCallId: 'q', state: 'input-available', input: { questions: [{ prompt: 'Which account?' }] } }
 const answered = { ...asked, state: 'output-available', output: { answer: 'Team' } }

@@ -3,6 +3,7 @@ import type { StepResult, ToolSet } from 'ai'
 import { readHarnessState, applyHarnessOperation, type HarnessExecutionReference } from './state-steps'
 import { createHarnessDiagnostic, stableHarnessDiagnosticId } from '@overlay/agent-runtime/harness-diagnostic'
 import type { HarnessExecutionResult } from './runner'
+import type { HarnessToolCallOutcomePart } from './tool-outcome-persistence'
 import type {
   HarnessTranscriptPage,
   HarnessTranscriptPersistence,
@@ -28,35 +29,15 @@ function transcriptError(error: unknown): Error {
 }
 
 /**
- * WorkflowAgent ends a step that pauses for approval with the paused calls and nothing else: no result, and no
- * approval part. Recorded as they are, those calls read as failed ("Reading failed") above the Approve card, so they are
- * recorded as waiting for approval. The result replaces them once the person approves.
+ * WorkflowAgent ends a step that pauses for approval with the paused calls and no result. The runner names them in
+ * `awaitingApproval`, so they're saved as waiting, not with the missing-result error that reads as failed. Any other call
+ * without a result still did not finish.
  */
-export function withPausedApprovalRequests(step: StepResult<ToolSet>): StepResult<ToolSet> {
-  const content = step.content ?? []
-  if (!content.length) return step
-  const settled = new Set<string>(step.toolResults.map(result => result.toolCallId))
-  for (const part of content) {
-    if (part.type === 'tool-result' || part.type === 'tool-error') settled.add(part.toolCallId)
-    else if (part.type === 'tool-approval-request') settled.add(part.toolCall.toolCallId)
-  }
-  const paused = step.toolCalls.filter(call => !call.providerExecuted && !settled.has(call.toolCallId)
-    && (call as typeof call & { invalid?: boolean }).invalid !== true)
-  if (!paused.length) return step
-  return {
-    ...step,
-    content: [...content, ...paused.map(call => ({
-      type: 'tool-approval-request' as const, approvalId: `approval-${call.toolCallId}`, toolCall: call,
-    }))],
-  } as StepResult<ToolSet>
-}
-
 export function publicHarnessStepPersistence(
-  pausedStep: StepResult<ToolSet>,
+  step: StepResult<ToolSet>,
   activeToolNames: ReadonlySet<string>,
-  options: { textOnly?: boolean } = {},
+  options: { textOnly?: boolean; awaitingApproval?: ReadonlySet<string> } = {},
 ): HarnessTranscriptPersistence {
-  const step = withPausedApprovalRequests(pausedStep)
   if (options.textOnly && step.toolCalls.length) return { content: '', parts: [] }
   const sanitize = (text: string) => stripTextualToolCalls(text, new Set([...HARNESS_CONTROL_TOOLS, ...activeToolNames]))
   const controls = new Set<string>(HARNESS_CONTROL_TOOLS)
@@ -91,7 +72,9 @@ export function publicHarnessStepPersistence(
   // Internal-only and reasoning-only steps still have a settled receipt, but no
   // public output. Do not turn hidden bookkeeping into an empty-response bubble.
   if (!hasPublicContent) return { content: '', parts: [] }
-  let persistence = buildAssistantPersistenceFromSteps([publicStep], publicStep.text ?? '', { fullValues: true })
+  let persistence = buildAssistantPersistenceFromSteps([publicStep], publicStep.text ?? '', {
+    fullValues: true, awaitingApproval: options.awaitingApproval,
+  })
   const hasModelText = publicStep.text?.trim() || publicStep.content?.some(part => part.type === 'text' && part.text.trim())
   if (!hasModelText && !persistence.parts.some(part => part.type === GENERATED_UI_DATA_TYPE)) {
     // Keep genuine work-tool rows, without turning their synthesized summaries
@@ -139,6 +122,50 @@ export async function writeSettledHarnessTranscriptStep(
   }
 }
 
+async function reconcileSettledStep(
+  repository: ConvexHarnessRepository,
+  reference: HarnessExecutionReference,
+  runGeneration: number,
+  candidate: SettledTranscriptOutcomeCandidate,
+): Promise<void> {
+  const step = { receiptId: candidate.receiptId, stepNumber: candidate.stepNumber }
+  const owner = { actorUserId: reference.actorUserId, runId: reference.runId, workflowRunId: reference.workflowRunId }
+  const current = await repository.getTranscriptStepForReconciliation({ ...owner, ...step })
+  if (!current) return
+  const full = await readPublicTranscriptStep(current, AbortSignal.timeout(120_000))
+  const executionGeneration = current.executionGeneration ?? runGeneration
+  const withIds = (persistence: HarnessTranscriptPersistence) => reference.runId.startsWith('personal:')
+    ? withTranscriptPartIds(reference.runId, candidate.receiptId, persistence, executionGeneration)
+    : persistence
+  const reconciled = reconcileToolInvocationOutcomes(withIds(full.persistence), { content: '', parts: candidate.parts })
+  if (!reconciled.changed) return
+  await repository.writeTranscriptStep({
+    ...owner, ...step, persistence: withIds(reconciled.persistence), reconcileToolResults: true,
+  })
+}
+
+/** The saved form of one call after a decision or a result. */
+export function toolCallOutcomeParts(part: HarnessToolCallOutcomePart): Array<Record<string, unknown>> {
+  const { toolCallId, toolName, input } = part.type === 'tool-approval-response' ? part.toolCall : part
+  const call = { type: 'tool-call', toolCallId, toolName, input }
+  return buildAssistantPersistenceFromSteps([{
+    text: '', reasoning: [], toolCalls: [call], toolResults: [], content: [call, unwrapToolResult(part)],
+  } as unknown as StepResult<ToolSet>], '', { fullValues: true }).parts.filter(item => item.type === 'tool-invocation')
+}
+
+/** Saves a decision or a result onto the call's step while the run continues. */
+export async function updateSettledHarnessToolCall(
+  reference: HarnessExecutionReference,
+  candidate: SettledTranscriptOutcomeCandidate,
+): Promise<void> {
+  'use step'
+  const repository = new ConvexHarnessRepository()
+  const state = await repository.get(reference)
+  if (!state) throw new HarnessAuthorizationError()
+  if (state.policy.publicProgressVersion !== 1 && state.policy.publicStreamVersion !== 1) return
+  await reconcileSettledStep(repository, reference, state.executionGeneration ?? 0, candidate)
+}
+
 export async function reconcileSettledHarnessTranscriptForDelivery(
   reference: HarnessExecutionReference,
   result: HarnessExecutionResult,
@@ -153,33 +180,7 @@ export async function reconcileSettledHarnessTranscriptForDelivery(
   const candidates = settledTranscriptOutcomeCandidates(result, activeToolNames)
   if (!candidates.length) return settledTranscript
   for (const candidate of candidates) {
-    const current = await repository.getTranscriptStepForReconciliation({
-      actorUserId: reference.actorUserId,
-      runId: reference.runId,
-      workflowRunId: reference.workflowRunId,
-      receiptId: candidate.receiptId,
-      stepNumber: candidate.stepNumber,
-    })
-    if (!current) continue
-    const full = await readPublicTranscriptStep(current, AbortSignal.timeout(120_000))
-    const executionGeneration = current.executionGeneration ?? state.executionGeneration ?? 0
-    const currentPersistence = reference.runId.startsWith('personal:')
-      ? withTranscriptPartIds(reference.runId, candidate.receiptId, full.persistence, executionGeneration)
-      : full.persistence
-    const reconciled = reconcileToolInvocationOutcomes(currentPersistence, { content: '', parts: candidate.parts })
-    if (!reconciled.changed) continue
-    const persistence = reference.runId.startsWith('personal:')
-      ? withTranscriptPartIds(reference.runId, candidate.receiptId, reconciled.persistence, executionGeneration)
-      : reconciled.persistence
-    await repository.writeTranscriptStep({
-      actorUserId: reference.actorUserId,
-      runId: reference.runId,
-      workflowRunId: reference.workflowRunId,
-      receiptId: candidate.receiptId,
-      stepNumber: candidate.stepNumber,
-      persistence,
-      reconcileToolResults: true,
-    })
+    await reconcileSettledStep(repository, reference, state.executionGeneration ?? 0, candidate)
   }
   return await readSettledHarnessTranscript(reference)
 }
@@ -269,6 +270,12 @@ type SettledTranscriptOutcomeCandidate = {
   parts: Array<Record<string, unknown>>
 }
 
+function unwrapToolResult<T extends { type: string }>(part: T): T {
+  if (part.type !== 'tool-result' || !('output' in part)
+    || !isPersonalChatWorkToolOutputEnvelope(part.output)) return part
+  return { ...part, output: part.output.display }
+}
+
 function settledTranscriptOutcomeCandidates(
   result: HarnessExecutionResult,
   activeToolNames: ReadonlySet<string>,
@@ -285,11 +292,6 @@ function settledTranscriptOutcomeCandidates(
   })
   if (!origins.size) return []
 
-  const unwrapToolResult = <T extends { type: string }>(part: T): T => {
-    if (part.type !== 'tool-result' || !('output' in part)
-      || !isPersonalChatWorkToolOutputEnvelope(part.output)) return part
-    return { ...part, output: part.output.display }
-  }
   const observedSteps = result.steps.map(step => ({
     ...step,
     content: step.content?.map(unwrapToolResult),

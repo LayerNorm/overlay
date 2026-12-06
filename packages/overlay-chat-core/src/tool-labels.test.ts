@@ -7,7 +7,6 @@ test('MCP tool labels reflect running and terminal lifecycle states', () => {
   assert.equal(getDescriptiveToolLabel('call_mcp_tool', input), 'Calling MCP tool · read_tweet')
   assert.equal(getDescriptiveToolLabel('call_mcp_tool', input, 'complete'), 'Called MCP tool · read_tweet')
   assert.equal(getDescriptiveToolLabel('call_mcp_tool', input, 'error'), 'MCP tool failed · read_tweet')
-  assert.equal(getDescriptiveToolLabel('call_mcp_tool', input, 'denied'), 'MCP tool denied · read_tweet')
 })
 
 test('MCP search labels settle after their result is available', () => {

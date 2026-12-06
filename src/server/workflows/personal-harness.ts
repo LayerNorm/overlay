@@ -178,8 +178,8 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
       },
     }, initial)
     const recordModelStep = ports.recordModelStep
-    ports.recordModelStep = async (step, receiptId) => {
-      await recordModelStep(step, receiptId)
+    ports.recordModelStep = async (step, receiptId, awaitingApproval) => {
+      await recordModelStep(step, receiptId, awaitingApproval)
       const continues = progressContinues
       // Work after the text starts a new block, even after a cut-off call.
       if (step.toolCalls.length) progressContinues = false
