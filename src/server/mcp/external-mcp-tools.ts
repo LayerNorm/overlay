@@ -8,12 +8,14 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { canUsePaidBudgetFeatures } from '@/server/billing/billing-runtime'
 import { logger } from '@/server/observability/logger'
 import { hashOperationalIdentifier } from '@/server/security/operational-key-hash'
-import { MCP_ACCESS_LABEL, MCP_EXTERNAL_WITHHELD_TOOL_IDS, mcpToolGrantFor } from '@/shared/mcp/access'
+import { MCP_ACCESS_LABEL, mcpExternalWithheldToolIds, mcpToolGrantFor } from '@/shared/mcp/access'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import type { McpPrincipal } from './McpAccessService'
 import { joinedAgentTools, joinRequestTools, joinStatusText, joinStatusTools, withUnreadNotice } from './agent-network/mcp-agent-tools'
 import { isMcpAgentNetworkEnabled } from './agent-network/mcp-agent-network-flag'
 import { buildPrivateThreadMcpTools } from './private-thread-tools'
+import { defaultWorkspaceAdminDeps } from './workspace-admin/default-deps'
+import { workspaceAdminTools, workspaceOverviewTools } from './workspace-admin/workspace-admin-tools'
 
 export const EXTERNAL_MCP_APPROVAL_REFUSAL =
   'This tool needs the owner\'s approval inside Overlay, and apps connected over MCP cannot ask for it. ' +
@@ -23,6 +25,8 @@ function instructionsFor(principal: McpPrincipal, workspaceName: string | null, 
   if (toolNames.length === 0) return ''
   return [
     `Overlay${workspaceName ? ` — ${workspaceName}` : ''}`,
+    'Call workspace_overview first: it says what the workspace\'s plan allows, what this connection can do, and which links to give the ' +
+      'owner for what only they can do (paying, connecting apps' + (principal.access === 'admin' ? ', approving role changes and removals' : '') + ').',
     'These tools act on the owner\'s Overlay workspace: their notes, files, memory, and knowledge' +
       (toolNames.includes('create_automation') ? ', automations' : '') +
       (toolNames.includes('list_tasks') ? ', tasks' : '') +
@@ -95,9 +99,11 @@ export async function buildOverlayMcpTools(principal: McpPrincipal): Promise<{ t
       tools: tooling.tools,
       ...(tooling.toolApproval ? { toolApproval: tooling.toolApproval } : {}),
       ...(tooling.toolsContext ? { toolsContext: tooling.toolsContext } : {}),
-      withheldToolIds: MCP_EXTERNAL_WITHHELD_TOOL_IDS,
+      withheldToolIds: mcpExternalWithheldToolIds(principal.access),
       approvalRefusal: EXTERNAL_MCP_APPROVAL_REFUSAL,
     })
+    const adminDeps = defaultWorkspaceAdminDeps()
+    Object.assign(tools, workspaceOverviewTools(principal, adminDeps), workspaceAdminTools(principal, adminDeps))
     const workspace = await server.workspaceService.resolveActiveWorkspace(principal.userId, principal.workspaceId).catch((_error) => null)
     const base = instructionsFor(principal, workspace?.workspace.name ?? null, Object.keys(tools))
     if (!lookup.ok) return { tools, instructions: base }

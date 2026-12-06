@@ -2,7 +2,7 @@ import 'server-only'
 
 import { randomUUID } from 'node:crypto'
 import type { AuditService } from '@/server/admin'
-import { isMcpAccessLevel, MCP_ACCESS_LABEL, type McpAccessLevel } from '@/shared/mcp/access'
+import { canGrantMcpAccess, isMcpAccessLevel, MCP_ACCESS_LABEL, type McpAccessLevel } from '@/shared/mcp/access'
 import type { McpGrantRecord, McpGrantRepository } from './McpGrantRepository'
 import {
   MCP_ACCESS_TOKEN_TTL_MS,
@@ -53,7 +53,12 @@ export type McpTokenResponse = {
   scope: string
 }
 
-type WorkspaceAccessCheck = { resolveActiveWorkspace(userId: string, workspaceId?: string): Promise<unknown> }
+type WorkspaceAccessCheck = { resolveActiveWorkspace(userId: string, workspaceId?: string): Promise<{ membership?: { role?: string } } | unknown> }
+
+function roleOf(access: unknown): string {
+  const role = (access as { membership?: { role?: unknown } } | null)?.membership?.role
+  return typeof role === 'string' ? role : ''
+}
 
 function cleanText(value: unknown, max: number): string {
   return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : ''
@@ -115,7 +120,7 @@ export class McpAccessService {
     const client = this.requireClient(args.clientId, args.redirectUri)
     if (!isMcpAccessLevel(args.access)) throw new McpOAuthError('invalid_request', 'Choose what the app can do.')
     if (!/^[A-Za-z0-9\-._~]{43}$/.test(args.codeChallenge)) throw new McpOAuthError('invalid_request', 'A PKCE S256 code challenge is required.')
-    await this.requireMember(args.userId, args.workspaceId)
+    await this.requireGrantable(args.userId, args.workspaceId, args.access)
     const code = sealMcpValue('code', {
       id: randomUUID(), uid: args.userId, ws: args.workspaceId, ac: args.access, cid: args.clientId,
       cn: client.name, ru: args.redirectUri, cc: args.codeChallenge,
@@ -141,7 +146,7 @@ export class McpAccessService {
   async createPersonalToken(args: { userId: string; workspaceId: string; access: unknown; name: unknown; ttlDays?: number }): Promise<{ token: string; grant: McpGrantRecord }> {
     if (!isMcpAccessLevel(args.access)) throw new McpOAuthError('invalid_request', 'Choose what the token can do.')
     const name = cleanText(args.name, MAX_CLIENT_NAME_LENGTH) || 'Personal token'
-    await this.requireMember(args.userId, args.workspaceId)
+    await this.requireGrantable(args.userId, args.workspaceId, args.access)
     const days = Math.min(MAX_PERSONAL_TOKEN_DAYS, Math.max(1, Math.floor(args.ttlDays ?? 90)))
     const now = this.now()
     const expiresAt = now + days * 24 * 60 * 60_000
@@ -182,10 +187,12 @@ export class McpAccessService {
     if (!grant || grant.revokedAt !== undefined) return null
     if (grant.expiresAt !== undefined && grant.expiresAt <= this.now()) return null
     // The person may have left the workspace since they connected the app.
-    const member = await this.dependencies.workspaces.resolveActiveWorkspace(grant.userId, grant.workspaceId).then(() => true, () => false)
-    if (!member) return null
+    const membership = await this.dependencies.workspaces.resolveActiveWorkspace(grant.userId, grant.workspaceId).then((access) => ({ role: roleOf(access) }), () => null)
+    if (!membership) return null
     void this.dependencies.grants.touch({ grantId, now: this.now() }).catch((_error) => undefined)
-    return { grantId, userId: grant.userId, workspaceId: grant.workspaceId, access: grant.access, clientName: grant.clientName }
+    // Admin lasts only while the person runs the workspace: someone no longer an owner or admin keeps Everything.
+    const access = canGrantMcpAccess(grant.access, membership.role) ? grant.access : 'full'
+    return { grantId, userId: grant.userId, workspaceId: grant.workspaceId, access, clientName: grant.clientName }
   }
 
   async list(userId: string): Promise<McpGrantRecord[]> {
@@ -264,11 +271,18 @@ export class McpAccessService {
     return client
   }
 
-  private async requireMember(userId: string, workspaceId: string) {
+  private async requireMember(userId: string, workspaceId: string): Promise<string> {
     try {
-      await this.dependencies.workspaces.resolveActiveWorkspace(userId, workspaceId)
+      return roleOf(await this.dependencies.workspaces.resolveActiveWorkspace(userId, workspaceId))
     } catch (_error) {
       throw new McpOAuthError('access_denied', 'You do not have access to that workspace.', 403)
+    }
+  }
+
+  private async requireGrantable(userId: string, workspaceId: string, access: McpAccessLevel) {
+    const role = await this.requireMember(userId, workspaceId)
+    if (!canGrantMcpAccess(access, role)) {
+      throw new McpOAuthError('access_denied', 'Only workspace owners and admins can give an app Admin access. Choose Everything or ask an owner.', 403)
     }
   }
 

@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { redirect, useSearchParams } from 'next/navigation'
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
-import { LandingAuthPageChrome } from "../../_components/AuthPageChrome";
+import { ConnectingAppNotice, LandingAuthPageChrome } from "../../_components/AuthPageChrome";
 import { sanitizeClientAuthRedirect } from "@/shared/auth/auth-redirect";
 import {
   persistMobilePkceChallengeFromUrl,
@@ -349,6 +349,7 @@ export function SignInClient({
   return (
     <LandingAuthPageChrome>
       <div>
+        <ConnectingAppNotice redirectUrl={redirectUrl} />
         <h1 className={`text-2xl font-serif mb-2 ${labelText}`}>
           Welcome back
         </h1>

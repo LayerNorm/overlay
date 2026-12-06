@@ -34,7 +34,7 @@ Clients discover everything from a `401`:
 2. Protected-resource metadata (RFC 9728) is at `/.well-known/oauth-protected-resource/api/mcp`.
 3. Authorization-server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server` (also `/.well-known/openid-configuration`).
 4. Register dynamically (RFC 7591) at `/api/oauth/register`. Clients are public; there is no client secret.
-5. Send the person to `/oauth/authorize` with PKCE (`S256` is required). They choose a workspace and an access level and approve.
+5. Send the person to `/oauth/authorize` with PKCE (`S256` is required). They choose a workspace (or create one) and an access level and approve. Ask for one level with `scope=mcp:read`, `mcp:write`, `mcp:full` or `mcp:admin`; the person can change it.
 6. Exchange the code at `/api/oauth/token`.
 
 | Credential | Lifetime |
@@ -70,14 +70,35 @@ A connection is one person, one workspace and one access level. The level can on
 | **Read only** | Search and read memory, knowledge, files, notes, skills and automations. Nothing is changed or spent. |
 | **Read and write** | Read only, plus creating and editing notes, files, memory and skills, and web search. |
 | **Everything** | Read and write, plus automations, connected apps, the person's MCP servers, media generation, paid data and APIs, and asking agents. |
+| **Admin** | Everything, plus creating and editing agents and the workspace tools below. Only workspace owners and admins can grant it, and it drops to Everything if the person stops being one. |
 
-Never offered at any level: computer tools, the person's own browser, creating or editing agents, and tools that only make sense inside an Overlay conversation.
+Never offered at any level: computer tools, the person's own browser, and tools that only make sense inside an Overlay conversation. Creating or editing agents needs Admin.
+
+Every level also has `workspace_overview`: the plan, which scopes it allows, whether cloud runs are included, this connection's level, what it can and can't do, and links for what only the person can do. Call it first.
+
+## Workspace tools (Admin)
+
+| Tool | Needs | Result |
+| --- | --- | --- |
+| `list_members` | | People and roles |
+| `invite_members` | Teams | Invites by email, as members |
+| `change_member_role` | Teams | An approval link |
+| `remove_member` | Teams | An approval link |
+| `create_channel` | Teams | A workspace channel |
+| `connect_app` | Teams for Workspace scope | A link where the person connects the app |
+| `start_plan_change` | | The Billing link; the person pays |
+
+Free and Personal workspaces are Personal scope only; Free also has no cloud runs. A refusal for the plan returns `code: "teams_plan_required"` and a `billingUrl`.
+
+An approval link (`approvalUrl`) opens `/oauth/approve` for the person who connected the client. Nothing changes until they approve, and it expires after 30 minutes. Check the result afterwards with `list_members`.
+
+Agents can read `/agents.md` (also `/agents`) for setup instructions written for them.
 
 Calls act as the person who connected, unless the connection [joins as an agent](#join-as-an-agent). Either way, paid tools are charged to the workspace they chose.
 
 ## Approvals
 
-Some tools require approval in Overlay, for example a tool on an MCP server the person added with approval turned on. An outside client cannot show Overlay's approval card, so those calls return an error explaining that the tool needs approval and should be run from an Overlay chat.
+Role changes and removals return an approval link, as above. Other tools that require approval in Overlay, for example a tool on an MCP server the person added with approval turned on. An outside client cannot show Overlay's approval card, so those calls return an error explaining that the tool needs approval and should be run from an Overlay chat.
 
 ## Asking agents
 

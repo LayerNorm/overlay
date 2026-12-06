@@ -42,16 +42,22 @@ function memoryGrants(): McpGrantRepository & { rows: Map<string, McpGrantRecord
   }
 }
 
-function setup(options: { members?: Set<string>; now?: () => number } = {}) {
+function setup(options: { members?: Set<string>; now?: () => number; roles?: Map<string, string> } = {}) {
   const grants = memoryGrants()
   const members = options.members ?? new Set(['user-1:ws-1'])
+  const roles = options.roles ?? new Map<string, string>()
   const service = new McpAccessService({
     grants,
-    workspaces: { resolveActiveWorkspace: async (userId, workspaceId) => { if (!members.has(`${userId}:${workspaceId}`)) throw new Error('no access'); return {} } },
+    workspaces: {
+      resolveActiveWorkspace: async (userId, workspaceId) => {
+        if (!members.has(`${userId}:${workspaceId}`)) throw new Error('no access')
+        return { membership: { role: roles.get(`${userId}:${workspaceId}`) ?? 'member' } }
+      },
+    },
     audit: { record: async () => ({}) as never },
     ...(options.now ? { now: options.now } : {}),
   })
-  return { service, grants, members }
+  return { service, grants, members, roles }
 }
 
 const verifier = 'v'.repeat(64)
@@ -200,4 +206,22 @@ test('a private thread token expires after an hour', async () => {
     Date.now = realNow
     now = 0
   }
+})
+
+test('only owners and admins can give an app Admin, and Admin lasts only while they are one', async () => {
+  const roles = new Map([['user-1:ws-1', 'member']])
+  const { service } = setup({ roles })
+  const clientId = register(service)
+  await assert.rejects(authorize(service, clientId, { access: 'admin' }), /owners and admins/)
+  await assert.rejects(service.createPersonalToken({ userId: 'user-1', workspaceId: 'ws-1', access: 'admin', name: 'Claude Code' }), /owners and admins/)
+
+  roles.set('user-1:ws-1', 'owner')
+  const code = (await authorize(service, clientId, { access: 'admin' })).get('code')!
+  const tokens = await service.exchange(tokenParams(clientId, code))
+  assert.equal(tokens.scope, 'mcp:admin')
+  assert.equal((await service.authenticate(tokens.access_token))?.access, 'admin')
+
+  // Demoted since connecting: the app keeps Everything, not Admin.
+  roles.set('user-1:ws-1', 'member')
+  assert.equal((await service.authenticate(tokens.access_token))?.access, 'full')
 })
