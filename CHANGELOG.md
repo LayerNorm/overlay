@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Opening an automation whose thread was deleted no longer shows "Could not check this thread" with a Retry that does nothing. The automation opens without a thread, and its next run or message starts a new one.
 - A Settings link into a workspace (an agent's Billing or Connected apps link, a Stripe return) now keeps Settings open; before, the workspace's address redirect closed it straight away.
 - Let an AI agent set up Overlay for you: tell it "Set up Overlay for me: overlay.works/agents", sign in, pick or create a workspace and click Allow, and it does the rest over MCP. A new Admin access level lets owners and admins hand an agent the workspace: it can invite people, create channels and agents, and send you links to connect apps and change the plan, while role changes and removals wait for your approval in Overlay. Every connection also gets `workspace_overview`, which says what the plan allows: Free and Personal are Personal scope only, Teams adds Workspace scope, and Free has no cloud runs.
 - Open the app much faster after sign-in: `/` now redirects once, on the server, straight to your page and workspace instead of loading the app shell and redirecting twice in the browser, and opening an agent thread no longer renders the page a second time. Convex starts with the token the page was rendered with instead of fetching it and then forcing a fresh one, and the shell no longer writes the default member role on every load.
