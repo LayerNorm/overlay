@@ -12,6 +12,7 @@ import { parseResourceScope, scopeErrorMessage } from '@/shared/workspaces/resou
 const MODULES = {
   files: 'files/files',
   skills: 'integrations/skills',
+  apps: 'apps/apps',
   'mcp-servers': 'integrations/mcpServers',
   connectors: 'integrations/workspaceConnectors',
   automations: 'automations/automations',

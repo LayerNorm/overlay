@@ -25,7 +25,7 @@ export function useExtensionsRoute() {
   }, [hrefWith, router])
 
   /** Opens another Extensions page, optionally asking it to open its add dialog. */
-  const openView = useCallback((view: 'connectors' | 'skills' | 'mcps', options?: { add?: boolean }) => {
+  const openView = useCallback((view: 'connectors' | 'skills' | 'mcps' | 'apps', options?: { add?: boolean }) => {
     router.push(hrefWith(params => {
       params.set('view', view)
       for (const key of ['category', 'add', 'id']) params.delete(key)
