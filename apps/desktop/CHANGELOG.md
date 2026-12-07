@@ -5,7 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-07
+
 - The window buttons are back in their own band above the app's columns; the sidebar header no longer makes room for them.
+- Bundles Agent Host 0.13.0: threads on this computer get the + button, with images, files and the Memory switch, and @mentions reach the agent.
 
 ## [0.12.0] - 2026-12-07
 

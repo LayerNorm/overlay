@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare Desktop 0.12.1 with Agent Host 0.13.0, now on npm, so threads on this computer get the + button and the window buttons return to their band above the columns.
 - Prepare Agent Host 0.13.0, which gives threads on this computer images, files and the Memory switch, keeps long runs going when context fills, and binds computer approval to one computer.
 - The Mac app's window buttons are back in their own band above the columns instead of in the sidebar header. Threads on this computer now send @mentions to the agent, take dropped files, and no longer show + menu rows that did nothing.
 - Prepare Desktop 0.12.0, which moves the Mac window buttons into the sidebar so the top padding matches the web, and gives threads on this computer the whole message box.
