@@ -8,3 +8,9 @@ test('the Apps group holds the app tools and is on for full-toolbox agents', () 
   assert.ok(DEFAULT_AGENT_TOOL_GROUP_IDS.includes('apps'))
   assert.deepEqual([...enabledAgentToolGroupIds(toolIdsForEnabledGroups(new Set(['apps'])))], ['apps'])
 })
+
+test('agents saved before Apps existed get the app tools with the rest of the full toolbox', async () => {
+  const { normalizeAgentToolGrant } = await import('./tool-groups')
+  const granted = normalizeAgentToolGrant(['create_automation', 'generate_video', 'interactive_browser_session'])
+  for (const id of ['list_apps', 'get_app', 'save_app', 'update_app']) assert.ok(granted.includes(id), id)
+})

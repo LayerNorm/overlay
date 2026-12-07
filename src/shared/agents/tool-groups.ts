@@ -240,6 +240,8 @@ const LATER_GROUP_MEMBERS: ReadonlyArray<{ grantedBy: readonly string[]; adds: r
   { grantedBy: ['ask_agent'], adds: ['resolve_assignment', 'read_agent_reply'] },
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_tasks', 'get_task', 'create_task', 'update_task', 'comment_on_task', 'archive_task', 'restore_task'] },
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['chrome_browser'] },
+  // Extensions > Apps arrived after these agents were saved.
+  { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_apps', 'get_app', 'save_app', 'update_app'] },
 ]
 
 export function normalizeAgentToolGrant(allowedToolIds: readonly string[]): string[] {

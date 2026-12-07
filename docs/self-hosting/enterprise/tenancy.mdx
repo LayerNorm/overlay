@@ -88,6 +88,7 @@ These user-owned tables intentionally do **not** have `tenantId` today because t
 | `dailyUsage` | `userId` | Deployment boundary | Add `tenantId`; usage counters must include tenant context. |
 | `privateThreadAllowances` | `userId` | Deployment boundary | Add `tenantId`; free-tier counters for private threads must be counted per tenant and person. |
 | `skills` | `userId` | Deployment boundary | Add `tenantId`; project and enabled-skill indexes must include tenant context. |
+| `apps` | `userId` | Deployment boundary | Add `tenantId`; list, read and page-serving queries must include tenant context. |
 | `automations` | `userId` | Deployment boundary | Add `tenantId`; scheduling and runner queries must not cross tenants. |
 | `workItems` | `userId` | Deployment boundary | Add `tenantId`; task lists, board ordering, and dependency checks are already workspace-scoped and must also be tenant-scoped. |
 | `automationRuns` | `userId` | Deployment boundary | Add `tenantId`; run history and scheduler claims must be tenant-scoped. |

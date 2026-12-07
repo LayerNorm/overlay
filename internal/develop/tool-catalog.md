@@ -14,6 +14,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Files (files, folders and notes; read and write) | `search_knowledge`, `search_in_files`, `list_files`, `read_file`, `write_file`, `create_folder`, `move_file`, `move_to_workspace`, `archive_item`, `restore_item`, `list_notes`, `get_note`, `create_note`, `append_to_note`, `replace_note_section`, `edit_note`, `update_note`, `delete_note` |
 | Tasks | `list_tasks`, `get_task`, `create_task`, `update_task`, `comment_on_task`, `archive_task`, `restore_task` |
 | Skills | `list_skills`, `find_skills`, `load_skill`, `search_skill_registries`, `save_skill`, `draft_skill_from_chat` |
+| Apps | `list_apps`, `get_app`, `save_app`, `update_app` |
 | Automations | `list_automations`, `draft_automation_from_chat`, `create_automation`, `update_automation`, `pause_automation`, `delete_automation` |
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
@@ -326,4 +327,5 @@ Convex. Growth rollups count their output without human activity credit.
 - `load_skill` returns the outline by default, or one section by heading (headings inside code fences are ignored), capped at 30,000 characters.
 - `search_skill_registries` calls only skills.sh `/api/search` and skillmd.com `/v1/search`, drops unsafe identifiers, and labels every result untrusted. Agents must read and vet a skill before adopting it.
 - `save_skill` always saves as Personal with `origin: agent`, plus optional `domain`, `kind` (`skill` or `domain_map`), `triggers` and `provenance`. Sharing to the workspace is a human action.
+- `list_apps` and `get_app` are offered on every chat turn. `save_app` and `update_app` appear when the person's message asks for an app, dashboard, tracker, game, infographic or other interactive view. All four must be in `OVERLAY_TOOL_IDS`, or every call is refused before it runs. Agents saved before Apps existed get them through `LATER_GROUP_MEMBERS`.
 - Saved agents whose grant has `list_skills` and `draft_skill_from_chat` are migrated to include the four new tools (`LATER_GROUP_MEMBERS` in `src/shared/agents/tool-groups.ts`).
