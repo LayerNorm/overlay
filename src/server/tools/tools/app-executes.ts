@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { unwrapPaginatedData } from '@/shared/api/pagination'
 import { callInternalApi, callInternalApiGet, toolAuthBody } from './internal-api'
 import { ROOM_PERSONAL_ITEM_ERROR, roomListScope } from './room-scope'
 import type { OverlayToolsOptions } from './types'
@@ -18,13 +19,16 @@ export async function executeListApps(options: OverlayToolsOptions, input: { que
   try {
     const view = input.archived ? 'archived' : roomListScope(options, input.scope)
     const res = await callInternalApiGet(
-      `/api/v1/apps${view ? `?view=${view}` : ''}`,
+      `/api/v1/apps?limit=100${view ? `&view=${view}` : ''}`,
       options.accessToken, options.baseUrl, options.forwardCookie, options.serverSecret, options.userId, options.workspaceId,
     )
     if (!res.ok) return { success: false, error: await errorOf(res, 'Failed to list apps') }
-    const rows = await res.json() as Array<{ _id: string; name: string; description?: string; scope?: string; updatedAt: number; size?: number }>
+    const rows = unwrapPaginatedData<{ _id: string; name: string; description?: string; scope?: string; updatedAt: number }>(await res.json())
+    // The archived view spans Personal and Workspace; in a room others can read, only Workspace apps may be named.
+    const archivedScope = input.archived ? roomListScope(options, input.scope) : undefined
     const query = input.query?.trim().toLowerCase()
     const apps = rows
+      .filter(row => !archivedScope || (row.scope === 'workspace' ? 'workspace' : 'personal') === archivedScope)
       .filter(row => !query || `${row.name} ${row.description ?? ''}`.toLowerCase().includes(query))
       .map(row => ({ id: row._id, name: row.name, description: row.description ?? '', scope: row.scope ?? 'personal', updatedAt: row.updatedAt, url: appHref(row._id) }))
     return { success: true, apps }

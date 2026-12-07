@@ -458,6 +458,7 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     },
   },
   { path: '/api/v1/apps/:appId/page', methods: { GET: capability('tools.use') } },
+  { path: '/api/v1/apps/preview', methods: { GET: capability('tools.use') } },
   {
     path: '/api/v1/skills',
     methods: {

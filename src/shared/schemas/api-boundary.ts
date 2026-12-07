@@ -897,6 +897,14 @@ export const webApiBoundaryDefinitions = [
     summary: 'Open an app as a sandboxed HTML page',
     tag: 'Apps',
   },
+  {
+    method: 'GET',
+    path: '/api/v1/apps/preview',
+    schema: { query: EmptyQuery },
+    summary: 'The sandboxed page the app editor previews unsaved HTML in',
+    tag: 'Apps',
+    publicReference: false,
+  },
   { method: 'GET', path: '/api/v1/settings', schema: { query: SettingsQuery }, summary: 'Read settings', tag: 'Settings' },
   { method: 'PATCH', path: '/api/v1/settings', schema: { json: UpdateSettingsRequest }, summary: 'Update settings', tag: 'Settings' },
   {

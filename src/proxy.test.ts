@@ -232,6 +232,9 @@ test('stored file content owns its security policy so the app policy cannot repl
   assert.equal(ownsContentSecurityPolicy('/api/v1/outputs/out1/content'), true)
   // An app opened as a page sets its own sandbox policy, like an HTML file opened as a page.
   assert.equal(ownsContentSecurityPolicy('/api/v1/apps/app1/page'), true)
+  // So does the editor's draft preview page, or the app policy would block a draft's inline scripts.
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps/preview'), true)
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/apps'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/apps/app1/page/extra'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/files'), false)
