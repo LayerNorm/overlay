@@ -66,7 +66,7 @@ export async function executeSaveApp(
     }, options.accessToken, options.baseUrl, { forwardCookie: options.forwardCookie })
     if (!res.ok) return { success: false, error: await errorOf(res, 'Failed to save app') }
     const { id } = await res.json() as { id: string }
-    return { success: true, appId: id, scope, url: appHref(id), hint: 'Link the app for the person as [name](url) so they can open it.' }
+    return { success: true, appId: id, scope, url: appHref(id), hint: 'Link the app for the person as [name](url), with url exactly as returned (it starts with /), so they can open it.' }
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : 'Failed to save app' }
   }

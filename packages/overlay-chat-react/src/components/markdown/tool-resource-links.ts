@@ -16,6 +16,17 @@ function isNoteHref(href: string): boolean {
     && ['personal', 'workspace'].includes(url.searchParams.get('scope') ?? '')
 }
 
+/** An Extensions > Apps link exactly as save_app, update_app and get_app return it. */
+function isAppHref(href: string): boolean {
+  if (!href.startsWith('/app/')) return false
+  const url = new URL(href, 'https://overlay.invalid')
+  return url.pathname === '/app/tools'
+    && href === `${url.pathname}${url.search}`
+    && url.searchParams.size === 2
+    && url.searchParams.get('view') === 'apps'
+    && Boolean(url.searchParams.get('id'))
+}
+
 export function collectToolResourceHrefs(blocks: AssistantVisualBlock[]): string[] {
   const hrefs = new Set<string>()
   for (const block of blocks) {
@@ -25,6 +36,9 @@ export function collectToolResourceHrefs(blocks: AssistantVisualBlock[]): string
     if (block.name === 'create_note' || block.name === 'get_note') {
       const href = block.name === 'get_note' ? record(output.note)?.url : output.url
       if (typeof href === 'string' && isNoteHref(href)) hrefs.add(href)
+    } else if (block.name === 'save_app' || block.name === 'update_app' || block.name === 'get_app') {
+      const href = block.name === 'get_app' ? record(output.app)?.url : output.url
+      if (typeof href === 'string' && isAppHref(href)) hrefs.add(href)
     } else if (block.name === 'computer_publish_file') {
       const href = output.downloadUrl
       if (typeof href === 'string' && isFileContentHref(href)) hrefs.add(href)
@@ -34,7 +48,13 @@ export function collectToolResourceHrefs(blocks: AssistantVisualBlock[]): string
 }
 
 export function resolveToolResourceHref(href: string, canonicalHrefs?: readonly string[]): string | undefined {
-  if (!canonicalHrefs?.length || !/^https?:\/\//i.test(href)) return undefined
+  if (!canonicalHrefs?.length) return undefined
+  // Models sometimes drop the leading slash (`app/tools?…`), which the browser resolves under the current page.
+  if (!/^[a-z][a-z0-9+.-]*:|^[/#?]/i.test(href)) {
+    const rooted = `/${href}`
+    return canonicalHrefs.includes(rooted) ? rooted : undefined
+  }
+  if (!/^https?:\/\//i.test(href)) return undefined
   try {
     const url = new URL(href)
     const relative = `${url.pathname}${url.search}${url.hash}`
