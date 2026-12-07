@@ -447,6 +447,17 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     path: '/api/v1/work/:id/events',
     methods: { GET: capability('work.use'), POST: capability('work.use') },
   },
+  // Extensions > Apps. Convex checks the caller may read or edit each app (theirs, or shared with a workspace they belong to).
+  {
+    path: '/api/v1/apps',
+    methods: {
+      GET: capability('tools.use'),
+      POST: capability('tools.use'),
+      PATCH: capability('tools.use'),
+      DELETE: capability('tools.use'),
+    },
+  },
+  { path: '/api/v1/apps/:appId/page', methods: { GET: capability('tools.use') } },
   {
     path: '/api/v1/skills',
     methods: {
