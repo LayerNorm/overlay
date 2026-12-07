@@ -32,7 +32,7 @@ if (ownLockfiles.length > 0 || !fs.existsSync(path.join(root, '../../bun.lock'))
 }
 
 for (const [name, expected] of Object.entries({
-  electron: '42.11.18',
+  electron: '43.8.13',
   'electron-builder': '26.15.3',
   '@electron/fuses': '2.1.3',
   axios: '1.21.0'

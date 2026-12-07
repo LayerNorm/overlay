@@ -40,4 +40,9 @@ test('sameOriginPathUrl rejects network-path and external URLs', () => {
     sameOriginPathUrl('https://overlay.works', 'https://evil.example/phish'),
     'https://overlay.works/account',
   )
+  // Browsers read a backslash as a slash, so `/\evil.example` is the network path `//evil.example`.
+  assert.equal(
+    sameOriginPathUrl('https://overlay.works', '/\\evil.example/phish', '/app/agents'),
+    'https://overlay.works/app/agents',
+  )
 })

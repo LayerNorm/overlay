@@ -3,6 +3,7 @@ import { getOverlaySession } from '@/server/auth/session'
 import { enforceRateLimits, getClientIp } from '@/server/security/rate-limit'
 import { getEndpointRateLimitSpecs } from '@/server/security/rate-limit-specs'
 import { getBaseUrl } from '@/server/web/app-url'
+import { sameOriginPathUrl } from '@/shared/security/safe-url'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
@@ -20,7 +21,8 @@ import {
 const NO_STORE = { 'Cache-Control': 'no-store, max-age=0' } as const
 
 function back(returnTo: string | undefined, params: Record<string, string>): NextResponse {
-  const url = new URL(returnTo ?? '/app/agents', getBaseUrl())
+  // The sealed state's return path is re-checked here so this redirect can never leave the deployment.
+  const url = new URL(sameOriginPathUrl(getBaseUrl(), returnTo, '/app/agents'))
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
   return NextResponse.redirect(url.toString(), { headers: NO_STORE })
 }

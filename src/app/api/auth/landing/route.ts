@@ -4,6 +4,7 @@ import { getOverlaySession } from '@/server/auth/session'
 import { resolveSignedInLandingHref } from '@/server/app/landing'
 import { ROOT_APP_FALLBACK_DESTINATION } from '@/shared/auth/root-entry'
 import { LANDING_SCOPE_COOKIE } from '@/shared/workspaces/constants'
+import { sameOriginPathUrl } from '@/shared/security/safe-url'
 
 const NO_STORE = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' }
 
@@ -27,5 +28,8 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     unstable_rethrow(error)
   }
-  return NextResponse.redirect(new URL(destination, request.url), { status: 307, headers: NO_STORE })
+  return NextResponse.redirect(sameOriginPathUrl(request.url, destination, ROOT_APP_FALLBACK_DESTINATION), {
+    status: 307,
+    headers: NO_STORE,
+  })
 }
