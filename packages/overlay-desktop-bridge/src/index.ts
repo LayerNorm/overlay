@@ -48,11 +48,6 @@ export const capabilities = [
    * agent's Memory switch (`memory`).
    */
   "threadComposer",
-  /**
-   * The Mac window buttons can sit in the sidebar header (`windowButtons.place`), so the web app needs no title bar
-   * band above its columns.
-   */
-  "windowButtons",
   "updates",
   "diagnostics",
 ] as const;
@@ -83,9 +78,6 @@ export const methodSchemas = {
     .strict(),
   "window.setBadgeCount": z
     .object({ count: z.number().int().min(0).max(99999) })
-    .strict(),
-  "windowButtons.place": z
-    .object({ placement: z.enum(["titlebar", "sidebar"]) })
     .strict(),
   "auth.signIn": z.object({ force: z.boolean().optional() }).strict(),
   "auth.signedOut": empty,
@@ -289,7 +281,6 @@ export type Results = LocalThreadResults & {
   "window.openDataFolder": void;
   "window.openExternal": void;
   "window.setBadgeCount": void;
-  "windowButtons.place": void;
   "auth.signIn": void;
   "auth.signedOut": void;
   "hotkeys.list": Record<"dictation" | "chat" | "notes", string>;

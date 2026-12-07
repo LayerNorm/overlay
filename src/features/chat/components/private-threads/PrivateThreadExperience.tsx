@@ -20,7 +20,9 @@ import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptPro
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { ChatComposer } from '../ChatComposer'
 import { useChatAttachments } from '../useChatAttachments'
-import { privateComposer, privateTurnMessage, privateTurnSettings, usePrivateThreadFeatures } from './private-turn'
+import { useChatMentions } from '../use-chat-mentions'
+import { privateComposer, privateTurnMessage, privateTurnSettings, usePrivateFileDrop, usePrivateThreadFeatures } from './private-turn'
+import { ChatDropOverlay } from '../ChatDropOverlay'
 import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
@@ -31,6 +33,7 @@ import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { userMessageContent } from './private-message-files'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
@@ -196,24 +199,27 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   useSlashFocusesComposer(textareaRef)
   useFocusComposerOnOpen(textareaRef, threadId)
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
+  // The same @ picker as a cloud thread: people and agents, plus files, skills, apps and chats.
+  const { mentions, setMentions, handleMentionsChange, mentionCategories } = useChatMentions({ activeWorkspaceId: owner.workspaceId })
   const send = useCallback(() => {
     if (running || !turnSettings) return
-    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments)
+    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments, mentions)
     if (turn === 'uploading') {
       toast.message('Wait for the files to finish uploading.')
       return
     }
     if (!turn) return
     setInput('')
+    setMentions([])
     setInputRevision((value) => value + 1)
     clearAttachments()
     showLatest()
     void sendMessage(turn)
-  }, [attachedImages, clearAttachments, input, pendingChatDocuments, running, sendMessage, showLatest, turnSettings])
+  }, [attachedImages, clearAttachments, input, mentions, pendingChatDocuments, running, sendMessage, setMentions, showLatest, turnSettings])
   // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
   const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
     const putBack = () => {
-      const text = unsent?.parts.map((part) => part.type === 'text' ? part.text : '').join('') ?? ''
+      const text = unsent ? userMessageContent(unsent).text : ''
       if (!text) return
       setInput((current) => current || text)
       setInputRevision((value) => value + 1)
@@ -253,6 +259,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   })
   const started = rows.length > 0
   const composer = privateComposer({ full: fullComposer, attachments, input, memoryEnabled, capabilities })
+  const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
     <PrivateThreadFooter
       bridge={bridge}
@@ -290,7 +297,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       rightPanelOpen={Boolean(panel?.rightPanel)}
       rightPanelOverlayLabel="Thread panel"
     >
-      <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col" {...drop.dropZoneProps}>
+        {drop.dragging ? <ChatDropOverlay /> : null}
         <AppScreenHeader
           title={thread.title}
           breadcrumbs={[{ label: agent.name, leading: <AgentCreature agent={agent} size={22} isDefault={agent.isDefault} working={running} /> }]}
@@ -377,7 +385,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             : null}
           <ChatComposer
             mode="chat"
-            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?' }}
+            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?', mentionCategories }}
             emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
             attachments={composer.attachments}
             runtime={{
@@ -386,11 +394,13 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             }}
             inputState={{
               replyContext: null, setReplyContext: NOOP, textareaRef, input, inputRevision,
-              onInputChange: setInput, onMentionsChange: NOOP, onPaste: composer.onPaste, hasComposerText: composer.hasText,
+              onInputChange: setInput, onMentionsChange: handleMentionsChange, onPaste: composer.onPaste, hasComposerText: composer.hasText,
             }}
             toolState={{
               selectedToolIds: [], memoryEnabled: composer.memoryEnabled, capabilities: composer.capabilities,
               onToggleTool: NOOP, onToggleMemory: () => setMemoryEnabled((current) => !current), onRemoveTool: NOOP,
+              // A thread on this computer can't take a tool request yet, so the + menu shows none.
+              canRequestTools: false,
             }}
             modeState={{
               generationChip: null, setGenerationChip: NOOP, showModeMenu: false,

@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- The window buttons are back in their own band above the app's columns; the sidebar header no longer makes room for them.
+
 ## [0.12.0] - 2026-12-07
 
 - The window buttons sit in the sidebar header, so the app's columns start as close to the top of the window as on the web, without the extra band above them.

@@ -92,25 +92,6 @@
     height: 28px;
     -webkit-app-region: drag;
   }
-
-  /* The window buttons sit in the sidebar header (`windowButtons`): the columns keep the web app's 8px top gap, and
-     the header title and a collapsed sidebar's main header make room for the buttons. */
-  html[data-desktop='mac'][data-window-buttons='sidebar'] [data-app-shell]:has([data-double-sidebar]) {
-    padding-top: 8px;
-  }
-
-  html[data-desktop='mac'][data-window-buttons='sidebar'] [data-app-shell]:has([data-double-sidebar])::before {
-    height: 8px;
-  }
-
-  html[data-desktop='mac'][data-window-buttons='sidebar'] [data-slot='double-sidebar-panel-header'] {
-    padding-left: 74px;
-    -webkit-app-region: drag;
-  }
-
-  html[data-desktop='mac'][data-window-buttons='sidebar'] [data-app-shell]:has(.double-sidebar-panel[data-collapsed='true']) .app-main [data-slot='app-screen-header'] {
-    padding-left: 76px;
-  }
 }
 
 [data-sidebar-drawer]:has([data-double-sidebar]) {

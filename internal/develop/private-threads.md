@@ -2,8 +2,8 @@
 
 An agent thread runs in one of two places, chosen in the composer's **Runs on** menu before its first message: the
 **cloud** (a Convex conversation, readable on any device) or **this computer** (the desktop app's own agent loop,
-described here). A thread on this computer has the same tools, memory, attachments and + menu as a cloud thread, and
-its transcript is stored only on the computer until the person turns **Sync** on. It calls the agent's own model from
+described here). A thread on this computer has most of a cloud thread's tools, memory, attachments, @mentions and + menu
+(the gaps are listed under **Not yet like a cloud thread**), and its transcript is stored only on the computer until the person turns **Sync** on. It calls the agent's own model from
 a key saved on the computer or through Overlay's servers: the agent's provider connection (a subscription or API key
 from Settings → Providers), in a paid workspace or on Free with only this person, or Overlay's metered models, in a
 paid workspace only. Folders and computers as resources:
@@ -73,6 +73,24 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
 - **Attachments.** Images go to the model as files; documents are read in the page and sent as text in an
   `<overlay-files>` block (`private-message-files.ts`). Needs the bridge capability `threadComposer` and Agent Host
   `overlay-private-thread-files`; older apps keep the text-only composer.
+
+- **Mentions.** The @ picker is the cloud's (people, agents, files, skills, apps, MCP servers, chats). The text keeps
+  `@Name`, and an `<overlay-mentions>` block at the end of the message, hidden in the transcript, tells the agent what
+  each name is, its id and which Overlay tool opens it (`mentionsNote`).
+- **The + menu** has attach, mention and Memory, and files can be dropped on the thread. It shows no tool requests (Web
+  search, Browser), because `localThreads.send` has no field for them.
+
+## Not yet like a cloud thread
+
+Each is a feature to add, not a rule.
+
+- The sidebar doesn't show a thread on this computer as running or waiting for an answer, and nothing notifies.
+- A message sent while a turn runs is ignored: no queue or steer.
+- Replies have no copy, retry, delete or branch actions.
+- Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
+- No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
+- No sub-agents beyond `explore`, no assignments, and no automations bound to the thread.
+- No share, mute, archive or rename in the thread menu.
 
 ## Any length
 

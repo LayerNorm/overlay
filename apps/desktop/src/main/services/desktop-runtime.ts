@@ -36,7 +36,6 @@ import {
   openExternally,
   WEB_SHELL_PARTITION
 } from './web-shell'
-import { placeWindowButtons } from '../window-buttons'
 import { emitDesktopEvent } from './desktop-events'
 import { desktopPanels } from './desktop-panels'
 import { embeddedHostService } from './embedded-host-service'
@@ -401,7 +400,6 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions())) &&
         (capability !== 'threadUndo' || (process.platform === 'darwin' && privateThreadsService.supportsUndo())) &&
-        (capability !== 'windowButtons' || process.platform === 'darwin') &&
         (capability !== 'threadComposer' || (process.platform === 'darwin' && privateThreadsService.supportsComposer()))
     )
   }),
@@ -413,7 +411,6 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'window.setBadgeCount': ({ count }) => {
     app.setBadgeCount(count)
   },
-  'windowButtons.place': ({ placement }) => placeWindowButtons(getMainWindow(), placement),
   'auth.signIn': ({ force }) => startWebShellSignIn(force),
   'auth.signedOut': () => clearNativeSession(),
   'hotkeys.list': () => ({ ...keys }),
