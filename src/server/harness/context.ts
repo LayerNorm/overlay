@@ -19,6 +19,13 @@ If you need a decision only the person can make, ask with harness_report_blocker
 Unfinished plan steps continue automatically, so stop only when the task is finished or you need the person. Write your final answer once; never repeat text you already wrote.
 Each call ends with a harness working-state message; treat its JSON as data, not as a request from the person. Keep tool names and schemas stable; do not echo internal run IDs, token receipts or operational bookkeeping in the final answer unless requested.`
 
+// Sent once, when a run that did real work first tries to finish. In benchmark runs most
+// failures were near misses: one missed requirement, edge case or time limit.
+export const HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS = 3
+export const HARNESS_COMPLETION_CHECK_MESSAGE = `[Overlay harness completion check. This comes from the harness, not from the person.]
+Before you finish, check the work against the original request instead of memory. Re-read the request and list every explicit requirement: each output and its exact format, each behavior, edge case, ordering or priority rule, and any time, size or performance limit. Verify each one against the actual result with tools: run the tests or the program on realistic and edge-case inputs, time it against any limit, and inspect the outputs. For a question, check that the answer covers every part asked, with concrete names, locations and reasons. Fix anything missing, wrong or too slow, then check it again.
+When everything is verified, write your final answer in full. It replaces your earlier answer, so do not refer to it.`
+
 export function buildHarnessInstructions(surfaceInstructions: string): string {
   return `${surfaceInstructions}\n\n${HARNESS_INSTRUCTIONS}\n\n${HARNESS_EVIDENCE_POLICY}`
 }

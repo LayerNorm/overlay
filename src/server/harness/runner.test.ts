@@ -2060,3 +2060,53 @@ test('usage that keeps failing to save is retried with a pause and an alert, wit
   expect(run.pause.mock.calls.length).toBeGreaterThanOrEqual(5)
   expect(alerts.retrying).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run', attempts: 5, kind: 'usage' }))
 })
+
+test('a run that did real work gets one completion check before it finishes', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index < 3
+    ? [call('read', `read-${index}`)]
+    : index === 3 ? 'First answer.' : index === 4 ? [call('read', 'recheck')] : 'Checked answer.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  expect(result.snapshot.resultSummary).toBe('Checked answer.')
+  expect(read).toHaveBeenCalledTimes(4)
+  const checkPrompts = provider.doStreamCalls.filter(item => JSON.stringify(item.prompt).includes('Overlay harness completion check'))
+  expect(checkPrompts.length).toBeGreaterThan(0)
+  expect(provider.doStreamCalls).toHaveLength(6)
+})
+
+test('a simple answer with little tool work finishes without a completion check', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index === 0 ? [call('read', 'only-read')] : 'The record was found.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.resultSummary).toBe('The record was found.')
+  expect(provider.doStreamCalls).toHaveLength(2)
+})
+
+test('the completion check stays off unless the caller asks for it', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index < 3 ? [call('read', `read-${index}`)] : 'First answer.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.resultSummary).toBe('First answer.')
+  expect(provider.doStreamCalls).toHaveLength(4)
+})

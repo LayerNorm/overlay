@@ -57,6 +57,8 @@ export type HarnessRunnerCheckpoint = {
   finalAnswerRequired: boolean
   truncatedResponse: boolean
   segmentStartedAt: number
+  /** The one completion check for this run was already sent. */
+  completionCheckDone?: boolean
   publicProgress?: { due: boolean; silentToolBatches: number }
   deliveryProgress?: string
   pendingApproval?: { requests: HarnessApprovalRequest[]; segment: number }

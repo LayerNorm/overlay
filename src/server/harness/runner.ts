@@ -13,6 +13,7 @@ import {
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import {
   buildHarnessInstructions, buildHarnessStepInstructions,
+  HARNESS_COMPLETION_CHECK_MESSAGE, HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS,
   HARNESS_CONTROL_TOOLS, harnessProgressFingerprint, hasPendingHarnessAnswer,
 } from './context'
 import { buildHarnessCheckpoint } from './continuity'
@@ -47,6 +48,8 @@ export type HarnessExecutionInput = {
   tools: ToolSet
   settings?: HarnessModelSettings
   continuation?: HarnessRunnerCheckpoint
+  /** Ask once for a check against the request before a run that did real work finishes. */
+  completionCheck?: boolean
 }
 
 export type HarnessExecutionResult = {
@@ -266,6 +269,7 @@ const STAGNATION_RECOVERY_START = 2
 
 type InvocationContinuation =
   | { kind: 'finished'; snapshot: HarnessSnapshot }
+  | { kind: 'completion_check' }
   | { kind: 'continue'; stagnantSegments: number; finalAnswerRequired: boolean }
 
 async function finishOrCheckpointInvocation(
@@ -277,6 +281,7 @@ async function finishOrCheckpointInvocation(
   toolNames: ReadonlySet<string>,
   truncatedResponse: boolean,
   stagnantSegments: number,
+  completionCheckDue = false,
 ): Promise<InvocationContinuation> {
   const assignmentIssues = await ports.readAssignmentIssues?.() ?? []
   if (onlyChildrenRemain(state) && !assignmentIssues.length) {
@@ -286,6 +291,9 @@ async function finishOrCheckpointInvocation(
   const completionIssues = [...harnessCompletionIssues(state), ...assignmentIssues]
   const resultSummary = latestFinalAnswerText(runSteps, toolNames)
   const finalAnswerRequired = !truncatedResponse && !completionIssues.length && !resultSummary
+  if (!truncatedResponse && !completionIssues.length && resultSummary && completionCheckDue) {
+    return { kind: 'completion_check' }
+  }
   if (!truncatedResponse && !completionIssues.length && resultSummary) {
     const completed = await ports.apply(`finish:${segment}`, {
       type: 'finish', ...(resultSummary ? { resultSummary: resultSummary.slice(0, 8_000) } : {}),
@@ -441,12 +449,13 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
   let invocation = input.continuation?.invocation ?? 0
   let modelCall = input.continuation?.modelCall ?? 0
   let stagnantSegments = input.continuation?.stagnantSegments ?? 0
+  let completionCheckDone = input.continuation?.completionCheckDone ?? false
   const segmentStartedAt = Date.now()
   const segmentModelCallStart = modelCall
   let pendingApproval = input.continuation?.pendingApproval
   const handoff = async (): Promise<HarnessExecutionResult> => {
     const checkpoint = buildHarnessRunnerCheckpoint({
-      messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse,
+      messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse, completionCheckDone,
       segmentStartedAt: Date.now(), deliverySteps, pendingApproval, toolApprovals: approvals.snapshot(),
       executionOutcomes, authenticatedDenials, stepReceiptIds, publicProgress: { due: publicProgressDue, silentToolBatches },
     })
@@ -711,10 +720,18 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       pendingApproval = { requests: pending, segment }
       continue
     }
+    const workToolCalls = deliverySteps.reduce((count, step) =>
+      count + (step.toolCalls ?? []).filter(item => !controls.has(item.toolName)).length, 0)
     const continuation = await finishOrCheckpointInvocation(
       updatedState, ports, segment, before, invocationSteps,
       toolNames, truncatedResponse, stagnantSegments,
+      input.completionCheck === true && !completionCheckDone && workToolCalls >= HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS,
     )
+    if (continuation.kind === 'completion_check') {
+      completionCheckDone = true
+      messages = [...messages, { role: 'user', content: HARNESS_COMPLETION_CHECK_MESSAGE }]
+      continue
+    }
     if (continuation.kind === 'finished') {
       return withObservedToolOutcomes({ outcome: 'finished', snapshot: continuation.snapshot, messages, steps: deliverySteps, stepReceiptIds }, executionOutcomes, authenticatedDenials)
     }
