@@ -10,7 +10,10 @@ Only sidebar thread rows render `ThreadPullRequests`. Its popover lists
 repository, number, title, lifecycle state and observation time, with a GitHub link.
 Draft, open, merged and closed use distinct Lucide icons and accessible labels.
 No PR indicator appears in the conversation header or body; the thread panel's
-Changes tab (below) lists the same pull requests beside the thread. Sending a new message
+Changes tab (below) lists the same pull requests beside the thread. A pull request is
+recorded from GitHub connector calls and from `gh pr create` run on the agent's computer
+(`thread-pull-requests.ts`): the create command and exactly one printed PR link, in the
+same call or a later read of its output. Later `gh` state changes are not tracked. Sending a new message
 must retain all previous exchanges in the continuous scrollable transcript.
 Newly sent agent exchanges start near the viewport top using a shrinking bottom
 spacer, not a filtered transcript. Streaming does not pull readers away from
@@ -112,7 +115,7 @@ top-ups.
 ## Thread panel
 
 The right panel of an agent thread (`ThreadPanel`, rendered by
-`AgentRightSidebar`) shows each surface as a tab: Assignments, Progress,
+`AgentRightSidebar`) shows each surface as a tab: Progress,
 Computer, Changes, Files, the agent's settings (labelled with the
 agent's name) and any opened file. Panels open once and are focused when opened
 again; a file opens once per file. With no tab open the panel is the agent's
@@ -123,9 +126,9 @@ tabs, and closing the last tab returns to it. A first visit starts on the home.
 picked from it. ⌥F opens Files, opening the panel when it is closed. Shortcuts
 use Option only, so they never take a browser or text-editing command, and they
 do nothing while a dialog is open. There is no Terminal tab: commands the agent
-ran are tool rows in the transcript and in Progress. With four or more tabs, inactive tabs shrink to their icons.
+ran are tool rows in the transcript. With four or more tabs, inactive tabs shrink to their icons.
 
-A private thread (not synced) has the same panel without Assignments and Files, which need a cloud conversation
+A private thread (not synced) has the same panel without Files, which need a cloud conversation
 (`PRIVATE_THREAD_PANELS`). `tabsShowing` hides those tabs there but keeps them for synced threads, and ⌥F does
 nothing. See `private-threads.md`.
 
@@ -144,16 +147,20 @@ avatar, agent and task and its state, and links to its thread; a failed line is 
 reason underneath. Assignments with no
 traceable response and the "Assigned from" link stay below the transcript.
 `AssignmentsPanel` lists every assignment grouped by response with "Show in
-conversation"; it is the Assignments tab of the agent thread panel and the first
-view of the room sidebar. Chats and channels have one sidebar button
+conversation"; it is the first view of the room sidebar. Agent threads have no
+Assignments tab: a saved Assignments tab opens Progress. Chats and channels have one sidebar button
 (`RoomHeaderActions`) that opens Assignments, with People and Pinned as tabs
 (`RoomViewTabs`) and their counts. The button is hidden when the host supplies
 its own right panel, as agent threads do; there People is in the ⋯ menu. Thread replies keep their own panel.
 
-- Progress reads the newest `agentPlan` (shown with `RunPlan`) and every tool
-  call in the loaded transcript, in the transcript's row style.
-- Changes lists the thread's pull requests from the agent thread bundle and the
-  files its computer edits changed, with summed line counts. There is no stored
+- Progress shows each reply's `agentPlan`, newest first: the latest as a `RunPlan`,
+  earlier ones folded with "x of y done". Below them, "Handed off" lists the
+  thread's assignments and the subagents its replies started
+  (`harness/threadSubagents:forConversation`, from each reply's `harnessChildren`;
+  `workspace:` children are assignments and are skipped). It lists no tool calls.
+  Private threads show only their newest plan.
+- Changes lists the thread's pull requests from the agent thread bundle, as cards
+  with their state that open GitHub, and the files its computer edits changed, with summed line counts. There is no stored
   diff text, so it shows no line-by-line diff.
 - The panel reads messages through `RoomTranscriptProvider`, which
   `DirectMessageExperience` provides; `threadActivity` derives all three views.

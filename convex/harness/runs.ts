@@ -1372,6 +1372,7 @@ export async function cancelHarnessDelivery(
   delivery: Doc<'conversationAgentRuns'>,
   now: number,
   serverSecret: string,
+  options: { allowDeleted?: boolean } = {},
 ): Promise<{ agentRunId: string; runId: string }> {
   if (!delivery.harnessRunId) throw new Error('HARNESS_DELIVERY_BINDING_MISSING')
   const run = await findRun(ctx, delivery.harnessRunId)
@@ -1380,7 +1381,7 @@ export async function cancelHarnessDelivery(
   if (!run || !isHarnessDeliveryRun(run, delivery)
     || run.actorUserId !== delivery.userId || delivery.runner !== 'workflow'
     || !source || !('conversationId' in source) || source.conversationId !== delivery.conversationId
-    || !isHarnessDeliveryConversation(conversation, delivery, run.runId)) {
+    || !isHarnessDeliveryConversation(conversation, delivery, run.runId, options)) {
     throw new Error('HARNESS_DELIVERY_BINDING_INVALID')
   }
   const lineage = run.parentRunId === undefined

@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { mutation, query } from '../_generated/server'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -777,7 +778,10 @@ export const deleteArchivedByServer = mutation({
     for (const thread of threads) await forgetThreadSummaries(ctx, thread._id)
     await Promise.all(threads
       .filter((thread) => !thread.deletedAt)
-      .map((thread) => ctx.db.patch(thread._id, { deletedAt: args.now, updatedAt: args.now })))
+      .map(async (thread) => {
+        await ctx.db.patch(thread._id, { deletedAt: args.now, updatedAt: args.now })
+        await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId: thread._id })
+      }))
     return true
   },
 })

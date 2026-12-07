@@ -148,7 +148,7 @@ export function DoubleSidebar({
         className={cn('double-sidebar-panel overflow-visible border-0 bg-transparent', collapsed ? 'invisible w-0 opacity-0' : 'w-(--context-sidebar-width) opacity-100')}
       >
         <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[inherit]">
-          <div className="flex h-12 min-h-12 items-center gap-0.5 pl-3 pr-1.5">
+          <div data-slot="double-sidebar-panel-header" className="flex h-12 min-h-12 items-center gap-0.5 pl-3 pr-1.5">
             <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold capitalize tracking-tight">{title}</h2>
             {onToggleActivity ? <DelayedTooltip label="Show activity only" side="bottom"><Button variant="ghost" size="icon" aria-label="Show activity only" aria-pressed={Boolean(activityOnly)} onClick={onToggleActivity} className="size-8 text-(--muted) aria-pressed:bg-(--surface-subtle) aria-pressed:text-(--foreground)"><Bell size={16} aria-hidden /></Button></DelayedTooltip> : null}
             {onSearch ? <DelayedTooltip label="Search" side="bottom"><Button variant="ghost" size="icon" aria-label={`Search ${title.toLowerCase()}`} onClick={onSearch} className="size-8 text-(--muted)"><Search size={16} aria-hidden /></Button></DelayedTooltip> : null}
