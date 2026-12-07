@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Opening an existing agent thread in the desktop app could delete it: the app moves new, untouched threads to this computer and removed the cloud thread before its messages had loaded. It now removes a cloud thread only when the server confirms nobody has written in it, and deleting any thread also stops the turn still running in it, so an automation's next run is no longer held up.
 - Opening an automation whose thread was deleted no longer shows "Could not check this thread" with a Retry that does nothing. The automation opens without a thread, and its next run or message starts a new one.
 - A Settings link into a workspace (an agent's Billing or Connected apps link, a Stripe return) now keeps Settings open; before, the workspace's address redirect closed it straight away.
 - Let an AI agent set up Overlay for you: tell it "Set up Overlay for me: overlay.works/agents", sign in, pick or create a workspace and click Allow, and it does the rest over MCP. A new Admin access level lets owners and admins hand an agent the workspace: it can invite people, create channels and agents, and send you links to connect apps and change the plan, while role changes and removals wait for your approval in Overlay. Every connection also gets `workspace_overview`, which says what the plan allows: Free and Personal are Personal scope only, Teams adds Workspace scope, and Free has no cloud runs.

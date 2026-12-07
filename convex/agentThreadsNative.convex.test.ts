@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { convexTest } from 'convex-test'
 import { makeFunctionReference } from 'convex/server'
 import type { Id } from 'convex/values'
@@ -12,6 +12,8 @@ const resolveLatestActivity = makeFunctionReference<'mutation'>('agents/threads:
 const create = makeFunctionReference<'mutation'>('agents/threads:create')
 const setArchived = makeFunctionReference<'mutation'>('agents/threads:setArchived')
 const remove = makeFunctionReference<'mutation'>('agents/threads:remove')
+const discardEmpty = makeFunctionReference<'mutation'>('agents/threads:discardEmpty')
+const stopDeletedThreadTurns = makeFunctionReference<'mutation'>('chat/conversations:stopDeletedThreadTurns')
 
 type Bundle = { threads: Array<{ conversationId: string; isMain: boolean; archivedAt?: number }> } | null
 
@@ -168,4 +170,48 @@ test('the last active thread cannot be deleted, and a thread in another workspac
   expect((await as('alice').query(bundle, shared) as Bundle)!.threads).toHaveLength(1)
   await expect(as('alice').mutation(remove, { workspaceId: 'other', agentId: 'shared', conversationId: main.conversationId }))
     .rejects.toThrow()
+})
+
+test('the This computer switch discards only a thread nobody has written in', async () => {
+  const { t, as } = await fixture()
+  await as('alice').mutation(resolveMain, shared)
+  const used = await as('alice').mutation(create, shared) as { conversationId: string }
+  await t.run(ctx => ctx.db.insert('conversationMessages', {
+    conversationId: used.conversationId as never, userId: 'alice', authorKind: 'human', authorPrincipalId: 'p-alice',
+    turnId: 'turn-1', role: 'user', mode: 'act', content: 'Hello', contentType: 'text', status: 'completed',
+    parts: [{ type: 'text', text: 'Hello' }], createdAt: 2, updatedAt: 2,
+  } as never))
+  expect(await as('alice').mutation(discardEmpty, { ...shared, conversationId: used.conversationId })).toBe(false)
+  const empty = await as('alice').mutation(create, shared) as { conversationId: string }
+  expect(await as('alice').mutation(discardEmpty, { ...shared, conversationId: empty.conversationId })).toBe(true)
+  const ids = (await as('alice').query(bundle, shared) as Bundle)!.threads.map(row => row.conversationId)
+  expect(ids).toContain(used.conversationId)
+  expect(ids).not.toContain(empty.conversationId)
+})
+
+test('deleting a thread stops the turn still running in it', async () => {
+  vi.stubEnv('INTERNAL_API_SECRET', 'test-secret')
+  const { t, as } = await fixture()
+  await as('alice').mutation(resolveMain, shared)
+  const extra = await as('alice').mutation(create, shared) as { conversationId: string }
+  const conversationId = extra.conversationId as Id<'conversations'>
+  const runId = await t.run(async ctx => {
+    const message = { conversationId, userId: 'alice', turnId: 'turn-1', mode: 'act', contentType: 'text', createdAt: 2, updatedAt: 2 }
+    const userMessageId = await ctx.db.insert('conversationMessages', {
+      ...message, authorKind: 'human', authorPrincipalId: 'p-alice', role: 'user', content: 'Go', status: 'completed',
+      parts: [{ type: 'text', text: 'Go' }],
+    } as never)
+    const assistantMessageId = await ctx.db.insert('conversationMessages', {
+      ...message, authorKind: 'agent', authorPrincipalId: 'ap-shared', role: 'assistant', content: 'Working', status: 'generating',
+      parts: [{ type: 'text', text: 'Working' }],
+    } as never)
+    return await ctx.db.insert('conversationAgentRuns', {
+      conversationId, turnId: 'turn-1', userId: 'alice', userMessageId, assistantMessageId, mode: 'room',
+      runner: 'workflow', status: 'running', agentId: 'shared', agentPrincipalId: 'ap-shared', createdAt: 2, updatedAt: 2,
+    } as never)
+  })
+  await as('alice').mutation(remove, { ...shared, conversationId })
+  expect(await t.mutation(stopDeletedThreadTurns as never, { conversationId })).toBe(1)
+  expect((await t.run(ctx => ctx.db.get(runId)))?.status).toBe('cancelled')
+  vi.unstubAllEnvs()
 })

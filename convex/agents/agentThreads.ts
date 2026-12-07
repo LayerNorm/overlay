@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import { internal } from '../_generated/api'
 import { mutation, query } from '../_generated/server'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -574,5 +575,6 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
   const now = Date.now()
   await forgetThreadSummaries(ctx, args.conversationId)
   await ctx.db.patch(args.conversationId, { deletedAt: now, updatedAt: now })
+  await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId: args.conversationId })
   return null
 }
