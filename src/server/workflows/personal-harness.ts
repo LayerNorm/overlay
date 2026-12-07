@@ -196,6 +196,7 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
     const tools = createPersonalHarnessTools({ ...execution, definitions: input.definitions })
     activeToolNames = new Set([...activeToolNames, ...Object.keys(tools)])
     result = await runOverlayHarness({
+      completionCheck: true,
       instructions: input.instructions, messages: input.messages, settings: input.settings,
       continuation: input.continuation,
       model: { modelId: input.context.effectiveModelId, credentialOwnerId: access.actorUserId, sessionId: access.conversationId },
