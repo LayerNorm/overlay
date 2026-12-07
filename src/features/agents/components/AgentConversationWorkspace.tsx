@@ -8,8 +8,8 @@ import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
+import { ThreadHandoffs } from '@/features/chat/components/ThreadHandoffs'
 import { NewAgentDialog, replaceThreadAddress } from './AgentConversationWorkspace.lazy'
-import { AssignmentsPanel } from '@/features/chat/components/AssignmentsPanel'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { ChatFilesProvider, useChatFilesHost, type ChatFilesHost } from '@overlay/chat-react'
@@ -463,7 +463,7 @@ function AgentConversationWorkspaceContent() {
       onToggleExpanded={panel.toggleExpanded}
       onClose={closeRightSidebar}
       pullRequests={threadScope.pullRequests}
-      assignments={<AssignmentsPanel />}
+      handoffs={(emptyState) => <ThreadHandoffs emptyState={emptyState} />}
       editor={sidebarEditor}
       controlled={Boolean(computerControl)}
       computerAccess={computerAccess}

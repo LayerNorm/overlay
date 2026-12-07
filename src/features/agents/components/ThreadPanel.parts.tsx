@@ -1,11 +1,15 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ExternalLink, FileText, GitCompare, ListChecks, type LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import {
+  ChevronDown, ChevronRight, ExternalLink, FileText, GitCompare, GitMerge, GitPullRequest, GitPullRequestClosed,
+  GitPullRequestDraft, ListChecks, type LucideIcon,
+} from 'lucide-react'
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
-import { RunPlan, SingleToolCallRow } from '@overlay/chat-react/exchange'
+import { RunPlan } from '@overlay/chat-react/exchange'
 import { useThreadActivity, type PagedThreadActivity } from '../lib/useThreadActivity'
+import type { ReplyPlan } from '../lib/thread-activity'
 
 function SectionTitle({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
   return (
@@ -49,35 +53,65 @@ function LineCounts({ added, removed }: { added: number; removed: number }) {
   )
 }
 
-/** The newest plan and every tool call in the thread, in the transcript's row style. */
-export function ProgressPanel({ agentName }: { agentName: string }) {
-  const { plan, calls, totals, error, olderCalls } = useThreadActivity()
-  const count = totals?.calls ?? calls.length
-  if (!plan && calls.length === 0 && !olderCalls.hasMore && !error) {
-    return <EmptyPanel icon={ListChecks} title="Nothing yet" body={`${agentName}'s plan and the steps it takes show up here.`} />
-  }
+function settled(plan: ReplyPlan) {
+  return plan.steps.filter(step => step.status === 'done' || step.status === 'skipped').length
+}
+
+/** An earlier reply's plan, folded to its time and how much of it was done. */
+function EarlierPlan({ plan }: { plan: ReplyPlan }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="flex flex-col gap-5 px-4 pb-8 pt-3">
-      {plan ? <RunPlan steps={plan.steps} phase={plan.phase} /> : null}
-      <ActivityError error={error} />
-      <ShowMore pager={olderCalls} label="Show earlier work" />
-      {calls.length ? (
-        <section>
-          <SectionTitle meta={`${count}${!totals && olderCalls.hasMore ? '+' : ''} ${count === 1 ? 'step' : 'steps'}`}>Activity</SectionTitle>
-          <div className="flex flex-col">
-            {calls.map((call) => <SingleToolCallRow key={call.key} block={call} />)}
-          </div>
-        </section>
-      ) : null}
+    <div className="border-t border-(--border) pt-1">
+      <Button variant="ghost" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
+        className="h-8 w-full justify-start gap-1.5 px-1 text-[13px] font-normal text-(--muted)">
+        {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        <span className="truncate">{replyLabel(plan)}</span>
+        <span className="ml-auto shrink-0 text-[11px] text-(--muted-light)">{`${settled(plan)} of ${plan.steps.length} done`}</span>
+      </Button>
+      {open ? <div className="px-1"><RunPlan steps={plan.steps} phase={plan.phase} /></div> : null}
     </div>
   )
 }
 
-const PR_STATE: Record<WorkspaceThreadPullRequest['state'], { label: string; color: string }> = {
-  draft: { label: 'Draft', color: 'text-(--muted)' },
-  open: { label: 'Open', color: 'text-green-700 dark:text-green-400' },
-  merged: { label: 'Merged', color: 'text-purple-600 dark:text-purple-400' },
-  closed: { label: 'Closed', color: 'text-orange-700 dark:text-orange-400' },
+const replyTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const replyLabel = (plan: ReplyPlan) => plan.createdAt === undefined ? 'Earlier plan' : `${replyTime.format(plan.createdAt)} reply`
+
+/**
+ * Each plan in the thread, newest first, then the work handed off (`handoffs`, given what to show when there is
+ * nothing at all, so it can say "Nothing yet" only when it has nothing either).
+ */
+export function ProgressPanel({ agentName, handoffs }: { agentName: string; handoffs(emptyState: ReactNode): ReactNode }) {
+  const { plans, error, olderCalls } = useThreadActivity()
+  const [latest, ...earlier] = plans
+  const hasPlans = Boolean(latest || olderCalls.hasMore || error)
+  const empty = <EmptyPanel icon={ListChecks} title="Nothing yet" body={`${agentName}'s plans and the work it hands off show up here.`} />
+  return (
+    <div className="flex flex-1 flex-col gap-5 px-4 pb-8 pt-3">
+      <ActivityError error={error} />
+      {latest || olderCalls.hasMore ? (
+        <section>
+          <SectionTitle>Plans</SectionTitle>
+          {latest ? (
+            <div className="relative px-1">
+              {latest.createdAt === undefined ? null
+                : <span className="absolute right-1 top-3.5 text-[11px] text-(--muted-light)">{replyLabel(latest)}</span>}
+              <RunPlan steps={latest.steps} phase={latest.phase} />
+            </div>
+          ) : null}
+          {earlier.map(plan => <EarlierPlan key={plan.messageId ?? plan.steps.map(step => step.id).join()} plan={plan} />)}
+          <ShowMore pager={olderCalls} label="Show earlier plans" />
+        </section>
+      ) : null}
+      {handoffs(hasPlans ? null : empty)}
+    </div>
+  )
+}
+
+const PR_STATE: Record<WorkspaceThreadPullRequest['state'], { label: string; color: string; icon: LucideIcon }> = {
+  draft: { label: 'Draft', color: 'text-(--muted)', icon: GitPullRequestDraft },
+  open: { label: 'Open', color: 'text-green-700 dark:text-green-400', icon: GitPullRequest },
+  merged: { label: 'Merged', color: 'text-purple-600 dark:text-purple-400', icon: GitMerge },
+  closed: { label: 'Closed', color: 'text-orange-700 dark:text-orange-400', icon: GitPullRequestClosed },
 }
 
 /** The thread's pull requests and the files it changed on its computer, with line counts. */
@@ -92,23 +126,29 @@ export function ChangesPanel({ pullRequests }: { pullRequests: readonly Workspac
   return (
     <div className="flex flex-col gap-5 px-4 pb-8 pt-4">
       {pullRequests.length ? (
-        <section className="flex flex-col gap-2">
-          {pullRequests.map((pr) => (
-            <div key={`${pr.owner}/${pr.repo}#${pr.number}`} className="flex items-start gap-2.5 rounded-xl border border-(--border) p-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-(--foreground)">{pr.title || `Pull request #${pr.number}`}</p>
-                <p className="mt-0.5 truncate text-[12px] text-(--muted)">
-                  {pr.owner}/{pr.repo} #{pr.number} · <span className={PR_STATE[pr.state].color}>{PR_STATE[pr.state].label}</span>
-                </p>
-              </div>
-              <Button asChild variant="ghost" size="icon-xs" className="text-(--muted)">
-                <a href={`https://github.com/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pull/${pr.number}`}
-                  target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub" title="Open on GitHub">
-                  <ExternalLink />
-                </a>
-              </Button>
-            </div>
-          ))}
+        <section>
+          <SectionTitle>Pull requests</SectionTitle>
+          <div className="flex flex-col gap-2">
+            {pullRequests.map((pr) => {
+              const { icon: Icon, color, label } = PR_STATE[pr.state]
+              return (
+                <Button key={`${pr.owner}/${pr.repo}#${pr.number}`} asChild variant="ghost"
+                  className="h-auto w-full items-start justify-start gap-2.5 rounded-xl border border-(--border) p-3 text-left font-normal">
+                  <a href={`https://github.com/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pull/${pr.number}`}
+                    target="_blank" rel="noopener noreferrer" title="Open on GitHub">
+                    <Icon className={`mt-0.5 size-4 shrink-0 ${color}`} strokeWidth={1.75} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium leading-[18px] text-(--foreground)">{pr.title || `Pull request #${pr.number}`}</span>
+                      <span className="mt-0.5 block truncate text-[12px] text-(--muted)">
+                        {pr.owner}/{pr.repo} #{pr.number} · <span className={color}>{label}</span>
+                      </span>
+                    </span>
+                    <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-(--muted)" aria-hidden />
+                  </a>
+                </Button>
+              )
+            })}
+          </div>
         </section>
       ) : null}
       {edits.length ? (

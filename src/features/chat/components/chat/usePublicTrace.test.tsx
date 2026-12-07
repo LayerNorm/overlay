@@ -76,7 +76,7 @@ test('a reply saved in full opens without a request or a loading message', async
   assert.equal(mounted.result.workDetails, null)
 })
 
-test('a shortened reply loads its saved steps, then earlier ones only when asked', async t => {
+test('a shortened reply loads every step when opened, earlier pages included', async t => {
   const urls: string[] = []
   const pages = [page([tool('b'), tool('c')], 7), page([tool('a')], null)]
   t.mock.method(overlayAppClient, 'request', async (url: string) => { urls.push(url); return pages.shift()! })
@@ -86,27 +86,25 @@ test('a shortened reply loads its saved steps, then earlier ones only when asked
   await act(async () => mounted.result.onWorkExpandedChange(true))
   await settle()
   await settle()
-  assert.deepEqual(urls, ['/api/v1/conversations/trace?messageId=message-1'])
-  assert.deepEqual(calls(mounted.result), ['b', 'c'])
-  await act(async () => { (button(mounted, 'Show earlier steps')!.props.onClick as () => void)() })
   await settle()
-  assert.equal(urls[1], '/api/v1/conversations/trace?messageId=message-1&before=7')
+  assert.deepEqual(urls, ['/api/v1/conversations/trace?messageId=message-1', '/api/v1/conversations/trace?messageId=message-1&before=7'])
   assert.deepEqual(calls(mounted.result), ['a', 'b', 'c'])
   assert.equal(button(mounted, 'Show earlier steps'), undefined)
 })
 
-test('a page that does not reach the first saved step is followed by the next one by itself', async t => {
-  const pages = [page([tool('d')], 9), page([tool('b'), tool('c')], 3)]
+test('pages keep loading until the first step of the reply', async t => {
+  const pages = [page([tool('d')], 9), page([tool('b'), tool('c')], 3), page([tool('a')], null)]
   const request = t.mock.method(overlayAppClient, 'request', async () => pages.shift()!)
   const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: [omitted, tool('c'), tool('d')], blocks: [] })
   await act(async () => mounted.result.onWorkExpandedChange(true))
   await settle()
   await settle()
-  assert.equal(request.mock.callCount(), 2)
-  assert.deepEqual(calls(mounted.result), ['b', 'c', 'd'])
+  await settle()
+  assert.equal(request.mock.callCount(), 3)
+  assert.deepEqual(calls(mounted.result), ['a', 'b', 'c', 'd'])
 })
 
-test('a shortened reply with no stored trace stays as saved and asks once', async t => {
+test('a shortened reply with no stored trace asks once and says its earliest steps were not kept', async t => {
   const request = t.mock.method(overlayAppClient, 'request', async () => new Response(null, { status: 404 }))
   const blocks: Props['blocks'] = [{ kind: 'text', text: 'Saved.' }]
   const mounted = await mount(t, { messageId: 'message-1', enabled: true, parts: shortened, blocks })
@@ -115,7 +113,7 @@ test('a shortened reply with no stored trace stays as saved and asks once', asyn
   await settle()
   assert.equal(request.mock.callCount(), 1)
   assert.equal(mounted.result.blocks, blocks)
-  assert.equal(mounted.result.workDetails, null)
+  assert.match(text(mounted.renderer.root.findAllByType('p')[0]!), /earliest steps of this reply weren’t kept/)
 })
 
 test('completed traces stay cached across collapse and reopen', async t => {

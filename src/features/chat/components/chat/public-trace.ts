@@ -57,7 +57,8 @@ function textOf(part: unknown): string | undefined {
   return type === 'text' && typeof text === 'string' ? text.trim() : undefined
 }
 
-function isOmission(part: unknown): boolean {
+/** A saved reply's marker for steps left out when it was saved. */
+export function isOmission(part: unknown): boolean {
   return Boolean(part && typeof part === 'object' && isAssistantStorageOmission(part as Record<string, unknown>))
 }
 

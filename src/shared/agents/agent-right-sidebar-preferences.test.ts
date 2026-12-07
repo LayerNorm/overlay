@@ -35,3 +35,9 @@ test('stored tabs drop unknown and repeated panels and keep a valid selection', 
   assert.equal(parsed.expanded, true)
   assert.equal(parseAgentRightSidebarPreferences({ tabs: [] }).active, null)
 })
+
+test('a saved Assignments tab opens Progress, which now lists the work handed off', () => {
+  const preferences = parseAgentRightSidebarPreferences({ open: true, tabs: ['assignments', 'files'], active: 'assignments' })
+  assert.deepEqual(preferences.tabs, ['progress', 'files'])
+  assert.equal(preferences.active, 'progress')
+})

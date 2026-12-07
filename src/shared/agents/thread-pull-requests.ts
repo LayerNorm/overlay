@@ -448,12 +448,81 @@ function sameAssociation(
 
 type PullRequestChange = { observation: PullRequestObservation; operation: PullRequestOperation }
 
+const GH_PR_CREATE = /\bgh\s+pr\s+create\b/
+const PULL_REQUEST_URL = /https:\/\/github\.com\/[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}\/pull\/[1-9]\d{0,9}(?![\w/])/g
+const MAX_SCANNED_STRINGS = 64
+
+/** The strings in a tool's input or output, bounded, for reading commands and what they printed. */
+function stringsIn(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (out.length >= MAX_SCANNED_STRINGS || depth > MAX_RESPONSE_DEPTH) return out
+  if (typeof value === 'string') {
+    if (value.length <= MAX_TEXT_LENGTH) out.push(value)
+  } else if (Array.isArray(value)) {
+    for (const item of value.slice(0, MAX_ARRAY_ITEMS)) stringsIn(item, out, depth + 1)
+  } else if (isRecord(value)) {
+    for (const item of Object.values(value).slice(0, MAX_ARRAY_ITEMS)) stringsIn(item, out, depth + 1)
+  }
+  return out
+}
+
+type GhCreate = { title?: string; draft: boolean }
+
+/** A `gh pr create` command in the call's input, with the title and draft flag it was given. */
+function ghPullRequestCreate(call: CompletedToolCall): GhCreate | null {
+  const command = stringsIn(call.toolInput).find(text => GH_PR_CREATE.test(text))
+  if (!command) return null
+  const args = command.slice(command.search(GH_PR_CREATE))
+  const quoted = /(?:--title|-t)(?:=|\s+)(?:"((?:[^"\\]|\\.){1,512})"|'([^']{1,512})')/.exec(args)
+  const title = (quoted?.[1]?.replace(/\\(.)/g, '$1') ?? quoted?.[2])?.trim()
+  return { ...(title ? { title } : {}), draft: /(?:^|\s)(?:--draft|-d)(?=\s|$)/.test(args) }
+}
+
+/** The pull request links a call printed, such as the one `gh pr create` prints when it succeeds. */
+function printedPullRequests(call: CompletedToolCall): Array<{ owner: string; repo: string; number: number; url: string }> {
+  if (isRecord(call.toolOutput) && isFailure(call.toolOutput)) return []
+  const found = new Map<string, { owner: string; repo: string; number: number; url: string }>()
+  for (const text of stringsIn(call.toolOutput)) {
+    for (const [url] of text.matchAll(PULL_REQUEST_URL)) {
+      const identity = canonicalGitHubPullRequestUrl(url)
+      if (identity) found.set(associationKey(identity), identity)
+    }
+  }
+  return [...found.values()]
+}
+
+/**
+ * Pull requests opened with `gh pr create` on a computer. The command and the link it prints can be in one call, or in
+ * a terminal session's later output, so a link counts once a create command has run in the same reply.
+ */
+function ghCreateChanges(
+  after: Map<string, CompletedToolCall>,
+  isNew: (toolCallId: string, call: CompletedToolCall) => boolean,
+): PullRequestChange[] {
+  const changes: PullRequestChange[] = []
+  let pending: GhCreate | null = null
+  for (const [toolCallId, call] of after) {
+    pending = ghPullRequestCreate(call) ?? pending
+    if (!pending) continue
+    const printed = printedPullRequests(call)
+    if (printed.length !== 1) continue
+    if (isNew(toolCallId, call)) {
+      changes.push({
+        observation: { ...printed[0], title: pending.title ?? `Pull request #${printed[0].number}`, state: pending.draft ? 'draft' : 'open' },
+        operation: 'create',
+      })
+    }
+    pending = null
+  }
+  return changes
+}
+
 function newPullRequestChanges(previousParts: unknown, nextParts: unknown): PullRequestChange[] {
   const before = completedToolCalls(previousParts)
   const after = completedToolCalls(nextParts)
+  const isNew = (toolCallId: string, call: CompletedToolCall) => before.get(toolCallId)?.fingerprint !== call.fingerprint
   const changes: PullRequestChange[] = []
   for (const [toolCallId, call] of after) {
-    if (before.get(toolCallId)?.fingerprint === call.fingerprint) continue
+    if (!isNew(toolCallId, call)) continue
     for (const request of requestForCall(call)) {
       for (const payload of mcpPayloads(request.toolOutput)) {
         for (const observation of findPullRequestObservations(payload, request)) {
@@ -462,7 +531,7 @@ function newPullRequestChanges(previousParts: unknown, nextParts: unknown): Pull
       }
     }
   }
-  return changes
+  return [...changes, ...ghCreateChanges(after, isNew)]
 }
 
 function canApplyObservation(
