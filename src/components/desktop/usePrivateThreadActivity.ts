@@ -17,6 +17,8 @@ export type PrivateThreadActivity = {
   loading: boolean
   error: string | null
   plan: LocalThreadActivity['plan']
+  /** A private thread keeps only its newest plan. */
+  plans: Array<NonNullable<LocalThreadActivity['plan']>>
   /** For the whole thread, however little of it is loaded. */
   totals: LocalThreadActivity['totals']
   /** Oldest first, up to the newest call. */
@@ -129,6 +131,7 @@ export function usePrivateThreadActivity({ workspaceId, threadId, live }: {
     loading: available && !loaded && !error,
     error: error?.threadId === threadId ? error?.message ?? null : null,
     plan: loaded?.plan ?? null,
+    plans: loaded?.plan ? [loaded.plan] : [],
     totals: added ? { ...totals, calls: totals.calls + added } : totals,
     calls,
     olderCalls: { hasMore: Boolean(loaded?.older), loading: loadingPage === 'calls', load: () => load('calls') },

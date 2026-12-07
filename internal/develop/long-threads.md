@@ -47,6 +47,6 @@ A saved reply is a short copy. It keeps about 80 parts, and cuts very long text 
 in full ([Convex workflow](./convex-workflow.md)), so nothing is lost.
 
 - **Row details:** a cut tool value keeps its short fields (names, paths, ids, links and line counts) where they were, because tool rows, file cards and line totals read them there (`persist-storage-values.ts`). Saving again must change nothing.
-- **Worked for:** opening a complete reply makes no request. `assistantPartsIncomplete` finds one that is missing steps, text or row details. Its stored steps then load newest first, 25 at a time, and replace their short copies. Steps from before the saved ones load when asked. The server sends all of their text, but not whole tool values, because rows don't show them.
+- **Worked for:** opening a complete reply makes no request. `assistantPartsIncomplete` finds one that is missing steps, text or row details. Its stored steps then load newest first, 25 at a time, and replace their short copies. Opening the work keeps loading pages until the first step. The saved copy's "parts omitted for storage" marker is never shown, and a reply with no stored steps says its earliest steps weren't kept. The server sends all of their text, but not whole tool values, because rows don't show them.
 - **Add new cut markers** to `TRUNCATED_TEXT`, or a cut reply will look complete.
 - **Cut answers** have a Show the full reply button, even when there is no work to open.

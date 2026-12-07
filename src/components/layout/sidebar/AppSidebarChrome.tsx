@@ -34,6 +34,7 @@ import { BrandLockup } from '@/components/brand/BrandLockup'
 import { FilesInlinePanel } from '@/components/layout/AppSidebarInlinePanels'
 import { AgentsInlinePanel, AgentsPanelSkeleton } from '@/components/layout/AppSidebarAgentsPanel'
 import { SecondaryPanelContent } from './AppSidebarSecondaryPanel'
+import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import type { SecondaryPanelNav } from './AppSidebarSecondaryPanel'
 import type {
   AppSidebarChatPanelContext,
@@ -47,7 +48,28 @@ import type { MobileNavItemVm, SecondaryPanelKind, SidebarNavItem } from './appS
 const DEFAULT_BRAND_LOGO_SRC = '/assets/overlay-logo.png'
 
 export function SelectedSidebar({ useSecondarySidebar = true, ...props }: DoubleSidebarProps & { useSecondarySidebar?: boolean }) {
-  return useSecondarySidebar ? <DoubleSidebar {...props} /> : <UnifiedSidebar {...props} />
+  return useSecondarySidebar ? <><SidebarWindowButtons /><DoubleSidebar {...props} /></> : <UnifiedSidebar {...props} />
+}
+
+/**
+ * In the Mac app the window buttons move into the sidebar header, so the columns sit as close to the top of the
+ * window as to the bottom. Desktop apps without `windowButtons` keep the title bar band.
+ */
+function SidebarWindowButtons() {
+  const desktop = useDesktopBridge()
+  const supported = Boolean(desktop?.info.capabilities.includes('windowButtons') && desktop.info.surface !== 'panel')
+  useEffect(() => {
+    if (!desktop || !supported) return
+    const root = document.documentElement
+    void desktop.bridge.call('windowButtons.place', { placement: 'sidebar' })
+      .then(() => { root.dataset.windowButtons = 'sidebar' })
+      .catch(() => {})
+    return () => {
+      delete root.dataset.windowButtons
+      void desktop.bridge.call('windowButtons.place', { placement: 'titlebar' }).catch(() => {})
+    }
+  }, [desktop, supported])
+  return null
 }
 
 function BrandMark({ logoSrc, logoAlt, size, className }: {

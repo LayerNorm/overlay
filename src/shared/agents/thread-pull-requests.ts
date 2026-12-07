@@ -1,5 +1,6 @@
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
-import { isRecord, MAX_ARRAY_ITEMS, MAX_TEXT_LENGTH, safeStableStringify } from './thread-pull-request-json'
+import { associationKey, canonicalGitHubPullRequestUrl, isFailure, isRecord, MAX_ARRAY_ITEMS, MAX_TEXT_LENGTH, positivePullRequestNumber, safeStableStringify, validSlug } from './thread-pull-request-json'
+import { ghCreateChanges } from './thread-pull-requests-gh'
 
 const MAX_PARTS = 256
 const MAX_BATCH_TOOLS = 32
@@ -99,40 +100,6 @@ function inputRepository(input: Record<string, unknown>): { owner: string; repo:
   const number = input.pull_number === undefined ? undefined : positivePullRequestNumber(input.pull_number)
   if (number === null) return null
   return { owner, repo, ...(number === undefined ? {} : { number }) }
-}
-
-function validSlug(value: unknown, maxLength: number): value is string {
-  return typeof value === 'string'
-    && value.length > 0
-    && value.length <= maxLength
-    && /^[A-Za-z0-9_.-]+$/.test(value)
-    && value !== '.'
-    && value !== '..'
-}
-
-function positivePullRequestNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 2_147_483_647
-    ? value
-    : null
-}
-
-function canonicalGitHubPullRequestUrl(value: unknown): { owner: string; repo: string; number: number; url: string } | null {
-  if (typeof value !== 'string' || value.length > 512) return null
-  const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})\/pull\/([1-9]\d{0,9})$/.exec(value)
-  if (!match) return null
-  const [, owner, repo, rawNumber] = match
-  if (!validSlug(owner, 39) || !validSlug(repo, 100) || owner === '.' || repo === '.') return null
-  const number = positivePullRequestNumber(Number(rawNumber))
-  if (number === null) return null
-  return { owner, repo, number, url: value }
-}
-
-function isFailure(value: Record<string, unknown>): boolean {
-  return value.isError === true
-    || value.denied === true
-    || value.success === false
-    || value.successful === false
-    || (value.error !== undefined && value.error !== null && value.error !== '')
 }
 
 function looksLikePullRequest(value: Record<string, unknown>): boolean {
@@ -433,10 +400,6 @@ function validExistingAssociation(value: WorkspaceThreadPullRequest): boolean {
     && value.observedAt > 0)
 }
 
-function associationKey(value: Pick<WorkspaceThreadPullRequest, 'owner' | 'repo' | 'number'>): string {
-  return `${value.owner.toLowerCase()}/${value.repo.toLowerCase()}#${value.number}`
-}
-
 function sameAssociation(
   left: WorkspaceThreadPullRequest,
   right: WorkspaceThreadPullRequest,
@@ -451,9 +414,10 @@ type PullRequestChange = { observation: PullRequestObservation; operation: PullR
 function newPullRequestChanges(previousParts: unknown, nextParts: unknown): PullRequestChange[] {
   const before = completedToolCalls(previousParts)
   const after = completedToolCalls(nextParts)
+  const isNew = (toolCallId: string, call: CompletedToolCall) => before.get(toolCallId)?.fingerprint !== call.fingerprint
   const changes: PullRequestChange[] = []
   for (const [toolCallId, call] of after) {
-    if (before.get(toolCallId)?.fingerprint === call.fingerprint) continue
+    if (!isNew(toolCallId, call)) continue
     for (const request of requestForCall(call)) {
       for (const payload of mcpPayloads(request.toolOutput)) {
         for (const observation of findPullRequestObservations(payload, request)) {
@@ -462,7 +426,7 @@ function newPullRequestChanges(previousParts: unknown, nextParts: unknown): Pull
       }
     }
   }
-  return changes
+  return [...changes, ...ghCreateChanges(after, isNew)]
 }
 
 function canApplyObservation(
