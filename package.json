@@ -38,6 +38,7 @@
     "test:app-data-contracts:convex": "NODE_ENV=development APP_DATA_CONTRACT_CONVEX=1 NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.development.local --test src/server/app-data/contracts/convex-contract.test.ts",
     "test:app-data-contracts": "bun run test:app-data-contracts:convex",
     "check:on-prem-convex-boundaries": "tsx scripts/ci/check-on-prem-convex-boundaries.ts",
+    "check:convex-contract": "NODE_OPTIONS=--conditions=import tsx scripts/ci/convex-function-contract.mts",
     "test:p1:unit": "NODE_OPTIONS=--require=./scripts/ci/register-server-only.cjs tsx --test src/server/app-api/idempotency.test.ts src/server/shared/providers/redis-rate-limiter.test.ts",
     "test:p1:redis": "bun run better-auth:db:up && OVERLAY_REDIS_URL=redis://localhost:56379 NODE_OPTIONS=--require=./scripts/ci/register-server-only.cjs tsx --test src/server/shared/providers/redis-rate-limiter.test.ts",
     "check:p1": "bun run test:p1:unit && bun run test:p1:redis && bun run check:on-prem-convex-boundaries",

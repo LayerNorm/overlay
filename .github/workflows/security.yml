@@ -160,6 +160,12 @@ jobs:
         run: bun run check:native-architecture
       - name: Web complexity ratchet
         run: bun run check:web-complexity
+      - name: Convex function contracts
+        # A Convex deploy reaches agent turns still running on an older web deployment, scheduled functions and open
+        # tabs at once, so functions may be added to but not changed incompatibly (internal/develop/convex-workflow.md).
+        env:
+          CONVEX_CONTRACT_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
+        run: bun run check:convex-contract
       - name: Audit production dependencies
         # Fails only for problems this change adds. dependency-audit.yml checks everything on main daily.
         env:
