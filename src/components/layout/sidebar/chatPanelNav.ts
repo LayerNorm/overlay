@@ -75,6 +75,11 @@ const PERSONAL_ITEMS = [
 ]
 const WORKSPACE_CHAT_IDS = new Set(['dms', 'channels'])
 
+function scopedChatPendingId(id: string | null): string | null {
+  if (!id || id.includes(':')) return id
+  return `${chatScopeForView(id)}:${id}`
+}
+
 export function buildChatPanelNav({
 
   chatsView,
@@ -150,7 +155,8 @@ export function buildChatPanelNav({
       workspace: [...([WORKSPACE_CHATS_ITEM]), ...workspaceChatItems],
       personal: PERSONAL_ITEMS.map((item) => ({ ...item, badgeCount: item.id === 'personal-channels' ? chatUnreadBadges[item.id] : undefined })),
     },
-    pendingId: effectivePendingSecondaryNavId,
+    // Chat records the view being opened (`dms`); the scoped rows are named `workspace:dms`.
+    pendingId: scopedChatPendingId(effectivePendingSecondaryNavId),
     badges: { workspace: unreadOf('dms') + unreadOf('channels'), personal: chatUnreadBadges['personal-channels'] ?? 0 },
     onSelect: (scope, sub) => flat.onSelect(sub ?? (scope === chatScope ? chatsView : scope === 'workspace' ? 'workspace-chats' : 'personal')),
   })

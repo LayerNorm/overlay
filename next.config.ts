@@ -80,6 +80,12 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "10mb",
     },
+    // Reuse a dynamic page the client visited (or prefetched) in the last 30s instead of re-rendering it on the
+    // server. Switching back to the Personal/Workspace scope you just left is then instant; live data still comes
+    // from Convex subscriptions, so nothing shown goes stale.
+    staleTimes: {
+      dynamic: 30,
+    },
   },
   async redirects() {
     if (!mintlifyDocsOrigin) return [];

@@ -37,6 +37,7 @@ import { ICON_COMPONENTS, toMentionCategory } from './sidebarNavigation'
 import { useAppSidebarActions } from './useAppSidebarActions'
 import {
   buildPrimaryRailItems,
+  chatScopeForView,
   isSidebarNavItemActive,
   PANEL_KIND_TITLES,
   resolveMobileNavItems,
@@ -50,6 +51,7 @@ import {
 } from './appSidebarNav'
 import { beginNavigationIntent } from '@/shared/app/navigation-intent'
 import { resolveSecondaryPanelNav } from './appSidebarPanelNav'
+import { otherScopePrefetchHref, usePrefetchOtherScope } from './usePrefetchOtherScope'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
 import { useChromeExtensionFrame } from '@/components/chrome/useChromeExtensionFrame'
 import { chromeSettingsSections, desktopSettingsSections } from '@/components/desktop/desktop-settings-sections'
@@ -531,6 +533,14 @@ function useSidebarDerivedPanels(args: {
     solo,
     personalOnly,
   })
+  const surfaceForPrefetch = routeState.canonicalWorkspaceRoute ? routeState.workspaceSurface : null
+  usePrefetchOtherScope(router, otherScopePrefetchHref({
+    surface: surfaceForPrefetch,
+    scope: surfaceForPrefetch === 'chat' ? chatScopeForView(routeState.chatsView) : routeState.scope,
+    activeWorkspaceId,
+    workspaceScopeAvailable: !personalOnly && !solo,
+    buildWorkspaceHref,
+  }))
 
   const closeMobileDrawer = () => {
     setMobileMenuOpen(false)
