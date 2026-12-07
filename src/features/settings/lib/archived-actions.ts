@@ -68,7 +68,14 @@ export function archivedFiles(rows: readonly (FileTreeEntry & ScopedFields)[]): 
     })
 }
 
-export function archivedExtensions(skills: readonly SkillSummary[], servers: readonly McpServerSummary[]): ArchivedItem[] {
+/** An archived Extensions > Apps row: everything but its HTML. */
+export type ArchivedAppRow = ScopedFields & { _id: string; name: string; description?: string }
+
+export function archivedExtensions(
+  skills: readonly SkillSummary[],
+  servers: readonly McpServerSummary[],
+  apps: readonly ArchivedAppRow[] = [],
+): ArchivedItem[] {
   return [
     ...skills.map((skill): ArchivedItem => ({
       key: archivedItemKey('skill', skill._id),
@@ -89,6 +96,16 @@ export function archivedExtensions(skills: readonly SkillSummary[], servers: rea
       detail: server.description,
       scope: scopeOf(server),
       archivedAt: server.archivedAt,
+    })),
+    ...apps.map((app): ArchivedItem => ({
+      key: archivedItemKey('app', app._id),
+      kind: 'app',
+      category: 'extensions',
+      id: app._id,
+      name: app.name,
+      detail: app.description || undefined,
+      scope: scopeOf(app),
+      archivedAt: app.archivedAt,
     })),
   ]
 }
@@ -197,6 +214,9 @@ export async function restoreArchivedItem(
     case 'skill':
       await overlayAppClient.scope.restore('skills', item.id)
       return
+    case 'app':
+      await overlayAppClient.scope.restore('apps', item.id)
+      return
     case 'mcp-server':
       await overlayAppClient.scope.restore('mcp-servers', item.id)
       return
@@ -234,6 +254,9 @@ export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string
       return
     case 'skill':
       await requireOk(await overlayAppClient.skills.deleteResponse({ skillId: item.id }), 'Skill was not deleted')
+      return
+    case 'app':
+      await requireOk(await overlayAppClient.apps.deleteResponse({ appId: item.id }), 'App was not deleted')
       return
     case 'mcp-server':
       await requireOk(await overlayAppClient.mcpServers.deleteResponse({ mcpServerId: item.id }), 'MCP server was not deleted')

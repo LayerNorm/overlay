@@ -5,7 +5,7 @@ import test from 'node:test'
 import { archivedItemKey, type ArchivedItem } from './archived-items'
 import type { WorkItem } from '@overlay/app-core'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { archivedFiles, archivedWork, deleteArchivedItem, restoreArchivedItem, runBulkWith } from './archived-actions'
+import { archivedExtensions, archivedFiles, archivedWork, deleteArchivedItem, restoreArchivedItem, runBulkWith } from './archived-actions'
 
 function row(kind: ArchivedItem['kind'], id: string, agentId?: string): ArchivedItem {
   return {
@@ -89,4 +89,14 @@ test('restoring a task puts it back through the scope route and deleting removes
   await restoreArchivedItem(entry, 'ws')
   await deleteArchivedItem(entry, 'ws')
   assert.deepEqual(calls, ['restore work w1', 'remove w1'])
+})
+
+test('archived apps list under Extensions with the scope they were archived from', () => {
+  const [app] = archivedExtensions([], [], [
+    { _id: 'app_1', name: 'Pipeline', description: '', scope: 'personal', archivedFromScope: 'workspace', archivedAt: 5 },
+  ])
+  assert.deepEqual(app, {
+    key: archivedItemKey('app', 'app_1'), kind: 'app', category: 'extensions', id: 'app_1',
+    name: 'Pipeline', detail: undefined, scope: 'workspace', archivedAt: 5,
+  })
 })

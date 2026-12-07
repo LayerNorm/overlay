@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   Archive,
+  AppWindow,
   Bot,
   FileText,
   Folder,
@@ -48,6 +49,7 @@ const KIND_ICONS: Record<ArchivedItemKind, LucideIcon> = {
   agent: Bot,
   'agent-thread': MessageCircle,
   skill: Sparkles,
+  app: AppWindow,
   'mcp-server': Server,
   automation: Workflow,
   'work-item': ListChecks,

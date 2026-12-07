@@ -45,7 +45,7 @@ export const APP_TEMPLATES: readonly AppTemplate[] = [
   {
     id: 'checklist',
     name: 'Checklist',
-    description: 'A simple to-do list that remembers items in this browser.',
+    description: 'A simple to-do list to check items off. It starts empty each time it opens.',
     html: `<!doctype html>
 <html>
 <head>
@@ -68,10 +68,9 @@ export const APP_TEMPLATES: readonly AppTemplate[] = [
   <ul id="list"></ul>
 </main>
 <script>
-  const KEY = 'checklist-items'
-  let items = []
-  try { items = JSON.parse(localStorage.getItem(KEY) || '[]') } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(items)) } catch (e) {} }
+  // Apps run on an opaque origin with no storage, so the list lasts until the app is closed.
+  const items = []
+  const save = () => {}
   function render() {
     const list = document.getElementById('list')
     list.innerHTML = ''

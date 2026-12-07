@@ -419,7 +419,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         'Build a mini app with a custom UI and save it to Extensions > Apps, where the person opens it like an app (like a Claude artifact). ' +
         'Use this when the person asks for an app, tool, dashboard, calculator, tracker, game or interactive view, rather than pasting code into the chat. ' +
         'html must be ONE complete, self-contained HTML document: inline <style> and <script>, no build step. CDN scripts over https are allowed (for example Chart.js). ' +
-        'It runs in a sandbox with no access to Overlay, cookies or same-origin APIs; fetch only public https APIs that allow CORS. ' +
+        'It runs in a sandbox with no access to Overlay, cookies, localStorage or same-origin APIs, so nothing it holds survives a reload: keep data in the HTML itself. Fetch only public https APIs that allow CORS. ' +
         'Make it responsive, readable in light and dark (prefers-color-scheme), and polished. Saves Personal by default; pass scope workspace to share it. ' +
         'After saving, link it as [name](url) with the returned url.',
       inputSchema: z.object({
