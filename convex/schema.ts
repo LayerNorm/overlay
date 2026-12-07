@@ -1444,6 +1444,8 @@ export default defineSchema({
     // chats and on automation-owned threads.
     agentId: v.optional(v.string()),
     pullRequests: v.optional(v.array(threadPullRequestValidator)),
+    /** The pending GitHub re-check for this thread's open PRs (convex/agents/threadPullRequestRefresh.ts). */
+    pullRequestRefreshJobId: v.optional(v.id('_scheduled_functions')),
     // Agent threads: the computer that runs the thread and the folders chosen for it (internal/develop/thread-folders.md).
     work: v.optional(threadWorkValidator),
     /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
