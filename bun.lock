@@ -240,7 +240,7 @@
     },
     "apps/desktop": {
       "name": "overlay-desktop",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "dependencies": {
         "@overlay/desktop-bridge": "workspace:*",
         "@sentry/electron": "7.15.0",

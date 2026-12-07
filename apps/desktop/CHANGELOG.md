@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-07
+
+- The window buttons sit in the sidebar header, so the app's columns start as close to the top of the window as on the web, without the extra band above them.
+- Threads on this computer get the whole message box: images, documents in Overlay Files and the Memory switch. Their Overlay tools keep connected apps, and posting, editing agents, moving and archiving ask first.
+
 ## [0.11.0] - 2026-12-03
 
 - Private threads can undo the file changes of their last turn with **Undo last file changes**.

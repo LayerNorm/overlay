@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Prepare Desktop 0.12.0, which moves the Mac window buttons into the sidebar so the top padding matches the web, and gives threads on this computer the whole message box.
 - Agent threads: no empty gap under the message box when nothing sits below it, and a failed tool call is red on its own row instead of turning the whole "N tools called" group red. Opening a long reply's work now loads every step instead of showing "parts omitted for storage".
 - Pull requests an agent opens with `gh pr create` on its computer now show on the thread's sidebar row and in the Changes tab, which lists the thread's pull requests as cards. Progress shows each reply's plan and the work handed to other agents and subagents instead of tool calls, replacing the Assignments tab, and the macOS app puts its window buttons in the sidebar so the top padding matches the web.
 - CI and pre-push now fail when a Convex change would break callers built against main, such as agent turns still running on an older web deployment: removing or renaming a function, a new required argument, or a narrower type. `bun run check:convex-contract --write` records the compatible changes.
