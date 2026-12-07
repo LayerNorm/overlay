@@ -14,7 +14,7 @@ import { Button } from "@overlay/ui/primitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useLiveWorkspaceBilling } from "@/hooks/use-billing";
-import { onboardingThread, type OnboardingSession, type OnboardingSessionResponse } from "@/shared/onboarding/session";
+import { onboardingSolo, onboardingThread, type OnboardingSession, type OnboardingSessionResponse } from "@/shared/onboarding/session";
 import { useLeaveToAgents } from "@/hooks/use-leave-to-agents";
 import { useWorkspaceHref } from "@/hooks/use-workspace-href";
 import { OnboardingHandoff } from "@/components/providers/OnboardingHandoff";
@@ -152,9 +152,11 @@ function AuthenticatedOnboardingShell({
   }, [buildWorkspaceHref, leave, router, workspaceId]);
   // Both ways out of setup lead here, as does a task that started before the last page could finish.
   const finishedFlow = result?.completed ? result.session?.flowVersion : undefined;
+  // Owners who said "With a team" get the invite step first. Invited members already have a team, so they don't.
+  const finishedTeam = Boolean(result?.completed && result.session && !result.session.member && !onboardingSolo(result.session));
   useEffect(() => {
-    if (finishedFlow === 4) enableChecklist(workspaceId, Boolean(result?.session?.taskConversationId));
-  }, [finishedFlow, result?.session?.taskConversationId, workspaceId]);
+    if (finishedFlow === 4) enableChecklist(workspaceId, Boolean(result?.session?.taskConversationId), finishedTeam);
+  }, [finishedFlow, finishedTeam, result?.session?.taskConversationId, workspaceId]);
   const finishHandoff = useCallback(() => setHandoff(null), []);
   const updateResult = (next: OnboardingSessionResponse) => {
     if (next.completed && next.session) {
