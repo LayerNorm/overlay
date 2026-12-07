@@ -16,7 +16,8 @@ export function ComposerBelow({ left, queueing, steerKey, contextUsage, controls
   controls: ReactNode
 }) {
   return (
-    <div data-composer-below className="mt-1.5 flex min-h-6 min-w-0 items-center gap-0.5 px-1">
+    // With nothing on either side the row takes no space, so the gap under the box matches its sides.
+    <div data-composer-below className="mt-1.5 flex min-h-6 min-w-0 items-center gap-0.5 px-1 has-[>div:only-child:empty]:hidden">
       {/* Its parts are items of this row, so sync (`order-last`) comes after everything on the right. */}
       {left}
       <div className="order-1 ml-auto flex h-6 shrink-0 items-center gap-1.5 text-[11px] text-(--muted-light) empty:hidden">

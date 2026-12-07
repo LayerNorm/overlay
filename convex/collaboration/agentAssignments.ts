@@ -168,7 +168,7 @@ async function assertCallerRun(
   return run
 }
 
-async function accessibleConversation(
+export async function accessibleConversation(
   ctx: DbContext,
   viewer: Awaited<ReturnType<typeof requireNativeWorkspace>>,
   workspaceId: string,

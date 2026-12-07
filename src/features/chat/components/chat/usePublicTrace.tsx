@@ -5,7 +5,7 @@ import { normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@o
 import { Button } from '@overlay/ui/primitives'
 import { assistantAnswerCut, assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { mergeLiveTrace, mergeTrace, readPublicTrace } from './public-trace'
+import { isOmission, mergeLiveTrace, mergeTrace, readPublicTrace } from './public-trace'
 
 type Trace = {
   /** Every page loaded so far, oldest first. */
@@ -30,19 +30,17 @@ function withPage(loaded: Trace | null, page: Trace | null): Trace | null {
   }
 }
 
-/** Whether another page is needed: to make the saved steps whole, or because the reader `asked` for earlier ones. */
-function needsPage(state: TraceState | null, merged: { parts: readonly unknown[]; reachedSaved: boolean }, asked: boolean): boolean {
+/** Whether another page is needed: an opened reply shows every step it took, so pages load until the first one. */
+function needsPage(state: TraceState | null): boolean {
   if (!state) return true
   const { status, trace } = state
-  if (status === 'error' || !trace || trace.earlier === null) return false
-  // Once the saved steps are whole, more pages only matter if whole steps were left out, and only when asked for.
-  return asked || (!merged.reachedSaved && assistantPartsIncomplete(merged.parts))
+  return status !== 'error' && trace !== null && trace.earlier !== null
 }
 
 /**
  * What a reply shows when its work is opened. A reply saved in full shows at once and asks the server for nothing.
- * One that was shortened loads its stored steps newest first, a page at a time: they replace their shortened copies
- * without asking, and steps from before the saved ones load when the reader asks for them. A reply still running
+ * One that was shortened loads its stored steps newest first, a page at a time, until every step is there: they replace
+ * their shortened copies and add the ones left out when it was saved. A reply still running
  * (`live`) shows the stored steps followed by its newest live ones, so a long run never hides its earlier steps.
  */
 export function usePublicTrace({ messageId, enabled, live = false, parts, blocks, terminalState = 'completed' }: {
@@ -60,8 +58,6 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
   const [wholeReply, setWholeReply] = useState(false)
   const showing = expanded || wholeReply
   const [state, setState] = useState<TraceState | null>(null)
-  /** The reader asked for the next page of steps from before the saved ones. */
-  const [asked, setAsked] = useState(false)
   const saved = useMemo(() => parts ?? [], [parts])
   const incomplete = useMemo(() => Boolean((enabled || live) && messageId && assistantPartsIncomplete(saved)),
     [enabled, live, messageId, saved])
@@ -71,7 +67,6 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
   if (shownKey !== key) {
     setShownKey(key)
     setState(null)
-    setAsked(false)
     setWholeReply(false)
   }
   const current = state?.key === key ? state : null
@@ -80,7 +75,7 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
     : live ? mergeLiveTrace(saved, trace.parts, trace.earlier === null)
       : { ...mergeTrace(saved, trace.parts, trace.earlier === null), stale: false }, [live, saved, trace])
   if (merged.stale && current?.status === 'ready') setState(null)
-  const loading = showing && incomplete && needsPage(current, merged, asked)
+  const loading = showing && incomplete && needsPage(current)
   const before = trace?.earlier ?? null
 
   useEffect(() => {
@@ -91,7 +86,6 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
       .then(readPublicTrace).then((page) => {
         if (controller.signal.aborted) return
         setState((previous) => ({ key, status: 'ready', trace: withPage(loadedTrace(previous, key), page) }))
-        setAsked(false)
       }).catch(() => {
         if (!controller.signal.aborted) {
           setState((previous) => ({ key, status: 'error', trace: loadedTrace(previous, key) }))
@@ -106,9 +100,9 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
   const shown = useMemo(() => full ? withSavedExtras(normalized.blocks, blocks) : blocks, [blocks, full, normalized])
 
   const workDetails = showing && incomplete ? traceDetails({
-    failed: current?.status === 'error', loading, full, trace, reachedSaved: merged.reachedSaved,
+    failed: current?.status === 'error', loading, full, trace,
+    missing: current?.status === 'ready' && !trace && saved.some(isOmission),
     onRetry: () => setState(trace ? { key, status: 'ready', trace } : null),
-    onEarlier: () => setAsked(true),
   }) : null
   const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
   return {
@@ -125,14 +119,14 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
 }
 
 /** What is loading, missing or still to load, shown above the steps. */
-function traceDetails({ failed, loading, full, trace, reachedSaved, onRetry, onEarlier }: {
+function traceDetails({ failed, loading, full, trace, missing, onRetry }: {
   failed: boolean
   loading: boolean
   full: boolean
   trace: Trace | null
-  reachedSaved: boolean
+  /** The reply was shortened and has no stored steps to fill it in. */
+  missing: boolean
   onRetry: () => void
-  onEarlier: () => void
 }): ReactNode {
   if (failed) {
     return (
@@ -142,9 +136,7 @@ function traceDetails({ failed, loading, full, trace, reachedSaved, onRetry, onE
     )
   }
   if (loading) return <p role="status" className="text-xs text-(--muted)">Loading earlier steps…</p>
-  if (trace && trace.earlier !== null && reachedSaved) {
-    return <Button variant="link" className="h-auto justify-start p-0 text-xs" onClick={onEarlier}>Show earlier steps</Button>
-  }
+  if (missing) return <p className="text-xs text-(--muted)">The earliest steps of this reply weren’t kept.</p>
   return full && trace?.legacy ? <p className="text-xs text-(--muted)">Some older tool results weren’t saved in full.</p> : null
 }
 

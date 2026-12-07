@@ -38,7 +38,7 @@ export function AgentRightSidebar({
   onToggleExpanded,
   onClose,
   pullRequests,
-  assignments,
+  handoffs,
   editor,
   controlled,
   computerAccess,
@@ -55,8 +55,7 @@ export function AgentRightSidebar({
   onToggleExpanded(): void
   onClose(): void
   pullRequests: readonly WorkspaceThreadPullRequest[]
-  assignments: ReactNode
-
+  handoffs(emptyState: ReactNode): ReactNode
   editor: ReturnType<typeof useAgentEditorController>
   controlled: boolean
   computerAccess: ReturnType<typeof useAgentSidebarComputer>
@@ -115,7 +114,7 @@ export function AgentRightSidebar({
           onBlurSave={flushSave}
         />
       }
-      assignments={assignments}
+      handoffs={handoffs}
       files={conversationId
         ? <AgentLibraryTab conversationId={conversationId} onOpenFile={(fileId) => onTabsChange((current) => openFile(current, fileId))} />
         : null}
