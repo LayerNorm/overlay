@@ -76,14 +76,19 @@ export const check = internalAction({
           `https://api.github.com/repos/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pulls/${pr.number}`,
           {
             headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Overlay' },
-            signal: AbortSignal.timeout(10_000),
           },
         )
-        if (!response.ok) continue
+        if (!response.ok) {
+          console.warn('[threadPullRequestRefresh] GitHub answered', response.status, {
+            remaining: response.headers.get('x-ratelimit-remaining'),
+          })
+          continue
+        }
         const observation = observationFromGitHub(pr, await response.json() as GitHubPull)
         if (observation) observations.push(observation)
-      } catch {
-        // Network trouble or a rate limit: the next check tries again.
+      } catch (error) {
+        // Network trouble: the next check tries again.
+        console.warn('[threadPullRequestRefresh] GitHub request failed', error instanceof Error ? error.message : String(error))
       }
     }
     await ctx.runMutation(internal.agents.threadPullRequestRefresh.record, { conversationId, attempt, observations })
