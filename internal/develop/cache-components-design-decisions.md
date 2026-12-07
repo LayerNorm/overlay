@@ -1,6 +1,6 @@
 # Cache Components Migration — Design Decisions
 
-**Last updated:** 2026-09-07
+**Last updated:** 2026-12-07
 
 This document records the design decisions behind the Cache Components migration,
 including which routes were converted, which were intentionally left with
@@ -299,3 +299,11 @@ pattern for new signed-in routes that only need the user id.
 Agent thread switches inside the agents surface use `window.history.pushState`
 (Next's native history integration updates `useSearchParams`), so changing
 `?agent=`/`?id=` never triggers an RSC round trip or a route loading state.
+
+## Stale times and prefetching for scope switches
+
+`experimental.staleTimes.dynamic = 30` lets the client reuse the dynamic page it rendered or prefetched in the
+last 30 seconds, so returning to the scope just left is instant. Only the server-rendered shell is reused; live
+data still streams through Convex subscriptions, so a reused page never shows stale data. The sidebar also
+prefetches the other scope's version of the current page on idle (`usePrefetchOtherScope`), skipping non-scoped
+surfaces, personal-only plans, solo workspaces, legacy `/app` paths and `saveData` connections.
