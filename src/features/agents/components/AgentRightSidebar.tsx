@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
+import { preloadWhenIdle } from '@/shared/app/preload-when-idle'
 import type { WorkspaceAgentDirectoryItem, WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import type { useAgentEditorController } from './AgentEditorPage'
@@ -9,13 +11,22 @@ import { AgentSidebarDetails } from './AgentSidebarDetails'
 import { AgentLibraryTab } from './AgentRightSidebar.parts'
 import { ThreadPanel, type ThreadComputerStatus } from './ThreadPanel'
 import { openFile, openPanel, type ThreadPanelTabs } from '../lib/thread-panel-tabs'
-import { AgentLibraryPreview } from './AgentLibraryPreview'
 import { AgentSidebarHero } from './AgentSidebarHero.parts'
 import type { useAgentSidebarComputer } from './use-agent-sidebar-computer'
 import { createAgentAutosaveScheduler } from '../lib/agent-autosave-scheduler'
 import { isAgentEditSaveFailure } from '../lib/agent-edit-save-result'
 import type { ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
 import { usesOverlayMark } from '@/shared/agents/chief-identity'
+
+// The file and note viewers (rich-text editor, Markdown and code renderers) load when a file is first opened, not
+// with the agent page.
+const loadLibraryPreview = () => import('./AgentLibraryPreview')
+const AgentLibraryPreview = dynamic(
+  () => loadLibraryPreview().then((module) => ({ default: module.AgentLibraryPreview })),
+  { loading: () => null },
+)
+// Ready by the time a file is opened, without competing with startup.
+preloadWhenIdle(loadLibraryPreview)
 
 export function AgentRightSidebar({
   conversationId,
@@ -27,7 +38,7 @@ export function AgentRightSidebar({
   onToggleExpanded,
   onClose,
   pullRequests,
-  assignments,
+  handoffs,
   editor,
   controlled,
   computerAccess,
@@ -44,8 +55,7 @@ export function AgentRightSidebar({
   onToggleExpanded(): void
   onClose(): void
   pullRequests: readonly WorkspaceThreadPullRequest[]
-  assignments: ReactNode
-
+  handoffs(emptyState: ReactNode): ReactNode
   editor: ReturnType<typeof useAgentEditorController>
   controlled: boolean
   computerAccess: ReturnType<typeof useAgentSidebarComputer>
@@ -104,7 +114,7 @@ export function AgentRightSidebar({
           onBlurSave={flushSave}
         />
       }
-      assignments={assignments}
+      handoffs={handoffs}
       files={conversationId
         ? <AgentLibraryTab conversationId={conversationId} onOpenFile={(fileId) => onTabsChange((current) => openFile(current, fileId))} />
         : null}

@@ -7,12 +7,12 @@ const call = (toolCallId: string, toolName: string, toolInput: Record<string, un
 })
 
 test('an empty or human-only thread has no activity', () => {
-  assert.deepEqual(threadActivity([]), { plan: null, calls: [], edits: [] })
+  assert.deepEqual(threadActivity([]), { plan: null, plans: [], calls: [], edits: [] })
   const human = threadActivity([{ id: 'h', authorKind: 'human', createdAt: 1, parts: [call('x', 'computer_exec', { command: 'ls' })] }])
   assert.equal(human.calls.length, 0)
 })
 
-test('the newest plan is read with whether its run is still going', () => {
+test('each reply’s plan is read, newest first, with whether its run is still going', () => {
   const steps = [{ id: 'a', title: 'Reproduce', status: 'done' }]
   const later = [{ id: 'b', title: 'Fix', status: 'running' }]
   const activity = threadActivity([
@@ -20,7 +20,11 @@ test('the newest plan is read with whether its run is still going', () => {
     { id: '2', authorKind: 'agent', createdAt: 2, status: 'generating', agentPlan: later },
     { id: '3', authorKind: 'agent', createdAt: 3, status: 'completed' },
   ])
-  assert.deepEqual(activity.plan, { steps: later, phase: 'active' })
+  assert.deepEqual(activity.plan, { messageId: '2', createdAt: 2, steps: later, phase: 'active' })
+  assert.deepEqual(activity.plans, [
+    { messageId: '2', createdAt: 2, steps: later, phase: 'active' },
+    { messageId: '1', createdAt: 1, steps, phase: 'ended' },
+  ])
 })
 
 test('a plan whose run asked a question is waiting for the answer', () => {

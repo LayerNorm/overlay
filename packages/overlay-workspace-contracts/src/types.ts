@@ -192,6 +192,8 @@ export type WorkspaceBillingSummaryResponse = {
     canExecute: boolean
   }
   workspaceId: string
+  /** False where this Overlay has no billing (self-hosted, Enterprise): every plan limit is off. */
+  billingEnabled?: boolean
   canManage: boolean
   /** May add credits: owners and admins always, members when the workspace lets them (`usageTopUpBy`). */
   canTopUp: boolean

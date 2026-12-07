@@ -12,10 +12,15 @@ export type ThreadPlan = {
   phase: 'active' | 'waiting' | 'ended'
 }
 
+/** A plan and the reply that made it, when that is known (a private thread keeps only its newest plan). */
+export type ReplyPlan = ThreadPlan & { messageId?: string; createdAt?: number }
+
 export type ThreadEdit = { path: string; added: number; removed: number }
 
 export type ThreadActivity = {
   plan: ThreadPlan | null
+  /** Every loaded reply's plan, newest first. */
+  plans: ReplyPlan[]
   calls: ToolVisualBlock[]
   edits: ThreadEdit[]
 }
@@ -48,12 +53,14 @@ export function withLiveActivity(saved: readonly ActivityMessage[], loaded: read
 }
 
 /**
- * What an agent thread did, read from its transcript: the newest plan, every tool call in order and the
+ * What an agent thread did, read from its transcript: each reply's plan, every tool call in order and the
  * files it changed with line counts.
  */
 export function threadActivity(messages: readonly ActivityMessage[]): ThreadActivity {
   const agentMessages = messages.filter(isAgent)
-  const planned = agentMessages.findLast((message) => message.agentPlan?.length)
+  const plans = agentMessages.flatMap((message): ReplyPlan[] => message.agentPlan?.length
+    ? [{ messageId: message.id, createdAt: message.createdAt, steps: message.agentPlan, phase: planPhase(message) }]
+    : []).reverse()
   const calls = agentMessages.flatMap((message) => buildAssistantVisualSequence(message.parts, {
     // A private thread's turn ends when it asks, so its reply is marked as waiting instead of generating.
     approvalsClosed: message.status !== 'generating' && !message.waiting,
@@ -68,7 +75,8 @@ export function threadActivity(messages: readonly ActivityMessage[]): ThreadActi
     edits.set(path, { path, added: edit.added + (description.added ?? 0), removed: edit.removed + (description.removed ?? 0) })
   }
   return {
-    plan: planned?.agentPlan ? { steps: planned.agentPlan, phase: planPhase(planned) } : null,
+    plan: plans[0] ?? null,
+    plans,
     calls,
     edits: [...edits.values()],
   }

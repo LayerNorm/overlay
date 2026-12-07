@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import {
-  FileText, Folder, GitBranch, GitCompare, Globe, ListChecks, Maximize2, Minimize2, Monitor, Plus, SlidersHorizontal,
+  FileText, Folder, GitCompare, Globe, ListChecks, Maximize2, Minimize2, Monitor, Plus, SlidersHorizontal,
   X, type LucideIcon,
 } from 'lucide-react'
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
@@ -16,8 +16,7 @@ import {
 import { ChangesPanel, ProgressPanel } from './ThreadPanel.parts'
 
 export const PANEL_META: Record<ThreadPanelKind, { label: string; icon: LucideIcon; hint: string }> = {
-  assignments: { label: 'Assignments', icon: GitBranch, hint: 'Work handed to other agents' },
-  progress: { label: 'Progress', icon: ListChecks, hint: 'Plan and activity' },
+  progress: { label: 'Progress', icon: ListChecks, hint: 'Plans and work handed off' },
   computer: { label: 'Cloud computer', icon: Monitor, hint: "The agent's machine in the cloud, not your Mac" },
   changes: { label: 'Changes', icon: GitCompare, hint: 'Edits and pull requests' },
   files: { label: 'Files', icon: Folder, hint: 'What this thread made' },
@@ -36,8 +35,8 @@ export type ThreadPanelProps = {
   panels: readonly ThreadPanelKind[]
   hero: { avatar: ReactNode; title: ReactNode; titleText: string; subtitle?: ReactNode }
   agent: ReactNode
-  /** The conversation's assignments, grouped by the response that made them. */
-  assignments: ReactNode
+  /** The work the thread handed off, shown under its plans in Progress; given what to show when there is nothing. */
+  handoffs(emptyState: ReactNode): ReactNode
   files: ReactNode
   computer: ReactNode
   computerStatus: ThreadComputerStatus
@@ -146,8 +145,7 @@ function PanelBody({ tab, onCloseTab, ...props }: ThreadPanelProps & { tab: Thre
     )
     case 'files': return <div className="flex flex-1 flex-col px-5 pb-6 pt-4">{props.files}</div>
     case 'computer': return <div className="flex flex-1 flex-col px-5 pb-6 pt-4">{props.computer}</div>
-    case 'assignments': return props.assignments
-    case 'progress': return <ProgressPanel agentName={props.agentName} />
+    case 'progress': return <ProgressPanel agentName={props.agentName} handoffs={props.handoffs} />
     case 'changes': return <ChangesPanel pullRequests={props.pullRequests} />
     case 'file': return <div className="flex min-h-0 flex-1 flex-col [&>aside]:border-0">{props.renderFile(tab.fileId, onCloseTab)}</div>
     case 'link': return <LinkPreviewTab key={tab.url} url={tab.url} title={tab.title} onClose={onCloseTab} checkEmbeddable={checkLinkEmbeddable} />
@@ -162,9 +160,9 @@ const COMPUTER_STATUS: Record<ThreadComputerStatus, { label: string; dot: string
 }
 
 /** The panels in the order they are listed: the agent's settings first, then the computer and the thread's panels. */
-export const THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'assignments', 'progress', 'changes', 'files']
+export const THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'progress', 'changes', 'files']
 
-/** A private thread has no cloud conversation, which is where assignments and files are kept. */
+/** A private thread has no cloud conversation, which is where files are kept. */
 export const PRIVATE_THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'progress', 'changes']
 
 /**

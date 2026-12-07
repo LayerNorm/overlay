@@ -9,6 +9,11 @@ from Settings → Providers), in a paid workspace or on Free with only this pers
 paid workspace only. Folders and computers as resources:
 `thread-folders.md` and `local-computer.md`.
 
+Choosing this computer swaps the empty cloud thread for a new thread here. The desktop app does it on its own for a new
+thread nobody has set up, before history may have loaded, so the cloud thread is removed through
+`agents/threads:discardEmpty`, which refuses a thread with any message or a bound automation. A refusal leaves the
+thread where it is.
+
 ## What runs where
 
 | Piece | Where | Code |

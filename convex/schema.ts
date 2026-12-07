@@ -314,7 +314,7 @@ export default defineSchema({
   mcpGrants: defineTable({
     userId: v.string(),
     workspaceId: v.string(),
-    access: v.union(v.literal('read'), v.literal('write'), v.literal('full')),
+    access: v.union(v.literal('read'), v.literal('write'), v.literal('full'), v.literal('admin')),
     kind: v.union(v.literal('oauth'), v.literal('token')),
     clientName: v.string(),
     clientId: v.optional(v.string()),

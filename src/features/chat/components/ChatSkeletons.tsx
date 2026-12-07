@@ -3,12 +3,48 @@
 import { AtSign, Bell, Inbox, MessageCircle, Smile } from 'lucide-react'
 import type { WorkspaceNotificationFilter } from '@overlay/workspace-contracts'
 import { AppScreenShell } from '@overlay/modules-react/shell'
-import { SegmentedControl } from '@overlay/ui/primitives'
+import { useEffect, useRef, useState } from 'react'
+import { SegmentedControl, Textarea } from '@overlay/ui/primitives'
+import { unstyledTextarea } from '@overlay/ui/control-reset'
+import { peekEarlyComposerDraft, setEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { RouteSkeletonHeader, SkeletonBlock } from '@/app/app/_components/AppRouteSkeletons'
 import { ChatMessageListPlaceholder } from './ChatMessageListSkeleton'
 
 /** ChatExperienceHeader's padding, so the title starts where the loaded one does. */
 const CHAT_HEADER_CLASS = 'md:px-4'
+
+/**
+ * A real message box while the page loads, in the composer's geometry, so typing can start at once. The real composer
+ * takes over the text, focus and caret when it mounts; Enter waits for it, so nothing is sent before the thread exists.
+ */
+function EarlyComposerInput() {
+  // Each loading stage mounts a new box; it carries on with what was typed in the previous one.
+  const [value, setValue] = useState(() => peekEarlyComposerDraft().text)
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !peekEarlyComposerDraft().focused) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [])
+  return (
+    <Textarea
+      ref={ref}
+      value={value}
+      rows={1}
+      aria-label="Message"
+      placeholder="What do you want to get done?"
+      onChange={(event) => {
+        setValue(event.target.value)
+        setEarlyComposerDraft({ text: event.target.value, focused: document.activeElement === event.target })
+      }}
+      onFocus={(event) => setEarlyComposerDraft({ text: event.target.value, focused: true })}
+      onBlur={(event) => setEarlyComposerDraft({ text: event.target.value, focused: false })}
+      onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) event.preventDefault() }}
+      className={unstyledTextarea('block min-h-11 w-full resize-none border-0 bg-transparent px-0.5 py-1 text-sm leading-6 text-(--foreground) shadow-none outline-hidden ring-0 placeholder:text-(--muted-light) focus:ring-0')}
+    />
+  )
+}
 
 /** The chat composer card (ChatComposer + PromptInput geometry) with the disclaimer line the chat mode shows. */
 function ComposerSkeleton({ disclaimer }: { disclaimer: boolean }) {
@@ -16,9 +52,7 @@ function ComposerSkeleton({ disclaimer }: { disclaimer: boolean }) {
     <div className="shrink-0 px-3 pb-3 sm:px-4 sm:pb-4">
       <div className="mx-auto w-full min-w-0 max-w-4xl">
         <div className="rounded-2xl border border-(--border) bg-(--surface-elevated) p-2.5 sm:p-3">
-          <div className="min-h-11 px-0.5 py-1">
-            <div className="flex h-6 items-center"><SkeletonBlock className="h-3 w-40" /></div>
-          </div>
+          <EarlyComposerInput />
           <div className="mt-2 flex min-h-9 items-center gap-1.5">
             <div className="flex size-9 items-center justify-center"><SkeletonBlock className="size-4" /></div>
             <div className="flex size-9 items-center justify-center"><SkeletonBlock className="size-4" /></div>

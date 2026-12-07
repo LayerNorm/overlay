@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AGENT_TOOL_GROUPS, COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
-import { MCP_ACCESS_LEVELS, mcpAccessForGrant, mcpToolGrantFor } from './access'
+import { MCP_ACCESS_LEVELS, canGrantMcpAccess, mcpAccessAtLeast, mcpAccessForGrant, mcpExternalWithheldToolIds, mcpToolGrantFor } from './access'
 
 const WRITE_TOOLS = [
   'save_memory', 'save_memory_batch', 'update_memory', 'delete_memory',
@@ -37,11 +37,24 @@ test('levels only widen, and no level grants a computer', () => {
   for (const level of [read!, write!, full!]) for (const id of COMPUTER_TOOL_IDS) assert.equal(level.has(id), false, id)
 })
 
-test('no level lets an outside app change agents', () => {
+test('only Admin lets an outside app change agents', () => {
   for (const level of MCP_ACCESS_LEVELS) {
     const grant = mcpToolGrantFor(level)
-    assert.equal(grant.includes('create_agent') || grant.includes('update_agent'), false, level)
+    const withheld = mcpExternalWithheldToolIds(level)
+    const changes = ['create_agent', 'update_agent'].every((id) => grant.includes(id) && !withheld.includes(id))
+    assert.equal(changes, level === 'admin', level)
   }
+  // Admin still never moves to Workspace or archives from outside Overlay.
+  for (const id of ['move_to_workspace', 'archive_item', 'post_message']) assert.ok(mcpExternalWithheldToolIds('admin').includes(id), id)
+})
+
+test('Admin holds Everything, and only owners and admins may grant it', () => {
+  const full = new Set(mcpToolGrantFor('full'))
+  const admin = new Set(mcpToolGrantFor('admin'))
+  for (const id of full) assert.ok(admin.has(id), id)
+  assert.ok(mcpAccessAtLeast('admin', 'full') && !mcpAccessAtLeast('full', 'admin') && mcpAccessAtLeast('read', 'read'))
+  assert.equal(canGrantMcpAccess('admin', 'member'), false)
+  assert.ok(canGrantMcpAccess('admin', 'owner') && canGrantMcpAccess('admin', 'admin') && canGrantMcpAccess('full', 'member'))
 })
 
 test('every tool id in a level belongs to a known group', () => {

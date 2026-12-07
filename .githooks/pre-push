@@ -50,6 +50,14 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
   if [ -z "${OVERLAY_SKIP_PRE_PUSH_LINT:-}" ]; then
     node scripts/ci/lint-changed.mjs --range "${base}..${local_sha}" || status=1
   fi
+  # Convex changes must stay callable by turns pinned to the web deployment before this one.
+  if git diff --quiet "$bloat_base" "$local_sha" -- convex scripts/ci/convex-function-contract.json 2>/dev/null; then
+    :
+  elif [ "$(git rev-parse HEAD)" = "$local_sha" ]; then
+    CONVEX_CONTRACT_BASE="$bloat_base" bun run --silent check:convex-contract || status=1
+  else
+    echo "pre-push: Convex contract check skipped (pushing a commit that is not checked out); CI runs it"
+  fi
   if [ -n "${OVERLAY_SKIP_PRE_PUSH_TYPECHECK:-}" ]; then
     echo "pre-push: typecheck skipped via OVERLAY_SKIP_PRE_PUSH_TYPECHECK"
   else

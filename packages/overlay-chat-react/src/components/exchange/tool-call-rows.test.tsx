@@ -90,14 +90,15 @@ test('a denied command keeps its own words', () => {
   assert.match(html, /Running.*npm test.*· not run/)
 })
 
-test('a group says what is waiting or was not run, and is red only after a real failure', () => {
+test('a group says what is waiting or was not run, and its label stays neutral', () => {
   const group = (...states: string[]) => markup(states.map((state, index) => mcpCall(state, `call-${index}`)))
   assert.match(group('approval-requested'), /1 tool waiting for approval/)
   assert.match(group('output-available', 'approval-requested'), /2 tools · 1 waiting for approval/)
   assert.match(group('output-denied', 'output-denied'), /2 tools not run/)
   assert.match(group('output-available', 'output-denied'), /2 tools · 1 not run/)
+  // A failed call is red on its own row only.
   assert.doesNotMatch(group('approval-requested', 'output-denied'), /data-status="error"/)
-  assert.match(group('output-error', 'output-denied'), /data-status="error"/)
+  assert.doesNotMatch(group('output-error', 'output-denied'), /data-status="error"/)
 })
 
 test('a reply waiting for approval does not say it is thinking', () => {

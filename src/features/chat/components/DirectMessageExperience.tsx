@@ -5,6 +5,7 @@ import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
+import { useFocusComposerOnOpen, useSlashFocusesComposer } from './chat/useComposerFocus'
 import { usePathname, useRouter } from 'next/navigation'
 import { agentConversationRedirect } from '@/shared/chat/chat-view-navigation'
 import { useAppSettings } from '@/components/providers/AppSettingsProvider'
@@ -291,6 +292,8 @@ export function DirectMessageExperience({
     onOpenAttachmentPreview: panels.openAttachmentPreview,
   })
   const { vm, roster, collab, thread, transcript, composer, roomActions, messageCtx } = room
+  useSlashFocusesComposer(composer.composerRef)
+  useFocusComposerOnOpen(composer.composerRef, conversationId)
   const pathname = usePathname()
   const agentId = roomAgentId(vm)
   const slackOrigin = useSlackThreadOrigin(conversationId)

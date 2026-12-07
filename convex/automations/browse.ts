@@ -46,7 +46,11 @@ export const get = query({
     const viewer = await automationViewerOrNull(ctx, workspaceId)
     if (!viewer) return null
     const row = await getReadableRow(ctx, { row: await ctx.db.get(automationId), userId: viewer.userId, workspaceId })
-    return row && !row.deletedAt ? row : null
+    if (!row || row.deletedAt) return null
+    // A thread deleted from its agent's list leaves the automation without one. The page then opens the automation
+    // with no thread, instead of a thread nobody can read; the next run or message starts a fresh one.
+    const thread = row.conversationId ? await ctx.db.get(row.conversationId) : null
+    return thread && !thread.deletedAt ? row : { ...row, conversationId: undefined }
   },
 })
 

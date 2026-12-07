@@ -126,9 +126,6 @@ export function ToolCallsCollapsedGroup({
     running > 0 ||
     items.some((it) => it.kind === 'reasoning' && it.state !== 'done')
   const runningTool = tools.find((tool) => isToolRunning(tool.state))
-  const anyErr = tools.some(
-    (t) => t.state === 'input-error' || t.state === 'output-error',
-  )
   const count = (noun: string) => n === 1 ? `1 tool ${noun}` : `${n} tools ${noun}`
   const summary =
     running > 0
@@ -144,8 +141,9 @@ export function ToolCallsCollapsedGroup({
     <Trace className="pr-1 py-0.5">
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger className="py-1 text-[13px] leading-5">
-          <TraceLine status={anyErr ? 'error' : anyRunning ? 'running' : undefined}>
-            {anyRunning && !anyErr ? <WorkingOrb kind={runningTool ? orbForTool(runningTool.name) : 'thinking'} small /> : null}
+          {/* A failed call is red on its own row only; the group's label stays neutral. */}
+          <TraceLine status={anyRunning ? 'running' : undefined}>
+            {anyRunning ? <WorkingOrb kind={runningTool ? orbForTool(runningTool.name) : 'thinking'} small /> : null}
             <TraceTitle>{summary}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>

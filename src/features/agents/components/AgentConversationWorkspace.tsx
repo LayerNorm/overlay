@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import dynamic from 'next/dynamic'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
-import { AssignmentsPanel } from '@/features/chat/components/AssignmentsPanel'
+import { ThreadHandoffs } from '@/features/chat/components/ThreadHandoffs'
+import { NewAgentDialog, replaceThreadAddress } from './AgentConversationWorkspace.lazy'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { ChatFilesProvider, useChatFilesHost, type ChatFilesHost } from '@overlay/chat-react'
@@ -28,7 +30,6 @@ import { useThreadPanel } from './use-thread-panel'
 import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 import { AgentRightSidebar } from './AgentRightSidebar'
 import { sendAgentGreeting, startAgentChat } from '../lib/agent-chat'
-import { NewAgentDialog } from './NewAgentDialog'
 import { useAgentConversationComputer } from './use-agent-conversation-computer'
 import { useAgentThreadScope } from '../lib/use-agent-thread-scope'
 import { usePanelScope } from '@/hooks/use-panel-scope'
@@ -37,12 +38,20 @@ import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { AgentDirectoryScreen, AgentEditorPanel, AgentSettingsButton } from './AgentConversationWorkspace.parts'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
-import { PrivateThreadExperience, type PrivateThreadPanel } from '@/features/chat/components/private-threads/PrivateThreadExperience'
+import type { PrivateThreadPanel } from '@/features/chat/components/private-threads/PrivateThreadExperience'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import { openAgentComputerControl } from '../lib/agent-computer-control'
 import { captureNavigationIntent } from '@/shared/app/navigation-intent'
 import { useOnboardingHandoffReady } from '@/components/providers/OnboardingHandoff'
+
+// Private threads run only in the desktop app; their code loads on first use.
+const PrivateThreadExperience = dynamic(
+  () => import('@/features/chat/components/private-threads/PrivateThreadExperience')
+    .then((module) => ({ default: module.PrivateThreadExperience })),
+  { loading: () => <ConversationRouteSkeleton /> },
+)
+
 
 type EditorMode = 'new' | 'edit' | null
 
@@ -165,7 +174,7 @@ function useAgentAutoOpen(args: {
           scope,
           buildHref,
           resolveAgentThread: resolveLatestActivity,
-          push: (href) => { if (!cancelled && intentIsCurrent()) router.replace(href) },
+          push: (href) => { if (!cancelled && intentIsCurrent()) replaceThreadAddress(router, href) },
         })
       } catch (chatError) {
         if (!cancelled && intentIsCurrent()) onError(chatError instanceof Error ? chatError.message : 'Could not open the agent conversation.')
@@ -454,7 +463,7 @@ function AgentConversationWorkspaceContent() {
       onToggleExpanded={panel.toggleExpanded}
       onClose={closeRightSidebar}
       pullRequests={threadScope.pullRequests}
-      assignments={<AssignmentsPanel />}
+      handoffs={(emptyState) => <ThreadHandoffs emptyState={emptyState} />}
       editor={sidebarEditor}
       controlled={Boolean(computerControl)}
       computerAccess={computerAccess}

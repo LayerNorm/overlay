@@ -1,5 +1,6 @@
 'use client'
 
+import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../../convex/_generated/api'
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
@@ -283,6 +284,12 @@ export function useChatExperienceController({
         setInput(draft)
       }
     } catch { /* ignore */ }
+    // Text typed into the loading screen's box carries over, with the caret, when the real composer is ready.
+    const early = takeEarlyComposerDraft()
+    if (early.text) {
+      setInput(early.text)
+      if (early.focused) requestAnimationFrame(() => textareaRef.current?.focus())
+    }
   }, [setInput])
 
   const [isOptimisticLoading, setIsOptimisticLoading] = useState(false)

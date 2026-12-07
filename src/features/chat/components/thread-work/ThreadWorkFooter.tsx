@@ -1,7 +1,7 @@
 'use client'
 
+import { openSettings } from '@/shared/app/settings-location'
 import { useEffect, useState, type ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 import { Cloud, Folder, Github, Laptop, X } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
 import { folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
@@ -94,7 +94,6 @@ export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, swit
   onMakePrivate?: () => void
   switching?: boolean
 }) {
-  const router = useRouter()
   const folderRows = folderRowsFor(controls)
   useGitHubConnectResult()
   const { computer, folder, started, thisComputer, options, work } = controls
@@ -150,7 +149,7 @@ export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, swit
         hasCloud={Boolean(options?.cloud)}
         onThisComputer={() => onMakePrivate?.()}
         onCloud={controls.chooseCloud}
-        onSettings={() => router.push('/app/settings?section=computers')}
+        onSettings={() => openSettings('/app/settings?section=computers')}
       />
       <FolderMenu
         label={folder ? folderLabel(folder) : 'No folder'}

@@ -9,8 +9,12 @@ export function isHarnessDeliveryConversation(
   conversation: Doc<'conversations'> | null,
   delivery: Doc<'conversationAgentRuns'>,
   runId: string,
+  /** Cancelling a turn is allowed after its thread is deleted; nothing else is. */
+  options: { allowDeleted?: boolean } = {},
 ): boolean {
-  if (!conversation || conversation.deletedAt || conversation._id !== delivery.conversationId) return false
+  if (!conversation || (conversation.deletedAt && !options.allowDeleted) || conversation._id !== delivery.conversationId) {
+    return false
+  }
   if (delivery.mode !== 'room') {
     return conversation.userId === delivery.userId && (conversation.conversationType ?? 'personal') === 'personal'
   }

@@ -306,6 +306,7 @@ export function toRoomMessageView({
     generationError: isAgent && message.status === 'error'
       ? readNativeAgentError(message.parts)?.message ?? errorLabel(new Error(persistedGenerationErrorMessage(message.content))) ?? undefined
       : undefined,
+    generationErrorCode: isAgent && message.status === 'error' ? readNativeAgentError(message.parts)?.code : undefined,
     // Assistant rows are inserted with status 'generating' at turn start and
     // patched through settle, so createdAt→updatedAt brackets the run.
     workedDurationMs: isAgent && message.updatedAt && message.updatedAt > message.createdAt

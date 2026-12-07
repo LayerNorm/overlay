@@ -79,8 +79,9 @@ services:
       # the db name from INSTANCE_NAME (e.g. "convex-self-hosted" ->
       # database "convex_self_hosted").
       POSTGRES_URL: postgres://${POSTGRES_USER:-convex}:${POSTGRES_PASSWORD}@postgres:5432
-      # Set to "false"/remove when POSTGRES_URL points at TLS-managed Postgres.
-      DO_NOT_REQUIRE_SSL: ${DO_NOT_REQUIRE_SSL:-true}
+      # TLS is required unless this is explicitly true. The bundled postgres
+      # image has no TLS; set true only for that local database.
+      DO_NOT_REQUIRE_SSL: ${DO_NOT_REQUIRE_SSL:-false}
 
       # Object storage (S3 API shape; MinIO values shown — swap for real S3).
       S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://objectstore:9000}
@@ -105,7 +106,7 @@ services:
       # data volume, which is lost with the volume.
       INSTANCE_SECRET: ${INSTANCE_SECRET}
 
-      # Public origins (set to the real hostnames customers reach).
+      # Public origins. HTTP is only the localhost default; any other host is https.
       CONVEX_CLOUD_ORIGIN: ${CONVEX_CLOUD_ORIGIN:-http://127.0.0.1:3210}
       CONVEX_SITE_ORIGIN: ${CONVEX_SITE_ORIGIN:-http://127.0.0.1:3211}
 

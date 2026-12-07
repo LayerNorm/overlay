@@ -99,6 +99,18 @@ Settings is unscoped: its header starts with Settings and links to `/app/setting
 without a Personal/Workspace prefix or scope query. The legacy Archived and Memories
 surfaces use the same Settings root because they redirect into Settings.
 
+Settings is a dialog over the current page (`SettingsDialogHost` in
+`src/app/_components/settings/`), not a page: a section list on the left and the open
+section on the right, full screen on phones. `openSettings(href)` from
+`@/shared/app/settings-location` opens it, and so does any same-origin link to a settings
+URL. A direct visit to `/app/settings?…` (emails, Stripe and OAuth returns) opens the dialog
+with those params and puts the URL back on the page that was open, or on the workspace's
+Agents page. That Agents page may redirect to the workspace's address; Settings stays open through
+that redirect (`settingsPageAfterNavigation`) and through the workspace switch, which remounts the
+host (`WorkspaceScopedContentBoundary` shows its fallback), by carrying the open dialog for a few seconds. Panels read and change their place with `useSettingsParams` and
+`useSettingsNavigate` (`@/components/settings/settings-location-context`), never the page
+URL. Following a link out of Settings closes it.
+
 ## Tailwind CSS v4 configuration
 
 `postcss.config.mjs` loads `@tailwindcss/postcss`. The app imports `tailwindcss`
@@ -415,7 +427,9 @@ A loading state looks like the thing that replaces it, so nothing moves when dat
 
 - **Real chrome, placeholder data.** Headers (`RouteSkeletonHeader` renders the real `AppScreenHeader`, which picks up the
   shell's breadcrumbs), view tabs, search, section headers and composers render for real, disabled if needed (Work's
-  `WorkComposerPlaceholder`). Only the data area is a placeholder.
+  `WorkComposerPlaceholder`). Only the data area is a placeholder. The chat and thread skeletons' message box is a real
+  text box (`EarlyComposerInput`): what someone types while the page loads, and the caret, carry into the composer when
+  it mounts (`early-composer-draft.ts`); Enter waits for the real composer.
 - **Same geometry.** A skeleton uses the loaded view's own column, max-width, gutters and row/card classes. Where a line
   of text becomes a bar, a zero-width character in the text's font keeps the line box exactly as tall. Sidebar rows use
   `SidebarRowItemsSkeleton` / `SidebarListSkeleton` (`@overlay/ui/feedback`).

@@ -418,6 +418,8 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   // Approval is limited to owners and admins inside McpAgentNetworkService, which also reads the workspace role.
   { path: '/api/v1/mcp/agents', methods: { GET: authenticated(), POST: authenticated() } },
   { path: '/api/v1/mcp/authorize', methods: { POST: authenticated() } },
+  // The approval link names the person it is for; McpApprovalService refuses anyone else and rechecks their workspace role.
+  { path: '/api/v1/mcp/approval', methods: { GET: authenticated(), POST: authenticated() } },
   { path: '/api/v1/mcp/client', methods: { GET: authenticated() } },
   { path: '/api/v1/mcp/connections', methods: { GET: authenticated(), POST: authenticated(), DELETE: authenticated() } },
   { path: '/api/v1/transcribe', methods: { POST: capability('tools.use') } },

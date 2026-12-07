@@ -374,6 +374,9 @@ merging, including for direct pushes.
   pre-push hook runs the same check, which matters most for direct pushes to
   `main`, where CI runs too late to block them.
 - **Action updates:** CodeQL init, analyze and SARIF upload must share one commit pin.
+- **Convex function contracts:** the static lane and pre-push (when `convex/` changes) fail on Convex changes
+  that would break callers built against main, such as agent turns still running on an older deployment
+  (`convex-workflow.md#function-contracts`). On direct pushes to `main` the hook is the only gate before deploy.
 - **Pre-push hook:** `bun install` turns it on; after `--ignore-scripts`, run
   `bun run hooks:install`. Each worktree uses its own copy of the hook. It checks for
   build caches and large HTML, lints the pushed range, then checks web or admin types

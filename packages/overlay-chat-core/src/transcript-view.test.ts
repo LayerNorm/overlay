@@ -170,3 +170,12 @@ test('restores image and video output groups without sharing mutable result obje
   assert.deepEqual(restored, group.results)
   assert.notEqual(restored[0], group.results[0])
 })
+
+test('a saved reply’s storage notice is not shown as text', () => {
+  const normalized = normalizeTranscriptAssistantParts([
+    { type: 'text', text: '[12 additional assistant parts omitted for storage]', storageOmittedParts: 12 },
+    { type: 'text', text: 'Done.' },
+  ], { terminalState: 'completed' })
+  const texts = normalized.blocks.flatMap((block) => block.kind === 'text' ? [block.text] : [])
+  assert.deepEqual(texts, ['Done.'])
+})

@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import { Building2, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
 import { Button, ListboxSelect, toast } from '@overlay/ui/primitives'
@@ -12,6 +11,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { SettingsAppRow } from './SettingsAppRow'
 import { api } from '../../../../../convex/_generated/api'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
+import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
 
 const RETURN_TO = '/app/settings?section=connected-apps&app=slack'
 
@@ -38,8 +38,8 @@ function slackFlowUrl(path: 'install' | 'link', workspaceId: string): string {
 
 /** Settings › Connected apps › Slack: the connected Slack workspace, your linked account and who Overlay answers. */
 export function SlackSettings() {
-  const router = useRouter()
-  const params = useSearchParams()
+  const navigate = useSettingsNavigate()
+  const params = useSettingsParams()
   const { activeWorkspaceId } = useWorkspace()
   const { isAuthenticated, isLoading } = useConvexAuth()
   const status = useQuery(api.integrations.slack.status, activeWorkspaceId && isAuthenticated && !isLoading ? { workspaceId: activeWorkspaceId } : 'skip')
@@ -56,8 +56,8 @@ export function SlackSettings() {
     if (!result && !error) return
     if (result) toast.success(RESULT_MESSAGES[result] ?? 'Done.')
     else toast.error(ERROR_MESSAGES[error!] ?? 'Slack couldn’t finish. Try again.')
-    router.replace(RETURN_TO)
-  }, [result, error, router])
+    navigate(RETURN_TO)
+  }, [result, error, navigate])
 
   if (!activeWorkspaceId || status === undefined) return null
   if (status === null) {

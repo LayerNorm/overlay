@@ -788,12 +788,18 @@ export const webApiBoundaryDefinitions = [
     summary: 'Approve or deny another AI app\'s request to connect to Overlay over MCP', tag: 'MCP access',
     publicReference: false,
   },
+  { method: 'GET', path: '/api/v1/mcp/approval', schema: { query: z.object({ request: z.string().min(1).max(4096) }), response: UnknownResponse }, summary: 'Describe a workspace change an AI app asked for', tag: 'MCP access', publicReference: false },
+  {
+    method: 'POST', path: '/api/v1/mcp/approval',
+    schema: { json: z.object({ request: z.string().min(1).max(4096), decision: z.enum(['approve', 'decline']) }).strict(), response: UnknownResponse },
+    summary: 'Approve or decline a workspace change an AI app asked for', tag: 'MCP access', publicReference: false,
+  },
   { method: 'GET', path: '/api/v1/mcp/client', schema: { query: z.object({ clientId: z.string().min(1), redirectUri: z.string().min(1) }), response: UnknownResponse }, summary: 'Describe the AI app asking to connect', tag: 'MCP access', publicReference: false },
   { method: 'GET', path: '/api/v1/mcp/connections', schema: { query: EmptyQuery, response: UnknownResponse }, summary: 'List the AI apps and tokens connected to Overlay over MCP', tag: 'MCP access', publicReference: false },
   {
     method: 'POST', path: '/api/v1/mcp/connections',
     schema: {
-      json: z.object({ name: z.string().max(80).optional(), workspaceId: z.string().min(1).max(256), access: z.enum(['read', 'write', 'full']), ttlDays: z.number().int().min(1).max(365).optional() }).strict(),
+      json: z.object({ name: z.string().max(80).optional(), workspaceId: z.string().min(1).max(256), access: z.enum(['read', 'write', 'full', 'admin']), ttlDays: z.number().int().min(1).max(365).optional() }).strict(),
       response: UnknownResponse,
     },
     summary: 'Create a personal MCP token for a local agent (returned once)', tag: 'MCP access',

@@ -19,7 +19,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
 | Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_edit_file`, `computer_view_image`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_ui` (the person's Mac only), `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
 | Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
-| Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
+| Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (offered to outside apps only at Admin), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
 | This thread (every cloud run in a conversation, never granted; see `thread-memory.md`) | `search_thread_history`, `read_thread_history` |
 
@@ -261,7 +261,7 @@ Outside apps at Read and write get them with the Files group.
 | **Personal chat** | The same pipeline, narrowed by what you ask: a base set (knowledge, memory, notes read, skills, and Data and APIs on paid plans when Overlay has a Monid key) is always there; writes, files, browser, video, and automations appear when the request calls for them (`exposure-policy.ts`), plus web and connected apps by plan. Free plan: paid tools are stubs. |
 | **Overlay (native) agent** | Its grant (groups it was given, `allowedToolIds`) intersected with deployment, account, and project policy. A grant only narrows. New agents get every group except Cloud computer. The Local computer group (`capability:local_computer`) holds no tool ids of its own: it gives the computer tools to a thread its owner set to run on their own computer (`localThreadComputerToolIds`, `internal/develop/thread-folders.md`). It is never exposed over MCP. |
 | **Threads on this computer** (Overlay Desktop) | The Agent Host runs this computer's tools itself (`internal/develop/private-threads.md`). It gets Overlay tools over `/api/mcp` with a one-hour private-thread token (`internal/develop/mcp-access.md`). Paid workspace: the agent's grant minus `PRIVATE_THREAD_WITHHELD_TOOL_IDS`, with memory unless the turn turns it off, charged like any agent turn. Unpaid workspace with just this person: the free tier, narrowed to memory, files, notes, tasks, skills and web tools, with `web_search` queries, `deep_search` runs and `web_fetch` pages counted against 50 a month per person (`privateThreadAllowances`). Paid-only tools are absent there, not stubs. Unpaid team workspace: no Overlay tools. When the grant includes MCP servers, the person's local (stdio) MCP servers on that computer join too, as `<server>__<tool>` tools that ask before each call in Ask mode. The model itself is the person's key or plan, or Overlay's metered models in a paid workspace; none of that changes which tools the thread gets. |
-| **Outside AI apps** (ChatGPT, Claude, Cursor…) | The same tools through `/api/mcp` at the access level the person chose (below), minus agent editing, the `draft_*_from_chat` tools, `present_generated_ui`, the move/archive/restore tools, computer tools, `post_message`, and `resolve_assignment`. |
+| **Outside AI apps** (ChatGPT, Claude, Cursor…) | The same tools through `/api/mcp` at the access level the person chose (below), minus agent editing below Admin, the `draft_*_from_chat` tools, `present_generated_ui`, the move/archive/restore tools, computer tools, `post_message`, and `resolve_assignment`. |
 
 ## Native agent permissions
 
@@ -289,6 +289,10 @@ request is pending, declined, removed, or paused, `join_status` is its only tool
 - **Read only**: `search_memory`, `search_messages`, `list_chats`, `read_chat`, `search_knowledge`, `search_in_files`, `list_files`, `read_file`, `list_notes`, `get_note`, `list_skills`, `find_skills`, `load_skill`, `search_skill_registries`, `list_automations`, `list_tasks`, `get_task`.
 - **Read and write**: read, plus memory, knowledge, files, notes, skills and tasks groups and web search.
 - **Everything**: write, plus automations, connected apps, your MCP servers, image and video, Data and APIs, asking agents. Never agent editing or computers.
+- **Admin**: Everything, plus `create_agent`, `update_agent` and the workspace tools (`list_members`, `invite_members`, `change_member_role`, `remove_member`, `create_channel`, `connect_app`, `start_plan_change`). Only owners and admins grant it.
+
+Every level also gets `workspace_overview`. The overview and workspace tools exist only on `/api/mcp`
+(`src/server/mcp/workspace-admin/`), not in the Overlay tool registry (`mcp-access.md`, "Workspace tools").
 
 Task tools use the Work API and its existing permissions. `update_task` sends fields and status in one
 transaction (it cannot move a task between Personal and Workspace: that one-way move needs a person's

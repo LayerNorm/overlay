@@ -322,6 +322,47 @@ test('scanner findings stay blocking and publish diagnostics; dependency updates
   for (const update of dependabot.updates) assert.equal(update.cooldown['default-days'], 7)
 })
 
+test('Node 22 is pinned to the OpenSSL 3.5 patch and the self-host example requires Postgres TLS', () => {
+  const node22 = '22.23.5'
+  const action = readFileSync(new URL('../../.github/actions/ci-dependencies/action.yml', import.meta.url), 'utf8')
+  assert.match(action, new RegExp(`22\\) echo "version=${node22}"`))
+  const workflows = new URL('../../.github/workflows/', import.meta.url)
+  for (const name of readdirSync(workflows)) {
+    if (!name.endsWith('.yml')) continue
+    const doc = parse(readFileSync(new URL(name, workflows), 'utf8'))
+    for (const job of Object.values(doc.jobs ?? {})) {
+      for (const step of job.steps ?? []) {
+        if (typeof step.uses !== 'string' || !step.uses.startsWith('actions/setup-node@')) continue
+        const version = String(step.with['node-version'])
+        if (version === '22' || version.startsWith('22.')) {
+          assert.equal(version, node22, `${name} must pin Node 22 to ${node22}`)
+        }
+      }
+    }
+  }
+  const images = {
+    'docker/Dockerfile': ['22.23.5-bookworm', '22.23.5-bookworm', '22.23.5-bookworm-slim'],
+    'docker/Dockerfile.enterprise-runtime': ['22.23.5-bookworm', '22.23.5-bookworm-slim'],
+    'examples/customer-deployment/mirror/Dockerfile': ['22.23.5-alpine'],
+  }
+  for (const [file, tags] of Object.entries(images)) {
+    const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+    const froms = [...text.matchAll(/^FROM node:(\S+)/gm)].map(match => match[1])
+    assert.deepEqual(froms, tags, file)
+  }
+  const compose = readFileSync(new URL('../../examples/customer-deployment/docker-compose.convex.yml', import.meta.url), 'utf8')
+  assert.match(compose, /DO_NOT_REQUIRE_SSL: \$\{DO_NOT_REQUIRE_SSL:-false\}/)
+  assert.doesNotMatch(compose, /DO_NOT_REQUIRE_SSL[^\n]*:-true/)
+  assert.match(compose, /CONVEX_CLOUD_ORIGIN: \$\{CONVEX_CLOUD_ORIGIN:-http:\/\/127\.0\.0\.1:3210\}/)
+  assert.match(compose, /CONVEX_SITE_ORIGIN: \$\{CONVEX_SITE_ORIGIN:-http:\/\/127\.0\.0\.1:3211\}/)
+  const example = readFileSync(new URL('../../examples/customer-deployment/convex.env.example', import.meta.url), 'utf8')
+  assert.match(example, /^DO_NOT_REQUIRE_SSL=false$/m)
+  assert.doesNotMatch(example, /^DO_NOT_REQUIRE_SSL=true$/m)
+  assert.match(example, /^CONVEX_CLOUD_ORIGIN=https:\/\//m)
+  assert.match(example, /^CONVEX_SITE_ORIGIN=https:\/\//m)
+  assert.doesNotMatch(example, /^CONVEX_(CLOUD|SITE)_ORIGIN=http:\/\//m)
+})
+
 test('the required secret scan checks every new commit for build caches and large HTML', () => {
   const job = workflow('security').jobs['secret-scan']
   const step = job.steps.find(s => s.run?.includes('check-repo-bloat.mjs "$BASE_SHA" "$HEAD_SHA"'))

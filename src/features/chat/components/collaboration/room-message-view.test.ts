@@ -25,6 +25,7 @@ test('failed agent rows display recorded causes after reload, not assistant netw
   const view = (value: RoomMessageRecord) => toRoomMessageView({ message: value, currentPrincipalId: 'me', authorName: 'Agent' })
   const reloaded = view(JSON.parse(JSON.stringify(message)))
   assert.equal(reloaded.generationError, 'No durable progress.')
+  assert.equal(reloaded.generationErrorCode, 'harness_failed')
   assert.ok(reloaded.blocks.some(block => block.kind === 'text' && block.text === message.content))
   assert.equal(view({ ...message, parts: [] }).generationError, 'This response failed. No failure reason is available.')
   for (const status of ['generating', 'completed'] as const) assert.equal(view({ ...message, status }).generationError, undefined)

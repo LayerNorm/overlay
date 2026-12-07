@@ -1,9 +1,9 @@
 const STORAGE_KEY = 'overlay:agent-right-sidebar'
 
 /** What an agent thread's right panel can show; each opens as one tab. */
-export type ThreadPanelKind = 'assignments' | 'progress' | 'computer' | 'changes' | 'files' | 'agent'
+export type ThreadPanelKind = 'progress' | 'computer' | 'changes' | 'files' | 'agent'
 
-export const THREAD_PANEL_KINDS: readonly ThreadPanelKind[] = ['assignments', 'progress', 'computer', 'changes', 'files', 'agent']
+export const THREAD_PANEL_KINDS: readonly ThreadPanelKind[] = ['progress', 'computer', 'changes', 'files', 'agent']
 
 export const THREAD_PANEL_DEFAULT_WIDTH = 480
 export const THREAD_PANEL_MIN_WIDTH = 360
@@ -28,8 +28,8 @@ export const DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES: AgentRightSidebarPreferenc
   expanded: false,
 }
 
-/** Tabs named before the panel became tabbed (Details, Library) map to their new panels. */
-const LEGACY_TABS: Record<string, ThreadPanelKind> = { details: 'agent', library: 'files', computer: 'computer' }
+/** Tabs named before the panel became tabbed (Details, Library), and Assignments, now in Progress, map to their panels. */
+const LEGACY_TABS: Record<string, ThreadPanelKind> = { details: 'agent', library: 'files', computer: 'computer', assignments: 'progress' }
 
 function panelKind(value: unknown): ThreadPanelKind | null {
   if (typeof value !== 'string') return null

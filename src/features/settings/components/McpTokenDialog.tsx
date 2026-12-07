@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { WorkspaceSummary } from '@overlay/workspace-contracts'
 import { Button, DialogFrame, Input, ListboxSelect, SegmentedControl, toast } from '@overlay/ui/primitives'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { MCP_ACCESS_DESCRIPTION, MCP_ACCESS_LABEL, MCP_ACCESS_LEVELS, type McpAccessLevel } from '@/shared/mcp/access'
+import { MCP_ACCESS_DESCRIPTION, MCP_ACCESS_LABEL, MCP_ACCESS_LEVELS, canGrantMcpAccess, type McpAccessLevel } from '@/shared/mcp/access'
 import { McpCopyField } from './McpCopyField'
 
 const EXPIRY_OPTIONS = [
@@ -24,6 +24,10 @@ export function McpTokenDialog({ workspaces, onClose }: {
   const [days, setDays] = useState<string>('90')
   const [busy, setBusy] = useState(false)
   const [created, setCreated] = useState<{ token: string; endpoint: string } | null>(null)
+  // Admin is offered only where this person is an owner or admin; the server checks again.
+  const role = workspaces.find((workspace) => workspace.id === workspaceId)?.role ?? 'member'
+  const levels = MCP_ACCESS_LEVELS.filter((level) => canGrantMcpAccess(level, role))
+  const chosen = levels.includes(access) ? access : 'full'
 
   useEffect(() => {
     if (!workspaceId && workspaces[0]) setWorkspaceId(workspaces[0].id)
@@ -34,7 +38,7 @@ export function McpTokenDialog({ workspaces, onClose }: {
     setBusy(true)
     try {
       const result = await overlayAppClient.mcpAccess.createToken({
-        ...(name.trim() ? { name: name.trim() } : {}), workspaceId, access, ttlDays: Number(days),
+        ...(name.trim() ? { name: name.trim() } : {}), workspaceId, access: chosen, ttlDays: Number(days),
       })
       setCreated({ token: result.token, endpoint: result.endpoint })
       toast.success('MCP token created.')
@@ -80,11 +84,11 @@ export function McpTokenDialog({ workspaces, onClose }: {
             <SegmentedControl
               ariaLabel="Access"
               layout="stretch"
-              value={access}
-              options={MCP_ACCESS_LEVELS.map((level) => ({ value: level, label: MCP_ACCESS_LABEL[level] }))}
+              value={chosen}
+              options={levels.map((level) => ({ value: level, label: MCP_ACCESS_LABEL[level] }))}
               onChange={setAccess}
             />
-            <p className="mt-1.5 text-[11px] leading-4 text-(--muted)">{MCP_ACCESS_DESCRIPTION[access]}</p>
+            <p className="mt-1.5 text-[11px] leading-4 text-(--muted)">{MCP_ACCESS_DESCRIPTION[chosen]}</p>
           </div>
           <div>
             <p className="mb-1.5 text-xs font-medium text-(--foreground)">Expires</p>
