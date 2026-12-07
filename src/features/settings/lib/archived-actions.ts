@@ -239,7 +239,10 @@ export async function restoreArchivedItem(
 }
 
 /** Deletes one archived item for good. Only ever called on rows from the Archived list. */
-export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string | null): Promise<void> {
+/** Deletes an app through its live Convex mutation (the Apps page's own), which checks who may. */
+export type RemoveApp = (appId: string) => Promise<unknown>
+
+export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string | null, removeApp?: RemoveApp): Promise<void> {
   switch (item.kind) {
     case 'chat':
       await deleteArchivedChat(item)
@@ -256,7 +259,8 @@ export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string
       await requireOk(await overlayAppClient.skills.deleteResponse({ skillId: item.id }), 'Skill was not deleted')
       return
     case 'app':
-      await requireOk(await overlayAppClient.apps.deleteResponse({ appId: item.id }), 'App was not deleted')
+      if (!removeApp) throw new Error('Apps are not available')
+      await removeApp(item.id)
       return
     case 'mcp-server':
       await requireOk(await overlayAppClient.mcpServers.deleteResponse({ mcpServerId: item.id }), 'MCP server was not deleted')
@@ -341,10 +345,11 @@ export function runBulk(
   mode: 'restore' | 'delete',
   workspaceId: string | null,
   restoreNativePersonal?: NativePersonalRestore,
+  removeApp?: RemoveApp,
 ): Promise<BulkOutcome> {
   return runBulkWith(items, mode, (item) => (
     mode === 'delete'
-      ? deleteArchivedItem(item, workspaceId)
+      ? deleteArchivedItem(item, workspaceId, removeApp)
       : restoreArchivedItem(item, workspaceId, restoreNativePersonal)
   ))
 }

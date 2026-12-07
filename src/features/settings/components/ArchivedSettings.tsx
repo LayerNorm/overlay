@@ -40,6 +40,7 @@ import {
 import { deleteArchivedItem, restoreArchivedItem, runBulk } from '../lib/archived-actions'
 import { useLiveArchivedItems } from '../lib/use-live-archived'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
+import { useAppCommands } from '@/hooks/use-apps'
 
 const KIND_ICONS: Record<ArchivedItemKind, LucideIcon> = {
   chat: MessageSquare,
@@ -191,15 +192,17 @@ export function ArchivedSettings() {
     await setNativeArchived(summary, false)
   }, [nativeArchivedRows, nativeSelectedSummary, setNativeArchived])
 
+  const { remove: removeApp } = useAppCommands()
+
   async function deleteItems(targets: readonly ArchivedItem[]) {
     if (busy || targets.length === 0) return
     setBusy(true)
     try {
       if (targets.length === 1) {
-        await deleteArchivedItem(targets[0]!, workspaceId)
+        await deleteArchivedItem(targets[0]!, workspaceId, removeApp)
         toast.success(`Deleted “${targets[0]!.name}”.`)
       } else {
-        const outcome = await runBulk(targets, 'delete', workspaceId)
+        const outcome = await runBulk(targets, 'delete', workspaceId, undefined, removeApp)
         const summary = summarizeBulk('deleted', outcome)
         if (outcome.failed.length === 0) toast.success(summary)
         else toast.error(summary)

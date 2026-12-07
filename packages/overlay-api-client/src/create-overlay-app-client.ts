@@ -25,7 +25,6 @@ import { ScopeClient } from './scope/client'
 import { SettingsClient } from './settings/client'
 import { SharingClient } from './sharing/client'
 import { SkillsClient } from './skills/client'
-import { AppsClient } from './apps/client'
 import { WebhooksClient } from './webhooks/client'
 import { WorkClient } from './work/client'
 import { WorkspacesClient } from './workspaces/client'
@@ -47,7 +46,6 @@ export function createOverlayAppClient(options: CreateOverlayAppClientOptions = 
     notes: new NotesClient(http),
     integrations: new IntegrationsClient(http),
     skills: new SkillsClient(http),
-    apps: new AppsClient(http),
     scope: new ScopeClient(http),
     mcpServers: new McpServersClient(http),
     automations: new AutomationsClient(http),
