@@ -19,6 +19,9 @@ const DEFAULT_BASE_TOOL_IDS = [
   'search_skill_registries',
   // Always personal and archivable, so the self-verticalize workflow can persist what it learned on any specialized turn.
   'save_skill',
+  // Reading Extensions > Apps; building and editing one waits for the person to ask (APP_MUTATION_TOOL_IDS).
+  'list_apps',
+  'get_app',
   // Data and APIs: what a person asks for (leads, enrichment, 3D models…) rarely names a tool, so they are always offered
   // where the plan and deployment allow them (withoutUnavailableApiTools).
   ...API_TOOL_IDS,
@@ -50,6 +53,7 @@ const VIDEO_TOOL_IDS = [
   'edit_video',
 ] as const
 const BROWSER_TOOL_IDS = ['computer_browser', 'computer_open_url', 'computer_screenshot'] as const
+const APP_MUTATION_TOOL_IDS = ['save_app', 'update_app'] as const
 const SKILL_DRAFT_TOOL_IDS = ['draft_skill_from_chat'] as const
 const AUTOMATION_TOOL_IDS = [
   'list_automations',
@@ -129,6 +133,13 @@ function isExplicitAutomationRequest(text: string): boolean {
   ])
 }
 
+/** Extensions > Apps: an app, dashboard or other interactive page the person wants built or changed. */
+function isExplicitAppRequest(text: string): boolean {
+  return matchesAny(text, [
+    /\b(apps?|mini[- ]?apps?|dashboards?|calculators?|trackers?|widgets?|games?|infographics?|visuali[sz]ations?|interactive|artifacts?)\b/i,
+  ])
+}
+
 function isExplicitTaskRequest(text: string): boolean {
   return /\b(task|tasks|work item|work items|to-do|to-dos|todo|todos)\b/i.test(text)
 }
@@ -186,6 +197,9 @@ export function allowedOverlayToolIdsForTurn(params: {
   }
   if (!params.automationExecution && (params.automationMode || isExplicitAutomationRequest(text))) {
     addAll(allowed, AUTOMATION_TOOL_IDS)
+  }
+  if (isExplicitAppRequest(text)) {
+    addAll(allowed, APP_MUTATION_TOOL_IDS)
   }
   if (isExplicitTaskRequest(text)) {
     addAll(allowed, TASK_TOOL_IDS)

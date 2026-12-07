@@ -27,6 +27,7 @@ export type ArchivedItemKind =
   | 'agent'
   | 'agent-thread'
   | 'skill'
+  | 'app'
   | 'mcp-server'
   | 'automation'
   | 'work-item'
@@ -66,6 +67,7 @@ export const ARCHIVED_KIND_LABELS: Record<ArchivedItemKind, string> = {
   agent: 'Agent',
   'agent-thread': 'Agent thread',
   skill: 'Skill',
+  app: 'App',
   'mcp-server': 'MCP server',
   automation: 'Automation',
   'work-item': 'Task',

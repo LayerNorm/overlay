@@ -27,6 +27,9 @@ import type * as agents_settlementReconciliation from "../agents/settlementRecon
 import type * as agents_threadTurns from "../agents/threadTurns.js";
 import type * as agents_threadWork from "../agents/threadWork.js";
 import type * as agents_threads from "../agents/threads.js";
+import type * as apps_apps from "../apps/apps.js";
+import type * as apps_appsBrowse from "../apps/appsBrowse.js";
+import type * as apps_validation from "../apps/validation.js";
 import type * as auth_accountBrowse from "../auth/accountBrowse.js";
 import type * as auth_apiKeys from "../auth/apiKeys.js";
 import type * as auth_authDebug from "../auth/authDebug.js";
@@ -259,6 +262,9 @@ declare const fullApi: ApiFromModules<{
   "agents/threadTurns": typeof agents_threadTurns;
   "agents/threadWork": typeof agents_threadWork;
   "agents/threads": typeof agents_threads;
+  "apps/apps": typeof apps_apps;
+  "apps/appsBrowse": typeof apps_appsBrowse;
+  "apps/validation": typeof apps_validation;
   "auth/accountBrowse": typeof auth_accountBrowse;
   "auth/apiKeys": typeof auth_apiKeys;
   "auth/authDebug": typeof auth_authDebug;

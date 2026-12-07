@@ -67,3 +67,15 @@ describe('@overlay/tools-core', () => {
     assert.throws(() => schema.parse({ name: 'x' }), z.ZodError)
   })
 })
+
+describe('Extensions > Apps tools', () => {
+  it('are registered, and building one is offered when the person asks for an app', () => {
+    for (const id of ['list_apps', 'get_app', 'save_app', 'update_app']) assert.ok(overlayToolIdSet().has(id), id)
+    const ids = allowedOverlayToolIdsForTurn({ latestUserText: 'Can you create an app showing the 10 biggest economies with infographics?' })
+    assert.ok(ids.includes('save_app'))
+    assert.ok(ids.includes('update_app'))
+    const plain = allowedOverlayToolIdsForTurn({ latestUserText: 'Summarize my notes about pricing' })
+    assert.ok(plain.includes('list_apps'))
+    assert.equal(plain.includes('save_app'), false)
+  })
+})

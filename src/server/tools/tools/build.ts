@@ -96,6 +96,7 @@ import {
   executeUpdateMemory,
 } from './overlay-executes'
 import { assertOverlayToolAllowed } from './policy'
+import { executeGetApp, executeListApps, executeSaveApp, executeUpdateApp } from './app-executes'
 import { executeFindSkills, executeLoadSkill, executeSaveSkill, executeSearchSkillRegistries } from './skill-executes'
 import { toolRequiresApproval } from '@overlay/tools-core/policy'
 import {
@@ -380,6 +381,73 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       execute: async (input) => {
         assertToolAllowed('save_skill')
         return executeSaveSkill(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('list_apps')) {
+    tools.list_apps = tool({
+      description:
+        'List the apps in Extensions > Apps: small single-page HTML apps (dashboards, calculators, trackers, mini tools) that people and agents built. ' +
+        'Returns id, name, description, scope and an in-app url. Set archived to true to list archived apps instead.',
+      inputSchema: z.object({
+        query: z.string().optional().describe('Optional keyword to filter by name or description'),
+        scope: toolScopeSchema,
+        archived: z.boolean().optional().describe('List archived apps instead of active ones'),
+      }),
+      execute: async (input) => {
+        assertToolAllowed('list_apps')
+        return executeListApps(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('get_app')) {
+    tools.get_app = tool({
+      description: 'Load one app with its full HTML, to read it or before changing it with update_app.',
+      inputSchema: z.object({ appId: z.string().min(1).describe('App id from list_apps or save_app') }),
+      execute: async (input) => {
+        assertToolAllowed('get_app')
+        return executeGetApp(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('save_app')) {
+    tools.save_app = tool({
+      description:
+        'Build a mini app with a custom UI and save it to Extensions > Apps, where the person opens it like an app (like a Claude artifact). ' +
+        'Use this when the person asks for an app, tool, dashboard, calculator, tracker, game or interactive view, rather than pasting code into the chat. ' +
+        'html must be ONE complete, self-contained HTML document: inline <style> and <script>, no build step. CDN scripts over https are allowed (for example Chart.js). ' +
+        'It runs in a sandbox with no access to Overlay, cookies, localStorage or same-origin APIs, so nothing it holds survives a reload: keep data in the HTML itself. Fetch only public https APIs that allow CORS. ' +
+        'Make it responsive, readable in light and dark (prefers-color-scheme), and polished. Saves Personal by default; pass scope workspace to share it. ' +
+        'After saving, link it as [name](url) with the returned url.',
+      inputSchema: z.object({
+        name: z.string().min(1).max(200).describe('Short app name, e.g. "Pipeline dashboard"'),
+        description: z.string().max(2_000).optional().describe('One sentence on what it does'),
+        html: z.string().min(1).max(500_000).describe('The whole app: a complete HTML document with inline CSS and JS'),
+        scope: toolScopeSchema,
+      }),
+      execute: async (input) => {
+        assertToolAllowed('save_app')
+        return executeSaveApp(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('update_app')) {
+    tools.update_app = tool({
+      description:
+        'Change an existing app: rename it, edit its description, or replace its HTML (send the whole new document). Load it with get_app first so you edit the newest version.',
+      inputSchema: z.object({
+        appId: z.string().min(1),
+        name: z.string().min(1).max(200).optional(),
+        description: z.string().max(2_000).optional(),
+        html: z.string().min(1).max(500_000).optional().describe('The complete new HTML document'),
+      }),
+      execute: async (input) => {
+        assertToolAllowed('update_app')
+        return executeUpdateApp(options, input)
       },
     })
   }
