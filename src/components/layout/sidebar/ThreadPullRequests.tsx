@@ -44,7 +44,7 @@ export function ThreadPullRequests({ pullRequests }: { pullRequests?: readonly W
           </Button>
         })}
       </div>
-      <p className="px-2 pt-2 text-[11px] text-(--muted)">Open pull requests are rechecked on GitHub. Private ones update when the agent checks them.</p>
+      <p className="px-2 pt-2 text-[11px] text-(--muted)">Open pull requests are rechecked on GitHub.</p>
     </PopoverContent>
   </Popover>
 }

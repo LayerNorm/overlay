@@ -1,14 +1,17 @@
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { internalAction, internalMutation, internalQuery } from '../_generated/server'
+import { fetchAppCallback } from '../lib/appCallback'
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { PULL_REQUEST_REFRESH_DELAYS_MINUTES as DELAYS_MINUTES, scheduleThreadPullRequestRefresh } from '../lib/threadPullRequests'
 
 /**
  * A thread's pull requests are first recorded from the agent's own GitHub tool calls, so a PR merged by a merge
  * queue, a person on GitHub or a shell command would stay "Open" forever. While any of a thread's PRs is open or a
- * draft, this re-reads them from GitHub's public API on a backing-off schedule and records merges and closes.
- * Private repositories answer 404 without credentials and keep the state the agent last saw.
+ * draft, this asks the app server for their GitHub state on a backing-off schedule and records merges and closes.
+ * The app server reads them with the Overlay GitHub App where it is installed, and anonymously otherwise, so a private
+ * repository without the app keeps the state the agent last saw. (Convex's shared addresses quickly exhaust GitHub's
+ * anonymous limit, so Convex never asks GitHub itself.)
  */
 
 const MAX_ATTEMPTS = 40
@@ -64,32 +67,44 @@ export function observationFromGitHub(pr: PullKey, pull: GitHubPull): Observatio
   }
 }
 
+/** Asks the app server, which holds the GitHub App key, for the pulls' current state. */
+async function readFromApp(pulls: PullKey[]): Promise<Array<PullKey & { pull: GitHubPull | null }> | null> {
+  const baseUrl = process.env.OVERLAY_BFF_URL?.replace(/\/$/, '')
+  const secret = process.env.INTERNAL_API_SECRET
+  if (!baseUrl || !secret) {
+    console.warn('[threadPullRequestRefresh] OVERLAY_BFF_URL or INTERNAL_API_SECRET is not configured')
+    return null
+  }
+  try {
+    const response = await fetchAppCallback(`${baseUrl}/api/v1/github/pull-requests`, {
+      method: 'POST',
+      headers: { 'x-internal-api-secret': secret, 'content-type': 'application/json' },
+      body: JSON.stringify({ pulls }),
+    })
+    if (!response.ok) {
+      console.warn('[threadPullRequestRefresh] the app answered', response.status)
+      return null
+    }
+    const body = await response.json() as { pulls?: Array<PullKey & { pull: GitHubPull | null }> }
+    return Array.isArray(body.pulls) ? body.pulls : null
+  } catch (error) {
+    // Network trouble: the next check tries again.
+    console.warn('[threadPullRequestRefresh] asking the app failed', error instanceof Error ? error.message : String(error))
+    return null
+  }
+}
+
 export const check = internalAction({
   args: { conversationId: v.id('conversations'), attempt: v.number() },
   handler: async (ctx, { conversationId, attempt }) => {
     const pulls = await ctx.runQuery(internal.agents.threadPullRequestRefresh.pendingPullRequests, { conversationId })
     if (pulls.length === 0) return
+    const answers = await readFromApp(pulls.slice(0, 20)) ?? []
     const observations: Observation[] = []
-    for (const pr of pulls.slice(0, 20)) {
-      try {
-        const response = await fetch(
-          `https://api.github.com/repos/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pulls/${pr.number}`,
-          {
-            headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Overlay' },
-          },
-        )
-        if (!response.ok) {
-          console.warn('[threadPullRequestRefresh] GitHub answered', response.status, {
-            remaining: response.headers.get('x-ratelimit-remaining'),
-          })
-          continue
-        }
-        const observation = observationFromGitHub(pr, await response.json() as GitHubPull)
-        if (observation) observations.push(observation)
-      } catch (error) {
-        // Network trouble: the next check tries again.
-        console.warn('[threadPullRequestRefresh] GitHub request failed', error instanceof Error ? error.message : String(error))
-      }
+    for (const answer of answers) {
+      if (!answer?.pull || typeof answer.owner !== 'string' || typeof answer.repo !== 'string') continue
+      const observation = observationFromGitHub(answer, answer.pull)
+      if (observation) observations.push(observation)
     }
     await ctx.runMutation(internal.agents.threadPullRequestRefresh.record, { conversationId, attempt, observations })
   },

@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Fix agent threads showing a pull request as Open after it was merged or closed outside the thread, such as by the merge queue. Open and draft pull requests are now rechecked on GitHub, about a minute after they are recorded and then less often for two weeks; private repositories still update only when the agent checks them.
+- Fix agent threads showing a pull request as Open after it was merged or closed outside the thread, such as by the merge queue. Open and draft pull requests are now rechecked on GitHub through the Overlay GitHub App, about a minute after they are recorded and then less often for two weeks; private repositories without the app still update only when the agent checks them.
 - Personal and Workspace switches feel instant: the sidebar highlights the scope you clicked before the page loads, the other scope's version of the page is prefetched while you read, and returning to a scope you left in the last 30 seconds reuses the cached page instead of a fresh server render. Live data still arrives through Convex subscriptions, so a reused page never shows stale content.
 - Prepare Desktop 0.12.1 with Agent Host 0.13.0, now on npm, so threads on this computer get the + button and the window buttons return to their band above the columns.
 - Prepare Agent Host 0.13.0, which gives threads on this computer images, files and the Memory switch, keeps long runs going when context fills, and binds computer approval to one computer.

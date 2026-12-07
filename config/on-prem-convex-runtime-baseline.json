@@ -125,6 +125,7 @@
     "src/app/api/v1/generate-video/route.ts",
     "src/app/api/v1/github/callback/route.ts",
     "src/app/api/v1/github/connect/route.ts",
+    "src/app/api/v1/github/pull-requests/route.ts",
     "src/app/api/v1/github/repositories/route.ts",
     "src/app/api/v1/harness/continuation/route.ts",
     "src/app/api/v1/harness/stalled/route.ts",

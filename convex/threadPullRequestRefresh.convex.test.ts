@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { convexTest } from 'convex-test'
 import { makeFunctionReference } from 'convex/server'
 import schema from './schema'
@@ -8,7 +8,18 @@ import { githubPullState } from './agents/threadPullRequestRefresh'
 const modules = import.meta.glob('./**/*.ts')
 const check = makeFunctionReference<'action'>('agents/threadPullRequestRefresh:check')
 
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  vi.stubEnv('OVERLAY_BFF_URL', 'https://app.test/')
+  vi.stubEnv('INTERNAL_API_SECRET', 'internal-secret')
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+const appAnswers = (pull: Record<string, unknown> | null) => vi.fn(async () => Response.json({
+  pulls: [{ owner: 'LayerNorm', repo: 'overlay', number: 770, pull }],
+}))
 
 const openPr = {
   owner: 'LayerNorm', repo: 'overlay', number: 770, title: 'Scope switches', url: 'https://github.com/LayerNorm/overlay/pull/770',
@@ -39,14 +50,17 @@ test('an open PR is rechecked on GitHub and recorded as merged, which ends the c
   const scheduled = await t.run(async ctx => (await ctx.db.get(conversationId))?.pullRequestRefreshJobId)
   expect(scheduled).toBeDefined()
 
-  const fetchMock = vi.fn(async () => Response.json({
+  const fetchMock = appAnswers({
     state: 'closed', merged: true, merged_at: '2026-12-07T18:00:39Z', title: 'Make scope switches feel instant',
     updated_at: '2026-12-07T18:00:40Z',
-  }))
+  })
   vi.stubGlobal('fetch', fetchMock)
   await t.action(check, { conversationId, attempt: 0 })
 
-  expect(fetchMock).toHaveBeenCalledWith('https://api.github.com/repos/LayerNorm/overlay/pulls/770', expect.anything())
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+  expect(url).toBe('https://app.test/api/v1/github/pull-requests')
+  expect(new Headers(init.headers).get('x-internal-api-secret')).toBe('internal-secret')
+  expect(JSON.parse(init.body as string)).toEqual({ pulls: [{ owner: 'LayerNorm', repo: 'overlay', number: 770 }] })
   const conversation = await t.run(ctx => ctx.db.get(conversationId))
   expect(conversation?.pullRequests).toMatchObject([{ number: 770, state: 'merged', title: 'Make scope switches feel instant' }])
   expect(conversation?.pullRequestRefreshJobId).toBeUndefined()
@@ -54,7 +68,7 @@ test('an open PR is rechecked on GitHub and recorded as merged, which ends the c
 
 test('a PR GitHub will not show stays as it was and is checked again later', async () => {
   const { t, conversationId } = await thread()
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('Not Found', { status: 404 })))
+  vi.stubGlobal('fetch', appAnswers(null))
   await t.action(check, { conversationId, attempt: 0 })
 
   const conversation = await t.run(ctx => ctx.db.get(conversationId))
@@ -64,9 +78,18 @@ test('a PR GitHub will not show stays as it was and is checked again later', asy
 
 test('an older GitHub answer never overwrites a newer recorded state', async () => {
   const { t, conversationId } = await thread()
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ state: 'closed', updated_at: '2026-12-07T16:00:00Z' })))
+  vi.stubGlobal('fetch', appAnswers({ state: 'closed', updated_at: '2026-12-07T16:00:00Z' }))
   await t.action(check, { conversationId, attempt: 0 })
   expect((await t.run(ctx => ctx.db.get(conversationId)))?.pullRequests?.[0]?.state).toBe('open')
+})
+
+test('an app error leaves the PR as it was and checks again later', async () => {
+  const { t, conversationId } = await thread()
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('Unauthorized', { status: 401 })))
+  await t.action(check, { conversationId, attempt: 0 })
+  const conversation = await t.run(ctx => ctx.db.get(conversationId))
+  expect(conversation?.pullRequests?.[0]?.state).toBe('open')
+  expect(conversation?.pullRequestRefreshJobId).toBeDefined()
 })
 
 test('restarting the checks cancels the pending one', async () => {

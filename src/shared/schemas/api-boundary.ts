@@ -1083,6 +1083,7 @@ export const webApiExcludedRouteDefinitions = [
   // GitHub sign-in: a third-party browser flow.
   { routePath: '/api/v1/github/connect', reason: 'Starts the GitHub sign-in (or app install) redirect; a browser flow, not a public API call.' },
   { routePath: '/api/v1/github/callback', reason: 'GitHub sign-in redirect target, protected by signed state and GitHub user authorization rather than the public API authentication scheme.' },
+  { routePath: '/api/v1/github/pull-requests', reason: 'Internal: Convex reads agent threads\' open pull request states through the GitHub App; protected by the internal API secret.' },
   // Slack app: browser install and Sign in with Slack flows, plus signed Slack Events API delivery.
   { routePath: '/api/v1/integrations/slack/install', reason: 'Starts the Slack app install redirect; a browser flow, not a public API call.' },
   { routePath: '/api/v1/integrations/slack/oauth', reason: 'Slack install redirect target, protected by signed state and a live session rather than the public API authentication scheme.' },
