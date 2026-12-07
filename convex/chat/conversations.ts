@@ -1495,6 +1495,30 @@ export const cancelAgentRuns = mutation({
 })
 
 /**
+ * Brings back a thread deleted by mistake, with its messages, which a delete only hides. Operator-only (run it with
+ * `convex run`); there is no in-app undo. The thread's summaries were dropped on delete and rebuild as it is used.
+ */
+export const restoreDeletedThread = internalMutation({
+  args: { conversationId: v.id('conversations') },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId)
+    if (!conversation?.deletedAt) return false
+    const now = Date.now()
+    await ctx.db.patch(args.conversationId, { deletedAt: undefined, updatedAt: now, lastModified: now })
+    if (conversation.userId) {
+      await recordConversationEvent(ctx, {
+        conversationId: args.conversationId,
+        workspaceId: conversation.workspaceId,
+        userId: conversation.userId,
+        type: 'conversation.updated',
+      })
+    }
+    return true
+  },
+})
+
+/**
  * Stops the turns still running in a thread that was just deleted. Deleting a thread does not stop its agent, and every
  * Stop path refuses a deleted thread, so without this a turn ran on unseen and kept its automation's next run waiting.
  */

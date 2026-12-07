@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Add an operator-only Convex function that brings back an agent thread deleted by mistake, with its messages, since deleting a thread only hides it.
 - Opening an existing agent thread in the desktop app could delete it: the app moves new, untouched threads to this computer and removed the cloud thread before its messages had loaded. It now removes a cloud thread only when the server confirms nobody has written in it, and deleting any thread also stops the turn still running in it, so an automation's next run is no longer held up.
 - Opening an automation whose thread was deleted no longer shows "Could not check this thread" with a Retry that does nothing. The automation opens without a thread, and its next run or message starts a new one.
 - A Settings link into a workspace (an agent's Billing or Connected apps link, a Stripe return) now keeps Settings open; before, the workspace's address redirect closed it straight away.

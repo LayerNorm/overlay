@@ -13,6 +13,7 @@ const create = makeFunctionReference<'mutation'>('agents/threads:create')
 const setArchived = makeFunctionReference<'mutation'>('agents/threads:setArchived')
 const remove = makeFunctionReference<'mutation'>('agents/threads:remove')
 const discardEmpty = makeFunctionReference<'mutation'>('agents/threads:discardEmpty')
+const restoreDeletedThread = makeFunctionReference<'mutation'>('chat/conversations:restoreDeletedThread')
 const stopDeletedThreadTurns = makeFunctionReference<'mutation'>('chat/conversations:stopDeletedThreadTurns')
 
 type Bundle = { threads: Array<{ conversationId: string; isMain: boolean; archivedAt?: number }> } | null
@@ -214,4 +215,15 @@ test('deleting a thread stops the turn still running in it', async () => {
   expect(await t.mutation(stopDeletedThreadTurns as never, { conversationId })).toBe(1)
   expect((await t.run(ctx => ctx.db.get(runId)))?.status).toBe('cancelled')
   vi.unstubAllEnvs()
+})
+
+test('an operator can bring back a deleted thread', async () => {
+  const { t, as } = await fixture()
+  await as('alice').mutation(resolveMain, shared)
+  const extra = await as('alice').mutation(create, shared) as { conversationId: string }
+  await as('alice').mutation(remove, { ...shared, conversationId: extra.conversationId })
+  expect(await t.mutation(restoreDeletedThread as never, { conversationId: extra.conversationId })).toBe(true)
+  const ids = (await as('alice').query(bundle, shared) as Bundle)!.threads.map(row => row.conversationId)
+  expect(ids).toContain(extra.conversationId)
+  expect(await t.mutation(restoreDeletedThread as never, { conversationId: extra.conversationId })).toBe(false)
 })
