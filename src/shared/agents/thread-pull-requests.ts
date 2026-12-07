@@ -1,5 +1,6 @@
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
-import { isRecord, MAX_ARRAY_ITEMS, MAX_TEXT_LENGTH, safeStableStringify } from './thread-pull-request-json'
+import { associationKey, canonicalGitHubPullRequestUrl, isFailure, isRecord, MAX_ARRAY_ITEMS, MAX_TEXT_LENGTH, positivePullRequestNumber, safeStableStringify, validSlug } from './thread-pull-request-json'
+import { ghCreateChanges } from './thread-pull-requests-gh'
 
 const MAX_PARTS = 256
 const MAX_BATCH_TOOLS = 32
@@ -99,40 +100,6 @@ function inputRepository(input: Record<string, unknown>): { owner: string; repo:
   const number = input.pull_number === undefined ? undefined : positivePullRequestNumber(input.pull_number)
   if (number === null) return null
   return { owner, repo, ...(number === undefined ? {} : { number }) }
-}
-
-function validSlug(value: unknown, maxLength: number): value is string {
-  return typeof value === 'string'
-    && value.length > 0
-    && value.length <= maxLength
-    && /^[A-Za-z0-9_.-]+$/.test(value)
-    && value !== '.'
-    && value !== '..'
-}
-
-function positivePullRequestNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 2_147_483_647
-    ? value
-    : null
-}
-
-function canonicalGitHubPullRequestUrl(value: unknown): { owner: string; repo: string; number: number; url: string } | null {
-  if (typeof value !== 'string' || value.length > 512) return null
-  const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})\/pull\/([1-9]\d{0,9})$/.exec(value)
-  if (!match) return null
-  const [, owner, repo, rawNumber] = match
-  if (!validSlug(owner, 39) || !validSlug(repo, 100) || owner === '.' || repo === '.') return null
-  const number = positivePullRequestNumber(Number(rawNumber))
-  if (number === null) return null
-  return { owner, repo, number, url: value }
-}
-
-function isFailure(value: Record<string, unknown>): boolean {
-  return value.isError === true
-    || value.denied === true
-    || value.success === false
-    || value.successful === false
-    || (value.error !== undefined && value.error !== null && value.error !== '')
 }
 
 function looksLikePullRequest(value: Record<string, unknown>): boolean {
@@ -433,10 +400,6 @@ function validExistingAssociation(value: WorkspaceThreadPullRequest): boolean {
     && value.observedAt > 0)
 }
 
-function associationKey(value: Pick<WorkspaceThreadPullRequest, 'owner' | 'repo' | 'number'>): string {
-  return `${value.owner.toLowerCase()}/${value.repo.toLowerCase()}#${value.number}`
-}
-
 function sameAssociation(
   left: WorkspaceThreadPullRequest,
   right: WorkspaceThreadPullRequest,
@@ -447,74 +410,6 @@ function sameAssociation(
 }
 
 type PullRequestChange = { observation: PullRequestObservation; operation: PullRequestOperation }
-
-const GH_PR_CREATE = /\bgh\s+pr\s+create\b/
-const PULL_REQUEST_URL = /https:\/\/github\.com\/[A-Za-z0-9_.-]{1,39}\/[A-Za-z0-9_.-]{1,100}\/pull\/[1-9]\d{0,9}(?![\w/])/g
-const MAX_SCANNED_STRINGS = 64
-
-/** The strings in a tool's input or output, bounded, for reading commands and what they printed. */
-function stringsIn(value: unknown, out: string[] = [], depth = 0): string[] {
-  if (out.length >= MAX_SCANNED_STRINGS || depth > MAX_RESPONSE_DEPTH) return out
-  if (typeof value === 'string') {
-    if (value.length <= MAX_TEXT_LENGTH) out.push(value)
-  } else if (Array.isArray(value)) {
-    for (const item of value.slice(0, MAX_ARRAY_ITEMS)) stringsIn(item, out, depth + 1)
-  } else if (isRecord(value)) {
-    for (const item of Object.values(value).slice(0, MAX_ARRAY_ITEMS)) stringsIn(item, out, depth + 1)
-  }
-  return out
-}
-
-type GhCreate = { title?: string; draft: boolean }
-
-/** A `gh pr create` command in the call's input, with the title and draft flag it was given. */
-function ghPullRequestCreate(call: CompletedToolCall): GhCreate | null {
-  const command = stringsIn(call.toolInput).find(text => GH_PR_CREATE.test(text))
-  if (!command) return null
-  const args = command.slice(command.search(GH_PR_CREATE))
-  const quoted = /(?:--title|-t)(?:=|\s+)(?:"((?:[^"\\]|\\.){1,512})"|'([^']{1,512})')/.exec(args)
-  const title = (quoted?.[1]?.replace(/\\(.)/g, '$1') ?? quoted?.[2])?.trim()
-  return { ...(title ? { title } : {}), draft: /(?:^|\s)(?:--draft|-d)(?=\s|$)/.test(args) }
-}
-
-/** The pull request links a call printed, such as the one `gh pr create` prints when it succeeds. */
-function printedPullRequests(call: CompletedToolCall): Array<{ owner: string; repo: string; number: number; url: string }> {
-  if (isRecord(call.toolOutput) && isFailure(call.toolOutput)) return []
-  const found = new Map<string, { owner: string; repo: string; number: number; url: string }>()
-  for (const text of stringsIn(call.toolOutput)) {
-    for (const [url] of text.matchAll(PULL_REQUEST_URL)) {
-      const identity = canonicalGitHubPullRequestUrl(url)
-      if (identity) found.set(associationKey(identity), identity)
-    }
-  }
-  return [...found.values()]
-}
-
-/**
- * Pull requests opened with `gh pr create` on a computer. The command and the link it prints can be in one call, or in
- * a terminal session's later output, so a link counts once a create command has run in the same reply.
- */
-function ghCreateChanges(
-  after: Map<string, CompletedToolCall>,
-  isNew: (toolCallId: string, call: CompletedToolCall) => boolean,
-): PullRequestChange[] {
-  const changes: PullRequestChange[] = []
-  let pending: GhCreate | null = null
-  for (const [toolCallId, call] of after) {
-    pending = ghPullRequestCreate(call) ?? pending
-    if (!pending) continue
-    const printed = printedPullRequests(call)
-    if (printed.length !== 1) continue
-    if (isNew(toolCallId, call)) {
-      changes.push({
-        observation: { ...printed[0], title: pending.title ?? `Pull request #${printed[0].number}`, state: pending.draft ? 'draft' : 'open' },
-        operation: 'create',
-      })
-    }
-    pending = null
-  }
-  return changes
-}
 
 function newPullRequestChanges(previousParts: unknown, nextParts: unknown): PullRequestChange[] {
   const before = completedToolCalls(previousParts)
