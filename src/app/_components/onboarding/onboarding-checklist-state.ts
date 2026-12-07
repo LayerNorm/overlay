@@ -8,10 +8,12 @@ export const CHECKLIST_ITEMS = [
   { id: 'desktop', label: 'Get the desktop app', href: '/download' },
 ] as const
 export type ChecklistItemId = typeof CHECKLIST_ITEMS[number]['id']
-export type ChecklistState = { enabled: boolean; dismissed: boolean; tooltipSeen: boolean; done: ChecklistItemId[] }
+export type ChecklistItem = typeof CHECKLIST_ITEMS[number]
+/** `team` is set when the person answered "With a team" in setup: their checklist leads with inviting a teammate. */
+export type ChecklistState = { enabled: boolean; dismissed: boolean; tooltipSeen: boolean; team: boolean; done: ChecklistItemId[] }
 
 const key = (workspaceId: string) => `overlay:onboarding-checklist:${workspaceId}`
-const EMPTY: ChecklistState = { enabled: false, dismissed: false, tooltipSeen: false, done: [] }
+const EMPTY: ChecklistState = { enabled: false, dismissed: false, tooltipSeen: false, team: false, done: [] }
 
 export function parseChecklistState(raw: string | null): ChecklistState {
   try {
@@ -19,7 +21,7 @@ export function parseChecklistState(raw: string | null): ChecklistState {
     if (!value || typeof value !== 'object') return EMPTY
     const ids = new Set<string>(CHECKLIST_ITEMS.map((item) => item.id))
     return {
-      enabled: value.enabled === true, dismissed: value.dismissed === true, tooltipSeen: value.tooltipSeen === true,
+      enabled: value.enabled === true, dismissed: value.dismissed === true, tooltipSeen: value.tooltipSeen === true, team: value.team === true,
       done: Array.isArray(value.done) ? [...new Set(value.done.filter((id): id is ChecklistItemId => typeof id === 'string' && ids.has(id)))] : [],
     }
   } catch { return EMPTY }
@@ -35,11 +37,24 @@ export function writeChecklist(workspaceId: string, state: ChecklistState) {
 }
 
 /** Called when setup finishes or is skipped: shows the checklist, with the first task done once it has started. */
-export function enableChecklist(workspaceId: string, firstTaskStarted: boolean) {
+export function enableChecklist(workspaceId: string, firstTaskStarted: boolean, team = false) {
   const current = readChecklist(workspaceId)
-  if (current.enabled && (!firstTaskStarted || current.done.includes('first-task'))) return
-  writeChecklist(workspaceId, { ...current, enabled: true,
+  if (current.enabled && (!firstTaskStarted || current.done.includes('first-task')) && (!team || current.team)) return
+  writeChecklist(workspaceId, { ...current, enabled: true, team: current.team || team,
     done: firstTaskStarted ? [...new Set<ChecklistItemId>([...current.done, 'first-task'])] : current.done })
+}
+
+/** Team workspaces see "Invite a teammate" first; everyone else keeps the default order. */
+export function orderedChecklistItems(state: Pick<ChecklistState, 'team'>): readonly ChecklistItem[] {
+  if (!state.team) return CHECKLIST_ITEMS
+  return [...CHECKLIST_ITEMS.filter((item) => item.id === 'invite'), ...CHECKLIST_ITEMS.filter((item) => item.id !== 'invite')]
+}
+
+/** The invite step counts as done once an invitation is sent, not when it is accepted. */
+export function markChecklistItemDone(workspaceId: string, id: ChecklistItemId) {
+  const current = readChecklist(workspaceId)
+  if (current.done.includes(id)) return
+  writeChecklist(workspaceId, { ...current, done: [...current.done, id] })
 }
 
 export function checklistVisible(state: ChecklistState): boolean {

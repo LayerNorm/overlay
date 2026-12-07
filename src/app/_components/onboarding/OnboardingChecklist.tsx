@@ -5,7 +5,9 @@ import { Check, X } from 'lucide-react'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@overlay/ui/primitives'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { isApiKeySubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
-import { CHECKLIST_ITEMS, checklistVisible, readChecklist, writeChecklist, type ChecklistItemId, type ChecklistState } from './onboarding-checklist-state'
+import { InviteWorkspaceDialog } from '@/features/workspaces/components/WorkspaceManagementDialogs'
+import { workspaceManagementClient } from '@/features/workspaces/lib/workspace-client'
+import { CHECKLIST_ITEMS, checklistVisible, markChecklistItemDone, orderedChecklistItems, readChecklist, writeChecklist, type ChecklistItemId, type ChecklistState } from './onboarding-checklist-state'
 import { trackOnboarding } from './onboarding-analytics'
 
 function ProgressRing({ value }: { value: number }) {
@@ -26,6 +28,7 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
 }) {
   const [state, setState] = useState<ChecklistState | null>(null)
   const [open, setOpen] = useState(false)
+  const [invite, setInvite] = useState<{ busy: boolean; error: string | null; path: string | null } | null>(null)
   useEffect(() => {
     if (!workspaceId) return
     const sync = () => setState(readChecklist(workspaceId))
@@ -43,13 +46,35 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
     writeChecklist(workspaceId, next)
     setState(next)
   }, [workspaceId])
-  if (!workspaceId || !state || !visible) return null
+  const sendInvite = async (input: { email: string; role: 'member' | 'admin' }) => {
+    if (!workspaceId) return
+    setInvite((current) => current && { ...current, busy: true, error: null })
+    try {
+      const response = await workspaceManagementClient.invite(workspaceId, input)
+      // Sending is what counts: the step is done before the invitation is accepted.
+      markChecklistItemDone(workspaceId, 'invite')
+      trackOnboarding('invite_sent', { surface: 'checklist', count: 1 })
+      setInvite({ busy: false, error: null, path: response.invitePath ?? null })
+    } catch (error) {
+      setInvite((current) => current && { ...current, busy: false, error: error instanceof Error ? error.message : 'Could not create invitation.' })
+    }
+  }
+  const inviteDialog = invite ? <InviteWorkspaceDialog open busy={invite.busy} error={invite.error} invitePath={invite.path}
+    onOpenChange={(next) => { if (!next) setInvite(null) }} onInvite={sendInvite} /> : null
+  if (!workspaceId || !state || !visible) return inviteDialog
   // A connected subscription counts as done without being clicked.
   const done = new Set<ChecklistItemId>([...state.done, ...(subscribed ? ['subscription' as const] : [])])
   const progress = done.size / CHECKLIST_ITEMS.length
   const showTooltip = !state.tooltipSeen && !open
   const openItem = (id: ChecklistItemId, href: string) => {
     trackOnboarding('onboarding_checklist_item_clicked', { item: id })
+    if (id === 'invite') {
+      // Invite right here instead of sending people to settings.
+      trackOnboarding('invite_prompt_shown', { surface: 'checklist' })
+      setOpen(false)
+      setInvite({ busy: false, error: null, path: null })
+      return
+    }
     update((current) => ({ ...current, done: [...new Set<ChecklistItemId>([...current.done, id])] }))
     setOpen(false)
     navigate(href === '/download' ? href : buildHref(href))
@@ -73,7 +98,7 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
             <Button variant="ghost" size="sm" aria-label="Hide checklist" onClick={() => { update((current) => ({ ...current, dismissed: true })); setOpen(false) }}><X size={14} /></Button>
           </div>
           <ul>
-            {CHECKLIST_ITEMS.map((item) => <li key={item.id}>
+            {orderedChecklistItems(state).map((item) => <li key={item.id}>
               <Button variant="ghost" size="sm" onClick={() => openItem(item.id, item.href)}
                 className="h-auto w-full justify-start gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] font-normal">
                 <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${done.has(item.id) ? 'border-transparent bg-(--foreground) text-(--background)' : 'border-(--border)'}`}>
@@ -90,6 +115,7 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
         <p className="mt-1 text-muted-foreground">Invite teammates, import memories and connect your tools whenever you are ready.</p>
         <Button className="mt-2" variant="secondary" size="sm" onClick={() => update((current) => ({ ...current, tooltipSeen: true }))}>Got it</Button>
       </div> : null}
+      {inviteDialog}
     </div>
   )
 }
