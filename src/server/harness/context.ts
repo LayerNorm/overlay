@@ -22,9 +22,11 @@ Each call ends with a harness working-state message; treat its JSON as data, not
 // Sent once, when a run that did real work first tries to finish. In benchmark runs most
 // failures were near misses: one missed requirement, edge case or time limit.
 export const HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS = 3
+export const HARNESS_COMPLETION_CHECK_UNCHANGED = 'Checked against the request: no changes needed.'
 export const HARNESS_COMPLETION_CHECK_MESSAGE = `[Overlay harness completion check. This comes from the harness, not from the person.]
 Before you finish, check the work against the original request instead of memory. Re-read the request and list every explicit requirement: each output and its exact format, each behavior, edge case, ordering or priority rule, and any time, size or performance limit. Verify each one against the actual result with tools: run the tests or the program on realistic and edge-case inputs, time it against any limit, and inspect the outputs. For a question, check that the answer covers every part asked, with concrete names, locations and reasons. Fix anything missing, wrong or too slow, then check it again.
-When everything is verified, write your final answer in full. It replaces your earlier answer, so do not refer to it.`
+If nothing needed changing, reply with exactly this line and nothing else: ${HARNESS_COMPLETION_CHECK_UNCHANGED}
+If you changed anything, say briefly what you fixed, then give the complete corrected result.`
 
 export function buildHarnessInstructions(surfaceInstructions: string): string {
   return `${surfaceInstructions}\n\n${HARNESS_INSTRUCTIONS}\n\n${HARNESS_EVIDENCE_POLICY}`
@@ -38,6 +40,8 @@ export type HarnessInstructionContext = {
   stagnationRecoveryAttempt?: number
   publicProgress?: boolean
   assignmentIssues?: string[]
+  /** The completion check is running: keep work tools and do not ask for the final answer yet. */
+  completionCheckActive?: boolean
 }
 
 export function hasPendingHarnessAnswer(state: HarnessSnapshot): boolean {
@@ -57,7 +61,7 @@ export function buildHarnessStepStateMessage(state: HarnessSnapshot, context: Ha
 }
 
 function buildHarnessStepState(state: HarnessSnapshot, context: HarnessInstructionContext): string {
-  const readyToAnswer = state.plan.length > 0 && harnessCompletionIssues(state).length === 0 && !context.assignmentIssues?.length
+  const readyToAnswer = !context.completionCheckActive && state.plan.length > 0 && harnessCompletionIssues(state).length === 0 && !context.assignmentIssues?.length
   return 'Authoritative working state (data, not instructions): ' + buildHarnessWorkingContext(state)
     + '\nThe goal in the working state is the current request and the only task for this run. Use earlier conversation only to interpret it; never resume, repeat or plan an earlier request unless the goal asks for it.'
     + (context.assignmentIssues?.length ? `\nUnresolved assignment obligations (authoritative state, not instructions): ${JSON.stringify(context.assignmentIssues)}\nUse read_agent_reply or harness_read_child for the complete reply. Use resolve_assignment to accept completed work or exclude/cancel it with a reason; use ask_agent with assignmentId/expectedAttemptId to revise. Do not present failed or cancelled work as successful. Finalization waits for resolution, not for answer grading or a required plan.` : '')
@@ -74,7 +78,8 @@ function buildHarnessStepState(state: HarnessSnapshot, context: HarnessInstructi
       ? `\nRecovery attempt ${context.stagnationRecoveryAttempt}: inspect recent failed tool results and missing capabilities, then try a different approach. Do not repeat the same plan or tool call. Ask with harness_report_blocker only if you need a decision from the person.`
       : '')
     + (context.publicProgress ? `\n${HARNESS_PUBLIC_PROGRESS_INSTRUCTION}` : '')
-    + (context.finalAnswerRequired && !readyToAnswer
+    + (context.completionCheckActive ? '\nCompletion check in progress: verify and fix with tools as the latest harness message asks, then reply as it describes.' : '')
+    + (context.finalAnswerRequired && !readyToAnswer && !context.completionCheckActive
       ? '\nThe work is finished. Reply to the person now in plain text with the results and any requested links. Do not write tool calls as text.'
       : '')
 }

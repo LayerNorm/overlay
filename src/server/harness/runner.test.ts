@@ -2110,3 +2110,43 @@ test('the completion check stays off unless the caller asks for it', async () =>
   expect(result.snapshot.resultSummary).toBe('First answer.')
   expect(provider.doStreamCalls).toHaveLength(4)
 })
+
+test('a completion check that changes nothing keeps the checked answer as the result', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index < 3
+    ? [call('read', `read-${index}`)]
+    : index === 3 ? 'First answer.' : 'Checked against the request: no changes needed.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  expect(result.snapshot.resultSummary).toBe('First answer.')
+  expect(provider.doStreamCalls).toHaveLength(5)
+})
+
+test('work tools stay available during the completion check after the plan is done', async () => {
+  const f = fixture(true)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index === 0
+    ? [call('harness_set_plan', 'plan', { steps: plan })]
+    : index < 4 ? [call('read', `read-${index}`)]
+      : index === 4 ? [call('harness_update_step', 'done', { id: 'work', status: 'done' })]
+        : index === 5 ? 'First answer.'
+          : index === 6 ? [call('read', 'recheck')] : 'Fixed: corrected answer.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  const checkCall = provider.doStreamCalls.find(item => JSON.stringify(item.prompt).includes('Overlay harness completion check'))
+  expect(checkCall?.tools?.some(item => item.name === 'read')).toBe(true)
+  expect(read).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toolCallId: 'recheck' }))
+})
