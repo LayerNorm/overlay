@@ -45,7 +45,9 @@ function DraftFrame({ title, html, className }: { title: string; html: string; c
       onLoad={(event) => {
         if (posted.current) return
         posted.current = true
-        // The frame's origin is opaque, so no target origin can name it. The message goes only to this frame's window.
+        // The frame's origin is opaque, so no target origin can name it. The message goes only to this frame's window,
+        // on the first load of our own preview page, and carries only the user's own draft.
+        // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
         event.currentTarget.contentWindow?.postMessage({ type: APP_DRAFT_MESSAGE, html }, '*')
       }}
     />
