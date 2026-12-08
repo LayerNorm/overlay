@@ -64,11 +64,7 @@ Regular browsers do not receive Desktop settings. Composers are identical on web
 desktop: there is no composer microphone or screenshot button; desktop dictation runs
 through the global shortcut and recorder HUD.
 Titlebar CSS reserves traffic-light space and makes interactive header children
-non-draggable. With the double sidebar on macOS the app calls `windowButtons.place`
-(`sidebar`), which moves the traffic lights into the sidebar header and sets
-`data-window-buttons="sidebar"`, so the columns get the web's 8px top gap instead of a
-32px titlebar band. Older apps lack the capability and keep the band; leaving the
-shell or navigating puts the buttons back. Chat and notes support `?surface=panel` only with the bridge;
+non-draggable. Chat and notes support `?surface=panel` only with the bridge;
 the compact surface keeps app providers and authorization boundaries. The optional
 handshake `surface` comes from native window registration and survives chat URL
 replacement or reload; the query flag remains an older-client fallback. Native panel

@@ -123,6 +123,7 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
     const tools = createNativeHarnessTools({ access, context: input.context, definitions: input.definitions })
     activeToolNames = new Set([...activeToolNames, ...Object.keys(tools)])
     result = await runOverlayHarness({
+      completionCheck: true,
       instructions,
       messages: input.messages, settings: input.settings,
       continuation: input.continuation,

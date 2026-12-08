@@ -338,7 +338,7 @@ export function ExtensionCatalogPage({
 }
 
 /** Confirms deleting a skill or MCP server chosen from a row's menu. */
-export function ExtensionCatalogDeleteDialog({ name, kind, onCancel, onConfirm }: { name: string; kind: 'server' | 'skill'; onCancel: () => void; onConfirm: () => void }) {
+export function ExtensionCatalogDeleteDialog({ name, kind, onCancel, onConfirm }: { name: string; kind: 'server' | 'skill' | 'app'; onCancel: () => void; onConfirm: () => void }) {
   return (
     <AlertDialog open onOpenChange={open => { if (!open) onCancel() }}>
       <AlertDialogContent className="w-[min(440px,calc(100vw-2rem))] p-6">

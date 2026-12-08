@@ -22,6 +22,8 @@ A new turn starts 4px below the header, so a day divider above it is hidden. If 
 reply row shrinks and the browser pulls the list up, `useAgentTurnScroll` restores
 that position until the reader scrolls, clicks or presses a key in the transcript.
 
+While a PR is open or a draft, `convex/agents/threadPullRequestRefresh.ts` also rechecks it (after 1, 3, 10 and 30 minutes, then backing off to 12 hours for about two weeks), because merges by the merge queue, people or shell commands never reach the thread's tool results. One pending check per thread (`pullRequestRefreshJobId`). Convex asks the app server (`POST /api/v1/github/pull-requests`), which reads with a read-only GitHub App installation token, because the app's key stays on Vercel and Convex's shared addresses exhaust GitHub's anonymous limit. A private repository without the app keeps the last state the agent saw.
+
 PR metadata is optional on the conversation and returned through the existing
 caller-owned agent thread bundle. Associations come from successful structured
 GitHub tool results, not assistant prose, arbitrary URLs or search results.

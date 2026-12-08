@@ -1,8 +1,10 @@
+import { useRef, useState, type DragEvent } from 'react'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { agentToolCapabilities } from '@/shared/agents/tool-groups'
 import type { useChatAttachments } from '../useChatAttachments'
 import type { PrivateTurnSettings } from './desktop-chat-transport'
-import { filesNote } from './private-message-files'
+import type { MentionItem } from '@/shared/knowledge/mention-types'
+import { filesNote, mentionsNote } from './private-message-files'
 import type { WorkspaceAgentLike } from './private-thread-types'
 
 /** What the desktop app needs to run a turn of a thread on this computer, or null until a model is chosen. */
@@ -38,13 +40,13 @@ type Document = Parameters<typeof filesNote>[0][number] & { status: string }
  * The message to send from the box: its text, a note naming documents uploaded to Overlay Files (the agent reads them
  * with its Files tools, as in a cloud thread) and its images. Null when there is nothing to send.
  */
-export function privateTurnMessage(input: string, images: readonly Image[], documents: readonly Document[]) {
+export function privateTurnMessage(input: string, images: readonly Image[], documents: readonly Document[], mentions: readonly MentionItem[] = []) {
   if (documents.some((document) => document.status === 'uploading')) return 'uploading' as const
   const text = input.trim()
   const ready = documents.filter((document) => document.status === 'ready')
   if (!text && images.length === 0 && ready.length === 0) return null
   return {
-    text: [text, filesNote(ready)].filter(Boolean).join('\n\n'),
+    text: [text, filesNote(ready), mentionsNote(mentions)].filter(Boolean).join('\n\n'),
     files: images.map((image) => ({ type: 'file' as const, mediaType: image.mimeType, filename: image.name, url: image.dataUrl })),
   }
 }
@@ -90,5 +92,38 @@ export function privateComposer<Capabilities extends { memory: boolean; vectorSe
     hasText: Boolean(input.trim()) || (full && hasFiles),
     memoryEnabled: full && args.memoryEnabled,
     capabilities: full ? args.capabilities : { ...args.capabilities, memory: false, vectorSearch: false },
+  }
+}
+
+/** Files dropped anywhere on the thread join the message, as in a cloud thread. Off for the text-only box. */
+export function usePrivateFileDrop(enabled: boolean, attachments: Pick<ReturnType<typeof useChatAttachments>, 'addImages' | 'addDocumentsFromPicker'>) {
+  const [dragging, setDragging] = useState(false)
+  const depth = useRef(0)
+  if (!enabled) return { dragging: false, dropZoneProps: {} }
+  return {
+    dragging,
+    dropZoneProps: {
+      onDragEnter: (event: DragEvent<HTMLDivElement>) => {
+        event.preventDefault()
+        depth.current++
+        if (event.dataTransfer.types.includes('Files')) setDragging(true)
+      },
+      onDragOver: (event: DragEvent<HTMLDivElement>) => event.preventDefault(),
+      onDragLeave: (event: DragEvent<HTMLDivElement>) => {
+        event.preventDefault()
+        depth.current = Math.max(0, depth.current - 1)
+        if (depth.current === 0) setDragging(false)
+      },
+      onDrop: (event: DragEvent<HTMLDivElement>) => {
+        event.preventDefault()
+        depth.current = 0
+        setDragging(false)
+        const files = Array.from(event.dataTransfer.files ?? [])
+        const images = files.filter((file) => file.type.startsWith('image/'))
+        const documents = files.filter((file) => !file.type.startsWith('image/'))
+        if (images.length) attachments.addImages(images)
+        if (documents.length) attachments.addDocumentsFromPicker(documents)
+      },
+    },
   }
 }

@@ -32,6 +32,7 @@ export const PUBLIC_V1_ROUTE_SECURITY_EXCEPTIONS = {
   '/api/v1/harness/continuation': internalContinuationException(),
   '/api/v1/harness/stalled': internalServiceException(['POST'], 'Internal-secret authenticated stalled-run sweep: reports harness runs whose workflow ended while the run did not.'),
   '/api/v1/work/resume-assignment': internalServiceException(['POST'], 'Internal-secret authenticated dependency release; generation-fenced assignment claim and current permissions/budget are rechecked.'),
+  '/api/v1/github/pull-requests': internalServiceException(['POST'], 'Internal-secret authenticated read of agent threads\' open pull request states through the GitHub App; no state changes.'),
   '/api/v1/github/connect': {
     methods: ['GET'],
     reason: 'Browser navigation that must end in a redirect to GitHub sign-in (or, with install=1, the GitHub App install page), not a JSON envelope.',

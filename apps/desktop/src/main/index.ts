@@ -16,7 +16,6 @@ import { verifyCodeSigning } from './services/security/security-service'
 import { initSentry } from './services/sentry'
 import { settingsService } from './services/settings-service'
 import { isYieldingFocus } from './utils/yield-focus'
-import { placeWindowButtons, WINDOW_BUTTONS } from './window-buttons'
 let main: BrowserWindow | null = null
 function createMain(): BrowserWindow {
   if (main && !main.isDestroyed()) return main
@@ -27,7 +26,7 @@ function createMain(): BrowserWindow {
     minHeight: 500,
     title: 'Overlay',
     titleBarStyle: 'hidden',
-    trafficLightPosition: WINDOW_BUTTONS.titlebar,
+    trafficLightPosition: { x: 14, y: 9 },
     backgroundColor: '#202020',
     webPreferences: remotePreferences(),
     show: false
@@ -39,8 +38,6 @@ function createMain(): BrowserWindow {
     nativeTheme.themeSource = themeSourceForColor(color)
     if (color) main?.setBackgroundColor(color)
   })
-  // A page asks for the buttons in its sidebar; every new page starts with them back in the title bar.
-  main.webContents.on('did-navigate', () => placeWindowButtons(main, 'titlebar'))
   loadWebShell(main)
   main.on('focus', () => main?.webContents.send('overlay-desktop:event', 'window.focus', true))
   main.on('blur', () => main?.webContents.send('overlay-desktop:event', 'window.focus', false))

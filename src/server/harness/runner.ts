@@ -13,6 +13,7 @@ import {
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import {
   buildHarnessInstructions, buildHarnessStepInstructions,
+  HARNESS_COMPLETION_CHECK_MESSAGE, HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS, HARNESS_COMPLETION_CHECK_UNCHANGED,
   HARNESS_CONTROL_TOOLS, harnessProgressFingerprint, hasPendingHarnessAnswer,
 } from './context'
 import { buildHarnessCheckpoint } from './continuity'
@@ -47,6 +48,8 @@ export type HarnessExecutionInput = {
   tools: ToolSet
   settings?: HarnessModelSettings
   continuation?: HarnessRunnerCheckpoint
+  /** Ask once for a check against the request before a run that did real work finishes. */
+  completionCheck?: boolean
 }
 
 export type HarnessExecutionResult = {
@@ -266,6 +269,7 @@ const STAGNATION_RECOVERY_START = 2
 
 type InvocationContinuation =
   | { kind: 'finished'; snapshot: HarnessSnapshot }
+  | { kind: 'completion_check'; answer: string }
   | { kind: 'continue'; stagnantSegments: number; finalAnswerRequired: boolean }
 
 async function finishOrCheckpointInvocation(
@@ -277,6 +281,8 @@ async function finishOrCheckpointInvocation(
   toolNames: ReadonlySet<string>,
   truncatedResponse: boolean,
   stagnantSegments: number,
+  completionCheckDue = false,
+  preCheckAnswer?: string,
 ): Promise<InvocationContinuation> {
   const assignmentIssues = await ports.readAssignmentIssues?.() ?? []
   if (onlyChildrenRemain(state) && !assignmentIssues.length) {
@@ -284,8 +290,13 @@ async function finishOrCheckpointInvocation(
     return { kind: 'continue', stagnantSegments, finalAnswerRequired: false }
   }
   const completionIssues = [...harnessCompletionIssues(state), ...assignmentIssues]
-  const resultSummary = latestFinalAnswerText(runSteps, toolNames)
+  const latestAnswer = latestFinalAnswerText(runSteps, toolNames)
+  // A check that changed nothing keeps the answer it checked as the result.
+  const resultSummary = preCheckAnswer && latestAnswer.trim() === HARNESS_COMPLETION_CHECK_UNCHANGED ? preCheckAnswer : latestAnswer
   const finalAnswerRequired = !truncatedResponse && !completionIssues.length && !resultSummary
+  if (!truncatedResponse && !completionIssues.length && resultSummary && completionCheckDue) {
+    return { kind: 'completion_check', answer: resultSummary }
+  }
   if (!truncatedResponse && !completionIssues.length && resultSummary) {
     const completed = await ports.apply(`finish:${segment}`, {
       type: 'finish', ...(resultSummary ? { resultSummary: resultSummary.slice(0, 8_000) } : {}),
@@ -441,12 +452,14 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
   let invocation = input.continuation?.invocation ?? 0
   let modelCall = input.continuation?.modelCall ?? 0
   let stagnantSegments = input.continuation?.stagnantSegments ?? 0
+  let completionCheckDone = input.continuation?.completionCheckDone ?? false
+  let preCheckAnswer = input.continuation?.preCheckAnswer
   const segmentStartedAt = Date.now()
   const segmentModelCallStart = modelCall
   let pendingApproval = input.continuation?.pendingApproval
   const handoff = async (): Promise<HarnessExecutionResult> => {
     const checkpoint = buildHarnessRunnerCheckpoint({
-      messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse,
+      messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse, completionCheckDone, preCheckAnswer,
       segmentStartedAt: Date.now(), deliverySteps, pendingApproval, toolApprovals: approvals.snapshot(),
       executionOutcomes, authenticatedDenials, stepReceiptIds, publicProgress: { due: publicProgressDue, silentToolBatches },
     })
@@ -558,7 +571,8 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           continuation: segment > 0,
           truncatedResponse,
           assignmentIssues,
-          finalAnswerRequired: !assignmentIssues.length && (finalAnswerRequired || (current.plan.length > 0 && harnessCompletionIssues(current).length === 0)),
+          ...(preCheckAnswer ? { completionCheckActive: true } : {}),
+          finalAnswerRequired: !preCheckAnswer && !assignmentIssues.length && (finalAnswerRequired || (current.plan.length > 0 && harnessCompletionIssues(current).length === 0)),
           ...(stagnantSegments >= STAGNATION_RECOVERY_START
             ? { stagnationRecoveryAttempt: stagnantSegments - STAGNATION_RECOVERY_START + 1 } : {}),
         }
@@ -570,7 +584,8 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           toolNames: Object.keys(tools), toolDefinitions, settings })
         assertPreparedModelAuthority(prepared, input.model.credentialOwnerId)
         current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`)
-        const complete = !assignmentIssues.length && harnessCompletionIssues(current).length === 0 && current.plan.length > 0
+        // During the completion check the model needs its work tools to re-test and fix.
+        const complete = !preCheckAnswer && !assignmentIssues.length && harnessCompletionIssues(current).length === 0 && current.plan.length > 0
         current = await ports.apply(`reserve:${receiptId}`, { type: 'reserve_model', id: receiptId, maxCostMicros: 0 })
         observedState = current
         const activeTools = activeModelTools(current, prepared.activeToolNames, tools, controls, complete)
@@ -711,10 +726,20 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       pendingApproval = { requests: pending, segment }
       continue
     }
+    const workToolCalls = deliverySteps.reduce((count, step) =>
+      count + (step.toolCalls ?? []).filter(item => !controls.has(item.toolName)).length, 0)
     const continuation = await finishOrCheckpointInvocation(
       updatedState, ports, segment, before, invocationSteps,
       toolNames, truncatedResponse, stagnantSegments,
+      input.completionCheck === true && !completionCheckDone && workToolCalls >= HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS,
+      preCheckAnswer,
     )
+    if (continuation.kind === 'completion_check') {
+      completionCheckDone = true
+      preCheckAnswer = continuation.answer
+      messages = [...messages, { role: 'user', content: HARNESS_COMPLETION_CHECK_MESSAGE }]
+      continue
+    }
     if (continuation.kind === 'finished') {
       return withObservedToolOutcomes({ outcome: 'finished', snapshot: continuation.snapshot, messages, steps: deliverySteps, stepReceiptIds }, executionOutcomes, authenticatedDenials)
     }

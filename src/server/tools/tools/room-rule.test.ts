@@ -3,6 +3,7 @@ import 'server-only'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ToolSet } from 'ai'
+import { executeListApps } from './app-executes'
 import { executeListFiles } from './files-executes'
 import { executeGetNote, executeListNotes } from './notes-executes'
 import { executeListAutomations, executeListSkills, executeSearchKnowledge, executeSearchMemory, executeSearchMessages } from './overlay-executes'
@@ -46,6 +47,7 @@ test('the list tools read only the Workspace scope in a shared room, whatever th
     (o: OverlayToolsOptions, scope?: 'personal') => executeListFiles(o, { scope }),
     (o: OverlayToolsOptions, scope?: 'personal') => executeListSkills(o, { scope }),
     (o: OverlayToolsOptions, scope?: 'personal') => executeListAutomations(o, { scope }),
+    (o: OverlayToolsOptions, scope?: 'personal') => executeListApps(o, { scope }),
   ]
   for (const list of lists) {
     const [asked] = await recording(() => list(inRoom, 'personal'))
@@ -176,6 +178,26 @@ test('a Personal item the person included on purpose is reachable by id in a sha
     assert.equal(mine.success, true)
     const other = await executeGetNote(included, { noteId: 'note_other' }) as { success: boolean; error?: string }
     assert.deepEqual(other, { success: false, error: ROOM_PERSONAL_ITEM_ERROR })
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test('archived apps in a shared room name only Workspace apps', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = (async () => Response.json({
+    data: [
+      { _id: 'mine', name: 'My budget', scope: 'personal', updatedAt: 2 },
+      { _id: 'team', name: 'Team board', scope: 'workspace', updatedAt: 1 },
+    ],
+    hasMore: false,
+    nextCursor: null,
+  })) as typeof fetch
+  try {
+    const shared = await executeListApps(inRoom, { archived: true }) as { apps: Array<{ id: string }> }
+    assert.deepEqual(shared.apps.map((app) => app.id), ['team'])
+    const own = await executeListApps(alone, { archived: true }) as { apps: Array<{ id: string }> }
+    assert.deepEqual(own.apps.map((app) => app.id), ['mine', 'team'])
   } finally {
     globalThis.fetch = original
   }

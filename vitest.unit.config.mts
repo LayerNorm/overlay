@@ -51,6 +51,7 @@ export default defineConfig({
       'src/server/app-api/v1/agent-asks/route.test.ts',
       'src/server/billing/provider-budget-check.test.ts',
       'src/server/app-api/v1/transcribe/route.test.ts',
+      'src/server/app-api/v1/github/pull-requests/route.test.ts',
     ],
     exclude: ['**/node_modules/**', '**/dist/**'],
     passWithNoTests: false,

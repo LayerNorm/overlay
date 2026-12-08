@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai'
+import type { MentionItem } from '@/shared/knowledge/mention-types'
 
 /**
  * Documents attached in a thread on this computer are uploaded to Overlay Files, as a cloud thread's are, and the
@@ -14,15 +15,57 @@ export function filesNote(documents: ReadonlyArray<{ name: string; fileIds: read
   return [OPEN, 'Attached in Overlay Files. Read them with your Files tools.', ...lines, CLOSE].join('\n')
 }
 
+/**
+ * What the person @-mentioned, as in a cloud thread's message box: the text keeps `@Name`, and this block, which the
+ * transcript hides, tells the agent what each name is and how to open it with its Overlay tools.
+ */
+const MENTIONS_OPEN = '<overlay-mentions>'
+const MENTIONS_CLOSE = '</overlay-mentions>'
+const MAX_MENTIONS = 20
+
+const MENTION_KIND: Record<MentionItem['type'], string> = {
+  file: 'a file or note in Overlay Files; read it with your Files tools',
+  skill: 'an Overlay skill; load it with load_skill',
+  automation: 'an Overlay automation; see it with list_automations',
+  connector: 'a connected app; use it through your app tools',
+  mcp: 'an MCP server; use it through search_mcp_tools and call_mcp_tool',
+  chat: 'an Overlay chat; read it with read_chat',
+  person: 'a workspace member',
+}
+
+export function mentionsNote(mentions: readonly MentionItem[]): string {
+  const seen = new Set<string>()
+  const lines: string[] = []
+  for (const mention of mentions) {
+    const key = `${mention.type}:${mention.id}`
+    if (seen.has(key) || !mention.id) continue
+    seen.add(key)
+    const kind = mention.type === 'person' && mention.principalType === 'agent'
+      ? 'an Overlay agent; ask it with ask_agent'
+      : MENTION_KIND[mention.type]
+    lines.push(`- @${mention.name.replace(/[\r\n]+/g, ' ')}: ${kind} (id: ${mention.id})`)
+    if (lines.length === MAX_MENTIONS) break
+  }
+  if (lines.length === 0) return ''
+  return [MENTIONS_OPEN, 'The person mentioned these in their message.', ...lines, MENTIONS_CLOSE].join('\n')
+}
+
+/** `raw` without the last `open`…`close` block, and that block's lines. */
+function takeBlock(raw: string, open: string, close: string): { rest: string; lines: string[] } {
+  const start = raw.lastIndexOf(open)
+  const end = start === -1 ? -1 : raw.indexOf(close, start)
+  if (end === -1) return { rest: raw, lines: [] }
+  return { rest: raw.slice(0, start) + raw.slice(end + close.length), lines: raw.slice(start + open.length, end).split('\n') }
+}
+
 /** The person's words, the names of the documents they attached, and their images. */
 export function userMessageContent(message: UIMessage): { text: string; documents: string[]; images: Array<{ url: string; name: string }> } {
   const raw = message.parts.map((part) => part.type === 'text' ? part.text : '').join('\n')
-  const start = raw.lastIndexOf(OPEN)
-  const end = start === -1 ? -1 : raw.indexOf(CLOSE, start)
-  const documents = end === -1 ? [] : raw.slice(start + OPEN.length, end).split('\n')
+  const files = takeBlock(takeBlock(raw, MENTIONS_OPEN, MENTIONS_CLOSE).rest, OPEN, CLOSE)
+  const documents = files.lines
     .filter((line) => line.startsWith('- '))
     .map((line) => line.slice(2).replace(/ \(Overlay Files id: [^)]*\)$/, ''))
-  const text = (end === -1 ? raw : raw.slice(0, start) + raw.slice(end + CLOSE.length)).trim()
+  const text = files.rest.trim()
   const images = message.parts.flatMap((part) => part.type === 'file' && part.mediaType.startsWith('image/') && part.url
     ? [{ url: part.url, name: part.filename ?? 'Image' }]
     : [])
