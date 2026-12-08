@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fix prices in notes rendering as broken math: `$1M ARR … $100M` was read as one italic formula. Notes and shared notes now treat a `$` before a digit as a price unless the text after it holds real math, the same rule chat uses, and the next save stores those prices as plain text.
 - Sidebar page tooltips now open beside the icon instead of covering it, the More button opens its menu only on click, and pages inside the More menu no longer show tooltips that repeat their names.
 - Agents now change existing files by editing only the lines that change instead of rewriting whole files, which cuts the output they pay for. On a coding benchmark subset this lowered cost per task by about 9% with no loss in tasks solved.
 - Agents now check their work against the request once before finishing a task that used tools: they re-test each requirement, fix what is missing, and keep their answer when nothing needed changing. On a coding benchmark subset this took Opus 5.5 from 4 of 10 to 7 of 12 tasks solved.

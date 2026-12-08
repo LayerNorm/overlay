@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   editorHtmlToNoteMarkdown,
+  escapeCurrencyDollars,
   isLegacyNoteHtml,
   noteMarkdownToEditorHtml,
   toCanonicalNoteMarkdown,
@@ -171,9 +172,28 @@ test('dollar signs in table cells are escaped so they never read back as math', 
 })
 
 test('inline math holding a pipe keeps a table row intact across saves', () => {
-  const html = '<table><tbody><tr><th><p>A</p></th><th><p>B</p></th></tr><tr><td><p><span data-type="inline-math" data-latex="16 |"></span>x</p></td><td><p></p></td></tr></tbody></table>'
+  const html = '<table><tbody><tr><th><p>A</p></th><th><p>B</p></th></tr><tr><td><p><span data-type="inline-math" data-latex="a |"></span>x</p></td><td><p></p></td></tr></tbody></table>'
   const markdown = editorHtmlToNoteMarkdown(html)
   const again = editorHtmlToNoteMarkdown(noteMarkdownToEditorHtml(markdown))
   assert.equal(again, markdown)
-  assert.match(noteMarkdownToEditorHtml(markdown), /data-latex="16 \|"/)
+  assert.match(noteMarkdownToEditorHtml(markdown), /data-latex="a \|"/)
+})
+
+test('prices are text, not math, while real math still renders', () => {
+  const prose = noteMarkdownToEditorHtml('**Goal:** reach $1M ARR. **Owner:** me ($100M team).\n\n| ACV | $100K (range $50K to $250K) |\n| --- | --- |\n| n | 10 at $100K, or 20 at $50K |\n')
+  assert.doesNotMatch(prose, /inline-math/)
+  assert.match(prose, /reach \$1M ARR\./)
+  assert.match(prose, /\$100K \(range \$50K to \$250K\)/)
+
+  const math = noteMarkdownToEditorHtml('Solve $2x + 1 = 5$, cost $1.1 \\times 100$, and $x^2$ for $5.\n\n`$5 and $6`\n\n$$\n\\sum_{i=1}^n x_i\n$$\n')
+  assert.match(math, /data-latex="2x \+ 1 = 5"/)
+  assert.match(math, /data-latex="1.1 \\times 100"/)
+  assert.match(math, /data-latex="x\^2"/)
+  assert.match(math, /for \$5\./)
+  assert.match(math, /<code>\$5 and \$6<\/code>/)
+  assert.match(math, /data-type="block-math"/)
+
+  const saved = editorHtmlToNoteMarkdown(noteMarkdownToEditorHtml('reach $1M and $2M'))
+  assert.equal(saved, 'reach \\$1M and \\$2M\n')
+  assert.equal(escapeCurrencyDollars('`$1 $2`'), '`$1 $2`')
 })

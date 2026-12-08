@@ -7,7 +7,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
-import { toCanonicalNoteMarkdown } from '@overlay/app-core/note-markdown'
+import { escapeCurrencyDollars, toCanonicalNoteMarkdown } from '@overlay/app-core/note-markdown'
 import type { SharedFile } from '@/app/share/f/[token]/page'
 
 function formatBytes(bytes: number | null): string {
@@ -38,7 +38,7 @@ function PreviewBody({ file, token }: { file: SharedFile; token: string }) {
           remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={[rehypeRaw, [rehypeSanitize, noteSchema], rehypeKatex]}
         >
-          {toCanonicalNoteMarkdown(file.content)}
+          {escapeCurrencyDollars(toCanonicalNoteMarkdown(file.content))}
         </ReactMarkdown>
       </article>
     )
