@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents now change existing files by editing only the lines that change instead of rewriting whole files, which cuts the output they pay for. On a coding benchmark subset this lowered cost per task by about 9% with no loss in tasks solved.
 - Agents now check their work against the request once before finishing a task that used tools: they re-test each requirement, fix what is missing, and keep their answer when nothing needed changing. On a coding benchmark subset this took Opus 5.5 from 4 of 10 to 7 of 12 tasks solved.
 - Fix agent threads showing a pull request as Open after it was merged or closed outside the thread, such as by the merge queue. Open and draft pull requests are now rechecked on GitHub through the Overlay GitHub App, about a minute after they are recorded and then less often for two weeks; private repositories without the app still update only when the agent checks them.
 - Personal and Workspace switches feel instant: the sidebar highlights the scope you clicked before the page loads, the other scope's version of the page is prefetched while you read, and returning to a scope you left in the last 30 seconds reuses the cached page instead of a fresh server render. Live data still arrives through Convex subscriptions, so a reused page never shows stale content.
