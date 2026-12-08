@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Sidebar page tooltips now open beside the icon instead of covering it, the More button opens its menu only on click, and pages inside the More menu no longer show tooltips that repeat their names.
 - Agents now change existing files by editing only the lines that change instead of rewriting whole files, which cuts the output they pay for. On a coding benchmark subset this lowered cost per task by about 9% with no loss in tasks solved.
 - Agents now check their work against the request once before finishing a task that used tools: they re-test each requirement, fix what is missing, and keep their answer when nothing needed changing. On a coding benchmark subset this took Opus 5.5 from 4 of 10 to 7 of 12 tasks solved.
 - Fix agent threads showing a pull request as Open after it was merged or closed outside the thread, such as by the merge queue. Open and draft pull requests are now rechecked on GitHub through the Overlay GitHub App, about a minute after they are recorded and then less often for two weeks; private repositories without the app still update only when the agent checks them.

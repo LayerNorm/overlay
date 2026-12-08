@@ -137,10 +137,12 @@ test('chat sections each list their own items and headers only open or close', (
   assert.doesNotMatch(newChannelAction, /opacity-0|group-hover\/section/)
 })
 
-test('collapsed shows icons only, with labels as titles', () => {
+test('collapsed shows icons only, named for screen readers, with side tooltips instead of native titles', () => {
   const html = render({ collapsed: true })
   assert.doesNotMatch(html, /<span>Work<\/span>/)
-  assert.match(html, /title="Work"/)
+  assert.match(html, /aria-label="Work"/)
+  // A native title would be restyled into a tooltip above the icon; page tooltips open to the side instead.
+  assert.doesNotMatch(html, /title="(Work|Chats|More)"/)
   assert.doesNotMatch(html, /aria-label="Mode"/)
   assert.doesNotMatch(html, /Direct messages/)
 })
