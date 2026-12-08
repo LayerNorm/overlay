@@ -6,6 +6,7 @@ import { agentRunResourceRequestValidator } from './harness/resourceValidators'
 import { defineSchema, defineTable } from 'convex/server'
 import { userMessageMetadata } from './lib/userMessageMetadata'
 import { v } from 'convex/values'
+import { trialRefusal } from './billing/lib/trialRefusal'
 import { nativePolicySnapshotValidator } from './lib/nativePolicySchema'
 import { threadPullRequestValidator } from './lib/threadPullRequests'
 import { folderCopyEntryValidator, folderCopyFolderValidator, threadWorkValidator } from './lib/threadWork'
@@ -109,6 +110,8 @@ export default defineSchema({
     planKind: v.union(v.literal('free'), v.literal('paid')),
     planVersion: v.literal('variable_v2'),
     planAmountCents: v.number(),
+    /** Personal or Teams (`effectivePaidPlanTier`); plans from before tiers have none and are Personal. */
+    planTier: v.optional(v.union(v.literal('personal'), v.literal('teams'))),
     markupBasisPoints: v.number(),
     status: v.union(
       v.literal('active'),
@@ -128,6 +131,13 @@ export default defineSchema({
     paidInvoiceId: v.optional(v.string()),
     cancelAtPeriodEnd: v.optional(v.boolean()),
     providerEventCreatedAt: v.optional(v.number()),
+    /** Trial credit still in the balance's institutional grant; removed when the first paid period is funded. */
+    trialGrantMicros: v.optional(v.number()),
+    /** The Stripe subscription whose trial started here: a workspace gets one. */
+    trialSubscriptionId: v.optional(v.string()),
+    trialEndsAt: v.optional(v.number()),
+    /** Why the latest trial checkout was canceled without a charge. */
+    trialRefused: v.optional(trialRefusal),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -135,6 +145,12 @@ export default defineSchema({
     .index('by_providerCustomerId', ['providerCustomerId'])
     .index('by_providerSubscriptionId', ['providerSubscriptionId'])
     .index('by_status_updatedAt', ['status', 'updatedAt']),
+
+  /** Cards that have had a free trial, as a hash of Stripe's card fingerprint: each card gets one, on any account. */
+  billingTrialCards: defineTable({
+    cardHash: v.string(),
+    createdAt: v.number(),
+  }).index('by_cardHash', ['cardHash']),
 
   billingAutoTopUpIntents: defineTable({
     billingAccountId: v.string(),
@@ -298,7 +314,7 @@ export default defineSchema({
   mcpGrants: defineTable({
     userId: v.string(),
     workspaceId: v.string(),
-    access: v.union(v.literal('read'), v.literal('write'), v.literal('full')),
+    access: v.union(v.literal('read'), v.literal('write'), v.literal('full'), v.literal('admin')),
     kind: v.union(v.literal('oauth'), v.literal('token')),
     clientName: v.string(),
     clientId: v.optional(v.string()),
@@ -407,6 +423,10 @@ export default defineSchema({
     displayNameOverride: v.optional(v.string()),
     photoObjectKey: v.optional(v.string()),
     lastLoginAt: v.optional(v.number()),
+    /** When this person started their one free trial; more workspaces never add another. */
+    workspaceTrialStartedAt: v.optional(v.number()),
+    /** The billing account their trial is on, so deleting the person can cancel it before it charges their card. */
+    workspaceTrialBillingAccountId: v.optional(v.string()),
     /** Personalized empty-state prompts; refreshed daily (UTC) via /api/v1/chat-suggestions. */
     chatStarterPrompts: v.optional(v.array(v.string())),
     chatStarterDay: v.optional(v.string()),
@@ -995,6 +1015,28 @@ export default defineSchema({
       filterFields: ['userId', 'workspaceId'],
     }),
 
+  // Extensions > Apps: small single-file HTML apps (custom UI) that people and agents build and open in Overlay.
+  apps: defineTable({
+    // Personal / Workspace / Archived. Absent `scope` means personal.
+    scope: v.optional(v.union(v.literal('personal'), v.literal('workspace'))),
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
+    archivedFromScope: v.optional(v.union(v.literal('personal'), v.literal('workspace'))),
+    workspaceId: v.optional(v.string()),
+    userId: v.string(),
+    name: v.string(),
+    description: v.string(),
+    /** The whole app: one HTML document with inline CSS and JS. Served sandboxed, off the app origin. */
+    html: v.string(),
+    /** Who wrote it: a person in the editor, or an agent with save_app. */
+    origin: v.optional(v.union(v.literal('user'), v.literal('agent'))),
+    conversationId: v.optional(v.string()),
+    version: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('by_workspaceId_scope_archivedAt', ['workspaceId', 'scope', 'archivedAt']).index('by_workspaceId_userId_archivedAt', ['workspaceId', 'userId', 'archivedAt'])
+    .index('by_workspaceId', ['workspaceId']).index('by_userId', ['userId']),
+
   personalChiefIdentities: defineTable({
     userId: v.string(),
     name: v.string(),
@@ -1402,8 +1444,14 @@ export default defineSchema({
     // chats and on automation-owned threads.
     agentId: v.optional(v.string()),
     pullRequests: v.optional(v.array(threadPullRequestValidator)),
+    /** The pending GitHub re-check for this thread's open PRs (convex/agents/threadPullRequestRefresh.ts). */
+    pullRequestRefreshJobId: v.optional(v.id('_scheduled_functions')),
     // Agent threads: the computer that runs the thread and the folders chosen for it (internal/develop/thread-folders.md).
     work: v.optional(threadWorkValidator),
+    /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
+    continuedFrom: v.optional(v.id('localThreadCopies')),
+    /** One of the person's computers they let this cloud thread use, when the agent first asked. */
+    allowedComputerId: v.optional(v.string()),
     dmIdentityKey: v.optional(v.string()),
     channelSlug: v.optional(v.string()),
     channelVisibility: v.optional(v.union(v.literal('public'), v.literal('private'))),
@@ -1653,6 +1701,8 @@ export default defineSchema({
     conversationId: v.id('conversations'),
     userId: v.string(),
     nativeSubmittedAt: v.optional(v.number()),
+    /** The person sent this themselves, signed in to Overlay (`markSentDirectly`). Anything else leaves it unset. */
+    sentDirectly: v.optional(v.boolean()),
     nativeRunId: v.optional(v.id('conversationAgentRuns')),
     nativeProgressSequence: v.optional(v.number()),
     publicStreamCheckpoint: v.optional(v.object({
@@ -1874,7 +1924,31 @@ export default defineSchema({
     .index('by_conversationId_createdAt', ['conversationId', 'createdAt'])
     .index('by_conversationId_threadRootMessageId_createdAt', ['conversationId', 'threadRootMessageId', 'createdAt'])
     .index('by_conversationId_status_updatedAt', ['conversationId', 'status', 'updatedAt'])
-    .index('by_status_updatedAt', ['status', 'updatedAt']),
+    .index('by_status_updatedAt', ['status', 'updatedAt'])
+    // An agent searching its own thread. Convex fills it from existing rows when the schema is deployed.
+    .searchIndex('search_content', {
+      searchField: 'content',
+      filterFields: ['conversationId', 'threadRootMessageId'],
+    }),
+
+  // What agents remember of older messages, per reading context. See convex/lib/threadSummaries.ts.
+  threadSummaries: defineTable({
+    conversationId: v.id('conversations'),
+    /** `threadSummaryScopeKey`: the main timeline, one reply thread, or one model's view of a personal chat. */
+    scopeKey: v.string(),
+    summary: v.string(),
+    /** The last message the summary covers. Unset until the first batch is saved. */
+    through: v.optional(v.object({ createdAt: v.number(), creationTime: v.number() })),
+    /** The one writer allowed to save next. Changing or deleting a message in its range removes it. */
+    claim: v.optional(v.object({
+      id: v.string(),
+      expiresAt: v.number(),
+      through: v.object({ createdAt: v.number(), creationTime: v.number() }),
+    })),
+    /** The last claim that saved, so a replayed save is a no-op instead of a second write. */
+    lastClaimId: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index('by_conversationId_scopeKey', ['conversationId', 'scopeKey']),
 
   remoteMessageTextChunks: defineTable({
     messageId: v.id('conversationMessages'),
@@ -1944,7 +2018,9 @@ export default defineSchema({
     .index('by_workspaceId_userId', ['workspaceId', 'userId'])
     .index('by_userId', ['userId'])
     .index('by_userId_clientId', ['userId', 'clientId'])
-    .index('by_userId_updatedAt', ['userId', 'updatedAt']),
+    .index('by_userId_updatedAt', ['userId', 'updatedAt'])
+    // Live memories (not deleted or replaced) in a workspace, for the Free plan's memory limit.
+    .index('by_workspaceId_live', ['workspaceId', 'deletedAt', 'supersededAt']),
 
   // Compiled owner profile — a stable, model-synthesized "who is this" block
   // regenerated periodically instead of injecting raw top-N memories.
@@ -2907,6 +2983,10 @@ export default defineSchema({
     filesystemGrant: v.optional(v.any()), approvedByUserId: v.optional(v.string()),
     approvedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()), createdAt: v.number(), updatedAt: v.number(),
+    /** Its owner turned it off in Settings → Computers: no thread or automation may use it until they turn it on. */
+    pausedAt: v.optional(v.number()),
+    /** Agents whose automations may use it without asking (Settings → Computers). */
+    automationAgentIds: v.optional(v.array(v.string())),
   }).index('by_environmentId', ['environmentId'])
     .index('by_workspaceId', ['workspaceId'])
     .index('by_workspaceId_status', ['workspaceId', 'status'])
@@ -3003,6 +3083,27 @@ export default defineSchema({
   }).index('by_workspaceId', ['workspaceId'])
     .index('by_workspaceId_installationId', ['workspaceId', 'installationId']),
 
+  /**
+   * A thread on someone's computer that they synced (internal/develop/private-threads.md): a copy only they can read,
+   * kept up to date by the desktop app after each turn. It can be read on any device and continued in the cloud.
+   */
+  localThreadCopies: defineTable({
+    workspaceId: v.string(), userId: v.string(), agentId: v.string(), localThreadId: v.string(),
+    title: v.string(), environmentId: v.optional(v.string()),
+    /** Thread only, or the thread and its folder mirrored into Overlay Files after each turn. */
+    folderMode: v.union(v.literal('thread'), v.literal('folder')),
+    folderName: v.optional(v.string()), filesFolderId: v.optional(v.string()),
+    /** JSON: each mirrored file's hash and its Overlay file, so the next mirror uploads only what changed. */
+    filesManifest: v.optional(v.string()),
+    messageCount: v.number(), createdAt: v.number(), updatedAt: v.number(),
+  }).index('by_workspaceId_userId_updatedAt', ['workspaceId', 'userId', 'updatedAt'])
+    .index('by_userId_localThreadId', ['userId', 'localThreadId']),
+
+  /** One message of a synced thread, as the desktop app stores it (an AI SDK UI message, serialized). */
+  localThreadCopyMessages: defineTable({
+    copyId: v.id('localThreadCopies'), position: v.number(), messageId: v.string(), body: v.string(),
+  }).index('by_copyId_position', ['copyId', 'position']),
+
   agentLocalToolCalls: defineTable({
     callId: v.string(), workspaceId: v.string(), environmentId: v.string(), requestedByUserId: v.string(),
     agentId: v.optional(v.string()), toolName: v.string(), request: v.any(),
@@ -3082,6 +3183,7 @@ export default defineSchema({
   }).index('by_runId_stepId', ['runId', 'stepId'])
     .index('by_runId', ['runId']),
 
+  // No longer written: nothing read it. Clear its rows in batches before dropping the table.
   harnessPlanRevisions: defineTable({
     runId: v.string(),
     planRevision: v.number(),

@@ -24,6 +24,9 @@ export class ConvexConnectedAgentRepository implements ConnectedAgentRepository 
   redeemEnrollmentSession(input: Parameters<ConnectedAgentRepository['redeemEnrollmentSession']>[0]) {
     return controlMutationNullable<Awaited<ReturnType<ConnectedAgentRepository['redeemEnrollmentSession']>>>('redeemEnrollmentSessionByServer', input)
   }
+  browserRulesReady() {
+    return controlQuery<boolean>('browserRulesReadyByServer', {})
+  }
   listEnvironments(input: Parameters<ConnectedAgentRepository['listEnvironments']>[0]) {
     return controlQuery<AgentEnvironment[]>('listEnvironmentsByServer', input)
   }

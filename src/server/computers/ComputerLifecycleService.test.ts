@@ -118,6 +118,25 @@ test('an idle Computer with a terminal session still running keeps running so th
   assert.equal(fixture.instances[0]?.stops, 0)
 })
 
+test('checking a job never wakes a stopped Computer, even when its record still says ready', async () => {
+  const fixture = lifecycleFixture()
+  const computer = await fixture.service.provision({
+    actorUserId: 'user-1', workspaceId: 'ws-1', ownerType: 'user', ownerId: 'user-1', size: 'default',
+  })
+  const instance = fixture.instances[0]!
+  let reads = 0
+  const read = async () => { reads += 1; return 'read' }
+  const activeBefore = (await fixture.repository.get(computer.id))?.lastActiveAt
+  assert.equal(await fixture.service.peek(computer, read), 'read')
+  assert.equal((await fixture.repository.get(computer.id))?.lastActiveAt, activeBefore)
+
+  instance.state = 'stopped'
+  assert.equal(await fixture.service.peek(computer, read), null)
+  assert.equal(await fixture.service.peek({ ...computer, status: 'stopped' }, read), null)
+  assert.equal(instance.state, 'stopped')
+  assert.equal(reads, 1)
+})
+
 test('an idle Computer past its session window still stops through the idle path', async () => {
   const fixture = lifecycleFixture()
   const computer = await fixture.service.provision({

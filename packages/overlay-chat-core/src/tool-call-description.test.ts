@@ -49,6 +49,12 @@ test('file writes show created or edited with line counts', () => {
     { created: false, linesAdded: 20, linesRemoved: 6 }),
   { verb: 'Edited', target: 'WorkTaskComposer.tsx', title: 'x/WorkTaskComposer.tsx', added: 20, removed: 6 })
   assert.equal(describeToolCall('computer_write_file', { path: 'a.ts', contents: 'x' })?.verb, 'Writing')
+  assert.deepEqual(done('computer_edit_file', { path: '/w/a.ts' }, { success: true, created: false, linesAdded: 3, linesRemoved: 1 }),
+    { verb: 'Edited', target: 'a.ts', title: '/w/a.ts', added: 3, removed: 1 })
+  assert.equal(describeToolCall('computer_edit_file', { path: 'a.ts' })?.verb, 'Editing')
+  assert.deepEqual(done('computer_view_image', { path: '/w/shot.png' }, { success: true }), { verb: 'Viewed', target: 'shot.png', title: '/w/shot.png' })
+  assert.deepEqual(describeToolCall('harness_wait', { seconds: 600 }), { verb: 'Waiting', target: 'up to 10 minutes' })
+  assert.deepEqual(done('harness_wait', { seconds: 600 }, { status: 'job_ended', waitedSeconds: 60 }), { verb: 'Waited', target: '1 minute' })
 })
 
 test('created Overlay files carry their id so the row can open them', () => {
@@ -101,4 +107,18 @@ test('saving an API file reads as a save to Files', () => {
   assert.deepEqual(done('save_api_file', { runId: 'r', url: 'https://x/model.glb' }, { success: true, fileId: 'f1', name: 'mug.glb' }),
     { verb: 'Saved', target: 'mug.glb', detail: 'to Files', fileId: 'f1' })
   assert.equal(done('save_api_file', { runId: 'r', url: 'https://x/model.glb' }, { success: false, error: 'not_in_output' })?.fileId, undefined)
+})
+
+test('search, check and explore rows say what they did', () => {
+  assert.deepEqual(done('computer_search', { path: '/repo/src', pattern: 'useChat' }),
+    { verb: 'Searched', target: '/repo/src', detail: 'for “useChat”', title: '/repo/src' })
+  assert.deepEqual(done('computer_search', { path: '/repo', glob: '*.md' }),
+    { verb: 'Listed', target: '/repo', detail: '*.md', title: '/repo' })
+  assert.deepEqual(done('computer_check', { paths: ['/repo/src/a.ts'] }, { success: true, checked: 1, errors: 2 }),
+    { verb: 'Checked', target: 'a.ts', title: '/repo/src/a.ts', detail: '2 errors' })
+  assert.deepEqual(done('computer_check', {}, { success: true, checked: 3, errors: 0 }),
+    { verb: 'Checked', target: '3 files', detail: 'no errors' })
+  assert.equal(describeToolCall('computer_check', {}, undefined, 'running')?.target, 'changed files')
+  assert.deepEqual(done('explore', { question: 'Where is\n  auth handled?' }),
+    { verb: 'Explored', target: 'Where is auth handled?', title: 'Where is\n  auth handled?' })
 })

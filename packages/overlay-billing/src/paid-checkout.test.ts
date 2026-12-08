@@ -53,3 +53,109 @@ test('a foreign workspace, customer, subscription or price cannot activate billi
   const foreignPrice = fixture(); foreignPrice.subscription.items!.data![0]!.price!.id = 'other_price'
   await assert.rejects(foreignPrice.verify(), /Unexpected subscription price/)
 })
+
+function trialFixture(status = 'trialing', change: Partial<StripeSubscription> = {}) {
+  const created: Record<string, unknown>[] = []
+  const updates: unknown[][] = []
+  const subscription: StripeSubscription = { id: 'sub_trial', status, metadata: { billingAccountId: 'ba_paid' }, ...change }
+  const session: StripeCheckoutSession = { id: 'cs_trial', url: 'https://stripe.test/checkout', status: 'complete', mode: 'subscription',
+    payment_status: 'no_payment_required', subscription: 'sub_trial',
+    metadata: { kind: 'paid_plan', trial: 'true', billingAccountId: 'ba_paid', workspaceId: 'ws_paid' } }
+  const provider = new StripeBillingProvider({ stripe: {
+    checkout: { sessions: { async create(params) { created.push(params); return session }, async retrieve() { return session } } },
+    billingPortal: { sessions: { async create() { return { id: 'portal', url: 'https://stripe.test/portal' } } } },
+    subscriptions: { async retrieve() { return subscription }, async cancel() {},
+      async update(...args) { updates.push(args); return subscription } },
+  }, baseUrl: 'https://overlay.test', paidPlanPriceId: 'price_paid' })
+  return { provider, created, updates, session }
+}
+
+test('trial checkout always saves a card, charges nothing yet and says what happens next', async () => {
+  const { provider, created } = trialFixture()
+  const checkout = { userId: 'user', planAmountCents: 800, topUpAmountCents: 800 }
+  await provider.createCheckoutSession({ ...checkout, trialDays: 3 })
+  await provider.createCheckoutSession(checkout)
+  const [trial, plain] = created as Array<Record<string, any>> // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.equal(trial!.subscription_data.trial_period_days, 3)
+  assert.equal(trial!.subscription_data.metadata.trial, 'true')
+  assert.deepEqual(trial!.subscription_data.trial_settings, { end_behavior: { missing_payment_method: 'cancel' } })
+  assert.equal(trial!.payment_method_collection, 'always')
+  assert.deepEqual(trial!.payment_method_types, ['card'])
+  assert.deepEqual(trial!.wallet_options, { link: { display: 'never' } })
+  assert.equal(plain!.wallet_options, undefined)
+  assert.equal(trial!.allow_promotion_codes, undefined)
+  assert.match(trial!.custom_text.submit.message, /won't be charged today.*3 days.*\$8 a month/)
+  assert.equal(plain!.subscription_data.trial_period_days, undefined)
+  assert.equal(plain!.subscription_data.metadata.trial, undefined)
+  assert.equal(plain!.allow_promotion_codes, true)
+})
+
+test('a trial checkout is never evidence of payment, and belongs to one workspace', async () => {
+  const { provider, session } = trialFixture()
+  const verify = (workspaceId = 'ws_paid') => provider.verifyCheckoutSession({ sessionId: 'cs_trial', kind: 'paid_plan', billingAccountId: 'ba_paid', workspaceId, userId: 'user' })
+  assert.deepEqual(await verify(), { providerSessionId: 'cs_trial', providerSubscriptionId: 'sub_trial', trial: true })
+  await assert.rejects(verify('ws_other'), /Session mismatch/)
+  session.status = 'open'
+  await assert.rejects(verify(), /Payment not completed/)
+})
+
+test('ending a trial early charges the full price, only for that account and only while it is a trial', async () => {
+  const end = (f: ReturnType<typeof trialFixture>, billingAccountId = 'ba_paid') => f.provider.endTrialNow({ subscriptionId: 'sub_trial', billingAccountId })
+  const trial = trialFixture()
+  await assert.rejects(end(trial, 'ba_other'), /mismatch/)
+  assert.deepEqual(trial.updates, [])
+  assert.equal(await end(trial), 'charged')
+  assert.deepEqual(trial.updates[0]!.slice(0, 2), ['sub_trial', { trial_end: 'now', proration_behavior: 'none', payment_behavior: 'error_if_incomplete' }])
+  assert.match((trial.updates[0]![2] as { idempotencyKey: string }).idempotencyKey, /^overlay_end_trial_sub_trial_\d+$/)
+  const active = trialFixture('active')
+  assert.equal(await end(active), 'over')
+  // Canceled in Stripe before our webhook arrives.
+  for (const change of [{ cancel_at_period_end: true }, { cancel_at: 2_000 }]) {
+    const canceled = trialFixture('trialing', change)
+    assert.equal(await end(canceled), 'canceled')
+    assert.deepEqual(canceled.updates, [])
+  }
+  assert.deepEqual(active.updates, [])
+})
+
+test('a new plan checkout closes the workspace’s other open one, and does not open if that fails', async () => {
+  const calls: string[] = []
+  const open = [{ id: 'cs_plan', mode: 'subscription' }, { id: 'cs_topup', mode: 'payment' }] as StripeCheckoutSession[]
+  let paying = false
+  const provider = new StripeBillingProvider({ stripe: {
+    checkout: { sessions: {
+      async create() { calls.push('create'); return { id: 'cs_new', url: 'https://stripe.test/checkout' } },
+      async list(params) { assert.deepEqual(params, { customer: 'cus_1', status: 'open', limit: 100 }); return { data: open } },
+      async expire(id) { if (paying) throw new Error('being paid'); calls.push(`expire ${id}`) },
+    } },
+    billingPortal: { sessions: { async create() { return { id: 'portal', url: 'https://stripe.test/portal' } } } },
+    customers: { async create() { return { id: 'cus_1' } }, async retrieve() { return { id: 'cus_1' } } },
+  }, baseUrl: 'https://overlay.test', paidPlanPriceId: 'price_paid' })
+  const checkout = () => provider.createCheckoutSession({ userId: 'user', billingAccountId: 'ba_paid', planAmountCents: 800, topUpAmountCents: 800 })
+  await checkout()
+  assert.deepEqual(calls, ['expire cs_plan', 'create'])
+  paying = true
+  await assert.rejects(checkout(), /being paid/)
+  assert.deepEqual(calls, ['expire cs_plan', 'create'])
+})
+
+test('changing plan settles the difference now and accepts a subscription from before workspace billing', async () => {
+  const updates: Array<{ id: string; params: Record<string, unknown> }> = []
+  const make = (metadata: Record<string, string>) => new StripeBillingProvider({ stripe: {
+    checkout: { sessions: { async create() { throw new Error('unused') }, async retrieve() { throw new Error('unused') } } },
+    billingPortal: { sessions: { async create() { return { id: 'portal', url: 'https://stripe.test/portal' } } } },
+    subscriptions: {
+      async retrieve(id: string) { return { id, status: 'active', metadata, items: { data: [{ id: 'si_1', quantity: 8 }] } } },
+      async update(id: string, params: Record<string, unknown>) { updates.push({ id, params }); return { id, status: 'active' } },
+    },
+  } as never, baseUrl: 'https://overlay.test', paidPlanPriceId: 'price_paid', normalizePlanAmountCents: value => value })
+  const change = (metadata: Record<string, string>) => make(metadata).changePlan({ subscriptionId: 'sub_1', billingAccountId: 'ba_1', planTier: 'teams', planAmountCents: 5_000 })
+  assert.deepEqual(await change({ billingAccountId: 'ba_1' }), { planAmountCents: 5_000, quantity: 50, status: 'active' })
+  assert.equal(updates[0]?.params.proration_behavior, 'always_invoice')
+  // Started before workspace billing: no billingAccountId yet, so Change plan adds it.
+  await change({ userId: 'person_1' })
+  assert.equal((updates[1]?.params.metadata as Record<string, string>).billingAccountId, 'ba_1')
+  assert.equal((updates[1]?.params.metadata as Record<string, string>).overlayPlanTier, 'teams')
+  await assert.rejects(change({ billingAccountId: 'ba_other' }), /Subscription mismatch/)
+  assert.equal(updates.length, 2)
+})

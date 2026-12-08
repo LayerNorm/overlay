@@ -2,6 +2,8 @@
 
 Every surface builds its tools through one pipeline (`prepareActTooling`, `src/server/app-api/v1/conversations/act/tooling.ts`), then narrows them. Overlay's own tools are defined in `src/server/tools/tools/build.ts` and registered in `packages/overlay-tools-core/src/policy.ts` (`OVERLAY_TOOL_IDS`); an agent holds them through **tool groups** (`src/shared/agents/tool-groups.ts`).
 
+The + menu's **Web search**, **Computer browser** and **Generate media** ask for a tool; they never add to an agent's grant. In agent threads the request is added to the run's instructions (`agentToolRequestsPrompt`). In personal chat, Computer browser and Generate media also offer their tools for that turn, and workspace policy is still applied on every step.
+
 ## Overlay tools, by group
 
 One toggle per thing a person would recognise. Reading and writing the same kind of thing share a group (files and notes are both workspace files), as do images and video, and asking and editing agents. Access levels that need a read-only cut, such as outside-app Read only, list read tools explicitly (`READ_TOOL_IDS` in `src/shared/mcp/access.ts`) instead of relying on group boundaries.
@@ -12,12 +14,15 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Files (files, folders and notes; read and write) | `search_knowledge`, `search_in_files`, `list_files`, `read_file`, `write_file`, `create_folder`, `move_file`, `move_to_workspace`, `archive_item`, `restore_item`, `list_notes`, `get_note`, `create_note`, `append_to_note`, `replace_note_section`, `edit_note`, `update_note`, `delete_note` |
 | Tasks | `list_tasks`, `get_task`, `create_task`, `update_task`, `comment_on_task`, `archive_task`, `restore_task` |
 | Skills | `list_skills`, `find_skills`, `load_skill`, `search_skill_registries`, `save_skill`, `draft_skill_from_chat` |
+| Apps | `list_apps`, `get_app`, `save_app`, `update_app` |
 | Automations | `list_automations`, `draft_automation_from_chat`, `create_automation`, `update_automation`, `pause_automation`, `delete_automation` |
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
 | Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
-| Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
-| Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (never offered to outside apps), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
+| Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_edit_file`, `computer_view_image`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_ui` (the person's Mac only), `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
+| Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
+| Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (offered to outside apps only at Admin), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
 | Chat only | `present_generated_ui` (renders a draft or connect card in the chat) |
+| This thread (every cloud run in a conversation, never granted; see `thread-memory.md`) | `search_thread_history`, `read_thread_history` |
 
 Not tool ids but granted as capabilities:
 
@@ -33,13 +38,34 @@ request selects these Computer tools; it cannot bypass Computer availability or
 approvals. Old saved browser-only grants do not automatically gain Computer
 permissions.
 
-Every `computer_*` tool except `computer_recording` also runs on the user's own connected Mac (Settings →
+`computer_ui` uses apps on the person's Mac through their accessibility tree (agent-desktop in the Agent Host; see
+`local-computer.md`). The agent takes a `snapshot` of one app or window (or uses `find`), then acts on a ref from it:
+`click`, `type`, `set_value`, `select`, `toggle`, `expand`, `collapse` or `scroll`; `press` sends keys, and `apps`,
+`windows`, `focus` and `launch` find and open apps. Ref actions don't move the pointer or take focus, and `launch` opens an app without bringing it forward;
+agent-desktop's own cursor shows each action on screen. Typing, values and
+keys need approval in Ask. A click, choice or switch on a control whose name looks like sending, posting, buying or
+deleting is held until the agent passes `confirm: true`, which then needs approval like a risky `computer_input`
+click. Trees are marked as untrusted for the model and never logged. Without a target it goes to the Mac; on a cloud
+Computer it answers `not_available_here`. It joined the computer groups through `LATER_GROUP_MEMBERS`. Screenshots and
+`computer_input` stay as the fallback when a tree is empty or unclear.
+
+Every `computer_*` tool except `computer_recording` and `computer_ui` also runs on the user's own connected Mac (Settings →
 Desktop → This Mac) through its Agent Host. Each takes an optional `target`:
 `local` for the Mac, `cloud` for the cloud Computer; without one a bound cloud
 Computer is used and the Mac is the fallback. A connected Mac also makes the
 computer tools available in personal chat. Approvals are the same on both;
 automations never use the Mac, and only the person who approved the Mac can use
 it. See `local-computer.md`.
+
+`chrome_browser` uses the person's own Chrome through the Overlay extension (`chrome-extension.md`). It is offered in
+personal chat while their browser is online or when they ask for "my browser" or Chrome, and to agents holding the Your browser group (new agents by default;
+older full-toolbox agents that still list the retired browser tool gain it through `LATER_GROUP_MEMBERS`; for others, turn the group on). Only the person who connected the browser can use
+it, and only for a request they sent themselves from a signed-in session. Rooms others can read, automations
+(agent-owned too), agents asked by other agents, Work tasks, Slack, API keys and outside apps cannot use it. Rooms,
+automations in chat, MCP and private threads are not offered the tool. Every call is checked again from the saved
+message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys and clicks with
+`confirm: true` need approval when permissions are Ask. Separately, Chrome asks before each new site, and no server
+setting skips that.
 
 When `local` can't be used, the tool result says why so the agent can tell the
 user what to change: the Mac is offline (with when it last checked in; the
@@ -63,6 +89,74 @@ workspace Files when asked or in a room others can read (the same rule as
 (`approval_required` where there is no approval UI) and is refused when the
 workspace turned public links off. The Computer keeps the newest five stopped
 recordings and deletes the raw capture once the MP4 is written.
+
+### Files and typed input
+
+The rules are in the bridge protocol (`computer-files.ts`, `computer-tools.ts`), shared by cloud threads and private threads.
+
+- **`computer_read_file`** returns up to 256 KB, or the lines chosen with `startLine` and `lineCount`. It returns a
+  `revision` (the SHA-256 of the whole file) only for a complete UTF-8 file of up to 256 KB.
+- **`computer_edit_file`** replaces exact text in one existing file. It needs the revision the agent read, and returns
+  the next one. Edits match the original text and save together or not at all. The computer checks the revision again
+  just before saving, so a stale or repeated edit gets `stale_revision`. It needs no approval, like `computer_write_file`,
+  and shares its per-file lock. The lock covers only these tools: another program can still save in the brief gap before the rename.
+- **`computer_view_image`** shows the model a PNG, JPEG, WebP or GIF of up to 512 KB, 8,000 pixels per side and 40
+  million pixels. It checks the file's contents and structure, not its name, and doesn't decode the pixels.
+- **`computer_terminal`** takes typed input in sessions started with `interactive: true`. Each `write` sends up to 512
+  bytes, says whether to press Enter (`submit`, required, because some models drop a final newline), and names the session's `inputOffset`, so a repeated write gets `stale_input_offset`. In Ask, every write needs
+  approval. `read` can wait up to 10 seconds (`waitMs`).
+- **Older Agent Hosts** get `edit_unsupported` or `terminal_input_unsupported`, and nothing is sent to them. There is no
+  fallback to a whole-file write or to another computer.
+
+Searches use `rg` in `computer_exec`, so there are no grep or glob tools for cloud agents. Every computer has `rg`
+16.0.0 and `fd` 10.5.2: the Agent Host downloads the pinned, checksum-checked release builds into its state folder, and
+a cloud Computer does the same in `~/.local/share/overlay` on its first command (`search-tools.ts` in the bridge
+protocol). Both go at the end of PATH, so a person's own copy wins, and a failed download only leaves them out. Every
+agent command also gets `AI_AGENT=overlay`, the variable `@vercel/detect-agent` checks, so programs can tell an agent
+runs them. Private threads also have a read-only `computer_search`, `computer_check` and `explore`
+(`private-threads.md`).
+
+### Command output
+
+The rules are in the bridge protocol (`command-output.ts`), shared by the server and the Agent Host.
+
+- **Both ends are kept.** `computer_exec` returns the start and end of long output and marks the gap. The end gets two
+  thirds, because failures usually come last. stdout and stderr share one limit: 40,000 characters, or `maxOutputChars`
+  (2,000 to 56,000). The most it allows stays under the 16,000 tokens the cloud harness keeps in full.
+- **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
+  20, at most about a day; hosts remove expired ones at startup and every hour). A log that can't be saved never fails the command. Cloud logs are in
+  `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and
+  `computer_read_file` can read one by its exact path. Deleting a private thread deletes its logs.
+- **Only agent commands are shortened this way.** They always send a limit (`maxOutputChars`, or 40,000). Without one,
+  a host returns the first 256 KB of each stream and saves no log. Overlay's own commands rely on that: a folder listing
+  ends with a marker, so a cut one is never mistaken for a whole one. Keeping its end would make the missing files look
+  deleted. A listing marked `truncated` never deletes files or copies a folder, even if its marker arrived.
+- **Older hosts** (no `exec_output` feature) aren't sent `maxOutputChars`. They still cut off the end past 256 KB, and
+  the server shortens what they return.
+- **Saved replies and later turns** (`command-output-value.ts`): the copy stored with a reply (4,000 characters) and the
+  history sent to later turns (20,000) shorten only stdout and stderr. Both ends, the exit code and `outputPath` stay.
+- **Saved results** (`artifact-context.ts`): excerpts of large results also keep both ends. Large results from the
+  latest step stay in full while they fit 16,000 tokens together, whichever finished last.
+
+### Control tools in the instructions
+
+`buildAgentSystemPrompt` tells agents to use only the tool names it lists, so it lists `HARNESS_CONTROL_TOOLS` too. When
+they were missing, some models refused `harness_wait` as unavailable. This only informs the model; it grants nothing.
+
+### Waiting
+
+`harness_wait` (`run-wait.ts`) waits without using model calls, for up to an hour per call or until a
+`computer_terminal` session ends. It is a control tool, so every cloud run has it; private threads have it too.
+
+- **In the cloud** it is a durable sleep. At least once a minute it renews the run, checks access again and notices
+  Stop, so a finished job can take up to a minute to be noticed. Job checks need `computer_terminal` and the same fresh
+  authorization as the tool. `target` names the computer the session runs on.
+- **It never wakes a computer.** `computer_terminal` `status` uses `peek`, which runs nothing unless the provider says
+  the machine is running. A stopped computer returns `computer_stopped`. A check doesn't count as activity.
+- **Cost.** A running session keeps its cloud Computer on, as before. So does a live run, even one waiting only for a
+  time, and the machine is charged for as usual.
+- **On a Mac** each terminal session holds `caffeinate -i` until it ends, or for 12 hours at most. The screen can still
+  turn off, and closing the lid still sleeps. A sleeping Mac can't be checked, so the wait goes on until its time is up.
 
 ## How tool calls appear in chat
 
@@ -98,7 +192,8 @@ moves to the workspace; the workspace connects its own account. Connectors work 
 
 An agent summoned in a room others can read does not bring the person's private reach into it. A room is shared when more
 than one person is in it, or when it is a channel anyone in the workspace can read; a chat between one person and an agent,
-and a private channel with one person, are not. A workspace automation's thread counts the same way: the automation runs
+and a private channel with one person (including every personal channel, which can never take a second person), are
+not. A workspace automation's thread counts the same way: the automation runs
 for the whole workspace, so it gets workspace reach only, whoever created it (`workspaceAutomationForThread` in
 `convex/lib/roomAudience.ts`; an archived one keeps the scope it was archived from). The server decides this from the
 conversation (`conversationAudienceIsShared`, read through `src/server/agents/shared-room.ts`, fail-closed: if it cannot
@@ -166,8 +261,8 @@ Outside apps at Read and write get them with the Files group.
 | --- | --- |
 | **Personal chat** | The same pipeline, narrowed by what you ask: a base set (knowledge, memory, notes read, skills, and Data and APIs on paid plans when Overlay has a Monid key) is always there; writes, files, browser, video, and automations appear when the request calls for them (`exposure-policy.ts`), plus web and connected apps by plan. Free plan: paid tools are stubs. |
 | **Overlay (native) agent** | Its grant (groups it was given, `allowedToolIds`) intersected with deployment, account, and project policy. A grant only narrows. New agents get every group except Cloud computer. The Local computer group (`capability:local_computer`) holds no tool ids of its own: it gives the computer tools to a thread its owner set to run on their own computer (`localThreadComputerToolIds`, `internal/develop/thread-folders.md`). It is never exposed over MCP. |
-| **Private threads** (Overlay Desktop, Cloud sync off) | The Agent Host runs this computer's tools itself (`internal/develop/private-threads.md`). It gets Overlay tools over `/api/mcp` with a one-hour private-thread token (`internal/develop/mcp-access.md`). Paid workspace: the agent's grant, charged like any agent turn. Unpaid workspace with just this person: the free tier, narrowed to memory, files, notes, tasks, skills and web tools, with `web_search` queries, `deep_search` runs and `web_fetch` pages counted against 50 a month per person (`privateThreadAllowances`). Paid-only tools are absent there, not stubs. Unpaid team workspace: no Overlay tools. |
-| **Outside AI apps** (ChatGPT, Claude, Cursor…) | The same tools through `/api/mcp` at the access level the person chose (below), minus agent editing, the `draft_*_from_chat` tools, `present_generated_ui`, the move/archive/restore tools, computer tools, `post_message`, and `resolve_assignment`. |
+| **Threads on this computer** (Overlay Desktop) | The Agent Host runs this computer's tools itself (`internal/develop/private-threads.md`). It gets Overlay tools over `/api/mcp` with a one-hour private-thread token (`internal/develop/mcp-access.md`). Paid workspace: the agent's grant minus `PRIVATE_THREAD_WITHHELD_TOOL_IDS`, with memory unless the turn turns it off, charged like any agent turn. Unpaid workspace with just this person: the free tier, narrowed to memory, files, notes, tasks, skills and web tools, with `web_search` queries, `deep_search` runs and `web_fetch` pages counted against 50 a month per person (`privateThreadAllowances`). Paid-only tools are absent there, not stubs. Unpaid team workspace: no Overlay tools. When the grant includes MCP servers, the person's local (stdio) MCP servers on that computer join too, as `<server>__<tool>` tools that ask before each call in Ask mode. The model itself is the person's key or plan, or Overlay's metered models in a paid workspace; none of that changes which tools the thread gets. |
+| **Outside AI apps** (ChatGPT, Claude, Cursor…) | The same tools through `/api/mcp` at the access level the person chose (below), minus agent editing below Admin, the `draft_*_from_chat` tools, `present_generated_ui`, the move/archive/restore tools, computer tools, `post_message`, and `resolve_assignment`. |
 
 ## Native agent permissions
 
@@ -195,6 +290,10 @@ request is pending, declined, removed, or paused, `join_status` is its only tool
 - **Read only**: `search_memory`, `search_messages`, `list_chats`, `read_chat`, `search_knowledge`, `search_in_files`, `list_files`, `read_file`, `list_notes`, `get_note`, `list_skills`, `find_skills`, `load_skill`, `search_skill_registries`, `list_automations`, `list_tasks`, `get_task`.
 - **Read and write**: read, plus memory, knowledge, files, notes, skills and tasks groups and web search.
 - **Everything**: write, plus automations, connected apps, your MCP servers, image and video, Data and APIs, asking agents. Never agent editing or computers.
+- **Admin**: Everything, plus `create_agent`, `update_agent` and the workspace tools (`list_members`, `invite_members`, `change_member_role`, `remove_member`, `create_channel`, `connect_app`, `start_plan_change`). Only owners and admins grant it.
+
+Every level also gets `workspace_overview`. The overview and workspace tools exist only on `/api/mcp`
+(`src/server/mcp/workspace-admin/`), not in the Overlay tool registry (`mcp-access.md`, "Workspace tools").
 
 Task tools use the Work API and its existing permissions. `update_task` sends fields and status in one
 transaction (it cannot move a task between Personal and Workspace: that one-way move needs a person's
@@ -228,4 +327,5 @@ Convex. Growth rollups count their output without human activity credit.
 - `load_skill` returns the outline by default, or one section by heading (headings inside code fences are ignored), capped at 30,000 characters.
 - `search_skill_registries` calls only skills.sh `/api/search` and skillmd.com `/v1/search`, drops unsafe identifiers, and labels every result untrusted. Agents must read and vet a skill before adopting it.
 - `save_skill` always saves as Personal with `origin: agent`, plus optional `domain`, `kind` (`skill` or `domain_map`), `triggers` and `provenance`. Sharing to the workspace is a human action.
+- `list_apps` and `get_app` are offered on every chat turn. `save_app` and `update_app` appear when the person's message asks for an app, dashboard, tracker, game, infographic or other interactive view. All four must be in `OVERLAY_TOOL_IDS`, or every call is refused before it runs. Agents saved before Apps existed get them through `LATER_GROUP_MEMBERS`.
 - Saved agents whose grant has `list_skills` and `draft_skill_from_chat` are migrated to include the four new tools (`LATER_GROUP_MEMBERS` in `src/shared/agents/tool-groups.ts`).

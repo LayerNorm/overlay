@@ -9,6 +9,7 @@ import { mergeHrefSearchParams, readWorkspaceIdFromPath } from '@/shared/workspa
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import type { WorkspaceNotification } from '@overlay/workspace-contracts'
 import { useCollaborationRealtime } from './collaboration/CollaborationRealtimeProvider'
+import { chatViewForConversationDetail, scopeForConversationDetail } from '@/shared/chat/chat-view-navigation'
 
 /**
  * Sidebar lists for the Chats subviews that are not conversation list.
@@ -29,14 +30,10 @@ function PanelState({ icon, message }: { icon: React.ReactNode; message: string 
 
 type ActivityNotification = Pick<
   WorkspaceNotification,
-  'id' | 'workspaceId' | 'title' | 'body' | 'createdAt' | 'readAt' | 'conversationId' | 'messageId' | 'conversationType' | 'conversationState'
+  'id' | 'workspaceId' | 'title' | 'body' | 'createdAt' | 'readAt' | 'conversationId' | 'messageId' | 'conversationType'
+  | 'conversationScope' | 'conversationState'
 >
 
-function viewForConversationType(conversationType?: string): 'personal' | 'dms' | 'channels' {
-  if (conversationType === 'channel') return 'channels'
-  if (conversationType === 'dm') return 'dms'
-  return 'personal'
-}
 
 export function ActivityInlinePanel({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter()
@@ -64,13 +61,15 @@ export function ActivityInlinePanel({ onNavigate }: { onNavigate?: () => void })
       return
     }
     if (!item.readAt) markNotificationsRead([item.id])
-    const view = viewForConversationType(item.conversationType)
+    // Notifications only come from rooms: AI chats raise none, so `personal` here means a room with no known type.
+    const detail = { conversationType: item.conversationType, scope: item.conversationScope }
+    const view = chatViewForConversationDetail(detail)
     const query = new URLSearchParams({ view, id: item.conversationId })
     if (item.messageId) query.set('message', item.messageId)
     const chatBase = buildWorkspaceHref(
       readWorkspaceIdFromPath(pathname),
       '/app/chat',
-      view === 'personal' ? 'personal' : 'workspace',
+      scopeForConversationDetail(detail),
     )
     router.push(mergeHrefSearchParams(chatBase, query))
   }

@@ -20,8 +20,19 @@ export function computerCapabilityNote(availableTools: ReadonlySet<string>): str
     availableTools.has('computer_browser')
       ? 'Use computer_browser to drive the browser inside the connected Computer for UI interaction, authenticated browsing, and screenshots. Use available web_search, deep_search, or web_fetch tools for information lookup that does not require browser interaction.'
       : '',
+    availableTools.has('computer_ui')
+      ? 'For apps on the user’s own Mac, use computer_ui: take a snapshot, act on its refs, and snapshot again to check. Fall back to computer_screenshot and computer_input only when its tree is empty or unclear.'
+      : '',
     'Use only explicitly available file tools or computer_exec for Computer filesystem operations. Never claim to read or change a file without a confirming tool result.',
   ].filter(Boolean).join('\n')
+}
+
+/** The person's own Chrome, which is neither a Computer nor a connected app. */
+export function chromeBrowserNote(availableTools: ReadonlySet<string>): string {
+  if (!availableTools.has('chrome_browser')) return ''
+  return '\n\nThe user\'s own browser: when they ask for something in "my browser" or Chrome, or on a site they are signed in to, call chrome_browser. ' +
+    'It is their real browser, so never use a Computer, a connected app or a cloud browser service instead, and never ask them to connect one. ' +
+    'If it is unavailable, tell them what its result says to turn on.'
 }
 
 /** How to use Data and APIs (search_apis, inspect_api, run_api) when they are offered. */

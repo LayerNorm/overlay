@@ -63,9 +63,12 @@ import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { AgentAskService } from '@/server/agents/agent-asks/AgentAskService'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { McpAccessService } from '@/server/mcp/McpAccessService'
+import { McpApprovalService } from '@/server/mcp/workspace-admin/mcp-approvals'
 import { McpAgentNetworkService } from '@/server/mcp/agent-network/McpAgentNetworkService'
 import { ConvexMcpAgentNetworkRepository } from '@/server/mcp/agent-network/McpAgentNetworkRepository'
+import { stopComputerBrowserDebug } from '@/server/computers/ComputerDesktopDriver'
 import { ComputerService, type ComputerLimits } from '@/server/computers/ComputerService'
+import { BrowserService } from '@/server/computers/local/BrowserService'
 import { ConvexLocalToolCallRepository, LocalComputerService } from '@/server/computers/local/LocalComputerService'
 import { ComputerBilling } from '@/server/computers/ComputerBilling'
 import { ComputerLifecycleService } from '@/server/computers/ComputerLifecycleService'
@@ -121,6 +124,7 @@ export interface OverlayServerContext extends OverlayProviderContext {
   workspaceAgentService: WorkspaceAgentService
   connectedAgentControlPlane: ConnectedAgentControlPlaneService
   mcpAccess: McpAccessService
+  mcpApprovals: McpApprovalService
   /** Outside agents that joined a workspace over MCP: requests, approval, rooms, and their inbox. */
   mcpAgentNetwork: McpAgentNetworkService
   agentAsks: AgentAskService
@@ -128,6 +132,7 @@ export interface OverlayServerContext extends OverlayProviderContext {
   computerService: ComputerService
   /** The user's own connected machine used as a Computer through its Agent Host. */
   localComputerService: LocalComputerService
+  browserService: BrowserService
   workspaceSharingService: WorkspaceSharingService
   workspaceSearchService: WorkspaceSearchService
   authorizationService: AuthorizationService
@@ -287,9 +292,15 @@ export function createOverlayServerContext(
     },
     limits: computerLimits,
     lifecycle: computerLifecycle,
+    stopBrowserDebug: stopComputerBrowserDebug,
   })
   const localComputerService = new LocalComputerService({
     repository: new ConvexLocalToolCallRepository(),
+    listEnvironments: (input) => appData.repositories.connectedAgents.listEnvironments(input),
+  })
+  const browserService = new BrowserService({
+    channel: localComputerService,
+    agentName: async ({ workspaceId, agentId }) => (await workspaceAgentRepository.get({ agentId, workspaceId }))?.name,
     listEnvironments: (input) => appData.repositories.connectedAgents.listEnvironments(input),
   })
   // Declared before the services it calls: it reads `agentAsks` lazily, and `agentAsks` reads its availability.
@@ -306,6 +317,16 @@ export function createOverlayServerContext(
     workspaces: workspaceService,
     audit: auditService,
     onRevoked: (grantId) => mcpAgentNetwork.onGrantRevoked(grantId),
+  })
+  const mcpApprovals = new McpApprovalService({
+    workspaces: workspaceService,
+    grant: (grantId) => appData.repositories.mcpGrants.get({ grantId }),
+    audit: async (action, userId, request, decision) => {
+      await auditService.record({
+        action, actorType: 'user', actorUserId: userId, outcome: 'success', resourceType: 'mcp_grant', resourceId: request.grantId,
+        metadata: { workspaceId: request.workspaceId, change: request.action.kind, decision: decision ?? null },
+      }).catch((_error: unknown) => undefined)
+    },
   })
   const agentAsks: AgentAskService = new AgentAskService({
     collaboration: appData.repositories.conversationCollaboration,
@@ -416,11 +437,13 @@ export function createOverlayServerContext(
     workspaceAgentService,
     connectedAgentControlPlane,
     mcpAccess,
+    mcpApprovals,
     mcpAgentNetwork,
     agentAsks,
     managedAgentSandboxBilling,
     computerService,
     localComputerService,
+    browserService,
     workspaceSharingService,
     workspaceSearchService,
     authorizationService,

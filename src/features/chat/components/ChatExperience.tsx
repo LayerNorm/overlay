@@ -1,7 +1,12 @@
 "use client";
 
 import { RunPlanContext } from './chat/run-plan-context';
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
+import { Search } from 'lucide-react'
+import { DelayedTooltip } from '@overlay/ui/overlays'
+import { Button } from '@overlay/ui/primitives'
+import { exportMessages, personalExportMessages } from './chat/useNativePersonalTranscript'
+import { ThreadSearchDialog } from './timeline/ThreadSearchDialog'
 import dynamic from 'next/dynamic'
 import { buildSharePageUrl } from '@/features/share/lib/share-url'
 import { ShareDialog } from '@/features/share/components/ShareDialog'
@@ -62,6 +67,10 @@ export default function ChatExperience(props: ChatExperienceProps) {
   })
   const [automationPanelOpen, setAutomationPanelOpen] = useAutomationPanelOpen()
 
+  const [searchOpen, setSearchOpen] = useState(false)
+  const { readWholeChat } = c
+  const saved = Boolean(c.transcriptPaging)
+  const canSearch = saved && c.primaryMessages.length > 0
   const renderExportMenu = useCallback(() => {
     if (c.selectedAutomation) {
       return <RightSidebarToggle open={automationPanelOpen} onToggle={() => setAutomationPanelOpen((open) => !open)} />
@@ -70,19 +79,23 @@ export default function ChatExperience(props: ChatExperienceProps) {
       return null
     }
     return (
+      <>
+      {canSearch ? (
+        <DelayedTooltip label="Search in thread" side="bottom">
+          <Button variant="ghost" size="icon" type="button" aria-label="Search in thread" onClick={() => setSearchOpen(true)}
+            className="h-8 w-8 shrink-0 rounded-md text-(--muted) hover:bg-(--surface-subtle) hover:text-(--foreground)">
+            <Search size={15} />
+          </Button>
+        </DelayedTooltip>
+      ) : null}
       <ExportMenu
         className="shrink-0"
         type="chat"
         title={c.isTemporaryChat ? 'Temporary chat' : c.activeChatTitle || c.activeChat?.title || 'New conversation'}
-        content={c.primaryMessages.map((m) => ({
-          role: m.role,
-          content:
-            (m.parts as Array<{ type: string; text?: string }>)
-              ?.filter((p) => p.type === "text")
-              .map((p) => p.text ?? "")
-              .join("\n") ?? "",
-          parts: m.parts as Array<{ type: string; text?: string }>,
-        }))}
+        // A temporary chat is all here. A saved one may be only partly loaded.
+        content={saved
+          ? async () => personalExportMessages(await readWholeChat())
+          : exportMessages(c.primaryMessages)}
         metadata={{
           createdAt: c.activeChat?.createdAt,
           updatedAt: c.activeChat?.updatedAt,
@@ -97,11 +110,15 @@ export default function ChatExperience(props: ChatExperienceProps) {
         }
         renderShareDialog={(dialogProps) => <ShareDialog {...dialogProps} />}
       />
+      </>
     );
   }, [
     c.activeChat,
     c.activeChatId,
     c.activeChatTitle,
+    canSearch,
+    readWholeChat,
+    saved,
     c.isTemporaryChat,
     c.primaryMessages,
     c.selectedAutomation,
@@ -200,7 +217,7 @@ export default function ChatExperience(props: ChatExperienceProps) {
     const composerProps = viewProps.composerProps
     viewProps.composerProps = {
       ...composerProps,
-      surface: { ...composerProps.surface, placeholder: newAutomation.placeholder, composerControls: newAutomation.composerControls },
+      surface: { ...composerProps.surface, placeholder: newAutomation.placeholder, composerControls: newAutomation.composerControls, currentTabScope: undefined },
       actions: { ...composerProps.actions, onSend: newAutomation.onSend },
     }
   }
@@ -221,6 +238,9 @@ export default function ChatExperience(props: ChatExperienceProps) {
       />
       </RunPlanContext.Provider>
       </QuestionnaireComposerProvider>
+      {canSearch ? (
+        <ThreadSearchDialog open={searchOpen} onOpenChange={setSearchOpen} search={c.searchChat} onOpenResult={c.jumpToReplyTarget} />
+      ) : null}
     </>
   );
 }

@@ -41,7 +41,7 @@ export function WorkspaceDirectory({ onOpen }: { onOpen(): void }) {
 
   async function open(workspaceId: string) {
     await switchWorkspace(workspaceId)
-    router.push(buildWorkspaceHref(workspaceId, '/app/work'))
+    router.push(buildWorkspaceHref(workspaceId, '/app/agents'))
     onOpen()
   }
 
@@ -72,7 +72,7 @@ export function WorkspaceDirectory({ onOpen }: { onOpen(): void }) {
       const body = await response.json() as Partial<WorkspaceInvitationAcceptResponse> & { error?: string }
       if (!response.ok || !body.workspace?.id) throw new Error(body.error ?? 'Could not accept this invitation.')
       await refresh()
-      router.push(buildWorkspaceHref(body.workspace.id, '/app/work'))
+      router.push(buildWorkspaceHref(body.workspace.id, '/app/agents'))
       onOpen()
     })
   }

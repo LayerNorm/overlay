@@ -14,6 +14,7 @@ import {
 } from '@/server/integrations/github/github-app'
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
+import { threadProjectInstructions } from './project-instructions'
 import { ConvexThreadWorkRepository, type FolderCopyRecord, type ThreadWorkRepository } from './ConvexThreadWorkRepository'
 import {
   copyFolderIn, createOverlayFile, isCompleteListing, listingScript, parseListing, quote, saveFolderBack,
@@ -44,7 +45,7 @@ type Dependencies = { repository: ThreadWorkRepository; files: FolderFiles }
 const defaults = (): Dependencies => ({ repository: new ConvexThreadWorkRepository(), files: fileService })
 
 type MachineAccess =
-  | { ok: true; operate<T>(work: (machine: WorkMachine) => Promise<T>): Promise<T> }
+  | { ok: true; approvedRoots: string[]; operate<T>(work: (machine: WorkMachine) => Promise<T>): Promise<T> }
   | { ok: false; error: string }
 
 /** The computer a thread runs on, reduced to what copying needs. Only the thread owner's own computer is ever used. */
@@ -55,15 +56,19 @@ async function machineFor(run: Pick<ThreadRun, 'actorUserId' | 'workspaceId' | '
   }, { target: computer.kind === 'mac' ? 'local' : 'cloud', toolName: 'folder_copy' })
   if (!resolved.ok) return { ok: false, error: resolved.error }
   let base: string | null = null
+  let approvedRoots: string[] = []
   if (computer.kind === 'mac') {
     const mac = await getOverlayServerContext().localComputerService.findForUser({
       workspaceId: run.workspaceId, userId: run.actorUserId, environmentId: computer.environmentId,
     })
     if (!mac) return { ok: false, error: 'The computer this thread runs on is offline.' }
-    base = localWorkBase(mac.roots?.[0], mac.capability.homeDirectory)
+    const home = mac.capability.homeDirectory
+    base = localWorkBase(mac.roots?.[0], home)
+    approvedRoots = (mac.roots ?? [home]).map(root => root.replace(/^~(?=\/|$)/, home))
   }
   return {
     ok: true,
+    approvedRoots,
     operate: (work) => resolved.operate(async (instance) => {
       // In the cloud the copies live in the home folder: the computer's file API refuses paths outside it and /tmp.
       const root = base ?? `${(await instance.workingDirectory()).replace(/\/$/, '')}/${CLOUD_WORK_FOLDER}`
@@ -172,21 +177,23 @@ async function cloneRepositories(machine: WorkMachine, run: ThreadRun, folders: 
 }
 
 /**
- * Copies the thread's Overlay folders onto its computer and clones its repositories. Returns a short note for the
- * agent with what happened, or an empty string when the thread chose no folders.
+ * Copies the thread's Overlay folders onto its computer, clones its repositories and reads the folders' AGENTS.md
+ * files. Returns a note for the agent, or an empty string when the thread chose no folders.
  */
 export async function prepareThreadWork(args: { run: ThreadRun; work: ThreadWork; agentName: string }, dependencies = defaults()): Promise<string> {
   const { run, work } = args
   const overlay = work.folders.filter((folder): folder is Extract<ThreadFolder, { source: 'overlay' }> => folder.source === 'overlay')
   const github = work.folders.filter((folder): folder is Extract<ThreadFolder, { source: 'github' }> => folder.source === 'github')
-  if (overlay.length === 0 && github.length === 0) return ''
+  if (work.folders.length === 0) return ''
+  const copies = overlay.length > 0 || github.length > 0
   const computer = work.computer ?? { kind: 'cloud' as const }
   const access = await machineFor(run, computer)
-  if (!access.ok) return `Folder setup: the chosen folders couldn't be put on the computer. ${access.error}`
+  if (!access.ok) return copies ? `Folder setup: the chosen folders couldn't be put on the computer. ${access.error}` : ''
   const names = directoryNames(work.folders)
   try {
     return await access.operate(async (machine) => {
       const lines: string[] = []
+      const locations: string[] = work.folders.flatMap(folder => folder.source === 'mac' ? [folder.path] : [])
       for (const folder of overlay) {
         const result = await copyFolderIn({
           ...dependencies, machine,
@@ -196,15 +203,20 @@ export async function prepareThreadWork(args: { run: ThreadRun; work: ThreadWork
           },
           folder: { fileId: folder.fileId, name: folder.name }, directoryName: names.get(folder.fileId) ?? folder.name,
         })
+        if (!('error' in result)) locations.push(result.root)
         if ('error' in result) lines.push(`${folder.name} couldn't be copied: ${result.error}`)
         else if (result.alreadyCopied) lines.push(`${folder.name} is already copied at ${result.root}.`)
         else lines.push(`${folder.name} is copied at ${result.root} (${result.copied} files${result.skipped.length ? `; not copied: ${result.skipped.slice(0, 10).join(', ')}${result.skipped.length > 10 ? ', …' : ''}` : ''}).`)
       }
       if (computer.kind === 'cloud') lines.push(...await cloneRepositories(machine, run, github, names, args.agentName))
-      return lines.length ? `Folder setup for this run:\n${lines.map(line => `- ${line}`).join('\n')}` : ''
+      if (computer.kind === 'cloud') locations.push(...github.map(folder => `${machine.base}/${names.get(folder.repository)}`))
+      const setup = lines.length ? `Folder setup for this run:\n${lines.map(line => `- ${line}`).join('\n')}` : ''
+      const project = await threadProjectInstructions(machine, locations, access.approvedRoots)
+      return [setup, project].filter(Boolean).join('\n\n')
     })
   } catch (error) {
     logger.warn('[thread-work] copy-in failed', { agentRunId: run.agentRunId, error: error instanceof Error ? error.message : String(error) })
+    if (!copies) return ''
     return `Folder setup: the chosen folders couldn't be put on the computer (${error instanceof Error ? error.message : String(error)}).`
   }
 }
@@ -309,7 +321,7 @@ export async function copyMacFolderToFiles(args: {
   environmentId: string
   path: string
   scope: 'personal' | 'workspace'
-}, dependencies = defaults()): Promise<{ folderId: string; copied: number; skipped: string[] }> {
+}, dependencies = defaults()): Promise<{ folderId: string; copied: number; skipped: string[]; manifest: FolderMirrorManifest }> {
   const path = args.path.replace(/\/+$/, '')
   if (!path.startsWith('/') || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
   const access = await machineFor({ actorUserId: args.userId, workspaceId: args.workspaceId, agentId: '' }, { kind: 'mac', environmentId: args.environmentId })
@@ -318,7 +330,7 @@ export async function copyMacFolderToFiles(args: {
   return await access.operate(async (machine) => {
     const listed = await machine.run(listingScript(), path)
     if (listed.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'That folder couldn’t be read on the computer. Check that it is one of its folders in Settings → Desktop.')
-    if (!isCompleteListing(listed.stdout)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
+    if (!isCompleteListing(listed)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
     const listing = [...parseListing(listed.stdout).entries()].filter(([relative]) => !isExcludedWorkPath(relative))
     const name = workDirectoryName(path.slice(path.lastIndexOf('/') + 1))
     const run = { userId: args.userId, workspaceId: args.workspaceId }
@@ -336,20 +348,116 @@ export async function copyMacFolderToFiles(args: {
       return String(created.id)
     }
     const skipped: string[] = []
+    const manifest: FolderMirrorManifest = {}
     let copied = 0
     let total = 0
-    for (const [relative, { size }] of listing) {
+    for (const [relative, { size, sha256 }] of listing) {
       if (copied >= machine.maxFiles || size > machine.maxFileBytes || total + size > machine.maxTotalBytes) { skipped.push(relative); continue }
       const bytes = await machine.read(`${path}/${relative}`)
       if (!bytes) { skipped.push(relative); continue }
       const directory = relative.includes('/') ? relative.slice(0, relative.lastIndexOf('/')) : ''
-      await createOverlayFile(dependencies.files, { ...run, scope: args.scope, byAgent: false }, {
+      const fileId = await createOverlayFile(dependencies.files, { ...run, scope: args.scope, byAgent: false }, {
         parentId: await ensureFolder(directory), name: relative.slice(relative.lastIndexOf('/') + 1), bytes,
       })
+      manifest[relative] = { sha256, fileId }
       copied += 1
       total += size
     }
-    return { folderId: String(root.id), copied, skipped }
+    return { folderId: String(root.id), copied, skipped, manifest }
+  })
+}
+
+/** What a synced thread's folder looked like when it was last mirrored: each file's hash and its Overlay file. */
+export type FolderMirrorManifest = Record<string, { sha256: string; fileId: string }>
+const MAX_MIRROR_MANIFEST_ENTRIES = 2_000
+
+/**
+ * Keeps a synced thread's folder mirrored in Overlay Files (internal/develop/thread-folders.md): the first time it
+ * makes the folder, as Copy to Overlay Files did; after that it uploads only files whose contents changed and removes
+ * the ones deleted on the computer. The same limits and exclusions apply. Files someone else added to the Overlay
+ * folder are left alone, because only files in the manifest are ever replaced or removed.
+ */
+export async function mirrorMacFolderToFiles(args: {
+  userId: string
+  workspaceId: string
+  environmentId: string
+  path: string
+  folderId: string | null
+  manifest: FolderMirrorManifest
+}, dependencies = defaults()): Promise<{ folderId: string; copied: number; removed: number; skipped: string[]; manifest: FolderMirrorManifest }> {
+  if (!args.folderId) {
+    return { ...await copyMacFolderToFiles({ ...args, scope: 'personal' }, dependencies), removed: 0 }
+  }
+  const path = args.path.replace(/\/+$/, '')
+  if (!path.startsWith('/') || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
+  const subtree = await dependencies.repository.subtree({ userId: args.userId, workspaceId: args.workspaceId, folderId: args.folderId })
+    .catch((_error: unknown) => null)
+  // The mirrored folder was deleted in Overlay Files: start a new one.
+  if (!subtree) return await mirrorMacFolderToFiles({ ...args, folderId: null, manifest: {} }, dependencies)
+  const access = await machineFor({ actorUserId: args.userId, workspaceId: args.workspaceId, agentId: '' }, { kind: 'mac', environmentId: args.environmentId })
+  if (!access.ok) throw new ThreadWorkError('mac_unavailable', 'That computer is offline. Open Overlay on it and try again.')
+  const run = { userId: args.userId, workspaceId: args.workspaceId }
+  const scope = subtree.folder.scope
+  const rows = new Map(subtree.rows.map(row => [row.id, row]))
+  const folderIds = new Map<string, string>([['', subtree.folder.id]])
+  const pathOf = (row: { name: string; parentId: string }): string | null => {
+    if (row.parentId === subtree.folder.id) return row.name
+    const parent = rows.get(row.parentId)
+    const parentPath = parent ? pathOf(parent) : null
+    return parentPath === null ? null : `${parentPath}/${row.name}`
+  }
+  for (const row of subtree.rows) if (row.type === 'folder') {
+    const folderPath = pathOf(row)
+    if (folderPath) folderIds.set(folderPath, row.id)
+  }
+  // Only files this mirror made, and that are still in the folder, are ever replaced or removed.
+  const manifest: FolderMirrorManifest = {}
+  for (const [relative, entry] of Object.entries(args.manifest)) {
+    if (rows.get(entry.fileId)?.type === 'file') manifest[relative] = entry
+  }
+  return await access.operate(async (machine) => {
+    const listed = await machine.run(listingScript(), path)
+    if (listed.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'That folder couldn’t be read on the computer. Check that it is one of its folders in Settings → Desktop.')
+    if (!isCompleteListing(listed)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
+    const listing = new Map([...parseListing(listed.stdout).entries()].filter(([relative]) => !isExcludedWorkPath(relative)))
+    const ensureFolder = async (directory: string): Promise<string> => {
+      const existing = folderIds.get(directory)
+      if (existing) return existing
+      const parent = directory.includes('/') ? directory.slice(0, directory.lastIndexOf('/')) : ''
+      const parentId = await ensureFolder(parent)
+      const created = await dependencies.files.createFile({
+        body: { name: directory.slice(directory.lastIndexOf('/') + 1), type: 'folder', kind: 'folder', parentId, scope }, ...run,
+      })
+      folderIds.set(directory, String(created.id))
+      return String(created.id)
+    }
+    const skipped: string[] = []
+    let copied = 0
+    let removed = 0
+    let total = 0
+    for (const [relative, { size, sha256 }] of listing) {
+      const previous = manifest[relative]
+      if (previous?.sha256 === sha256) { total += size; continue }
+      if (copied >= machine.maxFiles || size > machine.maxFileBytes || total + size > machine.maxTotalBytes
+        || Object.keys(manifest).length >= MAX_MIRROR_MANIFEST_ENTRIES) { skipped.push(relative); continue }
+      const bytes = await machine.read(`${path}/${relative}`)
+      if (!bytes) { skipped.push(relative); continue }
+      const directory = relative.includes('/') ? relative.slice(0, relative.lastIndexOf('/')) : ''
+      const fileId = await createOverlayFile(dependencies.files, { ...run, scope, byAgent: false }, {
+        parentId: await ensureFolder(directory), name: relative.slice(relative.lastIndexOf('/') + 1), bytes,
+      })
+      if (previous) await dependencies.files.deleteFile({ fileId: previous.fileId, ...run }).catch((_error: unknown) => undefined)
+      manifest[relative] = { sha256, fileId }
+      copied += 1
+      total += size
+    }
+    for (const [relative, entry] of Object.entries(manifest)) {
+      if (listing.has(relative)) continue
+      await dependencies.files.deleteFile({ fileId: entry.fileId, ...run }).catch((_error: unknown) => undefined)
+      delete manifest[relative]
+      removed += 1
+    }
+    return { folderId: subtree.folder.id, copied, removed, skipped, manifest }
   })
 }
 

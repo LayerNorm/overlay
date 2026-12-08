@@ -14,9 +14,13 @@ import { fileURLToPath } from 'node:url'
 
 export const REPOSITORY_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..')
 
-export function readBunLock(root = REPOSITORY_ROOT) {
+export function parseBunLock(text) {
   // bun.lock is JSON with trailing commas.
-  return JSON.parse(readFileSync(join(root, 'bun.lock'), 'utf8').replace(/,(\s*[}\]])/g, '$1'))
+  return JSON.parse(text.replace(/,(\s*[}\]])/g, '$1'))
+}
+
+export function readBunLock(root = REPOSITORY_ROOT) {
+  return parseBunLock(readFileSync(join(root, 'bun.lock'), 'utf8'))
 }
 
 function resolveKey(lock, parentKey, dep) {

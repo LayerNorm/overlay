@@ -98,8 +98,9 @@ export type HarnessPolicy = {
   publicStreamVersion?: 1
   actorUserId: string
   workspaceId?: string
-  executionPolicyVersion?: 2
-  spendingMode?: 'workspace' | 'external' | 'none'
+  /** Always 2. Stored with each run; workflows still running on earlier deployments read it. */
+  executionPolicyVersion: 2
+  spendingMode: 'workspace' | 'external' | 'none'
   allowedToolIds: string[]
   requiresPlan: boolean
   deadlineAt: number
@@ -223,10 +224,8 @@ function validateHarnessSnapshotDeadlines(input: HarnessSnapshotInput, now: numb
 }
 
 function validateHarnessSnapshotExecutionPolicy(policy: HarnessPolicy): void {
-  if ((policy.executionPolicyVersion === 2
-      && (!policy.spendingMode || policy.maxCostMicros !== 0
-        || (policy.spendingMode === 'workspace' && !policy.workspaceId)))
-    || (policy.executionPolicyVersion !== 2 && policy.spendingMode !== undefined)) {
+  if (policy.executionPolicyVersion !== 2 || !policy.spendingMode || policy.maxCostMicros !== 0
+    || (policy.spendingMode === 'workspace' && !policy.workspaceId)) {
     throw new Error('Invalid versioned execution policy.')
   }
 }
@@ -815,7 +814,7 @@ export function resumeHarness(state: HarnessSnapshot, now: number): HarnessSnaps
 export function pauseHarnessForAuthorization(state: HarnessSnapshot, now: number): HarnessSnapshot {
   assertActive(state)
   const deadlineAt = state.policy.taskDeadlineAt
-  if (state.policy.executionPolicyVersion !== 2 || deadlineAt === undefined || now < deadlineAt
+  if (deadlineAt === undefined || now < deadlineAt
     || state.status === 'waiting_for_authorization' || state.status === 'waiting_for_resources') {
     throw new Error('Invalid task-deadline authorization pause.')
   }
@@ -934,7 +933,6 @@ function assertChildSettlementLineage(state: HarnessSnapshot, childState: Harnes
 function assertChildDelegatedAuthority(state: HarnessSnapshot, child: HarnessChild, childState: HarnessSnapshot): void {
   if (childState.depth !== state.depth + 1
     || childState.policy.allowedToolIds.some(id => !child.allowedToolIds.includes(id))
-    || (state.policy.executionPolicyVersion !== 2 && childState.policy.deadlineAt > state.policy.deadlineAt)
     || (childState.policy.taskDeadlineAt !== undefined
       && (state.policy.taskDeadlineAt === undefined || childState.policy.taskDeadlineAt > state.policy.taskDeadlineAt))) throw new Error('The child exceeds its delegated authority.')
 }
@@ -983,16 +981,4 @@ export function terminateHarness(
   if (next.modelReservation && !next.modelReservation.dispatch) next.modelReservation = undefined
   next.children = next.children.map(child => child.status === 'running' ? { ...child, status: 'cancelled' } : child)
   return changed(next, now)
-}
-
-export function currentHarnessContext(state: HarnessSnapshot) {
-  const receipt = state.latestReceipt
-  return {
-    inputTokens: receipt?.inputTokens ?? null,
-    contextWindow: receipt?.contextWindow ?? null,
-    occupancy: receipt?.contextWindow ? Math.min(1, receipt.inputTokens / receipt.contextWindow) : null,
-    outputTokens: receipt?.outputTokens ?? null, reasoningTokens: receipt?.reasoningTokens ?? null,
-    cacheReadTokens: receipt?.cacheReadTokens ?? null, cacheWriteTokens: receipt?.cacheWriteTokens ?? null,
-    costMicros: receipt?.costMicros ?? null,
-  }
 }

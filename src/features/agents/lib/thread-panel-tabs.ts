@@ -75,6 +75,12 @@ export function withoutFileTabs(state: ThreadPanelTabs): ThreadPanelTabs {
     .reduce((next, tab) => closeTab(next, tab.id), state)
 }
 
+/** The tabs a thread can show. Panels it doesn't have stay in the state, so they return in a thread that has them. */
+export function tabsShowing(state: ThreadPanelTabs, panels: readonly ThreadPanelKind[]): ThreadPanelTabs {
+  const tabs = state.tabs.filter((tab) => tab.kind === 'file' || tab.kind === 'link' || tab.kind === 'new' || panels.includes(tab.kind))
+  return tabs.length === state.tabs.length ? state : { ...state, tabs }
+}
+
 export function activeTab(state: ThreadPanelTabs): ThreadPanelTab | null {
   return state.tabs.find((tab) => tab.id === state.active) ?? state.tabs[0] ?? null
 }

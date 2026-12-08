@@ -104,7 +104,7 @@ test('sidebar sign-out stops native work before clearing the session and navigat
 })
 
 test('every settings section has its own icon', () => {
-  const sections = ['general', 'profile', 'workspace', 'customization', 'shortcuts', 'memories', 'providers', 'models', 'webhooks', 'agent-accounts', 'connected-apps', 'computers', 'archived', 'contact']
+  const sections = ['general', 'profile', 'workspace', 'customization', 'shortcuts', 'memories', 'providers', 'models', 'webhooks', 'agent-accounts', 'connected-apps', 'computers', 'archived', 'contact', 'desktop', 'browser']
   const icons = sections.map((id) => SETTINGS_SECTION_ICONS[id])
   assert.ok(icons.every(Boolean), 'each section is mapped (a missing one falls back to the General icon)')
   assert.equal(new Set(icons).size, icons.length, 'no two sections share an icon')
@@ -167,4 +167,26 @@ test('agent links encode the selected path scope and merge legacy ID queries', (
     agentHref('/app/w/ws_1/agents?scope=workspace', 'agent-1', 'personal'),
     '/app/w/ws_1/agents?scope=personal&agent=agent-1',
   )
+})
+
+test('without the workspace scope (Free or Personal plan) every section is Personal, whatever the URL says', () => {
+  for (const pathname of ['/w/team/workspace/chat', '/w/team/workspace/work', '/app/files']) {
+    const state = resolveSidebarRouteState({
+      pathname,
+      searchParams: new URLSearchParams('scope=workspace&view=dms'),
+      resolveWorkspaceSurface,
+      automationsEnabled: true,
+      savedScope: 'workspace',
+      personalOnly: true,
+    })
+    assert.equal(state.scope, 'personal', pathname)
+  }
+  const chat = resolveSidebarRouteState({
+    pathname: '/w/team/workspace/chat',
+    searchParams: new URLSearchParams('view=channels'),
+    resolveWorkspaceSurface,
+    automationsEnabled: true,
+    personalOnly: true,
+  })
+  assert.notEqual(chat.chatsView, 'channels')
 })

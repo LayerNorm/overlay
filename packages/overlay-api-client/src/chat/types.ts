@@ -74,6 +74,10 @@ export interface ConversationMessageRequest {
   /** Personal items @-mentioned in a room message to include on purpose (at most 10). */
   includedItems?: Array<{ type: 'file' | 'automation'; id: string; name: string }>
   memoryEnabled?: boolean
+  /** Tools chosen for this message. They ask the agent for a tool and never grant one. */
+  requestedToolIds?: string[]
+  /** The browser tab shared with this message. The server drops it where anyone else can read the conversation. */
+  currentTab?: { title: string; url: string }
 }
 
 export type ActConversationRequest = Record<string, unknown>

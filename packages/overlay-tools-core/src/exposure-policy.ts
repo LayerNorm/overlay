@@ -1,4 +1,4 @@
-import { API_TOOL_IDS } from './policy'
+import { API_TOOL_IDS, CHROME_BROWSER_TOOL_ID } from './policy'
 
 const DEFAULT_BASE_TOOL_IDS = [
   'search_knowledge',
@@ -19,6 +19,9 @@ const DEFAULT_BASE_TOOL_IDS = [
   'search_skill_registries',
   // Always personal and archivable, so the self-verticalize workflow can persist what it learned on any specialized turn.
   'save_skill',
+  // Reading Extensions > Apps; building and editing one waits for the person to ask (APP_MUTATION_TOOL_IDS).
+  'list_apps',
+  'get_app',
   // Data and APIs: what a person asks for (leads, enrichment, 3D models…) rarely names a tool, so they are always offered
   // where the plan and deployment allow them (withoutUnavailableApiTools).
   ...API_TOOL_IDS,
@@ -50,6 +53,7 @@ const VIDEO_TOOL_IDS = [
   'edit_video',
 ] as const
 const BROWSER_TOOL_IDS = ['computer_browser', 'computer_open_url', 'computer_screenshot'] as const
+const APP_MUTATION_TOOL_IDS = ['save_app', 'update_app'] as const
 const SKILL_DRAFT_TOOL_IDS = ['draft_skill_from_chat'] as const
 const AUTOMATION_TOOL_IDS = [
   'list_automations',
@@ -110,6 +114,11 @@ function isExplicitBrowserRequest(text: string): boolean {
   ])
 }
 
+/** "My browser" or "Chrome" means the person's own. Offered even when none is connected, so it can say how to connect one. */
+function isOwnBrowserRequest(text: string): boolean {
+  return /\bmy (own )?(web )?browser\b|\b(in|on|using|use|with|my) (google )?chrome\b/i.test(text)
+}
+
 function isExplicitSkillDraftRequest(text: string): boolean {
   return matchesAny(text, [
     /\b(skill|skills|template|reusable workflow|standard procedure|standardize)\b/i,
@@ -121,6 +130,13 @@ function isExplicitAutomationRequest(text: string): boolean {
   return matchesAny(text, [
     /\b(automation|automations|automate|scheduled|recurring|repeatable|every day|daily|weekly|monthly|hourly)\b/i,
     /\b(run|send|check|monitor|summari[sz]e|report)\b.{0,80}\b(every|daily|weekly|monthly|hourly|each morning|each week)\b/i,
+  ])
+}
+
+/** Extensions > Apps: an app, dashboard or other interactive page the person wants built or changed. */
+function isExplicitAppRequest(text: string): boolean {
+  return matchesAny(text, [
+    /\b(apps?|mini[- ]?apps?|dashboards?|calculators?|trackers?|widgets?|games?|infographics?|visuali[sz]ations?|interactive|artifacts?)\b/i,
   ])
 }
 
@@ -168,6 +184,8 @@ export function allowedOverlayToolIdsForTurn(params: {
   if (isExplicitBrowserRequest(text) && !isExtensionClient) {
     addAll(allowed, BROWSER_TOOL_IDS)
   }
+  // Never in an automation: nobody is there to allow it.
+  if (!params.automationExecution && !params.automationMode && isOwnBrowserRequest(text)) allowed.add(CHROME_BROWSER_TOOL_ID)
   if (params.mediaToolIntent === 'image') {
     addAll(allowed, IMAGE_TOOL_IDS)
   }
@@ -179,6 +197,9 @@ export function allowedOverlayToolIdsForTurn(params: {
   }
   if (!params.automationExecution && (params.automationMode || isExplicitAutomationRequest(text))) {
     addAll(allowed, AUTOMATION_TOOL_IDS)
+  }
+  if (isExplicitAppRequest(text)) {
+    addAll(allowed, APP_MUTATION_TOOL_IDS)
   }
   if (isExplicitTaskRequest(text)) {
     addAll(allowed, TASK_TOOL_IDS)

@@ -1,4 +1,5 @@
 import { COMPUTER_BROWSER_CDP_SOURCE } from './browser-cdp'
+import { COMPUTER_BROWSER_DEBUG_DRIVER_SOURCE } from './browser-debug-driver'
 import { COMPUTER_BROWSER_PROFILE_RECOVERY_SOURCE } from './browser-profile-recovery'
 
 export const COMPUTER_BROWSER_DRIVER_SOURCE = String.raw`
@@ -152,6 +153,8 @@ def validate_browser_url(value):
 
 
 ${COMPUTER_BROWSER_CDP_SOURCE}
+
+${COMPUTER_BROWSER_DEBUG_DRIVER_SOURCE}
 
 
 def page_targets():
@@ -315,6 +318,9 @@ def coordinate_click_approval(x, y):
         return None
     if version is None:
         return None
+    if browser_viewport_changed():
+        # A resized page no longer lines up with its window, so the control under the pointer is unknown.
+        return coordinate_click_approval_result("Unknown browser control", "viewport_changed")
     try:
         target = active_page_target()
         with target_connection(target) as connection:
@@ -355,7 +361,8 @@ def dispatch_browser_key(connection, key):
 
 def run_browser(request):
     action = request.get("action")
-    if action not in ("snapshot", "tabs"):
+    browser_debug_touch()
+    if action not in ("snapshot", "tabs", "console", "network"):
         with input_lock():
             return run_browser_action(request, action)
     return run_browser_action(request, action)
@@ -390,6 +397,12 @@ def run_browser_action(request, action):
         if not isinstance(value, dict):
             raise DriverError("desktop_driver_failed", "The browser snapshot was invalid.")
         return value
+    if action == "console":
+        return browser_console(request)
+    if action == "network":
+        return browser_network(request)
+    if action == "viewport":
+        return browser_viewport(request)
     if action == "click":
         expression = browser_ref_expression(request.get("ref"), click_inspection_body())
         with target_connection() as connection:

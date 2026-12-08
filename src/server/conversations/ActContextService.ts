@@ -5,20 +5,17 @@ import type {
   DocumentContextBundle,
   DocumentContextFileLoader,
 } from '@/server/agent/document-context-builder'
-import {
-  compactMessagesForContext,
-  contextSummaryScope,
-} from '@/server/chat/context-compaction'
+import { fillThreadHistory } from '@/server/chat/thread-memory/fill-history'
+import { fitLatestMessage, personalHistoryConverter } from '@/server/chat/thread-memory/personal-history'
+import { ConvexThreadMemoryRepository, type ThreadMemoryRepository } from '@/server/chat/thread-memory/ThreadMemoryRepository'
 import type { IncomingMention } from '@/server/knowledge/mention-resolver'
 import type { UIMessage } from '@/server/ai/sdk'
 import { listMemories } from '@/shared/app/app-store'
-import { mergeReplyContextIntoMessagesForModel } from '@/shared/chat/reply-context-for-model'
-import { sanitizeUiMessagesForModelApi } from '@/shared/chat/sanitize-ui-messages-for-model'
+import type { ThreadPosition } from '@/shared/chat/thread-memory'
 import {
   parseIndexedAttachmentsFromRequest,
   type IndexedAttachmentRef,
 } from '@/shared/knowledge/knowledge-agent-types'
-import { summarizeErrorForLog } from '@/shared/security/safe-log'
 import type {
   ActConversationRepository,
   ActMemoryRow,
@@ -146,72 +143,77 @@ type AutoRetrievalBuilder = (args: {
 }>
 
 export class ActContextService {
+  private readonly threadMemory: Pick<ThreadMemoryRepository, 'readHistory'>
+
   constructor(private readonly deps: {
     repository: ActConversationRepository
+    threadMemory?: Pick<ThreadMemoryRepository, 'readHistory'>
     buildAutoRetrievalBundle?: AutoRetrievalBuilder
     loadDocumentFile?: DocumentContextFileLoader
-  }) {}
+  }) {
+    this.threadMemory = deps.threadMemory ?? new ConvexThreadMemoryRepository()
+  }
 
+  /**
+   * The messages a personal turn sends: what is saved of older ones, the newest that fit the model's window, then this
+   * message. With a Convex backend that cannot page the thread yet, it loads the whole chat, as before.
+   */
   async buildMessagesForModel(params: {
     conversationId?: ConversationId
     historyBaseModelId?: string
     latestTurnId?: string
     latestUserMessage?: UIMessage
+    /** The saved copy of this message, so an agent can look up the rest of one too long to fit. */
+    latestUserMessageId?: string
     requestMessages: UIMessage[]
     targetModelId?: string
     userId: string
-  }): Promise<UIMessage[]> {
-    if (!params.conversationId) return params.requestMessages
+    workspaceId?: string
+    /** Unset while the Convex backend cannot page the thread. */
+    budgetTokens?: number
+  }): Promise<{ messages: UIMessage[]; summarizeUntil: ThreadPosition | null; replyModelId?: string }> {
+    const { conversationId, latestUserMessage: latest } = params
+    if (!conversationId) return { messages: params.requestMessages, summarizeUntil: null }
+    const replyModelId = params.historyBaseModelId?.trim() || params.targetModelId?.trim() || undefined
 
-    // Load only the unsummarized tail instead of the full conversation history.
-    // If a context summary exists for this model scope, we use its
-    // summarizedThroughCreatedAt as the cursor and load only messages at or
-    // after that point. The summary itself is injected later in
-    // prepareExistingMessagesForModel via compactMessagesForContext.
-    const summaryScope = contextSummaryScope({
-      targetModelId: params.targetModelId ?? '',
-      historyBaseModelId: params.historyBaseModelId,
-    })
-    let sinceCreatedAt: number | undefined
-    try {
-      const summary = await this.deps.repository.getContextSummary({
-        conversationId: params.conversationId,
-        userId: params.userId,
-        scope: summaryScope,
-      })
-      if (summary?.summarizedThroughCreatedAt && Number.isFinite(summary.summarizedThroughCreatedAt)) {
-        sinceCreatedAt = summary.summarizedThroughCreatedAt
-      }
-    } catch (_error) {
-      // If summary loading fails, fall back to loading full history.
+    if (params.budgetTokens === undefined || !params.workspaceId) {
+      const history = (await this.deps.repository.getMessages({ conversationId, userId: params.userId }))
+        .filter((message) => !params.latestTurnId || message.turnId !== params.latestTurnId)
+        .filter((message) => !replyModelId || message.role === 'user' || message.modelId === replyModelId)
+        .map(toUiMessageFromPersisted)
+      if (!latest) return { messages: history.length > 0 ? history : params.requestMessages, summarizeUntil: null }
+      const saved = history.some((message) => message.id === latest.id)
+      return { messages: saved ? history : [...history, latest], summarizeUntil: null }
     }
 
-    const persisted = sinceCreatedAt !== undefined
-      ? await this.deps.repository.getMessagesSince({
-          conversationId: params.conversationId,
-          userId: params.userId,
-          sinceCreatedAt,
-          compactToolPayloads: true,
-        })
-      : await this.deps.repository.getMessages({
-          conversationId: params.conversationId,
-          userId: params.userId,
-        })
-
-    const historyRows = params.latestTurnId
-      ? persisted.filter((message) => message.turnId !== params.latestTurnId)
-      : persisted
-    const threadModelId = params.historyBaseModelId?.trim() || params.targetModelId?.trim()
-    const history = threadModelId
-      ? historyRows
-          .filter((message) => message.role === 'user' || message.modelId === threadModelId)
-          .map(toUiMessageFromPersisted)
-      : historyRows.map(toUiMessageFromPersisted)
-    const latest = params.latestUserMessage
-    if (!latest) return history.length > 0 ? history : params.requestMessages
-
-    const latestAlreadyPersisted = history.some((message) => message.id === latest.id)
-    return latestAlreadyPersisted ? history : [...history, latest]
+    const scope = { actorUserId: params.userId, workspaceId: params.workspaceId, conversationId }
+    const request = latest ? fitLatestMessage(latest, params.latestUserMessageId, params.budgetTokens) : null
+    const history = await fillThreadHistory({
+      readPage: (before) => this.threadMemory.readHistory(scope, {
+        ...(replyModelId ? { replyModelId } : {}),
+        ...(before ? { before } : {}),
+      }),
+      converter: personalHistoryConverter({
+        skipTurnId: params.latestTurnId,
+        skipMessageId: latest?.id,
+      }),
+      budgetTokens: params.budgetTokens - (request?.tokens ?? 0),
+      canLookUp: true,
+    })
+    logger.info('[conversations/act] history', {
+      messages: history.messages.length, estimatedSize: history.tokens, pagesRead: history.pagesRead,
+      rowsRead: history.rowsRead, complete: history.complete, summarize: history.summarizeUntil !== null,
+    })
+    const messages = [
+      ...(history.note ? [{ id: 'thread-history', role: 'user' as const, parts: [{ type: 'text' as const, text: history.note }] }] : []),
+      ...history.messages,
+      ...(request ? [request.message] : []),
+    ]
+    return {
+      messages: messages.length > 0 ? messages : params.requestMessages,
+      summarizeUntil: history.summarizeUntil,
+      ...(replyModelId ? { replyModelId } : {}),
+    }
   }
 
   async loadTurnContext(args: {
@@ -393,140 +395,5 @@ export class ActContextService {
       ),
       sourceCitationMap: autoRetrievalBundle.citations,
     }
-  }
-
-  async prepareModelContext(args: {
-    accessToken?: string
-    conversationId?: ConversationId
-    historyBaseModelId?: string
-    latestTurnId?: string
-    latestUserMessage?: UIMessage
-    replyContextForModel?: string
-    requestMessages: UIMessage[]
-    targetModelId: string
-    summarizerModelId?: string
-    userId: string
-    workspaceId?: string
-    modelUserId?: string
-  }): Promise<UIMessage[]> {
-    const messagesForModel = await this.buildMessagesForModel({
-      requestMessages: args.requestMessages,
-      latestUserMessage: args.latestUserMessage,
-      latestTurnId: args.latestTurnId,
-      conversationId: args.conversationId,
-      userId: args.userId,
-      targetModelId: args.targetModelId,
-      historyBaseModelId: args.historyBaseModelId,
-    })
-    return await this.prepareExistingMessagesForModel({
-      accessToken: args.accessToken,
-      conversationId: args.conversationId,
-      historyBaseModelId: args.historyBaseModelId,
-      messages: messagesForModel,
-      replyContextForModel: args.replyContextForModel,
-      targetModelId: args.targetModelId,
-      summarizerModelId: args.summarizerModelId,
-      userId: args.userId,
-      workspaceId: args.workspaceId,
-      modelUserId: args.modelUserId,
-    })
-  }
-
-  async prepareExistingMessagesForModel(args: {
-    accessToken?: string
-    conversationId?: ConversationId
-    generateSummaryText?: (args: {
-      prompt: string
-      targetSummaryTokens: number
-    }) => Promise<string>
-    historyBaseModelId?: string
-    messages: UIMessage[]
-    replyContextForModel?: string
-    targetModelId: string
-    summarizerModelId?: string
-    userId: string
-    workspaceId?: string
-    modelUserId?: string
-  }): Promise<UIMessage[]> {
-    let messagesForModel = args.messages
-    messagesForModel = mergeReplyContextIntoMessagesForModel(messagesForModel, args.replyContextForModel)
-    messagesForModel = sanitizeUiMessagesForModelApi(messagesForModel)
-
-    const summaryScope = contextSummaryScope({
-      targetModelId: args.targetModelId,
-      historyBaseModelId: args.historyBaseModelId,
-    })
-    const previousContextSummary = args.conversationId
-      ? await this.deps.repository.getContextSummary({
-          conversationId: args.conversationId,
-          userId: args.userId,
-          scope: summaryScope,
-        }).catch((error) => {
-          logger.warn('[conversations/act] Failed to load context summary', {
-            conversationId: args.conversationId,
-            scope: summaryScope,
-            error: summarizeErrorForLog(error),
-          })
-          return null
-        })
-      : null
-
-    const compaction = await compactMessagesForContext({
-      messages: messagesForModel,
-      targetModelId: args.targetModelId,
-      userId: args.modelUserId ?? args.userId,
-      workspaceId: args.workspaceId,
-      accessToken: args.accessToken,
-      previousSummary: previousContextSummary,
-      summarizerModelId: args.summarizerModelId,
-      ...(args.generateSummaryText ? { generateSummaryText: args.generateSummaryText } : {}),
-    })
-    messagesForModel = compaction.messages
-
-    if (compaction.didCompact || compaction.usedFallbackTrim) {
-      logger.info('[conversations/act] context-compaction', {
-        targetModelId: args.targetModelId,
-        scope: summaryScope,
-        contextWindow: compaction.contextWindow,
-        originalEstimatedTokens: compaction.originalEstimatedTokens,
-        finalEstimatedTokens: compaction.finalEstimatedTokens,
-        triggerTokens: compaction.triggerTokens,
-        targetTokens: compaction.targetTokens,
-        ratioBefore: Number((compaction.originalEstimatedTokens / compaction.contextWindow).toFixed(4)),
-        ratioAfter: Number((compaction.finalEstimatedTokens / compaction.contextWindow).toFixed(4)),
-        didCompact: compaction.didCompact,
-        usedFallbackTrim: compaction.usedFallbackTrim,
-      })
-    }
-
-    if (args.conversationId && compaction.summaryToPersist) {
-      const summary = compaction.summaryToPersist
-      await this.deps.repository.upsertContextSummary({
-        conversationId: args.conversationId,
-        userId: args.userId,
-        scope: summaryScope,
-        summary: summary.summary,
-        ...(summary.summarizedThroughMessageId
-          ? { summarizedThroughMessageId: summary.summarizedThroughMessageId }
-          : {}),
-        ...(summary.summarizedThroughCreatedAt
-          ? { summarizedThroughCreatedAt: summary.summarizedThroughCreatedAt }
-          : {}),
-        sourceMessageCount: summary.sourceMessageCount,
-        sourceEstimatedTokens: summary.sourceEstimatedTokens,
-        summaryEstimatedTokens: summary.summaryEstimatedTokens,
-        contextWindow: summary.contextWindow,
-        targetModelId: summary.targetModelId,
-        summarizerModelId: summary.summarizerModelId,
-      }).catch((error) => {
-        logger.warn('[conversations/act] Failed to persist context summary', {
-          conversationId: args.conversationId,
-          scope: summaryScope,
-          error: summarizeErrorForLog(error),
-        })
-      })
-    }
-
-    return messagesForModel
   }
 }

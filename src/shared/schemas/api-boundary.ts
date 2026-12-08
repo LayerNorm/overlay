@@ -1,6 +1,7 @@
 import { z, type ZodTypeAny } from 'zod/v3'
 import {
   enrollmentRequestSchema,
+  browserFilesystemGrantSchema,
   filesystemGrantSchema,
   hostCapabilitiesSchema,
   initialCredentialRequestSchema,
@@ -36,6 +37,10 @@ import {
   DeleteMemoryRequest,
   DeleteNoteRequest,
   DeleteOutputRequest,
+  AppCreateRequest,
+  AppDeleteQuery,
+  AppListQuery,
+  AppUpdateRequest,
   EntityDeleteRequest,
   EntityListQuery,
   EntityMutationRequest,
@@ -43,7 +48,6 @@ import {
   FileContentQuery,
   FileListQuery,
   GenerateImageRequest,
-  GenerateTabGroupLabelRequest,
   GenerateTitleRequest,
   LinkPreviewQuery,
   GenerateVideoRequest,
@@ -111,6 +115,13 @@ export type WebApiExcludedRouteDefinition = {
   routePath: string
   reason: string
 }
+
+/** A turn that outlives its token also says who and which tier it started with (src/server/private-threads/renewal.ts). */
+const PrivateThreadAccessRequest = z.object({
+  workspaceId: z.string().min(1).max(256),
+  agentId: z.string().min(1).max(256),
+  renewal: z.object({ userId: z.string().min(1).max(256), tier: z.enum(['paid', 'free', 'none']).optional() }).strict().optional(),
+}).strict()
 
 const ModelCatalogQuery = z.object({
   refresh: z.enum(['1']).optional(),
@@ -287,7 +298,8 @@ export const webApiBoundaryDefinitions = [
     publicReference: false,
   },
   {
-    method: 'POST', path: '/api/v1/agent-environments/enrollment-sessions', schema: { json: EmptyRequest, response: UnknownResponse },
+    method: 'POST', path: '/api/v1/agent-environments/enrollment-sessions',
+    schema: { json: z.object({ kind: z.literal('browser').optional() }).strict(), response: UnknownResponse },
     summary: 'Create a short-lived single-use environment enrollment code', tag: 'Agent environments',
     publicReference: false,
   },
@@ -299,7 +311,7 @@ export const webApiBoundaryDefinitions = [
   {
     method: 'POST', path: '/api/v1/agent-environments/{environmentId}/approve', routePath: '/api/v1/agent-environments/[environmentId]/approve',
     pattern: /^\/api\/v1\/agent-environments\/[^/]+\/approve$/,
-    schema: { json: z.object({ filesystemGrant: filesystemGrantSchema }).strict(), response: UnknownResponse },
+    schema: { json: z.object({ filesystemGrant: filesystemGrantSchema.or(browserFilesystemGrantSchema) }).strict(), response: UnknownResponse },
     summary: 'Approve a pending environment with explicit filesystem roots', tag: 'Agent environments',
     publicReference: false,
   },
@@ -311,13 +323,17 @@ export const webApiBoundaryDefinitions = [
     publicReference: false,
   },
   {
-    method: 'POST', path: '/api/v1/agent-environments/{environmentId}/copy-to-files', routePath: '/api/v1/agent-environments/[environmentId]/copy-to-files',
-    pattern: /^\/api\/v1\/agent-environments\/[^/]+\/copy-to-files$/,
+    method: 'POST', path: '/api/v1/agent-environments/{environmentId}/mirror-to-files', routePath: '/api/v1/agent-environments/[environmentId]/mirror-to-files',
+    pattern: /^\/api\/v1\/agent-environments\/[^/]+\/mirror-to-files$/,
     schema: {
-      json: z.object({ path: z.string().min(1).max(1024), scope: z.enum(['personal', 'workspace']).optional() }).strict(),
+      json: z.object({
+        path: z.string().min(1).max(1024),
+        folderId: z.string().min(1).max(200).nullable(),
+        manifest: z.record(z.object({ sha256: z.string(), fileId: z.string() }).strict()),
+      }).strict(),
       response: UnknownResponse,
     },
-    summary: 'Copy a folder on your own connected Mac into Overlay Files once', tag: 'Agent environments',
+    summary: 'Mirror a synced thread\'s folder on your own connected Mac into Overlay Files', tag: 'Agent environments',
     publicReference: false,
   },
   {
@@ -540,14 +556,6 @@ export const webApiBoundaryDefinitions = [
   },
   {
     method: 'POST',
-    path: '/api/v1/conversations/act/extension-plan',
-    schema: { json: ActConversationRequest },
-    summary: 'Plan extension actions for an Act turn',
-    tag: 'Conversations',
-    publicReference: false,
-  },
-  {
-    method: 'POST',
     path: '/api/v1/conversations/agent-greeting',
     schema: { json: AgentGreetingRequest },
     summary: 'Post the new-agent greeting as the agent itself',
@@ -585,8 +593,11 @@ export const webApiBoundaryDefinitions = [
   {
     method: 'GET',
     path: '/api/v1/conversations/trace',
-    schema: { query: z.object({ messageId: z.string().trim().min(1).max(256) }) },
-    summary: 'Stream the complete public transcript of an assistant message',
+    schema: { query: z.object({
+      messageId: z.string().trim().min(1).max(256),
+      before: z.coerce.number().int().nonnegative().optional(),
+    }) },
+    summary: 'Stream one page of the steps behind an assistant message, newest page first',
     tag: 'Conversations',
   },
   {
@@ -680,14 +691,6 @@ export const webApiBoundaryDefinitions = [
     schema: { json: GenerateImageRequest },
     summary: 'Generate an image',
     tag: 'Media',
-  },
-  {
-    method: 'POST',
-    path: '/api/v1/generate-tab-group-label',
-    schema: { json: GenerateTabGroupLabelRequest },
-    summary: 'Generate a tab group label',
-    tag: 'Tools',
-    publicReference: false,
   },
   {
     method: 'GET',
@@ -789,12 +792,18 @@ export const webApiBoundaryDefinitions = [
     summary: 'Approve or deny another AI app\'s request to connect to Overlay over MCP', tag: 'MCP access',
     publicReference: false,
   },
+  { method: 'GET', path: '/api/v1/mcp/approval', schema: { query: z.object({ request: z.string().min(1).max(4096) }), response: UnknownResponse }, summary: 'Describe a workspace change an AI app asked for', tag: 'MCP access', publicReference: false },
+  {
+    method: 'POST', path: '/api/v1/mcp/approval',
+    schema: { json: z.object({ request: z.string().min(1).max(4096), decision: z.enum(['approve', 'decline']) }).strict(), response: UnknownResponse },
+    summary: 'Approve or decline a workspace change an AI app asked for', tag: 'MCP access', publicReference: false,
+  },
   { method: 'GET', path: '/api/v1/mcp/client', schema: { query: z.object({ clientId: z.string().min(1), redirectUri: z.string().min(1) }), response: UnknownResponse }, summary: 'Describe the AI app asking to connect', tag: 'MCP access', publicReference: false },
   { method: 'GET', path: '/api/v1/mcp/connections', schema: { query: EmptyQuery, response: UnknownResponse }, summary: 'List the AI apps and tokens connected to Overlay over MCP', tag: 'MCP access', publicReference: false },
   {
     method: 'POST', path: '/api/v1/mcp/connections',
     schema: {
-      json: z.object({ name: z.string().max(80).optional(), workspaceId: z.string().min(1).max(256), access: z.enum(['read', 'write', 'full']), ttlDays: z.number().int().min(1).max(365).optional() }).strict(),
+      json: z.object({ name: z.string().max(80).optional(), workspaceId: z.string().min(1).max(256), access: z.enum(['read', 'write', 'full', 'admin']), ttlDays: z.number().int().min(1).max(365).optional() }).strict(),
       response: UnknownResponse,
     },
     summary: 'Create a personal MCP token for a local agent (returned once)', tag: 'MCP access',
@@ -803,8 +812,14 @@ export const webApiBoundaryDefinitions = [
   { method: 'DELETE', path: '/api/v1/mcp/connections', schema: { query: z.object({ id: z.string().min(1) }), response: UnknownResponse }, summary: 'Disconnect an AI app or revoke a token', tag: 'MCP access', publicReference: false },
   {
     method: 'POST', path: '/api/v1/mcp/private-thread',
-    schema: { json: z.object({ workspaceId: z.string().min(1).max(256), agentId: z.string().min(1).max(256) }).strict(), response: UnknownResponse },
+    schema: { json: PrivateThreadAccessRequest, response: UnknownResponse },
     summary: 'Get a short-lived MCP token for one private thread turn on Overlay Desktop', tag: 'MCP access',
+    publicReference: false,
+  },
+  {
+    method: 'POST', path: '/api/v1/private-threads/model-access',
+    schema: { json: PrivateThreadAccessRequest, response: UnknownResponse },
+    summary: 'Get a short-lived token for Overlay-billed model calls in one private thread turn on Overlay Desktop', tag: 'MCP access',
     publicReference: false,
   },
   { method: 'POST', path: '/api/v1/providers/connections/test', schema: { json: ProviderConnectionTestRequest }, summary: 'Test a model provider connection and discover models', tag: 'Model Providers' },
@@ -868,6 +883,27 @@ export const webApiBoundaryDefinitions = [
     schema: { query: OutputContentQuery },
     summary: 'Download output content',
     tag: 'Outputs',
+  },
+  { method: 'GET', path: '/api/v1/apps', schema: { query: AppListQuery }, summary: 'List apps, or read one with appId', tag: 'Apps' },
+  { method: 'POST', path: '/api/v1/apps', schema: { json: AppCreateRequest }, summary: 'Create an app', tag: 'Apps' },
+  { method: 'PATCH', path: '/api/v1/apps', schema: { json: AppUpdateRequest }, summary: 'Update an app', tag: 'Apps' },
+  { method: 'DELETE', path: '/api/v1/apps', schema: { query: AppDeleteQuery }, summary: 'Delete an app', tag: 'Apps' },
+  {
+    method: 'GET',
+    path: '/api/v1/apps/{appId}/page',
+    routePath: '/api/v1/apps/[appId]/page',
+    pattern: /^\/api\/v1\/apps\/[^/]+\/page$/,
+    schema: { query: EmptyQuery },
+    summary: 'Open an app as a sandboxed HTML page',
+    tag: 'Apps',
+  },
+  {
+    method: 'GET',
+    path: '/api/v1/apps/preview',
+    schema: { query: EmptyQuery },
+    summary: 'The sandboxed page the app editor previews unsaved HTML in',
+    tag: 'Apps',
+    publicReference: false,
   },
   { method: 'GET', path: '/api/v1/settings', schema: { query: SettingsQuery }, summary: 'Read settings', tag: 'Settings' },
   { method: 'PATCH', path: '/api/v1/settings', schema: { json: UpdateSettingsRequest }, summary: 'Update settings', tag: 'Settings' },
@@ -1047,6 +1083,7 @@ export const webApiExcludedRouteDefinitions = [
   // GitHub sign-in: a third-party browser flow.
   { routePath: '/api/v1/github/connect', reason: 'Starts the GitHub sign-in (or app install) redirect; a browser flow, not a public API call.' },
   { routePath: '/api/v1/github/callback', reason: 'GitHub sign-in redirect target, protected by signed state and GitHub user authorization rather than the public API authentication scheme.' },
+  { routePath: '/api/v1/github/pull-requests', reason: 'Internal: Convex reads agent threads\' open pull request states through the GitHub App; protected by the internal API secret.' },
   // Slack app: browser install and Sign in with Slack flows, plus signed Slack Events API delivery.
   { routePath: '/api/v1/integrations/slack/install', reason: 'Starts the Slack app install redirect; a browser flow, not a public API call.' },
   { routePath: '/api/v1/integrations/slack/oauth', reason: 'Slack install redirect target, protected by signed state and a live session rather than the public API authentication scheme.' },
@@ -1083,8 +1120,10 @@ export const webApiExcludedRouteDefinitions = [
   { routePath: '/api/v1/workspaces/[workspaceId]/billing', reason: 'Workspace billing management; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/member-caps', reason: 'Per-person spending caps; boundary definition pending. Protected by workspace owner/admin authorization in billing/memberSpend:setMemberCapByServer and validated in the route.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/auto-top-up', reason: 'Workspace automatic top-up policy; boundary definition pending. Protected by workspace owner/admin authorization and validated by the billing service.' },
+  { routePath: '/api/v1/workspaces/[workspaceId]/billing/plan', reason: 'Change plan: Personal or Teams and a monthly amount; protected by workspace owner/admin authorization and validated by the billing service.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/checkout', reason: 'Workspace billing checkout; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/portal', reason: 'Workspace billing portal; boundary definition pending. Protected by workspace authorization.' },
+  { routePath: '/api/v1/workspaces/[workspaceId]/billing/start-plan', reason: 'Takes no body. Ends a free trial and charges the saved card; protected by workspace owner/admin authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/top-ups', reason: 'Workspace billing top-ups; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/verify', reason: 'Workspace billing verification; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/preview-plan', reason: 'PR-preview-only test plan for QA; 404 on every other deployment. Protected by workspace owner/admin authorization.' },

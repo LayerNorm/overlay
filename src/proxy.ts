@@ -9,6 +9,7 @@ import {
   parseWorkspaceHandleRoute,
 } from '@/shared/workspaces/routing'
 import { ROUTE_WORKSPACE_SCOPE_HEADER } from '@/shared/workspaces/constants'
+import { CHROME_EXTENSION_FRAME_ANCESTORS } from '@overlay/chrome-bridge'
 
 const SESSION_COOKIE_NAME = 'overlay_session'
 const BETTER_AUTH_SESSION_COOKIE_NAME = 'better-auth.session_token'
@@ -142,6 +143,11 @@ const NONCE_INELIGIBLE_PREFIXES = ['/app/home', '/app/pricing', '/app/manifesto'
 
 export function isNonceEligiblePath(pathname: string): boolean {
   if (process.env.SECURITY_CSP_NONCE?.trim().toLowerCase() !== 'true') return false
+  return isNoncePolicyPath(pathname)
+}
+
+/** The paths that get a nonce once `SECURITY_CSP_NONCE` is on. The static shell check reads this without the flag. */
+export function isNoncePolicyPath(pathname: string): boolean {
   if (NONCE_INELIGIBLE_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
     return false
   }
@@ -172,6 +178,13 @@ export const INLINE_SCRIPT_HASHES = [
   "'sha256-7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M2E4jXw5WZs='",
   "'sha256-8VDeVWpS/RIs4mDh7kcOp3E1YoVc88NbwYV/XbJs5mI='",
 ] as const
+
+/**
+ * Only this site and the Overlay Chrome extension's side panel may frame the app. Always enforced: when the full policy
+ * is report-only (development), a separate enforced policy carries just this directive, since the static
+ * `X-Frame-Options: SAMEORIGIN` header would otherwise keep the extension from framing the app.
+ */
+export const FRAME_ANCESTORS = `frame-ancestors 'self' ${CHROME_EXTENSION_FRAME_ANCESTORS.join(' ')}`
 
 export function buildCspPolicy(nonce?: string): string {
   const scriptSrc = uniqueSources([
@@ -205,7 +218,7 @@ export function buildCspPolicy(nonce?: string): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'self'",
+    FRAME_ANCESTORS,
     `report-uri ${CSP_REPORT_PATH}`,
     'report-to csp-endpoint',
   ]
@@ -224,11 +237,8 @@ function applyBrowserSecurityHeaders(
 ): NextResponse {
   response.headers.set(headerName, cspPolicy)
   response.headers.set('Reporting-Endpoints', `csp-endpoint="${CSP_REPORT_PATH}"`)
-  response.headers.delete(
-    headerName === 'Content-Security-Policy'
-      ? 'Content-Security-Policy-Report-Only'
-      : 'Content-Security-Policy'
-  )
+  if (headerName === 'Content-Security-Policy') response.headers.delete('Content-Security-Policy-Report-Only')
+  else response.headers.set('Content-Security-Policy', FRAME_ANCESTORS)
   return response
 }
 
@@ -348,6 +358,9 @@ export async function proxy(request: NextRequest) {
     ), pathname)
   }
 
+  const landingResponse = await rewriteSignedInLanding(request, security)
+  if (landingResponse) return landingResponse
+
   if (isPublicRoute(pathname)) {
     return security.nextResponse()
   }
@@ -387,7 +400,7 @@ type ProxySecurityContext = {
  * policy for `?view=page`. Next.js keeps a header the proxy already set and drops the route's, so the app policy (which
  * allows inline scripts on API responses) must not be set here, or stored HTML would run on the app origin.
  */
-const STORED_CONTENT_PATH = /^\/api\/v1\/(?:files\/[^/]+|outputs\/[^/]+)\/content\/?$/
+const STORED_CONTENT_PATH = /^\/api\/v1\/(?:(?:files\/[^/]+|outputs\/[^/]+)\/content|apps\/[^/]+\/page|apps\/preview)\/?$/
 
 export function ownsContentSecurityPolicy(pathname: string): boolean {
   return STORED_CONTENT_PATH.test(pathname)
@@ -490,6 +503,28 @@ function rewriteWorkspaceRoute(
     security.cspHeaderName,
     security.cspPolicy,
   ), pathname)
+}
+
+/**
+ * A signed-in visit to `/` or `/app` goes to the landing route, which answers with one HTTP redirect to the person's
+ * page. Without this the browser loads a page that redirects mid-stream (a client redirect after the whole app shell
+ * has loaded), then the app redirects again to the workspace address. Signed-out visits render as before.
+ */
+async function rewriteSignedInLanding(
+  request: NextRequest,
+  security: ProxySecurityContext,
+): Promise<NextResponse | null> {
+  const { pathname, search } = request.nextUrl
+  if (request.method !== 'GET' || search || (pathname !== '/' && pathname !== '/app')) return null
+  const hasSession = isBetterAuthSelected()
+    ? hasBetterAuthSessionCookie(request)
+    : await hasValidSessionCookieSignature(request.cookies.get(SESSION_COOKIE_NAME)?.value ?? '')
+  if (!hasSession) return null
+  return applyBrowserSecurityHeaders(
+    NextResponse.rewrite(new URL(`/api/auth/landing${pathname === '/' ? '?from=root' : ''}`, request.url), { request: { headers: security.requestHeaders } }),
+    security.cspHeaderName,
+    security.cspPolicy,
+  )
 }
 
 async function handleProtectedRoute(

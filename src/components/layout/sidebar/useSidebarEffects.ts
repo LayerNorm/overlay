@@ -1,11 +1,12 @@
 'use client'
 
+import { openSettings } from '@/shared/app/settings-location'
 import { useLiveWorkspaceEntitlements } from '@/hooks/use-billing'
 import { useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useRouter } from 'next/navigation'
 import { useHotkeys } from 'react-hotkeys-hook'
-import { categorizeCollaborationUnreadNotifications } from '@/shared/chat/notification-badges'
+import { categorizeCollaborationUnreadNotifications, type CollaborationUnreadCounts } from '@/shared/chat/notification-badges'
 import { TEMPORARY_CHAT_UI_EVENT, type TemporaryChatUiEventDetail } from '@/shared/chat/temporary-chat-ui'
 import { requireShortcutHotkey } from '@/shared/shortcuts/shortcut-registry'
 import type { WorkspaceNotification } from '@overlay/workspace-contracts'
@@ -57,12 +58,12 @@ export function useCollaborationUnread({
   user: object | null
   activeWorkspaceId: string | null
   collaborationNotifications: WorkspaceNotification[]
-}): { dms: number; channels: number; total: number } {
+}): CollaborationUnreadCounts {
   // Each live notification carries its room type, so the counts need no conversation lookup.
   return useMemo(() => (
     user && activeWorkspaceId
       ? categorizeCollaborationUnreadNotifications(collaborationNotifications.filter((notification) => !notification.readAt))
-      : { dms: 0, channels: 0, total: 0 }
+      : { dms: 0, channels: 0, personalChannels: 0, total: 0 }
   ), [activeWorkspaceId, collaborationNotifications, user])
 }
 
@@ -142,11 +143,10 @@ export function useSidebarNavHotkeys({
       if (settingsPathActive) return
       if (isGuestConfirmed) { requireAuth('settings'); return }
       closeMobileDrawer()
-      setPendingNav({ href: '/app/settings', fromPath: pathname })
-      router.push('/app/settings')
+      openSettings()
     },
     NAV_HOTKEY_OPTIONS,
-    [isGuestConfirmed, pathname, requireAuth, router, settingsPathActive],
+    [closeMobileDrawer, isGuestConfirmed, requireAuth, settingsPathActive],
   )
 
   useHotkeys(

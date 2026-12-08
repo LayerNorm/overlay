@@ -1,4 +1,5 @@
 import { logger } from '@/server/observability/logger'
+import { askBeforeComputerInChat } from '@/server/agents/ask-before-computer'
 import type { ToolSet } from '@/server/ai/sdk'
 import {
   getOverlayRuntimeConfig,
@@ -31,6 +32,7 @@ import {
   allowedOverlayToolIdsForTurn,
   REQUEST_ONLY_TOOL_IDS,
 } from '@/server/tools/tools/exposure-policy'
+import { threadHistoryToolsFor } from '@/server/chat/thread-memory/lookup-tools'
 import { createWebTools } from '@/server/web/web-tools'
 import type { ComputerTarget } from '@/server/tools/tools/types'
 import {
@@ -145,6 +147,7 @@ export async function prepareActTooling(params: {
   localEnvironmentId?: string
   approvalMode?: 'ask' | 'auto'
   findPersonalComputer?: (workspaceId: string, userId: string) => Promise<unknown | null>
+  findPersonalBrowser?: (workspaceId: string, userId: string) => Promise<unknown | null>
   baseUrl: string
   conversationId?: string
   entitlements: Entitlements
@@ -168,6 +171,8 @@ export async function prepareActTooling(params: {
    * offered, connected accounts are the workspace's only, and MCP servers are the workspace's shared ones.
    */
   sharedRoom?: boolean
+  /** When the person sent this turn's request themselves; unset for anything that cannot prove it. */
+  directRequestAt?: number
   /** Personal items the asking message included on purpose: by-id reads and edits may reach them in a shared room. */
   includedItemIds?: readonly string[]
   /**
@@ -188,6 +193,11 @@ export async function prepareActTooling(params: {
   requestedToolIds?: readonly ChatToolRequestId[]
   /** A Notebook chat turn: the open note's read and edit tools are always offered. */
   notebookNoteId?: string
+  /**
+   * Offer the lookup tools for the run's own thread. They are part of running in that thread, not a grant. Scope comes
+   * from this call's person, workspace and conversation, and Convex checks access on every use.
+   */
+  threadHistory?: { threadRootMessageId?: string }
   serverSecret: string
   turnId: string
   userId: string
@@ -226,6 +236,8 @@ export async function prepareActTooling(params: {
         return await context.appData.repositories.computers.findByOwner(workspaceId, 'user', userId)
           ?? await context.localComputerService.findForUser({ workspaceId, userId })
       }),
+      findPersonalBrowser: params.findPersonalBrowser ?? ((workspaceId, userId) =>
+        getOverlayServerContext().browserService.findForUser({ workspaceId, userId })),
     },
   )
   const policyToolIds = applyAccountToolPolicy(withoutUnavailableApiTools(applyRuntimeToolGates(
@@ -275,6 +287,7 @@ export async function prepareActTooling(params: {
         agentId: params.agentId,
         agentPrincipalId: params.agentPrincipalId,
         sharedRoom: params.sharedRoom,
+        ...(params.directRequestAt === undefined ? {} : { directRequestAt: params.directRequestAt }),
         ...(params.includedItemIds?.length ? { includedItemIds: params.includedItemIds } : {}),
         workspaceId: params.workspaceId,
         idempotencyKey: params.idempotencyKey,
@@ -331,6 +344,9 @@ export async function prepareActTooling(params: {
     enabledConnectorSlugs: params.accountAllowedConnectorIds?.map(normalizeIntegrationProviderKey),
   })
 
+  Object.assign(tooling.tools, threadHistoryToolsFor(params))
+  // A cloud thread asks before a call first reaches the person's own computer (internal/develop/local-computer.md).
+  tooling.tools = await askBeforeComputerInChat(tooling.tools, params)
   tooling.ttft = { mcpCatalogMs: +mcpCatalogMs.toFixed(1) }
 
   const compatible = await filterGatewayCompatibleToolSet(tooling.tools)
@@ -439,15 +455,17 @@ export function logActTooling(tooling: Pick<ActTooling,
   )
 }
 
+const MEDIA_TOOL_IDS = [
+  'generate_image',
+  'generate_video',
+  'animate_image',
+  'generate_video_with_reference',
+  'apply_motion_control',
+  'edit_video',
+] as const
+
 function exposedMediaToolIds(webToolSet: ToolSet): string[] {
-  return [
-    'generate_image',
-    'generate_video',
-    'animate_image',
-    'generate_video_with_reference',
-    'apply_motion_control',
-    'edit_video',
-  ].filter((toolId) => toolId in webToolSet)
+  return MEDIA_TOOL_IDS.filter((toolId) => toolId in webToolSet)
 }
 
 const NOTEBOOK_TOOL_IDS = ['get_note', 'edit_note', 'replace_note_section', 'append_to_note', 'update_note'] as const
@@ -456,7 +474,7 @@ function withNotebookToolIds(toolIds: string[], notebookNoteId: string | undefin
   return notebookNoteId ? [...new Set([...toolIds, ...NOTEBOOK_TOOL_IDS])] : toolIds
 }
 
-function withRequestedOverlayToolIds(
+export function withRequestedOverlayToolIds(
   baseToolIds: string[],
   requestedToolIds: readonly ChatToolRequestId[],
   memoryEnabled: boolean,
@@ -484,6 +502,7 @@ function withRequestedOverlayToolIds(
       allowed.add('computer_open_url')
       allowed.add('computer_screenshot')
     }
+    if (toolId === 'media') MEDIA_TOOL_IDS.forEach((id) => allowed.add(id))
   }
 
   return Array.from(allowed)
@@ -528,6 +547,8 @@ export function applyRuntimeToolGates(
   }
   if (!capabilities.computers) {
     for (const toolId of COMPUTER_TOOL_IDS) allowed.delete(toolId)
+    // Connecting a browser follows the same feature (assertEnabled in the control plane).
+    allowed.delete('chrome_browser')
   }
   if (!capabilities.automations) {
     allowed.delete('schedule_automation')

@@ -10,18 +10,16 @@ documented in [Convex and Vercel Workflow](./convex-workflow.md#workflow-stream-
 
 ### Parallel transcript reads
 
-Web-first releases keep the old summary-gated request shape until the existing live `platform/uiSettings:mine` query advertises `personalChatParallelReadsRevision: parallel-reads-v1`. The query is already used by account synchronization, so identical subscriptions share Convex's query cache. Older backends never receive the new optional argument during rollout. Once the matching backend is synchronized after web deployment, the marker enables parallel reads. For rollback, revert the frontend optimization while retaining the additive backend argument for already-open clients. Do not remove that contract while cached clients can still send it; newly mounted clients without the marker use the legacy path.
-
-The personal-chat hook requests `getSummary` and the first `getMessages` page together for a well-formed route ID. `getMessages` accepts optional `unavailableAsEmpty: true` for this route bootstrap: authenticated, capable workspace members receive an empty exhausted page for an inaccessible/deleted/non-personal conversation. Authentication, workspace membership and capability failures still reject, and callers omitting the option retain strict rejection. The hook does not expose rows, execution or stream subscriptions until the live summary matches the current conversation and workspace. Parallel loading is independent of the recent-transcript cache below.
+The personal-chat hook requests `getSummary` and the first `messagePage` together for a well-formed route ID. For a chat that is deleted, not personal or not theirs, `messagePage` returns an empty page to an authenticated, capable workspace member; authentication, membership and capability failures still reject. The hook shows no rows, execution or streams until the live summary matches the current conversation and workspace. Paging is described in [Long threads](./long-threads.md). Released mobile apps still use `getMessages`, so it stays.
 
 ### Recent-transcript cache and hover prefetch
 
-`usePaginatedQuery` (convex 1.42) adds a per-instance pagination id to its first-page arguments, and `ConvexReactClient.query` unsubscribes after its first result. A hover query therefore cannot seed the destination's paginated hook or the room's `collaboration/rooms:state` subscription. Instead, `src/shared/chat/transcript-cache.ts` is a bounded in-memory cache (32 entries, 100 newest items per entry to match the backend page cap, 8 MiB estimated, 30 minutes) that the transcript hooks read first. Keys carry kind (`personal` or `room`), user, workspace, conversation and variant (a room stores its timeline and its live state as two entries). `TranscriptCacheScopeProvider` (mounted inside `PersonalChatProvider` from the signed-in user and active workspace) clears every entry and bumps a generation on logout, account switch or workspace switch; a prefetch result from an older generation is discarded.
+`ConvexReactClient.query` unsubscribes after its first result. A hover query therefore cannot seed the destination's live pages or the room's `collaboration/rooms:state` subscription. Instead, `src/shared/chat/transcript-cache.ts` is a bounded in-memory cache (32 entries, the 100 newest items per entry, which one page can replace, 8 MiB estimated, 30 minutes) that the transcript hooks read first. Keys carry kind (`personal` or `room`), user, workspace, conversation and variant (a room stores its timeline and its live state as two entries). `TranscriptCacheScopeProvider` (mounted inside `PersonalChatProvider` from the signed-in user and active workspace) clears every entry and bumps a generation on logout, account switch or workspace switch; a prefetch result from an older generation is discarded.
 
-- **Readers.** `usePersonalConversationTranscript` (chat route and note panel), `ConvexRoomMessageSubscription`, `useRoomTranscript` and `useRoomState` (DMs, channels, agent threads) paint the cached snapshot until their live query answers, mark it `restored`, and size the live first page to the snapshot's row count so the live page replaces it without a jump. The first live room page replaces restored rows rather than merging them. A live `null` summary/access/state evicts the entry and the transcript shows as unavailable. Cached data is display-only: every action still goes through an authorized mutation, and `loadMore` waits for the live query.
+- **Readers.** `usePersonalConversationTranscript` (chat route and note panel), `ConvexRoomMessageSubscription`, `useRoomTranscript` and `useRoomState` (DMs, channels, agent threads) paint the cached snapshot until their live query answers, mark it `restored`, and size the live first page to the snapshot's row count so the live page replaces it without a jump. The first live room page replaces restored rows rather than merging them. A live `null` summary/access/state evicts the entry and the transcript shows as unavailable. Cached data is display-only: every action still goes through an authorized mutation, and paging waits for the live query. Only the newest run of pages is cached, never older ones open beyond a gap.
 - **Write-back.** Each reader snapshots its live settled data and writes it back when the reader leaves the conversation, not on each streamed update.
 - **Scroll.** `ChatMessageList` and `useRoomTranscript` save the first visible exchange/message and its offset (or "following the newest") on scroll, rAF-throttled, and restore it once on a revisit; a missing anchor falls back to the newest message.
-- **Prefetch.** Chat and agent-thread sidebar rows call `useTranscriptPrefetchIntent` on pointer enter and focus; after 120 ms without leaving, `prefetchTranscript` issues one-shot queries only (personal: summary, then first page of 50; room: access, then state and first page), at most two at once, four queued, a 10-second slot timeout, and skips draft ids and snapshots under 20 seconds old. It never mutates and never leaves a subscription running.
+- **Prefetch.** Chat and agent-thread sidebar rows call `useTranscriptPrefetchIntent` on pointer enter and focus; after 120 ms without leaving, `prefetchTranscript` issues one-shot queries only (personal: summary, then the first page; room: access, then state and the first page, sized for its kind of thread), at most two at once, four queued, a 10-second slot timeout, and skips draft ids and snapshots under 20 seconds old. It never mutates and never leaves a subscription running.
 
 ### Directory rendering and agent navigation
 
@@ -44,7 +42,7 @@ agent admission, billing, approval/input authority or streaming with a local
 run cache. Native ownership is unconditional; an unavailable native query stays
 unavailable rather than falling back to HTTP.
 
-Use the isolated current-head PR Preview. Follow [Preview QA](./worktree-staging-qa.md)
+Use the isolated current-head PR Preview. Follow [Development Workflow](<./Development Workflow.md>)
 to verify the READY deployment SHA and its exact PR-scoped Convex backend before
 running. The SHA argument records that independently verified revision; the
 harness does not verify the hosting control plane. Never use production or shared
@@ -191,22 +189,17 @@ policy suppresses file metadata without suppressing text history.
 
 ### Unified durable public streaming
 
-Every new root Harness run carries immutable `publicStreamVersion: 1`, in every
-workspace including ones created later. The server-only
-`OVERLAY_UNIFIED_STREAMING` variable is the kill switch: unset, empty or `on`
-enrolls new roots; `off` (or any other value, so a typo fails toward the legacy
-path) admits new roots on the legacy message-row path. Personal chat,
+Every root Harness run carries `publicStreamVersion: 1`. Personal chat,
 workspace-scope chat, workspace agents (rooms and work) and automations all
-admit through `personalHarnessPolicy`. Child runs never inherit the version:
-their policy is derived from the parent without it, and the stream writer
-accepts only roots. Existing roots keep the publishing path recorded in their
-admission policy when the environment changes, so flipping the switch never
-moves an in-flight run. Rollback is setting `OVERLAY_UNIFIED_STREAMING=off` on
-the web deployment and redeploying; Convex reads no setting.
+admit through `personalHarnessPolicy`, and there is no switch that turns the
+stream off. The app no longer reads `OVERLAY_UNIFIED_STREAMING` or
+`OVERLAY_UNIFIED_STREAMING_WORKSPACE_IDS`; delete them from deployments.
 
-The former exact-ID allowlist `OVERLAY_UNIFIED_STREAMING_WORKSPACE_IDS` is
-retired and ignored; it cannot keep specific workspaces enrolled while the
-switch is off. Delete it from deployments at any time.
+Child runs never carry the version: their policy is derived from the parent
+without it, and the stream writer accepts only roots. A named child (an agent
+asked by another agent) still answers in its own conversation, so
+`projectNativeHarnessStream` appends its text to its message row. That path is
+in use; do not remove it until named children can write the unified stream.
 
 The versioned path publishes filtered response text from the executor's secure
 model boundary. It does not publish reasoning, child/summary/verification output
@@ -341,6 +334,20 @@ a reasoning model needs room for both. A reply longer than one call continues in
 next call as described above. `HARNESS_PREVIEW_CONTEXT_TOKENS` is a Preview-only QA
 hook that shrinks the working context for one test user to exercise compaction.
 
+Compaction must never leave a run stuck. A summary that runs past its target is cut at
+its last paragraph that fits (`fitHarnessSummary`) instead of being rejected, and one
+cut off by its output limit is used the same way. When no summary can be made and the
+full history no longer fits, the step keeps the latest request and the newest whole
+tool exchanges that fit, after a note that earlier messages were left out
+(`newestHarnessHistory`); the working summary and stored tool results still cover them.
+Only when even the newest exchange does not fit does the run stop and ask. A cycle that
+spent its retry is closed, so the next step tries a fresh summary. Stored tool results
+(`harness_read_artifact`) read as text, with structured results kept as one
+`field: value` line per top-level field so the model sees which value is which.
+After a replayed fault the runner moves past a model call that already settled
+(`firstUnsettledModelCall`); reusing its id made the reservation a no-op and the run
+waited forever.
+
 A settled transcript step is never refused for its size. `harness/runs:writeTranscriptStep`
 stores a shortened copy (`compactTranscriptSnapshot`, at most 240 KiB) so the row
 fits Convex's document limit; the full step is uploaded to file storage first and
@@ -366,20 +373,17 @@ sends on the note's own personal chat (client id `notebook:<noteId>`, found with
 the note conversation in its side panel through `EmbeddedPersonalTranscript`, which
 reads with `usePersonalConversationTranscript` (the route-free half of the chat
 route's read) and projects rows with chat's `personal-transcript` and
-`toChatTranscriptView`. Runs that are not admitted on the versioned path keep
-streaming over the response. Requests without the field, such as Act retry and
+`toChatTranscriptView`. Requests without the field, such as Act retry and
 public API callers, keep the SSE adapter: the request remains pending until the durable root's
 authoritative Convex state is terminal. That adapter reads the same persisted
 active stream and settled transcript steps, including source metadata and
 ordered tool-part metadata; it never forwards a losing Workflow handle or raw
 SDK output. It reads only the stream projection rather than repeatedly loading
-the full root snapshot. Runs without `publicStreamVersion` retain their
-existing transport/projector. Automation-thread replies are admitted with
-`personalHarnessPolicy`, so they carry `publicStreamVersion` 1 when unified streaming
-is on and render through `usePersonalChatTranscript` like any chat. The automation
+the full root snapshot. The Act route no longer reads a Workflow run's own
+stream. Automation-thread replies are admitted with
+`personalHarnessPolicy`, so they carry `publicStreamVersion` 1 and render through `usePersonalChatTranscript` like any chat. The automation
 run viewer (`run-viewer-hooks.ts`, `/api/v1/automations/[id]/events`) shows workflow
-step status, not reply text, so it has no live reply to move. Rollback is therefore an enrollment change, not
-a mid-run protocol switch.
+step status, not reply text, so it has no live reply to move.
 
 Stream timing fields are local monotonic measurements: provider-first-text is
 measured within the executor process and publish-ack within the publisher.

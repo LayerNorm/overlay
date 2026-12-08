@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { defaultMemoryVisibility } from "../../src/shared/knowledge/memory-visibility";
+import { FREE_MEMORY_LIMIT, freePlanLimitCode } from "../../src/shared/billing/free-plan-limit-errors";
 import { v } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { api, internal } from "../_generated/api";
@@ -283,6 +284,8 @@ export const extractFromTurn = internalAction({
       const ownerId = memoryOwnerId?.trim() || userId;
       const actor = targetActor === "agent" ? "agent" : "user";
 
+      // A Free workspace at its memory limit: stop adding for this turn, quietly. Updates and replacements go on.
+      let atFreeLimit = false;
       const writeAdd = (content: string, type: string | undefined, expiresAt?: number, eventAt?: number) =>
         ctx.runMutation(api.knowledge.memories.add, {
           userId: ownerId,
@@ -302,12 +305,17 @@ export const extractFromTurn = internalAction({
           eventAt,
           turnId,
           conversationId,
+        }).then(() => true, (error: unknown) => {
+          if (freePlanLimitCode(error) !== FREE_MEMORY_LIMIT) throw error;
+          atFreeLimit = true;
+          return false;
         });
 
       for (const candidate of candidates.slice(
         0,
         MAX_CANDIDATES_PER_MESSAGE
       )) {
+        if (atFreeLimit) break;
         const normalized = candidate.content
           .toLowerCase()
           .replace(/\s+/g, " ")
@@ -376,8 +384,7 @@ export const extractFromTurn = internalAction({
         }
 
         if (neighbors.length === 0) {
-          await writeAdd(candidate.content.trim(), candidate.type, expiresAt, eventAt);
-          inserted++;
+          if (await writeAdd(candidate.content.trim(), candidate.type, expiresAt, eventAt)) inserted++;
           continue;
         }
 
@@ -469,8 +476,7 @@ export const extractFromTurn = internalAction({
             superseded++;
             break;
           default:
-            await writeAdd(candidate.content.trim(), candidate.type, expiresAt, eventAt);
-            inserted++;
+            if (!atFreeLimit && await writeAdd(candidate.content.trim(), candidate.type, expiresAt, eventAt)) inserted++;
         }
       }
 
@@ -492,6 +498,7 @@ export const extractFromTurn = internalAction({
         updated,
         superseded,
         turnId,
+        ...(atFreeLimit ? { reason: "free_memory_limit" } : {}),
       });
       return { extracted: candidates.length, inserted, duplicates, updated, superseded };
     } catch (err) {

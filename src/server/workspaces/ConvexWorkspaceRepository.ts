@@ -458,6 +458,7 @@ export class ConvexWorkspaceRepository implements WorkspaceRepository {
       if (hasCode(error, 'WORKSPACE_INVITATION_EMAIL_MISMATCH')) {
         return { status: 'email_mismatch' }
       }
+      if (hasCode(error, 'TEAMS_PLAN_REQUIRED')) return { status: 'teams_plan_required' }
       if (String(error).includes('WORKSPACE_INVITATION_')) return { status: 'not_pending' }
       throw error
     }

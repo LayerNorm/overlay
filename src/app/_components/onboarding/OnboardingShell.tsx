@@ -14,7 +14,8 @@ import { Button } from "@overlay/ui/primitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useLiveWorkspaceBilling } from "@/hooks/use-billing";
-import type { OnboardingSession, OnboardingSessionResponse } from "@/shared/onboarding/session";
+import { onboardingThread, type OnboardingSession, type OnboardingSessionResponse } from "@/shared/onboarding/session";
+import { useLeaveToAgents } from "@/hooks/use-leave-to-agents";
 import { useWorkspaceHref } from "@/hooks/use-workspace-href";
 import { OnboardingHandoff } from "@/components/providers/OnboardingHandoff";
 import { agentThreadHref } from "@/components/layout/sidebar-nav";
@@ -23,6 +24,8 @@ import { OnboardingIntro } from "./OnboardingIntro";
 import { DesktopOnboarding } from "./desktop/DesktopOnboarding";
 import { requestOnboarding, skipOnboarding } from "./onboarding-client";
 import styles from "./onboarding.module.css";
+import { trackOnboarding } from "./onboarding-analytics";
+import { enableChecklist } from "./onboarding-checklist-state";
 
 const OnboardingConversation = dynamic(
   () => import("./OnboardingConversation").then((mod) => ({ default: mod.OnboardingConversation })),
@@ -88,7 +91,7 @@ function AuthenticatedOnboardingShell({
   const [bypass, setBypass] = useState(false);
   const [intro, setIntro] = useState(false);
   const [active, setActive] = useState(false);
-  const [handoff, setHandoff] = useState<OnboardingSession | null>(null);
+  const [handoff, setHandoff] = useState<{ view: OnboardingSession; finished: OnboardingSession } | null>(null);
   // A new account on Overlay Desktop sets up the app first; the conversation starts with its answers. The app's
   // preload exposes its bridge before the page runs, so this is known before the bridge's handshake finishes.
   const [desktopApp] = useState(() => typeof window !== "undefined" && "overlayDesktop" in window);
@@ -96,7 +99,12 @@ function AuthenticatedOnboardingShell({
   const [desktopSetup, setDesktopSetup] = useState(false);
   const conversation = useRef<HTMLDivElement>(null);
   const dismissIntro = useCallback(() => setIntro(false), []);
+  const revealed = !bypass && (!result || desktopSetup || (active && !result.completed)) ? 'hidden' : handoff ? 'handoff' : 'open';
+  const leave = useLeaveToAgents(router, pathname, revealed);
   const skip = useCallback(() => {
+    enableChecklist(workspaceId, false);
+    // Setup can cover any page, so skipping opens the default one, as finishing does.
+    leave(buildWorkspaceHref(workspaceId, "/app/agents"));
     // If saving fails, still open the workspace for this visit; setup resumes next time.
     void skipOnboarding(workspaceId).then(
       () => {
@@ -104,7 +112,7 @@ function AuthenticatedOnboardingShell({
       },
       () => setBypass(true),
     );
-  }, [workspaceId]);
+  }, [buildWorkspaceHref, leave, workspaceId]);
   useEffect(() => {
     const abort = new AbortController();
     void (async () => {
@@ -124,6 +132,7 @@ function AuthenticatedOnboardingShell({
         if (!abort.signal.aborted) {
           setActive(true);
           setIntro(fresh);
+          if (fresh) trackOnboarding("onboarding_started", { flow: next.session?.flowVersion ?? 0 });
         }
       }
       if (!abort.signal.aborted) setResult(next);
@@ -136,14 +145,20 @@ function AuthenticatedOnboardingShell({
     return () => abort.abort();
   }, [workspaceId, retry, desktopApp]);
   const openChat = useCallback((session: OnboardingSession, replace = false) => {
-    const href = agentThreadHref(buildWorkspaceHref(workspaceId, "/app/agents", "workspace"), session.agentId, session.conversationId, "workspace");
+    const thread = onboardingThread(session);
+    const href = agentThreadHref(buildWorkspaceHref(workspaceId, "/app/agents", thread.scope), thread.agentId, thread.conversationId, thread.scope);
     if (replace) router.replace(href);
-    else router.push(href);
-  }, [buildWorkspaceHref, router, workspaceId]);
+    else leave(href);
+  }, [buildWorkspaceHref, leave, router, workspaceId]);
+  // Both ways out of setup lead here, as does a task that started before the last page could finish.
+  const finishedFlow = result?.completed ? result.session?.flowVersion : undefined;
+  useEffect(() => {
+    if (finishedFlow === 4) enableChecklist(workspaceId, Boolean(result?.session?.taskConversationId));
+  }, [finishedFlow, result?.session?.taskConversationId, workspaceId]);
   const finishHandoff = useCallback(() => setHandoff(null), []);
   const updateResult = (next: OnboardingSessionResponse) => {
     if (next.completed && next.session) {
-      setHandoff(result?.session ?? next.session);
+      setHandoff({ view: result?.session ?? next.session, finished: next.session });
       setActive(false);
       openChat(next.session);
     }
@@ -151,7 +166,7 @@ function AuthenticatedOnboardingShell({
   };
   const billingRecovery = pathname?.endsWith('/settings') && result?.session?.step === 'task';
   const locked = !bypass && !billingRecovery && (!result || desktopSetup || (active && !result.completed) || Boolean(handoff));
-  const visibleSession = handoff ?? result?.session;
+  const visibleSession = handoff?.view ?? result?.session;
   const showConversation =
     !bypass && !billingRecovery && billingSummary && visibleSession && (active || Boolean(handoff));
   return (
@@ -221,7 +236,7 @@ function AuthenticatedOnboardingShell({
             />
           </div>
         ) : null}
-        {(!locked && (bypass || result)) || handoff ? <OnboardingHandoff pending={handoff ? { conversationId: handoff.conversationId, onReady: finishHandoff, onConversationMissing: () => openChat(handoff, true) } : null}>
+        {(!locked && (bypass || result)) || handoff ? <OnboardingHandoff pending={handoff ? { conversationId: onboardingThread(handoff.finished).conversationId, onReady: finishHandoff, onConversationMissing: () => openChat(handoff.finished, true) } : null}>
           {children}
         </OnboardingHandoff> : null}
         {intro && !billingRecovery && billingSummary ? <OnboardingIntro onDone={dismissIntro} /> : null}

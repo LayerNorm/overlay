@@ -52,6 +52,17 @@ describe('local tool calls', () => {
     expect(await convex.query(queryRef('getByServer'), { serverSecret: secret, workspaceId, callId: 'call-1' })).toEqual({ status: 'completed', outcome })
   })
 
+  test('a browser takes only browser calls from its owner, and a Mac never takes one', async () => {
+    const browserRequest = { kind: 'browser', input: { action: 'tabs' }, agentName: 'Atlas', runId: 'turn-1' }
+    const browser = { kind: 'browser', filesystemGrant: { mode: 'none' }, capabilities: { browserTools: { version: 1, browser: 'chrome', os: 'mac' } } }
+    const convex = await setup(browser)
+    await expect(enqueue(convex)).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
+    await expect(enqueue(convex, { request: browserRequest, requestedByUserId: 'other-user' })).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
+    expect(await enqueue(convex, { request: browserRequest })).toEqual({ callId: 'call-1' })
+    await expect(enqueue(await setup(), { request: browserRequest })).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
+    await expect(enqueue(await setup({ ...browser, capabilities: {} }), { request: browserRequest })).rejects.toThrow(/LOCAL_TOOLS_UNSUPPORTED/)
+  })
+
   test('only the person who approved the machine can send it calls, and only while it advertises local tools', async () => {
     const convex = await setup()
     await expect(enqueue(convex, { requestedByUserId: 'other-user' })).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
@@ -62,6 +73,16 @@ describe('local tool calls', () => {
     const server = await setup({ kind: 'vps' })
     await expect(enqueue(server)).rejects.toThrow(/LOCAL_TOOLS_FORBIDDEN/)
     await expect(enqueue(convex, { deadlineAt: now + 60 * 60_000 })).rejects.toThrow(/LOCAL_TOOLS_DEADLINE_INVALID/)
+    // Turned off in Settings → Computers: no thread or automation may use it, whatever it advertises.
+    await expect(enqueue(await setup({ pausedAt: now }))).rejects.toThrow(/LOCAL_TOOLS_PAUSED/)
+    // A call queued before the switch was turned off is not handed out.
+    const queued = await setup()
+    await enqueue(queued)
+    await queued.run(async ctx => {
+      const row = await ctx.db.query('agentEnvironments').withIndex('by_environmentId', q => q.eq('environmentId', environmentId)).unique()
+      await ctx.db.patch(row!._id, { pausedAt: now })
+    })
+    expect(await queued.mutation(mutationRef('claimByServer'), { serverSecret: secret, workspaceId, environmentId, limit: 10, now: now + 10 })).toEqual([])
   })
 
   test('a call past its deadline is expired instead of delivered, and a late answer is refused', async () => {

@@ -78,7 +78,3 @@ export function buildHarnessCheckpoint(state: HarnessSnapshot): HarnessCheckpoin
   }
   return checkpointFor(state, [], 0, 0)
 }
-
-export function serializeHarnessCheckpoint(state: HarnessSnapshot): string {
-  return JSON.stringify(buildHarnessCheckpoint(state))
-}

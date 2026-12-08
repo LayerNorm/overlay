@@ -1,5 +1,6 @@
 'use client'
 
+import { openSettings } from '@/shared/app/settings-location'
 import NextLink from 'next/link'
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
@@ -17,6 +18,7 @@ import {
 } from './sidebar/AppSidebarChrome'
 import { signOutToLanding } from './sidebar/appSidebarNav'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
 import { useAppSidebarState } from './sidebar/useAppSidebarState'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
@@ -26,6 +28,7 @@ import type { InlineNavItem } from '@overlay/shell-react'
 import { MARKETING_DOCS_URL } from '@/shared/marketing/marketing'
 import { AccountMenuActions } from './sidebar/AccountMenuActions'
 import { BugReportDialog } from './sidebar/BugReportDialog'
+import { OnboardingChecklist } from '@/app/_components/onboarding/OnboardingChecklist'
 
 const GlobalSearchDialog = dynamic(() => import('./GlobalSearchDialog').then((mod) => ({ default: mod.GlobalSearchDialog })))
 const WORK_SECTION_ORDER: readonly WorkFilter[] = ['needs-you', 'mine', 'all']
@@ -138,6 +141,8 @@ export default function AppSidebar({
     workspace,
   })
   const { activityOnly, onToggleActivity } = useSidebarActivityFilter(s.routeState.panelKind)
+  // Workspace mode is Teams-only: without it there is nothing to switch to.
+  const workspaceScopeAvailable = useWorkspaceScopeAvailable()
   const appSettings = useOptionalAppSettings()
   const [bugReportOpen, setBugReportOpen] = useState(false)
   const classicLayout = appSettings?.settings.useSecondarySidebar !== false
@@ -187,11 +192,7 @@ export default function AppSidebar({
     <AccountMenuActions
       theme={theme === 'dark' ? 'dark' : theme ? 'light' : undefined}
       onToggleTheme={() => { void appSettings?.updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' }) }}
-      onOpenSettings={() => {
-        // Settings lives in the contextual panel, so a collapsed panel opens with it (as the old rail button did).
-        s.setSidebarCollapsed(false)
-        s.router.push(s.activeWorkspaceId ? s.buildWorkspaceHref(s.activeWorkspaceId, '/app/settings') : '/app/settings')
-      }}
+      onOpenSettings={() => openSettings()}
       docsUrl={`${MARKETING_DOCS_URL}/help`}
       onReportBug={() => setBugReportOpen(true)}
       onClose={close}
@@ -220,6 +221,14 @@ export default function AppSidebar({
     />
   )
 
+  const onboardingChecklist = (
+    <OnboardingChecklist
+      workspaceId={s.activeWorkspaceId ?? null}
+      expanded={railExpanded}
+      buildHref={(href) => (s.activeWorkspaceId ? s.buildWorkspaceHref(s.activeWorkspaceId, href) : href)}
+      navigate={(href) => s.router.push(href)}
+    />
+  )
   const desktopAccountSlot = (
     <DesktopAccountSlot
       menuRef={s.menuRef}
@@ -310,6 +319,7 @@ export default function AppSidebar({
     renderSection,
     sectionRows,
     scope: s.routeState.scope,
+    modeSwitch: workspaceScopeAvailable,
     activityOnly,
     onToggleActivity,
   }
@@ -360,6 +370,7 @@ export default function AppSidebar({
           }}
           onSearch={() => s.openGlobalSearch(null)}
           account={desktopAccountSlot}
+          setup={onboardingChecklist}
           className={classicLayout ? 'hidden md:flex' : `hidden h-full md:flex ${s.hideTemporaryChatChrome ? 'w-0 opacity-0 pointer-events-none' : 'opacity-100'}`}
         >
           {panelChildren}

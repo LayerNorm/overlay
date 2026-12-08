@@ -1,6 +1,7 @@
 import 'server-only'
 
-import type { LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
+import { isBrowserDebugAction } from '@layernorm/overlay-agent-bridge-protocol'
+import type { ComputerFileRead, LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import type {
   SandboxCapabilities,
   SandboxCommandHandle,
@@ -8,7 +9,7 @@ import type {
   SandboxFileEntry,
   SandboxInstance,
 } from '@overlay/sandbox-runtime'
-import type { LocalComputer, LocalComputerService } from './LocalComputerService'
+import { LocalComputerError, type LocalComputer, type LocalComputerService } from './LocalComputerService'
 
 const READ_MAX_BYTES = 512 * 1024
 const DRIVER_ACTION_TIMEOUT_MS = 45_000
@@ -58,7 +59,25 @@ export class LocalHostSandboxInstance implements SandboxInstance {
 
   /** A desktop or terminal command on the Mac's native driver. */
   async driver(command: LocalDriverCommand, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    // An older host would ignore `interactive`, and a command name it doesn't know would break its request loop.
+    if ((command === 'terminal_write' || (command === 'terminal_start' && args.interactive === true))
+      && !this.computer.capability.features.includes('terminal_input')) {
+      throw new LocalComputerError('terminal_input_unsupported',
+        `${this.name} can't type into commands yet. Ask the user to update Overlay Desktop on it. Commands that need no input still work.`)
+    }
+    if (command === 'browser') this.assertBrowserAction(args.action)
+    if (command === 'ui' && !this.computer.capability.features.includes('desktop_ui')) {
+      throw new LocalComputerError('desktop_ui_unsupported',
+        `${this.name} can't use apps through their accessibility tree yet. Ask the user to update Overlay Desktop on it. Until then, use computer_screenshot and computer_input.`)
+    }
     return await this.send({ kind: 'driver', command, args }, DRIVER_ACTION_TIMEOUT_MS)
+  }
+
+  /** Throws before anything is sent when this computer's host is too old for a browser action. */
+  assertBrowserAction(action: unknown): void {
+    if (!isBrowserDebugAction(action) || this.computer.capability.features.includes('browser_debug')) return
+    throw new LocalComputerError('browser_debug_unsupported',
+      `${this.name} can't show the console or network requests, or resize the page, yet. Ask the user to update Overlay Desktop on it. Other browser actions still work.`)
   }
 
   async status() { return 'running' as const }
@@ -67,15 +86,27 @@ export class LocalHostSandboxInstance implements SandboxInstance {
   async stop() {}
   async delete() { unsupported('delete') }
 
+  /**
+   * Runs a command. Without `maxOutputChars` the host returns the first 256 KB of each stream, which is what code that
+   * reads the output needs. Only hosts that can shorten output are sent it: an older one rejects the new field.
+   */
+  async exec(input: { command: string; cwd?: string; timeoutMs: number; maxOutputChars?: number }): Promise<LocalExecResult> {
+    const { command, cwd, maxOutputChars } = input
+    const timeoutMs = Math.min(Math.max(input.timeoutMs, 1_000), 300_000)
+    return await this.send({
+      kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs,
+      ...(maxOutputChars && this.computer.capability.features.includes('exec_output') ? { maxOutputChars } : {}),
+    }, timeoutMs) as unknown as LocalExecResult
+  }
+
   async runCommand(request: SandboxCommandRequest): Promise<SandboxCommandHandle> {
     // Gateway credentials minted for cloud machines are not forwarded to the user's own computer.
     const command = [request.command, ...(request.args ?? []).map(quote)].join(' ')
-    const timeoutMs = Math.min(Math.max(request.timeoutMs, 1_000), 300_000)
-    const result = await this.send({ kind: 'exec', command, ...(request.cwd ? { cwd: request.cwd } : {}), timeoutMs }, timeoutMs) as unknown as LocalExecResult
+    const result = await this.exec({ command, cwd: request.cwd, timeoutMs: request.timeoutMs })
     return {
       id: `local-${result.startedAt}`,
       async *events() {},
-      wait: async () => ({ commandId: `local-${result.startedAt}`, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, startedAt: result.startedAt, endedAt: result.endedAt }),
+      wait: async () => ({ commandId: `local-${result.startedAt}`, stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, startedAt: result.startedAt, endedAt: result.endedAt, truncated: result.truncated }),
       cancel: async () => {},
     }
   }
@@ -86,9 +117,31 @@ export class LocalHostSandboxInstance implements SandboxInstance {
     }
   }
 
-  async readFile(path: string): Promise<Uint8Array | null> {
+  /** The start of a file and its full size. The bytes are the whole file only when the two sizes match. */
+  async readFilePart(path: string): Promise<ComputerFileRead | null> {
     const result = await this.send({ kind: 'read_file', path, maxBytes: READ_MAX_BYTES }, 30_000) as unknown as LocalReadFileResult
-    return result.found ? new Uint8Array(Buffer.from(result.contentsBase64, 'base64')) : null
+    return result.found ? { bytes: new Uint8Array(Buffer.from(result.contentsBase64, 'base64')), totalBytes: result.bytes } : null
+  }
+
+  /** A whole file. A larger one throws, so a caller can never mistake part of a file for all of it. */
+  async readFile(path: string): Promise<Uint8Array | null> {
+    const file = await this.readFilePart(path)
+    if (file && file.bytes.length !== file.totalBytes) {
+      throw new LocalComputerError('file_too_large', `${path} is too large to read whole from this computer.`)
+    }
+    return file?.bytes ?? null
+  }
+
+  /** Saves a file only if it still has the revision that was read. */
+  async replaceFile(input: { path: string; contents: Uint8Array; expectedRevision: string }): Promise<void> {
+    if (!this.computer.capability.features.includes('file_replace')) {
+      throw new LocalComputerError('edit_unsupported',
+        `${this.name} can't save edits yet, so nothing was changed. Ask the user to update Overlay Desktop on it.`)
+    }
+    await this.send({
+      kind: 'replace_file', path: input.path, contentsBase64: Buffer.from(input.contents).toString('base64'),
+      expectedRevision: input.expectedRevision,
+    }, 30_000)
   }
 
   async listFiles(path: string): Promise<SandboxFileEntry[]> {

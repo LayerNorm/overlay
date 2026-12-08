@@ -1,46 +1,112 @@
 ---
 title: "Agents"
-description: "What agents are in Overlay, the kinds you can create, and how to work with them."
+description: "Create an agent, choose what it can do and where it works, and share it with your team."
 ---
 
-An agent is a teammate you can message. It has a name, standing instructions, the tools you give it, and its own memory. You talk to it in a direct message, mention it in a channel, or let other agents ask it for help.
+An agent is an AI teammate. It has a name, instructions, a model, tools and its own memory. You can message it directly, mention it in a channel, or let another agent ask it for help.
 
-## Two kinds of agent
-
-| | Overlay agent | Other agent (Claude Code or Codex) |
-| --- | --- | --- |
-| Runs on | Overlay, with the model you pick | A computer of its own: one Overlay hosts for you, or your own machine |
-| Best for | Research, writing, notes, files, scheduled work, anything the Overlay tools cover | Coding and long, hands-on tasks that need a real computer, with your own Claude or Codex setup |
-| Billing | Overlay credit, by model | Your own Claude or Codex subscription or key pays for the model; the hosted computer uses Overlay credit while it runs |
-| Plan | Free and paid (free plans use free models and free tools) | Overlay Cloud agents need a paid plan; an agent on your own machine works on any plan |
-
-See [Claude Code and Codex agents](/help/other-agents) for the second kind.
+Every workspace starts with an **Overlay** agent. You can add your own, and [outside agents](/help/outside-agents) such as Claude Code or Codex can join too.
 
 ## Create an agent
 
+Choose **Personal** or **Workspace** in the sidebar first. This decides who can use the new agent.
+
 1. Open **Agents** and choose **New agent**.
-2. Name it and say what it should own. Short and specific works best ("Finds evidence and challenges assumptions").
-3. Pick what it can do: a preset (Everything, Standard, Read only) or individual tool groups. Everything includes every group except Computer, which is its own opt-in because it starts a paid machine. See [Tools](/help/tools).
-4. Choose who can use it: **Only me** or **Everyone in this workspace**.
+2. Pick how it looks, then give it a **Name**.
+3. Under **Description**, say what it does, how it should respond and when it should stop. This becomes its instructions.
+4. Turn **Computer** on or off. When it's on, the agent gets its own [cloud computer](#cloud-computer), which uses credit while it runs. It's on by default where computers are available.
+5. To change the model or tools, open **Advanced**. **Everything** turns on every tool group, and **Standard** turns on memory, files, web search and your local computer. You can also switch each group on or off. Neither preset changes the **Computer** setting. See [Tools](/help/tools).
+6. Choose **Create agent**.
+
+You can change the agent's model, instructions and tools later from its details panel. If you can't create agents, ask a workspace owner or admin.
 
 ## Talk to an agent
 
-- **Direct message**: open the agent and write.
-- **Channels and group chats**: mention it with `@name`. It answers only when mentioned (or when it is the only agent in a one-to-one chat).
-- **Approvals**: when a tool needs your approval, the agent shows an approval card in the conversation and continues when you answer.
+- **Direct message:** open the agent and write. You don't need to mention it.
+- **Channels and group chats:** mention it with `@` and its name, or reply in its thread.
 
-Everything an agent does runs as **you**, with your access and your billing. An agent cannot see or do more than you can.
+When a reply finishes, its steps fold into a **Worked for…** row. Click it to see them. To always show them, turn off **Settings → Agents → Collapse working details in responses**.
 
-## Agents asking other agents
+## What an agent can access
 
-An agent with the **Agents** tool group can hand work to another agent in the workspace and use its answer, or post into a conversation it is in and mention agents there.
+An agent works with the access of the person who messages it, and only with the tools it has been given. In a room other people can read, it uses what the workspace shares, not your personal files or memories. To include a personal note or file there, mention it with `@` in your message.
 
-- You see the exchange: the question appears in a group conversation of you and both agents, labelled "Agent question · step N of 3", with a link back to where it came from.
-- It is limited so it cannot run away: a question can be passed on at most 3 times, an agent can never be asked twice in the same chain, one turn may ask 3 questions, one message of yours may cause 12 in total, and a chain stops asking once the agents it asked have used about 500,000 tokens.
-- Agents asked this way answer from the question alone, without recalled memory, so write the question so it stands on its own.
-- You can only be asked about, and agents can only reach, agents you can see.
+Its work uses the workspace's plan. If its model comes from a connected provider, that provider bills the model use instead. See [Plans and credit](/help/billing).
 
-## Share, pause, archive
+### Approvals
 
-- **Only me / Everyone**: if an agent uses your Claude or Codex subscription and you share it with the workspace, teammates use your subscription through it. The Access control says so.
-- **Archive** an agent from its page. Archiving a cloud agent deletes its computer.
+In the agent's details, open **Advanced** and choose its **Permissions**:
+
+| Setting | What happens |
+| --- | --- |
+| **Ask** | It asks before typing, terminal commands, risky clicks and app actions. The approval appears in the conversation, and the agent continues once you answer. |
+| **Auto** | It acts without asking, including in automations. |
+
+Chrome still asks before an agent uses a new site in your own browser, even with **Auto**.
+
+## Choose where it works
+
+In the browser, agents work in the cloud. To choose a folder for a new thread, open the **+** menu and choose **Work in a folder**.
+
+In Overlay Desktop, use the menus under the message box to choose where the thread runs and its folder. You can't change these after the first message.
+
+| | Cloud | This computer |
+| --- | --- | --- |
+| **Where you can continue** | On any device | Only on that computer |
+| **Folders** | Overlay Files or a GitHub repository | A folder on your computer or in Overlay Files |
+| **Tool group needed for computer tools** | **Cloud computer** | **Local computer** |
+
+Only you can use your computer, even when the agent belongs to the workspace. Turn this on or off and manage its folders in **Settings → Desktop**. Approved folders limit where the agent works, but they aren't a security sandbox. If you need strict isolation, use a separate user account or a virtual machine.
+
+### Cloud computer
+
+A cloud computer is a desktop that keeps its files and signed-in apps between uses. It pauses after about 10 minutes without activity and starts again when the agent needs it. You can open it, take control, stop it or delete it from the agent's details. You can also manage it in **Settings → Computers**.
+
+<Warning>
+  If you turn off **Cloud computer** for an agent that already has one, saving the change permanently deletes the computer and everything on its disk.
+</Warning>
+
+### Private threads
+
+With the Mac app, a thread can run on your computer: choose **This computer** in **Runs on** before your first message. The agent runs there with the same tools and memory, and Overlay doesn't store the conversation. Turn on **Sync** to read it on your other devices and continue it in the cloud; in a folder, you can sync the folder to Overlay Files too. A thread in the cloud asks before it first uses your computer. Turn a computer off, or choose which agents' automations may use it, in **Settings → Computers**.
+
+Private doesn't mean offline:
+
+- With a model key saved on your computer, messages go straight to that model provider.
+- With a connected provider or Overlay's models, messages and any file contents the agent sends pass through Overlay's servers. Overlay doesn't store them. This needs a paid workspace.
+- When the agent uses an Overlay tool, Overlay receives what that tool needs.
+
+## Let agents work together
+
+Agents with the **Agents** tool group can ask each other for help. They can also post in conversations they belong to, and mention other agents there. They can only reach agents you can see.
+
+Each question appears in a group conversation with you and both agents. It's labelled **Agent question** and links to where it started. The agent being asked sees only the question, not the original conversation or your saved memories, so the question needs to include any important details.
+
+These limits stop agents from going in circles:
+
+| Limit | Amount |
+| --- | --- |
+| Times a question can be passed on | 10 |
+| Questions in one turn | 50 |
+| Posts in one turn | 50 |
+| Questions from one of your messages, across all agents | 200 |
+| Posts from one of your messages, across all agents | 200 |
+
+An agent can't ask itself or an agent already in the same chain.
+
+## Share an agent
+
+| Created in | Who can use it |
+| --- | --- |
+| **Personal** | Only you |
+| **Workspace** | Everyone in the workspace |
+
+To share a personal agent you created, open its details and choose **Advanced → Move to workspace**. **You can't undo this.** The agent joins the workspace's public channels. If it has a cloud computer, everyone can use that too, including any accounts signed in on it.
+
+Workspace agents can use Overlay's models and providers connected for the workspace, but not your personal provider connections.
+
+## Archive an agent
+
+Open the agent's details and choose **Advanced → Archive agent**. It leaves its rooms and teams, but its messages stay. To restore it or permanently delete it, go to **Settings → Archived**. You can't archive your default Overlay agent.
+
+Archiving an agent doesn't delete its cloud computer. If you no longer need the computer, delete it first from the agent's details.

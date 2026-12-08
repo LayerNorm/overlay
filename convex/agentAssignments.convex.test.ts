@@ -45,7 +45,7 @@ test('recovered assignments expose labeled handles before and after child admiss
   expect(await read()).toBeNull()
 })
 
-async function fixture(v2 = false) {
+async function fixture() {
   const convex = convexTest(schema, modules)
   const seeded = await convex.run(async ctx => {
     const now = Date.now()
@@ -122,7 +122,7 @@ async function fixture(v2 = false) {
     goal: 'Delegate this task', constraints: [],
     policy: {
       actorUserId: 'alice', workspaceId: 'workspace', allowedToolIds: [], requiresPlan: false,
-      ...(v2 ? { executionPolicyVersion: 2, spendingMode: 'none' } : {}),
+      executionPolicyVersion: 2, spendingMode: 'none',
       deadlineAt: Date.now() + 60_000, maxCostMicros: 0, maxDepth: 2, maxParallelChildren: 2,
     },
     serverSecret: secret,
@@ -167,13 +167,18 @@ async function dispatched(data: Awaited<ReturnType<typeof fixture>>, input = arg
     clientNonce: turnId, turnId, userMessageId: messageId, modelId: 'openrouter/free', executionEngine: 'overlay_harness',
   })
   const childRunId = `workspace:${turn.runId}`
-  const parentState = await data.convex.run(async ctx => {
+  // Only the workflow that owns the parent may admit its children.
+  const readParent = () => data.convex.run(async ctx => {
     const run = await ctx.db.query('harnessRuns').withIndex('by_runId', q => q.eq('runId', data.parentRunId)).unique()
     return JSON.parse(run!.metadataJson)
   })
+  if (!(await readParent()).workflowRunId) {
+    await applyOperation(data, data.parentRunId, 'owner', { type: 'claim_execution', workflowRunId: 'coordinator' })
+  }
+  const parentState = await readParent()
   await data.convex.mutation(mutation('harness/runs:apply'), {
     actorUserId: 'alice', runId: data.parentRunId, serverSecret: secret, expectedRevision: parentState.revision,
-    ...(parentState.policy.executionPolicyVersion === 2 ? { workflowRunId: parentState.workflowRunId, executionGeneration: parentState.executionGeneration ?? 0 } : {}),
+    workflowRunId: parentState.workflowRunId, executionGeneration: parentState.executionGeneration ?? 0,
     operationId: `dispatch:${input.toolCallId}`, operation: {
       type: 'admit_named_child', child: { id: childRunId, stepId: `ask:${input.toolCallId}`, allowedToolIds: [],
         maxCostMicros: 0, costMicros: 0, status: 'running', evidenceRefs: [] },
@@ -209,7 +214,7 @@ async function applyOperation(data: Awaited<ReturnType<typeof fixture>>, runId: 
   })
   return await data.convex.mutation(mutation('harness/runs:apply'), { serverSecret: secret, actorUserId: 'alice', runId,
     expectedRevision: state.revision, operationId, operation,
-    ...(state.workflowRunId || state.policy.executionPolicyVersion === 2 ? { workflowRunId: state.workflowRunId ?? operation.workflowRunId, executionGeneration: state.executionGeneration ?? 0 } : {}) })
+    workflowRunId: state.workflowRunId ?? operation.workflowRunId, executionGeneration: state.executionGeneration ?? 0 })
 }
 
 async function resolution(data: Awaited<ReturnType<typeof fixture>>, child: { assignmentId: string; attemptId: string }, action: 'accept' | 'exclude' | 'cancel', reason?: string) {
@@ -339,6 +344,7 @@ test.each([false, true])('resolution rejects unknown attempts without writes and
 test('failed parents persist cancellation for never-launched attempts and project a terminal assignment', async () => {
   const data = await fixture()
   await data.convex.mutation(createAssignment, args(data))
+  await applyOperation(data, data.parentRunId, 'owner', { type: 'claim_execution', workflowRunId: 'coordinator' })
   await applyOperation(data, data.parentRunId, 'parent-failure', { type: 'terminate', status: 'failed', reason: 'Tool failed' })
   const alice = data.convex.withIdentity({ subject: 'alice' })
   const delivery = await data.convex.run(ctx => ctx.db.get(data.deliveryAgentRunId))
@@ -586,7 +592,7 @@ test('accepting a revision leaves superseded unresolved model usage held', async
 })
 
 test('Phase 2: an interrupted assignment transfers its winner through the existing continuation outbox', async () => {
-  const data = await fixture(true)
+  const data = await fixture()
   await applyOperation(data, data.parentRunId, 'parent-owner', { type: 'claim_execution', workflowRunId: 'coordinator' })
   const child = await dispatched(data)
   await applyOperation(data, child.childRunId, 'child-owner', { type: 'claim_execution', workflowRunId: 'original-child' })
@@ -719,13 +725,8 @@ test('publication is pending until delivery finalizes; both handles return the e
 test('real child settlement publishes pending state and duplicate receipts do not change the envelope', async () => {
   const data = await fixture()
   const child = await dispatched(data)
-  const state = await data.convex.run(async ctx => {
-    const run = await ctx.db.query('harnessRuns').withIndex('by_runId', q => q.eq('runId', child.childRunId)).unique()
-    return JSON.parse(run!.metadataJson)
-  })
-  await data.convex.mutation(mutation('harness/runs:apply'), { serverSecret: secret, actorUserId: 'alice',
-    runId: child.childRunId, operationId: 'finish-child', expectedRevision: state.revision,
-    operation: { type: 'finish', resultSummary: 'Actual child summary' } })
+  await applyOperation(data, child.childRunId, 'child-owner', { type: 'claim_execution', workflowRunId: 'child-workflow' })
+  await applyOperation(data, child.childRunId, 'finish-child', { type: 'finish', resultSummary: 'Actual child summary' })
   expect(await data.convex.query(readResult, { ...resultActor, childRunId: child.childRunId }))
     .toMatchObject({ state: 'publication_pending', summary: 'Actual child summary' })
   const before = await data.convex.run(ctx => ctx.db.query('agentAssignmentResults').collect())

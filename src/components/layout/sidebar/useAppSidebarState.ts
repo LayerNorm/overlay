@@ -15,6 +15,7 @@ import {
 } from '@overlay/app-core'
 import { useAuth } from '@/contexts/AuthContext'
 import { useSavedPanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { useGuestGate } from '@/components/providers/GuestGateProvider'
 import { useAsyncSessions } from '@/components/providers/async-sessions-store'
@@ -36,6 +37,7 @@ import { ICON_COMPONENTS, toMentionCategory } from './sidebarNavigation'
 import { useAppSidebarActions } from './useAppSidebarActions'
 import {
   buildPrimaryRailItems,
+  chatScopeForView,
   isSidebarNavItemActive,
   PANEL_KIND_TITLES,
   resolveMobileNavItems,
@@ -49,7 +51,10 @@ import {
 } from './appSidebarNav'
 import { beginNavigationIntent } from '@/shared/app/navigation-intent'
 import { resolveSecondaryPanelNav } from './appSidebarPanelNav'
+import { otherScopePrefetchHref, usePrefetchOtherScope } from './usePrefetchOtherScope'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
+import { useChromeExtensionFrame } from '@/components/chrome/useChromeExtensionFrame'
+import { chromeSettingsSections, desktopSettingsSections } from '@/components/desktop/desktop-settings-sections'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import {
   useBodyScrollLock,
@@ -70,7 +75,7 @@ type SidebarNavConfigArgs = {
   user: ReturnType<typeof useAuth>['user']
 }
 
-const CHAT_SECTION_VIEWS = ['personal', 'workspace-chats', 'dms', 'channels'] as const
+const CHAT_SECTION_VIEWS = ['personal', 'personal-channels', 'workspace-chats', 'dms', 'channels'] as const
 
 function useSidebarNavConfig({ appShell, capabilities, allows,  user }: SidebarNavConfigArgs) {
   const availableToolsInlineItems = useMemo(
@@ -92,11 +97,14 @@ function useSidebarNavConfig({ appShell, capabilities, allows,  user }: SidebarN
     [allows, appShell.navigation,  user],
   )
   const desktop = useDesktopBridge()
+  const inSidePanel = useChromeExtensionFrame()
   const settingsSections = useMemo(
-    () => [...appShell.settingsSections, ...(desktop ? [{ id: 'desktop', label: 'Desktop', icon: 'laptop' as const, order: 100 }] : [])].filter((section) => (
+    () => [
+      ...appShell.settingsSections, ...desktopSettingsSections(desktop?.info.capabilities), ...chromeSettingsSections(inSidePanel),
+    ].filter((section) => (
       !user || allows(getSettingsSectionAuthorizationRequirement(section.id))
     )),
-    [allows, appShell.settingsSections, desktop, user],
+    [allows, appShell.settingsSections, desktop, inSidePanel, user],
   )
   return { availableToolsInlineItems, navItems, settingsSections }
 }
@@ -331,9 +339,11 @@ function useSidebarPanelChrome(args: {
 
   const solo = useIsSoloWorkspace()
   const convex = useConvex()
-  const findRooms = useCallback(async (kind: 'dm' | 'channel') => (
+  const findRooms = useCallback(async (kind: 'dm' | 'channel', scope: 'personal' | 'workspace' = 'workspace') => (
     activeWorkspaceId
-      ? (await convex.query(api.collaboration.roomList.list, { workspaceId: activeWorkspaceId, kind }))?.rooms ?? null
+      ? (await convex.query(api.collaboration.roomList.list, {
+        workspaceId: activeWorkspaceId, kind, ...(scope === 'personal' ? { scope } : {}),
+      }))?.rooms ?? null
       : null
   ), [activeWorkspaceId, convex])
   const panelNav = resolveSecondaryPanelNav({
@@ -513,6 +523,7 @@ function useSidebarDerivedPanels(args: {
   } = args
   const savedScope = useSavedPanelScope()
   const solo = useIsSoloWorkspace()
+  const personalOnly = !useWorkspaceScopeAvailable()
   const routeState = resolveSidebarRouteState({
     pathname,
     searchParams: currentSearchParams,
@@ -520,7 +531,16 @@ function useSidebarDerivedPanels(args: {
     automationsEnabled,
     savedScope,
     solo,
+    personalOnly,
   })
+  const surfaceForPrefetch = routeState.canonicalWorkspaceRoute ? routeState.workspaceSurface : null
+  usePrefetchOtherScope(router, otherScopePrefetchHref({
+    surface: surfaceForPrefetch,
+    scope: surfaceForPrefetch === 'chat' ? chatScopeForView(routeState.chatsView) : routeState.scope,
+    activeWorkspaceId,
+    workspaceScopeAvailable: !personalOnly && !solo,
+    buildWorkspaceHref,
+  }))
 
   const closeMobileDrawer = () => {
     setMobileMenuOpen(false)

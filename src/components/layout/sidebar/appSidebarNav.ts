@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { notifyDesktopSignedOut } from '@/components/desktop/desktop-bridge-loader'
 import {
+  Chrome,
   Archive,
   Bot,
   Brain,
@@ -36,7 +37,7 @@ import { ROOT_APP_DESTINATION } from '@/shared/auth/root-entry'
 import { resolveFilesCategory, type FilesCategory } from '@/components/layout/FilesCategorySidebar'
 import type { AgentsPanelView } from '@/components/layout/sidebar-nav'
 import { DEFAULT_PANEL_SCOPE, PANEL_SCOPE_PARAM, parsePanelScope, resolvePanelScope, type PanelScope } from '@/shared/workspaces/panel-scope'
-import { normalizeChatViewForScope, readWorkspacePathScope, readWorkspaceRouteTarget } from '@/shared/workspaces/routing'
+import { chatViewScope, normalizeChatViewForScope, readWorkspacePathScope, readWorkspaceRouteTarget } from '@/shared/workspaces/routing'
 import type { PrimaryRailItem } from './AppSidebarPrimaryRail'
 import { resolveWorkView, type WorkView } from '@/shared/work/views'
 
@@ -69,6 +70,7 @@ export const SETTINGS_SECTION_ICONS: Record<string, LucideIcon> = {
   workspace: UsersRound,
   archived: Archive,
   desktop: Laptop,
+  browser: Chrome,
 }
 
 /** Sidebar navigation chords stay inert while typing and ignore key repeat. */
@@ -127,7 +129,8 @@ function resolveToolsView(current: string | null): string {
   return 'connectors'
 }
 
-/** Chats keep their own routes: Workspace AI chats, direct messages, channels, and activity are the Workspace scope. */
+/** Chats keep their own routes: Workspace AI chats, direct messages, workspace channels, and activity are the Workspace
+ * scope; personal chats and personal channels are Personal. */
 export function chatScopeForView(chatsView: string): PanelScope {
   if (chatsView === 'workspace-chats' || chatsView === 'dms' || chatsView === 'channels' || chatsView === 'activity') return 'workspace'
   return 'personal'
@@ -150,9 +153,7 @@ function resolveChatsView({
   if (pathScope) return normalizeChatViewForScope(pathScope, chatViewParam)
   const requestedScope = parsePanelScope(queryScope)
   if (requestedScope) return normalizeChatViewForScope(requestedScope, chatViewParam)
-  if (chatViewParam === 'personal' || chatViewParam === 'workspace-chats' || chatViewParam === 'dms' || chatViewParam === 'channels') {
-    return chatViewParam
-  }
+  if (chatViewScope(chatViewParam)) return chatViewParam!
   if (chatViewParam === 'all') return 'all'
   return normalizeChatViewForScope(savedScope ?? DEFAULT_PANEL_SCOPE, null)
 }
@@ -164,6 +165,7 @@ export function resolveSidebarRouteState({
   automationsEnabled,
   savedScope = null,
   solo = false,
+  personalOnly = false,
 }: {
   pathname: string
   searchParams: URLSearchParams
@@ -173,10 +175,12 @@ export function resolveSidebarRouteState({
   savedScope?: PanelScope | null
   /** The workspace is one person, so there is no Workspace scope to be in. */
   solo?: boolean
+  /** The workspace has no workspace scope (Free or Personal plan): every section is Personal. */
+  personalOnly?: boolean
 }): SidebarRouteState {
   const workspaceSurface = resolveWorkspaceSurface(pathname)
   const canonicalWorkspaceRoute = pathname.startsWith('/app/w/') || readWorkspaceRouteTarget(pathname)?.kind === 'handle'
-  const pathScope = readWorkspacePathScope(pathname)
+  const pathScope = personalOnly ? 'personal' : readWorkspacePathScope(pathname)
   const notesOpen = pathname.startsWith('/app/notes') || (canonicalWorkspaceRoute && workspaceSurface === 'notes')
   const filesOpen = pathname.startsWith('/app/files') || (canonicalWorkspaceRoute && workspaceSurface === 'files')
   const filesSectionOpen = filesOpen || notesOpen
@@ -457,7 +461,7 @@ export function resolveResourceAction({
       onClick: () => window.dispatchEvent(new CustomEvent(NEW_DIRECT_MESSAGE_EVENT)),
     }
   }
-  if (chatOpen && chatsView === 'channels') {
+  if (chatOpen && (chatsView === 'channels' || chatsView === 'personal-channels')) {
     return {
       label: 'New channel',
       onClick: () => window.dispatchEvent(new CustomEvent(NEW_CHANNEL_EVENT)),

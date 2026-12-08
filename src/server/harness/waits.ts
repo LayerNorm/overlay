@@ -1,6 +1,6 @@
-import { createHook, FatalError, sleep } from 'workflow'
+import { FatalError, sleep } from 'workflow'
 import type { HarnessWait, HarnessWaitRequest } from '@overlay/agent-runtime/harness-store'
-import { effectiveHarnessDeadlineAt, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
+import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import { z } from 'zod'
 import type { HarnessExecutionPorts } from './ports'
 import { applyHarnessOperation, readHarnessState, type HarnessExecutionReference } from './state-steps'
@@ -44,11 +44,8 @@ export function createHarnessWaitPorts(input: {
     return pendingWake
   }
 
-  const withDeadline = async <T>(pending: PromiseLike<T>, deadlineAt: number): Promise<T> => Promise.race([
-    Promise.resolve(pending),
-    sleep(new Date(deadlineAt)).then(() => { throw new FatalError('Harness deadline reached while waiting.') }),
-  ])
-  const receiveDurable = async (request: HarnessWaitRequest, state: HarnessSnapshot): Promise<unknown> => {
+  const receive = async (request: HarnessWaitRequest): Promise<unknown> => {
+    const state = await readState()
     const existing = (await listHarnessWaits(access)).find(wait => wait.runId === state.runId)
     const wait = existing ?? await publishHarnessWait(access, request)
     if (wait.kind !== request.kind || (wait.kind === 'approval' && request.kind === 'approval'
@@ -70,28 +67,16 @@ export function createHarnessWaitPorts(input: {
         return reply
       }
       checkRollover()
-      await sleep(new Date(Math.min(now + 60_000, state.policy.taskDeadlineAt ?? Number.MAX_SAFE_INTEGER)))
+      // The answer's route wakes this hook, so it is picked up at once; the minute's sleep is the fallback.
+      const wake = await Promise.race([
+        nextWake().then(event => ({ kind: 'notification' as const, event })),
+        sleep(new Date(Math.min(now + 60_000, state.policy.taskDeadlineAt ?? Number.MAX_SAFE_INTEGER))).then(() => ({ kind: 'poll' as const })),
+      ])
+      if (wake.kind === 'notification' && wake.event.done) throw new FatalError('Wake channel closed while waiting.')
       await input.renewLease()
       const current = await readState()
       if (['completed', 'failed', 'cancelled'].includes(current.status)) return null
     }
-  }
-
-  const receive = async (request: HarnessWaitRequest): Promise<unknown> => {
-    const initial = await readState()
-    if (initial.policy.executionPolicyVersion === 2) return receiveDurable(request, initial)
-    using hook = createHook<unknown>({ token: request.token })
-    if (await hook.getConflict()) throw new FatalError('Harness wait token is already owned.')
-    const wait = await publishHarnessWait(access, request)
-    const state = await readHarnessState(access)
-    await notifyHarnessAncestors(access)
-    if (ownsDelivery(state) && await input.projectWait({ wait }) === 'inactive') return null
-    const result = await withDeadline(hook, effectiveHarnessDeadlineAt(state.policy))
-    if (result === null) return null
-    await resolveHarnessWait(access, wait.token)
-    await notifyHarnessAncestors(access)
-    if (ownsDelivery(state)) await input.projectWait({ status: 'running' })
-    return result
   }
 
   const joinChildren = async (childRunIds: string[], onWaitProjected: () => void): Promise<void> => {
@@ -120,20 +105,15 @@ export function createHarnessWaitPorts(input: {
         if (projected === 'inactive') return
         if (projected === 'stale') continue
       }
-      if (state.policy.executionPolicyVersion === 2) {
-        checkRollover()
-        const wake = await Promise.race([
-          nextWake().then(event => ({ kind: 'notification' as const, event })),
-          sleep(new Date(Date.now() + 60_000)).then(() => ({ kind: 'poll' as const })),
-        ])
-        if (wake.kind === 'notification') {
-          if (wake.event.done) throw new FatalError('Child notification channel closed before completion.')
-        } else {
-          await input.renewLease()
-        }
+      checkRollover()
+      const wake = await Promise.race([
+        nextWake().then(event => ({ kind: 'notification' as const, event })),
+        sleep(new Date(Date.now() + 60_000)).then(() => ({ kind: 'poll' as const })),
+      ])
+      if (wake.kind === 'notification') {
+        if (wake.event.done) throw new FatalError('Child notification channel closed before completion.')
       } else {
-        const wake = await withDeadline(nextWake(), effectiveHarnessDeadlineAt(state.policy))
-        if (wake.done) throw new FatalError('Child notification channel closed before completion.')
+        await input.renewLease()
       }
     }
   }

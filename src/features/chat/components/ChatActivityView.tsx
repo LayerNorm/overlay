@@ -1,5 +1,6 @@
 'use client'
 
+import { chatViewForConversationDetail, scopeForConversationDetail } from '@/shared/chat/chat-view-navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { AtSign, Bell, BellOff, Check, MessageCircle, Smile } from 'lucide-react'
@@ -69,17 +70,14 @@ export function ChatActivityView({ baseHref = '/app/chat' }: { baseHref?: string
       router.push(`${archivedBase}?id=${encodeURIComponent(notification.conversationId)}`)
       return
     }
-    const view = notification.conversationType === 'channel'
-      ? 'channels'
-      : notification.conversationType === 'dm'
-        ? 'dms'
-        : 'personal'
+    const detail = { conversationType: notification.conversationType, scope: notification.conversationScope }
+    const view = chatViewForConversationDetail(detail)
     const query = new URLSearchParams({ view, id: notification.conversationId })
     if (notification.messageId) query.set('message', notification.messageId)
     const chatBase = buildScopedHref(
       readWorkspaceIdFromPath(pathname),
       baseHref,
-      view === 'personal' ? 'personal' : 'workspace',
+      scopeForConversationDetail(detail),
     )
     router.push(mergeHrefSearchParams(chatBase, query))
   }

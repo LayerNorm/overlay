@@ -1,6 +1,6 @@
 # Cache Components Migration — Design Decisions
 
-**Last updated:** 2026-09-07
+**Last updated:** 2026-12-07
 
 This document records the design decisions behind the Cache Components migration,
 including which routes were converted, which were intentionally left with
@@ -120,10 +120,12 @@ two shared-shell group opt-outs below are deleted with the layouts.
 40. `/auth/sign-in`, `/auth/sign-up`, `/auth/forgot-password`,
     `/auth/reset-password`, `/auth/mobile-complete` — client pages that bring
     their own `LandingAuthBoundary` Suspense. The group layout is a plain
-    full-height surface with no session I/O, so no opt-out is needed. All
-    loading surfaces (`auth/loading.tsx` and the boundary fallbacks) share
-    `AuthPageSkeleton` from `src/app/_components/RouteLoadingFallbacks.tsx`,
-    which mirrors the split auth chrome layout rather than a generic spinner.
+    full-height surface that calls `connection()`, so the pages render per
+    request for the CSP nonce. All loading surfaces (`auth/loading.tsx` and the
+    boundary fallbacks) share `AuthLoadingScreen` from
+    `src/app/auth/_components/AuthPageChrome.tsx`, the real split auth chrome
+    around a form skeleton. `auth/loading.tsx` is the outermost Suspense
+    boundary, so its fallback is the static shell (see the nonce section).
 
 `/download` keeps its page-level opt-out for the async release-info fetch and
 is now tracked as item 41 in the medium-risk list below.
@@ -248,7 +250,29 @@ inline scripts with none. Two exist and are allowed by hash in `buildCspPolicy` 
 React's shell-time script (`$RT`) and the theme initializer (`THEME_INIT_SCRIPT`). Blocked, the saved theme applies only after hydration and React's batched Suspense reveal falls back to `requestAnimationFrame`.
 `csp-nonce.test.ts` recomputes both hashes (React's from the installed
 `next/dist/compiled/react-dom`) and fails when an upgrade or edit changes them. Any new inline script in a prerendered
-shell needs the same treatment.
+shell needs the same treatment, and only if its text is fixed.
+
+A finished Suspense boundary in the shell must not hold more than React will inline. React moves a finished boundary
+out of line when its content plus the shell before it passes `progressiveChunkSize` (12,800 bytes, which Next doesn't
+expose). It then writes its reveal runtime and the call, `$RB=[];$RV=…;$RC=…;$RC("B:1","S:1")`, as one inline script.
+The call names the boundary, so the text changes with the page and can't be allowed by hash. Blocked, `$RC` is never
+defined, the streamed part's own `$RC(...)` calls fail ("$RC is not defined"), and React client-renders those
+boundaries (error #419). This is why there is no root `src/app/loading.tsx`: its boundary wrapped every route, finished
+during prerender around the auth skeleton (about 14 KB with its two brand marks), and broke every `/auth` page. It was
+found on 2026-12-01; the shell had only the two allowed scripts on 2026-10-05, and the skeleton grew after that (shared
+`BrandLockup` on 2026-10-15, full split chrome on 2026-11-22). Each segment brings its own `loading.tsx` or Suspense instead, so a nonce
+route's outermost boundary is the one whose fallback forms the shell. Shrinking a fallback under the limit isn't a fix,
+because the limit counts the whole shell.
+
+A nonce path that prerenders completely (no request-time data, like a client page reading `useSearchParams`) ships
+all of Next's scripts inline and never hydrates. Call `connection()` in its server page, as `/auth/callback`,
+`/auth/desktop` and `/auth/chrome` do.
+
+`bun run check:static-shell-scripts` (`scripts/ci/check-static-shell-scripts.ts`, run after the build in the
+Security lane) reads every prerendered page on a nonce path in `.next/server/app` and fails on any inline script that
+isn't in `INLINE_SCRIPT_HASHES`. It works whatever `SECURITY_CSP_NONCE` was during the build. To check by hand, build
+with `SECURITY_CSP_NONCE=true`, run `next start`, and load the page signed out with a fresh profile: the console must
+show no CSP, `$RC` or #419 errors.
 
 
 ### Turbopack route bootstrap and nonce CSP
@@ -275,3 +299,11 @@ pattern for new signed-in routes that only need the user id.
 Agent thread switches inside the agents surface use `window.history.pushState`
 (Next's native history integration updates `useSearchParams`), so changing
 `?agent=`/`?id=` never triggers an RSC round trip or a route loading state.
+
+## Stale times and prefetching for scope switches
+
+`experimental.staleTimes.dynamic = 30` lets the client reuse the dynamic page it rendered or prefetched in the
+last 30 seconds, so returning to the scope just left is instant. Only the server-rendered shell is reused; live
+data still streams through Convex subscriptions, so a reused page never shows stale data. The sidebar also
+prefetches the other scope's version of the current page on idle (`usePrefetchOtherScope`), skipping non-scoped
+surfaces, personal-only plans, solo workspaces, legacy `/app` paths and `saveData` connections.

@@ -55,6 +55,11 @@ export class ComputerServiceError extends Error {
   }
 }
 
+/** Names one takeover, so handing back can only end that one. */
+function controlOf(computer: Pick<Computer, 'controlledByUserId' | 'controlTakenAt'>): string {
+  return `${computer.controlledByUserId ?? ''}:${computer.controlTakenAt ?? ''}`
+}
+
 export class ComputerService {
   constructor(private readonly dependencies: {
     repository: ComputerRepository
@@ -64,7 +69,9 @@ export class ComputerService {
     /** `personalChiefOwnerUserId` is set when the agent is someone's personal chief. */
     agentOwner?: (workspaceId: string, agentId: string) => Promise<{ visibility: 'workspace' | 'creator'; createdByPrincipalId: string; personalChiefOwnerUserId?: string } | null>
     limits?: ((input: { workspaceId: string; ownerType: ComputerOwnerType }) => Promise<ComputerLimits | undefined> | ComputerLimits | undefined) | ComputerLimits
-    lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation'>
+    lifecycle: Pick<ComputerLifecycleService, 'provision' | 'openDesktop' | 'stop' | 'withOwnerOperation' | 'peek'>
+    /** Ends browser debugging on a machine and deletes what it recorded (`stopComputerBrowserDebug`). */
+    stopBrowserDebug: (instance: SandboxInstance, input: { block: boolean; control: string }) => Promise<void>
   }) {}
 
   /**
@@ -137,11 +144,11 @@ export class ComputerService {
     if (computer.status !== 'ready') {
       throw new ComputerServiceError('not_ready', 'Only ready computers can be taken over', 409)
     }
-    const updated = await this.dependencies.repository.takeControl(
-      computer.id,
-      args.actor.userId,
-      Date.now(),
-    )
+    // Recording stops first, and can't restart for longer than any agent action already under way when control is
+    // saved. If that can't be confirmed, nothing was saved, so there is nothing to undo that another takeover relies on.
+    const controlTakenAt = Date.now()
+    await this.stopBrowserDebug({ ...computer, controlledByUserId: args.actor.userId, controlTakenAt }, args.actor.userId, true)
+    const updated = await this.dependencies.repository.takeControl(computer.id, args.actor.userId, controlTakenAt)
     if (!updated) {
       throw new ComputerServiceError('not_ready', 'Only ready computers can be taken over', 409)
     }
@@ -155,7 +162,38 @@ export class ComputerService {
   }): Promise<Computer> {
     this.assertWorkspace(args.actor, args.workspaceId)
     const computer = await this.getForActor({ actor: args.actor, computerId: args.computerId })
+    // Checked again before the agent can read anything. A computer that isn't ready has nothing to stop.
+    if (computer.controlledByUserId && computer.status === 'ready') {
+      await this.stopBrowserDebug(computer, args.actor.userId, false)
+    }
+    // That takes a moment. If someone else took control meanwhile, it is theirs now.
+    const current = await this.dependencies.repository.get(computer.id)
+    if (current && controlOf(current) !== controlOf(computer)) return current
     return await this.dependencies.repository.releaseControl(computer.id, Date.now()) ?? computer
+  }
+
+  private async stopBrowserDebug(computer: Computer, actorUserId: string, block: boolean): Promise<void> {
+    let failure: unknown
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.dependencies.lifecycle.withOwnerOperation({
+          actorUserId, workspaceId: computer.workspaceId, ownerType: computer.ownerType, ownerId: computer.ownerId,
+          actionDeadlineMs: 60_000,
+          operation: async (_current, instance) => await this.dependencies.stopBrowserDebug(instance, { block, control: controlOf(computer) }),
+        })
+        return
+      } catch (error) {
+        failure = error
+      }
+    }
+    throw new ComputerServiceError(
+      'provider_error',
+      block
+        ? 'Overlay couldn’t confirm that the agent stopped recording the browser, so you don’t have control yet. Try again, or stop the computer.'
+        : 'Overlay couldn’t clear the agent’s browser recording, so you still have control. Try handing back again.',
+      503,
+      { cause: failure },
+    )
   }
 
   async stop(args: { actor: ComputerActor; computerId: string }): Promise<Computer> {
@@ -230,6 +268,17 @@ export class ComputerService {
       ownerType: args.ownerType, ownerId: args.ownerId, actionDeadlineMs: args.actionDeadlineMs,
       operation: args.operation,
     })
+  }
+
+  /** Reads from the owner's computer only if it is already running; null when it isn't. Same access as using it. */
+  async peekOwner<T>(args: {
+    actor: ComputerActor
+    workspaceId: string
+    ownerType: ComputerOwnerType
+    ownerId: string
+    read: (instance: SandboxInstance) => Promise<T>
+  }): Promise<T | null> {
+    return await this.dependencies.lifecycle.peek(await this.getForOwner(args), args.read)
   }
 
   /** Read one computer for an authorized actor — no provider reconnect. */

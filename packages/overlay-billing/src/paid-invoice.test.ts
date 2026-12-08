@@ -16,9 +16,17 @@ test('only a fully paid recurring invoice yields funding evidence', () => {
   assert.deepEqual(paidInvoiceFunding(invoice(), expected), {
     paidInvoiceId: 'in_paid', paidPeriodStart: 1_000_000, paidPeriodEnd: 2_000_000, amountCents: 800, quantity: 8,
   })
-  for (const change of [{ status: 'open' }, { amount_paid: 0 }, { amount_paid: 799 }, { currency: 'eur' }, { billing_reason: 'subscription_update' }]) {
+  for (const change of [{ status: 'open' }, { amount_paid: 0 }, { amount_paid: 799 }, { currency: 'eur' }, { billing_reason: 'manual' }]) {
     assert.equal(paidInvoiceFunding({ ...invoice(), ...change }, expected), null)
   }
+})
+
+test('paying at the end of a trial, or before it, funds the plan; a prorated plan change never does', () => {
+  // Stripe calls the invoice for ending a trial early `subscription_update` (checked with a sandbox subscription).
+  const early = { ...invoice(), billing_reason: 'subscription_update' }
+  assert.equal(paidInvoiceFunding(early, expected)?.amountCents, 800)
+  early.lines!.data![0]!.parent!.subscription_item_details!.proration = true
+  assert.equal(paidInvoiceFunding(early, expected), null)
 })
 
 test('foreign customer, subscription or product cannot fund the workspace', () => {
@@ -45,4 +53,13 @@ test('a configured historical fixed-price subscription can prove its existing pa
   assert.equal(paidInvoiceFunding(legacy, { ...expected, unitAmountCents: 2000 })?.amountCents, 2000)
   assert.equal(paidInvoiceFunding(legacy, expected), null)
   assert.equal(paidInvoiceFunding(legacy, { ...expected, unitAmountCents: -2000 }), null)
+})
+
+test('a renewal paid partly from customer balance (credit from a downgrade) funds the period; a discount does not', () => {
+  const covered = { ...invoice(), amount_paid: 300, total: 800, amount_due: 300 }
+  assert.equal(paidInvoiceFunding(covered, expected)?.amountCents, 800)
+  const fullyCovered = { ...invoice(), amount_paid: 0, total: 800, amount_due: 0 }
+  assert.equal(paidInvoiceFunding(fullyCovered, expected)?.amountCents, 800)
+  const discounted = { ...invoice(), amount_paid: 400, total: 400, amount_due: 400 }
+  assert.equal(paidInvoiceFunding(discounted, expected), null)
 })

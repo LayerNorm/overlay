@@ -25,6 +25,9 @@ Orphans, runs whose workflow died while they stayed "running", exist but are rar
   backing off from 5 s to 5 min (`model-ports.ts`). Faults inside an invocation replay from the last boundary with
   no limit (`settleInternalFault` in `runner.ts`). A replay after tools had started tells the model which ones may
   have run, so it checks before repeating them (eve's interrupted-step note).
+- **Usage is saved before a run moves on (built, not deployed):** the SDK hides errors from the callbacks that save
+  usage, so `saveObservedUsage` keeps each result and retries, with an alert every 5th try. Cut-off summaries with no
+  billing hold are closed and retried like other model calls.
 - **Same step fails twice:** the replay tells the model to split large output and run long commands in
   `computer_terminal`.
 - **Alarm:** a run that still ends any other way, and a run on its 5th, 10th… retry, is reported to Sentry

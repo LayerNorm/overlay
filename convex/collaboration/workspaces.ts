@@ -1,4 +1,7 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
+import { hasLiveClosingPlan, managers } from '../billing/lib/closingPlans'
+import { requireTeamsPlan } from '../billing/planTier'
 import { v } from 'convex/values'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { mutation, query } from '../_generated/server'
@@ -1013,6 +1016,7 @@ export const inviteByServer = mutation({
     requireServerSecret(args.serverSecret)
     await requireActiveWorkspace(ctx, args.workspaceId)
     await requirePrincipal(ctx, args.workspaceId, args.invitedByPrincipalId)
+    await requireTeamsPlan(ctx, args.workspaceId)
     await requireUnusedId(ctx, 'invitation', args.invitationId)
     const email = requiredEmail(args.email)
     const duplicate = await ctx.db
@@ -1077,6 +1081,7 @@ export const acceptInvitationByServer = mutation({
       throw new Error('WORKSPACE_INVITATION_EMAIL_MISMATCH')
     }
     const workspace = await requireActiveWorkspace(ctx, invitation.workspaceId)
+    await requireTeamsPlan(ctx, workspace.workspaceId)
     let principal = await ctx.db
       .query('workspacePrincipals')
       .withIndex('by_workspaceId_userId', (q) =>
@@ -1100,6 +1105,7 @@ export const acceptInvitationByServer = mutation({
       if (membership.role === 'owner' && membership.status === 'active') {
         await requireAnotherActiveOwner(ctx, workspace.workspaceId, membership.principalId)
       }
+      if (invitation.role === 'member') await requireAnotherManager(ctx, workspace.workspaceId, membership.principalId)
       await ctx.db.patch(membership._id, {
         role: invitation.role,
         status: 'active',
@@ -1454,6 +1460,7 @@ export const updateMemberByServer = mutation({
     ) {
       await requireAnotherActiveOwner(ctx, args.workspaceId, membership.principalId)
     }
+    if (nextRole === 'member' || nextStatus !== 'active') await requireAnotherManager(ctx, args.workspaceId, membership.principalId)
     if (nextRole === 'owner') {
       const principal = await requirePrincipal(ctx, args.workspaceId, membership.principalId)
       if (principal.type !== 'human') throw new Error('WORKSPACE_OWNER_MUST_BE_HUMAN')
@@ -1482,6 +1489,7 @@ export const removeMemberByServer = mutation({
     if (membership.role === 'owner' && membership.status === 'active') {
       await requireAnotherActiveOwner(ctx, args.workspaceId, membership.principalId)
     }
+    await requireAnotherManager(ctx, args.workspaceId, membership.principalId)
     await ctx.db.delete(membership._id)
     return { removed: true }
   },
@@ -1564,6 +1572,8 @@ export const archiveByServer = mutation({
     await requirePrincipal(ctx, args.workspaceId, args.archivedByPrincipalId)
     if (workspace.kind === 'personal') throw new Error('WORKSPACE_PERSONAL_OWNER_BOUND')
     if (workspace.status === 'archived') return workspaceValue(workspace)
+    // The caller cancels it first; one that started since then would charge its card with no way to open billing.
+    if (await hasLiveClosingPlan(ctx, { workspaceId: args.workspaceId })) throw new Error('WORKSPACE_HAS_LIVE_PLAN')
     const now = args.now
     await ctx.db.patch(workspace._id, { status: 'archived', archivedAt: now, updatedAt: now })
     return workspaceValue({
@@ -1633,8 +1643,9 @@ export const purgeArchivedWorkspaceByServer = mutation({
         deleteRemoteMessageText(ctx, m),
         ctx.db.delete(m._id),
       ]))
+      const summaries = await forgetThreadSummaries(ctx, conversation._id)
       await ctx.db.delete(conversation._id)
-      return reactions.length + pins.length + savedMessages.length + convoMessages.length + 1
+      return reactions.length + pins.length + savedMessages.length + convoMessages.length + summaries + 1
     }))
     deletedRows += perConversationCounts.reduce((total, count) => total + count, 0)
     await deleteRows(await ctx.db.query('workspaceResourceGrants')
@@ -2690,6 +2701,12 @@ async function requireAnotherActiveOwner(
   if (!owners.some((owner) => owner.principalId !== excludedPrincipalId)) {
     throw new Error('WORKSPACE_LAST_OWNER_REQUIRED')
   }
+}
+
+/** After its owners delete their accounts, an admin may be the only one left. A workspace nobody manages loses its plan. */
+async function requireAnotherManager(ctx: { db: DatabaseReader }, workspaceId: string, leavingPrincipalId: string) {
+  const people = await managers(ctx, workspaceId)
+  if (people.some((row) => row.principalId === leavingPrincipalId) && people.length === 1) throw new Error('WORKSPACE_LAST_OWNER_REQUIRED')
 }
 
 function isCanonicalPersonalOwner(

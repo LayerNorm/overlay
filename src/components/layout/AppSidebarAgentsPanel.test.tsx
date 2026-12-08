@@ -2,17 +2,21 @@ import React, { act } from 'react'
 import { createRequire } from 'node:module'
 import { afterEach, expect, test, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ directory: vi.fn(), mutate: vi.fn(), push: vi.fn(), replace: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  directory: vi.fn(), mutate: vi.fn(), push: vi.fn(), replace: vi.fn(),
+  pathname: '/app/agents', search: null as URLSearchParams | null,
+  buildHref: (_id: string | null, path: string, _scope?: 'personal' | 'workspace'): string => path,
+}))
 vi.mock('@/hooks/use-agent-directory', () => ({ useAgentDirectory: mocks.directory, useEnsurePersonalChief: () => {} }))
 vi.mock('@/hooks/use-solo-workspace', () => ({ useIsSoloWorkspace: () => true }))
-vi.mock('@/hooks/use-workspace-href', () => ({ useWorkspaceHref: () => (_id: string | null, path: string) => path }))
+vi.mock('@/hooks/use-workspace-href', () => ({ useWorkspaceHref: () => mocks.buildHref }))
 vi.mock('@/contexts/WorkspaceContext', () => ({ useOptionalWorkspace: () => null }))
 vi.mock('@/components/orb/Creature', () => ({ AgentCreature: () => null }))
 vi.mock('@/shared/app/archive-toast', () => ({ announceArchived: vi.fn() }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
-  usePathname: () => '/app/agents',
-  useSearchParams: () => null,
+  usePathname: () => mocks.pathname,
+  useSearchParams: () => mocks.search,
 }))
 vi.mock('@overlay/ui/primitives', () => ({
   SidebarMenu: 'ul', SidebarMenuItem: 'li',
@@ -22,6 +26,7 @@ vi.mock('@overlay/ui/primitives', () => ({
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
   useMutation: () => mocks.mutate,
+  useQuery: () => undefined,
   useQueries(queries: Record<string, unknown>) {
     // Convex useSubscription schedules a render-phase update when its query object changes.
     const [previous, setPrevious] = React.useState(queries)
@@ -132,5 +137,53 @@ test('each mode lists the agents its visibility puts there', async () => {
     expect(personal).not.toContain('Overlay')
   } finally {
     if (renderer) await act(() => renderer.unmount())
+  }
+})
+
+test.each([
+  { name: 'a workspace id link with no scope', pathname: '/app/w/workspace_1/agents', handle: undefined, scope: null, redirects: true },
+  { name: 'a workspace id link with the wrong scope', pathname: '/app/w/workspace_1/agents', handle: undefined, scope: 'personal', redirects: true },
+  { name: 'a workspace id link with the right scope', pathname: '/app/w/workspace_1/agents', handle: undefined, scope: 'workspace', redirects: false },
+  { name: 'a handle link with the wrong scope', pathname: '/w/team/personal/agents', handle: 'team', scope: null, redirects: true },
+  { name: 'a handle link with the right scope', pathname: '/w/team/workspace/agents', handle: 'team', scope: null, redirects: false },
+])('$name opens the same agent and thread', async ({ pathname, handle, scope, redirects }) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('window', new EventTarget())
+  const { buildWorkspaceHrefForContext } = await vi.importActual<typeof import('@/hooks/use-workspace-href')>('@/hooks/use-workspace-href')
+  const workspace = {
+    id: 'workspace_1', name: 'Team', slug: 'team', kind: 'organization' as const, status: 'active' as const,
+    role: 'owner' as const, routingHandle: handle,
+  }
+  const initial = { pathname: mocks.pathname, search: mocks.search, buildHref: mocks.buildHref }
+  mocks.pathname = pathname
+  mocks.search = new URLSearchParams({ agent: 'shared', id: 'thread-1', message: 'm1', ...(scope ? { scope } : {}) })
+  mocks.buildHref = (workspaceId, href, nextScope) => buildWorkspaceHrefForContext({
+    workspaceId, href, scope: nextScope, currentScope: 'workspace',
+    target: handle ? { kind: 'handle', value: handle } : { kind: 'id', value: 'workspace_1' },
+    workspaces: [workspace], activeWorkspace: workspace,
+  })
+  mocks.replace.mockClear()
+  mocks.directory.mockReturnValue({
+    status: 'ready', viewerPrincipalId: 'viewer',
+    agents: [{ id: 'shared', name: 'Shared', principalId: 'p3', createdByPrincipalId: 'viewer', visibility: 'workspace' }],
+  })
+  let renderer!: ReturnType<typeof create>
+  try {
+    await act(() => { renderer = create(<AgentsInlinePanel workspaceId="workspace_1" />) })
+    if (!redirects) {
+      expect(mocks.replace).not.toHaveBeenCalled()
+      return
+    }
+    expect(mocks.replace).toHaveBeenCalledOnce()
+    const href = mocks.replace.mock.calls[0]![0] as string
+    expect(href.split('?')).toHaveLength(2)
+    const url = new URL(href, 'https://overlay.invalid')
+    expect(Object.fromEntries(['agent', 'id', 'message'].map(key => [key, url.searchParams.get(key)])))
+      .toEqual({ agent: 'shared', id: 'thread-1', message: 'm1' })
+    if (handle) expect(url.pathname).toBe('/w/team/workspace/agents')
+    else expect(url.searchParams.getAll('scope')).toEqual(['workspace'])
+  } finally {
+    if (renderer) await act(() => renderer.unmount())
+    Object.assign(mocks, initial)
   }
 })

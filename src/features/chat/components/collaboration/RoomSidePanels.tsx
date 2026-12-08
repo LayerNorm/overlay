@@ -1,10 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { Bell, BellOff, Pin, Send, UserPlus } from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
+import { Bell, BellOff, Lock, Pin, Plus, Send, UserPlus, X } from 'lucide-react'
 import { Button, Textarea } from '@overlay/ui/primitives'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import type { ConversationParticipant, ConversationPresence } from '@overlay/workspace-contracts'
+import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import { NearbyRows } from '../timeline/NearbyRow'
+import { TimelineLoader } from './TimelineLoader'
+import { useTimelineScroll } from './timeline-scroll'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 
 /**
@@ -20,19 +24,26 @@ export function RoomPeoplePanel({
   presence,
   currentPrincipalId,
   onAddPeople,
+  personal = false,
+  onRemoveAgent,
   onClose,
   header,
 }: {
   participants: ConversationParticipant[]
   /** Each agent's creature identity; an agent missing here shows its initial. */
-  agentsByPrincipal?: ReadonlyMap<string, { avatarColor?: string; avatarShape?: string; isDefault?: boolean }>
+  agentsByPrincipal?: ReadonlyMap<string, { avatarColor?: string; avatarShape?: string; isDefault?: boolean; visibility?: string; agentRole?: string }>
   presence: ConversationPresence[]
   currentPrincipalId: string
   onAddPeople?: () => void
+  /** A personal channel: only its creator and agents, so it offers agents instead of people. */
+  personal?: boolean
+  /** Personal channels only: takes an agent out of the channel. The last agent stays. */
+  onRemoveAgent?: (principalId: string) => void
   onClose: () => void
   /** Replaces the title row, as the tabs of the room's views do. */
   header?: ReactNode
 }) {
+  const agentCount = participants.filter((participant) => participant.principalType === 'agent').length
   return (
     <AppScreenSidePanel
       header={header}
@@ -41,10 +52,19 @@ export function RoomPeoplePanel({
       onClose={onClose}
     >
       <div className="space-y-1 p-3">
+        {personal ? (
+          <p className="mb-2 flex gap-2.5 rounded-lg px-3 py-2 text-xs leading-5 text-(--muted)">
+            <Lock size={13} className="mt-[3px] shrink-0 text-(--foreground)" aria-hidden />
+            <span>
+              <span className="font-medium text-(--foreground)">Only you can see this channel.</span>{' '}
+              Agents here use your personal memories, files and connections, the same as in your own chats.
+            </span>
+          </p>
+        ) : null}
         {participants.map((participant) => (
           <div
             key={participant.principalId}
-            className='flex items-center gap-3 rounded-lg px-3 py-2'
+            className='group/member flex items-center gap-3 rounded-lg px-3 py-2'
           >
             <PrincipalAvatar
               principal={{
@@ -58,18 +78,44 @@ export function RoomPeoplePanel({
               <span className="block truncate text-sm">
                 {participant.principalId === currentPrincipalId ? 'You' : participant.displayName}
               </span>
-              <span className="block text-[11px] capitalize text-(--muted-light)">
-                {participant.principalType === 'agent' ? 'Agent' : participant.role}
+              <span className="block text-[11px] text-(--muted-light) [&:first-letter]:uppercase">
+                {participant.principalType !== 'agent' ? participant.role
+                  : personal ? personalAgentLabel(agentsByPrincipal?.get(participant.principalId)) : 'Agent'}
               </span>
             </span>
-            <span className={`h-2 w-2 rounded-full ${
-              presence.find((row) => row.principalId === participant.principalId)?.status === 'online'
-                ? 'bg-emerald-500'
-                : 'bg-(--border)'
-            }`} />
+            {personal && participant.principalType === 'agent' && onRemoveAgent && agentCount > 1 ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                aria-label={`Remove ${participant.displayName}`}
+                onClick={() => onRemoveAgent(participant.principalId)}
+                className="size-7 shrink-0 text-(--muted) opacity-0 hover:text-(--foreground) focus-visible:opacity-100 group-hover/member:opacity-100"
+              >
+                <X size={14} />
+              </Button>
+            ) : personal ? null : (
+              <span className={`h-2 w-2 rounded-full ${
+                presence.find((row) => row.principalId === participant.principalId)?.status === 'online'
+                  ? 'bg-emerald-500'
+                  : 'bg-(--border)'
+              }`} />
+            )}
           </div>
         ))}
-        {onAddPeople ? (
+        {onAddPeople && personal ? (
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={onAddPeople}
+            className="mt-2 h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm font-normal text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-(--border)">
+              <Plus size={14} />
+            </span>
+            Add agent
+          </Button>
+        ) : onAddPeople ? (
           <Button
             variant="ghost"
             type="button"
@@ -87,10 +133,17 @@ export function RoomPeoplePanel({
   )
 }
 
+function personalAgentLabel(agent: { visibility?: string; agentRole?: string } | undefined) {
+  if (agent?.agentRole === 'personal_chief') return 'Your chief'
+  return agent?.visibility === 'creator' ? 'Your agent' : 'Workspace agent'
+}
+
 export function RoomThreadPanel({
   readOnlyFooter,
   roomLabel,
-  replyCount,
+  replies,
+  paging,
+  root,
   messages,
   input,
   following,
@@ -102,7 +155,11 @@ export function RoomThreadPanel({
 }: {
   readOnlyFooter?: ReactNode
   roomLabel: string
-  replyCount: number
+  /** How many replies are loaded, such as "100+ replies". */
+  replies: string
+  paging: TimelinePaging
+  /** The message the thread started from. */
+  root: ReactNode
   messages: ReactNode
   input: string
   following: boolean
@@ -113,10 +170,13 @@ export function RoomThreadPanel({
   /** Replaces the reply form — used for mirrored surface threads. */
   readOnlyNotice?: string
 }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // The thread opens at its first message, so earlier replies load only when asked for.
+  const { onScroll, loadOlder } = useTimelineScroll(ref, paging, { loadOlderByItself: false })
   return (
     <AppScreenSidePanel
       title="Thread"
-      description={`${roomLabel} · ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`}
+      description={`${roomLabel} · ${replies}`}
       onClose={onClose}
       bodyClassName="flex flex-col"
     >
@@ -132,8 +192,15 @@ export function RoomThreadPanel({
           {following ? 'Following' : 'Follow thread'}
         </Button>
       </div>
-      <div className="overlay-chat-surface min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="flex flex-col gap-5">{messages}</div>
+      <div ref={ref} onScroll={onScroll} className="overlay-chat-surface min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="flex flex-col gap-5">
+          {root}
+          {paging.hasOlder ? (
+            <TimelineLoader label="Load earlier replies" loadingLabel="Loading earlier replies…"
+              loading={paging.loadingOlder} onLoad={loadOlder} />
+          ) : null}
+          <NearbyRows scrollerRef={ref}>{messages}</NearbyRows>
+        </div>
       </div>
       {readOnlyFooter ?? (readOnlyNotice ? (
         <div className="shrink-0 px-4 py-3 text-center text-xs text-(--muted)">
@@ -183,6 +250,7 @@ export type PinnedMessageSummary = {
   createdAt: number
 }
 
+/** `pinned` is undefined while the pins load. */
 export function RoomPinnedPanel({
   pinned,
   onJump,
@@ -190,7 +258,7 @@ export function RoomPinnedPanel({
   onClose,
   header,
 }: {
-  pinned: PinnedMessageSummary[]
+  pinned: PinnedMessageSummary[] | undefined
   onJump: (messageId: string) => void
   onUnpin: (messageId: string) => void
   onClose: () => void
@@ -200,10 +268,10 @@ export function RoomPinnedPanel({
     <AppScreenSidePanel
       header={header}
       title="Pinned"
-      description={pinned.length ? `${pinned.length} pinned in this room` : undefined}
+      description={pinned?.length ? `${pinned.length} pinned in this room` : undefined}
       onClose={onClose}
     >
-      {pinned.length === 0 ? (
+      {!pinned ? null : pinned.length === 0 ? (
         <p className="px-4 py-6 text-xs text-(--muted)">
           Nothing pinned yet. Pin a message to keep it at hand for everyone in the room.
         </p>

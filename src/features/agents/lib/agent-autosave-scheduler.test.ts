@@ -40,3 +40,19 @@ test('flushes immediately and never saves invalid state', async () => {
   assert.deepEqual(saves, ['valid'])
   scheduler.cancel()
 })
+
+test('a flush behind a running save still saves the last change, as when the panel closes', async () => {
+  const scheduler = createAgentAutosaveScheduler(10)
+  const saves: string[] = []
+  let release: (() => void) | undefined
+  scheduler.flush(async () => {
+    saves.push('auto')
+    await new Promise<void>((resolve) => { release = resolve })
+  }, true)
+  await wait(0)
+  scheduler.schedule(async () => { saves.push('ask') }, true)
+  scheduler.flush(async () => { saves.push('ask') }, true)
+  release?.()
+  await wait(25)
+  assert.deepEqual(saves, ['auto', 'ask'])
+})

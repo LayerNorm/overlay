@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   paginate: vi.fn(),
   conversationId: 'a'.repeat(32),
   workspaceId: 'workspace',
-  parallelReads: true,
   activeStreams: undefined as unknown,
   execution: undefined as unknown,
   queryCalls: [] as { name: string; args: unknown }[],
@@ -21,21 +20,39 @@ vi.mock('./usePersonalChatRouteSelection', () => ({
   canSetPendingTranscript: vi.fn(), pendingIntentMatches: vi.fn(), pendingTranscriptInvalid: vi.fn(),
   selectedChatIdFromRouteEvent: vi.fn(),
 }))
+/** Turns a test's list of rows into the page the window reads, keeping its identity between renders as Convex does. */
+const pages = new WeakMap<object, unknown>()
+function pageOf(result: { results: unknown[]; status: string }) {
+  if (result.status === 'LoadingFirstPage') return undefined
+  if (!pages.has(result)) {
+    pages.set(result, {
+      messages: result.results, complete: result.status === 'Exhausted',
+      positions: result.results.map((_, index) => ({ createdAt: 1_000 - index, insertedAt: 1_000 - index })),
+    })
+  }
+  return pages.get(result)
+}
 vi.mock('./usePublicStreamMetrics', () => ({ usePublicStreamMetrics: () => {} }))
 vi.mock('convex/react', () => ({
   useQuery: (query: Parameters<typeof getFunctionName>[0], args: unknown) => {
     const name = getFunctionName(query)
     mocks.queryCalls.push({ name, args })
     if (name === 'chat/personal:getSummary') return mocks.summary
-    if (name === 'platform/uiSettings:mine') return mocks.parallelReads ? { personalChatParallelReadsRevision: 'parallel-reads-v1' } : {}
+    if (name === 'platform/uiSettings:mine') return {}
     if (name === 'chat/personal:activePublicStreams') return mocks.activeStreams
     if (name === 'chat/personal:getExecution') return mocks.execution
     return undefined
   },
-  usePaginatedQuery: mocks.paginate,
+  useConvex: () => ({}),
+  useQueries: (queries: Record<string, { query: unknown; args: Record<string, unknown> }>) => Object.fromEntries(
+    Object.entries(queries).map(([key, { query, args: { direction: _direction, limit, newest: _newest, oldest: _oldest, ...args } }]) => (
+      [key, pageOf(mocks.paginate(query, args, { limit }))]
+    )),
+  ),
 }))
 
 import { usePersonalChatTranscript } from './usePersonalChatTranscript'
+import { NO_TIMELINE_PAGING } from './timeline-paging'
 import { useNativePersonalExecution } from './native-personal-execution'
 
 const { create } = createRequire(import.meta.url)('react-test-renderer') as {
@@ -51,10 +68,9 @@ afterEach(() => {
 test('message subscription starts before summary, but rows stay hidden until current scope is authorized', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   mocks.summary = undefined
-  mocks.parallelReads = true
   mocks.conversationId = 'a'.repeat(32)
   const message = { _id: 'message', conversationId: mocks.conversationId, status: 'completed', content: 'Authorized content' }
-  mocks.paginate.mockReturnValue({ results: [{ message, contextUser: null, outputs: [] }], status: 'Exhausted', loadMore: vi.fn() })
+  mocks.paginate.mockReturnValue({ results: [{ message, contextUser: null, outputs: [] }], status: 'Exhausted' })
   let observed!: ReturnType<typeof usePersonalChatTranscript>
   function Consumer() {
     const result = usePersonalChatTranscript({ workspaceId: 'workspace', canQuery: true, canRead: true, pathname: '/app/chat', routeId: mocks.conversationId })
@@ -64,7 +80,7 @@ test('message subscription starts before summary, but rows stay hidden until cur
   let renderer!: ReturnType<typeof create>
   try {
     await act(() => { renderer = create(<Consumer />) })
-    expect(mocks.paginate.mock.lastCall?.[1]).toEqual({ workspaceId: 'workspace', conversationId: mocks.conversationId, unavailableAsEmpty: true })
+    expect(mocks.paginate.mock.lastCall?.[1]).toEqual({ workspaceId: 'workspace', conversationId: mocks.conversationId })
     expect(observed.transcript.rows).toEqual([])
     expect(observed.transcript.status).toBe('loading')
     mocks.summary = { _id: mocks.conversationId, workspaceId: 'workspace' }
@@ -84,28 +100,6 @@ test('message subscription starts before summary, but rows stay hidden until cur
   }
 })
 
-test('web-first rollout uses the unchanged legacy request until the backend advertises support', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  mocks.summary = undefined
-  mocks.parallelReads = false
-  mocks.conversationId = 'a'.repeat(32)
-  mocks.paginate.mockReturnValue({ results: [], status: 'LoadingFirstPage', loadMore: vi.fn() })
-  function Consumer() {
-    usePersonalChatTranscript({ workspaceId: 'workspace', canQuery: true, canRead: true, pathname: '/app/chat', routeId: mocks.conversationId })
-    return null
-  }
-  let renderer!: ReturnType<typeof create>
-  try {
-    await act(() => { renderer = create(<Consumer />) })
-    expect(mocks.paginate.mock.lastCall?.[1]).toBe('skip')
-    mocks.summary = { _id: mocks.conversationId, workspaceId: 'workspace' }
-    await act(() => renderer.update(<Consumer />))
-    expect(mocks.paginate.mock.lastCall?.[1]).toEqual({ workspaceId: 'workspace', conversationId: mocks.conversationId })
-  } finally {
-    if (renderer) await act(() => renderer.unmount())
-  }
-})
-
 test('rapid route and workspace switches fence retained rows, stream/execution scopes, and pagination', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const conversationA = 'a'.repeat(32)
@@ -117,9 +111,6 @@ test('rapid route and workspace switches fence retained rows, stream/execution s
   const messageB = { _id: 'message-b', conversationId: conversationB, status: 'generating', content: 'B' }
   const messageC = { _id: 'message-c', conversationId: conversationC, status: 'generating', content: 'C' }
   const row = (message: typeof messageA) => ({ message, contextUser: null, outputs: [] })
-  const loadMoreA = vi.fn()
-  const loadMoreB = vi.fn()
-  const loadMoreC = vi.fn()
   const executionA = {
     conversationId: conversationA, workspaceId: workspaceA, userId: 'viewer',
     compatibility: { readOnly: false }, run: null,
@@ -133,12 +124,11 @@ test('rapid route and workspace switches fence retained rows, stream/execution s
     compatibility: { readOnly: false }, run: null,
   }
   mocks.queryCalls.length = 0
-  mocks.parallelReads = true
   mocks.workspaceId = workspaceA
   mocks.conversationId = conversationA
   mocks.summary = { _id: conversationA, workspaceId: workspaceA }
   mocks.execution = executionA
-  mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore', loadMore: loadMoreA })
+  mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore' })
 
   let observed!: ReturnType<typeof usePersonalChatTranscript>
   let executionQuery!: ReturnType<typeof useNativePersonalExecution>
@@ -176,8 +166,7 @@ test('rapid route and workspace switches fence retained rows, stream/execution s
     })
     expect(lastQueryArgs('chat/personal:getExecution')).toEqual({ workspaceId: workspaceA, conversationId: conversationA })
     expect(executionQuery).toMatchObject({ status: 'ready', value: executionA })
-    observed.transcript.loadMore()
-    expect(loadMoreA).toHaveBeenCalledWith(50)
+    expect(observed.transcript.paging.hasOlder).toBe(true)
 
     mocks.conversationId = conversationB
     await act(() => renderer.update(<Consumer />))
@@ -187,23 +176,22 @@ test('rapid route and workspace switches fence retained rows, stream/execution s
     expect(lastQueryArgs('chat/personal:getExecution')).toBe('skip')
     expect(executionQuery.value).toBeNull()
     expect(mocks.paginate.mock.lastCall?.[1]).toEqual({
-      workspaceId: workspaceA, conversationId: conversationB, unavailableAsEmpty: true,
+      workspaceId: workspaceA, conversationId: conversationB,
     })
-    observed.transcript.loadMore()
-    expect(loadMoreA).toHaveBeenCalledTimes(1)
+    // Nothing to page until the new chat is authorized.
+    expect(observed.transcript.paging).toBe(NO_TIMELINE_PAGING)
 
     mocks.summary = { _id: conversationB, workspaceId: workspaceA }
-    mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore', loadMore: loadMoreB })
+    mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore' })
     await act(() => renderer.update(<Consumer />))
     expect(observed.transcript.conversationId).toBe(conversationB)
     expect(observed.transcript.rows).toEqual([])
     expect(lastQueryArgs('chat/personal:activePublicStreams')).toBe('skip')
     expect(lastQueryArgs('chat/personal:getExecution')).toEqual({ workspaceId: workspaceA, conversationId: conversationB })
     expect(executionQuery.value).toBeNull()
-    observed.transcript.loadMore()
-    expect(loadMoreB).toHaveBeenCalledWith(50)
+    expect(observed.transcript.paging.hasOlder).toBe(true)
 
-    mocks.paginate.mockReturnValue({ results: [row(messageB)], status: 'CanLoadMore', loadMore: loadMoreB })
+    mocks.paginate.mockReturnValue({ results: [row(messageB)], status: 'CanLoadMore' })
     mocks.execution = executionB
     await act(() => renderer.update(<Consumer />))
     expect(observed.transcript.rows.map(({ message }) => message._id)).toEqual([messageB._id])
@@ -226,7 +214,7 @@ test('rapid route and workspace switches fence retained rows, stream/execution s
     expect(lastQueryArgs('chat/personal:activePublicStreams')).toBe('skip')
     expect(lastQueryArgs('chat/personal:getExecution')).toEqual({ workspaceId: workspaceA, conversationId: conversationA })
     expect(executionQuery.value).toBeNull()
-    mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore', loadMore: loadMoreA })
+    mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore' })
     mocks.execution = executionA
     await act(() => renderer.update(<Consumer />))
     expect(observed.transcript.rows.map(({ message }) => message._id)).toEqual([messageA._id])
@@ -245,16 +233,15 @@ test('rapid route and workspace switches fence retained rows, stream/execution s
     expect(executionQuery.value).toBeNull()
 
     mocks.summary = { _id: conversationC, workspaceId: workspaceB }
-    mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore', loadMore: loadMoreC })
+    mocks.paginate.mockReturnValue({ results: [row(messageA)], status: 'CanLoadMore' })
     await act(() => renderer.update(<Consumer />))
     expect(observed.transcript.rows).toEqual([])
     expect(lastQueryArgs('chat/personal:activePublicStreams')).toBe('skip')
     expect(lastQueryArgs('chat/personal:getExecution')).toEqual({ workspaceId: workspaceB, conversationId: conversationC })
     expect(executionQuery.value).toBeNull()
-    observed.transcript.loadMore()
-    expect(loadMoreC).toHaveBeenCalledWith(50)
+    expect(observed.transcript.paging.hasOlder).toBe(true)
 
-    mocks.paginate.mockReturnValue({ results: [row(messageC)], status: 'CanLoadMore', loadMore: loadMoreC })
+    mocks.paginate.mockReturnValue({ results: [row(messageC)], status: 'CanLoadMore' })
     mocks.execution = executionC
     await act(() => renderer.update(<Consumer />))
     expect(observed.transcript.rows.map(({ message }) => message._id)).toEqual([messageC._id])

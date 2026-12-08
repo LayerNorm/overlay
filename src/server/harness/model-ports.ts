@@ -3,7 +3,7 @@ import type { LanguageModelV4CallOptions } from '@ai-sdk/provider'
 import { FatalError } from 'workflow'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
-import { compactHarnessPrompt, estimateContextTokens } from '@/server/chat/context-compaction-core'
+import { compactHarnessPrompt, estimateContextTokens, newestHarnessHistory } from '@/server/chat/context-compaction-core'
 import { isKimiK3ModelId } from '@/shared/ai/gateway/model-types'
 import { buildHarnessStepInstructions, buildHarnessStepStateMessage } from './context'
 import { harnessStateMessage, withoutHarnessStateMessages } from './prompt-cache'
@@ -17,7 +17,8 @@ import { settleHarnessModelUsage } from './settle-model-step'
 import { applyHarnessOperation, readHarnessState, type HarnessExecutionReference } from './state-steps'
 import { estimateHarnessPromptTokens } from './artifact-context'
 import { recordPublicStreamMetric } from './public-stream-metrics'
-import { harnessDiagnosticForFailure, INTERRUPTED_MODEL_CALL_PROVIDER } from './harness-diagnostics'
+import { harnessDiagnosticForFailure } from './harness-diagnostics'
+import { canCloseInterruptedCall, closeInterruptedCall } from './interrupted-call'
 
 export type { HarnessModelPurpose, PreparedHarnessModel } from './model-port-types'
 import { HarnessYield, waitForHarnessModelRecovery } from './model-recovery'
@@ -103,6 +104,32 @@ export function harnessReasoningSetting(
   return isKimiK3ModelId(modelId) && requested !== undefined ? 'xhigh' : requested
 }
 
+/**
+ * Writes compaction summaries for one model step. A cycle that was interrupted (or awaits reconciliation) is retried
+ * once under its own id; a cycle that already used its retry is not tried again, and the newest-history fallback keeps
+ * the run going.
+ */
+function resumableCompactionCycle(cycle: HarnessSnapshot['compaction']) {
+  return cycle && (cycle.status === 'interrupted' || cycle.status === 'awaiting_reconciliation') ? cycle : undefined
+}
+
+function summaryGenerator(
+  compaction: ReturnType<typeof createHarnessCompactionPort>,
+  resumable: ReturnType<typeof resumableCompactionCycle>,
+  receiptId: string,
+) {
+  let resumeUsed = false
+  let summaryIndex = 0
+  return ({ prompt, targetSummaryTokens }: { prompt: Parameters<typeof compaction.summarize>[0]; targetSummaryTokens: number }) => {
+    if (resumable && !resumeUsed) {
+      resumeUsed = true
+      if (resumable.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
+      return compaction.summarize(prompt, targetSummaryTokens, `${resumable.cycleId}:retry:${resumable.retryCount + 1}`)
+    }
+    return compaction.summarize(prompt, targetSummaryTokens, `summary:${receiptId}:${summaryIndex++}`)
+  }
+}
+
 export function createHarnessModelPorts(input: {
   reference: HarnessExecutionReference
   modelId: string
@@ -155,22 +182,15 @@ export function createHarnessModelPorts(input: {
   return {
     recoverModelFailure: async (receiptId, error, options) => {
       let state = await readHarnessState(reference)
-      const reserved = state.modelReservation?.id === receiptId
-      const dispatch = reserved ? state.modelReservation?.dispatch : undefined
       // The call threw before the provider reported usage: after it was sent, or
       // before it was sent at all (a dropped connection while claiming it). No
       // billing hold exists (billingReservationId is always null), so settle it as a
       // failed zero-usage receipt. That closes the reservation and starts the normal
       // retry; a real hold would still need reconciliation.
-      if (state.status === 'running' && reserved && (!dispatch || dispatch.billingReservationId === null)) {
+      if (state.status === 'running' && canCloseInterruptedCall(state, receiptId)) {
         try {
-          state = await applyHarnessOperation(reference, `interrupted:${receiptId}`, {
-            type: 'record_receipt', receipt: {
-              id: receiptId, modelId: dispatch?.modelId ?? input.modelId, provider: INTERRUPTED_MODEL_CALL_PROVIDER,
-              inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
-              contextWindow: preparedCalls.get(receiptId)?.contextWindow ?? null,
-              costMicros: 0, costSource: 'catalog', responseFailure: 'provider_error',
-            },
+          state = await closeInterruptedCall(reference, state, {
+            receiptId, modelId: input.modelId, contextWindow: preparedCalls.get(receiptId)?.contextWindow ?? null,
           })
         } catch (_recordError) {
           return false
@@ -214,11 +234,7 @@ export function createHarnessModelPorts(input: {
       const fixedState: HarnessSnapshot = { ...state, workingSummary: '' }
       const fixedOverheadTokens = estimateContextTokens(buildHarnessStepInstructions(fixedState, request.instructionContext))
         + estimateContextTokens(request.toolDefinitions)
-      let summaryIndex = 0
-      const resumableCycle = state.compaction
-        && (state.compaction.status === 'interrupted' || state.compaction.status === 'awaiting_reconciliation')
-        ? state.compaction : undefined
-      let resumeCycleUsed = false
+      const resumableCycle = resumableCompactionCycle(state.compaction)
       const compacted = await compactHarnessPrompt({
         messages: promptMessages,
         contextWindow,
@@ -226,15 +242,7 @@ export function createHarnessModelPorts(input: {
         fixedOverheadTokens,
         previousSummary: state.workingSummary,
         estimatePromptTokens: estimateHarnessPromptTokens,
-        generateSummaryText: ({ prompt, targetSummaryTokens }) => {
-          if (resumableCycle && !resumeCycleUsed) {
-            resumeCycleUsed = true
-            if (resumableCycle.retryCount >= 1) throw new Error('The compaction retry budget is exhausted.')
-            return compaction.summarize(prompt, targetSummaryTokens,
-              `${resumableCycle.cycleId}:retry:${resumableCycle.retryCount + 1}`)
-          }
-          return compaction.summarize(prompt, targetSummaryTokens, `summary:${request.receiptId}:${summaryIndex++}`)
-        },
+        generateSummaryText: summaryGenerator(compaction, resumableCycle, request.receiptId),
       })
       let messages = compacted.messages
       let responseMaxOutputTokens = maxOutputTokens
@@ -249,8 +257,19 @@ export function createHarnessModelPorts(input: {
         const fallbackFixedOverheadTokens = estimateContextTokens(fallbackInstructions)
           + estimateContextTokens(request.toolDefinitions)
         const fallbackMessageTokens = estimateHarnessPromptTokens(fallbackMessages)
-        const fitsFullHistory = fallbackFixedOverheadTokens + fallbackMessageTokens + fallbackMaxOutputTokens <= modelContextWindow
-        if (state.modelReservation || !fitsFullHistory) {
+        const fallbackBudget = modelContextWindow - fallbackFixedOverheadTokens - fallbackMaxOutputTokens
+        const fitsFullHistory = fallbackMessageTokens <= fallbackBudget
+        // When no summary can be made and everything no longer fits, keep the request and the newest steps that fit.
+        // Older steps stay in the working summary and the run's stored tool results, so the run carries on instead of
+        // stopping to ask the person to continue.
+        const newest = state.modelReservation || fitsFullHistory ? null : newestHarnessHistory(
+          fallbackMessages, fallbackBudget, estimateHarnessPromptTokens,
+          dropped => ({
+            role: 'user' as const,
+            content: [{ type: 'text' as const, text: `[${dropped} earlier messages of this reply were left out to fit the context window. The working summary and stored tool results cover them; re-read a stored result if you need its detail.]` }],
+          }) as (typeof fallbackMessages)[number],
+        )
+        if (state.modelReservation || (!fitsFullHistory && !newest)) {
           if (state.status === 'running') {
             await applyHarnessOperation(reference, `compaction-unavailable:${request.receiptId}`, {
               type: 'block',
@@ -264,9 +283,21 @@ export function createHarnessModelPorts(input: {
           }
           throw new HarnessYield()
         }
+        if (resumableCycle && resumableCycle.retryCount >= 1) {
+          // Close the spent cycle so the next step tries a fresh summary instead of failing the same way forever.
+          await applyHarnessOperation(reference, `compaction-abandon:${resumableCycle.cycleId}`, {
+            type: 'set_compaction',
+            compaction: {
+              cycleId: resumableCycle.cycleId, attemptId: resumableCycle.attemptId, status: 'completed',
+              retryCount: resumableCycle.retryCount, updatedAt: Date.now(),
+            },
+          })
+        }
         // eslint-disable-next-line no-console
-        console.warn('[harness] compaction failed; continuing with uncompacted history within the model context window')
-        messages = fallbackMessages
+        console.warn(newest
+          ? '[harness] compaction failed; continuing with the newest history that fits'
+          : '[harness] compaction failed; continuing with uncompacted history within the model context window')
+        messages = newest ?? fallbackMessages
         responseMaxOutputTokens = fallbackMaxOutputTokens
       } else if (compacted.didCompact) {
         state = await applyHarnessOperation(reference, `compact:${request.receiptId}`, {

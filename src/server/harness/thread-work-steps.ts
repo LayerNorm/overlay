@@ -12,10 +12,15 @@ const threadRun = (access: NativeHarnessAccess) => ({
   conversationId: access.conversationId, agentRunId: access.agentRunId, messageId: access.assistantMessageId,
 })
 
-/** Returns a note for the agent about what was copied, or an empty string. Never fails the run. */
+/**
+ * Returns a note for the agent about what was copied, or an empty string. A copy that fails becomes part of the note,
+ * but lost access to the agent, room or workspace stops the run before anything is copied.
+ */
 export async function prepareThreadWorkStep(access: NativeHarnessAccess, context: NativeHarnessContext): Promise<string> {
   'use step'
   if (!context.work) return ''
+  const { refreshNativeHarnessAccess } = await import('./native-access')
+  await refreshNativeHarnessAccess(access, context, undefined, { renewalMode: true, renewLease: true })
   const { prepareThreadWork } = await import('@/server/agents/thread-work/thread-work-service')
   return await prepareThreadWork({ run: threadRun(access), work: context.work, agentName: context.agentName ?? 'Agent' })
     .catch((error: unknown) => `Folder setup failed: ${error instanceof Error ? error.message : String(error)}`)

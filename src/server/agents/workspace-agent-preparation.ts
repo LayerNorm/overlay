@@ -8,6 +8,7 @@ import { hashOperationalIdentifier } from '@/server/security/operational-key-has
 import { buildWorkspaceAgentTooling } from './agent-tooling'
 import { buildAgentTurnContext } from './agent-turn-context'
 import { sanitizeWorkflowToolSchemaValue } from '@/server/conversations/personal-chat-work-tools'
+import { isThreadMemoryBackendReady } from '@/server/chat/thread-memory/ThreadMemoryRepository'
 import { loadRoomTurnContext } from './workspace-agent-invocation'
 
 export function workspaceAgentInvocationIdentity(messageId: string, agentId: string) {
@@ -42,13 +43,16 @@ export async function prepareWorkspaceAgentInputs(input: {
     usagePolicy: server.chatUsagePolicy,
   })
   const modelId = agent.modelId
+  const threadRootMessageId = room.triggeringMessage?.threadRootMessageId
   const gate = await entitlementService.gateModelAccess({
     effectiveModelId: modelId,
     programmaticSubjectId: `agent:${agent.id}`,
     userId: input.actorUserId,
     workspaceId: input.workspaceId,
   })
+  const threadMemoryReady = isThreadMemoryBackendReady(gate.appSettings)
   const tooling = await buildWorkspaceAgentTooling({
+    ...(threadMemoryReady ? { threadHistory: threadRootMessageId ? { threadRootMessageId } : {} } : {}),
     actorUserId: input.actorUserId,
     agentPrincipalId: agent.principalId,
     conversationId: input.conversationId,
@@ -73,10 +77,9 @@ export async function prepareWorkspaceAgentInputs(input: {
     agentName: agent.name,
     agentPrincipalId: agent.principalId,
     billingProgrammaticSubjectId: `agent:${agent.id}`,
-    channelVisibility: (room.conversation as { channelVisibility?: string | null }).channelVisibility,
+    channelVisibility: room.conversation.channelVisibility,
     conversationTitle: room.conversation.title,
     conversationType: room.conversationType,
-    history: room.history,
     idempotencyKey: `${identity.invocationNonce}:context`,
     latestUserText: room.latestUserText,
     memoryEnabled: input.memoryEnabled,
@@ -98,6 +101,8 @@ export async function prepareWorkspaceAgentInputs(input: {
     gate,
     tooling,
     modelId,
+    threadMemoryReady,
+    ...(threadRootMessageId ? { threadRootMessageId } : {}),
     turnContext,
     toolDefinitions,
     ...identity,

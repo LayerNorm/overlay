@@ -10,7 +10,7 @@ import { buildHarnessStepInstructions } from './context'
 import { createHarnessTools } from './tools'
 import { getLanguageModel } from '@/server/ai/model-runtime'
 import { executePersonalChatWorkToolResult } from '@/server/conversations/personal-chat-work-tools'
-import { HARNESS_CUT_OFF_CONTINUATION_MESSAGE, internalFaultPauseMs, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
+import { firstUnsettledModelCall, HARNESS_CUT_OFF_CONTINUATION_MESSAGE, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import { publicHarnessStepPersistence } from './harness-transcript'
 import { buildNativeHarnessDelivery } from './native-tool-metrics'
@@ -19,6 +19,7 @@ import type { HarnessToolExecutionOptions } from './tool-approvals'
 import { buildPersonalHarnessDelivery } from './personal-delivery'
 import { harnessModelResponseFailure } from './model-usage'
 import { HarnessWaitRollover } from './waits'
+import { harnessRetryPauseMs } from './observed-usage'
 import { joinStepTranscripts } from '@/shared/chat/step-text-join'
 
 vi.mock('server-only', () => ({}))
@@ -53,17 +54,13 @@ function model(program: (index: number) => ProgramOutput, finishReasons: Languag
   return provider
 }
 
-function fixture(requiresPlan = true, extraAllowedToolIds: string[] = [], options: { executionPolicyVersion?: 1 | 2; publicProgressVersion?: 1; runId?: string } = {}) {
+function fixture(requiresPlan = true, extraAllowedToolIds: string[] = [], options: { publicProgressVersion?: 1; runId?: string } = {}) {
   let owner = 'workflow'
   let current = state.createHarnessSnapshot({ runId: options.runId ?? 'run', goal: 'Read the requested records', constraints: [], policy: {
     ...(options.publicProgressVersion ? { publicProgressVersion: options.publicProgressVersion } : {}),
     actorUserId: 'user', allowedToolIds: ['read', 'write', ...extraAllowedToolIds], requiresPlan,
-    deadlineAt: Date.now() + (options.executionPolicyVersion === 2 ? 3 * 60 * 60_000 : 60_000),
-    maxCostMicros: options.executionPolicyVersion === 2 ? 0 : 100,
-    ...(options.executionPolicyVersion ? {
-      executionPolicyVersion: options.executionPolicyVersion,
-      ...(options.executionPolicyVersion === 2 ? { spendingMode: 'none' as const } : {}),
-    } : {}),
+    deadlineAt: Date.now() + 3 * 60 * 60_000,
+    executionPolicyVersion: 2, spendingMode: 'none', maxCostMicros: 0,
   } }, Date.now())
   const receipts = new Set<string>()
   const sdkSteps: number[] = []
@@ -176,7 +173,7 @@ test('V2 approval rollover checkpoints pending requests and resumes without repl
   const clock = vi.spyOn(Date, 'now')
   let now = Date.now()
   clock.mockImplementation(() => now)
-  const f = fixture(false, [], { executionPolicyVersion: 2 })
+  const f = fixture(false)
   const read = vi.fn(async () => ({ document: 'observed' }))
   const execute = vi.fn(async () => ({ success: true }))
   const write = tool({ inputSchema: z.object({ id: z.string() }), needsApproval: true, execute })
@@ -212,16 +209,8 @@ test('V2 approval rollover checkpoints pending requests and resumes without repl
   }
 })
 
-test('legacy waits propagate rollover instead of using the V2 segment handoff', async () => {
-  const f = fixture(false)
-  model(() => [call('harness_report_blocker', 'input', { questions: [{ prompt: 'Which document?' }] })])
-  f.ports.waitForInput = async () => { throw new HarnessWaitRollover() }
-  await expect(runOverlayHarness({ ...input, tools: {} }, f.ports)).rejects.toBeInstanceOf(HarnessWaitRollover)
-  expect(f.checkpoints).toHaveLength(0)
-})
-
 test('V2 input rollover checkpoints the invocation and resumes through the successor segment', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2 })
+  const f = fixture(false)
   model(() => [call('harness_report_blocker', 'input', { questions: [{ prompt: 'Which document?' }] })])
   f.ports.waitForInput = async () => { throw new HarnessWaitRollover() }
   const first = await runOverlayHarness({ ...input, tools: {} }, f.ports)
@@ -241,7 +230,7 @@ test('V2 input rollover checkpoints the invocation and resumes through the succe
 })
 
 test('a child join that outlasts the segment reports the child as still working and resumes in the successor', async () => {
-  const f = fixture(false, ['ask_agent'], { executionPolicyVersion: 2 })
+  const f = fixture(false, ['ask_agent'])
   const childRunId = 'workspace:child'
   const parent = await f.ports.read()
   const running = state.createHarnessSnapshot({ runId: childRunId, parentRunId: parent.runId,
@@ -329,6 +318,13 @@ test('an internal fault is replayed however many times it repeats, after tools s
   expect(recover).toHaveBeenCalledExactlyOnceWith('model:0', fault, { internalFault: true })
 })
 
+test('a replayed step moves past a model call that already settled instead of waiting on it forever', () => {
+  expect(firstUnsettledModelCall({ latestReceipt: { id: 'model:33' } as never }, 33)).toBe(34)
+  expect(firstUnsettledModelCall({ latestReceipt: { id: 'model:32' } as never }, 33)).toBe(33)
+  expect(firstUnsettledModelCall({ latestReceipt: { id: 'summary:model:33:0' } as never }, 33)).toBe(33)
+  expect(firstUnsettledModelCall({ latestReceipt: undefined }, 0)).toBe(0)
+})
+
 test('a permanent failure is not replayed as a temporary fault', async () => {
   const f = fixture(false)
   await f.ports.claim()
@@ -337,7 +333,7 @@ test('a permanent failure is not replayed as a temporary fault', async () => {
 })
 
 test('replays pause longer each time, up to five minutes', () => {
-  expect([0, 1, 2, 6, 40].map(internalFaultPauseMs)).toEqual([5_000, 10_000, 20_000, 300_000, 300_000])
+  expect([0, 1, 2, 6, 40].map(harnessRetryPauseMs)).toEqual([5_000, 10_000, 20_000, 300_000, 300_000])
 })
 
 test('a replayed step tells the model which interrupted tools may have run, and to split work that keeps failing', () => {
@@ -406,7 +402,7 @@ test('assignment obligations keep resolution tools available and permit only one
 })
 
 test('the first model call acknowledges and works in one step, with no separate progress call', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   const read = vi.fn(async () => ({ record: 'found' }))
   const provider = model(index => index === 0
     ? { text: 'I will read the requested records.', calls: [call('read', 'first-read')] }
@@ -425,7 +421,7 @@ test('the first model call acknowledges and works in one step, with no separate 
 })
 
 test('a simple question is answered by a single model call', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   const provider = model(() => 'The capital of Japan is Tokyo.')
 
   const result = await runOverlayHarness({ ...input, tools: {} }, f.ports)
@@ -436,7 +432,7 @@ test('a simple question is answered by a single model call', async () => {
 })
 
 test('a provider-ignored tool-free progress choice cannot execute or request approval for a tool', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   const read = vi.fn(async () => ({ success: false }))
   const write = vi.fn(async () => ({ success: true }))
   const waitForApproval = vi.fn(async () => [])
@@ -464,7 +460,7 @@ test('a provider-ignored tool-free progress choice cannot execute or request app
 })
 
 test('a failed tool followed by the answer gets no separate progress update, so the answer is written once', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   const read = vi.fn(async () => ({ success: false, error: 'That item is Personal.' }))
   const provider = model(index => index === 0
     ? [call('read', 'refused-read')]
@@ -482,7 +478,7 @@ test('a failed tool followed by the answer gets no separate progress update, so 
 })
 
 test('v2 commentary follows three silent tool batches and does not become the final answer', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   const read = vi.fn(async ({ id }: { id: string }) => ({ success: true, id }))
   const provider = model(index => {
     if (index <= 2) return [call('read', `silent-${index}`, { id: `${index}` })]
@@ -504,7 +500,7 @@ test('v2 commentary follows three silent tool batches and does not become the fi
 })
 
 test('a tool exception goes back to the agent, which finishes the run', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   const fetchPage = vi.fn(async () => { throw new TypeError('fetch failed') })
   const provider = model(index => index === 0
     ? [call('read', 'failed-fetch', { id: 'page' })]
@@ -1113,7 +1109,7 @@ test('approval-resume persists the authenticated execution output once for perso
   expect(provider.doStreamCalls.length).toBe(2)
 })
 
-test('computer results replace early missing-result entries after approval resume', async () => {
+test('computer results replace calls saved as waiting for approval after the resume', async () => {
   const f = fixture(false, ['computer_exec', 'computer_terminal'])
   const execOutput = { success: true, exitCode: 0, stdout: 'ok' }
   const terminalOutput = { success: true, action: 'started', sessionId: 'terminal-1' }
@@ -1221,11 +1217,13 @@ test('computer results replace early missing-result entries after approval resum
     steps: settledSteps,
     newestSequence: settledSteps.at(-1)?.sequence ?? null,
   }
+  // Saved before the approval, each call waits for it rather than reading as failed.
   for (const step of settledSteps) {
     expect(step.persistence.parts).toContainEqual(expect.objectContaining({
       type: 'tool-invocation',
-      toolInvocation: expect.objectContaining({ state: 'output-error' }),
+      toolInvocation: expect.objectContaining({ state: 'input-available', approvalStatus: 'requested' }),
     }))
+    expect(JSON.stringify(step.persistence)).not.toContain('output-error')
   }
 
   const resumedDelivery = buildNativeHarnessDelivery(result, activeToolNames, settledTranscript)
@@ -1251,7 +1249,7 @@ test('computer results replace early missing-result entries after approval resum
 })
 
 test('computer result after approval workflow rollover reconciles the original receipt without replay', async () => {
-  const f = fixture(false, ['computer_exec'], { executionPolicyVersion: 2 })
+  const f = fixture(false, ['computer_exec'])
   const output = { success: true, exitCode: 0, stdout: 'resumed' }
   const modelOutput = ({ output }: { output: unknown }) => ({ type: 'json' as const, value: output as never })
   const execute = vi.fn(async (toolCall: { toolCallId: string; input: unknown }, approved: boolean) => {
@@ -1878,7 +1876,7 @@ test('settled empty and provider-error responses retry without losing tools, dup
 
 
 test('an empty progress-only reply settles once and resumes work without aborting or completing it', async () => {
-  const f = fixture(false, [], { executionPolicyVersion: 2, publicProgressVersion: 1 })
+  const f = fixture(false, [], { publicProgressVersion: 1 })
   let reads = 0
   const read = vi.fn(async () => ({ success: ++reads > 1 }))
   // A failed read, then a silent retry, makes the update due; the update comes back empty.
@@ -1893,7 +1891,7 @@ test('an empty progress-only reply settles once and resumes work without abortin
 })
 
 test('read-only calls from one model step overlap and their results come back in call order', async () => {
-  const f = fixture(false, ['web_search', 'web_fetch'], { executionPolicyVersion: 2 })
+  const f = fixture(false, ['web_search', 'web_fetch'])
   const events: string[] = []
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
@@ -1925,7 +1923,7 @@ test('read-only calls from one model step overlap and their results come back in
 })
 
 test('calls that change the same resource still run one at a time in call order', async () => {
-  const f = fixture(false, ['computer_write_file'], { executionPolicyVersion: 2 })
+  const f = fixture(false, ['computer_write_file'])
   const events: string[] = []
   const write = vi.fn(async ({ path, contents }: { path: string; contents: string }) => {
     events.push(`start:${contents}`)
@@ -1944,7 +1942,7 @@ test('calls that change the same resource still run one at a time in call order'
 })
 
 test('overlapping calls renew the lease and authorize one at a time', async () => {
-  const f = fixture(false, ['web_search'], { executionPolicyVersion: 2 })
+  const f = fixture(false, ['web_search'])
   let admitting = 0
   let overlapped = false
   const guarded = async () => {
@@ -1965,4 +1963,190 @@ test('overlapping calls renew the lease and authorize one at a time', async () =
   expect(result.snapshot.status).toBe('completed')
   expect(f.ports.authorizeTool).toHaveBeenCalledTimes(3)
   expect(overlapped).toBe(false)
+})
+
+test('a run stopped while a tool is being authorized never runs that tool', async () => {
+  const f = fixture(false)
+  const execute = vi.fn(async () => 'records')
+  f.ports.renewLease = vi.fn(async () => {})
+  f.ports.authorizeTool = vi.fn(async () => {
+    f.setSnapshot(state.terminateHarness(await f.ports.read(), 'cancelled', 'Stopped by the person.', Date.now()))
+  })
+  model(index => index === 0 ? [call('read', 'read-1')] : 'Done.')
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool(execute) } }, f.ports)
+  expect(result.snapshot.status).toBe('cancelled')
+  expect(f.ports.authorizeTool).toHaveBeenCalledOnce()
+  // Authorizing the tool renewed the lease already.
+  expect(f.ports.renewLease).not.toHaveBeenCalled()
+  expect(execute).not.toHaveBeenCalled()
+})
+
+test('a model call adds no lease renewal of its own: preparing it and dispatching it each refresh access', async () => {
+  const f = fixture(false)
+  f.ports.renewLease = vi.fn(async () => {})
+  model(() => 'Done.')
+  const result = await runOverlayHarness({ ...input, tools: {} }, f.ports)
+  expect(result.snapshot.status).toBe('completed')
+  expect(f.ports.renewLease).not.toHaveBeenCalled()
+})
+
+/** Fails the first `failures` saves, and recovers like the real port: an open call is closed with zero usage. */
+function failingUsageFixture(failures: number, shouldFail: (receiptId: string) => boolean = () => true) {
+  const base = fixture(false)
+  const save = base.ports.recordModelStep
+  let remaining = failures
+  const attempts: string[] = []
+  const pause = vi.fn(async () => undefined)
+  const ports: HarnessExecutionPorts = {
+    ...base.ports,
+    pause,
+    recordModelStep: async (step, receiptId) => {
+      attempts.push(receiptId)
+      if (shouldFail(receiptId) && remaining > 0) {
+        remaining--
+        throw new Error('Billing is unavailable.')
+      }
+      await save(step, receiptId)
+    },
+    recoverModelFailure: vi.fn(async (receiptId, _error, options) => {
+      const current = await base.ports.read()
+      if (options?.internalFault !== true || current.modelReservation?.id !== receiptId) return false
+      base.setSnapshot(state.recordHarnessReceipt(current, {
+        id: receiptId, modelId: 'fixture/model', provider: 'interrupted', inputTokens: 0, outputTokens: 0,
+        reasoningTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, contextWindow: null, costMicros: 0,
+        costSource: 'catalog', responseFailure: 'provider_error',
+      }, Date.now()))
+      return true
+    }),
+  }
+  return { ...base, ports, attempts, pause }
+}
+
+const recordsTool = (execute: () => Promise<string> = async () => 'records') =>
+  tool({ inputSchema: z.object({}), execute })
+
+test('the final answer finishes only after its usage is saved', async () => {
+  model(() => 'The records are ready.')
+  // The SDK reports the step in onStepEnd and again in onEnd, and hides an error from both.
+  const run = failingUsageFixture(2)
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool() } }, run.ports)
+  expect(result.outcome).toBe('finished')
+  expect(result.snapshot.modelReservation).toBeUndefined()
+  expect(result.snapshot.usage).toMatchObject({ inputTokens: 10, outputTokens: 1 })
+  expect(run.attempts).toEqual(['model:0', 'model:0', 'model:0'])
+})
+
+test('a step whose usage failed to save is saved before the next model call, never as zero', async () => {
+  const provider = model(index => index === 0 ? [call('read', 'read-1')] : 'The records are ready.')
+  const run = failingUsageFixture(1)
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool() } }, run.ports)
+  expect(result.outcome).toBe('finished')
+  expect(provider.doStreamCalls).toHaveLength(2)
+  expect([...run.receipts]).toEqual(['model:0', 'model:1'])
+  expect(result.snapshot.usage).toMatchObject({ inputTokens: 20, outputTokens: 2 })
+  expect(run.ports.recoverModelFailure).not.toHaveBeenCalled()
+})
+
+test('usage that keeps failing to save is retried with a pause and an alert, without repeating the work', async () => {
+  alerts.retrying.mockReset()
+  const read = vi.fn(async () => 'records')
+  const provider = model(index => index === 0 ? [call('read', 'read-1')] : 'The records are ready.')
+  const run = failingUsageFixture(7, receiptId => receiptId === 'model:0')
+  const result = await runOverlayHarness({ ...input, tools: { read: recordsTool(read) } }, run.ports)
+  expect(result.outcome).toBe('finished')
+  expect(read).toHaveBeenCalledOnce()
+  expect(provider.doStreamCalls).toHaveLength(2)
+  expect(result.snapshot.usage).toMatchObject({ inputTokens: 20, outputTokens: 2 })
+  expect(run.pause.mock.calls.length).toBeGreaterThanOrEqual(5)
+  expect(alerts.retrying).toHaveBeenCalledWith(expect.objectContaining({ runId: 'run', attempts: 5, kind: 'usage' }))
+})
+
+test('a run that did real work gets one completion check before it finishes', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index < 3
+    ? [call('read', `read-${index}`)]
+    : index === 3 ? 'First answer.' : index === 4 ? [call('read', 'recheck')] : 'Checked answer.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  expect(result.snapshot.resultSummary).toBe('Checked answer.')
+  expect(read).toHaveBeenCalledTimes(4)
+  const checkPrompts = provider.doStreamCalls.filter(item => JSON.stringify(item.prompt).includes('Overlay harness completion check'))
+  expect(checkPrompts.length).toBeGreaterThan(0)
+  expect(provider.doStreamCalls).toHaveLength(6)
+})
+
+test('a simple answer with little tool work finishes without a completion check', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index === 0 ? [call('read', 'only-read')] : 'The record was found.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.resultSummary).toBe('The record was found.')
+  expect(provider.doStreamCalls).toHaveLength(2)
+})
+
+test('the completion check stays off unless the caller asks for it', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index < 3 ? [call('read', `read-${index}`)] : 'First answer.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.resultSummary).toBe('First answer.')
+  expect(provider.doStreamCalls).toHaveLength(4)
+})
+
+test('a completion check that changes nothing keeps the checked answer as the result', async () => {
+  const f = fixture(false)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index < 3
+    ? [call('read', `read-${index}`)]
+    : index === 3 ? 'First answer.' : 'Checked against the request: no changes needed.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  expect(result.snapshot.resultSummary).toBe('First answer.')
+  expect(provider.doStreamCalls).toHaveLength(5)
+})
+
+test('work tools stay available during the completion check after the plan is done', async () => {
+  const f = fixture(true)
+  const read = vi.fn(async () => ({ record: 'found' }))
+  const provider = model(index => index === 0
+    ? [call('harness_set_plan', 'plan', { steps: plan })]
+    : index < 4 ? [call('read', `read-${index}`)]
+      : index === 4 ? [call('harness_update_step', 'done', { id: 'work', status: 'done' })]
+        : index === 5 ? 'First answer.'
+          : index === 6 ? [call('read', 'recheck')] : 'Fixed: corrected answer.')
+
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: read }) },
+  }, f.ports)
+
+  expect(result.snapshot.status).toBe('completed')
+  const checkCall = provider.doStreamCalls.find(item => JSON.stringify(item.prompt).includes('Overlay harness completion check'))
+  expect(checkCall?.tools?.some(item => item.name === 'read')).toBe(true)
+  expect(read).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toolCallId: 'recheck' }))
 })

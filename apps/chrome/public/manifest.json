@@ -1,18 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "overlay",
-  "description": "Overlay for Chrome: a side panel shell for chat, browser context, and page-aware assistance.",
-  "version": "0.1.0",
-  "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "scripting", "sidePanel", "storage", "tabGroups", "tabs"],
-  "host_permissions": ["http://*/*", "https://*/*"],
-  "externally_connectable": {
-    "matches": [
-      "http://localhost:3000/*",
-      "https://getoverlay.io/*",
-      "https://www.getoverlay.io/*"
-    ]
-  },
+  "name": "Overlay",
+  "description": "Overlay in Chrome's side panel: your agents, chats and files next to the page you're on.",
+  "version": "0.4.1",
+  "minimum_chrome_version": "137",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAku5JL1XaGTOrG9Ld6krsmfm4i/3u4tOAxoY3DwICZmwePba8cAv8OtjGQEbT4nJsNJit19CTLZ/casTKBjkTMfhxRCqivuRfJBwM0OIw0mUz+03hmY9AwiH/qXdnzEuLAQ3RTo4zWcPichtgar58PlLotAnQ6dOrRla9b/76lHIdCtxtPLCVLsoXpldzzdlScrph0UlXUHaUZBjMJ8Y7GK6zrW3/J1kpFGl+6kTHiU6bBc6/m3hIvOqjvML5HRPu42zfuVkN1nwqHkl5c5zhOGxR0JmV9JZTTvMhqT5yTwsLWWvnEo7SFc8DXY8EU2d90FPOBLBv0/Iredehl0U3SwIDAQAB",
+  "permissions": ["sidePanel", "scripting", "storage", "alarms", "tabGroups"],
+  "host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -24,7 +18,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Open overlay",
+    "default_title": "Open Overlay",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -34,27 +28,5 @@
   },
   "side_panel": {
     "default_path": "sidepanel.html"
-  },
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "http://localhost:3000/*",
-        "https://getoverlay.io/*",
-        "https://www.getoverlay.io/*"
-      ],
-      "js": ["bridge.js"],
-      "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["assets/*"],
-      "matches": ["<all_urls>"]
-    }
-  ]
+  }
 }

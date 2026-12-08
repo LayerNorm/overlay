@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BookOpen,
+  ChevronLeft,
   ChevronRight,
   FileText,
   MessageSquare,
@@ -39,7 +40,7 @@ const CATEGORY_ORDER: Array<{ type: MentionType; label: string; icon: string }> 
   { type: 'connector', label: 'Connectors', icon: 'Plug' },
   { type: 'automation', label: 'Automations', icon: 'Zap' },
   { type: 'skill', label: 'Skills', icon: 'Sparkles' },
-  { type: 'mcp', label: 'MCP Servers', icon: 'Server' },
+  { type: 'mcp', label: 'MCP servers', icon: 'Server' },
   { type: 'chat', label: 'Chats', icon: 'MessageSquare' },
 ]
 
@@ -54,7 +55,7 @@ const getServerViewportSize = () => Number.POSITIVE_INFINITY
 function CategoryIcon({ icon, className }: { icon: string; className?: string }) {
   const Icon = ICON_MAP[icon]
   if (!Icon) return null
-  return <Icon size={14} strokeWidth={1.75} className={className} />
+  return <Icon size={15} strokeWidth={1.75} className={`text-(--muted) ${className ?? ''}`} />
 }
 
 interface MentionPopupProps {
@@ -136,7 +137,7 @@ function popupStyle(
   viewportWidth: number,
   viewportHeight: number,
 ): React.CSSProperties {
-  const popupWidth = 288
+  const popupWidth = 256
   const popupHeight = 320
   const viewportPadding = 8
   const left = Math.min(
@@ -212,10 +213,10 @@ function useMentionPopupKeys({
 }
 
 function optionClassName(active: boolean, compact = false) {
-  return `flex w-full items-center gap-2.5 px-3 ${compact ? 'py-1.5' : 'py-2'} text-left text-xs transition-colors ${
+  return `flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-[13px] font-normal text-(--foreground) transition-colors ${compact ? '' : ''} ${
     active
-      ? 'bg-(--surface-muted) text-(--foreground)'
-      : 'text-(--muted) hover:bg-(--surface-muted)'
+      ? 'bg-(--foreground)/7'
+      : ''
   }`
 }
 
@@ -260,19 +261,19 @@ function CategoryRow({
 }: RowBaseProps & { row: Extract<Row, { kind: 'category' }>; onSelectCategory: (type: MentionType) => void }) {
   return (
     <OptionButton {...base} onClick={() => onSelectCategory(row.type)}>
-      <CategoryIcon icon={row.icon} className="shrink-0 opacity-70" />
-      <span className="flex-1 font-medium">{row.label}</span>
-      <ChevronRight size={12} strokeWidth={1.75} className="shrink-0 opacity-50" />
+      <CategoryIcon icon={row.icon} className="shrink-0" />
+      <span className="flex-1">{row.label}</span>
+      <ChevronRight size={14} strokeWidth={1.75} className="shrink-0 text-(--muted-light)" />
     </OptionButton>
   )
 }
 
 function UploadRow({ onUploadFile, ...base }: RowBaseProps & { onUploadFile: () => void }) {
   return (
-    <div className="border-t border-(--border)">
+    <div>
       <OptionButton {...base} onClick={onUploadFile}>
-        <Upload size={12} strokeWidth={1.75} className="shrink-0 opacity-70" />
-        <span className="font-medium">Upload a file...</span>
+        <Upload size={15} strokeWidth={1.75} className="shrink-0 text-(--muted)" />
+        <span>Upload a file…</span>
       </OptionButton>
     </div>
   )
@@ -298,11 +299,11 @@ function ItemRow({
         /* eslint-disable-next-line @next/next/no-img-element */
         <img src={item.logoUrl} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain" />
       ) : (
-        <CategoryIcon icon={item.icon || fallbackIcon} className="shrink-0 opacity-70" />
+        <CategoryIcon icon={item.icon || fallbackIcon} className="shrink-0" />
       )}
-      <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+      <span className="min-w-0 flex-1 truncate">{item.name}</span>
       {item.description && (
-        <span className="shrink-0 truncate text-[10px] text-(--muted-light) max-w-[100px]">
+        <span className="shrink-0 truncate max-w-28 text-xs text-(--muted-light)">
           {item.description}
         </span>
       )}
@@ -347,19 +348,11 @@ function CategoryBreadcrumb({
   onBack: () => void
 }) {
   return (
-    <div className="flex items-center gap-1.5 border-b border-(--border) bg-(--surface-muted) px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-(--muted-light)">
-      <Button variant="ghost"
-        type="button"
-        onClick={onBack}
-        className={unstyledButton("hover:text-(--foreground) transition-colors")}
-      >
-        All
-      </Button>
-      <ChevronRight size={10} className="opacity-60" />
-      <CategoryIcon icon={meta.icon} className="opacity-60" />
+    <Button variant="ghost" type="button" onClick={onBack} aria-label="Back to all mentions"
+      className={unstyledButton('flex h-8 w-full shrink-0 items-center gap-2.5 rounded-lg px-2 text-left text-[13px] font-normal text-(--muted) hover:text-(--foreground)')}>
+      <ChevronLeft size={15} strokeWidth={1.75} className="shrink-0" />
       <span>{meta.label}</span>
-      <span className="ml-auto text-[9px] opacity-60">esc to go back</span>
-    </div>
+    </Button>
   )
 }
 
@@ -489,7 +482,8 @@ export function MentionPopup({
   const popup = (
     <div
       ref={popupRef}
-      className="overlay-pop-in fixed z-50 w-72 max-h-80 overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated) shadow-xl flex flex-col"
+      onMouseDown={(event) => event.preventDefault()}
+      className="overlay-pop-in fixed z-50 flex max-h-80 w-64 flex-col overflow-hidden rounded-xl bg-(--menu-fill) p-1 shadow-xl"
       style={popupStyle(position, viewportWidth, viewportHeight)}
     >
       {/* Breadcrumb header when in category view */}

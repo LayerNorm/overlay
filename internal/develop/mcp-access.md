@@ -9,8 +9,8 @@ Overlay is an MCP server for the person's own workspace, so ChatGPT, Claude (web
 | For | Outside AI apps (ChatGPT, Claude, Cursor, local agents) |
 | Sign-in | OAuth 2.1 (dynamic registration, PKCE, rotating refresh) or a personal token (`ovmcu_p_…`) |
 | Who it acts as | The person who connected it, in one workspace, at one access level |
-| Tools | Read / Read and write / Everything (see `tool-catalog.md`) |
-| Approvals | Refused with an explanation (no Overlay conversation to show a card) |
+| Tools | Read / Read and write / Everything / Admin (see `tool-catalog.md`) |
+| Approvals | Role changes and removals return a link the person approves in Overlay; other tools that need approval are refused with an explanation |
 
 It speaks MCP over **Streamable HTTP**, stateless, JSON responses: `initialize`, `tools/list`, `tools/call`, `prompts/list`, `prompts/get` (the person's skills are offered as prompts). `GET` and `DELETE` are 405. There are no MCP resources. Code: `src/server/mcp/mcp-jsonrpc.ts`, `mcp-http.ts`; tools are the native pipeline adapted by `adaptToolsForMcp` (`src/server/mcp/mcp-tool-adapter.ts`).
 
@@ -36,10 +36,50 @@ Consent binds one person, one workspace (personal or team), and one **access lev
 | Read only | search and read memory, knowledge, files, notes, skills, automations. Nothing is changed or spent. |
 | Read and write | read, plus notes, files, memory, skills writes and web search. |
 | Everything | write, plus automations, connected apps, the person's MCP servers, image and video generation. |
+| Admin | Everything, plus agent creation and editing and the workspace tools below. Only owners and admins can grant it. |
 
-A level is a tool grant in the same shape an Overlay agent holds (`mcpToolGrantFor`, `src/shared/mcp/access.ts`), so the app gets the same tools through the same pipeline (`prepareActTooling`), policy, and entitlements as an Overlay agent with that grant: a level only narrows what the workspace allows. Never offered at any level: computer tools, agent editing (`create_agent`/`update_agent`, which would let an outside app rewrite what Overlay's agents may do), `present_generated_ui`, `resolve_assignment` (it works only inside the Chief's native Harness run), and tools that need an Overlay conversation (`draft_*_from_chat`).Memory belongs to the person, so every connected app shares it.
+A level is a tool grant in the same shape an Overlay agent holds (`mcpToolGrantFor`, `src/shared/mcp/access.ts`), so the app gets the same tools through the same pipeline (`prepareActTooling`), policy, and entitlements as an Overlay agent with that grant: a level only narrows what the workspace allows. Never offered at any level: computer tools, agent editing below Admin (`create_agent`/`update_agent`, which would let an outside app rewrite what Overlay's agents may do), `present_generated_ui`, `resolve_assignment` (it works only inside the Chief's native Harness run), and tools that need an Overlay conversation (`draft_*_from_chat`).Memory belongs to the person, so every connected app shares it.
 
 Use the address Settings shows (`https://overlay.works/api/mcp` on production): `www` and the old `getoverlay.io` hosts redirect to it, and strict OAuth clients compare the resource they were told with the address they called. The advertised URLs are built from the host the request arrived on, limited to the app's own host and its `www` twin.
+
+## Agents as the way in (the gateway)
+
+A person can tell their agent "Set up Overlay for me: overlay.works/agents". `/agents` and `/agents.md` serve a Markdown setup guide for agents (`src/server/mcp/agent-setup-guide.ts`) with this deployment's MCP address, the `claude mcp add` and `codex mcp add` commands, and what stays with the person. The agent adds the server; its client opens the consent page.
+
+- **Signed out:** `/oauth/authorize` sends the person to sign in, and sign-in links to sign-up. Both keep the redirect and show "An AI app is connecting to Overlay", so a new person comes straight back. Agents can't sign up for anyone.
+- **Workspace:** the consent page lists the person's workspaces plus **New workspace…**, which creates one (on Free) before connecting. It says what the chosen workspace's plan lets an app do. Paid plans are chosen later from Billing, through `start_plan_change`, so payment never happens inside the connection flow. Approving the connection (or creating a personal token) also sets up the workspace's billing account on Free when the person manages it (`ensure-workspace-billing.ts`): without one, the app gets no tools.
+- **Admin:** shown only for workspaces where the person is an owner or admin, and enforced again by `McpAccessService` when the code is approved and the token created. A grant stays `admin` in its row, but each request reads the person's current role: someone no longer an owner or admin gets Everything.
+
+### What each plan allows
+
+The plan comes from `workspacePlanTierFor` (`billing/planTier:forWorkspaceByServer`), the same rule the backend uses to refuse Workspace scope. The tools check it first to explain, and the backend checks again.
+
+| Plan | Scope | Cloud runs |
+| --- | --- | --- |
+| Free | Personal only | No: scheduled automations don't run on their own, no hosted models |
+| Personal | Personal only | Yes |
+| Teams | Personal and Workspace | Yes |
+
+### Workspace tools
+
+Defined in `src/server/mcp/workspace-admin/workspace-admin-tools.ts`, outside the Overlay tool registry, since only outside apps use them.
+
+| Tool | Level | What it does |
+| --- | --- | --- |
+| `workspace_overview` | Every level | Plan, scopes, cloud runs, the person's role, this connection's level, what it can and can't do, and the links for what only the person can do. Agents are told to call it first. |
+| `list_members` | Admin | People and their roles. |
+| `invite_members` | Admin, Teams | Invites up to 20 emails as members (`WorkspaceService.invite`). |
+| `change_member_role` | Admin, Teams | Returns an approval link; owners can't be changed from here. |
+| `remove_member` | Admin, Teams | Returns an approval link; owners and the person themself can't be removed from here. |
+| `create_channel` | Admin, Teams | A workspace channel, after the workspace's channel policy. |
+| `connect_app` | Admin | A link where the person connects the app (GitHub and Slack in Connected apps, others in Tools). Workspace scope needs Teams. |
+| `start_plan_change` | Admin | The Billing link. The person chooses the amount and pays. |
+
+Refusals carry `code: 'teams_plan_required'` and the billing link, or say which level is missing.
+
+### Approval links
+
+A role change or removal is a signed link, not a stored row (`src/server/mcp/workspace-admin/mcp-approvals.ts`, kind `approval`, 30 minutes). It names the person, workspace, connection and change, and holds ids only. `/oauth/approve` shows it to the person who connected the app; `GET`/`POST /api/v1/mcp/approval` describe and decide it. Approving checks the connection is still active and still Admin, then makes the change as the approving person through `WorkspaceService`, so their own role is checked again. Both changes are idempotent, so a link approved twice changes nothing more. Decisions are audited as `mcp.approval.decided`.
 
 ## Joining the workspace as an agent
 
@@ -86,7 +126,7 @@ The person's enabled Overlay skills are offered as MCP prompts (`prompts/list`, 
 - Rate limits: per grant on `/api/mcp`; loose per-IP backstops on registration and token exchange because hosted apps share egress IPs across all their users.
 - Account deletion removes the person's grants; tokens also die with their workspace membership.
 - Users see, name, and revoke every connection in Settings → Connected apps.
-- **Private-thread tokens are the one exception to grant rows.** Overlay Desktop asks `POST /api/v1/mcp/private-thread` for one before each private-thread turn (`internal/develop/private-threads.md`). The token is a `private_thread` envelope (`ovmcu_t_…`) that carries the person, workspace and agent ids and lives one hour. There is no grant row behind it, so it is not listed in Connected apps and cannot be revoked one by one. Instead, every request re-checks that the person is still an active member of the workspace, the issuing route checks that they may use the agent, and the tools it reaches are the agent's grant (paid workspace) or the free tier (unpaid workspace with just this person; `src/server/mcp/private-thread-tools.ts`). Computer tools and the other tools withheld from outside apps stay withheld. The rate limit uses the key `private:<user>:<agent>`, which no row backs.
+- **Private-thread tokens are the one exception to grant rows.** Overlay Desktop asks `POST /api/v1/mcp/private-thread` for one before each private-thread turn (`internal/develop/private-threads.md`). The token is a `private_thread` envelope (`ovmcu_t_…`) that carries the person, workspace and agent ids and lives one hour. There is no grant row behind it, so it is not listed in Connected apps and cannot be revoked one by one. Instead, every request re-checks that the person is still an active member of the workspace, the issuing route checks that they may use the agent, and the tools it reaches are the agent's grant (paid workspace) or the free tier (unpaid workspace with just this person; `src/server/mcp/private-thread-tools.ts`). Computer tools stay withheld (the host runs its own), and so does what a thread on this computer can't show or run (`PRIVATE_THREAD_WITHHELD_TOOL_IDS`); the rest of the agent's grant is offered, with posting and agent changes asking first. The request body's `memory: false` seals `mem:0`, which leaves out the memory tools and the memories in the instructions. The rate limit uses the key `private:<user>:<agent>`, which no row backs.
 
 ## Verifying
 

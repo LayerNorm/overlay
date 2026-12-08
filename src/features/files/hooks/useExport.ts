@@ -5,7 +5,7 @@ import { toCanonicalNoteMarkdown } from '@overlay/app-core/note-markdown'
 import { chatMessagesToMarkdown } from '@/features/files/lib/export/markdown'
 import { exportChatToJSON, exportNoteToJSON } from '@/features/files/lib/export/json'
 
-interface ExportMessage {
+export interface ExportMessage {
   role: string
   content: string
   parts?: Array<{ type: string; text?: string }>
@@ -14,7 +14,8 @@ interface ExportMessage {
 interface UseExportOptions {
   type: 'chat' | 'note'
   title: string
-  content: string | ExportMessage[]
+  /** What to export. A long chat is only partly loaded, so it is read when the export starts. */
+  content: string | ExportMessage[] | (() => Promise<ExportMessage[]>)
   metadata?: {
     createdAt?: number
     updatedAt?: number
@@ -24,10 +25,12 @@ interface UseExportOptions {
 
 export type ExportFormat = 'markdown' | 'pdf' | 'docx' | 'json'
 
-export function useExport({ type, title, content, metadata }: UseExportOptions) {
+export function useExport({ type, title, content: source, metadata }: UseExportOptions) {
   const [isExporting, setIsExporting] = useState(false)
 
-  const getMarkdownContent = useCallback((): string => {
+  const readContent = useCallback(async () => typeof source === 'function' ? await source() : source, [source])
+
+  const getMarkdownContent = useCallback((content: string | ExportMessage[]): string => {
     if (type === 'chat' && Array.isArray(content)) {
       return chatMessagesToMarkdown(content)
     }
@@ -35,7 +38,7 @@ export function useExport({ type, title, content, metadata }: UseExportOptions) 
       return toCanonicalNoteMarkdown(content)
     }
     return ''
-  }, [type, content])
+  }, [type])
 
   const downloadFile = useCallback((blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob)
@@ -50,21 +53,28 @@ export function useExport({ type, title, content, metadata }: UseExportOptions) 
 
   const copyToClipboard = useCallback(
     async (): Promise<void> => {
-      const text = getMarkdownContent()
-      await navigator.clipboard.writeText(text)
+      const text = async () => getMarkdownContent(await readContent())
+      if (typeof source !== 'function' || typeof ClipboardItem === 'undefined') {
+        await navigator.clipboard.writeText(await text())
+        return
+      }
+      // Safari only lets a copy start during the click, so it is given the text before that text has loaded.
+      const blob = text().then(value => new Blob([value], { type: 'text/plain' }))
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
     },
-    [getMarkdownContent],
+    [getMarkdownContent, readContent, source],
   )
 
   const exportAs = useCallback(
     async (format: ExportFormat): Promise<void> => {
       setIsExporting(true)
       try {
+        const content = await readContent()
         const safeTitle = title.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'export'
 
         switch (format) {
           case 'markdown': {
-            const md = getMarkdownContent()
+            const md = getMarkdownContent(content)
             const frontmatter = `---\ntitle: ${title}\ndate: ${new Date().toISOString()}\n---\n\n`
             const blob = new Blob([frontmatter + md], { type: 'text/markdown' })
             downloadFile(blob, `${safeTitle}.md`)
@@ -87,7 +97,7 @@ export function useExport({ type, title, content, metadata }: UseExportOptions) 
 
           case 'pdf': {
             const { generatePdfFromMarkdown } = await import('@/features/files/lib/export/pdf')
-            const md = getMarkdownContent()
+            const md = getMarkdownContent(content)
             const blob = await generatePdfFromMarkdown(title, md)
             downloadFile(blob, `${safeTitle}.pdf`)
             break
@@ -111,7 +121,7 @@ export function useExport({ type, title, content, metadata }: UseExportOptions) 
                 })),
               )
             } else {
-              const md = getMarkdownContent()
+              const md = getMarkdownContent(content)
               blob = await generateDocxFromMarkdown(title, md)
             }
             downloadFile(blob, `${safeTitle}.docx`)
@@ -122,7 +132,7 @@ export function useExport({ type, title, content, metadata }: UseExportOptions) 
         setIsExporting(false)
       }
     },
-    [type, title, content, metadata, getMarkdownContent, downloadFile],
+    [type, title, readContent, metadata, getMarkdownContent, downloadFile],
   )
 
   return {

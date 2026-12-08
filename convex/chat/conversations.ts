@@ -1,15 +1,18 @@
 import { hydrateRemoteMessages, deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
 import { cleanupTerminalPublicStreams } from '../lib/publicStreamRead'
 import { readActivePublicStreams, readRetainedPublicStream } from '../lib/publicStreamRead'
+import { shortenCommandOutput } from '@/shared/chat/command-output-value'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
-import { v } from 'convex/values'
+import { v, type Infer } from 'convex/values'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { ACTIVE_AGENT_RUN_STATUSES as CANONICAL_ACTIVE_AGENT_RUN_STATUSES } from '../../src/shared/agents/agent-run'
 import { internalMutation, mutation, query } from '../_generated/server'
 import { internal } from '../_generated/api'
-import type { Doc } from '../_generated/dataModel'
+import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireAccessToken, validateServerSecret } from '../lib/auth'
+import { messagePageArgs, readMessagePage } from '../lib/messagePages'
 import { recordConversationEvent } from '../collaboration/events'
 import { requireConversationAccess } from '../collaboration/directMessages'
 import { cancelHarnessDelivery } from '../harness/runs'
@@ -19,6 +22,7 @@ import { assertNativeHarnessRun, assertSupportedAgentExecution } from '../../src
 import { assertNativeThreadWritable, nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import { nativeAgentErrorPart } from '../lib/nativeAgentErrorPart'
 import { workspaceAutomationForThread } from '../lib/roomAudience'
+import { requireTeamsPlan } from '../billing/planTier'
 import { harnessDiagnosticValidator } from '../lib/harnessDiagnosticValidator'
 import { mergeHarnessFailureTranscript } from '../lib/harnessFailureTranscript'
 import { transcriptPartIdentity } from '../../src/shared/chat/transcript-part-identity'
@@ -398,6 +402,8 @@ function compactToolValueForHistory(value: unknown): unknown {
   if (typeof value === 'number' || typeof value === 'boolean') return value
   const serialized = stringifyForHistory(value)
   if (serialized.length <= MAX_HISTORY_TOOL_VALUE_CHARS) return value
+  const command = shortenCommandOutput(value, MAX_HISTORY_TOOL_VALUE_CHARS)
+  if (command) return command
   return {
     truncated: true,
     summary: `${serialized.slice(0, MAX_HISTORY_TOOL_VALUE_CHARS).trimEnd()}\n\n[truncated ${serialized.length - MAX_HISTORY_TOOL_VALUE_CHARS} chars for history]`,
@@ -521,6 +527,8 @@ export const create = mutation({
         return existing._id
       }
     }
+    // Workspace-scoped chats are Teams-only (or billing off).
+    if (scope === 'workspace' && workspaceId) await requireTeamsPlan(ctx, workspaceId)
     const ask = clampAskModels(askModelIds ?? [DEFAULT_MODEL_ID])
     const act = actModelId?.trim() || ask[0] || DEFAULT_MODEL_ID
     const now = Date.now()
@@ -596,6 +604,7 @@ export const remove = mutation({
       throw new Error('Unauthorized')
     }
     const now = Date.now()
+    await forgetThreadSummaries(ctx, conversationId)
     await ctx.db.patch(conversationId, {
       deletedAt: now,
       updatedAt: now,
@@ -608,6 +617,7 @@ export const remove = mutation({
       userId,
       type: 'conversation.deleted',
     })
+    await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId })
     // Drop the verbatim message index for this conversation.
     await ctx.scheduler.runAfter(0, internal.knowledge.knowledge.purgeConversationMessageChunks, {
       conversationId,
@@ -679,6 +689,54 @@ export const getMessagesSince = query({
       .order('asc')
       .collect()
     return (await hydrateRemoteMessages(ctx, messages)).map(m => compactMessageForHistory(m, compactToolPayloads))
+  },
+})
+
+/** One turn's messages: the question, then its replies. */
+export const getTurnMessages = query({
+  args: { conversationId: v.id('conversations'), userId: v.string(), turnId: v.string(), serverSecret: v.string() },
+  handler: async (ctx, { conversationId, userId, turnId, serverSecret }) => {
+    try {
+      await authorizeUserAccess({ userId, serverSecret })
+    } catch {
+      return []
+    }
+    const conversation = await ctx.db.get(conversationId)
+    if (!conversation || conversation.userId !== userId || conversation.deletedAt) return []
+    const messages = await turnMessagesOf(ctx, conversationId, turnId)
+    return hydrateRemoteMessages(ctx, messages.sort((a, b) => a.createdAt - b.createdAt || a._creationTime - b._creationTime))
+  },
+})
+
+/** One page of a publicly shared chat, oldest first unless `direction` is `older`, which still returns it oldest first. */
+export const getPublicPage = query({
+  args: { token: v.string(), ...messagePageArgs },
+  handler: async (ctx, { token, ...range }) => {
+    const conversation = await ctx.db.query('conversations').withIndex('by_shareToken', q => q.eq('shareToken', token)).first()
+    if (!conversation || conversation.deletedAt || conversation.shareVisibility !== 'public') return null
+    const page = await readMessagePage(ctx, { timeline: 'all', conversationId: conversation._id }, range)
+    const messages = (await hydrateRemoteMessages(ctx, page.messages)).reverse()
+    return {
+      _id: conversation._id,
+      title: conversation.title,
+      createdAt: conversation.createdAt,
+      sharedAt: conversation.sharedAt ?? conversation.createdAt,
+      newest: page.positions[0] ?? null,
+      oldest: page.positions.at(-1) ?? null,
+      complete: page.complete,
+      messages: messages.filter(m => m.status !== 'generating' && m.deletedAt === undefined).map(m => ({
+        _id: m._id,
+        role: m.role,
+        mode: m.mode,
+        content: m.content,
+        contentType: m.contentType,
+        parts: m.parts ?? null,
+        modelId: m.modelId ?? null,
+        variantIndex: m.variantIndex ?? 0,
+        turnId: m.turnId,
+        createdAt: m.createdAt,
+      })),
+    }
   },
 })
 
@@ -898,6 +956,7 @@ export const addMessage = mutation({
         modelId: match.modelId, replyToTurnId: match.replyToTurnId, replySnippet: match.replySnippet,
       } : {}),
     }
+    if (match) await forgetSummariesOf(ctx, [match])
     const msgId = match
       ? (await ctx.db.patch(match._id, payload), match._id)
       : await ctx.db.insert('conversationMessages', payload)
@@ -1431,121 +1490,181 @@ export const cancelAgentRuns = mutation({
       await requireConversationAccess(ctx, { actorUserId: args.userId, conversationId: args.conversationId,
         workspaceId: conversation.workspaceId, serverSecret: args.serverSecret })
     } else if (isRoom || conversation.userId !== args.userId) throw new Error('Unauthorized')
-    const runs = await ctx.db
-      .query('conversationAgentRuns')
-      .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', args.conversationId))
-      .collect()
-    const authorizedTargetRuns = args.messageId
-      ? runs.filter((run) => run.assistantMessageId === args.messageId && (!isRoom || run.userId === args.userId))
-      : []
-    if (args.messageId && authorizedTargetRuns.length === 0) {
-      throw new Error('No authorized agent run is associated with this reply. Refresh the conversation and try again.')
-    }
-    const matching = runs.filter((run) =>
-      ACTIVE_AGENT_RUN_STATUSES.has(run.status) &&
-      (!isRoom || run.userId === args.userId) &&
-      (!args.messageId || run.assistantMessageId === args.messageId),
-    )
-    const terminalRuns = authorizedTargetRuns.filter((run) =>
-      run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled',
-    ).filter((run) => !matching.some((active) => active.assistantMessageId === run.assistantMessageId))
-    // A connected agent's run is cancelled through the control plane (it tells the agent's machine to stop and settles
-    // billing); the caller does that for the ids returned here, so it is left untouched.
-    const remoteRunIds = matching.flatMap((run) => (run.runner === 'remote' && run.externalRunId ? [run.externalRunId] : []))
-    const harnessRuns = await loadCancellationHarnessRuns(ctx, [...matching, ...terminalRuns], args.userId)
-    const descendants = await findHarnessDescendantAgentRuns(ctx, matching, harnessRuns, args.userId)
-    const activeRuns = [
-      ...orderCancellationRunsDeepestFirst(descendants, harnessRuns),
-      ...orderCancellationRunsDeepestFirst(matching.filter((run) => run.runner !== 'remote'), harnessRuns),
-    ]
-    const now = Date.now()
-    const sentinel = `\n\n${INTERRUPTED_RESPONSE_NOTICE}`
-    for (const run of activeRuns) {
-      assertAgentRunTransition(run.status, 'cancelled')
-    }
-    const cancelledHarnessRoots: Array<{ agentRunId: string; runId: string }> = []
-    const streamed = activeRuns.map(run => Boolean(run.harnessRunId
-      && publicStreamVersionOf(harnessRuns.get(run.harnessRunId)) === 1))
-    // Stream rows remain untouched here: their writers can continue until the Harness
-    // cancellation commits, so even reading those message rows can make Stop retry.
-    const runMessages = await Promise.all(activeRuns.map((run, index) => (
-      streamed[index] ? Promise.resolve(null) : ctx.db.get(run.assistantMessageId)
-    )))
-    for (const run of activeRuns) {
-      if (run.harnessRunId) cancelledHarnessRoots.push(await cancelHarnessDelivery(ctx, run, now, args.serverSecret))
-    }
-    const deferredRuns: typeof activeRuns = []
-    await Promise.all(activeRuns.flatMap((run, i) => {
-      const message = runMessages[i]
-      const writes = []
-      if (streamed[i]) {
-        deferredRuns.push(run)
-      } else if (message?.status === 'generating') {
-        const baseContent = args.partialContent ?? message.content
-        const baseParts = args.partialParts?.length ? args.partialParts : message.parts ?? [{ type: 'text', text: baseContent }]
-        writes.push(ctx.db.patch(message._id, {
-          content: `${baseContent.trimEnd()}${sentinel}`,
-          parts: [
-            ...baseParts.filter(part => part.type !== 'data-native-agent-approval' && part.type !== 'data-native-agent-input'),
-            { type: 'text', text: sentinel.trimStart() },
-          ],
-          status: 'completed',
-          updatedAt: now,
-        }))
-      } else if (message?.parts?.some((part) =>
-        part.type === 'data-native-agent-approval' || part.type === 'data-native-agent-input')) {
-        writes.push(ctx.db.patch(message._id, {
-          parts: message.parts.filter((part) =>
-            part.type !== 'data-native-agent-approval' && part.type !== 'data-native-agent-input'),
-          updatedAt: now,
-        }))
-      }
-      writes.push(ctx.db.patch(run._id, {
-        status: 'cancelled',
-        cancelledAt: now,
-        leaseExpiresAt: undefined,
-        approval: undefined,
-        inputRequest: undefined,
-        resourceRequest: undefined,
-        terminalError: {
-          code: 'cancelled_by_user',
-          message: 'The run was cancelled by the user.',
-          retryable: true,
-        },
-        metrics: {
-          ...run.metrics,
-          cancellationRequestedAt: now,
-        },
-        updatedAt: now,
-      }))
-      return writes
-    }))
-    for (const run of deferredRuns) {
-      await scheduleTerminalAgentMessageSettlement(ctx, {
-        ...run,
-        status: 'cancelled',
-        cancelledAt: now,
-        updatedAt: now,
-      })
-    }
-    for (const run of terminalRuns) {
-      await scheduleTerminalAgentMessageSettlement(ctx, run)
-    }
-    if (activeRuns.length > 0) {
-      await ctx.db.patch(args.conversationId, { lastModified: now, updatedAt: now })
-    }
-    return {
-      cancelledRunIds: activeRuns.map((run) => run._id),
-      cancelledWorkflowRunIds: activeRuns.flatMap((run) => run.workflowRunId ? [run.workflowRunId] : []),
-      cancelledWorkflows: activeRuns.flatMap((run) => run.workflowRunId
-        ? [{ agentRunId: run._id, workflowRunId: run.workflowRunId }]
-        : []),
-      cancelledHarnessRoots,
-      remoteRunIds,
-      stoppedCount: activeRuns.length + remoteRunIds.length,
-    }
+    return await cancelConversationAgentRuns(ctx, { ...args, isRoom })
   },
 })
+
+/**
+ * Brings back a thread deleted by mistake, with its messages, which a delete only hides. Operator-only (run it with
+ * `convex run`); there is no in-app undo. The thread's summaries were dropped on delete and rebuild as it is used.
+ */
+export const restoreDeletedThread = internalMutation({
+  args: { conversationId: v.id('conversations') },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId)
+    if (!conversation?.deletedAt) return false
+    const now = Date.now()
+    await ctx.db.patch(args.conversationId, { deletedAt: undefined, updatedAt: now, lastModified: now })
+    if (conversation.userId) {
+      await recordConversationEvent(ctx, {
+        conversationId: args.conversationId,
+        workspaceId: conversation.workspaceId,
+        userId: conversation.userId,
+        type: 'conversation.updated',
+      })
+    }
+    return true
+  },
+})
+
+/**
+ * Stops the turns still running in a thread that was just deleted. Deleting a thread does not stop its agent, and every
+ * Stop path refuses a deleted thread, so without this a turn ran on unseen and kept its automation's next run waiting.
+ */
+export const stopDeletedThreadTurns = internalMutation({
+  args: { conversationId: v.id('conversations') },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId)
+    const serverSecret = process.env.INTERNAL_API_SECRET?.trim()
+    if (!conversation?.deletedAt || !conversation.userId || !serverSecret) return 0
+    const result = await cancelConversationAgentRuns(ctx, {
+      conversationId: args.conversationId,
+      userId: conversation.userId,
+      serverSecret,
+      isRoom: (conversation.conversationType ?? 'personal') !== 'personal',
+      allowDeleted: true,
+    })
+    return result.stoppedCount
+  },
+})
+
+async function cancelConversationAgentRuns(ctx: MutationCtx, args: {
+  conversationId: Id<'conversations'>
+  messageId?: Id<'conversationMessages'>
+  partialContent?: string
+  partialParts?: Array<Infer<typeof messagePart>>
+  serverSecret: string
+  userId: string
+  isRoom: boolean
+  allowDeleted?: boolean
+}) {
+  const { isRoom } = args
+  const runs = await ctx.db
+    .query('conversationAgentRuns')
+    .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', args.conversationId))
+    .collect()
+  const authorizedTargetRuns = args.messageId
+    ? runs.filter((run) => run.assistantMessageId === args.messageId && (!isRoom || run.userId === args.userId))
+    : []
+  if (args.messageId && authorizedTargetRuns.length === 0) {
+    throw new Error('No authorized agent run is associated with this reply. Refresh the conversation and try again.')
+  }
+  const matching = runs.filter((run) =>
+    ACTIVE_AGENT_RUN_STATUSES.has(run.status) &&
+    (!isRoom || run.userId === args.userId) &&
+    (!args.messageId || run.assistantMessageId === args.messageId),
+  )
+  const terminalRuns = authorizedTargetRuns.filter((run) =>
+    run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled',
+  ).filter((run) => !matching.some((active) => active.assistantMessageId === run.assistantMessageId))
+  // A connected agent's run is cancelled through the control plane (it tells the agent's machine to stop and settles
+  // billing); the caller does that for the ids returned here, so it is left untouched.
+  const remoteRunIds = matching.flatMap((run) => (run.runner === 'remote' && run.externalRunId ? [run.externalRunId] : []))
+  const harnessRuns = await loadCancellationHarnessRuns(ctx, [...matching, ...terminalRuns], args.userId)
+  const descendants = await findHarnessDescendantAgentRuns(ctx, matching, harnessRuns, args.userId)
+  const activeRuns = [
+    ...orderCancellationRunsDeepestFirst(descendants, harnessRuns),
+    ...orderCancellationRunsDeepestFirst(matching.filter((run) => run.runner !== 'remote'), harnessRuns),
+  ]
+  const now = Date.now()
+  const sentinel = `\n\n${INTERRUPTED_RESPONSE_NOTICE}`
+  for (const run of activeRuns) {
+    assertAgentRunTransition(run.status, 'cancelled')
+  }
+  const cancelledHarnessRoots: Array<{ agentRunId: string; runId: string }> = []
+  const streamed = activeRuns.map(run => Boolean(run.harnessRunId
+    && publicStreamVersionOf(harnessRuns.get(run.harnessRunId)) === 1))
+  // Stream rows remain untouched here: their writers can continue until the Harness
+  // cancellation commits, so even reading those message rows can make Stop retry.
+  const runMessages = await Promise.all(activeRuns.map((run, index) => (
+    streamed[index] ? Promise.resolve(null) : ctx.db.get(run.assistantMessageId)
+  )))
+  for (const run of activeRuns) {
+    if (run.harnessRunId) cancelledHarnessRoots.push(await cancelHarnessDelivery(ctx, run, now, args.serverSecret, { allowDeleted: args.allowDeleted }))
+  }
+  const deferredRuns: typeof activeRuns = []
+  await Promise.all(activeRuns.flatMap((run, i) => {
+    const message = runMessages[i]
+    const writes = []
+    if (streamed[i]) {
+      deferredRuns.push(run)
+    } else if (message?.status === 'generating') {
+      const baseContent = args.partialContent ?? message.content
+      const baseParts = args.partialParts?.length ? args.partialParts : message.parts ?? [{ type: 'text', text: baseContent }]
+      writes.push(ctx.db.patch(message._id, {
+        content: `${baseContent.trimEnd()}${sentinel}`,
+        parts: [
+          ...baseParts.filter(part => part.type !== 'data-native-agent-approval' && part.type !== 'data-native-agent-input'),
+          { type: 'text', text: sentinel.trimStart() },
+        ],
+        status: 'completed',
+        updatedAt: now,
+      }))
+    } else if (message?.parts?.some((part) =>
+      part.type === 'data-native-agent-approval' || part.type === 'data-native-agent-input')) {
+      writes.push(ctx.db.patch(message._id, {
+        parts: message.parts.filter((part) =>
+          part.type !== 'data-native-agent-approval' && part.type !== 'data-native-agent-input'),
+        updatedAt: now,
+      }))
+    }
+    writes.push(ctx.db.patch(run._id, {
+      status: 'cancelled',
+      cancelledAt: now,
+      leaseExpiresAt: undefined,
+      approval: undefined,
+      inputRequest: undefined,
+      resourceRequest: undefined,
+      terminalError: {
+        code: 'cancelled_by_user',
+        message: 'The run was cancelled by the user.',
+        retryable: true,
+      },
+      metrics: {
+        ...run.metrics,
+        cancellationRequestedAt: now,
+      },
+      updatedAt: now,
+    }))
+    return writes
+  }))
+  for (const run of deferredRuns) {
+    await scheduleTerminalAgentMessageSettlement(ctx, {
+      ...run,
+      status: 'cancelled',
+      cancelledAt: now,
+      updatedAt: now,
+    })
+  }
+  for (const run of terminalRuns) {
+    await scheduleTerminalAgentMessageSettlement(ctx, run)
+  }
+  if (activeRuns.length > 0) {
+    await ctx.db.patch(args.conversationId, { lastModified: now, updatedAt: now })
+  }
+  return {
+    cancelledRunIds: activeRuns.map((run) => run._id),
+    cancelledWorkflowRunIds: activeRuns.flatMap((run) => run.workflowRunId ? [run.workflowRunId] : []),
+    cancelledWorkflows: activeRuns.flatMap((run) => run.workflowRunId
+      ? [{ agentRunId: run._id, workflowRunId: run.workflowRunId }]
+      : []),
+    cancelledHarnessRoots,
+    remoteRunIds,
+    stoppedCount: activeRuns.length + remoteRunIds.length,
+  }
+}
 
 function publicStreamVersionOf(run: CancellationHarnessRun | undefined): number | undefined {
   if (!run) return undefined
@@ -1738,6 +1857,7 @@ export const updateMessageUiPart = mutation({
     })
     if (!changed) throw new Error('Generated UI part not found')
     const now = Date.now()
+    await forgetSummariesOf(ctx, [message])
     await ctx.db.patch(args.messageId, {
       parts: nextParts,
       updatedAt: now,
@@ -1874,45 +1994,9 @@ export const runEmptyConversationCleanup = internalMutation({
   },
 })
 
-export const watchMessages = query({
-  args: {
-    conversationId: v.id('conversations'),
-    userId: v.string(),
-    accessToken: v.string(),
-    limit: v.optional(v.number()),
-  },
-  handler: async (ctx, { conversationId, userId, accessToken, limit }) => {
-    try {
-      await authorizeUserAccess({ userId, accessToken })
-    } catch {
-      return []
-    }
-    const conversation = await ctx.db.get(conversationId)
-    if (!conversation || conversation.userId !== userId || conversation.deletedAt) return []
-    // When a limit is provided, only watch the most recent N messages (the
-    // "tail").  This prevents loading the entire transcript for long
-    // conversations.  Older messages are loaded on demand via getRecentMessages.
-    const messageLimit = limit !== undefined ? Math.min(500, Math.max(1, Math.floor(limit))) : undefined
-    if (messageLimit !== undefined) {
-      const recent = await ctx.db
-        .query('conversationMessages')
-        .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', conversationId))
-        .order('desc')
-        .take(messageLimit)
-      return hydrateRemoteMessages(ctx, recent.sort((a, b) => a.createdAt - b.createdAt))
-    }
-    const messages = await ctx.db
-      .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
-      .order('asc')
-      .collect()
-    return hydrateRemoteMessages(ctx, messages)
-  },
-})
-
 /**
  * Live subscription query for the latest AgentRun for a conversation.
- * Uses accessToken auth (same pattern as watchMessages) so the client can
+ * Uses accessToken auth so the client can
  * subscribe via useQuery and get realtime updates without HTTP polling.
  */
 export const watchAgentRun = query({
@@ -1959,6 +2043,13 @@ export const watchAgentRun = query({
 
 /** Batch insert for Ask multi-model assistant variants (same turn). */
 /** Remove one user turn and all associated assistant variants (same turnId), plus matching outputs. */
+/** A turn's messages, read by its own index instead of through the whole thread. */
+function turnMessagesOf(ctx: Pick<QueryCtx, 'db'>, conversationId: Id<'conversations'>, turnId: string) {
+  return ctx.db.query('conversationMessages')
+    .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', conversationId).eq('turnId', turnId))
+    .collect()
+}
+
 export const deleteTurn = mutation({
   args: {
     conversationId: v.id('conversations'),
@@ -1976,16 +2067,12 @@ export const deleteTurn = mutation({
     const tid = turnId.trim()
     if (!tid) return { deletedMessages: 0, deletedOutputs: 0 }
 
-    const messages = await ctx.db
-      .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
-      .collect()
-
-    const turnMessages = messages.filter((m) => m.turnId === tid)
+    const turnMessages = await turnMessagesOf(ctx, conversationId, tid)
     await assertNativeThreadWritable(ctx, conv)
     for (const message of turnMessages) {
       await assertNativeThreadWritable(ctx, conv, message.threadRootMessageId ?? message._id)
     }
+    await forgetSummariesOf(ctx, turnMessages)
     // Purge the message's knowledge chunks in the same transaction —
     // orphaned sourceKind:'message' chunks would stay retrievable.
     await Promise.all(turnMessages.flatMap((m) => [
@@ -2029,16 +2116,12 @@ export const addMessages = mutation({
       throw new Error('Unauthorized')
     }
     const now = Date.now()
-    const existing = await ctx.db
-      .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
-      .collect()
+    const turnIds = [...new Set(rows.map(row => row.turnId))]
+    const existing = (await Promise.all(turnIds.map(turnId => turnMessagesOf(ctx, conversationId, turnId)))).flat()
     await assertNativeThreadWritable(ctx, conversation)
-    const requestedTurnIds = new Set(rows.map(row => row.turnId))
+    await forgetSummariesOf(ctx, existing)
     for (const message of existing) {
-      if (requestedTurnIds.has(message.turnId)) {
-        await assertNativeThreadWritable(ctx, conversation, message.threadRootMessageId ?? message._id)
-      }
+      await assertNativeThreadWritable(ctx, conversation, message.threadRootMessageId ?? message._id)
     }
     const ids = await Promise.all(rows.map(async (row) => {
       const match = existing.find(

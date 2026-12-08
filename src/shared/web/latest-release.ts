@@ -1,5 +1,5 @@
-/** Official signed DMGs ship as GitHub Releases on the public desktop repo. */
-export const GITHUB_REPO = "LayerNorm/overlay-desktop";
+/** Signed DMGs ship as this repository's GitHub Releases. Only desktop releases are marked latest. */
+export const GITHUB_REPO = "LayerNorm/overlay";
 export const CACHE_DURATION = 600; // 10 minutes in seconds
 export const LATEST_RELEASE_DOWNLOAD_PATH = "/api/latest-release/download";
 /** The desktop download page. */
@@ -54,7 +54,8 @@ export async function fetchLatestReleaseInfo(): Promise<LatestReleaseInfo> {
   }
 
   return {
-    version: release.tag_name,
+    // "desktop-v0.7.1" is shown as a plain version.
+    version: release.tag_name.replace(/^desktop-/, ""),
     downloadUrl: dmgAsset.browser_download_url,
     releaseName: release.name,
     publishedAt: release.published_at,

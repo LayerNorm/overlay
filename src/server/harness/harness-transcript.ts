@@ -8,7 +8,7 @@ import type {
   HarnessTranscriptPersistence,
   HarnessTranscriptStep,
 } from '@overlay/agent-runtime/harness-store'
-import { buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex } from '@/shared/chat/persist-assistant-turn'
+import { buildAssistantPersistenceFromSteps, compactAssistantPersistenceForConvex, markEarlierOmitted } from '@/shared/chat/persist-assistant-turn'
 import { reconcileToolInvocationOutcomes } from '@/shared/chat/tool-outcomes'
 import { isPersonalChatWorkToolOutputEnvelope } from '@/shared/agents/personal-chat-work'
 import { HARNESS_CONTROL_TOOLS } from './context'
@@ -27,11 +27,36 @@ function transcriptError(error: unknown): Error {
   return new HarnessPersistenceError()
 }
 
+/**
+ * WorkflowAgent ends a step that pauses for approval with the paused calls and nothing else: no result, and no
+ * approval part. Recorded as they are, those calls read as failed ("Reading failed") above the Approve card, so they are
+ * recorded as waiting for approval. The result replaces them once the person approves.
+ */
+export function withPausedApprovalRequests(step: StepResult<ToolSet>): StepResult<ToolSet> {
+  const content = step.content ?? []
+  if (!content.length) return step
+  const settled = new Set<string>(step.toolResults.map(result => result.toolCallId))
+  for (const part of content) {
+    if (part.type === 'tool-result' || part.type === 'tool-error') settled.add(part.toolCallId)
+    else if (part.type === 'tool-approval-request') settled.add(part.toolCall.toolCallId)
+  }
+  const paused = step.toolCalls.filter(call => !call.providerExecuted && !settled.has(call.toolCallId)
+    && (call as typeof call & { invalid?: boolean }).invalid !== true)
+  if (!paused.length) return step
+  return {
+    ...step,
+    content: [...content, ...paused.map(call => ({
+      type: 'tool-approval-request' as const, approvalId: `approval-${call.toolCallId}`, toolCall: call,
+    }))],
+  } as StepResult<ToolSet>
+}
+
 export function publicHarnessStepPersistence(
-  step: StepResult<ToolSet>,
+  pausedStep: StepResult<ToolSet>,
   activeToolNames: ReadonlySet<string>,
   options: { textOnly?: boolean } = {},
 ): HarnessTranscriptPersistence {
+  const step = withPausedApprovalRequests(pausedStep)
   if (options.textOnly && step.toolCalls.length) return { content: '', parts: [] }
   const sanitize = (text: string) => stripTextualToolCalls(text, new Set([...HARNESS_CONTROL_TOOLS, ...activeToolNames]))
   const controls = new Set<string>(HARNESS_CONTROL_TOOLS)
@@ -227,11 +252,12 @@ export function reconcileSettledHarnessTranscriptOutcomes<T extends SettledHarne
   })
   if (!updatedSteps.length) return { transcript: settledTranscript, updatedSteps }
   const joined = joinStepTranscripts(steps.map(step => step.persistence))
+  const compacted = compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts })
   return {
     transcript: {
       ...settledTranscript,
       steps,
-      persistence: compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts }),
+      persistence: settledTranscript.truncated ? { ...compacted, parts: markEarlierOmitted(compacted.parts) } : compacted,
     } as T,
     updatedSteps,
   }
@@ -352,7 +378,9 @@ export async function readSettledHarnessTranscript(
   const oldestSequence = newestFirst.at(-1)?.sequence ?? null
   const steps = newestFirst.reverse()
   const joined = joinStepTranscripts(steps.map(step => step.persistence))
-  const persistence = compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts })
+  const compacted = compactHarnessTranscriptPersistence({ content: joined.content, parts: joined.parts })
+  // The steps left out are still in the full trace. The mark is how the reply shows there is more to load.
+  const persistence = truncated ? { ...compacted, parts: markEarlierOmitted(compacted.parts) } : compacted
   return {
     persistence, steps, truncated,
     newestSequence,

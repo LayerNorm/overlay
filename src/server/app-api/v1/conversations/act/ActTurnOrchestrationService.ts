@@ -50,6 +50,7 @@ import {
   asConversationId,
 } from '@/server/conversations/ActConversationRepository'
 import { messagesRequireVision, resolveActAbortTimeoutMs, resolveActTurnId, resolveEffectiveActModelId } from './route-helpers'
+import { parseCurrentTab, withCurrentTab } from '@/shared/chat/current-tab'
 import { buildActAgentInstructions } from './instructions'
 import {
   authorizeActRequest,
@@ -75,6 +76,11 @@ import {
   personalHarnessConversationClientId,
   startPersonalHarnessTurn,
 } from './personal-harness-turn'
+import { readThreadModelLimits, threadHistoryBudget } from '@/server/chat/thread-memory/budget'
+import { isThreadMemoryBackendReady } from '@/server/chat/thread-memory/ThreadMemoryRepository'
+import { describePersonalChatWorkTools } from '@/server/conversations/personal-chat-work-tools'
+import { startThreadSummary } from '@/server/workflows/thread-summary'
+import { estimateTextTokens } from '@/shared/chat/thread-memory'
 import { actRoutePolicyResponse, decideAutomationActRoute, decidePersonalActRoute } from './act-route-policy'
 import { automationRunTurnId } from '@/shared/automations/run-identity'
 
@@ -152,6 +158,7 @@ export async function executeActTurn(
       indexedAttachments: rawIndexedAttachments,
       attachmentNames,
       replyContextForModel,
+      currentTab: rawCurrentTab,
       historyBaseModelId,
       mode,
       automationMode,
@@ -494,35 +501,15 @@ export async function executeActTurn(
     const indexedNote = hasPreloadedDocContext
       ? indexedFilesSystemNotePreloaded(indexedAttachmentList)
       : indexedFilesSystemNote(indexedAttachmentList)
-    const historyStartedAt = performance.now()
-    let messagesForModel = await actContextService.buildMessagesForModel({
-      requestMessages: uiMessages,
-      latestUserMessage,
-      latestTurnId: tid,
-      conversationId: cid,
-      userId: conversationUserId,
-      targetModelId: effectiveModelId,
-      historyBaseModelId,
-    })
-    messagesForModel = cloneMessagesWithIndexedFileHint(messagesForModel, indexedAttachmentList, hasPreloadedDocContext)
-    messagesForModel = sanitizeUiMessagesForModelApi(
-      mergeReplyContextIntoMessagesForModel(messagesForModel, replyContextForModel),
-    )
-    recordActPhase('history', requestId, historyStartedAt)
     const userSystemPromptExtension = buildSecondarySystemPromptExtension(systemPrompt)
 
 	    if (_ttftDebug) _tPrep = performance.now()
     const toolsStartedAt = performance.now()
-    const agentRunTask = agentRunService.startPersonalWorkflow({
-      conversationId: cid,
-      modelId: effectiveModelId,
-      turnId: tid,
-      userId: conversationUserId,
-      userMessageId,
-    })
-    const [agentRun, actTooling] = await Promise.all([
-        agentRunTask,
+    const threadMemoryReady = isThreadMemoryBackendReady(appSettings)
+    const [modelLimits, actTooling] = await Promise.all([
+        threadMemoryReady ? readThreadModelLimits(effectiveModelId, userId) : undefined,
 		      prepareActTooling({
+		        ...(threadMemoryReady ? { threadHistory: {} } : {}),
 		        accountAllowedConnectorIds,
 		        accountAllowedToolIds,
 		        accessToken,
@@ -554,12 +541,10 @@ export async function executeActTurn(
 	      }),
 	    ])
     recordActPhase('tools', requestId, toolsStartedAt)
-    if (!agentRun) {
-      throw new Error('Failed to establish AgentRun before generation')
-    }
     if (_ttftDebug) _tTools = performance.now()
     logActTooling(actTooling)
     const tools = actTooling.tools
+    const definitions = await describePersonalChatWorkTools(tools, Boolean(actTooling.toolApproval))
     const actInstructions = buildActAgentInstructions({
       availableToolIds: Object.keys(tools),
       autoRetrieval,
@@ -586,6 +571,43 @@ export async function executeActTurn(
       notebookNote,
     })
 
+    const historyStartedAt = performance.now()
+    const history = await actContextService.buildMessagesForModel({
+      requestMessages: uiMessages,
+      latestUserMessage,
+      latestUserMessageId: userMessageId,
+      latestTurnId: tid,
+      conversationId: cid,
+      userId: conversationUserId,
+      workspaceId: billingWorkspaceId,
+      targetModelId: effectiveModelId,
+      historyBaseModelId,
+      ...(modelLimits ? {
+        budgetTokens: threadHistoryBudget(modelLimits, [
+          actInstructions, JSON.stringify(definitions), replyContextForModel ?? '', rawCurrentTab ? JSON.stringify(rawCurrentTab) : '',
+        ].reduce((total, text) => total + estimateTextTokens(text), 0)),
+      } : {}),
+    })
+    let messagesForModel = cloneMessagesWithIndexedFileHint(history.messages, indexedAttachmentList, hasPreloadedDocContext)
+    messagesForModel = sanitizeUiMessagesForModelApi(
+      mergeReplyContextIntoMessagesForModel(messagesForModel, replyContextForModel),
+    )
+    // A message of its own, added after reading the text that decides the tools and goal. Never in an automation.
+    messagesForModel = withCurrentTab(
+      messagesForModel,
+      automationRun || automationExecution || automationMode ? null : parseCurrentTab(rawCurrentTab),
+      (text): UIMessage => ({ id: `current-tab:${tid}`, role: 'user', parts: [{ type: 'text', text }] }),
+    )
+    recordActPhase('history', requestId, historyStartedAt)
+
+    // Opened only once everything that can fail before generation has succeeded.
+    const agentRun = await agentRunService.startPersonalWorkflow({
+      conversationId: cid,
+      modelId: effectiveModelId,
+      turnId: tid,
+      userId: conversationUserId,
+      userMessageId,
+    })
     if (!agentRun || !cid) throw new Error('Personal harness requires an admitted AgentRun.')
     const personalAgentRun = agentRun
     const admissionStartedAt = performance.now()
@@ -610,7 +632,7 @@ export async function executeActTurn(
         emitWebhook: true,
         effectiveModelId,
         goal: latestUserText ?? '',
-        hasDynamicApproval: Boolean(actTooling.toolApproval),
+        definitions,
         instructions: actInstructions,
         liveTransport,
         messagesForModel,
@@ -622,16 +644,8 @@ export async function executeActTurn(
           concurrencySlot?.release()
           concurrencySlot = null
         },
-        recordProgress: async content => {
-          await agentRunService.recordProgress({
-            content,
-            runId: personalAgentRun.id,
-            userId: conversationUserId,
-          })
-        },
         sourceCitations: sourceCitationMap,
         signal: request.signal,
-        tools,
         toolingContext: {
           accountAllowedConnectorIds: [...accountAllowedConnectorIds],
           accountAllowedToolIds: [...accountAllowedToolIds],
@@ -657,6 +671,16 @@ export async function executeActTurn(
         },
         workspaceId: billingWorkspaceId,
       })
+    if (history.summarizeUntil) {
+      await startThreadSummary({
+        scope: { actorUserId: conversationUserId, workspaceId: billingWorkspaceId, conversationId: cid },
+        kind: 'personal',
+        ...(history.replyModelId ? { replyModelId: history.replyModelId } : {}),
+        until: history.summarizeUntil,
+        modelId: effectiveModelId,
+        ...(billingProgrammaticSubjectId ? { billingProgrammaticSubjectId } : {}),
+      })
+    }
     recordActPhase('admission', requestId, admissionStartedAt)
     return admissionResponse
   } catch (error) {

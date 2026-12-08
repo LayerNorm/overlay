@@ -1,10 +1,17 @@
 import 'server-only'
+import { withCurrentTab, type CurrentTab } from '@/shared/chat/current-tab'
+import { agentToolRequestsPrompt, type ChatToolRequestId } from '@/shared/chat/tool-requests'
 import { includedItemsOfMessage, includedItemsPrompt } from '@/shared/agents/included-items'
 
 import type { NativeHarnessWorkflowInput } from './native-workflow-input'
 import type { HarnessModelSettings } from './ports'
 import type { WorkspaceAgentReasoningLevel } from '@overlay/workspace-contracts'
+import type { ModelMessage } from 'ai'
+import { loadAgentRoomHistory } from '@/server/agents/agent-room-history'
 import { buildAgentSystemPrompt } from '@/server/agents/workspace-agent-invocation'
+import { readThreadModelLimits, threadHistoryBudget } from '@/server/chat/thread-memory/budget'
+import { startThreadSummary } from '@/server/workflows/thread-summary'
+import { estimateTextTokens } from '@/shared/chat/thread-memory'
 import { prepareWorkspaceAgentInputs } from '@/server/agents/workspace-agent-preparation'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
@@ -27,6 +34,10 @@ type NativeInputArgs = {
   conversationId: string
   runId: string
   memoryEnabled: boolean
+  /** The browser tab shared with the message this run answers. */
+  currentTab?: CurrentTab
+  /** Tools the person chose for this message. They ask for a tool and never grant one. */
+  requestedToolIds?: readonly ChatToolRequestId[]
   parentRunId?: string
   threadRootMessageId?: string
 }
@@ -72,7 +83,7 @@ function assertPreparedRoomIdentity(
   run: AgentRun,
   prepared: PreparedWorkspaceInputs,
 ): void {
-  const triggeringMessage = prepared.room.history.find(message => message._id === run.userMessageId)
+  const triggeringMessage = prepared.room.triggeringMessage
   // An outside agent (joined over MCP) has no Overlay run to be a parent, so a turn its message starts is opened
   // for the person it acts for: the message is the agent's, the initiator is that person.
   const fromOutsideAgent = () => triggeringMessage?.authorKind === 'agent'
@@ -87,22 +98,63 @@ function assertPreparedRoomIdentity(
   }
 }
 
-function buildNativeWorkflowInput(
+/** The thread's history, sized to what this run's instructions and tools leave of the model's window. */
+async function loadNativeRoomHistory(
+  run: AgentRun,
+  prepared: PreparedWorkspaceInputs,
+  instructions: string,
+): Promise<ModelMessage[]> {
+  const { room, agent, threadRootMessageId } = prepared
+  const scope = {
+    actorUserId: run.userId, workspaceId: room.conversation.workspaceId!, conversationId: run.conversationId,
+    ...(threadRootMessageId ? { threadRootMessageId } : {}),
+  }
+  const fixedTokens = estimateTextTokens(instructions) + estimateTextTokens(JSON.stringify(prepared.toolDefinitions))
+  const history = await loadAgentRoomHistory({
+    scope,
+    agentPrincipalId: agent.principalId,
+    participants: room.participants,
+    request: room.triggeringMessage!,
+    budgetTokens: threadHistoryBudget(await readThreadModelLimits(prepared.modelId, run.userId), fixedTokens),
+    backendReady: prepared.threadMemoryReady,
+    collaboration: room.collaboration,
+  })
+  if (history.summarizeUntil) {
+    await startThreadSummary({
+      scope, kind: 'room', until: history.summarizeUntil, modelId: prepared.modelId,
+      billingProgrammaticSubjectId: `agent:${agent.id}`,
+    })
+  }
+  return history.messages
+}
+
+async function buildNativeWorkflowInput(
   args: NativeInputArgs,
   run: AgentRun,
   prepared: PreparedWorkspaceInputs,
   inheritedSharedRoom: boolean,
   work: ThreadWork | undefined,
   workBlock: string,
-): NativeHarnessWorkflowInput {
+): Promise<NativeHarnessWorkflowInput> {
   const room = prepared.room
   const sharedRoom = inheritedSharedRoom || isSharedRoom({
     conversationType: room.conversationType,
-    channelVisibility: (room.conversation as { channelVisibility?: string | null }).channelVisibility,
+    channelVisibility: room.conversation.channelVisibility,
     humanParticipants: room.participants.filter(participant => participant.principalType === 'human').length,
   })
   const settings = nativeWorkflowSettingsForReasoning(prepared.agent.reasoning)
-  const included = includedItemsPrompt(includedItemsOfMessage(room.history.find(message => message._id === run.userMessageId)))
+  const included = includedItemsPrompt(includedItemsOfMessage(room.triggeringMessage))
+  const requested = args.parentRunId ? '' : agentToolRequestsPrompt(args.requestedToolIds ?? [])
+  const instructions = buildAgentSystemPrompt({
+    agentName: prepared.agent.name,
+    agentRole: prepared.agent.agentRole,
+    contextBlock: prepared.turnContext.contextBlock,
+    exposedToolIds: prepared.toolDefinitions.map(definition => definition.name),
+    hasTools: prepared.toolDefinitions.length > 0,
+    instructions: prepared.agent.instructions,
+    isDefaultMaster: Boolean(prepared.agent.isDefault),
+  }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : '')
+  const messages = await loadNativeRoomHistory(run, prepared, instructions)
   return {
     access: {
       actorUserId: run.userId,
@@ -125,16 +177,10 @@ function buildNativeWorkflowInput(
       ...(work ? { work, agentName: prepared.agent.name } : {}),
     },
     definitions: prepared.toolDefinitions,
-    instructions: buildAgentSystemPrompt({
-      agentName: prepared.agent.name,
-      agentRole: prepared.agent.agentRole,
-      contextBlock: prepared.turnContext.contextBlock,
-      exposedToolIds: prepared.toolDefinitions.map(definition => definition.name),
-      hasTools: prepared.toolDefinitions.length > 0,
-      instructions: prepared.agent.instructions,
-      isDefaultMaster: Boolean(prepared.agent.isDefault),
-    }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : ''),
-    messages: prepared.turnContext.messages,
+    instructions,
+    // Never in a room others can read, where the agent's reply could reveal what the person is browsing.
+    messages: withCurrentTab(messages, sharedRoom || args.parentRunId ? null : args.currentTab,
+      (content): ModelMessage => ({ role: 'user', content })),
     ...(settings ? { settings } : {}),
   }
 }
@@ -163,6 +209,20 @@ export async function buildNativeHarnessWorkflowInput(args: NativeInputArgs): Pr
   const work = chosenWork(await new ConvexThreadWorkRepository().getWork(run.conversationId).catch((_error: unknown) => null))
   const prepared = await prepareNativeRoomInputs(args, run, inheritedSharedRoom, work)
   assertPreparedRoomIdentity(args, run, prepared)
-  const workBlock = work ? await threadWorkInstructions({ work, workspaceId: args.workspaceId, actorUserId: run.userId }) : ''
-  return buildNativeWorkflowInput(args, run, prepared, inheritedSharedRoom, work, workBlock)
+  const [workInstructions, continued] = await Promise.all([
+    work ? threadWorkInstructions({ work, workspaceId: args.workspaceId, actorUserId: run.userId }) : Promise.resolve(''),
+    new ConvexThreadWorkRepository().continuedFrom(run.conversationId).catch((_error: unknown) => null),
+  ])
+  const workBlock = [workInstructions, continued?.text ? continuedThreadInstructions(continued) : ''].filter(Boolean).join('\n\n')
+  return await buildNativeWorkflowInput(args, run, prepared, inheritedSharedRoom, work, workBlock)
+}
+
+/** A cloud thread that continues a synced thread from the person's computer starts from what was said there. */
+function continuedThreadInstructions(continued: { title: string; computerName: string | null; text: string }): string {
+  const where = continued.computerName ? `on their computer “${continued.computerName}”` : 'on their computer'
+  return [
+    `This thread continues “${continued.title}”, a thread the person had with you ${where}. Here is what was said there.`,
+    'Files you changed there stay on that computer; this thread runs in the cloud unless the person lets you use their computer.',
+    '<earlier-thread>', continued.text, '</earlier-thread>',
+  ].join('\n')
 }

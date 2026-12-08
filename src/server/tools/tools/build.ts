@@ -3,14 +3,28 @@ import 'server-only'
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod/v3'
 import {
+  chromeBrowserFields,
+  chromeBrowserVariants,
+  COMPUTER_EDIT_FILE_DESCRIPTION,
+  COMPUTER_TERMINAL_INPUT_DESCRIPTION,
+  COMPUTER_VIEW_IMAGE_DESCRIPTION,
+  COMPUTER_UI_DESCRIPTION,
+  computerUiFields,
+  computerUiVariants,
+  COMPUTER_BROWSER_DEBUG_DESCRIPTION,
   computerBrowserFields,
   computerBrowserUrlSchema,
   computerBrowserVariants,
+  computerEditFileFields,
   computerInputFields,
   computerInputVariants,
+  computerReadFileFields,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
+  computerViewImageFields,
+  COMMAND_OUTPUT_DESCRIPTION,
+  commandOutputLimitSchema,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { generatedUiDraftContainsCode } from '@overlay/chat-core/generated-ui'
 import { IMAGE_MODELS, getVideoModelsBySubMode } from '@/shared/ai/gateway/model-data'
@@ -36,11 +50,13 @@ import {
   TASK_DATE_PATTERN,
   TASK_STATUS_VALUES,
 } from './work-executes'
+import { executeChromeBrowser } from './browser-executes'
 import { executeListChats, executeReadChat } from './chats-executes'
 import {
   executeComputerExec,
   executeComputerBrowser,
   executeComputerInput,
+  executeComputerUi,
   executeComputerTerminal,
   executeComputerListFiles,
   executeComputerOpenUrl,
@@ -50,6 +66,8 @@ import {
   executeComputerPublishFile,
   executeComputerRecording,
   executeComputerActionWithApproval,
+  executeComputerEditFile,
+  executeComputerViewImage,
   type ComputerTerminalAction,
   executeCreateAutomation,
   executeDeleteAutomation,
@@ -78,6 +96,7 @@ import {
   executeUpdateMemory,
 } from './overlay-executes'
 import { assertOverlayToolAllowed } from './policy'
+import { executeGetApp, executeListApps, executeSaveApp, executeUpdateApp } from './app-executes'
 import { executeFindSkills, executeLoadSkill, executeSaveSkill, executeSearchSkillRegistries } from './skill-executes'
 import { toolRequiresApproval } from '@overlay/tools-core/policy'
 import {
@@ -105,6 +124,7 @@ function withoutTarget<T extends { target?: unknown }>(input: T): Omit<T, 'targe
 // Inputs and approval rules are shared with private threads in the Agent Host.
 const computerInputSchema = computerToolInputSchema({ ...computerInputFields, target: computerTargetSchema }, computerInputVariants, ['target'])
 const computerBrowserSchema = computerToolInputSchema({ ...computerBrowserFields, target: computerTargetSchema }, computerBrowserVariants, ['target'])
+const computerUiSchema = computerToolInputSchema({ ...computerUiFields, target: computerTargetSchema }, computerUiVariants, ['target'])
 const computerTerminalSchema = computerToolInputSchema({ ...computerTerminalFields, target: computerTargetSchema }, computerTerminalVariants, ['target'])
 
 /**
@@ -361,6 +381,73 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       execute: async (input) => {
         assertToolAllowed('save_skill')
         return executeSaveSkill(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('list_apps')) {
+    tools.list_apps = tool({
+      description:
+        'List the apps in Extensions > Apps: small single-page HTML apps (dashboards, calculators, trackers, mini tools) that people and agents built. ' +
+        'Returns id, name, description, scope and an in-app url. Set archived to true to list archived apps instead.',
+      inputSchema: z.object({
+        query: z.string().optional().describe('Optional keyword to filter by name or description'),
+        scope: toolScopeSchema,
+        archived: z.boolean().optional().describe('List archived apps instead of active ones'),
+      }),
+      execute: async (input) => {
+        assertToolAllowed('list_apps')
+        return executeListApps(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('get_app')) {
+    tools.get_app = tool({
+      description: 'Load one app with its full HTML, to read it or before changing it with update_app.',
+      inputSchema: z.object({ appId: z.string().min(1).describe('App id from list_apps or save_app') }),
+      execute: async (input) => {
+        assertToolAllowed('get_app')
+        return executeGetApp(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('save_app')) {
+    tools.save_app = tool({
+      description:
+        'Build a mini app with a custom UI and save it to Extensions > Apps, where the person opens it like an app (like a Claude artifact). ' +
+        'Use this when the person asks for an app, tool, dashboard, calculator, tracker, game or interactive view, rather than pasting code into the chat. ' +
+        'html must be ONE complete, self-contained HTML document: inline <style> and <script>, no build step. CDN scripts over https are allowed (for example Chart.js). ' +
+        'It runs in a sandbox with no access to Overlay, cookies, localStorage or same-origin APIs, so nothing it holds survives a reload: keep data in the HTML itself. Fetch only public https APIs that allow CORS. ' +
+        'Make it responsive, readable in light and dark (prefers-color-scheme), and polished. Saves Personal by default; pass scope workspace to share it. ' +
+        'After saving, link it as [name](url) with the returned url.',
+      inputSchema: z.object({
+        name: z.string().min(1).max(200).describe('Short app name, e.g. "Pipeline dashboard"'),
+        description: z.string().max(2_000).optional().describe('One sentence on what it does'),
+        html: z.string().min(1).max(500_000).describe('The whole app: a complete HTML document with inline CSS and JS'),
+        scope: toolScopeSchema,
+      }),
+      execute: async (input) => {
+        assertToolAllowed('save_app')
+        return executeSaveApp(options, input)
+      },
+    })
+  }
+
+  if (shouldExposeTool('update_app')) {
+    tools.update_app = tool({
+      description:
+        'Change an existing app: rename it, edit its description, or replace its HTML (send the whole new document). Load it with get_app first so you edit the newest version.',
+      inputSchema: z.object({
+        appId: z.string().min(1),
+        name: z.string().min(1).max(200).optional(),
+        description: z.string().max(2_000).optional(),
+        html: z.string().min(1).max(500_000).optional().describe('The complete new HTML document'),
+      }),
+      execute: async (input) => {
+        assertToolAllowed('update_app')
+        return executeUpdateApp(options, input)
       },
     })
   }
@@ -969,7 +1056,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         'Run a shell command on the bound Overlay Computer — a persistent cloud desktop whose files, apps, and signed-in state survive across conversations. ' +
         'Use for anything that needs a real machine: builds, scripts, package installs, driving desktop apps via CLI, or delegating to other agent CLIs. ' +
         'Agent CLIs installed on the machine (claude, codex, opencode, pi, hermes, …) are already authenticated through Overlay — just run them; their model usage is metered to the workspace. ' +
-        'Output is truncated to ~40k characters; prefer targeted commands over dumps.',
+        COMMAND_OUTPUT_DESCRIPTION,
       inputSchema: z.object({
         command: z.string().describe('Full shell command to run on the computer, e.g. "ls -la /home/user" or "python3 script.py"'),
         cwd: z.string().optional().describe('Working directory for the command'),
@@ -979,6 +1066,8 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           .max(300_000)
           .optional()
           .describe('Max run time in ms (default 60s, max 5m)'),
+        maxOutputChars: commandOutputLimitSchema.optional()
+          .describe('Most characters of output to return, stdout and stderr together (default 40000)'),
         target: computerTargetSchema,
       }),
       ...(options.computerApprovalContext !== undefined
@@ -998,11 +1087,10 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
 
     if (shouldExposeTool('computer_read_file')) {
       tools.computer_read_file = tool({
-      description: 'Read a text file from the bound computer’s filesystem (up to 256KB).',
-      inputSchema: z.object({
-        path: z.string().describe('Absolute path of the file to read'),
-        target: computerTargetSchema,
-      }),
+      description:
+        'Read a text file from the bound computer’s filesystem, or some of its lines (up to 256KB). Returns the revision that computer_edit_file needs. ' +
+        'Search with rg, and find files with fd, in computer_exec.',
+      inputSchema: z.object({ ...computerReadFileFields, target: computerTargetSchema }),
       execute: async (input) => {
         assertToolAllowed('computer_read_file')
         return executeComputerReadFile(options, input)
@@ -1012,7 +1100,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
 
     if (shouldExposeTool('computer_write_file')) {
       tools.computer_write_file = tool({
-      description: 'Write text contents to a file on the bound computer’s filesystem, creating or overwriting it.',
+      description: 'Write a whole text file on the bound computer’s filesystem, creating or overwriting it. To change part of an existing file, use computer_edit_file.',
       inputSchema: z.object({
         path: z.string().describe('Absolute path of the file to write'),
         contents: z.string().describe('Full text contents to write'),
@@ -1023,6 +1111,39 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         return executeComputerWriteFile(options, input)
       },
     })
+    }
+
+    if (shouldExposeTool('computer_edit_file')) {
+      tools.computer_edit_file = tool({
+        description: `${COMPUTER_EDIT_FILE_DESCRIPTION} Works on the bound computer’s filesystem.`,
+        inputSchema: z.object({ ...computerEditFileFields, target: computerTargetSchema }).strict(),
+        execute: async (input) => {
+          assertToolAllowed('computer_edit_file')
+          return executeComputerEditFile(options, input)
+        },
+      })
+    }
+
+    if (shouldExposeTool('computer_view_image')) {
+      tools.computer_view_image = tool({
+        description: `${COMPUTER_VIEW_IMAGE_DESCRIPTION} Works on the bound computer’s filesystem.`,
+        inputSchema: z.object({ ...computerViewImageFields, target: computerTargetSchema }).strict(),
+        execute: async (input) => {
+          assertToolAllowed('computer_view_image')
+          return executeComputerViewImage(options, input)
+        },
+        toModelOutput: ({ output }) => {
+          if (!output.success) return { type: 'text', value: output.error }
+          if (!(output.image instanceof Uint8Array)) return { type: 'text', value: 'The image could not be shown.' }
+          return {
+            type: 'content',
+            value: [
+              { type: 'text', text: `${output.path}: ${output.width} by ${output.height} pixels.` },
+              { type: 'file', data: { type: 'data', data: output.image }, mediaType: output.mediaType },
+            ],
+          }
+        },
+      })
     }
 
     if (shouldExposeTool('computer_publish_file') && shouldExposeTool('write_file')) {
@@ -1149,6 +1270,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       tools.computer_input = tool({
         description:
           'Interact with the visible desktop using coordinates from the latest computer_screenshot. ' +
+          'On the user\'s Mac, prefer computer_ui, which finds controls by name; use this when its tree is empty or unclear. ' +
           'Take a screenshot before choosing coordinates and after each action to verify the result. ' +
           'Risky coordinate clicks require confirm: true after approval. ' +
           'click, double_click, right_click, and move require x and y; drag requires from and to; ' +
@@ -1171,6 +1293,34 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       })
     }
 
+    if (shouldExposeTool('computer_ui')) {
+      tools.computer_ui = tool({
+        description: COMPUTER_UI_DESCRIPTION + 'It works on the user\'s own Mac only, never on a cloud Computer.',
+        inputSchema: computerUiSchema,
+        ...(options.computerApprovalContext !== undefined
+          ? { needsApproval: (input) => toolRequiresApproval('computer_ui', input, { approvalMode: options.approvalMode }) }
+          : {}),
+        execute: async (input) => {
+          assertToolAllowed('computer_ui')
+          const parsed = computerUiVariants.parse(withoutTarget(input))
+          return await executeComputerActionWithApproval(
+            options,
+            'computer_ui',
+            parsed,
+            () => executeComputerUi(options, { ...parsed, target: input.target }),
+          )
+        },
+        toModelOutput: ({ output }) => ({
+          type: 'text',
+          value: 'text' in output && typeof output.text === 'string'
+            ? output.text
+            : 'message' in output && typeof output.message === 'string'
+              ? output.message
+              : 'error' in output ? String(output.error) : 'The app action failed.',
+        }),
+      })
+    }
+
     if (shouldExposeTool('computer_browser')) {
       tools.computer_browser = tool({
         description:
@@ -1179,7 +1329,8 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           'If stale_browser_ref is returned, no action occurred: take a new snapshot and choose the current target, never retry the expired ref or guess a replacement. ' +
           'Serve local HTML over a verified HTTP(S) origin; file:// URLs are unsupported. ' +
           'For a potentially consequential click, call click with confirm: true so the user can approve it. ' +
-          'Use computer_screenshot and computer_input for non-browser apps or controls absent from a fresh snapshot. The user sees the same browser in Open desktop.',
+          COMPUTER_BROWSER_DEBUG_DESCRIPTION +
+          'For other apps on the user\'s Mac use computer_ui; use computer_screenshot and computer_input for controls absent from a fresh snapshot. The user sees the same browser in Open desktop.',
         inputSchema: computerBrowserSchema,
         ...(options.computerApprovalContext !== undefined
           ? { needsApproval: (input) => toolRequiresApproval('computer_browser', input, { approvalMode: options.approvalMode }) }
@@ -1205,11 +1356,42 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       })
     }
 
+    if (shouldExposeTool('chrome_browser')) {
+      tools.chrome_browser = tool({
+        description:
+          "Use the person's own Chrome, with their sign-ins. Use it when they ask for something in their browser, or on a site they are signed in to. " +
+          'You work in your own tabs: start with new_tab, take a snapshot, then act using its refs. Take a fresh snapshot after every page change; if stale_browser_ref is returned, nothing happened. ' +
+          'Chrome asks the person before each new site, so a call can take up to two minutes. If they do not allow it or press Stop, do not retry or look for another way: tell them. ' +
+          'Passwords, one-time codes and payment details are always refused: ask the person to enter those themselves. ' +
+          'For a click that may send, buy, post or delete something, pass confirm: true. ' +
+          'Check the result before reporting it: the Media lines in a snapshot say whether video or audio is really playing. ' +
+          'If it is still paused after one click on Play, Chrome is waiting for a real click: ask the person to press Play in your tab, and never say it is playing. ' +
+          'new_tab and navigate need url; click and hover need ref; type needs ref and text; select needs ref and value; press needs keys; scroll needs direction and amount; wait_for needs text; switch_tab and close_tab need tabId.',
+        inputSchema: computerToolInputSchema(chromeBrowserFields, chromeBrowserVariants),
+        ...(options.computerApprovalContext !== undefined
+          ? { needsApproval: (input) => toolRequiresApproval('chrome_browser', input, { approvalMode: options.approvalMode }) }
+          : {}),
+        execute: async (input) => {
+          assertToolAllowed('chrome_browser')
+          return await executeChromeBrowser(options, chromeBrowserVariants.parse(input))
+        },
+        toModelOutput: ({ output }) => ({
+          type: 'text',
+          value: 'text' in output && typeof output.text === 'string'
+            ? output.text
+            : 'message' in output && typeof output.message === 'string'
+              ? output.message
+              : 'error' in output ? String(output.error) : 'Browser action failed.',
+        }),
+      })
+    }
+
     if (shouldExposeTool('computer_terminal')) {
       tools.computer_terminal = tool({
         description:
-          'Run long-running or non-interactive commands on the bound Overlay Computer, such as builds, servers, or watchers. ' +
-          'Start a session, poll its output with read, and cancel it when done. Starting a command may require approval. The Computer stays up while a session is running, so a long build or render keeps going between your tool calls.',
+          'Run long-running commands on the bound Overlay Computer, such as builds, servers, or watchers. ' +
+          'Start a session, read its output, check on it with status, and cancel it when done. To wait for it to end, use harness_wait. Starting a command may require approval. The Computer stays up while a session is running, so a long build or render keeps going between your tool calls. ' +
+          COMPUTER_TERMINAL_INPUT_DESCRIPTION,
         inputSchema: computerTerminalSchema,
         ...(options.computerApprovalContext !== undefined
           ? { needsApproval: (input) => toolRequiresApproval('computer_terminal', input, { approvalMode: options.approvalMode }) }

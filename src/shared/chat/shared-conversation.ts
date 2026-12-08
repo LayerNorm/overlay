@@ -4,6 +4,9 @@ export type SharedMessagePart =
   | { type: string; text?: string; url?: string; mediaType?: string; fileName?: string }
 
 export type SharedConversation = {
+  /** Where the pages before and after this one start, or null at either end. Used in the page's own links. */
+  earlierHref: string | null
+  laterHref: string | null
   _id: string
   title: string
   createdAt: number

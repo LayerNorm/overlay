@@ -1,5 +1,4 @@
 import type { ClipboardEventHandler, Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
-import type { GenerationMode } from '@/shared/ai/gateway/model-types'
 import type { MentionCategory, MentionItem } from '@/shared/knowledge/mention-types'
 import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { AttachmentPreview, AttachmentPreviewOpenOptions } from '@overlay/chat-react'
@@ -40,15 +39,16 @@ export type ChatComposerInputState = {
   onPaste: ClipboardEventHandler; hasComposerText: boolean
 }
 export type ChatComposerToolState = {
-  showAttachMenu: boolean; setShowAttachMenu: Dispatch<SetStateAction<boolean>>; attachMenuRef: RefObject<HTMLDivElement | null>
   selectedToolIds: ChatToolRequestId[]; memoryEnabled: boolean
   capabilities: CapabilityCheck
   onToggleTool: (toolId: ChatToolRequestId) => void; onToggleMemory: () => void; onRemoveTool: (toolId: ChatToolRequestId) => void
   /** Extra rows in the + menu, after attaching files: an agent thread's folder on the web. */
-  attachMenuExtra?: (close: () => void) => ReactNode
+  attachMenuExtra?: () => ReactNode
+  /** False where no agent reads the message, so there is nobody to ask for a tool. */
+  canRequestTools?: boolean
 }
 export type ChatComposerModeState = {
-  onModeChange: (mode: GenerationMode) => void; generationChip: 'image' | 'video' | null; setGenerationChip: (chip: 'image' | 'video' | null) => void
+  generationChip: 'image' | 'video' | null; setGenerationChip: (chip: 'image' | 'video' | null) => void
   showModeMenu: boolean; setShowModeMenu: Dispatch<SetStateAction<boolean>>; modeMenuRef: RefObject<HTMLDivElement | null>; onNavigateMode: (mode: 'chat' | 'automate') => void
 }
 export type ChatComposerActions = {
@@ -70,6 +70,8 @@ export type ChatComposerSurface = {
   /** Model and video sub-mode controls rendered before the send button. */
   modelControl?: ReactNode
   contextUsage?: { usedTokens: number; contextWindow: number } | null
+  /** The conversation whose messages may carry the tab beside the Chrome side panel. Unset where others could read it. */
+  currentTabScope?: string
 }
 export type ChatComposerProps = {
   mode: 'chat' | 'automate'; emptyState: ChatComposerEmptyState; attachments: ChatComposerAttachmentState

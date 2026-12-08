@@ -5,7 +5,7 @@ import { getOverlayCapabilitiesSync } from '@/server/capabilities'
 export const metadata: Metadata = {
   title: 'Pricing',
   description:
-    'Set up your workspace before choosing the $8/month usage credit. Payment is required before execution; there is no trial. Bring your own model credentials if preferred.',
+    'Overlay Desktop is free with your own models. Personal plans start at $8 a month and Teams at $50, paid as usage credit. Enterprise is self-hosted.',
   alternates: {
     canonical: '/pricing',
   },

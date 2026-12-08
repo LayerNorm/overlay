@@ -2,6 +2,7 @@ import 'server-only'
 
 import * as Sentry from '@sentry/nextjs'
 import { logger } from '@/server/observability/logger'
+import type { SandboxFailure } from '@/server/observability/sandbox-failure'
 
 export type SandboxAlertType =
   | 'meter_tick_failed'
@@ -9,8 +10,9 @@ export type SandboxAlertType =
   | 'idle_stop_failed'
   | 'stop_failed'
   | 'cleanup_failed'
+  | 'cleanup_needs_review'
 
-export type SandboxAlertContext = {
+export type SandboxAlertContext = Partial<SandboxFailure> & {
   leaseId?: string
   environmentId?: string
   computerId?: string
@@ -30,6 +32,11 @@ export function reportSandboxAlert(type: SandboxAlertType, context: SandboxAlert
   if (typeof context.provider === 'string') safeContext.provider = context.provider.slice(0, 64)
   if (typeof context.reason === 'string') safeContext.reason = sanitizeReason(context.reason)
 
+  // Set by sandboxFailure from its own list of codes, never from a provider's text.
+  if (context.failureCode) safeContext.failureCode = context.failureCode
+  if (context.failureStatus !== undefined) safeContext.failureStatus = context.failureStatus
+  if (context.failureStep) safeContext.failureStep = context.failureStep
+
   logger.error(`[sandbox-alert] ${type}`, safeContext)
 
   const extra = Object.fromEntries(
@@ -40,6 +47,7 @@ export function reportSandboxAlert(type: SandboxAlertType, context: SandboxAlert
     tags: {
       sandbox_alert: type,
       ...(safeContext.provider ? { provider: safeContext.provider } : {}),
+      ...(safeContext.failureCode ? { failure_code: safeContext.failureCode } : {}),
     },
     extra,
   })

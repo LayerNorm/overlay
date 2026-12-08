@@ -11,6 +11,8 @@ import {
   run,
   runComputerDriverCommand,
   runBrowserAction,
+  saveCloudComputerFile,
+  stopComputerBrowserDebug,
 } from './ComputerDesktopDriver'
 
 const PNG = new Uint8Array([137, 80, 78, 71])
@@ -83,6 +85,13 @@ test('computer_open_url falls back to xdg-open only for desktop_unsupported', as
   assert.equal(computer.requests.some((request) => request.command === 'browser'), false)
 })
 
+test('stopping browser debugging blocks late actions only when a person takes control, and needs no desktop', async () => {
+  const computer = fakeComputer(false)
+  await stopComputerBrowserDebug(computer.instance, { block: true, control: 'user:1' })
+  await stopComputerBrowserDebug(computer.instance, { block: false, control: 'user:1' })
+  assert.deepEqual(computer.requests.filter(request => request.command === 'browser_debug_stop').map(request => [request.blockId, request.blockSeconds]), [['user:1', 300], ['user:1', 0]])
+})
+
 test('browser snapshot is formatted as text with refs and bounds', async () => {
   const computer = fakeComputer()
   const snapshot = await runBrowserAction(computer.instance, 'snapshot')
@@ -145,6 +154,33 @@ test('an unexpected driver check output is not blamed on Python', async () => {
       && error.message === 'The desktop driver did not start: the check returned unexpected output.'
       && error.detail?.stdout === 'not json',
   )
+})
+
+test('a cloud save stages the bytes and passes the path and revision to the driver', async () => {
+  const computer = fakeComputer(false)
+  const contents = new TextEncoder().encode('new')
+  await saveCloudComputerFile(computer.instance, { path: '/repo/a.ts', contents, expectedRevision: 'a'.repeat(64) })
+  const staged = computer.writes.at(-1)!
+  assert.match(staged.path, /^\/tmp\/overlay-computer\/staged\/[0-9a-f-]{36}$/)
+  assert.deepEqual(staged.contents, contents)
+  assert.deepEqual(computer.requests.at(-1), {
+    command: 'file_replace', stagedName: staged.path.split('/').at(-1), path: '/repo/a.ts', expectedRevision: 'a'.repeat(64),
+  })
+})
+
+test('a cloud save reports the driver\'s refusal, and says when the result is unknown', async () => {
+  const saving = (stdout: string) => {
+    const computer = fakeComputer(false)
+    const runCommand = computer.instance.runCommand.bind(computer.instance)
+    computer.instance.runCommand = async (request) => request.args?.[4]?.includes('file_replace')
+      ? { id: 'save', events: async function* () {}, cancel: async () => {},
+          wait: async () => ({ commandId: 'save', exitCode: 1, stdout, stderr: '', startedAt: 0, endedAt: 1 }) }
+      : await runCommand(request)
+    return saveCloudComputerFile(computer.instance, { path: '/a', contents: new Uint8Array() })
+  }
+  const code = (expected: string) => (error: unknown) => error instanceof ComputerDesktopDriverError && error.code === expected
+  await assert.rejects(saving(JSON.stringify({ error: { code: 'stale_revision', message: 'changed' } })), code('stale_revision'))
+  await assert.rejects(saving(''), code('save_uncertain'))
 })
 
 function probeFailingComputer(result: { exitCode: number; stdout: string; stderr: string }) {

@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { FatalError, RetryableError } from 'workflow'
-import { assertAutomationAdmissionSource, refreshAutomationHarnessSource } from './automation-access'
+import { refreshAutomationHarnessSource } from './automation-access'
 import type { PersonalHarnessAccess } from './personal-access'
 
 const mocks = vi.hoisted(() => ({
@@ -54,32 +54,12 @@ beforeEach(() => {
   mocks.agent.mockResolvedValue({ harness: 'overlay', principalId: 'agent-principal', allowedToolIds: ['read_file'], permissionMode: 'ask' })
 })
 
-test('manual queued runs require exact workflow acknowledgement and canonical run identity, even when disabled', async () => {
-  mocks.run.mockResolvedValueOnce({ automation, run: { ...run, status: 'queued' } })
-  const source = await assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow',
-    workspaceId: 'workspace', conversationId: 'owned-conversation',
-  })
-  expect(source).toMatchObject({
-    workspaceId: 'workspace', conversationId: 'owned-conversation', turnId: 'automation-run:run',
-    automationRunId: 'run',
-  })
+test('a run not yet linked to its workflow is retried, and one linked to another workflow is refused', async () => {
+  const context = { turnId: 'automation-run:run' } as never
   mocks.run.mockResolvedValueOnce({ automation, run: { ...run, workflowRunId: undefined } })
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow',
-  })).rejects.toBeInstanceOf(RetryableError)
-  mocks.run.mockResolvedValueOnce({ automation, run: { ...run, status: 'cancelled' } })
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow',
-  })).rejects.toBeInstanceOf(FatalError)
-})
-
-test('source and workspace mismatches fail before conversation side effects; source conversation is provenance only', async () => {
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow',
-    workspaceId: 'other', conversationId: 'provenance',
-  })).rejects.toBeInstanceOf(FatalError)
-  expect(mocks.conversation).not.toHaveBeenCalled()
+  await expect(refreshAutomationHarnessSource(access, context)).rejects.toBeInstanceOf(RetryableError)
+  mocks.run.mockResolvedValueOnce({ automation, run: { ...run, workflowRunId: 'other' } })
+  await expect(refreshAutomationHarnessSource(access, context)).rejects.toThrow('Automation workflow ownership changed.')
 })
 
 test('post-wait refresh rejects cancelled runs and intersects a revoked agent grant', async () => {
@@ -140,29 +120,7 @@ test('the refreshed grant names the connected-app router tools exactly as admiss
       agent: { agentId: 'agent', agentPrincipalId: 'agent-principal', memoryOwnerId: 'user' }, workspaceReach: false })
 })
 
-test('a run claimed by the Convex scheduler is admitted with the turn ID derived from its run', async () => {
-  // Regression: the scheduler used to stamp `automation-<runId>-<time>`, which
-  // admission refused as "Automation run turn binding changed." It now stamps
-  // nothing and the run workflow binds `automation-run:<runId>`.
-  mocks.run.mockResolvedValueOnce({ automation, run: { ...run, turnId: undefined, conversationId: undefined } })
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow', workspaceId: 'workspace',
-  })).resolves.toMatchObject({ turnId: 'automation-run:run', automationRunId: 'run', conversationId: 'owned-conversation' })
-  mocks.run.mockResolvedValueOnce({ automation, run: { ...run, turnId: 'automation-run:run' } })
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow',
-  })).resolves.toMatchObject({ turnId: 'automation-run:run' })
-  mocks.run.mockResolvedValueOnce({ automation, run: { ...run, turnId: 'automation-run-1700000000000' } })
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', runId: 'run', originWorkflowRunId: 'workflow',
-  })).rejects.toThrow('Automation run turn binding changed.')
-})
-
 test('every automation turn needs a run: there is no scheduler-owned path', async () => {
-  await expect(assertAutomationAdmissionSource({
-    automationId: 'automation', actorUserId: 'user', originWorkflowRunId: 'scheduler',
-  })).rejects.toThrow('Automation run identity is required.')
-  expect(mocks.automation).not.toHaveBeenCalled()
   const noRun = { ...access.authentication, automationRunId: undefined }
   await expect(refreshAutomationHarnessSource({ ...access, authentication: noRun },
     { turnId: 'automation-run:run' } as never)).rejects.toThrow('Automation run identity is required.')

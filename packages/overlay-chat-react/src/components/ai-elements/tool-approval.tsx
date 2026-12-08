@@ -1,0 +1,129 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { Check, X } from 'lucide-react'
+import { describeToolApproval, type ToolApprovalDescription } from '@overlay/chat-core'
+import {
+  Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle,
+} from '@overlay/ui/ai'
+import { Button } from '@overlay/ui/primitives'
+import { ConfirmationAction } from './confirmation'
+
+export type ToolApprovalRequest = { id: string; toolName: string; input: unknown }
+
+type DescribedRequest = ToolApprovalDescription & { id: string }
+
+/**
+ * Asks the person before tools run, as a tool row with its decision beside it. Like other tool rows it is closed until
+ * opened, and then shows everything the tool will receive. Several actions waiting together are one row that opens to
+ * a list. With `onDecide` each can be decided alone; without it (one decision covers the run) only together.
+ */
+export function ToolApproval({ requests, disabled = false, status, onDecideAll, onDecide, className }: {
+  requests: readonly ToolApprovalRequest[]
+  disabled?: boolean
+  /** Replaces the buttons: already decided, or someone else decides. */
+  status?: ReactNode
+  onDecideAll(approved: boolean): void
+  onDecide?(id: string, approved: boolean): void
+  className?: string
+}) {
+  const several = requests.length > 1
+  const described = requests.map((request) => ({ id: request.id, ...describeToolApproval(request.toolName, request.input) }))
+  const label = several ? `Approve ${requests.length} actions?` : `${described[0]?.title ?? 'Continue'}?`
+  const decision = status
+    ? <span role="status" className="text-xs text-(--muted-light)">{status}</span>
+    : (
+      <span className="flex shrink-0 items-center gap-1">
+        <ConfirmationAction tone="primary" disabled={disabled} onClick={() => onDecideAll(true)} className="h-6 px-2">
+          {several ? 'Approve all' : 'Approve'}
+        </ConfirmationAction>
+        <ConfirmationAction disabled={disabled} onClick={() => onDecideAll(false)} className="h-6 px-2">
+          {several ? 'Deny all' : 'Deny'}
+        </ConfirmationAction>
+      </span>
+    )
+  return (
+    <div data-slot="tool-approval" role="group" aria-label={label} className={`w-full pr-1 ${className ?? ''}`}>
+      <ApprovalRow
+        key={several ? 'several' : described[0]?.id}
+        label={label}
+        emphasized
+        actions={decision}
+        content={several ? (
+          <Trace className="gap-1">
+            {described.map((request) => (
+              <ApprovalRow
+                key={request.id}
+                label={request.title}
+                content={approvalContent(request)}
+                actions={onDecide && !status
+                  ? <DecideOne request={request} disabled={disabled} onDecide={onDecide} />
+                  : null}
+              />
+            ))}
+          </Trace>
+        ) : described[0] ? approvalContent(described[0]) : null}
+      />
+    </div>
+  )
+}
+
+function DecideOne({ request, disabled, onDecide }: {
+  request: DescribedRequest
+  disabled: boolean
+  onDecide(id: string, approved: boolean): void
+}) {
+  return (
+    <span className="flex shrink-0 items-center">
+      <Button variant="ghost" size="icon-xs" disabled={disabled} title="Approve"
+        aria-label={`Approve: ${request.title}`} onClick={() => onDecide(request.id, true)}><Check /></Button>
+      <Button variant="ghost" size="icon-xs" disabled={disabled} title="Deny"
+        aria-label={`Deny: ${request.title}`} onClick={() => onDecide(request.id, false)}><X /></Button>
+    </span>
+  )
+}
+
+/** A tool row with its decision beside it. The buttons stay outside the trigger, so they never open the row. */
+function ApprovalRow({ label, emphasized = false, actions, content }: {
+  label: string
+  emphasized?: boolean
+  actions: ReactNode
+  content: ReactNode
+}) {
+  const title = (
+    <TraceLine className={emphasized ? 'text-(--foreground)' : undefined}>
+      <TraceTitle className="whitespace-normal">{label}</TraceTitle>
+    </TraceLine>
+  )
+  return (
+    <TraceCollapsible>
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+        {content ? <TraceCollapsibleTrigger>{title}</TraceCollapsibleTrigger> : title}
+        {actions}
+      </div>
+      {content ? <TraceCollapsibleContent className="mt-1 ml-0 pl-0">{content}</TraceCollapsibleContent> : null}
+    </TraceCollapsible>
+  )
+}
+
+/** Everything the tool will receive, whole; null when it receives nothing. */
+function approvalContent({ code, details }: ToolApprovalDescription): ReactNode {
+  if (code === undefined && details.length === 0) return null
+  return (
+    <div dir="ltr" className="flex max-w-2xl flex-col gap-1.5 text-xs leading-5 text-(--muted)">
+      {code === undefined ? null : (
+        <pre className="m-0 whitespace-pre-wrap bg-transparent p-0 font-mono text-xs leading-5 [overflow-wrap:anywhere]">{code}</pre>
+      )}
+      {details.length ? (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
+          {details.map(({ label, value }, index) => (
+            <div key={`${label}:${index}`} className="contents">
+              <dt className="text-(--muted-light)">{label}</dt>
+              <dd className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
+  )
+}

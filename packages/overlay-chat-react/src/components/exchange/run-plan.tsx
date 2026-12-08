@@ -1,5 +1,8 @@
 'use client'
 
+import { useState } from 'react'
+import { unstyledButton } from '@overlay/ui/control-reset'
+import { Button } from '@overlay/ui/primitives'
 import {
   Trace,
   TraceDescription,
@@ -7,7 +10,7 @@ import {
   TraceLine,
   TraceTitle,
 } from '@overlay/ui/ai'
-import { Circle, CircleCheck, CircleDot, CircleHelp, CircleMinus, CircleSlash, Route, type LucideIcon } from 'lucide-react'
+import { ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, CircleMinus, CircleSlash, Route, type LucideIcon } from 'lucide-react'
 
 export type RunPlanStep = {
   id: string
@@ -46,31 +49,57 @@ export function isRunPlanSettled(steps: readonly RunPlanStep[], phase: RunPlanPh
   return phase === 'ended' && steps.length > 0 && steps.every(isSettled)
 }
 
+/**
+ * Only the plan of a response that is still running (or waiting for an answer) is open. Once a response ends, its plan
+ * folds to its header, so a thread with several responses shows one open plan and earlier ones open on click.
+ */
 export function RunPlan({ steps, phase }: { steps: readonly RunPlanStep[]; phase: RunPlanPhase }) {
+  const [expanded, setExpanded] = useState(false)
   const current = currentStepId(steps)
+  const collapsible = phase === 'ended'
+  const open = !collapsible || expanded
+  const header = (
+    <TraceLine>
+      <TraceIcon><Route /></TraceIcon>
+      <TraceTitle className="text-foreground">Plan</TraceTitle>
+      <TraceDescription>{`${steps.filter(isSettled).length} of ${steps.length} done`}</TraceDescription>
+      {collapsible ? (
+        <TraceIcon className={`transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}>
+          <ChevronRight />
+        </TraceIcon>
+      ) : null}
+    </TraceLine>
+  )
   return (
     <Trace className="max-w-[min(100%,36rem)] gap-1.5 py-2">
-      <TraceLine>
-        <TraceIcon><Route /></TraceIcon>
-        <TraceTitle className="text-foreground">Plan</TraceTitle>
-        <TraceDescription>{`${steps.filter(isSettled).length} of ${steps.length} done`}</TraceDescription>
-      </TraceLine>
-      <ol className="flex flex-col gap-1.5" aria-label="Plan steps">
-        {steps.map((step) => {
-          const { Icon, line, iconClassName, note } = stepView(step, step.id === current, phase)
-          return (
-            <li key={step.id}>
-              <TraceLine status={line} className={line === 'running' ? 'text-foreground' : undefined}>
-                <TraceIcon className={iconClassName}><Icon /></TraceIcon>
-                <TraceTitle className="whitespace-normal">
-                  {step.title}
-                  {note ? <span className="text-(--muted)"> · {note}</span> : null}
-                </TraceTitle>
-              </TraceLine>
-            </li>
-          )
-        })}
-      </ol>
+      {collapsible ? (
+        <Button
+          variant="ghost"
+          onClick={() => setExpanded(value => !value)}
+          aria-expanded={expanded}
+          className={unstyledButton('h-auto w-fit max-w-full rounded-lg p-0 text-[13px] leading-snug hover:bg-transparent')}
+        >
+          {header}
+        </Button>
+      ) : header}
+      {open ? (
+        <ol className="flex flex-col gap-1.5" aria-label="Plan steps">
+          {steps.map((step) => {
+            const { Icon, line, iconClassName, note } = stepView(step, step.id === current, phase)
+            return (
+              <li key={step.id}>
+                <TraceLine status={line} className={line === 'running' ? 'text-foreground' : undefined}>
+                  <TraceIcon className={iconClassName}><Icon /></TraceIcon>
+                  <TraceTitle className="whitespace-normal">
+                    {step.title}
+                    {note ? <span className="text-(--muted)"> · {note}</span> : null}
+                  </TraceTitle>
+                </TraceLine>
+              </li>
+            )
+          })}
+        </ol>
+      ) : null}
     </Trace>
   )
 }

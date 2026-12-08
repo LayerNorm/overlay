@@ -12,6 +12,7 @@ import { parseResourceScope, scopeErrorMessage } from '@/shared/workspaces/resou
 const MODULES = {
   files: 'files/files',
   skills: 'integrations/skills',
+  apps: 'apps/apps',
   'mcp-servers': 'integrations/mcpServers',
   connectors: 'integrations/workspaceConnectors',
   automations: 'automations/automations',
@@ -33,6 +34,7 @@ function isAction(value: unknown): value is Action {
 function statusFor(reason: string): number {
   if (reason === 'not_found') return 404
   if (reason === 'workspace_items_only') return 403
+  if (reason === 'teams_plan_required') return 402
   if (reason === 'same_scope' || reason === 'already_archived' || reason === 'not_archived' || reason === 'archived') return 409
   return 403
 }

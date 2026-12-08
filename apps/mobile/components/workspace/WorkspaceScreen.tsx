@@ -223,7 +223,7 @@ function WorkspaceHome() {
   const confirmArchive = () =>
     setConfirmation({
       title: `Archive ${activeWorkspace?.name ?? 'this workspace'}?`,
-      message: 'It stops accepting new work. Its audit history is kept.',
+      message: 'Members lose access, and its plan or free trial ends now. Paid time isn’t refunded unless the law requires it. Its audit history is kept.',
       label: 'Archive workspace',
       destructive: true,
       run: () => {

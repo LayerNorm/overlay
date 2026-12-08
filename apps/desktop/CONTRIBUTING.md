@@ -23,4 +23,5 @@ Don't commit secrets, certificates, downloaded models, build output or user data
 Native capabilities stay owned and validated by the main process; never let the
 web page bypass that.
 
-Contributions are licensed under `AGPL-3.0-or-later`.
+Overlay Desktop is licensed under the Business Source License 1.1 (`BUSL-1.1`).
+Outside contributions follow the root [`CLA.md`](../../CLA.md).

@@ -1,13 +1,10 @@
 import 'server-only'
 
-import { finalWorkspaceModelRefusal } from './workspace-model-refusal'
+import { assertHarnessCapabilities, assertHarnessModelAllowed } from './shared-access-checks'
 import { FatalError } from 'workflow'
 import type { PersonalChatWorkToolingContext } from '@/shared/agents/personal-chat-work'
 import { hasRequiredApiKeyScopes } from '@/shared/auth/api-key-scopes'
-import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import { getOverlayServerContext } from '@/server/bootstrap'
-import { assertUserCanUseByokModel } from '@/server/ai/model-runtime'
-import { resolveAuthorizedModelIds } from '@/server/ai/model-policy-authority'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { actEntitlementService } from '@/server/conversations/http'
 import { ConvexHarnessRepository } from './ConvexHarnessRepository'
@@ -70,8 +67,7 @@ function assertSuppliedContext(access: PersonalHarnessAccess, context: PersonalC
 }
 
 function assertCurrentHarness(access: PersonalHarnessAccess, state: HarnessState, renewalMode = false): void {
-  const leaseExpired = state.policy.deadlineAt <= Date.now()
-    && !(renewalMode && state.policy.executionPolicyVersion === 2)
+  const leaseExpired = state.policy.deadlineAt <= Date.now() && !renewalMode
   const allowedStatus = state.status === 'running'
     || renewalMode && ['waiting_for_resources', 'waiting_for_input', 'waiting_for_approval', 'waiting_for_children'].includes(state.status)
   if (state.workflowRunId !== access.workflowRunId
@@ -91,12 +87,12 @@ function assertToolAllowed(state: HarnessState, toolName?: string): void {
 }
 
 function assertActiveRoot(access: PersonalHarnessAccess, root: HarnessState | null, renewalMode = false): asserts root is HarnessState {
-  const ownerTransferInProgress = root?.policy.executionPolicyVersion === 2
+  const ownerTransferInProgress = root
     && !root.workflowRunId && Boolean(root.handoffWorkflowRunId) && !['completed', 'cancelled', 'failed'].includes(root.status)
   if (!root || (!root.workflowRunId && !ownerTransferInProgress) || root.policy.actorUserId !== access.actorUserId
     || root.policy.workspaceId !== access.workspaceId
     || (root.executionGeneration ?? 0) !== (root.runId === access.runId ? access.executionGeneration ?? 0 : root.executionGeneration ?? 0)
-    || (root.policy.deadlineAt <= Date.now() && !(renewalMode && root.policy.executionPolicyVersion === 2))
+    || (root.policy.deadlineAt <= Date.now() && !renewalMode)
     || (root.policy.taskDeadlineAt !== undefined && root.policy.taskDeadlineAt <= Date.now() && !renewalMode)
     || ['completed', 'cancelled', 'failed'].includes(root.status)) {
     throw new FatalError('The root harness execution is no longer active.')
@@ -168,53 +164,6 @@ function assertDeliveryOwnership(
   }
 }
 
-function assertPersonalCapabilities(
-  authorization: ServerContext['authorizationService'],
-  subject: Awaited<ReturnType<ServerContext['authorizationService']['resolveSubject']>>,
-  context: PersonalContext,
-  toolName?: string,
-): void {
-  if (!authorization.checkResolvedCapability(subject, 'conversations.edit').allowed
-    || (toolName && !authorization.checkResolvedCapability(subject, 'tools.use').allowed)
-    || (toolName && ['web_search', 'web_fetch', 'deep_search'].includes(toolName)
-      && !authorization.checkResolvedCapability(subject, 'web_search.use').allowed)
-    || (toolName && ['search_mcp_tools', 'call_mcp_tool'].includes(toolName)
-      && !authorization.checkResolvedCapability(subject, 'mcp.use').allowed)
-    || (context.memoryEnabled && !authorization.checkResolvedCapability(subject, 'memory.use').allowed)) {
-    throw new FatalError('Personal harness permissions have been revoked.')
-  }
-}
-
-async function assertModelCatalogAccess(
-  authorization: ServerContext['authorizationService'],
-  subject: Awaited<ReturnType<ServerContext['authorizationService']['resolveSubject']>>,
-  modelId: string,
-): Promise<void> {
-  if (!(await authorization.checkResolvedCatalogResourceAccess({
-    capability: 'models.use', resourceId: modelId, resourceType: 'model', subject,
-  })).allowed) {
-    throw new FatalError('Personal harness permissions have been revoked.')
-  }
-}
-
-async function assertCurrentModelPolicy(
-  modelId: string,
-  userId: string,
-  workspaceId: string,
-  entitlements: PersonalHarnessExecutionContext['entitlements'],
-  workspaceOnly: boolean,
-): Promise<void> {
-  if (isByokModelId(modelId)) {
-    try {
-      await assertUserCanUseByokModel(modelId, userId, workspaceId, { workspaceOnly })
-    } catch (error) {
-      finalWorkspaceModelRefusal(error)
-    }
-  } else if (!(await resolveAuthorizedModelIds({ entitlements })).chat.has(modelId)) {
-    throw new FatalError('The model is no longer allowed by server policy.')
-  }
-}
-
 async function readCurrentModelAndGrants(
   authorization: ServerContext['authorizationService'],
   subject: Awaited<ReturnType<ServerContext['authorizationService']['resolveSubject']>>,
@@ -246,6 +195,7 @@ function buildExecutionContext(
   accountAllowedToolIds: string[],
   accountAllowedConnectorIds: string[],
   gate: Awaited<ReturnType<typeof actEntitlementService.gateModelPolicy>>,
+  requestedAt: number,
   sourceGrant?: Awaited<ReturnType<typeof refreshAutomationHarnessSource>>,
 ): PersonalHarnessExecutionContext {
   const allowedTools = (context.accountAllowedToolIds ?? [])
@@ -268,7 +218,9 @@ function buildExecutionContext(
     requiresZeroDataRetention: gate.paid && gate.appSettings?.onlyAllowZdrModels === true,
     requestFingerprint: context.requestFingerprint,
     turnId: context.turnId,
-    requestedToolIds: context.requestedToolIds.filter(id => allowedTools.includes(id)),
+    // 'media' stands for several tools, which `accountAllowedToolIds` narrows; without it they would stop existing after
+    // the first step.
+    requestedToolIds: context.requestedToolIds.filter(id => id === 'media' || allowedTools.includes(id)),
     userId: access.actorUserId,
     workspaceId: access.workspaceId,
     accountAllowedToolIds: allowedTools,
@@ -286,6 +238,8 @@ function buildExecutionContext(
         // identity and computer, read fresh from the automation every step.
         ...(sourceGrant?.agent ?? {}) }
       : { approvalMode: 'ask' as const }),
+    // Only a signed-in session proves the person sent this; an API key or a bare access token can be anything's.
+    ...(access.authentication.type === 'session' ? { directRequestAt: requestedAt } : {}),
   }
 }
 
@@ -353,18 +307,19 @@ export async function refreshPersonalHarnessAccess(
   assertWorkspaceConversationIdentity(access, workspace, conversation)
   assertDeliveryOwnership(access, root, agentRun)
   const authorization = server.authorizationService
-  assertPersonalCapabilities(authorization, subject, context, toolName)
-  await assertModelCatalogAccess(authorization, subject, context.effectiveModelId)
+  await assertHarnessCapabilities({
+    authorization, subject, modelId: context.effectiveModelId, memoryEnabled: context.memoryEnabled === true, toolName,
+    refusal: 'Personal harness permissions have been revoked.',
+    modelRefusal: 'Personal harness permissions have been revoked.',
+  })
   const grants = await readCurrentModelAndGrants(authorization, subject, access, context)
   if (sourceGrant) assertAutomationGrantCurrent(state, context, sourceGrant, grants, toolName)
-  await assertCurrentModelPolicy(
-    context.effectiveModelId,
-    access.actorUserId,
-    access.workspaceId,
-    grants.gate.runtimeEntitlements,
-    sourceGrant?.workspaceReach === true,
-  )
-  if (options.renewLease && state.policy.executionPolicyVersion === 2) {
+  await assertHarnessModelAllowed({
+    modelId: context.effectiveModelId, userId: access.actorUserId, workspaceId: access.workspaceId,
+    entitlements: grants.gate.runtimeEntitlements, workspaceOnly: sourceGrant?.workspaceReach === true,
+    refusal: 'The model is no longer allowed by server policy.',
+  })
+  if (options.renewLease) {
     const renewal = await repository.renewOwnedLease({
       actorUserId: access.actorUserId, runId: access.runId, workflowRunId: access.workflowRunId,
       executionGeneration: access.executionGeneration ?? 0,
@@ -373,5 +328,6 @@ export async function refreshPersonalHarnessAccess(
       throw new FatalError('Personal harness execution ownership changed during lease renewal.')
     }
   }
-  return buildExecutionContext(access, context, grants.accountAllowedToolIds, grants.accountAllowedConnectorIds, grants.gate, sourceGrant)
+  return buildExecutionContext(access, context, grants.accountAllowedToolIds, grants.accountAllowedConnectorIds, grants.gate,
+    agentRun!.createdAt, sourceGrant)
 }

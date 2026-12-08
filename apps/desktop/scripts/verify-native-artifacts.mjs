@@ -49,14 +49,6 @@ if (parakeet?.sourceRevision !== parakeetDigest) {
   )
 }
 
-const axHelper = manifest.artifacts.find((entry) => entry.path === 'resources/ax-helper')
-const axSourceDigest = hashFile(path.join(root, 'ax-helper/ax-helper.swift'))
-if (axHelper?.sourceRevision !== axSourceDigest) {
-  failures.push(
-    `AX helper source digest changed: expected ${axHelper?.sourceRevision}, got ${axSourceDigest}`
-  )
-}
-
 if (failures.length) {
   console.error(`Native artifact verification failed:\n${failures.map((item) => `- ${item}`).join('\n')}`)
   process.exit(1)

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/contexts/WorkspaceContext', () => ({ useOptionalWorkspace: () => ({ activeWorkspaceId: 'ws' }) }))
 vi.mock('@/hooks/use-workspace-href', () => ({ useWorkspaceHref: () => (_id: string, path: string) => path }))
+vi.mock('@/hooks/use-apps', () => ({ useAppCommands: () => ({ remove: vi.fn() }) }))
 vi.mock('@/components/providers/PersonalChatProvider', () => ({
   usePersonalChat: () => ({ archived: { rows: mocks.rows, status: 'ready', hasMore: false } }),
   usePersonalChatDirectory: () => ({ archived: { rows: mocks.rows }, selectedSummary: null }),
@@ -41,7 +42,7 @@ test('archived thread delete runs immediately without confirmation and disables 
   await act(async () => { renderer = create(<ArchivedSettings />) })
   try {
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Delete First thread forever' }).props.onClick() })
-    expect(mocks.remove).toHaveBeenCalledWith(mocks.items[0], 'ws')
+    expect(mocks.remove).toHaveBeenCalledWith(mocks.items[0], 'ws', expect.any(Function))
     expect(mocks.confirm).not.toHaveBeenCalled()
     expect(renderer.root.findAllByProps({ role: 'dialog' })).toHaveLength(0)
     expect(renderer.root.findByProps({ 'aria-label': 'Delete First thread forever' }).props.disabled).toBe(true)
@@ -59,7 +60,7 @@ test('bulk archived deletion starts on the first click and reports partial failu
   try {
     await act(async () => { renderer.root.findByProps({ 'aria-label': 'Select all shown' }).props.onChange() })
     await act(async () => { renderer.root.findAllByType('button').find(button => button.props.variant === 'danger')!.props.onClick() })
-    expect(mocks.bulk).toHaveBeenCalledWith(mocks.items, 'delete', 'ws')
+    expect(mocks.bulk).toHaveBeenCalledWith(mocks.items, 'delete', 'ws', undefined, expect.any(Function))
     expect(mocks.confirm).not.toHaveBeenCalled()
     expect(mocks.error).toHaveBeenCalled()
   } finally { await act(async () => { renderer.unmount() }) }

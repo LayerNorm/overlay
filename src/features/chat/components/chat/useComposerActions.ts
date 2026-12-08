@@ -17,6 +17,7 @@ import type { useComposerTools } from './useComposerTools'
 import type { useChatMentions } from '../use-chat-mentions'
 import type { useChatModelSelectionController } from './useChatModelSelectionController'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
+import { useFocusComposerOnOpen, useSlashFocusesComposer } from './useComposerFocus'
 
 type ChatPrefs = ReturnType<typeof useChatPreferences>
 
@@ -135,20 +136,13 @@ export function useComposerActions({
         setGenerationChip(null)
         return
       }
-
-      if (e.key === '/' && !meta && !e.altKey && !e.shiftKey) {
-        const t = e.target as HTMLElement | null
-        if (!t) return
-        const editorEl = textareaRef.current?.getElement?.()
-        if (editorEl && (t === editorEl || editorEl.contains(t))) return
-        if (t.closest('input, textarea, select, [contenteditable="true"]')) return
-        e.preventDefault()
-        textareaRef.current?.focus()
-      }
     }
     window.addEventListener('keydown', onGlobalKeyDown, true)
     return () => window.removeEventListener('keydown', onGlobalKeyDown, true)
-  }, [setGenerationChip, setGenerationMode, setShowModelPicker, textareaRef])
+  }, [setGenerationChip, setGenerationMode, setShowModelPicker])
+
+  useSlashFocusesComposer(textareaRef)
+  useFocusComposerOnOpen(textareaRef, activeChatId)
 
   const handleSendRef = useRef(effectiveHandleSend)
   useEffect(() => {

@@ -89,11 +89,17 @@ export const set = mutation({
     const problem = threadWorkProblem(work)
     if (problem) throw new ConvexError(problem)
     const current = storedWork(conversation)
-    if (sameThreadWork(current, work)) return current
+    const unchanged = sameThreadWork(current, work)
+    // Nothing chosen and Cloud run the same way, but choosing Cloud is still saved: the desktop app moves a new thread
+    // with nothing chosen to this computer, so an unsaved Cloud choice would be undone.
+    if (unchanged && (current.computer || !work.computer)) return current
     // Where a thread runs and its folder are part of how it started: a run already copied or used them.
     const started = await ctx.db.query('conversationMessages')
       .withIndex('by_conversationId', q => q.eq('conversationId', conversation._id)).first()
-    if (started) throw new ConvexError(THREAD_WORK_LOCKED)
+    if (started) {
+      if (unchanged) return current
+      throw new ConvexError(THREAD_WORK_LOCKED)
+    }
     // A Mac already chosen by its owner stays usable by the thread; a newly chosen Mac must be the viewer's own.
     if (work.computer?.kind === 'mac') {
       const unchanged = current.computer?.kind === 'mac' && current.computer.environmentId === work.computer.environmentId
@@ -186,5 +192,35 @@ export const getByServer = query({
     const id = ctx.db.normalizeId('conversations', args.conversationId)
     const conversation = id ? await ctx.db.get(id) : null
     return conversation ? storedWork(conversation) : null
+  },
+})
+
+/**
+ * The person let a cloud thread use one of their computers when the agent first asked
+ * (internal/develop/local-computer.md). The thread still runs in the cloud; its calls to that computer stop asking.
+ * Only for the person's own thread and their own connected computer.
+ */
+export const allowComputerByServer = mutation({
+  args: { serverSecret: v.string(), conversationId: v.string(), userId: v.string(), workspaceId: v.string(), environmentId: v.string() },
+  handler: async (ctx, args) => {
+    requireServerSecret(args.serverSecret)
+    const id = ctx.db.normalizeId('conversations', args.conversationId)
+    const conversation = id ? await ctx.db.get(id) : null
+    if (!conversation || conversation.deletedAt !== undefined || conversation.workspaceId !== args.workspaceId
+      || conversation.userId !== args.userId) throw new ConvexError('THREAD_NOT_FOUND')
+    await assertOwnMac(ctx, args.workspaceId, args.userId, args.environmentId)
+    if (conversation.allowedComputerId !== args.environmentId) await ctx.db.patch(conversation._id, { allowedComputerId: args.environmentId })
+    return null
+  },
+})
+
+/** The computer the person let this thread use, if they did. */
+export const allowedComputerByServer = query({
+  args: { serverSecret: v.string(), conversationId: v.string() },
+  handler: async (ctx, args) => {
+    requireServerSecret(args.serverSecret)
+    const id = ctx.db.normalizeId('conversations', args.conversationId)
+    const conversation = id ? await ctx.db.get(id) : null
+    return conversation?.allowedComputerId ?? null
   },
 })

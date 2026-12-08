@@ -242,7 +242,7 @@ note telling the model it could not see that file (`unsupported-files-prompt.ts`
 For every model, not only subscriptions, the harness retries a request the provider
 refused as invalid or too large (HTTP 400 or 413) once without the images tools
 returned, each replaced by a note saying it was removed
-(`src/server/harness/image-rejection-retry.ts`). A refused screenshot therefore no
+(`packages/overlay-agent-bridge-protocol/src/tool-image-retry.ts`). A refused screenshot therefore no
 longer ends the run. Images the person attached are never removed. The retry repeats
 on each later call while the image stays in the history. A bridge failure Overlay
 reports only as a generic 400 is logged with its real HTTP status and bridge code

@@ -21,7 +21,7 @@ export const EntityListQuery = PaginationQuery.extend({
 })
 
 export const ScopeActionRequest = z.object({
-  resource: z.enum(['files', 'skills', 'mcp-servers', 'connectors', 'automations', 'work']),
+  resource: z.enum(['files', 'skills', 'apps', 'mcp-servers', 'connectors', 'automations', 'work']),
   id: z.string().min(1),
   action: z.enum(['move', 'archive', 'restore']),
   actingAgentPrincipalId: z.string().min(1).optional(),
@@ -36,6 +36,35 @@ export const EntityMutationRequest = z.object({
   ...AuthFields,
   name: z.string().optional(),
 }).passthrough()
+
+/** Extensions > Apps: list (or read one with `appId`) and write single-file HTML apps. */
+export const AppListQuery = PaginationQuery.extend({
+  appId: z.string().optional(),
+  view: ResourceViewQuery,
+})
+
+export const AppCreateRequest = z.object({
+  ...AuthFields,
+  name: z.string(),
+  html: z.string(),
+  description: z.string().optional(),
+  scope: z.enum(['personal', 'workspace']).optional(),
+  origin: z.enum(['user', 'agent']).optional(),
+  conversationId: z.string().optional(),
+}).passthrough()
+
+export const AppUpdateRequest = z.object({
+  ...AuthFields,
+  appId: z.string().min(1),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  html: z.string().optional(),
+}).passthrough()
+
+export const AppDeleteQuery = z.object({
+  ...AuthFields,
+  appId: z.string().min(1),
+})
 
 export const EntityDeleteRequest = z.object({
   ...AuthFields,

@@ -194,6 +194,47 @@ test('computer_recording fails closed for a public link where no one can approve
   })
 })
 
+test('typing into a terminal asks every time, and fails closed where no one can approve it', async () => {
+  const build = (extra: Partial<Parameters<typeof buildOverlayToolSet>[0]> = {}) => buildOverlayToolSet({
+    userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_terminal'], ...extra,
+  }).computer_terminal as unknown as {
+    execute: (input: unknown, options: unknown) => Promise<{ error?: string }>
+    needsApproval?: (input: unknown, options: unknown) => boolean | Promise<boolean>
+  }
+  const write = { action: 'write', id: 't-000000000000', text: 'y', submit: true, inputOffset: 0 }
+  assert.equal(await build({ computerApprovalContext: 'work' }).needsApproval?.(write, {}), true)
+  assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.(write, {}), false)
+  assert.equal((await build().execute(write, {})).error, 'approval_required')
+  assert.equal((await build().execute({ action: 'read', id: write.id, waitMs: 10 }, {})).error, 'Computers need a workspace context.')
+})
+
+test('computer reads take a line range, edits need a revision, and viewed images reach the model as images', async () => {
+  const tools = buildOverlayToolSet({
+    userId: 'user-test', baseUrl: 'http://localhost:3000',
+    allowedToolIds: ['computer_read_file', 'computer_edit_file', 'computer_view_image'],
+  }) as ToolSet
+  const valid = async (name: string, input: unknown) => (await asSchema(tools[name]!.inputSchema).validate!(input)).success
+  const read = await asSchema(tools.computer_read_file!.inputSchema).validate!({ path: '/a', startLine: 2, lineCount: 5, target: 'local' })
+  assert.deepEqual(read.success && read.value, { path: '/a', startLine: 2, lineCount: 5, target: 'local' })
+  const edits = [{ oldText: 'a', newText: 'b' }]
+  assert.equal(await valid('computer_edit_file', { path: '/a', expectedRevision: 'a'.repeat(64), edits }), true)
+  assert.equal(await valid('computer_edit_file', { path: '/a', edits }), false)
+  assert.equal(await valid('computer_edit_file', { path: 'a', expectedRevision: 'a'.repeat(64), edits }), false)
+  assert.equal(tools.computer_edit_file!.needsApproval, undefined)
+
+  const image = new Uint8Array([1, 2, 3])
+  const output = { success: true, path: '/a.png', width: 4, height: 5, mediaType: 'image/png', image }
+  assert.deepEqual(await tools.computer_view_image!.toModelOutput!({ output, input: {}, toolCallId: 'v' } as never), {
+    type: 'content',
+    value: [
+      { type: 'text', text: '/a.png: 4 by 5 pixels.' },
+      { type: 'file', data: { type: 'data', data: image }, mediaType: 'image/png' },
+    ],
+  })
+  assert.deepEqual(await tools.computer_view_image!.toModelOutput!({ output: { success: false, error: 'No file' }, input: {}, toolCallId: 'v' } as never),
+    { type: 'text', value: 'No file' })
+})
+
 test('computer input fails closed before operate for typing while scroll still operates', async () => {
   const tools = buildOverlayToolSet({
     userId: 'user-test',
@@ -366,6 +407,11 @@ test('computer takeover blocks input but keeps screenshot and browser snapshot a
     await executeComputerActionWithTakeover('user-1', 'computer_browser', { action: 'snapshot' }, operate),
     { success: true },
   )
+  assert.equal(operateCalls, 2)
+  for (const action of ['console', 'network', 'viewport']) {
+    const blocked = await executeComputerActionWithTakeover('user-1', 'computer_browser', { action }, operate)
+    assert.equal('error' in blocked && blocked.error, 'user_in_control', action)
+  }
   assert.equal(operateCalls, 2)
 })
 
@@ -559,4 +605,50 @@ test('present_generated_ui schema failures include bounded issue paths without e
   assert.ok(Array.isArray(result.issues))
   assert.ok((result.issues as Array<{ path: string }>).some(issue => issue.path === 'subject'))
   assert.ok(!(JSON.stringify(result).includes('do-not-echo')))
+})
+
+test('computer_ui asks before typing, keys and confirmed clicks, and fails closed where no one can approve it', async () => {
+  const build = (extra: Partial<Parameters<typeof buildOverlayToolSet>[0]> = {}) => buildOverlayToolSet({
+    userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_ui'], ...extra,
+  }).computer_ui as unknown as {
+    description: string
+    inputSchema: { safeParse(input: unknown): { success: boolean } }
+    execute: (input: unknown, options: unknown) => Promise<unknown>
+    needsApproval?: (input: unknown, options: unknown) => boolean | Promise<boolean>
+  }
+  const ui = build({ computerApprovalContext: 'work' })
+  assert.match(ui.description, /snapshot/)
+  assert.match(ui.description, /computer_screenshot and computer_input only when the tree/)
+  const ref = '@s1:e4'
+  for (const [input, expected] of [
+    [{ action: 'snapshot', app: 'Finder' }, false],
+    [{ action: 'click', ref }, false],
+    [{ action: 'scroll', ref, direction: 'down', amount: 2 }, false],
+    [{ action: 'click', ref, confirm: true }, true],
+    [{ action: 'toggle', ref, confirm: true }, true],
+    [{ action: 'type', ref, text: 'hi' }, true],
+    [{ action: 'set_value', ref, value: 'hi' }, true],
+    [{ action: 'press', keys: 'return', target: 'local' }, true],
+  ] as const) assert.equal(await ui.needsApproval?.(input, {}), expected, JSON.stringify(input))
+  assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.({ action: 'type', ref, text: 'hi' }, {}), false)
+  assert.equal(ui.inputSchema.safeParse({ action: 'click', ref: '@e4' }).success, false)
+  assert.equal(ui.inputSchema.safeParse({ action: 'snapshot', target: 'local' }).success, true)
+
+  const unattended = build()
+  assert.equal(unattended.needsApproval, undefined)
+  assert.deepEqual(await unattended.execute({ action: 'type', ref, text: 'hi' }, {}), {
+    success: false,
+    error: 'approval_required',
+    message: "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto.",
+  })
+})
+
+test('computer_ui on a cloud Computer says it is not available there, without looking one up', async () => {
+  const ui = buildOverlayToolSet({
+    userId: 'user-test', workspaceId: 'ws-1', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_ui'], computerApprovalContext: 'work',
+  }).computer_ui as unknown as { execute: (input: unknown, options: unknown) => Promise<{ success: boolean; error?: string; message?: string }> }
+  const result = await ui.execute({ action: 'snapshot', target: 'cloud' }, {})
+  assert.equal(result.success, false)
+  assert.equal(result.error, 'not_available_here')
+  assert.match(String(result.message), /only on the user's own Mac/)
 })

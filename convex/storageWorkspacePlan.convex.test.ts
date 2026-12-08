@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { convexTest } from 'convex-test'
 import schema from './schema'
-import { getStorageLimitForUser } from './files/lib/storageQuota'
-import { FREE_PLAN_STORAGE_BYTES, getStorageLimitBytes } from '../src/shared/billing/billing-pricing'
+import { ensureStorageAvailable, getStorageLimitForUser, StorageQuotaExceededError } from './files/lib/storageQuota'
+import { FREE_PLAN_STORAGE_BYTES, getStorageLimitBytes, PAID_STORAGE_BASE_BYTES } from '../src/shared/billing/billing-pricing'
 
 const modules = import.meta.glob('./**/*.ts')
 
@@ -44,5 +44,19 @@ describe('storage limit follows the workspace plan', () => {
       await setup(convex, plan)
       expect(await limit(convex)).toBe(FREE_PLAN_STORAGE_BYTES)
     }
+  })
+
+  test('Free stops at 1 GB; an $8 plan gives 10 GB', async () => {
+    const free = convexTest(schema, modules)
+    await setup(free, null)
+    expect(await limit(free)).toBe(1024 ** 3)
+    await free.run(async (ctx) => {
+      await ensureStorageAvailable(ctx, 'user-1', FREE_PLAN_STORAGE_BYTES)
+      await expect(ensureStorageAvailable(ctx, 'user-1', FREE_PLAN_STORAGE_BYTES + 1)).rejects.toBeInstanceOf(StorageQuotaExceededError)
+    })
+    const paid = convexTest(schema, modules)
+    await setup(paid, { kind: 'paid', cents: 800 })
+    expect(await limit(paid)).toBe(PAID_STORAGE_BASE_BYTES)
+    expect(PAID_STORAGE_BASE_BYTES).toBe(10 * 1024 ** 3)
   })
 })

@@ -6,6 +6,7 @@ const unsupportedTypes = new Set([
   'image', 'image_url', 'audio', 'input_audio', 'output_audio', 'video',
   'input_video', 'file', 'input_file', 'computer', 'browser', 'file_search',
   'web_search', 'code_interpreter', 'image_generation', 'mcp',
+  'tool_search_call', 'tool_search_output', 'program', 'program_output',
 ])
 
 export function assertSupportedSubscriptionRequest(body: Record<string, unknown>, modelId: string) {

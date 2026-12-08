@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { useLiveComputers } from '@/hooks/use-connections'
+import { YourComputers } from './YourComputers'
 
 export function ComputerSettings() {
   const { activeWorkspaceId } = useWorkspace()
@@ -113,14 +114,16 @@ export function ComputerSettings() {
     <div className="space-y-4">
       <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
         <h2 className="text-sm font-semibold text-(--foreground)">Computers</h2>
-        <p className="mt-1 text-sm text-(--muted)">Persistent cloud desktops for you and your agents. Open one to watch or drive the live screen; stopped computers keep their disk.</p>
+        <p className="mt-1 text-sm text-(--muted)">Your own computers, and cloud computers for you and your agents. A thread in the cloud asks before it first uses one of yours.</p>
       </div>
+
+      <YourComputers />
 
       {loadError ? <p role="alert" className="text-sm text-red-500">{loadError}</p> : null}
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-(--foreground)">Workspace computers</h2>
+          <h2 className="text-sm font-semibold text-(--foreground)">Cloud computers</h2>
           <div className="flex items-center gap-1">
             {!hasPersonal ? (
               <Button variant="secondary" size="sm"
@@ -133,7 +136,7 @@ export function ComputerSettings() {
             ) : null}
           </div>
         </div>
-        {computers.length === 0 ? <p className="rounded-xl border border-dashed border-(--border) p-8 text-center text-sm text-(--muted)">No computers yet. Create one to give yourself a persistent cloud desktop.</p> : null}
+        {computers.length === 0 ? <p className="rounded-xl border border-dashed border-(--border) p-8 text-center text-sm text-(--muted)">No cloud computers yet. Create one for a desktop that keeps running when your computer is off; stopped ones keep their disk.</p> : null}
         {computers.map((computer) => (
           <ComputerSettingsCard
             key={computer.id}

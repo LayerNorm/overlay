@@ -2,23 +2,25 @@
 
 /* eslint-disable react-hooks/refs */
 
-import { ContextMeter, PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputSubmit, PromptInputTools } from '@overlay/chat-react'
+import { PromptInput, PromptInputBody, PromptInputSubmit } from '@overlay/chat-react'
 import {
-  AtSign,
   Brain,
-  Check,
-  FileText,
   Globe2,
   Image as ImageIcon,
+  ImagePlay,
   ListEnd,
   MousePointerClick,
-  Plus,
   Video,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
-import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { isChromeExtensionFrame } from '@/components/chrome/chrome-extension'
+import { CurrentTabChip } from '@/components/chrome/CurrentTabChip'
+import { ComposerBelow } from './ComposerBelow'
+import { PlusMenu } from './ComposerMenus'
+import { ChromePageAttachItem } from './ChatComposerAttachMenuItems'
+import { memo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import { DelayedTooltip } from './DelayedTooltip'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { markComposerReady } from '../lib/realtime-baseline'
@@ -78,20 +80,22 @@ function isImageFile(file: File): boolean {
 const TOOL_REQUEST_OPTIONS: Array<{
   id: ChatToolRequestId
   label: string
-  description: string
   Icon: LucideIcon
 }> = [
   {
     id: 'web_search',
-    label: 'Web Search',
-    description: 'Use live web results',
+    label: 'Web search',
     Icon: Globe2,
   },
   {
     id: 'browser',
     label: 'Computer browser',
-    description: 'Browse inside your Computer',
     Icon: MousePointerClick,
+  },
+  {
+    id: 'media',
+    label: 'Generate media',
+    Icon: ImagePlay,
   },
 ]
 
@@ -144,11 +148,15 @@ const ChatComposerView = memo(function ChatComposerView({ viewProps }: { viewPro
           ) : (
             <ComposerInputCard {...viewProps} disabledSend={disabledSend} />
           )}
-          {viewProps.afterComposerContent ? viewProps.afterComposerContent : viewProps.mode === 'chat' ? (
-            <p className="mt-2 text-center text-[11px] text-(--muted-light)">
-              Overlay can make mistakes. Check important info.
-            </p>
-          ) : null}
+          <ComposerBelow
+            left={viewProps.afterComposerContent ?? (viewProps.mode === 'chat' ? (
+              <p className="h-6 min-w-0 flex-1 truncate px-1.5 text-[11px] leading-6 text-(--muted-light)">
+                Overlay can make mistakes.<span className="max-sm:hidden"> Check important info.</span>
+              </p>
+            ) : null)}
+            contextUsage={viewProps.contextUsage}
+            controls={<>{viewProps.composerControls}{viewProps.modelControl}</>}
+          />
         </div>
       </div>
     </>
@@ -179,115 +187,116 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
   return (
     <PromptInput>
       {props.replyContext && <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} />}
-      <PromptInputBody>
-        <AttachmentPreviewTray {...props} />
-        {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
-        <input ref={props.fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => event.target.files && props.onAddImages(event.target.files)} />
-        {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
-        <input
-          ref={mixedFileInputRef}
-          type="file"
-          accept={mixedFileAccept}
-          multiple
-          className="hidden"
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? [])
-            const imageFiles = files.filter(isImageFile)
-            const documentFiles = files.filter((file) => !isImageFile(file))
-            if (imageFiles.length > 0) props.onAddImages(imageFiles)
-            if (documentFiles.length > 0) props.onAddDocumentsFromPicker(documentFiles)
-            event.target.value = ''
-          }}
-        />
-        {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
-        <input
-          ref={props.docInputRef}
-          type="file"
-          accept={DOCUMENT_FILE_ACCEPT}
-          multiple
-          className="hidden"
-          onChange={(event) => {
-            props.onAddDocumentsFromPicker(event.target.files)
-            event.target.value = ''
-          }}
-        />
-        <MentionInput
-          ref={props.textareaRef}
-          value={props.input}
-          valueRevision={props.inputRevision}
-          onChange={props.onInputChange}
-          onMentionsChange={props.onMentionsChange}
-          onPaste={props.onPaste}
-          onUploadFile={() => props.docInputRef.current?.click()}
-          mentionCategories={props.mentionCategories}
-          placeholder={composerPlaceholder(props)}
-          className={undefined}
-          onKeyDown={handleComposerKeyDown}
-        />
-        <ComposerControls
-          {...props}
-          mixedFileInputRef={mixedFileInputRef}
-        />
+      {/* + and send stay in the bottom corners, and the text grows between them. */}
+      <PromptInputBody className="flex items-end gap-1 p-1.5!">
+        {props.textOnly ? null : <AttachMenu {...props} mixedFileInputRef={mixedFileInputRef} />}
+        <div className={`min-w-0 flex-1 ${props.textOnly ? 'pl-2' : 'pl-0.5'}`}>
+          {props.currentTabScope ? <CurrentTabChip scope={props.currentTabScope} /> : null}
+          <AttachmentPreviewTray {...props} />
+          {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
+          <input ref={props.fileInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(event) => event.target.files && props.onAddImages(event.target.files)} />
+          {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
+          <input
+            ref={mixedFileInputRef}
+            type="file"
+            accept={mixedFileAccept}
+            multiple
+            className="hidden"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? [])
+              const imageFiles = files.filter(isImageFile)
+              const documentFiles = files.filter((file) => !isImageFile(file))
+              if (imageFiles.length > 0) props.onAddImages(imageFiles)
+              if (documentFiles.length > 0) props.onAddDocumentsFromPicker(documentFiles)
+              event.target.value = ''
+            }}
+          />
+          {/* eslint-disable-next-line no-restricted-syntax -- overlay:raw-control: Native file picker exposes the browser FileList. */}
+          <input
+            ref={props.docInputRef}
+            type="file"
+            accept={DOCUMENT_FILE_ACCEPT}
+            multiple
+            className="hidden"
+            onChange={(event) => {
+              props.onAddDocumentsFromPicker(event.target.files)
+              event.target.value = ''
+            }}
+          />
+          <ComposerChips {...props} />
+          <MentionInput
+            ref={props.textareaRef}
+            value={props.input}
+            valueRevision={props.inputRevision}
+            onChange={props.onInputChange}
+            onMentionsChange={props.onMentionsChange}
+            onPaste={props.onPaste}
+            onUploadFile={() => props.docInputRef.current?.click()}
+            mentionCategories={props.mentionCategories}
+            placeholder={composerPlaceholder(props)}
+            className={undefined}
+            onKeyDown={handleComposerKeyDown}
+          />
+        </div>
+        <ComposerSend {...props} />
       </PromptInputBody>
     </PromptInput>
   )
 }
 
 
-type ComposerControlsProps = ComposerViewProps & {
-  disabledSend: boolean
-  mixedFileInputRef: RefObject<HTMLInputElement | null>
+/** What applies to the next message, above its text. */
+function ComposerChips(props: ComposerViewProps) {
+  const memoryOff = props.capabilities.memory && props.capabilities.vectorSearch && !props.memoryEnabled
+  const requested = props.selectedToolIds.filter((toolId) => isToolRequestEnabled(toolId, props))
+  if (!memoryOff && requested.length === 0 && !props.generationChip) return null
+  return (
+    <div data-composer-chips className="flex flex-wrap gap-1.5 pt-0.5 pb-1">
+      {memoryOff && (
+        <DelayedTooltip label="Memory is off for this message." side="top">
+          <div className="shrink-0">
+            <ToolRequestChip
+              label="Memory: OFF"
+              Icon={Brain}
+              onClear={props.onToggleMemory}
+            />
+          </div>
+        </DelayedTooltip>
+      )}
+      {requested.map((toolId) => {
+        const tool = TOOL_REQUEST_BY_ID.get(toolId)
+        if (!tool) return null
+        return (
+          <ToolRequestChip
+            key={toolId}
+            label={tool.label}
+            Icon={tool.Icon}
+            onClear={() => props.onRemoveTool(toolId)}
+          />
+        )
+      })}
+      {props.generationChip && <GenerationChip chip={props.generationChip} onClear={() => props.setGenerationChip(null)} />}
+    </div>
+  )
 }
 
-function ComposerControls(props: ComposerControlsProps) {
-  const mentionTooltip = mentionReferenceLabel(props)
+function ComposerSend(props: ComposerViewProps & { disabledSend: boolean }) {
   return (
-    <PromptInputFooter>
-      {props.textOnly ? null : <AttachMenu {...props} />}
-      {props.textOnly ? null : <DelayedTooltip label={mentionTooltip} side="top">
-        <PromptInputButton onClick={() => props.textareaRef.current?.openMentionPopup()} aria-label="Insert mention">
-          <AtSign size={16} strokeWidth={1.75} />
-        </PromptInputButton>
-      </DelayedTooltip>}
-      <PromptInputTools>
-        {props.capabilities.memory && props.capabilities.vectorSearch && !props.memoryEnabled && (
-          <DelayedTooltip label="Memory is off for this message." side="top">
-            <div className="shrink-0">
-              <ToolRequestChip
-                label="Memory: OFF"
-                Icon={Brain}
-                onClear={props.onToggleMemory}
-              />
-            </div>
-          </DelayedTooltip>
-        )}
-        {props.selectedToolIds.filter((toolId) => isToolRequestEnabled(toolId, props)).map((toolId) => {
-          const tool = TOOL_REQUEST_BY_ID.get(toolId)
-          if (!tool) return null
-          return (
-            <ToolRequestChip
-              key={toolId}
-              label={tool.label}
-              Icon={tool.Icon}
-              onClear={() => props.onRemoveTool(toolId)}
-            />
-          )
-        })}
-        {props.generationChip && <GenerationChip chip={props.generationChip} onClear={() => props.setGenerationChip(null)} />}
-      </PromptInputTools>
-      {props.queue?.running ? <QueueShortcutHint /> : null}
-      {props.contextUsage ? <ContextMeter {...props.contextUsage} /> : null}
-      {props.composerControls}
-      {props.modelControl}
+    <>
       {props.queue?.running && props.hasComposerText ? (
-        <DelayedTooltip label={`Queue (↵) · steer now (${steerShortcutLabel()}↵)`} side="top">
-          <Button variant="primary" size="icon" type="button" aria-label="Queue message" className="shrink-0" onClick={props.queue.onQueueDraft}>
+        <>
+          {/* Inside the box, beside the button, so typing during a reply never changes the composer's height. */}
+          <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ queue · {steerShortcutLabel()}↵ steer</span>
+          <DelayedTooltip label={`Queue (↵) · steer now (${steerShortcutLabel()}↵)`} side="top">
+          <Button variant="primary" size="icon" type="button" aria-label="Queue message" className="size-8 shrink-0 rounded-[10px]" onClick={props.queue.onQueueDraft}>
             <ListEnd size={17} strokeWidth={2} />
           </Button>
-        </DelayedTooltip>
+          </DelayedTooltip>
+        </>
       ) : (
         <DelayedTooltip label={props.isActiveLoading ? 'Stop generating' : 'Send (↵) · new line (⇧↵)'} side="top">
           <PromptInputSubmit
+            className="size-8 rounded-[10px]"
             status={props.isActiveLoading ? 'streaming' : 'ready'}
             onStop={() => void props.onStop()}
             onClick={() => void props.onSend()}
@@ -295,35 +304,8 @@ function ComposerControls(props: ComposerControlsProps) {
           />
         </DelayedTooltip>
       )}
-    </PromptInputFooter>
+    </>
   )
-}
-
-function QueueShortcutHint() {
-  return (
-    <span className="mr-1 flex shrink-0 items-center gap-1 text-[11px] text-(--muted-light) max-sm:hidden" aria-hidden>
-      <kbd className="rounded border border-(--border) px-1 font-sans text-[10px] text-(--muted)">↵</kbd>
-      queue
-      <span className="px-0.5">·</span>
-      <kbd className="rounded border border-(--border) px-1 font-sans text-[10px] text-(--muted)">{steerShortcutLabel()}↵</kbd>
-      steer
-    </span>
-  )
-}
-
-function mentionReferenceLabel(props: Pick<ComposerViewProps, 'capabilities' | 'mentionCategories'>): string {
-  const { capabilities, mentionCategories } = props
-  const targets = [
-    mentionCategories?.some((category) => category.type === 'person') ? 'members' : null,
-    capabilities.files ? 'files' : null,
-    capabilities.knowledge ? 'knowledge bases' : null,
-    capabilities.skills ? 'skills' : null,
-    capabilities.automations ? 'automations' : null,
-    capabilities.mcpServers ? 'MCP servers' : null,
-    capabilities.integrations ? 'connectors' : null,
-    capabilities.chat ? 'chats' : null,
-  ].filter(Boolean)
-  return `Reference ${targets.length > 0 ? targets.join(', ') : 'context'}`
 }
 
 function composerPlaceholder(props: ComposerViewProps): string {
@@ -332,134 +314,35 @@ function composerPlaceholder(props: ComposerViewProps): string {
 }
 
 function AttachMenu(props: ComposerViewProps & { mixedFileInputRef: RefObject<HTMLInputElement | null> }) {
-  const [menuDirection, setMenuDirection] = useState<'up' | 'down'>('up')
-
-  function handleToggle(event: MouseEvent<HTMLButtonElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - rect.bottom
-    const spaceAbove = rect.top
-    setMenuDirection(spaceBelow < 340 && spaceAbove > spaceBelow ? 'up' : 'down')
-    props.setShowAttachMenu((value) => !value)
-  }
-
-  const selectedToolIdSet = new Set(props.selectedToolIds)
-
   return (
-    <div ref={props.attachMenuRef} className="relative shrink-0">
-      <DelayedTooltip label="Attach files or choose tools" side="top">
-        <PromptInputButton onClick={handleToggle} aria-label="Open attachment and tools menu">
-          <Plus size={18} strokeWidth={1.75} />
-        </PromptInputButton>
-      </DelayedTooltip>
-      {props.showAttachMenu && (
-        <div className={`absolute left-0 z-20 w-64 rounded-xl border border-(--border) bg-(--surface-elevated) py-1 shadow-lg ${menuDirection === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
-          {props.capabilities.files && (
-            <AttachMenuButton
-              onClick={() => {
-                props.mixedFileInputRef.current?.click()
-                props.setShowAttachMenu(false)
-              }}
-              icon={<FileText size={13} strokeWidth={1.75} />}
-              label="Attach photos and files"
-              suffix="Images, docs"
-            />
-          )}
-          {props.attachMenuExtra?.(() => props.setShowAttachMenu(false))}
-          {TOOL_REQUEST_OPTIONS.filter((tool) => isToolRequestEnabled(tool.id, props)).map((tool) => {
-            const active = selectedToolIdSet.has(tool.id)
-            const Icon = tool.Icon
-            return (
-              <AttachMenuButton
-                key={tool.id}
-                active={active}
-                onClick={() => {
-                  props.onToggleTool(tool.id)
-                  props.setShowAttachMenu(false)
-                }}
-                icon={<Icon size={13} strokeWidth={1.75} />}
-                label={tool.label}
-                suffix={active ? undefined : tool.description}
-                checked={active}
-              />
-            )
-          })}
-          <AttachMenuButton onClick={() => { props.onModeChange('image'); props.setShowAttachMenu(false) }} icon={<ImageIcon size={13} className="text-(--foreground)" />} label="Generate images" />
-          <AttachMenuButton onClick={() => { props.onModeChange('video'); props.setShowAttachMenu(false) }} icon={<Video size={13} className="text-(--foreground)" />} label="Generate videos" />
-          {props.capabilities.memory && props.capabilities.vectorSearch && (
-            <>
-              <div className="my-1 border-t border-(--border)" />
-              <AttachMenuButton
-                active={props.memoryEnabled}
-                onClick={() => {
-                  props.onToggleMemory()
-                  props.setShowAttachMenu(false)
-                }}
-                icon={<Brain size={13} strokeWidth={1.75} />}
-                label="Memory"
-                showSwitch
-                neutralWhenActive
-              />
-            </>
-          )}
-        </div>
-      )}
-    </div>
+    <PlusMenu
+      files={props.capabilities.files}
+      memory={props.capabilities.memory && props.capabilities.vectorSearch ? props.memoryEnabled : null}
+      tools={TOOL_REQUEST_OPTIONS.filter((tool) => isToolRequestEnabled(tool.id, props))
+        .map((tool) => ({ ...tool, selected: props.selectedToolIds.includes(tool.id) }))}
+      extra={<>
+        {props.capabilities.files && isChromeExtensionFrame() ? <ChromePageAttachItem onAdd={props.onAddDocumentsFromPicker} /> : null}
+        {props.attachMenuExtra?.()}
+      </>}
+      onAttach={() => props.mixedFileInputRef.current?.click()}
+      onMention={() => props.textareaRef.current?.openMentionPopup()}
+      onToggleTool={props.onToggleTool}
+      onToggleMemory={props.onToggleMemory}
+    />
   )
 }
 
 function isToolRequestEnabled(
   toolId: ChatToolRequestId,
-  props: Pick<ComposerViewProps, 'capabilities'>,
+  props: Pick<ComposerViewProps, 'capabilities' | 'canRequestTools'>,
 ): boolean {
+  if (props.canRequestTools === false) return false
   if (toolId === 'web_search') return props.capabilities.webSearch
   if (toolId === 'browser') return props.capabilities.computers
   if (toolId === 'memory') return props.capabilities.memory && props.capabilities.vectorSearch
   return true
 }
 
-function AttachMenuButton({
-  active,
-  disabled,
-  title,
-  onClick,
-  icon,
-  label,
-  suffix,
-  showSwitch,
-  checked,
-  neutralWhenActive,
-}: {
-  active?: boolean
-  disabled?: boolean
-  title?: string
-  onClick: () => void
-  icon: ReactNode
-  label: string
-  suffix?: string
-  showSwitch?: boolean
-  checked?: boolean
-  neutralWhenActive?: boolean
-}) {
-  const activeClass = active && !neutralWhenActive
-    ? 'bg-(--surface-muted) text-(--foreground)'
-    : 'text-(--muted) hover:bg-(--surface-muted) hover:text-(--foreground)'
-
-  return (
-    <Button variant="ghost" type="button" onClick={onClick} disabled={disabled} title={title} aria-pressed={active} className={`h-auto w-full justify-start gap-2.5 px-3 py-2 text-xs font-normal transition-colors ${disabled ? 'cursor-not-allowed text-[#bbb]' : activeClass}`}>
-      {icon}
-      <span>{label}</span>
-      {showSwitch ? (
-        <span className={`ml-auto flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${active ? 'bg-(--muted)' : 'bg-(--border)'}`}>
-          <span className={`h-3 w-3 rounded-full bg-(--surface-elevated) transition-transform ${active ? 'translate-x-3' : ''}`} />
-        </span>
-      ) : checked ? (
-        <Check size={11} strokeWidth={1.8} className="ml-auto shrink-0 text-(--foreground)" />
-      ) : suffix ? (
-        <span className="ml-auto max-w-27 truncate text-[10px] text-(--muted-light)">{suffix}</span>
-      ) : null}
-    </Button>
-  )
-}
 
 function ToolRequestChip({
   label,
@@ -471,7 +354,7 @@ function ToolRequestChip({
   onClear: () => void
 }) {
   return (
-    <div className="group flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-(--border) bg-(--surface-subtle) px-2 text-xs font-medium text-(--foreground)">
+    <div className="group flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-(--foreground)/7 px-2 text-xs font-medium text-(--foreground)">
       <Button
         variant="ghost"
         size="icon"

@@ -46,7 +46,7 @@ function admission(runId: string, conversationId: string, overrides: Partial<Har
       allowedToolIds: ['tool:read', 'tool:write'],
       requiresPlan: true,
       deadlineAt: Date.now() + 60_000,
-      maxCostMicros: 1_000,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
       ...overrides,
     },
     source: { conversationId },

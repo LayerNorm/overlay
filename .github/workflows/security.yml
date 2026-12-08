@@ -45,6 +45,23 @@ jobs:
       - name: Run gitleaks
         run: gitleaks detect --source . --no-git --redact --verbose
 
+      # Files deleted by a later commit stay in history, so this reads every new
+      # commit. It downloads history without file contents, then only the HTML
+      # files whose size it needs.
+      - name: Block build caches and large HTML files
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            node scripts/ci/check-repo-bloat.mjs
+          else
+            git fetch --no-tags --unshallow --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
+            node scripts/ci/check-repo-bloat.mjs "$BASE_SHA" "$HEAD_SHA"
+          fi
+
   public-env-guard:
     name: Guard Public Env Names
     runs-on: ubuntu-24.04
@@ -143,7 +160,16 @@ jobs:
         run: bun run check:native-architecture
       - name: Web complexity ratchet
         run: bun run check:web-complexity
+      - name: Convex function contracts
+        # A Convex deploy reaches agent turns still running on an older web deployment, scheduled functions and open
+        # tabs at once, so functions may be added to but not changed incompatibly (internal/develop/convex-workflow.md).
+        env:
+          CONVEX_CONTRACT_BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
+        run: bun run check:convex-contract
       - name: Audit production dependencies
+        # Fails only for problems this change adds. dependency-audit.yml checks everything on main daily.
+        env:
+          AUDIT_BASE_SHA: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha || github.event.before }}
         run: bun run security:audit
 
   typecheck:
@@ -210,6 +236,9 @@ jobs:
             next-v1-${{ runner.os }}-${{ hashFiles('bun.lock', 'next.config.*', 'tsconfig.json') }}-
       - name: Build
         run: bun run build
+      # Prerendered shells on nonce paths may only inline allowed scripts, or the nonce CSP blocks hydration.
+      - name: Verify static shell inline scripts
+        run: bun run check:static-shell-scripts
       # Only main seeds the compiler cache. PR and merge-queue saves are scoped to
       # their own refs, cannot help other PRs and evicted main's caches.
       - name: Save Next.js compiler cache

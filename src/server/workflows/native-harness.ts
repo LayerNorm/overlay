@@ -2,6 +2,7 @@ import { harnessExecutionFailureReason } from '@/server/harness/execution-failur
 import { createHook, FatalError, getWorkflowMetadata } from 'workflow'
 import { start } from 'workflow/api'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
+import { readNativeHarnessJob } from '@/server/harness/native-tool-steps'
 import { createNativeHarnessTools } from '@/server/harness/native-tools'
 import { authorizeNativeHarnessExecution, renewNativeHarnessWait, createNativeHarnessExecutionPorts } from '@/server/harness/native-ports'
 import { createHarnessWaitPorts } from '@/server/harness/waits'
@@ -85,6 +86,7 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
     if (owns) await attachNativeHarnessDelivery(access)
     // The thread's chosen folders are copied onto its computer before the model starts.
     const workNote = await prepareThreadWork(access, input.context, owns)
+    const instructions = instructionsWithWork(input.instructions, workNote)
     const execution = { access, context: input.context }
     const ports = createNativeHarnessExecutionPorts(execution, {
       ...createHarnessWaitPorts({
@@ -93,6 +95,7 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
         projectWait: projection => projectNativeHarnessWait(access, projection),
       }),
       readChild: childRunId => readHarnessChild(access, childRunId),
+      readJob: job => readNativeHarnessJob(execution, job),
       readAssignmentResult: childRunId => readNativeAssignmentResult(access, childRunId),
       readAssignmentIssues: () => readNativeAssignmentIssues(access),
       readAssignmentChild: assignmentId => readNativeAssignmentChild(access, assignmentId),
@@ -105,7 +108,7 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
         const child = await admitNativeHarnessChild(execution, delegation, toolCallId)
         if ('rejected' in child) return child
         const snapshot = await readHarnessChild(access, child.id)
-        await startNativeHarnessChild(access, nativeHarnessChildInput(input, snapshot))
+        await startNativeHarnessChild(access, nativeHarnessChildInput({ ...input, instructions }, snapshot))
         return child
       },
       recordToolResult: async event => {
@@ -120,7 +123,8 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
     const tools = createNativeHarnessTools({ access, context: input.context, definitions: input.definitions })
     activeToolNames = new Set([...activeToolNames, ...Object.keys(tools)])
     result = await runOverlayHarness({
-      instructions: instructionsWithWork(input.instructions, workNote),
+      completionCheck: true,
+      instructions,
       messages: input.messages, settings: input.settings,
       continuation: input.continuation,
       model: { modelId: input.context.modelId, credentialOwnerId: access.actorUserId,

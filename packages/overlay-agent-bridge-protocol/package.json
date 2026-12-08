@@ -1,8 +1,8 @@
 {
   "name": "@layernorm/overlay-agent-bridge-protocol",
-  "version": "0.7.0",
+  "version": "0.13.0",
   "description": "Enrollment, signed host request and local tool contracts for the Overlay Agent Host.",
-  "license": "AGPL-3.0-only",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/LayerNorm/overlay.git",
@@ -21,6 +21,21 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./run-questions": {
+      "types": "./dist/run-questions.d.ts",
+      "import": "./dist/run-questions.js",
+      "default": "./dist/run-questions.js"
+    },
+    "./command-output-text": {
+      "types": "./dist/command-output-text.d.ts",
+      "import": "./dist/command-output-text.js",
+      "default": "./dist/command-output-text.js"
+    },
+    "./run-plan": {
+      "types": "./dist/run-plan.d.ts",
+      "import": "./dist/run-plan.js",
+      "default": "./dist/run-plan.js"
     }
   },
   "files": [

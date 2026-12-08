@@ -23,10 +23,16 @@ test('a plan is settled only once the response has ended with every step finishe
   assert.equal(isRunPlanSettled([], 'ended'), false)
 })
 
-test('shows where a response stopped', () => {
+test('an ended response folds its plan to the header, which opens it', () => {
   const markup = render(unfinished, 'ended')
-  assert.match(markup, /stopped/)
-  assert.match(markup, /Step c/)
+  assert.match(markup, /1 of 3 done/)
+  assert.match(markup, /aria-expanded="false"/)
+  assert.doesNotMatch(markup, /Step c/)
+})
+
+test('a running plan stays open and is not a toggle', () => {
+  const markup = render(unfinished, 'active')
+  assert.doesNotMatch(markup, /aria-expanded/)
 })
 
 test('shows which step is waiting for an answer', () => {

@@ -3,7 +3,8 @@
 An agent thread runs in one of two places: on the computer the desktop app is open on ("local", shown as **This
 computer**) or in the **Cloud**. It works in one folder or in none. Both are chosen before the thread's first message
 and fixed after it. Overlay copies only a chosen Overlay Files folder onto the computer when a run starts and saves
-changes back to Files when the run ends. Design: `internal/plans/mockups/local-and-cloud.html`. Plan: `internal/plans/FILES_ON_COMPUTERS_PLAN.md`. Later work (an `/overlay` mount, Google Drive folders,
+changes back to Files when the run ends. A thread on this computer is the desktop app's own agent loop
+(`private-threads.md`); a cloud thread can use one of the person's computers after asking (`local-computer.md`). Later work (an `/overlay` mount, Google Drive folders,
 workspace computers) is in `todos.md`.
 
 ## Pieces
@@ -16,12 +17,22 @@ workspace computers) is in `todos.md`.
 | Copy in and save back | `src/server/agents/thread-work/folder-copy.ts`, `thread-work-service.ts` |
 | Run hooks | `src/server/harness/thread-work-steps.ts` in `nativeHarnessWorkflow`; the stop route saves a stopped run |
 | Agent instructions | `src/server/agents/thread-work/thread-work-prompt.ts`, added by `native-workflow-input-builder.ts` |
+| Project instructions (`AGENTS.md`) | bridge protocol `project-instructions.ts`; `src/server/agents/thread-work/project-instructions.ts`; Agent Host `local-project-instructions.ts` |
 | GitHub App | `src/server/integrations/github/github-app.ts`, `/api/v1/github/*`, `convex/integrations/githubInstallations.ts` |
 | UI | `src/features/chat/components/thread-work/` (`useThreadWork`, the footer and + menu rows, the read-only notice, summary card) |
 | This computer | `src/components/desktop/this-computer.ts` and `useThisComputer.ts` (connect, choose and remove folders), `src/features/settings/components/DesktopLocalComputerSettings.tsx` |
 
 ## Decisions
 
+- **`AGENTS.md` is loaded for every folder**, synced or private, from the project root (the nearest parent with `.git`)
+  down to the folder. Synced runs read it after the folders are copied or cloned; private threads read it again each
+  turn. Agents a run starts get it too. All files together get 32,000 characters, and a file that is cut says so.
+- **It can't change any rule.** It is marked as guidance from the project, below the person, the agent's own
+  instructions and Overlay's rules, and can't close its own block. This is wording for the model: tool grants,
+  approvals and folder limits are still enforced in code.
+- **It never reads outside the folders.** On a person's computer, parents are read only inside approved folders. A link
+  works only if it stays inside them, or inside the cloned or copied folder in the cloud. A file that can't be read is
+  left out and never stops the run.
 - **Only the chosen folder is copied.** Never the whole workspace. A thread holds up to five folders; the UI picks one.
 - **Overlay copies, the computer holds no Overlay credential.** The server writes files through the computer's
   file API and reads changes back the same way.
@@ -48,14 +59,19 @@ workspace computers) is in `todos.md`.
   the computer is `{ kind: 'mac', environmentId }` and its folders are `source: 'mac'`.
 - **Fixed after the first message.** `agents/threadWork:set` refuses any change once the thread has a message
   (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. The UI shows plain labels instead of menus.
+- **Refusals say why.** Production Convex shows every refusal as "Server Error" and sends the reason only as the
+  error's `data`, so the UI reads it through `threadWorkErrorText`, which turns codes such as
+  `THREAD_WORK_MAC_UNAVAILABLE` into plain sentences.
 - **Where the choice is made.** The desktop app shows "Runs on" and the folder under the message box; a new thread
-  defaults to this computer once it has connected, and to the cloud before that. The web shows nothing under the
-  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder"); a
+  defaults to this computer once it has connected, and to the cloud before that. A cloud thread with nothing chosen
+  counts as new, so choosing Cloud saves `{ kind: 'cloud' }` even though it runs the same; otherwise the desktop app
+  moves it back to this computer. The web shows nothing under the
+  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which
+  opens the same folder rows as the desktop app); a
   chosen folder shows as a small removable label.
-- **A local thread continues only on its computer.** It is saved to the cloud like every thread, so it can be read
-  anywhere, but in a browser or on another computer a notice naming its computer replaces the message box. This is a
-  UI rule, not a permission: remote control, several computers and sync are later work (`todos.md`, "Computers and
-  remote control").
+- **A thread on this computer continues only there.** With Sync on it can be read anywhere, and elsewhere a note
+  naming its computer replaces the message box, with **Continue in the cloud** (`private-threads.md`, Sync). A cloud
+  thread shows **Uses <computer>** once it has used one.
 - **Connecting needs no setup step.** Choosing "This computer" or a folder connects the computer: the desktop app
   starts its bundled host and the web app approves the enrollment whose phrase that host printed, for the work folder
   `~/Overlay Files`. Folders are chosen in the system's folder dialog (`localComputer.chooseFolder`); choosing is the
@@ -68,8 +84,8 @@ workspace computers) is in `todos.md`.
   retries, so a folder chosen a moment ago works on the thread's first message.
 - **A computer is personal.** Only the person who connected a computer can choose it or its folders, and a run uses
   it only when that person started the run. A workspace agent never uses a teammate's computer.
-- **Copy to Overlay Files** copies a folder on the computer into Files once, so cloud threads can use it. It is not
-  kept in sync.
+- **A folder on the computer reaches Files only through Sync.** "Thread and folder" mirrors it into one Files folder
+  after each turn (`mirror-to-files`); the one-time Copy to Overlay Files was removed.
 - **GitHub repositories are cloned on the cloud computer only**, into `~/workspace/<repo>`, with an installation token
   limited to that repository that expires within an hour. The token sits in `/tmp/overlay-github/<owner>/<repo>.token`, one per repository, for a
   git credential helper and is removed when the run's folders are saved. The agent is told to branch and open a pull
@@ -80,8 +96,8 @@ workspace computers) is in `todos.md`.
 - **Cloud computer and Local computer are separate tool groups.** Cloud computer (`computer`) gives an agent a paid
   cloud machine and is opt-in. Local computer (`local_computer`, stored as `capability:local_computer`) lets it use
   the person's own computer, costs nothing and is on for new agents and the default agent. It grants the computer
-  tools only to a thread its owner set to run on their own computer (`localThreadComputerToolIds`); workspace policy
-  and approvals still apply. Without it "This computer" is disabled in Runs on. Agents saved before the group existed
+  tools to every thread of the person's (`localThreadComputerToolIds`); a cloud thread asks before its first call
+  reaches the computer (`local-computer.md`), and workspace policy and approvals still apply. Without it "This computer" is disabled in Runs on. Agents saved before the group existed
   don't name it: after the Convex sync that ships it, run `npx convex run migrations/grantLocalComputer:run` once on
   that deployment (idempotent, self-continuing; `'{"dryRun":true}'` first). It turns the group on for every agent that
   can already edit files and leaves read-only agents alone.

@@ -1,7 +1,7 @@
 {
   "name": "overlay-mobile",
   "version": "1.0.0",
-  "license": "AGPL-3.0-or-later",
+  "license": "BUSL-1.1",
   "main": "expo-router/entry",
   "scripts": {
     "eas-build-pre-install": "node scripts/prepare-eas-workspace.cjs",
@@ -28,6 +28,7 @@
     "@expo/metro-runtime": "~55.0.10",
     "@expo/ui": "~55.0.12",
     "@expo/vector-icons": "^15.0.3",
+    "@layernorm/overlay-agent-bridge-protocol": "workspace:*",
     "@overlay/api-client": "workspace:*",
     "@overlay/app-core": "workspace:*",
     "@overlay/chat-core": "workspace:*",

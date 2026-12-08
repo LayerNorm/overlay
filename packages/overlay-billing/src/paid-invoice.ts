@@ -5,6 +5,8 @@ export type PaidInvoice = {
   status?: string | null
   currency?: string
   amount_paid?: number
+  total?: number
+  amount_due?: number
   billing_reason?: string | null
   customer?: StripeReference
   parent?: { subscription_details?: { subscription?: StripeReference } | null } | null
@@ -26,7 +28,8 @@ export function stripeReferenceId(value: StripeReference | undefined): string | 
 function isRecurringInvoice(invoice: PaidInvoice, expected: { customerId: string; subscriptionId: string }): boolean {
   return invoice.status === 'paid'
     && invoice.currency === 'usd'
-    && ['subscription_create', 'subscription_cycle'].includes(invoice.billing_reason ?? '')
+    // `subscription_update` is a trial ended early. A plan change's invoice has prorated lines, which never fund.
+    && ['subscription_create', 'subscription_cycle', 'subscription_update'].includes(invoice.billing_reason ?? '')
     && stripeReferenceId(invoice.customer) === expected.customerId
     && stripeReferenceId(invoice.parent?.subscription_details?.subscription) === expected.subscriptionId
 }
@@ -35,6 +38,19 @@ function invoiceLine(invoice: PaidInvoice) {
   return invoice.lines?.has_more || invoice.lines?.data?.length !== 1
     ? null
     : invoice.lines.data[0] ?? null
+}
+
+/**
+ * What the customer paid for the invoice: the charge plus any customer balance Stripe applied (credit from a
+ * downgrade). A discount lowers the total itself, so it never counts as paid.
+ */
+function invoicePaidCents(invoice: PaidInvoice): number | undefined {
+  const paid = invoice.amount_paid
+  if (!Number.isFinite(paid)) return undefined
+  const fromBalance = Number.isFinite(invoice.total) && Number.isFinite(invoice.amount_due)
+    ? Math.max(0, invoice.total! - invoice.amount_due!)
+    : 0
+  return paid! + fromBalance
 }
 
 function invoiceAmount(line: NonNullable<ReturnType<typeof invoiceLine>>, expected: { priceId: string; unitAmountCents?: number }, amountPaid: number | undefined) {
@@ -66,7 +82,7 @@ export function paidInvoiceFunding(invoice: PaidInvoice, expected: {
   if (!isRecurringInvoice(invoice, expected)) return null
   const line = invoiceLine(invoice)
   if (!line) return null
-  const amount = invoiceAmount(line, expected, invoice.amount_paid)
+  const amount = invoiceAmount(line, expected, invoicePaidCents(invoice))
   const period = invoicePeriod(line)
   if (!amount || !period) return null
   return {

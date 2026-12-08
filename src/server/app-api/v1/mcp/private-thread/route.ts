@@ -5,11 +5,15 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { McpOAuthError } from '@/server/mcp/McpAccessService'
 import { mcpBaseUrl, mcpUrls } from '@/server/mcp/mcp-http'
 import { privateThreadTier } from '@/server/mcp/private-thread-tools'
+import { privateThreadRenewalRefusal, privateThreadRenewalSchema } from '@/server/private-threads/renewal'
 import { mcpRouteError, NO_STORE } from '../shared'
 
 const bodySchema = z.object({
   workspaceId: z.string().min(1).max(256),
   agentId: z.string().min(1).max(256),
+  renewal: privateThreadRenewalSchema.optional(),
+  /** False when the person turned Memory off in this thread's + menu. */
+  memory: z.boolean().optional(),
 }).strict()
 
 /**
@@ -21,15 +25,17 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
   try {
     const parsed = bodySchema.safeParse(context.parsedJson)
     if (!parsed.success) throw new McpOAuthError('invalid_request', 'Choose a workspace and an agent.')
-    const { workspaceId, agentId } = parsed.data
+    const { workspaceId, agentId, renewal, memory } = parsed.data
     const userId = context.auth.userId
     const server = getOverlayServerContext()
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
     const [{ token, expiresAt }, tier] = await Promise.all([
-      server.mcpAccess.issuePrivateThreadToken({ userId, workspaceId, agentId: agent.id }),
+      server.mcpAccess.issuePrivateThreadToken({ userId, workspaceId, agentId: agent.id, ...(memory === false ? { memory } : {}) }),
       privateThreadTier({ userId, workspaceId }),
     ])
+    const refused = renewal && await privateThreadRenewalRefusal({ renewal, userId, workspaceId, tier })
+    if (refused) return NextResponse.json({ error: refused.message, code: refused.code }, { status: refused.status, headers: NO_STORE })
     return NextResponse.json({ url: mcpUrls(mcpBaseUrl(request)).resource, token, expiresAt, tier }, { headers: NO_STORE })
   } catch (error) {
     return mcpRouteError(error)

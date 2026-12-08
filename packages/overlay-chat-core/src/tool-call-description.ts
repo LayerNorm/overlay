@@ -37,10 +37,17 @@ const VERBS = {
   edited: tense('Editing', 'Edited'),
   wrote: tense('Writing', 'Wrote'),
   opened: tense('Opening', 'Opened'),
+  viewed: tense('Viewing', 'Viewed'),
   screenshot: tense('Taking a screenshot', 'Took a screenshot'),
   savedNote: tense('Saving note', 'Saved note'),
   generated: tense('Generating', 'Generated'),
   saved: tense('Saving', 'Saved'),
+  clicked: tense('Clicking', 'Clicked'),
+  typed: tense('Typing', 'Typed'),
+  chose: tense('Choosing', 'Chose'),
+  waited: tense('Waiting', 'Waited'),
+  checked: tense('Checking', 'Checked'),
+  explored: tense('Exploring', 'Explored'),
 } as const
 
 function verbFor(word: Tense, phase: ToolLabelPhase): string {
@@ -192,6 +199,11 @@ type CallContext = {
 }
 
 const target = (value: string) => clip(value, TARGET_DISPLAY_LIMIT)
+function waitLength(seconds: number): string {
+  const [count, unit] = seconds < 60 ? [Math.round(seconds), 'second'] as const : [Math.round(seconds / 60), 'minute'] as const
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
+}
+
 const inputString = (call: CallContext, ...keys: string[]) => pickFirstStringFromInput(call.input, keys)
 
 function describeCommandCall(call: CallContext, raw: string | null): ToolCallDescription | null {
@@ -209,13 +221,14 @@ function describeComputerWrite(call: CallContext): ToolCallDescription | null {
   const path = inputString(call, 'path')
   if (!path) return null
   const { output, succeeded } = call
-  const contents = typeof call.input?.contents === 'string' ? call.input.contents : ''
+  // Long contents aren't kept in a saved reply, and no contents is not the same as an empty file.
+  const contents = typeof call.input?.contents === 'string' ? call.input.contents : null
   const created = output?.created === true
   const counted = typeof output?.linesAdded === 'number' && typeof output?.linesRemoved === 'number'
   const stats = !succeeded ? {}
     : counted ? { added: output!.linesAdded as number, removed: output!.linesRemoved as number }
-      : created ? { added: lineCount(contents), removed: 0 } : {}
-  const word = !succeeded ? VERBS.wrote : created ? VERBS.created : output?.created === false ? VERBS.edited : VERBS.wrote
+      : created && contents !== null ? { added: lineCount(contents), removed: 0 } : {}
+  const word = call.toolName === 'computer_edit_file' ? VERBS.edited : !succeeded ? VERBS.wrote : created ? VERBS.created : output?.created === false ? VERBS.edited : VERBS.wrote
   return call.make(word, { target: target(basename(path)), title: path, ...stats })
 }
 
@@ -256,6 +269,24 @@ function describeApiRun(call: CallContext): ToolCallDescription | null {
   })
 }
 
+/** The person's own Chrome. The extension reports the element's label, so a finished row names what was used. */
+function describeChromeBrowser(call: CallContext): ToolCallDescription | null {
+  const action = inputString(call, 'action')
+  const url = inputString(call, 'url')
+  const result = record(call.output?.result)
+  const label = typeof result?.label === 'string' && result.label ? `“${clip(result.label, 48)}”` : undefined
+  if ((action === 'new_tab' || action === 'navigate') && url) {
+    return call.make(VERBS.opened, { target: target(url.replace(/^https?:\/\//, '').replace(/\/$/, '')), title: url })
+  }
+  if (action === 'click') return call.make(VERBS.clicked, { target: label ?? 'on the page' })
+  if (action === 'type') return call.make(VERBS.typed, { target: label ? `in ${label}` : 'on the page' })
+  if (action === 'select') return call.make(VERBS.chose, { target: clip(inputString(call, 'value') ?? 'an option', 48), ...(label ? { detail: `in ${label}` } : {}) })
+  if (action === 'snapshot' || action === 'read_text') {
+    return call.make(VERBS.read, { target: typeof result?.title === 'string' && result.title ? clip(result.title, 60) : 'the page' })
+  }
+  return null
+}
+
 const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription | null> = {
   search_apis: (call) => {
     const query = inputString(call, 'query')
@@ -277,6 +308,40 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
     return path ? call.make(VERBS.read, { target: target(basename(path)), title: path }) : null
   },
   computer_write_file: describeComputerWrite,
+  computer_edit_file: describeComputerWrite,
+  computer_search: (call) => {
+    const path = inputString(call, 'path')
+    const pattern = inputString(call, 'pattern')
+    const glob = inputString(call, 'glob')
+    const where = path ? target(basenameOrPath(path)) : '.'
+    if (pattern) return call.make(VERBS.searched, { target: where, detail: `for “${clip(pattern, 48)}”`, ...(path ? { title: path } : {}) })
+    return call.make(VERBS.listed, { target: where, ...(glob ? { detail: clip(glob, 48) } : {}), ...(path ? { title: path } : {}) })
+  },
+  computer_check: (call) => {
+    const paths = Array.isArray(call.input?.paths) ? call.input.paths.filter((path): path is string => typeof path === 'string') : []
+    const checked = typeof call.output?.checked === 'number' ? call.output.checked : paths.length
+    const errors = call.output?.errors
+    const what = paths.length === 1 ? target(basename(paths[0]!)) : checked ? `${checked} files` : 'changed files'
+    return call.make(VERBS.checked, {
+      target: what,
+      ...(paths.length === 1 ? { title: paths[0] } : {}),
+      ...(call.succeeded && typeof errors === 'number' ? { detail: errors ? `${errors} ${errors === 1 ? 'error' : 'errors'}` : 'no errors' } : {}),
+    })
+  },
+  explore: (call) => {
+    const question = inputString(call, 'question')
+    return call.make(VERBS.explored, question ? { target: clip(question.replace(/\s+/g, ' '), 60), title: question } : {})
+  },
+  harness_wait: (call) => {
+    const waited = call.output?.waitedSeconds
+    if (typeof waited === 'number') return call.make(VERBS.waited, { target: waitLength(waited) })
+    const seconds = call.input?.seconds
+    return call.make(VERBS.waited, typeof seconds === 'number' ? { target: `up to ${waitLength(seconds)}` } : {})
+  },
+  computer_view_image: (call) => {
+    const path = inputString(call, 'path')
+    return path ? call.make(VERBS.viewed, { target: target(basename(path)), title: path }) : null
+  },
   computer_list_files: (call) => {
     const path = inputString(call, 'path')
     return call.make(VERBS.listed, path ? { target: target(basenameOrPath(path)), title: path } : { target: '.' })
@@ -286,6 +351,7 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
     return url ? call.make(VERBS.opened, { target: target(url.replace(/^https?:\/\//, '').replace(/\/$/, '')), title: url }) : null
   },
   computer_screenshot: call => call.make(VERBS.screenshot),
+  chrome_browser: describeChromeBrowser,
   computer_recording: (call) => {
     const action = inputString(call, 'action')
     if (action === 'annotate') {

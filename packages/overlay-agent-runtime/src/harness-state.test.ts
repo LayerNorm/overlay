@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   admitHarnessChild, admitHarnessNamedChild, assertHarnessRunnable, blockHarness, checkpointHarness, createHarnessSnapshot,
-  currentHarnessContext, finishHarness, harnessCompletionIssues, recordHarnessEvidence, recordHarnessReceipt, recordHarnessChildReceipt,
+  finishHarness, harnessCompletionIssues, recordHarnessEvidence, recordHarnessReceipt, recordHarnessChildReceipt,
   replaceHarnessPlan, settleHarnessChild, terminateHarness, transitionHarnessStep, type HarnessChild, type HarnessEvidence,
   type HarnessPlanInput, type HarnessReceipt,
   claimHarnessExecution, hasRunnableHarnessMilestones, waitForHarnessChildren, resumeHarness, recordHarnessDiagnostic,
@@ -29,7 +29,7 @@ test('a rejection receipt cannot conceal consumed tokens or unknown costs', () =
 })
 const make = () => createHarnessSnapshot({ runId: 'root', goal: 'Produce a checked report', constraints: [], policy: {
   actorUserId: 'user', allowedToolIds: ['read', 'write'], requiresPlan: true,
-  deadlineAt: 10_000, maxCostMicros: 100,
+  deadlineAt: 10_000, executionPolicyVersion: 2, spendingMode: 'none', maxCostMicros: 0,
 } }, now)
 
 test('compaction transitions are replay-safe and never replace an unrelated reservation', () => {
@@ -195,9 +195,7 @@ const childRunState = (parent: ReturnType<typeof make>, runId: string, at: numbe
 test('workspace-funded roots and children settle usage beyond legacy allocations', () => {
   let parent = make()
   parent.policy.workspaceId = 'workspace'
-  parent.policy.executionPolicyVersion = 2
   parent.policy.spendingMode = 'workspace'
-  parent.policy.maxCostMicros = 0
   parent = replaceHarnessPlan(parent, steps, now)
   parent = admitHarnessChild(parent, child('first', 'read', 0), now)
   const receipt = (id: string, costMicros: number): HarnessReceipt => ({
@@ -279,7 +277,7 @@ test('a dispatch marker holds no money and never limits delegation or later call
 test('a cancelled child retains its unresolved model liability until the matching receipt arrives', () => {
   const parent = admitHarnessChild(replaceHarnessPlan(make(), steps, now), child('first', 'read', 60), now)
   let worker = createHarnessSnapshot({ runId: 'first', rootRunId: 'root', parentRunId: 'root', depth: 1,
-    goal: 'Read source', constraints: [], policy: { ...parent.policy, allowedToolIds: ['read'], requiresPlan: false, maxCostMicros: 60 },
+    goal: 'Read source', constraints: [], policy: { ...parent.policy, allowedToolIds: ['read'], requiresPlan: false, maxCostMicros: 0 },
   }, now)
   worker = reserveHarnessModel(worker, 'model:0', 0, now)
   worker = bindHarnessModelDispatch(worker, 'model:0', { modelId: 'model', billingReservationId: null }, now)
@@ -489,7 +487,6 @@ test('telemetry is not progress and compaction does not count as continuation st
     reasoningTokens: 0, cacheReadTokens: 100, cacheWriteTokens: 0, costMicros: 0, contextWindow: 1_000,
   }, now)
   assert.equal(state.usage.inputTokens, 400)
-  assert.equal(currentHarnessContext(state).occupancy, 0.2)
   assert.equal(state.progressRevision, 0)
   assert.equal(recordHarnessReceipt(state, state.latestReceipt!, now), state)
   state = checkpointHarness(state, 'No change', now)
@@ -685,7 +682,7 @@ test('joining a child charges usage once and preserves authority', () => {
   state = admitHarnessChild(state, { ...child('first', 'read', 60), allowedToolIds: ['read', 'write'] }, now)
   let worker = createHarnessSnapshot({ runId: 'first', rootRunId: 'root', parentRunId: 'root', depth: 1,
     goal: 'Read source', constraints: [], policy: {
-      ...state.policy, allowedToolIds: ['read'], requiresPlan: false, maxCostMicros: 50,
+      ...state.policy, allowedToolIds: ['read'], requiresPlan: false, maxCostMicros: 0,
     },
   }, now)
   worker = recordHarnessReceipt(worker, { id: 'call', modelId: 'model', provider: 'provider', inputTokens: 100,
@@ -722,7 +719,7 @@ test('child receipts join without double counting and reconcile after cancellati
   assertHarnessRunnable(parent, now)
 
   let worker = createHarnessSnapshot({ runId: 'first', parentRunId: 'root', rootRunId: 'root', depth: 1,
-    goal: 'Read source', constraints: [], policy: { ...parent.policy, requiresPlan: false, maxCostMicros: 60 },
+    goal: 'Read source', constraints: [], policy: { ...parent.policy, requiresPlan: false, maxCostMicros: 0 },
   }, now)
   worker.policy.allowedToolIds = ['read']
   worker = finishHarness(recordHarnessReceipt(worker, receipt, now), now)

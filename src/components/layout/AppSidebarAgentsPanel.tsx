@@ -50,7 +50,7 @@ import { AgentThreadActivityProvider, useAgentActivityMap, useAgentThreadActivit
 import { AgentActivitySummary } from './sidebar/ThreadActivityIndicator'
 import { hasThreadActivity } from '@/shared/agents/thread-activity'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
-import { useMutation, useQueries } from 'convex/react'
+import { useMutation, useQueries, useQuery } from 'convex/react'
 import { useLocalThreadList } from '@/components/desktop/useLocalThreads'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -83,6 +83,8 @@ function bundleThreadTitle(bundle: AgentBundleMap[string] | undefined, conversat
 function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]) {
   // Private threads come from the desktop app, never from Convex (internal/develop/private-threads.md).
   const { threads: privateThreads } = useLocalThreadList(workspaceId)
+  // Synced threads from the person's other computers: readable here, and continued in the cloud.
+  const copies = useQuery(api.agents.localThreadCopies.list, workspaceId ? { workspaceId } : 'skip')
   const agentIdsKey = JSON.stringify(agentIds)
   const queries = useMemo(() => {
     const ids: string[] = JSON.parse(agentIdsKey)
@@ -115,14 +117,23 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
       ...thread,
       title: mergeChatTitle(titleOverrides[thread.conversationId] ?? thread.title, thread.title),
     }))
-    const local = (privateThreads ?? []).filter((thread) => thread.agentId === agentId).map((thread) => ({
-      conversationId: thread.id, title: thread.title, lastModified: thread.updatedAt, createdAt: thread.createdAt, isMain: false,
-    }))
+    const here = (privateThreads ?? []).filter((thread) => thread.agentId === agentId)
+    const hereIds = new Set(here.map((thread) => thread.id))
+    const local = [
+      ...here.map((thread) => ({
+        conversationId: thread.id, title: thread.title, lastModified: thread.updatedAt, createdAt: thread.createdAt, isMain: false,
+        ...(copies?.some((copy) => copy.localThreadId === thread.id) ? { synced: true } : {}),
+      })),
+      ...(copies ?? []).filter((copy) => copy.agentId === agentId && !hereIds.has(copy.localThreadId)).map((copy) => ({
+        conversationId: copy.localThreadId, title: copy.title, lastModified: copy.updatedAt, createdAt: copy.updatedAt, isMain: false,
+        synced: true,
+      })),
+    ]
     return [agentId, {
       ...result,
       threads: local.length ? [...synced, ...local].sort((a, b) => b.lastModified - a.lastModified) : synced,
     }]
-  })), [privateThreads, queries, results, titleOverrides])
+  })), [copies, privateThreads, queries, results, titleOverrides])
   return { bundles }
 }
 
@@ -634,8 +645,10 @@ export function AgentsInlinePanel({
     const params = new URLSearchParams(searchParams.toString())
     params.delete('view')
     params.delete('scope')
-    const route = buildWorkspaceHref(workspaceId, pathname, correctView)
-    router.replace(`${route}${params.size ? `?${params.toString()}` : ''}`)
+    const query = params.toString()
+    // The href builder merges the link's own query with the scope it adds; appending it afterwards produced
+    // `?scope=workspace?agent=…`, which lost the agent.
+    router.replace(buildWorkspaceHref(workspaceId, `${pathname}${query ? `?${query}` : ''}`, correctView))
   }, [loading, activeAgentId, agents, viewerPrincipalId, searchParams, router, pathname, buildWorkspaceHref, workspaceId])
 
   function renderAgent(agent: WorkspaceAgentDirectoryItem) {

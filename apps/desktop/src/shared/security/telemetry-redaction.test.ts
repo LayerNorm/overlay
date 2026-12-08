@@ -23,6 +23,15 @@ describe('telemetry redaction', () => {
     })
   })
 
+  it('removes private thread IDs wherever they appear', () => {
+    const id = 'private_0123456789abcdef01234567'
+    const redacted = redactTelemetryValue({
+      from: `https://overlay.works/app/agents?id=${id}`,
+      detail: `Could not open thread ${id}`
+    })
+    expect(JSON.stringify(redacted)).not.toContain('private_')
+  })
+
   it('drops Sentry user and request payload fields', () => {
     const redacted = redactSentryEvent({
       user: { id: 'user-1' },

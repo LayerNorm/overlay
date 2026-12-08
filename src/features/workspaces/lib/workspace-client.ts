@@ -128,6 +128,23 @@ export const workspaceManagementClient: WorkspaceManagementClient = {
     )
   },
 
+  async changeBillingPlan(workspaceId, input) {
+    return await workspaceMutation(
+      workspaceId,
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/billing/plan`,
+      'POST',
+      input,
+    )
+  },
+
+  async startPlanNow(workspaceId) {
+    return await workspaceMutation(
+      workspaceId,
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/billing/start-plan`,
+      'POST',
+    )
+  },
+
   async grantPreviewTestPlan(workspaceId) {
     return await workspaceMutation(
       workspaceId,

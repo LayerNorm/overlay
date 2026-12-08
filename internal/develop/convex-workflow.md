@@ -65,6 +65,11 @@ keeps new admissions closed during web-first deployment until the journal and
 safe-diagnostic backend contract is available. Existing run records without
 `publicProgressVersion: 1` do not call the new transcript endpoints.
 
+Saved thread summaries and the lookup tools need `threadMemoryRevision:
+thread-memory-v1`. Until Convex returns it, web keeps the old history reads. Other
+errors still stop the turn. Deploying also fills the `search_content` index on
+`conversationMessages`; see [Thread memory](thread-memory.md#release-order).
+
 Complete public traces additionally require `harnessFullTranscriptRevision:
 full-public-v1` before new web admissions. Keep the original markers for pinned
 older executions. Each new settled step stores a gzip-compressed public payload
@@ -82,7 +87,7 @@ a private key-only env file; never pass .env.local or use convex:push:all.
 Sensitive changes use expanded acceptance on their isolated PR preview. The staging lane is retired.
 There is no custom production deployment
 workflow or Vercel deployment token requirement. See
-[Preview and Production QA](./worktree-staging-qa.md) for recovery.
+[Development Workflow](<./Development Workflow.md>) for recovery.
 
 ## Development backend
 
@@ -237,6 +242,28 @@ otherwise chat can try to load the disabled integration provider and fail before
 calling its model. Shared defaults must enable the isolated providers accepted for Preview. Interactive browsing uses the configured Computer provider and its paid-workspace admission, not a separate browser provider.
 Preview and Production variables have separate Vercel targets, and the
 corresponding Convex preview defaults remain separate from customer Production.
+
+## Function contracts
+
+A Convex deploy changes the backend for every caller at once. Agent turns keep running on the web deployment that
+started them, sometimes for hours, so after a deploy they call the new functions with the old arguments. So do
+functions Convex already scheduled and browser tabs still running old code. Functions may therefore grow but not
+change incompatibly.
+
+- **Safe:** a new function, a new optional argument, a wider type (a literal to a string, an id to a string, another
+  union member), internal to public.
+- **Breaks old callers:** removing or renaming a function, a new required argument, removing an argument (Convex
+  rejects fields it doesn't list), an optional argument becoming required, a narrower type, changing a query,
+  mutation or action into another kind, and public to internal.
+
+`bun run check:convex-contract` enforces this. `scripts/ci/convex-function-contract.json` records every function's
+kind, visibility and arguments. CI compares the code with that file on the base commit, and pre-push does too when
+Convex changes. After a compatible change, run it with `--write` and commit the file.
+
+To make a breaking change anyway, add the new shape next to the old one, move callers to it, and remove the old one
+in a later release, once no running turn can still use it. Turns waiting for an approval can last days. If the old
+shape truly can't stay, list the function in `scripts/ci/convex-function-contract-allowed.json` with the reason, and
+take the entry out in the next change. Return values aren't checked yet, so don't remove fields that callers read.
 
 ## Expand, migrate, then contract
 
@@ -421,7 +448,7 @@ Use the production script only from the clean canonical `main` worktree after th
 bun run convex:push:prod
 ```
 
-For Preview and Production checks, see [Preview and Production QA](./worktree-staging-qa.md).
+For Preview and Production checks, see [Development Workflow](<./Development Workflow.md>).
 
 ## Runtime inventory during release changes
 

@@ -16,10 +16,20 @@ export function scopeForConversationDetail(conversation: {
   conversationType?: 'personal' | 'dm' | 'channel'
   scope?: 'personal' | 'workspace'
 }): 'personal' | 'workspace' {
-  if (conversation.conversationType === 'dm' || conversation.conversationType === 'channel') {
-    return 'workspace'
-  }
+  // DMs and workspace channels are Workspace; a personal channel lives in its creator's Personal mode.
+  if (conversation.conversationType === 'dm') return 'workspace'
+  if (conversation.conversationType === 'channel') return conversation.scope === 'personal' ? 'personal' : 'workspace'
   return conversation.scope === 'workspace' ? 'workspace' : 'personal'
+}
+
+/** The Chats view that shows a conversation, from its type and scope. */
+export function chatViewForConversationDetail(conversation: {
+  conversationType?: 'personal' | 'dm' | 'channel'
+  scope?: 'personal' | 'workspace'
+}): 'personal' | 'personal-channels' | 'workspace-chats' | 'dms' | 'channels' {
+  if (conversation.conversationType === 'dm') return 'dms'
+  if (conversation.conversationType === 'channel') return conversation.scope === 'personal' ? 'personal-channels' : 'channels'
+  return conversation.scope === 'workspace' ? 'workspace-chats' : 'personal'
 }
 
 export type SoftChatRoute = {

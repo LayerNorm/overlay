@@ -62,7 +62,7 @@ test('revoked surface authorization fails closed before accounting or tools', as
 })
 
 test('artifact reads reauthorize the original tool before fetching private content', async () => {
-  const bytes = serializeHarnessArtifactOutput({ text: 'The persisted document text.' })
+  const bytes = serializeHarnessArtifactOutput({ type: 'text', value: 'The persisted document text.' })
   mocks.readMetadata.mockResolvedValue({
     artifactId: `ha_${'a'.repeat(64)}`, runId: 'run', workflowRunId: 'workflow',
     toolCallId: 'read-1', toolName: 'read_document', digest: 'b'.repeat(64),
@@ -91,7 +91,7 @@ test('artifact reads reauthorize the original tool before fetching private conte
 })
 
 test('tail text reads disclose omitted prefixes and preserve source identity', async () => {
-  const bytes = serializeHarnessArtifactOutput({ text: 'A'.repeat(100) })
+  const bytes = serializeHarnessArtifactOutput({ type: 'text', value: 'A'.repeat(100) })
   mocks.readMetadata.mockResolvedValue({
     artifactId: `ha_${'a'.repeat(64)}`, runId: 'run', workflowRunId: 'workflow',
     toolCallId: 'read-2', toolName: 'read_document', digest: 'c'.repeat(64),

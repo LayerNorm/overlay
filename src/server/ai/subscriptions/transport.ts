@@ -97,6 +97,14 @@ function failedSseEvent(value: Record<string, unknown>) {
   const code = typeof suppliedCode === 'string' && Object.hasOwn(safeErrors, suppliedCode)
     ? suppliedCode
     : 'provider_unavailable'
+  // The person only sees the safe message, so record what the provider actually reported.
+  logger.warn('[subscription] provider ended the response with an error', {
+    eventType: typeof value.type === 'string' ? value.type : undefined,
+    providerCode: typeof suppliedCode === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(suppliedCode) ? suppliedCode : undefined,
+    incompleteReason: response && typeof response === 'object'
+      ? String(((response as Record<string, unknown>).incomplete_details as { reason?: unknown } | undefined)?.reason ?? '').slice(0, 64) || undefined
+      : undefined,
+  })
   const safe = safeErrors[code]!
   return {
     type: 'response.failed',

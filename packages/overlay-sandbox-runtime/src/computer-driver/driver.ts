@@ -1,8 +1,9 @@
 import { COMPUTER_BROWSER_DRIVER_SOURCE } from './browser-driver'
+import { COMPUTER_FILE_DRIVER_SOURCE } from './file-driver'
 import { COMPUTER_TERMINAL_DRIVER_SOURCE } from './terminal-driver'
 import { COMPUTER_RECORDING_DRIVER_SOURCE } from './recording-driver'
 
-export const DRIVER_VERSION = '15'
+export const DRIVER_VERSION = '18'
 
 export const COMPUTER_DRIVER_SOURCE = String.raw`#!/usr/bin/env python3
 import base64
@@ -16,6 +17,7 @@ import re
 import signal
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -98,6 +100,8 @@ def read_display_geometry(required=False):
 
 
 def capabilities():
+    # The server stages file contents here, so the folder must exist before the first save.
+    os.makedirs(FILE_STAGE_ROOT, mode=0o700, exist_ok=True)
     xdotool = shutil.which("xdotool")
     width, height = read_display_geometry()
     screenshot_package, _ = available_screenshot_tool()
@@ -395,6 +399,7 @@ def run_input(request):
 
 
 ${COMPUTER_TERMINAL_DRIVER_SOURCE}
+${COMPUTER_FILE_DRIVER_SOURCE}
 ${COMPUTER_RECORDING_DRIVER_SOURCE}
 ${COMPUTER_BROWSER_DRIVER_SOURCE}
 
@@ -406,6 +411,10 @@ def dispatch(request):
         return terminal_start(request)
     if command == "terminal_read":
         return terminal_read(request)
+    if command == "terminal_write":
+        return terminal_write(request)
+    if command == "file_replace":
+        return file_replace(request)
     if command == "terminal_cancel":
         return terminal_cancel(request)
     if command == "terminal_list":
@@ -430,6 +439,10 @@ def dispatch(request):
         return ensure_browser()
     if command == "browser":
         return run_browser(request)
+    if command == "browser_debug_stop":
+        return browser_debug_stop(request)
+    if command == "browser_debug_serve":
+        return browser_debug_serve()
     if command in ("click", "move", "drag", "type", "key", "scroll"):
         return run_input(request)
     raise DriverError("invalid_input", "Unsupported desktop command.")

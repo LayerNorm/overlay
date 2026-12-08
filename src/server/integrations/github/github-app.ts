@@ -116,6 +116,52 @@ export async function pullRequestsOpenedSince(token: string, repository: string,
     .map(pull => ({ number: pull.number, title: pull.title, url: pull.html_url, branch: pull.head?.ref ?? '' }))
 }
 
+export type GitHubPullRequestState = {
+  state?: string
+  merged?: boolean
+  merged_at?: string | null
+  draft?: boolean
+  title?: string
+  updated_at?: string
+}
+
+/**
+ * One pull request's current state, for threads whose PRs changed outside the thread (internal/develop/agent-thread-ui.md).
+ * Reads with a read-only token for the app's installation on that repository; without one (app not set up or not
+ * installed there) it asks GitHub anonymously, which only public repositories answer. Null when GitHub doesn't say.
+ */
+export async function readPullRequestState(owner: string, repo: string, number: number): Promise<GitHubPullRequestState | null> {
+  const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+  let token: string | null = null
+  if (githubAppConfigured()) {
+    try {
+      const installation = await github<{ id: number }>(`${path}/installation`, { token: appJwt() })
+      const result = await github<{ token: string }>(`/app/installations/${installation.id}/access_tokens`, {
+        method: 'POST', token: appJwt(),
+        body: { repositories: [repo], permissions: { pull_requests: 'read', metadata: 'read' } },
+      })
+      token = result.token
+    } catch (error) {
+      if (!(error instanceof GitHubAppError) || error.code !== 'not_found') throw error
+    }
+  }
+  const response = await fetch(`${API}${path}/pulls/${number}`, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'Overlay',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!response.ok) return null
+  const pull = await response.json() as GitHubPullRequestState
+  return {
+    state: pull.state, merged: pull.merged, merged_at: pull.merged_at, draft: pull.draft,
+    title: pull.title, updated_at: pull.updated_at,
+  }
+}
+
 /** Where people install the app on their account or organization and choose its repositories. */
 export function installPageUrl(): string {
   const { slug } = requireConfig()

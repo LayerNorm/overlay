@@ -60,7 +60,7 @@ function admission(runId: string, conversationId: string, overrides: Partial<Har
       allowedToolIds: ['tool:read', 'tool:write'],
       requiresPlan: true,
       deadlineAt: Date.now() + 60_000,
-      maxCostMicros: 1_000,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
       ...overrides,
     },
     source: { conversationId },
@@ -199,7 +199,7 @@ describe('durable harness runs', () => {
         type: 'record_receipt', receipt: {
           id: 'final', modelId: 'fixture/model', provider: 'fixture', inputTokens: 10, outputTokens: 1,
           reasoningTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, contextWindow: 32_000,
-          costMicros: input.policy.maxCostMicros + 1, costSource: 'provider',
+          costMicros: 1_001, costSource: 'provider',
         },
       })).snapshot
       await expect(apply(convex, input, 'reserve-more', state.revision, {
@@ -600,7 +600,9 @@ describe('durable harness runs', () => {
       metadata: await ctx.db.query('harnessRuns').withIndex('by_runId', q => q.eq('runId', input.runId)).unique(),
     }))
     expect(persisted.planRows).toHaveLength(1)
-    expect(persisted.revisions).toHaveLength(1)
+    // The plan's own rows are the record; a separate history is no longer written.
+    expect(persisted.revisions).toHaveLength(0)
+    expect(fresh?.planRevision).toBe(1)
     expect(JSON.parse(persisted.metadata!.metadataJson)).not.toHaveProperty('plan')
     expect(JSON.parse(persisted.metadata!.metadataJson)).not.toHaveProperty('evidence')
     expect(JSON.parse(persisted.metadata!.metadataJson)).not.toHaveProperty('children')
@@ -933,9 +935,7 @@ describe('durable harness runs', () => {
 
   test('admits children without a fan-out or nesting cap and projects root cancellation without rewriting child state', async () => {
     const convex = convexTest(schema, modules)
-    const input = admission('run-root', await seedConversation(convex), {
-      maxCostMicros: 1_000,
-    })
+    const input = admission('run-root', await seedConversation(convex))
     await admit(convex, input)
     await apply(convex, input, 'root-plan', 0, {
       type: 'replace_plan',
@@ -1333,6 +1333,12 @@ test('message trace retrieval enforces conversation access and reads every page 
   const second = await convex.query(read, { ...args, afterSequence: first.nextSequence })
   expect(second.steps.map((step: { sequence: number }) => step.sequence)).toEqual([10])
   expect(second.nextSequence).toBeNull()
+  const newest = await convex.query(read, { ...args, newestFirst: true, beforeSequence: 8 })
+  expect(newest.steps.map((step: { sequence: number }) => step.sequence)).toEqual(Array.from({ length: 8 }, (_, index) => index))
+  expect(newest.nextSequence).toBeNull()
+  await expect(convex.query(read, { ...args, beforeSequence: 8 })).rejects.toThrow('Invalid transcript cursor.')
+  await expect(convex.query(read, { ...args, newestFirst: true, beforeSequence: -1 })).rejects.toThrow('Invalid transcript cursor.')
+  await expect(convex.query(read, { ...args, newestFirst: true, actorUserId: 'bob' })).rejects.toThrow('CONVERSATION_ACCESS_DENIED')
   await expect(convex.query(read, { ...args, actorUserId: 'bob' })).rejects.toThrow('CONVERSATION_ACCESS_DENIED')
   await expect(convex.query(read, { ...args, workspaceId: 'foreign-workspace' })).rejects.toThrow('WORKSPACE_ACCESS_DENIED')
   await expect(convex.query(read, { ...args, serverSecret: 'wrong' })).rejects.toThrow('Unauthorized')

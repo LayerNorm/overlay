@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { randomUUID } from 'node:crypto'
 import {
   COMPUTER_DRIVER_SOURCE,
   DRIVER_VERSION,
@@ -7,12 +8,13 @@ import {
   type SandboxInstance,
 } from '@overlay/sandbox-runtime'
 import { logger } from '@/server/observability/logger'
-import { browserActionText, type LocalDriverCommand } from '@layernorm/overlay-agent-bridge-protocol'
+import { browserActionText, cloudAgentPrelude, type LocalDriverCommand } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalComputerError } from './local/LocalComputerService'
 import { isLocalHostSandboxInstance, type LocalHostSandboxInstance } from './local/LocalHostSandboxInstance'
 
 const DRIVER_PATH = `/tmp/overlay-computer/driver-${DRIVER_VERSION}.py`
 const SCREENSHOT_PATH = '/tmp/overlay-computer/shot.png'
+const FILE_STAGE_ROOT = '/tmp/overlay-computer/staged'
 const PREPARE_TIMEOUT_MS = 60_000
 const DRIVER_CHECK_TIMEOUT_MS = 10_000
 const DRIVER_ACTION_TIMEOUT_MS = 30_000
@@ -306,8 +308,9 @@ export async function runComputerDriverCommand(
   const requireDesktop = options.requireDesktop !== false
   const timeoutMs = options.timeoutMs ?? DRIVER_ACTION_TIMEOUT_MS
   await ensureDriver(instance, requireDesktop)
+  // Cloud terminal sessions get rg, fd and AI_AGENT like computer_exec. A Mac's host sets its own.
   const request = command === 'terminal_start'
-    ? { ...args, terminalCommand: args.command, command }
+    ? { ...args, terminalCommand: args.command, terminalPrelude: cloudAgentPrelude(), command }
     : { ...args, command }
   let result = await runCommand(instance, request, timeoutMs, options.environment)
   let response: Record<string, unknown>
@@ -345,6 +348,33 @@ export async function runComputerDriverCommand(
 }
 
 /** The user's own computer runs the same commands through its host's native driver; no Python driver is installed. */
+/**
+ * Saves a file on a cloud Computer through the driver, under the lock shared by edits and whole-file writes. With a
+ * revision, it saves only if the file still has it. Without one, it creates or overwrites the file.
+ */
+export async function saveCloudComputerFile(
+  instance: SandboxInstance,
+  input: { path: string; contents: Uint8Array; expectedRevision?: string },
+): Promise<void> {
+  // Also creates the staging folder, as the user that runs the driver.
+  await ensureDriver(instance, false)
+  const stagedName = randomUUID()
+  const { contents, ...target } = input
+  await instance.writeFiles([{ path: `${FILE_STAGE_ROOT}/${stagedName}`, contents }])
+  const result = await runCommand(instance, { command: 'file_replace', stagedName, ...target }, DRIVER_ACTION_TIMEOUT_MS)
+  // The driver always answers with JSON, so no answer means it may have been cut off before or after saving.
+  if (!result?.stdout.trim()) {
+    throw new ComputerDesktopDriverError('save_uncertain', 'The file may or may not have been saved. Read it before trying again.')
+  }
+  responseFromResult(result)
+}
+
+function localDriverError(error: unknown): unknown {
+  return error instanceof LocalComputerError
+    ? new ComputerDesktopDriverError(error.code, error.message, error.missing, error.detail)
+    : error
+}
+
 async function runLocalDriverCommand(
   instance: LocalHostSandboxInstance,
   command: string,
@@ -354,8 +384,7 @@ async function runLocalDriverCommand(
   try {
     response = await instance.driver(command as LocalDriverCommand, args)
   } catch (error) {
-    if (error instanceof LocalComputerError) throw new ComputerDesktopDriverError(error.code, error.message, error.missing, error.detail)
-    throw error
+    throw localDriverError(error)
   }
   if (command !== 'screenshot') return response
   const { imageBase64, ...rest } = response
@@ -419,11 +448,32 @@ export async function openUrl(
 }
 
 
+/**
+ * A takeover blocks recording, then saves control. A browser action can begin until control is saved and then take up
+ * to 120 seconds (`executeComputerBrowser`), so this also leaves three minutes for the takeover itself.
+ */
+const BROWSER_DEBUG_BLOCK_SECONDS = 300
+
+/**
+ * Ends network recording and the changed viewport on a cloud Computer, and deletes what was recorded. `block` keeps
+ * an action that is already under way from starting a new recording. `control` names one takeover: only its own
+ * block is added or removed.
+ */
+export async function stopComputerBrowserDebug(instance: SandboxInstance, input: { block: boolean; control: string }): Promise<void> {
+  await runComputerDriverCommand(instance, 'browser_debug_stop', {
+    blockId: input.control,
+    blockSeconds: input.block ? BROWSER_DEBUG_BLOCK_SECONDS : 0,
+  }, { requireDesktop: false })
+}
+
 export async function runBrowserAction(
   instance: SandboxInstance,
   action: string,
   args: Record<string, unknown> = {},
 ): Promise<{ result: Record<string, unknown>; text: string }> {
+  if (isLocalHostSandboxInstance(instance)) {
+    try { instance.assertBrowserAction(action) } catch (error) { throw localDriverError(error) }
+  }
   await run(instance, 'browser_ensure')
   const result = await run(instance, 'browser', { ...args, action })
   return { result, text: browserActionText(action, args, result) }

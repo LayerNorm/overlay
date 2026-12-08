@@ -1,10 +1,13 @@
 import { v } from 'convex/values'
+import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { mutation, query } from '../_generated/server'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { joinPublicChannels } from '../lib/agentVisibility'
 import { loadScopeContext } from '../lib/resourceScope'
+import { requireTeamsPlan } from '../billing/planTier'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
 import { WORKSPACE_AGENT_CREATURE_SHAPES } from '@overlay/workspace-contracts'
@@ -88,6 +91,10 @@ export const createByServer = mutation({
     await requirePrincipal(ctx, args.workspaceId, args.createdByPrincipalId)
     if (!args.name.trim() || !args.instructions.trim() || !args.modelId.trim()) {
       throw new Error('WORKSPACE_AGENT_INVALID')
+    }
+    // Workspace agents are Teams-only. The default Overlay agent every workspace gets is created by the system.
+    if ((args.visibility ?? 'workspace') === 'workspace' && args.isDefault !== true) {
+      await requireTeamsPlan(ctx, args.workspaceId)
     }
     const duplicate = (
       await ctx.db
@@ -306,10 +313,13 @@ export async function ensureWorkspaceChiefs(
         ?? (oldDefault && oldDefault.agentRole === undefined
           ? await adoptChief(ctx, oldDefault, 'personal_chief', 'personal', owner.userId, args.now)
           : await createPersonalChief(ctx, workspace, owner, args.now))
-      ensured.push(personal.visibility === 'creator'
-        ? personal
-        : (await ctx.db.patch(personal._id, { visibility: 'creator', updatedAt: args.now }),
-          { ...personal, visibility: 'creator' as const, updatedAt: args.now }))
+      // It's private to the principal that made it, and someone invited back after deleting their account has a new one.
+      const visible = { visibility: 'creator' as const, createdByPrincipalId: owner.principalId }
+      if (personal.visibility === visible.visibility && personal.createdByPrincipalId === visible.createdByPrincipalId) ensured.push(personal)
+      else {
+        await ctx.db.patch(personal._id, { ...visible, updatedAt: args.now })
+        ensured.push({ ...personal, ...visible, updatedAt: args.now })
+      }
     }
     return await Promise.all(ensured.map((row) => directoryValue(ctx, row)))
 }
@@ -512,7 +522,10 @@ export const updateByServer = mutation({
     if (movingToWorkspace && (!args.updatedByPrincipalId || args.updatedByPrincipalId !== row.createdByPrincipalId)) {
       throw new Error('WORKSPACE_AGENT_EDIT_FORBIDDEN')
     }
-    if (movingToWorkspace) await assertMemberMayMoveToWorkspace(ctx, row.workspaceId, args.updatedByPrincipalId!)
+    if (movingToWorkspace) {
+      await assertMemberMayMoveToWorkspace(ctx, row.workspaceId, args.updatedByPrincipalId!)
+      await requireTeamsPlan(ctx, row.workspaceId)
+    }
     if (
       row.agentRole !== 'personal_chief' &&
       args.name &&
@@ -762,9 +775,13 @@ export const deleteArchivedByServer = mutation({
       .query('conversations')
       .withIndex('by_workspaceId_agentId', (q) =>
         q.eq('workspaceId', args.workspaceId).eq('agentId', row.agentId)).collect()
+    for (const thread of threads) await forgetThreadSummaries(ctx, thread._id)
     await Promise.all(threads
       .filter((thread) => !thread.deletedAt)
-      .map((thread) => ctx.db.patch(thread._id, { deletedAt: args.now, updatedAt: args.now })))
+      .map(async (thread) => {
+        await ctx.db.patch(thread._id, { deletedAt: args.now, updatedAt: args.now })
+        await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId: thread._id })
+      }))
     return true
   },
 })

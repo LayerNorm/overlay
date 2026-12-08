@@ -25,6 +25,8 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   '/api/auth/convex-policy': ['GET'],
   '/api/auth/desktop-link': ['GET', 'POST'],
   '/api/auth/forgot-password': ['POST'],
+  // Signed-in entry redirect; reads the session and only ever answers with a same-origin 307.
+  '/api/auth/landing': ['GET'],
   '/api/auth/native/authorize': ['POST'],
   '/api/auth/native/exchange': ['POST'],
   '/api/auth/native/refresh': ['POST'],
@@ -56,6 +58,8 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   '/api/oauth/register': ['GET', 'OPTIONS', 'POST'],
   '/api/oauth/token': ['GET', 'OPTIONS', 'POST'],
   '/api/portal': ['POST'],
+  // Scoped bearer-token model relay for private threads on Overlay Desktop — not session auth.
+  '/api/private-threads/model': ['POST'],
   '/api/security/csp-report': ['POST'],
   '/api/share/file/[token]': ['GET'],
   '/api/subscription': ['GET'],

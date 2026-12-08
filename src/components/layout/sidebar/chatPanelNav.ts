@@ -1,4 +1,4 @@
-import { MessageSquare } from 'lucide-react'
+import { Hash, MessageSquare } from 'lucide-react'
 import { getLastChatForView } from '@/shared/chat/last-chat-by-view'
 import { selectConversationForView } from '@/shared/chat/chat-view-navigation'
 import type { ChatListConversation } from '@/shared/chat/chat-list-conversation'
@@ -6,6 +6,7 @@ import { chatsInlineItems } from '@/components/layout/sidebar-nav'
 import type { SecondaryPanelNav } from './AppSidebarSecondaryPanel'
 import { mergeHrefSearchParams } from '@/shared/workspaces/routing'
 import { chatScopeForView } from './appSidebarNav'
+import { chatViewScope } from '@/shared/workspaces/routing'
 import { buildScopedPanelNav } from './scopedPanelNav'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 
@@ -18,7 +19,7 @@ export interface SidebarRouter {
 let chatViewNavigationVersion = 0
 
 /** Reads the viewer's live rooms of one kind (the native room list), or null when unavailable. */
-export type FindRooms = (kind: 'dm' | 'channel') => Promise<readonly ChatListConversation[] | null>
+export type FindRooms = (kind: 'dm' | 'channel', scope?: 'personal' | 'workspace') => Promise<readonly ChatListConversation[] | null>
 
 async function resolveViewConversationId({
   view,
@@ -26,13 +27,13 @@ async function resolveViewConversationId({
   navigationVersion,
   findRooms,
 }: {
-  view: 'dms' | 'channels'
+  view: 'dms' | 'channels' | 'personal-channels'
   activeWorkspaceId: string | null
   navigationVersion: number
   findRooms?: FindRooms
 }): Promise<{ stale: boolean; conversationId: string | null }> {
   try {
-    const rooms = await findRooms?.(view === 'dms' ? 'dm' : 'channel') ?? []
+    const rooms = await findRooms?.(view === 'dms' ? 'dm' : 'channel', view === 'personal-channels' ? 'personal' : 'workspace') ?? []
     if (navigationVersion !== chatViewNavigationVersion) {
       return { stale: true, conversationId: null }
     }
@@ -67,7 +68,17 @@ export async function resolveRecentChatHref(
 }
 
 const WORKSPACE_CHATS_ITEM = { id: 'workspace-chats', label: 'Chats', icon: MessageSquare }
+// Personal mode lists its AI chats as Recents, then the person's own channels.
+const PERSONAL_ITEMS = [
+  { id: 'personal', label: 'Recents', icon: MessageSquare },
+  { id: 'personal-channels', label: 'Channels', icon: Hash },
+]
 const WORKSPACE_CHAT_IDS = new Set(['dms', 'channels'])
+
+function scopedChatPendingId(id: string | null): string | null {
+  if (!id || id.includes(':')) return id
+  return `${chatScopeForView(id)}:${id}`
+}
 
 export function buildChatPanelNav({
 
@@ -103,9 +114,7 @@ export function buildChatPanelNav({
       closeMobileDrawer()
       if (next === chatsView) return
       beginSecondaryNavigation(next)
-      const nextScope: PanelScope = next === 'dms' || next === 'channels' || next === 'activity' || next === 'workspace-chats'
-        ? 'workspace'
-        : 'personal'
+      const nextScope: PanelScope = next === 'activity' ? 'workspace' : chatViewScope(next) ?? 'personal'
       if (next === 'activity') {
         router.push(activeWorkspaceId
           ? buildWorkspaceHref(activeWorkspaceId, '/app/activity', 'workspace')
@@ -117,7 +126,7 @@ export function buildChatPanelNav({
         : '/app/chat'
       const navigationVersion = ++chatViewNavigationVersion
       let conversationId: string | null = null
-      if (next === 'dms' || next === 'channels') {
+      if (next === 'dms' || next === 'channels' || next === 'personal-channels') {
         const result = await resolveViewConversationId({
           view: next,
           activeWorkspaceId,
@@ -140,11 +149,15 @@ export function buildChatPanelNav({
   const workspaceChatItems = chatItems.filter((item) => WORKSPACE_CHAT_IDS.has(item.id) && !(solo && item.id === 'dms'))
   return buildScopedPanelNav({
     scope: chatScope,
-    sub: chatScope === 'workspace' ? chatsView : null,
-    // Workspace AI chats, direct messages, and channels have sub-rows; personal chats do not.
-    subItems: { workspace: [...([WORKSPACE_CHATS_ITEM]), ...workspaceChatItems] },
-    pendingId: effectivePendingSecondaryNavId,
-    badges: { workspace: unreadOf('dms') + unreadOf('channels') },
-    onSelect: (scope, sub) => flat.onSelect(sub ?? (scope !== 'workspace' ? scope : chatScope === 'workspace' ? chatsView : 'workspace-chats')),
+    sub: chatsView,
+    // Workspace AI chats, direct messages and channels have sub-rows; so do personal chats and personal channels.
+    subItems: {
+      workspace: [...([WORKSPACE_CHATS_ITEM]), ...workspaceChatItems],
+      personal: PERSONAL_ITEMS.map((item) => ({ ...item, badgeCount: item.id === 'personal-channels' ? chatUnreadBadges[item.id] : undefined })),
+    },
+    // Chat records the view being opened (`dms`); the scoped rows are named `workspace:dms`.
+    pendingId: scopedChatPendingId(effectivePendingSecondaryNavId),
+    badges: { workspace: unreadOf('dms') + unreadOf('channels'), personal: chatUnreadBadges['personal-channels'] ?? 0 },
+    onSelect: (scope, sub) => flat.onSelect(sub ?? (scope === chatScope ? chatsView : scope === 'workspace' ? 'workspace-chats' : 'personal')),
   })
 }

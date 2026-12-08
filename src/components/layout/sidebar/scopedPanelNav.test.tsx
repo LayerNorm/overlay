@@ -9,6 +9,7 @@ import { chatScopeForView, resolveSidebarRouteState, scopePanelAction, type Pane
 import { buildChatPanelNav, resolveRecentChatHref } from './chatPanelNav'
 import { buildWorkPanelNav, workInlineItems } from './workPanelNav'
 import { resolveSecondaryPanelNav } from './appSidebarPanelNav'
+import { otherScopePrefetchHref } from './usePrefetchOtherScope'
 
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
@@ -40,7 +41,7 @@ test('switching agent scope drops the selected agent and thread in either direct
       panelKind: 'agents',
       routeState: { scope, chatsView: 'personal', filesView: 'all', toolsView: 'all', workView: 'list', notesOpen: false, canonicalWorkspaceRoute: true, settingsSection: 'profile' },
       effectivePendingSecondaryNavId: null, totalUnread: 0,
-      collaborationUnread: { dms: 0, channels: 0, total: 0 }, shouldLoadCollaborationUnread: false,
+      collaborationUnread: { dms: 0, channels: 0, personalChannels: 0, total: 0 }, shouldLoadCollaborationUnread: false,
       router: { push: (url) => { href = url } }, activeWorkspaceId: 'team',
       buildWorkspaceHref: (_id, path, selectedScope) => buildWorkspaceHandleHref('team', path, selectedScope),
       currentSearchParams: new URLSearchParams({ scope, agent: 'personal', agentId: 'legacy', id: 'thread', view: scope }),
@@ -223,7 +224,7 @@ test('solo Workspace panel clicks build scoped destinations and Agent switches c
 
     effectivePendingSecondaryNavId: null,
     totalUnread: 0,
-    collaborationUnread: { dms: 0, channels: 0, total: 0 },
+    collaborationUnread: { dms: 0, channels: 0, personalChannels: 0, total: 0 },
     shouldLoadCollaborationUnread: false,
     router: { push: (href: string) => destinations.push(href) },
     activeWorkspaceId: 'workspace-a',
@@ -295,7 +296,11 @@ test('solo Workspace AI chats stay under Workspace scope', async () => {
 
   const personal = nav.items.find((item) => item.id === 'personal')
   const workspace = nav.items.find((item) => item.id === 'workspace')
-  assert.equal(personal?.children, undefined)
+  // Personal lists Recents and the person's own channels; Workspace's sections open only when it is selected.
+  assert.deepEqual(personal?.children?.map((item) => [item.id, item.label]), [
+    ['personal:personal', 'Recents'],
+    ['personal:personal-channels', 'Channels'],
+  ])
   assert.equal(workspace?.children, undefined)
 
   const workspaceNav = buildChatPanelNav({
@@ -317,6 +322,34 @@ test('solo Workspace AI chats stay under Workspace scope', async () => {
 
   await nav.onSelect('workspace')
   assert.deepEqual(destinations, ['/w/team-a/workspace/chat?view=workspace-chats'])
+})
+
+test('Personal channels open in Personal mode, with the newest personal channel and its own unread badge', async () => {
+  const destinations: string[] = []
+  const asked: Array<[string, string | undefined]> = []
+  const nav = buildChatPanelNav({
+    chatsView: 'personal',
+    effectivePendingSecondaryNavId: null,
+    chatUnreadBadges: { 'personal-channels': 2, channels: 5 },
+    router: { push: (href) => destinations.push(href) },
+    activeWorkspaceId: 'workspace-a',
+    buildWorkspaceHref: (_id, href, scope) => buildWorkspaceHandleHref('team-a', href, scope),
+    closeMobileDrawer: () => undefined,
+    beginSecondaryNavigation: () => undefined,
+    solo: false,
+    findRooms: async (kind, scope) => {
+      asked.push([kind, scope])
+      return [{ _id: 'room-1', title: 'review', lastModified: 1, conversationType: 'channel', scope: 'personal' }] as never
+    },
+  })
+  const personal = nav.items.find((item) => item.id === 'personal')
+  assert.deepEqual(personal?.children?.map((item) => item.badgeCount), [undefined, 2])
+  assert.equal(nav.items.find((item) => item.id === 'workspace')?.badgeCount, 5)
+  await nav.onSelect('personal:personal-channels')
+  // The scoped nav fires the lookup without returning it, so let it finish.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(asked, [['channel', 'personal']])
+  assert.deepEqual(destinations, ['/w/team-a/personal/chat?view=personal-channels&id=room-1'])
 })
 
 test('recent Workspace chats merge with the canonical route query', async () => {
@@ -381,4 +414,67 @@ test('a workspace of one person keeps both Work scope tabs', () => {
   assert.deepEqual(built.items.map((item) => item.id), ['personal', 'workspace'])
   assert.equal(built.activeId, 'personal')
   assert.deepEqual(built.items[0]!.children?.map((item) => item.id), ['personal:list', 'personal:board', 'personal:timeline', 'personal:organization'])
+})
+
+test('a pending scope switch highlights and expands the target scope before the route changes', () => {
+  const built = buildScopedPanelNav({
+    scope: 'personal',
+    sub: 'board',
+    subItems: { personal: workInlineItems, workspace: workInlineItems },
+    pendingId: 'workspace',
+    onSelect: () => undefined,
+  })
+  assert.equal(built.activeId, 'workspace')
+  assert.equal(built.items[0]!.expanded, false)
+  assert.equal(built.items[1]!.expanded, true)
+  // The current sub-view carries over when the target scope has it.
+  assert.equal(built.activeChildId, 'workspace:board')
+
+  const toSubRow = buildScopedPanelNav({
+    scope: 'personal',
+    sub: 'board',
+    subItems: { personal: workInlineItems, workspace: workInlineItems },
+    pendingId: 'workspace:timeline',
+    onSelect: () => undefined,
+  })
+  assert.equal(toSubRow.activeId, 'workspace')
+  assert.equal(toSubRow.activeChildId, 'workspace:timeline')
+})
+
+test('a pending chat view highlights its scope right away', () => {
+  const built = buildChatPanelNav({
+    chatsView: 'personal',
+    effectivePendingSecondaryNavId: 'channels',
+    chatUnreadBadges: { personal: 0, 'personal-channels': 0, dms: 0, channels: 0 },
+    router: { push() {} },
+    activeWorkspaceId: 'team',
+    buildWorkspaceHref: (_id, path, scope) => buildWorkspaceHandleHref('team', path, scope),
+    closeMobileDrawer() {},
+    beginSecondaryNavigation() {},
+    solo: false,
+  })
+  assert.equal(built.activeId, 'workspace')
+  assert.equal(built.activeChildId, 'workspace:channels')
+})
+
+test('the other scope of a scoped page is prefetched, and nothing is prefetched without one', () => {
+  const buildHref = (_id: string, path: string, scope?: 'personal' | 'workspace') => buildWorkspaceHandleHref('team', path, scope)
+  assert.equal(otherScopePrefetchHref({
+    surface: 'files', scope: 'personal', activeWorkspaceId: 'team', workspaceScopeAvailable: true, buildWorkspaceHref: buildHref,
+  }), '/w/team/workspace/files')
+  assert.equal(otherScopePrefetchHref({
+    surface: 'agents', scope: 'workspace', activeWorkspaceId: 'team', workspaceScopeAvailable: true, buildWorkspaceHref: buildHref,
+  }), '/w/team/personal/agents')
+  // Personal-only plans and solo workspaces have nothing to switch to.
+  assert.equal(otherScopePrefetchHref({
+    surface: 'files', scope: 'personal', activeWorkspaceId: 'team', workspaceScopeAvailable: false, buildWorkspaceHref: buildHref,
+  }), null)
+  // Settings is not scoped.
+  assert.equal(otherScopePrefetchHref({
+    surface: 'settings', scope: 'personal', activeWorkspaceId: 'team', workspaceScopeAvailable: true, buildWorkspaceHref: buildHref,
+  }), null)
+  // A legacy /app path would only redirect; skip it.
+  assert.equal(otherScopePrefetchHref({
+    surface: 'files', scope: 'personal', activeWorkspaceId: 'team', workspaceScopeAvailable: true, buildWorkspaceHref: (_id, path) => path,
+  }), null)
 })

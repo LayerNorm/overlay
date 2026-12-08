@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
+import { useFocusComposerOnOpen, useSlashFocusesComposer } from './chat/useComposerFocus'
 import { usePathname, useRouter } from 'next/navigation'
 import { agentConversationRedirect } from '@/shared/chat/chat-view-navigation'
 import { useAppSettings } from '@/components/providers/AppSettingsProvider'
@@ -27,6 +29,8 @@ import {
   RoomComposer,
   RoomDialogs,
   RoomHeaderActions,
+  RoomSearch,
+  useRoomPanelTranscript,
   RoomHeaderLeading,
   RoomRealtimeSubscriptions,
   RoomSidePanel,
@@ -35,7 +39,7 @@ import {
   RoomTranscript,
 } from './DirectMessageExperience.parts'
 import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
-import { LocalThreadNotice, ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
+import { ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
@@ -83,7 +87,8 @@ function resolveRoomRightPanel({
   roster,
   thread,
   conversationType,
-
+  conversationId,
+  workspaceId,
   messageCtx,
 }: {
   panels: ReturnType<typeof useRoomPanels>
@@ -94,7 +99,8 @@ function resolveRoomRightPanel({
   roster: ReturnType<typeof useDirectMessageRoom>['roster']
   thread: ReturnType<typeof useDirectMessageRoom>['thread']
   conversationType: 'dm' | 'channel'
-
+  conversationId: string
+  workspaceId: string | null | undefined
   messageCtx: ReturnType<typeof useDirectMessageRoom>['messageCtx']
 }) {
   const roomPanelOpen = isRoomView(room.roomPanel) || (room.roomPanel === 'thread' && Boolean(vm.threadRoot))
@@ -118,9 +124,13 @@ function resolveRoomRightPanel({
         actions={room.actions}
         sendMessage={room.sendMessage}
         onAddPeople={() => room.setAddPeopleOpen(true)}
+        personalChannel={room.collab.channel?.scope === 'personal'}
         onClosePanel={() => room.setRoomPanel(null)}
         onSelectView={room.setRoomPanel}
         ctx={messageCtx}
+        paging={room.transcript.paging.thread}
+        workspaceId={workspaceId}
+        conversationId={conversationId}
         readOnlyFooter={room.selectedThreadSafety.readOnly
           ? <NativeThreadReadOnlyFooter safety={room.selectedThreadSafety} onNewThread={room.startNewNativeThread} />
           : undefined}
@@ -282,6 +292,8 @@ export function DirectMessageExperience({
     onOpenAttachmentPreview: panels.openAttachmentPreview,
   })
   const { vm, roster, collab, thread, transcript, composer, roomActions, messageCtx } = room
+  useSlashFocusesComposer(composer.composerRef)
+  useFocusComposerOnOpen(composer.composerRef, conversationId)
   const pathname = usePathname()
   const agentId = roomAgentId(vm)
   const slackOrigin = useSlackThreadOrigin(conversationId)
@@ -294,23 +306,22 @@ export function DirectMessageExperience({
   // Stable while the thread's work settings are unchanged, so a streamed reply does not re-render the composer.
   const threadWorkControls = useForwardedHandlers(threadWork, NO_RENDER_FUNCTIONS)
   const privateSwitch = usePrivateThreadSwitch(activeWorkspaceId)
-  const privateFolder = threadWork.folder?.source === 'mac' ? threadWork.folder.path : null
   const { available: privateAvailable, makePrivate: switchToPrivate } = privateSwitch
   const makePrivate = useMemo(
     () => privateAvailable && agentId
-      ? () => void switchToPrivate({ agentId, conversationId, folder: privateFolder })
+      ? () => void switchToPrivate({ agentId, conversationId, folder: null })
       : undefined,
-    [agentId, conversationId, privateAvailable, privateFolder, switchToPrivate],
+    [agentId, conversationId, privateAvailable, switchToPrivate],
   )
   const threadWorkFooter = useMemo(
     () => threadWorkEnabled
-      ? <ThreadWorkFooter controls={threadWorkControls} onMakePrivate={makePrivate} switching={privateSwitch.switching} />
+      ? <ThreadWorkFooter controls={threadWorkControls} conversationId={conversationId} onMakePrivate={makePrivate} switching={privateSwitch.switching} />
       : undefined,
-    [makePrivate, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
+    [conversationId, makePrivate, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
   )
   const threadFolderMenuItems = useMemo(
     () => threadWorkEnabled
-      ? (close: () => void) => <ThreadFolderMenuItems controls={threadWorkControls} close={close} />
+      ? () => <ThreadFolderMenuItems controls={threadWorkControls} />
       : undefined,
     [threadWorkControls, threadWorkEnabled],
   )
@@ -318,6 +329,8 @@ export function DirectMessageExperience({
   useEffect(() => { if (agentHref) router.replace(agentHref) }, [agentHref, router])
   // Guided onboarding writes to this room server-side; the live transcript shows them.
   const pendingMessage = guided?.pendingMessage
+  const [searchOpen, setSearchOpen] = useState(false)
+  const panelTranscript = useRoomPanelTranscript(transcript.messages, activeWorkspaceId, conversationId)
 
   const { rightPanel, rightPanelClose } = resolveRoomRightPanel({
     panels,
@@ -328,7 +341,8 @@ export function DirectMessageExperience({
     roster,
     thread,
     conversationType,
-
+    conversationId,
+    workspaceId: activeWorkspaceId,
     messageCtx,
       })
       const externalPanelOpen = Boolean(externalRightPanel)
@@ -371,9 +385,12 @@ export function DirectMessageExperience({
         onMessages={transcript.applyLiveRoomMessages}
         onRoom={transcript.applyRoomSummary}
         onPaging={transcript.setPaging}
+        onLinkedMessage={room.setLinkedMessageId}
       />
+      <RoomSearch open={searchOpen} onOpenChange={setSearchOpen} guided={Boolean(guided)} workspaceId={activeWorkspaceId}
+        conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
-      <RoomTranscriptProvider value={transcript.messages}>
+      <RoomTranscriptProvider value={panelTranscript}>
       <AppScreenShell
         contentClassName="flex min-h-0"
         rightPanel={rightPanel}
@@ -408,6 +425,7 @@ export function DirectMessageExperience({
                 setMenuOpen={room.setMenuOpen}
                 menuTriggerRef={room.menuTriggerRef}
                 onShare={() => room.setShareOpen(true)}
+                onSearch={() => setSearchOpen(true)}
               />
             )}
           />
@@ -429,7 +447,6 @@ export function DirectMessageExperience({
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}
             />
-            {threadWork.readOnly ? <LocalThreadNotice computerName={threadWork.computerName} /> : (
             <RoomComposerArea
               safety={room.nativeThreadSafety}
               onNewThread={room.startNewNativeThread}
@@ -443,15 +460,17 @@ export function DirectMessageExperience({
                 participantsHaveAgent: roster.participants.some((participant) => participant.principalType === 'agent'),
                 memoryEnabled: room.memoryEnabled,
                 setMemoryEnabled: room.setMemoryEnabled,
+                requestedToolIds: room.requestedToolIds,
+                setRequestedToolIds: room.setRequestedToolIds,
                 setMentions: room.setMentions,
                 onOpenAttachmentPreview: panels.openAttachmentPreview,
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
                 attachMenuExtra: threadFolderMenuItems,
                 queue: room.composerQueue,
+                currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),
               }}
             />
-            )}
           </AppScreenBody>
         </div>
       </AppScreenShell>
@@ -469,6 +488,7 @@ export function DirectMessageExperience({
         onAddPeopleOpenChange={room.setAddPeopleOpen}
         conversationId={conversationId}
         conversationType={conversationType}
+        personalChannel={collab.channel?.scope === 'personal'}
         title={vm.title}
         currentParticipant={vm.currentParticipant}
         participants={roster.participants}

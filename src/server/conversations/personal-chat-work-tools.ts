@@ -8,6 +8,7 @@ import type {
 } from '@/shared/agents/personal-chat-work'
 import { prepareActTooling, preloadActExternalToolTasks } from '@/server/app-api/v1/conversations/act/tooling'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
+import { PersonalToolUnavailableError } from './personal-tool-unavailable'
 import type { ArtifactPublicationAuthority } from '@/server/files/ArtifactPublicationAuthority'
 
 type PersonalChatWorkToolOutputMapper = (args: {
@@ -117,6 +118,8 @@ async function reconstructTooling(
       computerApprovalContext: context.automationExecution === true ? 'automation' : 'work',
     }),
     requestedToolIds: context.requestedToolIds as never,
+    // The run was only given these tools if the backend has them. The thread is the run's own conversation.
+    threadHistory: {},
     serverSecret: getInternalApiSecret(),
   })
 }
@@ -148,7 +151,7 @@ export async function executePersonalChatWorkTool(
   const tooling = await reconstructTooling(toolingContext, idempotencyKey, options.artifactPublicationAuthority)
   const definition = tooling.tools[toolName]
   if (!definition || typeof definition.execute !== 'function') {
-    throw new Error(`Tool ${toolName} is no longer available for this durable run.`)
+    throw new PersonalToolUnavailableError(toolName)
   }
   const executionOptions = {
     toolCallId: options.toolCallId,

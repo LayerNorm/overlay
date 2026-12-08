@@ -4,7 +4,7 @@
 > deploy, and manage AI agents in one place. Give Overlay agents instructions,
 > tools, models and computers in a shared workspace on the web and desktop.
 > Built by LayerNorm Inc.
-> Open source under AGPL-3.0, with hosted and self-hosted options.
+> Source-available under BUSL-1.1, with hosted and self-hosted options.
 
 Overlay unifies AI agents: a single roster, shared context and memory,
 per-agent computers, schedules and durable automations, spend and
@@ -22,10 +22,10 @@ card.
 ## Compare
 
 - [All comparisons](https://overlay.works/compare): Overlay alternatives and product comparisons
-- [Best open-source Devin alternatives](https://overlay.works/compare/devin-alternatives): Overlay, OpenHands and Devin compared
+- [Best self-hosted Devin alternatives](https://overlay.works/compare/devin-alternatives): Overlay, OpenHands and Devin compared
 - [Overlay vs Devin](https://overlay.works/compare/devin): licence, self-hosting, multiplayer, pricing
 - [Overlay vs OpenHands](https://overlay.works/compare/openhands): control plane for AI employees vs coding agent platform
-- [Overlay vs Lindy](https://overlay.works/compare/lindy): open-source AI employees vs hosted per-seat AI employees
+- [Overlay vs Lindy](https://overlay.works/compare/lindy): source-available AI employees vs hosted per-seat AI employees
 - [How to run AI employees](https://overlay.works/compare/ai-employee-platforms): what a control plane for AI agents does
 
 ## Docs
@@ -39,4 +39,4 @@ card.
 
 ## Source
 
-- [GitHub](https://github.com/LayerNorm/overlay): source code (AGPL-3.0)
+- [GitHub](https://github.com/LayerNorm/overlay): source code (source-available, BUSL-1.1)

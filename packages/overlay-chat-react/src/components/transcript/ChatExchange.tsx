@@ -44,6 +44,7 @@ type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }
 export interface ChatExchangeProps {
   onWorkExpandedChange?: (expanded: boolean) => void
   workDetails?: import('react').ReactNode
+  replyDetails?: import('react').ReactNode
   userMsgId: string
   userBodyText: string
   userDocumentNames: string[]
@@ -105,7 +106,7 @@ export function ChatExchange({
   responseInProgress, status, sourceCitations,
   turnIdForActions, modelLabel, onDeleteTurn, onReply, onBranch, interrupted = false, actionsLocked, isExiting = false, replyThreadMeta, onJumpToReply,
   onOpenDraft, onCreateAutomationDraft, onOpenSources, isSourcesOpenForThis, onRetry, retryDisabled = true, onOpenFilePreview, onOpenAttachmentPreview, userMentions, onContinue,
-  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails,
+  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails, replyDetails,
 }: ChatExchangeProps) {
     recordRender(isStreaming ? 'ChatExchange(streaming)' : 'ChatExchange')
     const assistantPlainText = assistantBlocksToPlainText(assistantVisualBlocks)
@@ -172,6 +173,7 @@ export function ChatExchange({
               onGeneratedUiChange={onGeneratedUiChange}
               onWorkExpandedChange={onWorkExpandedChange}
               workDetails={workDetails}
+              replyDetails={replyDetails}
             />
 
             {!errorMessage ? <ExchangeLoadingState presentation={loadingPresentation} blocks={assistantVisualBlocks} /> : null}
@@ -331,7 +333,7 @@ function ExchangeUserMessage({
 
 function ExchangeErrorNotice({ errorMessage }: { errorMessage: string }) {
   return (
-    <div className="flex justify-start px-1 py-1">
+    <div className="flex justify-start pr-1 py-1">
       {isUsageExhaustedError(errorMessage) ? (
         <UsageExhaustedNotice />
       ) : (
@@ -365,13 +367,13 @@ function ExchangeSettledNotices({
   return (
     <>
       {interrupted && responseSettled && !errorMessage && (
-        <div className="flex justify-start px-1 py-1">
+        <div className="flex justify-start pr-1 py-1">
           <p className="text-sm text-(--muted)">{INTERRUPTED_RESPONSE_NOTICE}</p>
         </div>
       )}
 
       {onContinue && responseSettled && !errorMessage && (
-        <div className="flex justify-start px-1 py-1">
+        <div className="flex justify-start pr-1 py-1">
           <Button variant="secondary" size="sm"
             type="button"
             onClick={onContinue}

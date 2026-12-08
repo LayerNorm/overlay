@@ -14,6 +14,8 @@
  * Calls that conflict always run in the order the model emitted them.
  */
 
+import { READ_THREAD_HISTORY_TOOL, SEARCH_THREAD_HISTORY_TOOL } from '@/shared/chat/thread-memory'
+
 export type HarnessResourceLock = { key: string; exclusive: boolean }
 
 export type HarnessToolRunMode =
@@ -25,6 +27,7 @@ export type HarnessToolRunMode =
 const PARALLEL_TOOL_IDS = new Set([
   'search_knowledge', 'search_in_files', 'list_files', 'read_file',
   'search_memory', 'search_messages', 'list_chats', 'read_chat',
+  SEARCH_THREAD_HISTORY_TOOL, READ_THREAD_HISTORY_TOOL,
   'list_notes', 'list_skills', 'find_skills', 'load_skill', 'search_skill_registries',
   'list_automations', 'list_tasks', 'list_agents', 'read_agent_reply',
   'web_search', 'deep_search', 'web_fetch', 'search_mcp_tools',
@@ -78,8 +81,7 @@ function fileLock(path: string | undefined, access: 'read' | 'write' | 'snapshot
 function computerRunMode(name: string, input: unknown): HarnessToolRunMode | undefined {
   switch (name) {
     case 'computer_read_file':
-    case 'computer_grep':
-    case 'computer_glob':
+    case 'computer_view_image':
       return { kind: 'resource', locks: fileLock(stringField(input, 'path'), 'read') }
     case 'computer_list_files':
       return { kind: 'resource', locks: [shared(COMPUTER)] }
@@ -90,7 +92,6 @@ function computerRunMode(name: string, input: unknown): HarnessToolRunMode | und
     case 'computer_edit_file':
       return { kind: 'resource', locks: fileLock(stringField(input, 'path'), 'write') }
     case 'computer_exec':
-    case 'computer_apply_patch':
       return { kind: 'resource', locks: [exclusive(COMPUTER)] }
     case 'computer_terminal': {
       const action = field(input, 'action')
@@ -100,8 +101,12 @@ function computerRunMode(name: string, input: unknown): HarnessToolRunMode | und
     case 'computer_screenshot':
     case 'computer_open_url':
     case 'computer_input':
+    case 'computer_ui':
     case 'computer_browser':
       return { kind: 'resource', locks: [exclusive(DESKTOP)] }
+    // The person's own Chrome: one action at a time, apart from any computer.
+    case 'chrome_browser':
+      return { kind: 'resource', locks: [exclusive('browser')] }
     default:
       return undefined
   }

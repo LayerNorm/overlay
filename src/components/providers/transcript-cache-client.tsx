@@ -12,10 +12,11 @@ import {
   type TranscriptCacheScope,
   type TranscriptCacheTarget,
 } from '@/shared/chat/transcript-cache'
+import { transcriptPageMessages } from '@/shared/chat/transcript-limits'
 
-export type PersonalCachedRow = FunctionReturnType<typeof api.chat.personal.getMessages>['page'][number]
+export type PersonalCachedRow = FunctionReturnType<typeof api.chat.personal.messagePage>['messages'][number]
 export type PersonalCachedSummary = NonNullable<FunctionReturnType<typeof api.chat.personal.getSummary>>
-export type RoomCachedMessage = FunctionReturnType<typeof api.collaboration.rooms.messages>['page'][number]
+export type RoomCachedMessage = FunctionReturnType<typeof api.collaboration.rooms.messagePage>['messages'][number]
 export type RoomCachedAccess = NonNullable<FunctionReturnType<typeof api.collaboration.rooms.access>>
 export type RoomCachedState = NonNullable<FunctionReturnType<typeof api.collaboration.rooms.state>>
 
@@ -28,7 +29,6 @@ const MAX_PREFETCHES_IN_FLIGHT = 2
 const MAX_PREFETCHES_QUEUED = 4
 /** A snapshot this recent is not fetched again on hover. */
 const PREFETCH_FRESH_MS = 20_000
-const FIRST_PAGE = 50
 const PREFETCH_TIMEOUT_MS = 10_000
 
 type TranscriptPrefetchTarget = { kind: 'personal' | 'room'; conversationId: string }
@@ -168,13 +168,13 @@ async function prefetchPersonal(client: ConvexReactClient, scope: TranscriptCach
     transcriptCache.evict(key)
     return
   }
-  const page = await queryOnce(client, api.chat.personal.getMessages, {
-    ...args, paginationOpts: { numItems: FIRST_PAGE, cursor: null },
+  const page = await queryOnce(client, api.chat.personal.messagePage, {
+    ...args, direction: 'older', limit: transcriptPageMessages('ai'),
   }, signal)
   transcriptCache.put<PersonalCachedRow, PersonalCachedSummary>(key, {
-    items: page.page.filter(row => row.message.conversationId === conversationId),
+    items: page.messages.filter(row => row.message.conversationId === conversationId),
     summary,
-    isDone: page.isDone,
+    isDone: page.complete,
     source: 'prefetch',
   }, generation)
 }
@@ -192,7 +192,9 @@ async function prefetchRoom(client: ConvexReactClient, scope: TranscriptCacheSco
   }
   const [state, page] = await Promise.all([
     queryOnce(client, api.collaboration.rooms.state, args, signal),
-    queryOnce(client, api.collaboration.rooms.messages, { ...args, paginationOpts: { numItems: FIRST_PAGE, cursor: null } }, signal),
+    queryOnce(client, api.collaboration.rooms.messagePage, {
+      ...args, direction: 'older', limit: transcriptPageMessages(access.isAgentThread ? 'ai' : 'channel'),
+    }, signal),
   ])
   if (!state) {
     transcriptCache.evict(key)
@@ -200,9 +202,9 @@ async function prefetchRoom(client: ConvexReactClient, scope: TranscriptCacheSco
     return
   }
   transcriptCache.put<RoomCachedMessage, RoomCachedAccess>(key, {
-    items: page.page.filter(message => !message.conversationId || message.conversationId === conversationId),
+    items: page.messages.filter(message => !message.conversationId || message.conversationId === conversationId),
     summary: access,
-    isDone: page.isDone,
+    isDone: page.complete,
     source: 'prefetch',
   }, generation)
   transcriptCache.put<never, RoomCachedState>(stateKey, { items: [], summary: state, isDone: true, source: 'prefetch' }, generation)

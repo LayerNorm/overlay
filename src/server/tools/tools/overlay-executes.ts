@@ -1,4 +1,5 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
 import { refusesRoomItem, roomCreateScope, roomListScope, ROOM_PERSONAL_ITEM_ERROR } from './room-scope'
 import {
   computerRecordingChapters,
@@ -12,10 +13,25 @@ import {
 import type { SandboxInstance } from '@overlay/sandbox-runtime'
 import {
   computerInputDriverCommand,
+  computerUiText,
+  computerTerminalDriverArgs,
+  editComputerTextFile,
+  lineChanges,
+  readComputerTextFile,
+  viewComputerImageFile,
   type ComputerBrowserAction,
+  type ComputerFileAccess,
+  type ComputerFileEdit,
   type ComputerInputAction,
+  type ComputerUiAction,
   type ComputerTerminalAction,
+  computerTerminalDriverCommand,
+  computerTerminalStatus,
+  COMMAND_OUTPUT_DEFAULT_CHARS,
+  limitCommandOutput,
+  cloudAgentCommand,
 } from '@layernorm/overlay-agent-bridge-protocol'
+import { COMMAND_OUTPUT_SAVE_TIMEOUT_MS, saveCloudCommandOutput } from '@/server/computers/command-output-log'
 import { agentGatewayExecEnv } from '@/server/ai/agent-gateway/env'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import {
@@ -24,6 +40,7 @@ import {
   runBrowserAction as runComputerBrowserAction,
   runComputerDriverCommand,
   run as runComputerDesktopCommand,
+  saveCloudComputerFile,
 } from '@/server/computers/ComputerDesktopDriver'
 import {
   ComputerServiceError,
@@ -1056,18 +1073,9 @@ export async function executeDraftSkillFromChat(
  * `ComputerService` — never a model-supplied computer id — and let the
  * service apply its owner/agent-creator access rules.
  */
-const COMPUTER_EXEC_MAX_OUTPUT_CHARS = 40_000
-const COMPUTER_READ_MAX_BYTES = 256 * 1024
 const COMPUTER_EXEC_TIMEOUT_DEFAULT_MS = 60_000
 const COMPUTER_EXEC_TIMEOUT_MAX_MS = 300_000
 const COMPUTER_TERMINAL_ENV_TTL_MS = 30 * 60 * 1000
-
-function truncateOutput(value: string): { text: string; truncated: boolean } {
-  if (value.length <= COMPUTER_EXEC_MAX_OUTPUT_CHARS) {
-    return { text: value, truncated: false }
-  }
-  return { text: value.slice(0, COMPUTER_EXEC_MAX_OUTPUT_CHARS), truncated: true }
-}
 
 function computerErrorResult(err: unknown, fallback: string) {
   if (err instanceof LocalComputerError) {
@@ -1109,7 +1117,7 @@ const TURN_ON_THIS_COMPUTER = 'In the Overlay desktop app on that Mac, open Sett
 const CLOUD_PANEL_NOTE = "The Computer panel in Overlay shows the cloud Computer, a separate machine; it is not the user's Mac "
   + "and does not have the user's own browser profile."
 
-function timeAgo(then: number, now: number): string {
+export function timeAgo(then: number, now: number): string {
   const minutes = Math.max(1, Math.round((now - then) / 60_000))
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
   const hours = Math.round(minutes / 60)
@@ -1128,6 +1136,9 @@ export function localComputerUnavailableMessage(reason: LocalComputerUnavailable
     case 'computer_control_off':
       return `The user's Mac "${reason.name}" is connected to Overlay, but computer control is turned off on it. ${noRetry} `
         + `Tell the user: ${TURN_ON_THIS_COMPUTER} ${CLOUD_PANEL_NOTE}`
+    case 'paused':
+      return `The user turned off "${reason.name}" in Settings → Computers, so no agent may use it. ${noRetry} `
+        + 'Tell the user: turn it on in Settings → Computers, or use the cloud Computer.'
     case 'not_set_up':
       return `The user has not connected their own computer to Overlay. ${noRetry} Tell the user: install the Overlay desktop app, `
         + `sign in, then open Settings → Desktop → This computer and turn it on. Or use the cloud Computer. ${CLOUD_PANEL_NOTE}`
@@ -1138,6 +1149,10 @@ const ROOM_PERSONAL_COMPUTER_ERROR =
   'In a room others can read, or a workspace automation, agents can only use their own cloud computer, never a person\'s '
   + 'own computer. Do not retry with target "local". Ask the person to run this from a personal chat instead.'
 
+const AUTOMATION_NOT_ALLOWED = (name: string) =>
+  `This automation's agent may not use the user's computer "${name}" without asking. Do not retry with target "local". `
+  + 'Tell the user: allow this agent\'s automations on that computer in Settings → Computers, or use the cloud Computer.'
+
 const PINNED_MAC_UNAVAILABLE =
   'This thread runs on a computer that is offline, or that belongs to someone else. Do not retry computer tools. '
   + 'Tell the user: open Overlay on that computer, or start a new thread in the cloud. '
@@ -1146,15 +1161,21 @@ const PINNED_MAC_UNAVAILABLE =
 /** Resolves the user's own Mac for computer tools, or why it cannot be used for this turn. */
 async function localComputerFor(options: OverlayToolsOptions, toolName: string) {
   if (!options.workspaceId) return { ok: false as const, error: 'Computers need a workspace context.' }
-  if (options.computerApprovalContext === 'automation') {
+  const automation = options.computerApprovalContext === 'automation'
+  if (automation && !options.agentId) {
     return { ok: false as const, error: "Automations cannot use the user's computer. Use the cloud Computer instead." }
   }
   const service = getOverlayServerContext().localComputerService
   if (!service) return { ok: false as const, error: LOCAL_TARGET_UNAVAILABLE }
-  const computer = await service.findForUser({
+  const found = await service.findForUser({
     workspaceId: options.workspaceId, userId: options.userId,
     ...(options.localEnvironmentId ? { environmentId: options.localEnvironmentId } : {}),
   })
+  // Nobody is there to ask during an automation: only an agent the person allowed in Settings → Computers may use it.
+  if (automation && found && !found.automationAgentIds.includes(options.agentId!)) {
+    return { ok: false as const, error: AUTOMATION_NOT_ALLOWED(found.name) }
+  }
+  const computer = found
   if (!computer) {
     if (options.localEnvironmentId) return { ok: false as const, error: PINNED_MAC_UNAVAILABLE }
     const reason = await service.unavailableReason({ workspaceId: options.workspaceId, userId: options.userId })
@@ -1168,6 +1189,7 @@ async function localComputerFor(options: OverlayToolsOptions, toolName: string) 
     ok: true as const,
     computer: { id: `local:${computer.environmentId}`, name: computer.name, controlledByUserId: undefined, location: 'local' as const },
     // The person at the Mac is always in control of it; there is no takeover state to re-read.
+    peek: <T>(read: (instance: SandboxInstance) => Promise<T>) => read(instance),
     operate: <T>(operation: (instance: SandboxInstance, current: Pick<Computer, 'controlledByUserId'>) => Promise<T>) =>
       operation(instance, { controlledByUserId: undefined }),
   }
@@ -1207,6 +1229,8 @@ async function cloudComputerInstanceFor(
         operation: (instance: SandboxInstance, computer: Pick<Computer, 'controlledByUserId'>) => Promise<T>,
         actionDeadlineMs?: number,
       ): Promise<T>
+      /** Reads without waking a stopped computer, which returns null. */
+      peek<T>(read: (instance: SandboxInstance) => Promise<T>): Promise<T | null>
     }
   | { ok: false; error: string; unbound?: boolean }
 > {
@@ -1242,6 +1266,7 @@ async function cloudComputerInstanceFor(
         actionDeadlineMs,
         operation: (current, instance) => operation(instance, current),
       }),
+      peek: read => computerService.peekOwner({ actor, workspaceId: options.workspaceId!, ownerType, ownerId, read }),
     }
   } catch (err) {
     // An unbound owner is terminal — every computer tool hits it, so tell the
@@ -1283,7 +1308,7 @@ export async function executeComputerPublishFile(
 
 export async function executeComputerExec(
   options: OverlayToolsOptions,
-  input: { command: string; cwd?: string; timeoutMs?: number; target?: ComputerTarget },
+  input: { command: string; cwd?: string; timeoutMs?: number; maxOutputChars?: number; target?: ComputerTarget },
 ) {
   const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_exec' })
   if (!resolved.ok) return { success: false, error: resolved.error }
@@ -1293,8 +1318,17 @@ export async function executeComputerExec(
       COMPUTER_EXEC_TIMEOUT_MAX_MS,
     )
     const result = await resolved.operate(async (instance) => {
+      if (isLocalHostSandboxInstance(instance)) {
+        // Asked for a limit, the host shortens the output and saves the log itself. This only shortens the output of older hosts.
+        const ran = await instance.exec({
+          command: input.command, cwd: input.cwd, timeoutMs, maxOutputChars: input.maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS,
+        })
+        const limited = limitCommandOutput(ran, input.maxOutputChars)
+        return { ...ran, ...limited, truncated: ran.truncated || limited.truncated }
+      }
       const handle = await instance.runCommand({
-        command: input.command,
+        // rg, fd and AI_AGENT, installed on the first command (`cloudAgentCommand`).
+        command: cloudAgentCommand(input.command),
         cwd: input.cwd,
         environment: agentGatewayExecEnv({
           workspaceId: options.workspaceId!,
@@ -1304,16 +1338,18 @@ export async function executeComputerExec(
         }),
         timeoutMs,
       })
-      return await handle.wait()
-    }, timeoutMs)
-    const stdout = truncateOutput(result.stdout)
-    const stderr = truncateOutput(result.stderr)
+      const ran = await handle.wait()
+      const limited = limitCommandOutput(ran, input.maxOutputChars)
+      const outputPath = limited.truncated ? await saveCloudCommandOutput(instance, ran) : undefined
+      return { ...ran, ...limited, outputPath }
+    }, timeoutMs + COMMAND_OUTPUT_SAVE_TIMEOUT_MS)
     return {
       success: result.exitCode === 0,
       exitCode: result.exitCode,
-      stdout: stdout.text,
-      stderr: stderr.text,
-      truncated: stdout.truncated || stderr.truncated,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      truncated: result.truncated,
+      ...(result.outputPath ? { outputPath: result.outputPath } : {}),
       durationMs: result.endedAt - result.startedAt,
       computerId: resolved.computer.id,
       computerName: resolved.computer.name,
@@ -1323,63 +1359,67 @@ export async function executeComputerExec(
   }
 }
 
+/** File access for the shared read, edit and image rules, on whichever computer the call resolved to. */
+function computerFileAccess(instance: SandboxInstance): ComputerFileAccess {
+  const local = isLocalHostSandboxInstance(instance) ? instance : null
+  return {
+    read: async (path) => {
+      if (local) return await local.readFilePart(path)
+      const bytes = await instance.readFile(path)
+      return bytes && { bytes, totalBytes: bytes.length }
+    },
+    replace: async (input) => local ? await local.replaceFile(input) : await saveCloudComputerFile(instance, input),
+    sha256: (bytes) => createHash('sha256').update(bytes).digest('hex'),
+  }
+}
+
 export async function executeComputerReadFile(
+  options: OverlayToolsOptions,
+  input: { path: string; startLine?: number; lineCount?: number; target?: ComputerTarget },
+) {
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_read_file' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const result = await resolved.operate((instance) => readComputerTextFile(computerFileAccess(instance), input))
+    return result.success ? { ...result, computerId: resolved.computer.id } : result
+  } catch (err) {
+    return computerErrorResult(err, 'Computer file read failed')
+  }
+}
+
+export async function executeComputerEditFile(
+  options: OverlayToolsOptions,
+  input: { path: string; expectedRevision: string; edits: ComputerFileEdit[]; target?: ComputerTarget },
+) {
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_edit_file' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const result = await resolved.operate((instance) => editComputerTextFile(computerFileAccess(instance), input), 120_000)
+    return result.success ? { ...result, computerId: resolved.computer.id } : result
+  } catch (err) {
+    return computerErrorResult(err, 'Computer file edit failed')
+  }
+}
+
+export async function executeComputerViewImage(
   options: OverlayToolsOptions,
   input: { path: string; target?: ComputerTarget },
 ) {
-  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_read_file' })
-  if (!resolved.ok) return { success: false, error: resolved.error }
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_view_image' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
   try {
-    const bytes = await resolved.operate((instance) => instance.readFile(input.path))
-    if (bytes === null) {
-      return { success: false, error: `No file at ${input.path}` }
-    }
-    const sliced = bytes.length > COMPUTER_READ_MAX_BYTES
-      ? bytes.subarray(0, COMPUTER_READ_MAX_BYTES)
-      : bytes
-    return {
-      success: true,
-      path: input.path,
-      contents: new TextDecoder().decode(sliced),
-      bytes: bytes.length,
-      truncated: bytes.length > COMPUTER_READ_MAX_BYTES,
-      computerId: resolved.computer.id,
-    }
+    const result = await resolved.operate((instance) => viewComputerImageFile(computerFileAccess(instance), input))
+    return result.success ? { ...result, computerId: resolved.computer.id } : result
   } catch (err) {
-    return computerErrorResult(err, 'Computer file read failed')
+    return computerErrorResult(err, 'Failed to view the image')
   }
 }
 
 /** Old files larger than this are rewritten without line counts. */
 const COMPUTER_DIFF_MAX_BYTES = 1024 * 1024
 
-function splitLines(text: string): string[] {
-  if (!text) return []
-  const lines = text.split('\n')
-  if (text.endsWith('\n')) lines.pop()
-  return lines
-}
-
 function countLines(text: string): number {
-  return splitLines(text).length
-}
-
-/**
- * Lines added and removed between two versions, counted as a multiset difference. It matches a diff's counts for
- * ordinary edits; moved lines count as unchanged.
- */
-export function lineChanges(before: string, after: string): { linesAdded: number; linesRemoved: number } {
-  const remaining = new Map<string, number>()
-  for (const line of splitLines(before)) remaining.set(line, (remaining.get(line) ?? 0) + 1)
-  let linesAdded = 0
-  for (const line of splitLines(after)) {
-    const left = remaining.get(line) ?? 0
-    if (left > 0) remaining.set(line, left - 1)
-    else linesAdded++
-  }
-  let linesRemoved = 0
-  for (const left of remaining.values()) linesRemoved += left
-  return { linesAdded, linesRemoved }
+  return lineChanges('', text).linesAdded
 }
 
 export async function executeComputerWriteFile(
@@ -1393,9 +1433,12 @@ export async function executeComputerWriteFile(
     const previous = await resolved.operate(async (instance) => {
       // Read the old text first so the row can say "Created" or "Edited +a −b". A failed read only drops the counts.
       const before = await instance.readFile(input.path).catch((_error) => undefined)
-      await instance.writeFiles([{ path: input.path, contents: bytes }])
+      // The Agent Host takes the same per-file lock for its own writes.
+      if (isLocalHostSandboxInstance(instance) || !input.path.startsWith('/')) {
+        await instance.writeFiles([{ path: input.path, contents: bytes }])
+      } else await saveCloudComputerFile(instance, { path: input.path, contents: bytes })
       return before
-    })
+    }, 120_000)
     const changes = previous === undefined ? {}
       : previous === null ? { created: true, linesAdded: countLines(input.contents), linesRemoved: 0 }
         : previous.length <= COMPUTER_DIFF_MAX_BYTES
@@ -1656,7 +1699,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export type { ComputerBrowserAction, ComputerInputAction, ComputerTerminalAction }
+export type { ComputerBrowserAction, ComputerInputAction, ComputerTerminalAction, ComputerUiAction }
 
 const COMPUTER_ACTION_APPROVAL_MESSAGE =
   "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto."
@@ -1698,7 +1741,7 @@ function isComputerUserInControlResult(
 
 export async function executeComputerActionWithApproval<T>(
   options: Pick<OverlayToolsOptions, 'approvalMode' | 'computerApprovalContext'>,
-  toolName: 'computer_input' | 'computer_browser' | 'computer_exec' | 'computer_terminal' | 'computer_recording',
+  toolName: 'computer_input' | 'computer_browser' | 'computer_ui' | 'computer_exec' | 'computer_terminal' | 'computer_recording' | 'chrome_browser',
   input: unknown,
   operate: () => Promise<T>,
 ): Promise<T | { success: false; error: 'approval_required'; message: string }> {
@@ -1787,14 +1830,67 @@ export async function executeComputerInput(
   }
 }
 
+const COMPUTER_UI_LOCAL_ONLY =
+  'computer_ui works only on the user\'s own Mac (target "local"), not on a cloud Computer. On the cloud Computer, use '
+  + 'computer_browser for websites and computer_screenshot with computer_input for other apps.'
+
+/**
+ * Apps on the user's Mac through the accessibility tree (agent-desktop in the Agent Host). Without a target it goes to
+ * the Mac, since a cloud Computer has no such driver. The host holds a click on a control named like sending or deleting
+ * until the agent passes confirm: true, which the approval rules then send to the person.
+ */
+export async function executeComputerUi(
+  options: OverlayToolsOptions,
+  input: ComputerUiAction & { target?: ComputerTarget },
+) {
+  const { target: requested, ...action } = input
+  const target = requested ?? options.computerTarget ?? 'local'
+  if (target === 'cloud') return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
+  const resolved = await computerInstanceFor(options, { target, toolName: 'computer_ui' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const result = await resolved.operate(
+      async (instance) => isLocalHostSandboxInstance(instance)
+        ? await runComputerDriverCommand(instance, 'ui', action as Record<string, unknown>)
+        : null,
+      120_000,
+    )
+    if (!result) return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
+    if (result.success === false) return result
+    return { success: true as const, action: action.action, text: computerUiText(action.action, result), computerId: resolved.computer.id }
+  } catch (err) {
+    return computerErrorResult(err, 'The app action failed')
+  }
+}
+
+/** Checks a session without waking a stopped computer, whose sessions ended when it stopped. */
+async function executeComputerTerminalStatus(
+  resolved: Extract<Awaited<ReturnType<typeof computerInstanceFor>>, { ok: true }>,
+  request: Extract<ComputerTerminalAction, { action: 'status' }>,
+) {
+  try {
+    const read = await resolved.peek(instance => runComputerDriverCommand(
+      instance, computerTerminalDriverCommand('status'), computerTerminalDriverArgs(request), { requireDesktop: false },
+    ))
+    return {
+      success: true as const, action: 'status' as const, id: request.id, computerId: resolved.computer.id,
+      ...(read ? computerTerminalStatus(read) : { running: false, exitCode: null, computerStopped: true }),
+    }
+  } catch (err) {
+    return computerErrorResult(err, 'The terminal session could not be checked')
+  }
+}
+
 export async function executeComputerTerminal(
   options: OverlayToolsOptions,
   input: ComputerTerminalAction & { target?: ComputerTarget },
 ) {
   const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_terminal' })
   if (!resolved.ok) return { success: false as const, error: resolved.error }
-  const { action, target: _target, ...args } = input
+  const { target: _target, ...request } = input
   void _target
+  const { action } = request
+  if (request.action === 'status') return await executeComputerTerminalStatus(resolved, request)
   const environment = action === 'start'
     ? agentGatewayExecEnv({
         workspaceId: options.workspaceId!,
@@ -1807,8 +1903,8 @@ export async function executeComputerTerminal(
     const result = await resolved.operate(
       (instance) => runComputerDriverCommand(
         instance,
-        `terminal_${action}`,
-        args,
+        computerTerminalDriverCommand(action),
+        computerTerminalDriverArgs(request as ComputerTerminalAction),
         { requireDesktop: false, environment },
       ),
       45_000,

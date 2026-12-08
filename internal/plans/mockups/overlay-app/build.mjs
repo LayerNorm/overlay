@@ -1,8 +1,8 @@
-// Builds overlay-app.html: the real Overlay web app shell and pages, bundled with esbuild and fed fixture data.
+// Builds built/overlay-app.html (gitignored): the real Overlay web app shell and pages, bundled with esbuild and fed fixture data.
 //   node internal/plans/mockups/overlay-app/build.mjs
 // A feature mockup builds the same app plus a proposed feature into its own file:
 //   MOCKUP_FEATURE=local-cloud-continuity node internal/plans/mockups/overlay-app/build.mjs
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -117,7 +117,10 @@ async function inlinePublicAssets(source) {
 }
 const js = (await inlinePublicAssets(bundle.outputFiles.find((file) => file.path.endsWith('.js')).text)).replaceAll('</script>', '<\\/script>')
 const moduleCss = bundle.outputFiles.find((file) => file.path.endsWith('.css'))?.text ?? ''
-const out = path.join(here, '..', feature?.out ?? 'overlay-app.html')
+// About 16 MB each, so built pages stay out of git.
+const outDir = path.join(here, '../built')
+const out = path.join(outDir, feature?.out ?? 'overlay-app.html')
+await mkdir(outDir, { recursive: true })
 const title = feature?.title ?? 'Overlay | Web app mockup'
 await writeFile(out, `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${css}\n${moduleCss}</style></head><body><div id="root"></div><script>${js}</script></body></html>`)
 console.log(`Built ${path.relative(root, out)}`)

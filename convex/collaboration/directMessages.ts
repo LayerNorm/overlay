@@ -7,7 +7,7 @@ import { mutation, query } from '../_generated/server'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
-import { requireAccessToken, validateServerSecret } from '../lib/auth'
+import { requireAccessToken, requireServerSecret, validateServerSecret } from '../lib/auth'
 import { projectAgentThreadPullRequests } from '../lib/threadPullRequests'
 import { recordConversationEvent } from './events'
 import { resolveConversationActivityState } from '../../src/shared/chat/conversation-activity-state'
@@ -20,6 +20,8 @@ import { resolveIdentityDisplayName, versionedIdentityUrl } from '../../src/shar
 import { mergeHarnessFailureTranscript } from '../lib/harnessFailureTranscript'
 import { enqueueNativeTurn } from './nativeTurnQueue'
 import { cleanupTerminalPublicStreams, readActivePublicStreams } from '../lib/publicStreamRead'
+import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
+import { assertPersonalChannelPrincipal, isPersonalChannel } from '../lib/personalChannels'
 import { appendStepParts, joinStepText } from '@/shared/chat/step-text-join'
 import { transcriptPartIdentity } from '../../src/shared/chat/transcript-part-identity'
 import { mergeAgentToolProgressPart } from '../../src/shared/chat/agent-tool-progress'
@@ -331,6 +333,10 @@ export const getAccessibleConversation = query({
       shareToken: conversation.shareToken,
       isAutomation: conversation.isAutomation,
       conversationType: conversation.conversationType ?? 'personal',
+      // The room rule (`isSharedRoom`) needs this: without it every private channel reads as public, and agents there
+      // lose personal providers and context.
+      channelVisibility: conversation.channelVisibility,
+      scope: conversation.scope,
       otherParticipantTypes: await otherParticipantTypes(ctx, conversation._id, access.actor.principalId),
       workspaceId: conversation.workspaceId,
       externalPlatform: conversation.externalPlatform,
@@ -471,22 +477,23 @@ export const listMessages = query({
   },
   handler: async (ctx, args) => {
     await requireConversationAccess(ctx, args)
-    const rows = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId_createdAt', (q) => {
-        const conversationRows = q.eq('conversationId', args.conversationId)
-        return args.beforeCreatedAt === undefined
-          ? conversationRows
-          : conversationRows.lt('createdAt', args.beforeCreatedAt)
-      })
-      .order('desc')
-      .take(500)
-    const selected = rows
-      .filter((message) => args.messageId === undefined || message._id === args.messageId)
-      .filter((message) => args.threadRootMessageId === undefined || message.threadRootMessageId === args.threadRootMessageId)
-      .filter((message) => args.mainOnly !== true || !message.threadRootMessageId)
-      .slice(0, Math.max(1, Math.min(100, Math.floor(args.limit))))
-      .reverse()
-    return hydrateRemoteMessages(ctx, selected)
+    const limit = Math.max(1, Math.min(100, Math.floor(args.limit)))
+    const before = args.beforeCreatedAt ?? Infinity
+    if (args.messageId !== undefined) {
+      // One exact message, however far back it is.
+      const message = await ctx.db.get(args.messageId)
+      const matches = message?.conversationId === args.conversationId && message.createdAt < before
+        && (args.threadRootMessageId === undefined || message.threadRootMessageId === args.threadRootMessageId)
+        && (args.mainOnly !== true || !message.threadRootMessageId)
+      return matches ? hydrateRemoteMessages(ctx, [message]) : []
+    }
+    if (args.threadRootMessageId !== undefined && args.mainOnly === true) return []
+    const rows = args.threadRootMessageId !== undefined || args.mainOnly === true
+      ? ctx.db.query('conversationMessages').withIndex('by_conversationId_threadRootMessageId_createdAt', q => q
+        .eq('conversationId', args.conversationId).eq('threadRootMessageId', args.threadRootMessageId).lt('createdAt', before))
+      : ctx.db.query('conversationMessages').withIndex('by_conversationId_createdAt', q => q
+        .eq('conversationId', args.conversationId).lt('createdAt', before))
+    return hydrateRemoteMessages(ctx, (await rows.order('desc').take(limit)).reverse())
   },
 })
 
@@ -540,6 +547,31 @@ export const addMessage = mutation({
   },
   handler: async (ctx, args) => {
     return await insertCollaborationMessage(ctx, args)
+  },
+})
+
+/**
+ * Marks a message the person just sent from a signed-in Overlay session. Automations, tasks, Slack, outside apps and
+ * API keys save messages as the person too, so only this mark proves they sent one, and only such a message may lead an
+ * agent to their browser (internal/develop/chrome-extension.md). Its own mutation, so sending never depends on it.
+ */
+export const markSentDirectly = mutation({
+  args: {
+    actorUserId: v.string(),
+    conversationId: v.id('conversations'),
+    messageId: v.id('conversationMessages'),
+    turnId: v.string(),
+    serverSecret: v.string(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    requireServerSecret(args.serverSecret)
+    const message = await ctx.db.get(args.messageId)
+    if (!message || message.conversationId !== args.conversationId || message.userId !== args.actorUserId
+      || message.authorKind !== 'human' || message.turnId !== args.turnId || message.deletedAt !== undefined
+      || Date.now() - message.createdAt > 60_000) return false
+    await ctx.db.patch(message._id, { sentDirectly: true })
+    return true
   },
 })
 
@@ -1633,7 +1665,10 @@ export async function addParticipantFor(ctx: MutationCtx, args: ObjectType<typeo
     || (principal.type !== 'human' && principal.type !== 'agent')
     || membership?.status !== 'active'
   ) throw new Error('Participant is not eligible')
-  if (principal.type === 'agent' && principal.agentId) {
+  if (isPersonalChannel(access.conversation)) {
+    // A personal channel holds its creator and agents only; the creator's own personal agents may join.
+    await assertPersonalChannelPrincipal(ctx, { actor: access.actor, principal })
+  } else if (principal.type === 'agent' && principal.agentId) {
     // Shared rooms never take a personal chief or a creator-only agent: they live in their owner's Personal mode.
     const agentId = principal.agentId
     const agent = await ctx.db.query('workspaceAgentDefinitions')
@@ -1854,6 +1889,7 @@ export const deleteConversationForEveryone = mutation({
     const access = await requireConversationAccess(ctx, args)
     if (access.conversation.deletedAt) return false
     const now = Date.now()
+    await forgetThreadSummaries(ctx, args.conversationId)
     await ctx.db.patch(args.conversationId, {
       deletedAt: now,
       lastModified: now,
@@ -2256,6 +2292,7 @@ export async function listNotificationRows(
   const conversationStateById = new Map<string, 'archived' | 'deleted'>()
   // Carried on each notification so opening it routes without looking the room up.
   const conversationTypeById = new Map<string, 'personal' | 'dm' | 'channel'>()
+  const personalChannelIds = new Set<string>()
   await Promise.all(conversationIds.map(async (conversationId) => {
     const [conversation, participant] = await Promise.all([
       ctx.db.get(conversationId),
@@ -2270,6 +2307,7 @@ export async function listNotificationRows(
     })
     if (state) conversationStateById.set(String(conversationId), state)
     if (conversation) conversationTypeById.set(String(conversationId), conversation.conversationType ?? 'personal')
+    if (isPersonalChannel(conversation)) personalChannelIds.add(String(conversationId))
   }))
   return notifications.map((row) => ({
     id: row.notificationId,
@@ -2287,6 +2325,7 @@ export async function listNotificationRows(
     createdAt: row.createdAt,
     readAt: row.readAt,
     conversationType: conversationTypeById.get(String(row.conversationId)),
+    ...(personalChannelIds.has(String(row.conversationId)) ? { conversationScope: 'personal' as const } : {}),
     conversationState: conversationStateById.get(String(row.conversationId)),
   }))
 }
@@ -2401,6 +2440,7 @@ export async function editRoomMessage(
     ? await prepareRemoteMessageText(ctx, message, { content, parts })
     : { content, parts }
   const now = Date.now()
+  await forgetSummariesOf(ctx, [message])
   await ctx.db.patch(message._id, {
     content: textPatch.content,
     parts: textPatch.parts,
@@ -2430,6 +2470,7 @@ export async function deleteRoomMessage(
   ) return false
   await assertNativeThreadWritable(ctx, access.conversation, message.threadRootMessageId ?? message._id)
   const now = Date.now()
+  await forgetSummariesOf(ctx, [message])
   await ctx.db.patch(message._id, { content: '', parts: [], deletedAt: now, updatedAt: now })
   await ctx.runMutation(internal.knowledge.knowledge.purgeKnowledgeSource, {
     sourceKind: 'message',

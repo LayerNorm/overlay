@@ -6,15 +6,34 @@ import type Stripe from 'stripe'
 
 const http = httpRouter()
 
-async function processBillingEvent(ctx: Pick<GenericActionCtx<DataModel>, 'runMutation'>, event: Stripe.Event) {
+type BillingEventCtx = Pick<GenericActionCtx<DataModel>, 'runQuery' | 'runMutation' | 'runAction'>
+
+async function processBillingEvent(ctx: BillingEventCtx, event: Stripe.Event) {
   await ctx.runMutation(internal.billing.stripeWebhooks.processEventInternal, { event })
+}
+
+/**
+ * A new trial gets its credit only after its card is checked with Stripe, and a plan nobody can manage must end there.
+ * A mutation can't do either. Both are safe to repeat, and a failure fails the webhook so Stripe sends it again.
+ */
+export async function processSubscriptionEvent(ctx: BillingEventCtx, event: Stripe.CustomerSubscriptionCreatedEvent | Stripe.CustomerSubscriptionUpdatedEvent) {
+  await processBillingEvent(ctx, event)
+  const { id, metadata, status } = event.data.object
+  const { billingAccountId } = metadata
+  if (!billingAccountId || status === 'canceled' || status === 'incomplete_expired') return
+  if (status === 'trialing' && metadata.trial === 'true') {
+    await ctx.runAction(internal.billing.cardTrialsNode.activateInternal, { billingAccountId, stripeSubscriptionId: id })
+  }
+  if (await ctx.runQuery(internal.billing.planClosing.isAbandonedInternal, { billingAccountId })) {
+    await ctx.runAction(internal.billing.planClosingNode.closeAccountInternal, { billingAccountId })
+  }
 }
 
 registerRoutes(http, components.stripe, {
   webhookPath: '/stripe/webhook',
   events: {
-    'customer.subscription.created': processBillingEvent,
-    'customer.subscription.updated': processBillingEvent,
+    'customer.subscription.created': processSubscriptionEvent,
+    'customer.subscription.updated': processSubscriptionEvent,
     'customer.subscription.deleted': processBillingEvent,
     'invoice.payment_failed': processBillingEvent,
     'invoice.paid': processBillingEvent,

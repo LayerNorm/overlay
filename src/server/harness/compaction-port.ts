@@ -3,10 +3,12 @@ import { WorkflowAgent } from '@ai-sdk/workflow'
 import { isLoopFinished } from 'ai'
 import { sleep } from 'workflow'
 import { effectiveHarnessDeadlineAt, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
-import { estimateContextTokens } from '@/server/chat/context-compaction-core'
+import { estimateContextTokens, fitHarnessSummary } from '@/server/chat/context-compaction-core'
 import { harnessSummaryInstructions } from './continuity-policy'
 import type { HarnessExecutionPorts } from './ports'
 import { HarnessLanguageModel } from './secure-model'
+import { canCloseInterruptedCall, closeInterruptedCall } from './interrupted-call'
+import { saveObservedUsage } from './observed-usage'
 import { applyHarnessOperation, readHarnessState, type HarnessExecutionReference } from './state-steps'
 import { readHarnessModelLimits } from './model-preparation'
 import { HarnessYield } from './model-recovery'
@@ -33,6 +35,8 @@ type SummaryAttempt = {
   receiptId: string
   cycleId: string
   retryCount: number
+  /** The provider reported usage for this attempt, so its call must never be closed as zero. */
+  usageObserved?: boolean
 }
 
 function assertSummaryRunnable(reference: HarnessExecutionReference, state: HarnessSnapshot): void {
@@ -67,10 +71,14 @@ async function pollExistingSummaryHold(
   attempt: SummaryAttempt,
   cycleId: string,
   retryCount: number,
+  modelId: string,
 ): Promise<HarnessSnapshot> {
   if (state.modelReservation?.id !== attempt.receiptId) return state
   let current = state
-  for (const delayMs of [5_000, 15_000, 30_000]) {
+  if (canCloseInterruptedCall(current, attempt.receiptId)) {
+    assertSummaryRunnable(reference, current)
+    current = await closeInterruptedCall(reference, current, { receiptId: attempt.receiptId, modelId, contextWindow: null })
+  } else for (const delayMs of [5_000, 15_000, 30_000]) {
     assertSummaryRunnable(reference, current)
     await sleep(new Date(Math.min(Date.now() + delayMs, effectiveHarnessDeadlineAt(current.policy))))
     current = await readHarnessState(reference)
@@ -132,13 +140,14 @@ async function readSummaryState(
   return state
 }
 
-function validateSummary(summary: string, prompt: string, targetSummaryTokens: number): void {
-  const summaryTokens = estimateContextTokens(summary)
-  const sourceTokens = estimateContextTokens(prompt)
-  if (summary.trim().length < 200 || summaryTokens > targetSummaryTokens
-    || summaryTokens >= sourceTokens || /^\s*(user|response) safety\s*:/im.test(summary)) {
+/** The summary cut to its target (models often run a little long), or an error when nothing usable is left. */
+export function usableSummary(text: string, prompt: string, targetSummaryTokens: number): string {
+  const summary = fitHarnessSummary(text, targetSummaryTokens)
+  if (summary.trim().length < 200 || estimateContextTokens(summary) >= estimateContextTokens(prompt)
+    || /^\s*(user|response) safety\s*:/im.test(summary)) {
     throw new Error('Context summarization did not produce a usable summary; the full history was preserved.')
   }
+  return summary
 }
 
 async function invokeSummary(
@@ -161,19 +170,44 @@ async function invokeSummary(
   await applyHarnessOperation(dependencies.reference, `reserve:${attempt.receiptId}`, {
     type: 'reserve_model', id: attempt.receiptId, maxCostMicros: 0,
   })
+  let unsavedStep: ModelStep | undefined
   const agent = new WorkflowAgent({
     model: new HarnessLanguageModel(prepared.model), instructions, tools: {}, stopWhen: isLoopFinished(), maxRetries: 0,
     maxOutputTokens, providerOptions: prepared.options.providerOptions,
-    onStepEnd: async step => dependencies.settle(step, attempt.receiptId, prepared),
+    onStepEnd: async step => {
+      attempt.usageObserved = true
+      unsavedStep = step
+      await dependencies.settle(step, attempt.receiptId, prepared)
+      unsavedStep = undefined
+    },
   })
-  const result = await agent.stream({ messages: [{ role: 'user', content: attempt.prompt }] })
+  let result: Awaited<ReturnType<typeof agent.stream>>
+  try {
+    result = await agent.stream({ messages: [{ role: 'user', content: attempt.prompt }] })
+  } finally {
+    // The SDK hides a failed save in onStepEnd, so save any usage the provider reported before judging the summary.
+    const step = unsavedStep
+    if (step) {
+      await saveObservedUsage({
+        runId: dependencies.reference.runId, receiptId: attempt.receiptId,
+        owner: {
+          workflowRunId: dependencies.reference.workflowRunId,
+          executionGeneration: dependencies.reference.executionGeneration ?? 0,
+        },
+        read: () => readHarnessState(dependencies.reference),
+        save: () => dependencies.settle(step, attempt.receiptId, prepared),
+        pause: async milliseconds => { await sleep(new Date(Date.now() + milliseconds)) },
+      })
+    }
+  }
   if ('error' in result && result.error) throw result.error
-  if (result.steps.length !== 1 || result.steps[0].finishReason !== 'stop') {
+  // A summary that ran out of room is still useful once cut at a paragraph that fits.
+  if (result.steps.length !== 1 || !['stop', 'length'].includes(result.steps[0].finishReason)) {
     throw new Error('Context summarization did not finish; the full history was preserved.')
   }
-  const summary = result.steps[0].text
+  let summary: string
   try {
-    validateSummary(summary, attempt.prompt, attempt.targetSummaryTokens)
+    summary = usableSummary(result.steps[0].text, attempt.prompt, attempt.targetSummaryTokens)
   } catch (error) {
     await applyHarnessOperation(dependencies.reference, `compaction-validation:${attempt.receiptId}`, {
       type: 'set_compaction',
@@ -209,7 +243,12 @@ async function reconcileSummaryFailure(
   error: unknown,
 ): Promise<never> {
   let current = await readHarnessState(dependencies.reference)
-  if (current.modelReservation?.id === attempt.receiptId) {
+  if (!attempt.usageObserved && current.status === 'running'
+    && current.workflowRunId === dependencies.reference.workflowRunId && canCloseInterruptedCall(current, attempt.receiptId)) {
+    current = await closeInterruptedCall(dependencies.reference, current, {
+      receiptId: attempt.receiptId, modelId: dependencies.getCurrentModelId(), contextWindow: null,
+    })
+  } else if (current.modelReservation?.id === attempt.receiptId) {
     for (const delayMs of [5_000, 15_000, 30_000]) {
       if (current.status !== 'running' || current.workflowRunId !== dependencies.reference.workflowRunId
         || Date.now() >= effectiveHarnessDeadlineAt(current.policy)) break
@@ -253,7 +292,8 @@ export function createHarnessCompactionPort(dependencies: CompactionDependencies
     let state = await readHarnessState(dependencies.reference)
     assertSummaryRunnable(dependencies.reference, state)
     state = await reconcileLateSummaryReceipt(dependencies.reference, state)
-    await pollExistingSummaryHold(dependencies.reference, state, attempt, attempt.cycleId, attempt.retryCount)
+    await pollExistingSummaryHold(dependencies.reference, state, attempt, attempt.cycleId, attempt.retryCount,
+      dependencies.getCurrentModelId())
     if (state.modelReservation) throw new HarnessYield()
     await rejectAlreadySettledSummary(dependencies.reference, state, attempt)
     state = await readSummaryState(dependencies.reference)

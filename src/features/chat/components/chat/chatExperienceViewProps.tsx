@@ -1,6 +1,8 @@
 'use client'
 
 
+import { openSettings } from '@/shared/app/settings-location'
+import { composerTabScope } from './composer-tab-scope'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
 import { latestContextUsage, UsageExhaustedNotice } from '@overlay/chat-react'
 import type React from 'react'
@@ -124,7 +126,7 @@ export function buildChatExperienceViewProps(
       },
       onUpgrade: () => {
         c.setUpgradeModel(null)
-        c.router.push('/app/settings?section=workspace&workspace_tab=billing&upgrade=1')
+        openSettings('/app/settings?section=workspace&workspace_tab=billing&upgrade=1')
       },
     },
     messageListProps:
@@ -140,7 +142,10 @@ export function buildChatExperienceViewProps(
                   size="icon"
                   type="button"
                   aria-label="Jump to latest message"
-                  onClick={() => c.scrollToConversationBottom('smooth')}
+                  onClick={() => {
+                    c.transcriptPaging?.showLatest()
+                    c.scrollToConversationBottom('smooth')
+                  }}
                   className="h-9 w-9 rounded-full border border-(--border) bg-(--surface-elevated) p-0 text-(--muted) shadow-xs transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)"
                 >
                   <ChevronDown size={17} strokeWidth={1.9} />
@@ -176,7 +181,9 @@ export function buildChatExperienceViewProps(
               getResponseForExchange: c.getResponseForExchange,
               getResponsesForExchange: c.getResponsesForExchange,
               canonicalTranscript: c.nativePersonalConversationActive,
-              transcriptPagination: c.nativeTranscriptPagination,
+              transcriptPaging: c.transcriptPaging,
+              openingTurnId: c.openingTurnId,
+              onTurnOpened: c.clearOpeningTurn,
             },
             actions: {
               onJumpToReply: c.jumpToReplyTarget,
@@ -253,9 +260,6 @@ export function buildChatExperienceViewProps(
               hasComposerText: c.hasComposerText,
             },
             toolState: {
-              showAttachMenu: c.showAttachMenu,
-              setShowAttachMenu: c.setShowAttachMenu,
-              attachMenuRef: c.attachMenuRef,
               selectedToolIds: c.selectedToolIds,
               memoryEnabled: c.memoryEnabled,
               capabilities: c.capabilities,
@@ -264,7 +268,6 @@ export function buildChatExperienceViewProps(
               onRemoveTool: c.removeComposerTool,
             },
             modeState: {
-              onModeChange: c.handleGenerationModeChange,
               generationChip: c.generationChip,
               setGenerationChip: c.handleGenerationChipChange,
               showModeMenu: c.showModeMenu,
@@ -278,6 +281,7 @@ export function buildChatExperienceViewProps(
             surface: {
               mentionCategories: c.mentionCategories,
               contextUsage: latestContextUsage(c.actChat.messages),
+              currentTabScope: composerTabScope(c),
             },
             queue: c.composerQueueControls,
             actions: {

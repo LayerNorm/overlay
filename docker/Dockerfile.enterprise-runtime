@@ -1,6 +1,6 @@
 FROM oven/bun:1.4.5 AS bun
 
-FROM node:22-bookworm AS builder
+FROM node:22.23.5-bookworm AS builder
 WORKDIR /app
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 
@@ -34,11 +34,10 @@ COPY packages ./packages
 # bun.lock covers every workspace; their manifests must be present to install from it.
 COPY apps/admin/package.json ./apps/admin/
 COPY apps/chrome/package.json ./apps/chrome/
-COPY apps/chrome/packages ./apps/chrome/packages
 COPY apps/desktop/package.json ./apps/desktop/
 COPY apps/mobile/package.json ./apps/mobile/
-# Only the web app and the workspace packages it uses.
-RUN bun install --frozen-lockfile --filter getoverlay-landing
+# The web app and every shared package: `next build` type-checks all of packages/, used by web or not.
+RUN bun install --frozen-lockfile --filter getoverlay-landing --filter './packages/*'
 
 COPY . .
 RUN touch .env.better-auth.local
@@ -47,7 +46,7 @@ RUN bun run build
 FROM scratch AS rds-ca
 ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /aws-rds-global-bundle.pem
 
-FROM node:22-bookworm-slim AS runner
+FROM node:22.23.5-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -59,6 +58,7 @@ ENV NODE_EXTRA_CA_CERTS=/app/aws-rds-global-bundle.pem
 COPY --from=rds-ca --chmod=0444 /aws-rds-global-bundle.pem /app/aws-rds-global-bundle.pem
 RUN test -s /app/aws-rds-global-bundle.pem
 
+COPY --from=builder --chown=node:node /app/LICENSE ./LICENSE
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/.next/standalone ./

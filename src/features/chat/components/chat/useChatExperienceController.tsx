@@ -1,5 +1,6 @@
 'use client'
 
+import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../../convex/_generated/api'
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
@@ -283,6 +284,12 @@ export function useChatExperienceController({
         setInput(draft)
       }
     } catch { /* ignore */ }
+    // Text typed into the loading screen's box carries over, with the caret, when the real composer is ready.
+    const early = takeEarlyComposerDraft()
+    if (early.text) {
+      setInput(early.text)
+      if (early.focused) requestAnimationFrame(() => textareaRef.current?.focus())
+    }
   }, [setInput])
 
   const [isOptimisticLoading, setIsOptimisticLoading] = useState(false)
@@ -307,8 +314,6 @@ export function useChatExperienceController({
   } = useChatAttachments()
 
   const {
-    showAttachMenu,
-    setShowAttachMenu,
     showModeMenu,
     setShowModeMenu,
     selectedToolIds,
@@ -317,7 +322,6 @@ export function useChatExperienceController({
     setMemoryEnabled,
     replyContext,
     setReplyContext,
-    attachMenuRef,
     modeMenuRef,
     clearTransientComposerState,
     resetComposerToolIds,
@@ -418,7 +422,7 @@ export function useChatExperienceController({
     if (hideSidebar) return
     const params = new URLSearchParams()
     const view = searchParams.get('view')
-    if (view && ['personal', 'workspace-chats', 'dms', 'channels'].includes(view)) params.set('view', view)
+    if (view && ['personal', 'personal-channels', 'workspace-chats', 'dms', 'channels'].includes(view)) params.set('view', view)
 
     const query = params.toString()
     const surface = mode === 'automate' ? '/app/automations' : '/app/chat'
@@ -988,6 +992,8 @@ export function useChatExperienceController({
   })
 
   const {
+    openingTurnId,
+    clearOpeningTurn,
     getResponseForExchange,
     beginReplyToAssistantText,
     beginReplyToMediaPrompt,
@@ -1015,13 +1021,14 @@ export function useChatExperienceController({
     nativeBranch: nativePersonal.branch,
     nativeDeleteTurn: nativePersonal.deleteTurn,
     nativeWorkspaceId: nativePersonal.workspaceId,
+    openNativeTurn: nativePersonal.transcript.openTurn,
     setExitingTurnIds,
   })
   const {
     generationResults: viewGenerationResults, exchangeModes: viewExchangeModes,
     exchangeModels: viewExchangeModels, exchangeGenTypes: viewExchangeGenTypes,
     getResponseForExchange: effectiveGetResponseForExchange, getResponsesForExchange,
-    canonicalView, pagination: nativeTranscriptPagination,
+    canonicalView, paging: transcriptPaging,
   } = nativePersonalViewFromState({
     legacy: { generationResults, exchangeModes, exchangeModels, exchangeGenTypes, getResponseForExchange },
     transcript: nativePersonal.transcript,
@@ -1237,7 +1244,11 @@ export function useChatExperienceController({
     selectedModels: nativeSelectedModels,
     nativePersonalConversationActive,
     nativePendingTurnCount: nativeJournal.size,
-    nativeTranscriptPagination,
+    transcriptPaging,
+    readWholeChat: nativePersonal.transcript.readAll,
+    searchChat: nativePersonal.transcript.search,
+    openingTurnId,
+    clearOpeningTurn,
     transcriptConversationId: nativeConversationId,
     selectedImageModels,
     selectedVideoModels,
@@ -1300,9 +1311,6 @@ export function useChatExperienceController({
     composerNotice,
     nativeThreadSafety,
     startNewNativeThread,
-    showAttachMenu,
-    setShowAttachMenu,
-    attachMenuRef,
     showModeMenu,
     setShowModeMenu,
     modeMenuRef,

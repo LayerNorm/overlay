@@ -5,6 +5,67 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-07
+
+- The window buttons are back in their own band above the app's columns; the sidebar header no longer makes room for them.
+- Bundles Agent Host 0.13.0: threads on this computer get the + button, with images, files and the Memory switch, and @mentions reach the agent.
+
+## [0.12.0] - 2026-12-07
+
+- The window buttons sit in the sidebar header, so the app's columns start as close to the top of the window as on the web, without the extra band above them.
+- Threads on this computer get the whole message box: images, documents in Overlay Files and the Memory switch. Their Overlay tools keep connected apps, and posting, editing agents, moving and archiving ask first.
+
+## [0.11.0] - 2026-12-03
+
+- Private threads can undo the file changes of their last turn with **Undo last file changes**.
+- Agents in private threads get a read-only search, a short-lived `explore` helper for looking around a codebase, and TypeScript and ESLint checks for the files they changed.
+- Agent commands on this Mac always have ripgrep and fd, even without Homebrew, and set `AI_AGENT=overlay`.
+- The bundled Agent Host is now 0.12.0.
+
+## [0.10.2] - 2026-12-03
+
+- While agents use apps on this Mac, an on-screen Overlay cursor shows each control they click, type into or switch. Your own pointer never moves.
+- Opening an app for an agent no longer brings it to the front.
+- The bundled Agent Host is now 0.11.2.
+
+## [0.10.1] - 2026-12-02
+
+- Agents use apps on this Mac by name, through the accessibility tree, instead of only screenshots and pixel clicks. The pointer doesn't move. Typing, keys and anything that looks like sending, buying or deleting still ask first in Ask, and screenshots remain the fallback.
+- Overlay ships agent-desktop (Apache-2.0), signed and notarized with the app. Overlay still holds the Accessibility permission.
+- The bundled Agent Host is now 0.11.1.
+
+## [0.9.0] - 2026-12-01
+
+- Private threads can be any length. They load 30 messages at a time as you scroll, save only what is new, and very large messages load in parts. Your existing private threads upgrade the first time the app opens them, and their text doesn't change.
+- Search in a private thread (⌘F or Ctrl+F) and open a result anywhere in its history. Search runs only on this computer.
+- Agents in private threads remember the whole thread. They can search and read older messages on this computer, and keep a summary as the thread grows.
+- Private thread runs can go past 60 steps and one hour. A run stops to ask when it keeps repeating itself. Overlay checks the account, plan and budget again each time a run renews its access.
+- The thread list no longer hides private threads past 500.
+- The bundled Agent Host is now 0.10.0.
+
+## [0.8.0] - 2026-11-30
+
+- Private threads get short written titles. The thread's own model writes them, through the same route as its replies, so the first message isn't sent anywhere new. It is one small extra model call per thread.
+- On this computer, agents can edit part of a file, look at images, and type into running commands. In Ask, every typed input needs approval.
+- Private threads ask for model and tool access at the same time, so replies don't wait for one and then the other.
+- New windows open the first page in the person's sidebar, or Agents.
+- The app and the bundled Agent Host, now 0.9.0, use the Business Source License 1.1. Versions already released keep their own licenses.
+
+## [0.7.1] - 2026-11-29
+
+- Private threads can use the subscriptions and API keys already connected in Settings → Providers, in a paid workspace. Model calls go through Overlay's servers, which don't store them, and the workspace isn't charged for them. There is no second sign-in on this computer.
+- Remove Claude and ChatGPT plan sign-in on this computer and the bundled CLIProxyAPI, added in 0.7.0.
+
+## [0.7.0] - 2026-11-29
+
+Published only in `LayerNorm/overlay`, where no customer's app looked for updates. Replaced by 0.7.1.
+
+- Private threads can use a Claude or ChatGPT plan the person already pays for, or Overlay's models in a paid workspace, besides their own keys. Plans run through a bundled CLIProxyAPI 8.1.7 that only listens on this computer; sign-ins stay in the system keychain.
+- Private threads can use MCP servers that run on this computer, added in Settings or imported. Environment values stay in the system keychain.
+- Settings → Import runs the first-run scan again and leaves out what is already imported with the same contents. A local MCP server whose configuration changed is offered again.
+- The bundled Agent Host is now 0.8.0.
+- Updates now come from `LayerNorm/overlay`. 0.6.0 and earlier look in `LayerNorm/overlay-desktop`, so 0.7.1, the first version for customers, was published there too.
+
 ## [0.6.0] - 2026-11-27
 
 - First-run setup for new accounts (with overlay-web's desktop onboarding). A new `localSetup` bridge capability lists what Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI keep on this computer (instructions, skills, subagents and MCP servers) by name only, and imports the ones the person ticks through Overlay's own API with the app's session, so file contents and header tokens never reach the page. It also finds model keys in the login shell (shown by name and last four characters) and, on *Use this key*, checks one with the provider and keeps it in the keychain, and it notices Claude Code and Codex plan sign-ins for later. Local (command) MCP servers are listed but not imported.

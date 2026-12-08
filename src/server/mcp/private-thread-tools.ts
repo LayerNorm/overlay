@@ -21,7 +21,9 @@ import {
   PRIVATE_THREAD_ALLOWANCE_MESSAGES,
   privateThreadFreeGrant,
 } from '@/shared/billing/private-thread-allowance'
-import { MCP_EXTERNAL_WITHHELD_TOOL_IDS } from '@/shared/mcp/access'
+import { PRIVATE_THREAD_ASK_FIRST_TOOL_IDS, PRIVATE_THREAD_WITHHELD_TOOL_IDS } from '@/shared/mcp/access'
+import { buildMemoryContext } from '@/server/conversations/ActContextService'
+import { AGENT_TOOL_GROUPS } from '@/shared/agents/tool-groups'
 import type { McpPrincipal } from './McpAccessService'
 import { adaptToolsForMcp } from './mcp-tool-adapter'
 
@@ -121,6 +123,23 @@ function refusingAllowance(tools: ToolSet): ToolSet {
   return wrapped
 }
 
+const MEMORY_TOOL_IDS: readonly string[] = AGENT_TOOL_GROUPS.find((group) => group.id === 'memory')?.toolIds ?? []
+
+/** What Overlay remembers about this person, as a cloud thread's instructions carry it. A thread on this computer is never shared. */
+async function memoryInstructions(principal: McpPrincipal): Promise<string> {
+  const conversations = getOverlayServerContext().appData.repositories.conversations
+  try {
+    const [memories, profile] = await Promise.all([
+      conversations.listMemories({ userId: principal.userId, workspaceId: principal.workspaceId, workspaceOnly: false }),
+      conversations.getMemoryProfile?.({ userId: principal.userId, workspaceId: principal.workspaceId }) ?? Promise.resolve(null),
+    ])
+    return buildMemoryContext(memories ?? [], profile)
+  } catch (error) {
+    logger.warn('[mcp] private thread memory load failed', { error })
+    return ''
+  }
+}
+
 export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promise<{ tools: ToolSet; instructions: string }> {
   const agentId = principal.agentId
   if (!agentId) return NO_TOOLS
@@ -177,9 +196,14 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
     tools,
     ...(tooling.toolApproval ? { toolApproval: tooling.toolApproval } : {}),
     ...(tooling.toolsContext ? { toolsContext: tooling.toolsContext } : {}),
-    withheldToolIds: MCP_EXTERNAL_WITHHELD_TOOL_IDS,
-    approvalRefusal: 'This tool needs approval in an Overlay chat, which a private thread cannot ask for. ' +
-      'Tell the user which tool you wanted so they can run it from a synced thread.',
+    withheldToolIds: [
+      ...PRIVATE_THREAD_WITHHELD_TOOL_IDS,
+      ...(principal.memoryOff ? MEMORY_TOOL_IDS : []),
+      // An Agent Host from before asking first would let these run without the person allowing each call.
+      ...(principal.asksFirst ? [] : PRIVATE_THREAD_ASK_FIRST_TOOL_IDS),
+    ],
+    approvalRefusal: 'This tool needs approval in an Overlay chat, which a thread on this computer cannot ask for. ' +
+      'Tell the user which tool you wanted so they can run it from a cloud thread.',
   })
   logger.info('[mcp] private thread tools', { tier, toolCount: Object.keys(adapted).length })
   const names = Object.keys(adapted)
@@ -189,6 +213,7 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
         'The conversation itself stays on this computer; each call sends only what that tool needs.'
       : '',
     tier === 'free' ? TIER_NOTE.free : '',
+    principal.memoryOff || !names.some((name) => MEMORY_TOOL_IDS.includes(name)) ? '' : await memoryInstructions(principal),
   ].filter(Boolean).join('\n')
   return { tools: adapted, instructions }
 }

@@ -16,6 +16,8 @@ import { COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
  */
 export const HARNESS_WITHHELD_TOOL_IDS: ReadonlySet<string> = new Set([
   ...COMPUTER_TOOL_IDS,
+  // A person's own browser is used only from Overlay, where they can see and stop it.
+  'chrome_browser',
   'present_generated_ui',
   // Resolving an assignment needs the Chief's own native Harness run; anywhere else the tool can only refuse.
   'resolve_assignment',

@@ -34,6 +34,8 @@ export function buildHarnessRunnerCheckpoint(input: {
   finalAnswerRequired: boolean
   truncatedResponse: boolean
   segmentStartedAt: number
+  completionCheckDone?: boolean
+  preCheckAnswer?: string
   deliverySteps: StepResult<ToolSet>[]
   pendingApproval?: { requests: HarnessApprovalRequest[]; segment: number }
   toolApprovals: HarnessRunnerCheckpoint['toolApprovals']
@@ -51,6 +53,8 @@ export function buildHarnessRunnerCheckpoint(input: {
     finalAnswerRequired: input.finalAnswerRequired,
     truncatedResponse: input.truncatedResponse,
     segmentStartedAt: input.segmentStartedAt,
+    ...(input.completionCheckDone ? { completionCheckDone: true } : {}),
+    ...(input.preCheckAnswer ? { preCheckAnswer: input.preCheckAnswer } : {}),
     deliverySteps: checkpointDeliverySteps(input.deliverySteps, input.executionOutcomes, input.authenticatedDenials),
     ...(input.pendingApproval ? { pendingApproval: input.pendingApproval } : {}),
     toolApprovals: input.toolApprovals,

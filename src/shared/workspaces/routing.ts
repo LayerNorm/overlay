@@ -65,19 +65,24 @@ export function legacyWorkspaceScopeForRoute(surface: string, params: URLSearchP
   if (scope) return scope
   const view = params.get('view')
   if (surface === 'agents' && (view === 'personal' || view === 'workspace')) return view
-  if (surface === 'chat' && (view === 'dms' || view === 'channels' || view === 'workspace-chats')) {
-    return 'workspace'
-  }
-  if (surface === 'chat' && view === 'personal') return 'personal'
+  if (surface === 'chat') return chatViewScope(view)
+  return null
+}
+
+/** The mode a Chats view belongs to: direct messages, workspace channels and workspace chats are Workspace. */
+export function chatViewScope(view: string | null | undefined): PanelScope | null {
+  if (view === 'dms' || view === 'channels' || view === 'workspace-chats') return 'workspace'
+  if (view === 'personal' || view === 'personal-channels') return 'personal'
   return null
 }
 
 const legacyScopeFromSearch = legacyWorkspaceScopeForRoute
 
-export type ChatRouteView = 'personal' | 'workspace-chats' | 'dms' | 'channels'
+/** `personal-channels` lists the person's own channels in Personal mode; `channels` the workspace's. */
+export type ChatRouteView = 'personal' | 'personal-channels' | 'workspace-chats' | 'dms' | 'channels'
 
 export function normalizeChatViewForScope(scope: PanelScope, view: string | null | undefined): ChatRouteView {
-  if (scope === 'personal') return 'personal'
+  if (scope === 'personal') return view === 'personal-channels' ? view : 'personal'
   return view === 'dms' || view === 'channels' ? view : 'workspace-chats'
 }
 
@@ -111,16 +116,16 @@ function parseHandleRouteShape(remaining: string[], params: URLSearchParams): Ha
   const first = remaining[0]
   if (!first) {
     return {
-      surface: 'work',
+      surface: 'agents',
       suffix: [],
-      scope: legacyScopeFromSearch('work', params) ?? DEFAULT_PANEL_SCOPE,
+      scope: legacyScopeFromSearch('agents', params) ?? DEFAULT_PANEL_SCOPE,
       explicitScope: false,
       legacy: true,
     }
   }
   if (first === 'personal' || first === 'workspace') {
     return {
-      surface: remaining[1] ?? 'work',
+      surface: remaining[1] ?? 'agents',
       suffix: remaining.slice(2),
       scope: first,
       explicitScope: true,
@@ -311,7 +316,7 @@ function routePartsFromPath(pathname: string): {
   if (parts[0] === 'personal' || parts[0] === 'workspace') {
     return {
       scope: parts[0],
-      surface: parts[1] ?? 'work',
+      surface: parts[1] ?? 'agents',
       suffix: parts.slice(2),
     }
   }
@@ -406,7 +411,7 @@ export function buildWorkspaceHandleHref(
   if (!route
     || !isSupportedLegacyWorkspaceRoute(route.surface, route.suffix)
     || (route.surface === 'settings' && source.searchParams.get('section') === 'account')) return pathname
-  const surface = route && APP_SURFACES.has(route.surface) ? route.surface : 'work'
+  const surface = route && APP_SURFACES.has(route.surface) ? route.surface : 'agents'
   const suffix = route?.suffix ?? []
   const routeScope = parsed?.scope ?? route?.scope
   const scope = surface === 'activity'
@@ -455,7 +460,7 @@ function workspaceSwitchTarget(pathname: string, surface: string): string {
   if (pathname.startsWith('/app/settings') || ['settings', 'archived', 'memories'].includes(surface)) {
     return '/app/settings'
   }
-  return '/app/work'
+  return '/app/agents'
 }
 
 function workspaceSwitchScope(
@@ -479,7 +484,7 @@ function workspaceSwitchScope(
 function workspaceSwitchParams(search: string, surface: string, scope: PanelScope): URLSearchParams {
   const params = new URLSearchParams(search)
   if (surface === 'chat' && scope === 'personal'
-    && ['dms', 'channels', 'workspace-chats'].includes(params.get('view') ?? '')) {
+    && chatViewScope(params.get('view')) === 'workspace') {
     params.delete('view')
   }
   for (const key of [

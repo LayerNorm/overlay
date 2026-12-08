@@ -192,7 +192,7 @@ test('merge-group CLA accepts owner and current recorded signatures without chan
   const result = await cla({ commits: [
     { sha: 'c'.repeat(40), author: { login: 'DevelopedByDev' } },
     { sha: 'd'.repeat(40), author: { login: 'Contributor' } },
-  ], signatures: [{ githubUser: 'Contributor', claVersion: '2026-08-28-draft' }] })
+  ], signatures: [{ githubUser: 'Contributor', claVersion: '2026-12-03-assignment-draft' }] })
   assert.deepEqual(result.errors, [])
   assert.match(result.messages[0], /2 merge-group commits/)
 })
@@ -254,6 +254,28 @@ test('parallel lanes preserve complete test discovery, runtime-specific contract
   assert.equal(workflow('docs').on.push.paths, undefined, 'docs health must still run for every main push')
 })
 
+test('changes are audited against their base, and main is audited in full every day', () => {
+  const base = /github\.event\.pull_request\.base\.sha \|\| github\.event\.before/
+  const audit = workflow('security').jobs.static.steps.find(step => step.run === 'bun run security:audit')
+  assert.match(audit.env.AUDIT_BASE_SHA, base)
+  assert.match(audit.env.AUDIT_BASE_SHA, /github\.event\.merge_group\.base_sha/)
+  assert.equal(audit['continue-on-error'], undefined)
+  assert.match(workflow('desktop').jobs.verify.steps.find(step => step.run?.includes('check:dependencies:prod')).env.AUDIT_BASE_SHA, base)
+
+  const daily = workflow('dependency-audit')
+  assert.deepEqual(Object.keys(daily.on).sort(), ['schedule', 'workflow_dispatch'])
+  assert.match(daily.on.schedule[0].cron, /^\d+ \d+ \* \* \*$/)
+  assert.deepEqual(daily.permissions, { contents: 'read' })
+  const { steps } = daily.jobs.audit
+  assert.equal(steps[0].with.ref, 'main')
+  assert.deepEqual(steps.map(step => step.run).filter(Boolean), [
+    'bun run security:audit', 'bun scripts/ci/security-audit.mjs --workspace apps/desktop',
+  ])
+  assert.equal(steps.at(-1).if, '${{ !cancelled() }}')
+  assert.ok(steps.every(step => step['continue-on-error'] === undefined))
+  assert.ok(!JSON.stringify(daily).includes('AUDIT_BASE_SHA'), 'the daily audit must never compare with a base')
+})
+
 test('dependency installs come from the frozen Bun lockfile without lifecycle scripts by default', () => {
   const action = parse(readFileSync(new URL('../../.github/actions/ci-dependencies/action.yml', import.meta.url), 'utf8'))
   const cache = action.runs.steps.find(step => step.id === 'dependencies')
@@ -298,4 +320,58 @@ test('scanner findings stay blocking and publish diagnostics; dependency updates
   assert.match(upload.if, /hashFiles\('semgrep\.sarif'\)/)
   const dependabot = parse(readFileSync(new URL('../../.github/dependabot.yml', import.meta.url), 'utf8'))
   for (const update of dependabot.updates) assert.equal(update.cooldown['default-days'], 7)
+})
+
+test('Node 22 is pinned to the OpenSSL 3.5 patch and the self-host example requires Postgres TLS', () => {
+  const node22 = '22.23.5'
+  const action = readFileSync(new URL('../../.github/actions/ci-dependencies/action.yml', import.meta.url), 'utf8')
+  assert.match(action, new RegExp(`22\\) echo "version=${node22}"`))
+  const workflows = new URL('../../.github/workflows/', import.meta.url)
+  for (const name of readdirSync(workflows)) {
+    if (!name.endsWith('.yml')) continue
+    const doc = parse(readFileSync(new URL(name, workflows), 'utf8'))
+    for (const job of Object.values(doc.jobs ?? {})) {
+      for (const step of job.steps ?? []) {
+        if (typeof step.uses !== 'string' || !step.uses.startsWith('actions/setup-node@')) continue
+        const version = String(step.with['node-version'])
+        if (version === '22' || version.startsWith('22.')) {
+          assert.equal(version, node22, `${name} must pin Node 22 to ${node22}`)
+        }
+      }
+    }
+  }
+  const images = {
+    'docker/Dockerfile': ['22.23.5-bookworm', '22.23.5-bookworm', '22.23.5-bookworm-slim'],
+    'docker/Dockerfile.enterprise-runtime': ['22.23.5-bookworm', '22.23.5-bookworm-slim'],
+    'examples/customer-deployment/mirror/Dockerfile': ['22.23.5-alpine'],
+  }
+  for (const [file, tags] of Object.entries(images)) {
+    const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+    const froms = [...text.matchAll(/^FROM node:(\S+)/gm)].map(match => match[1])
+    assert.deepEqual(froms, tags, file)
+  }
+  const compose = readFileSync(new URL('../../examples/customer-deployment/docker-compose.convex.yml', import.meta.url), 'utf8')
+  assert.match(compose, /DO_NOT_REQUIRE_SSL: \$\{DO_NOT_REQUIRE_SSL:-false\}/)
+  assert.doesNotMatch(compose, /DO_NOT_REQUIRE_SSL[^\n]*:-true/)
+  assert.match(compose, /CONVEX_CLOUD_ORIGIN: \$\{CONVEX_CLOUD_ORIGIN:-http:\/\/127\.0\.0\.1:3210\}/)
+  assert.match(compose, /CONVEX_SITE_ORIGIN: \$\{CONVEX_SITE_ORIGIN:-http:\/\/127\.0\.0\.1:3211\}/)
+  const example = readFileSync(new URL('../../examples/customer-deployment/convex.env.example', import.meta.url), 'utf8')
+  assert.match(example, /^DO_NOT_REQUIRE_SSL=false$/m)
+  assert.doesNotMatch(example, /^DO_NOT_REQUIRE_SSL=true$/m)
+  assert.match(example, /^CONVEX_CLOUD_ORIGIN=https:\/\//m)
+  assert.match(example, /^CONVEX_SITE_ORIGIN=https:\/\//m)
+  assert.doesNotMatch(example, /^CONVEX_(CLOUD|SITE)_ORIGIN=http:\/\//m)
+})
+
+test('the required secret scan checks every new commit for build caches and large HTML', () => {
+  const job = workflow('security').jobs['secret-scan']
+  const step = job.steps.find(s => s.run?.includes('check-repo-bloat.mjs "$BASE_SHA" "$HEAD_SHA"'))
+  assert.ok(step)
+  assert.equal(step.if, undefined)
+  assert.equal(step['continue-on-error'], undefined)
+  for (const source of ['merge_group.base_sha', 'pull_request.base.sha', 'event.before']) assert.ok(step.env.BASE_SHA.includes(source))
+  for (const source of ['merge_group.head_sha', 'pull_request.head.sha', 'github.sha']) assert.ok(step.env.HEAD_SHA.includes(source))
+  assert.match(step.run, /set -euo pipefail/)
+  assert.match(step.run, /--unshallow --filter=blob:none/)
+  assert.ok(!step.run.includes('${{'), 'event values reach the shell only through env')
 })

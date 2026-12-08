@@ -112,12 +112,13 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     methods: { PATCH: authenticated() },
   },
   {
-    path: '/api/v1/agent-environments/:environmentId/copy-to-files',
+    path: '/api/v1/agent-environments/:environmentId/mirror-to-files',
     methods: { POST: authenticated() },
   },
   { path: '/api/v1/github/repositories', methods: { GET: authenticated() } },
   { path: '/api/v1/github/connect', methods: { GET: authenticated() } },
   { path: '/api/v1/github/callback', methods: { GET: authenticated() } },
+  { path: '/api/v1/github/pull-requests', methods: { POST: publicPolicy() } },
   { path: '/api/v1/integrations/slack/install', methods: { GET: authenticated() } },
   { path: '/api/v1/integrations/slack/oauth', methods: { GET: authenticated() } },
   { path: '/api/v1/integrations/slack/link', methods: { GET: authenticated() } },
@@ -240,7 +241,9 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     methods: { GET: authenticated(), POST: authenticated() },
   },
   { path: '/api/v1/workspaces/:workspaceId/billing/checkout', methods: { POST: authenticated() } },
+  { path: '/api/v1/workspaces/:workspaceId/billing/plan', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/portal', methods: { POST: authenticated() } },
+  { path: '/api/v1/workspaces/:workspaceId/billing/start-plan', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/top-ups', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/auto-top-up', methods: { POST: authenticated() } },
   { path: '/api/v1/workspaces/:workspaceId/billing/member-caps', methods: { POST: authenticated() } },
@@ -300,10 +303,6 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   {
     path: '/api/v1/conversations/act',
     methods: { POST: resource('conversation', 'edit', { optional: true }, 'conversations.edit', 'models.use') },
-  },
-  {
-    path: '/api/v1/conversations/act/extension-plan',
-    methods: { POST: capability('conversations.edit', 'models.use') },
   },
   {
     path: '/api/v1/conversations/message',
@@ -396,7 +395,6 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   { path: '/api/v1/model-catalog', methods: { GET: capability('models.use') } },
   { path: '/api/v1/generate-title', methods: { POST: capability('models.use') } },
   { path: '/api/v1/link-preview', methods: { GET: capability('conversations.read') } },
-  { path: '/api/v1/generate-tab-group-label', methods: { POST: capability('models.use') } },
   { path: '/api/v1/generate-image', methods: { POST: capability('models.use') } },
   { path: '/api/v1/generate-video', methods: { POST: capability('models.use') } },
   // BYOK provider connections are scoped to the caller's own user id.
@@ -418,10 +416,14 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   // Approval is limited to owners and admins inside McpAgentNetworkService, which also reads the workspace role.
   { path: '/api/v1/mcp/agents', methods: { GET: authenticated(), POST: authenticated() } },
   { path: '/api/v1/mcp/authorize', methods: { POST: authenticated() } },
+  // The approval link names the person it is for; McpApprovalService refuses anyone else and rechecks their workspace role.
+  { path: '/api/v1/mcp/approval', methods: { GET: authenticated(), POST: authenticated() } },
   { path: '/api/v1/mcp/client', methods: { GET: authenticated() } },
   { path: '/api/v1/mcp/connections', methods: { GET: authenticated(), POST: authenticated(), DELETE: authenticated() } },
   // A private thread's tools token: the agent lookup checks the caller can see the agent in that workspace.
   { path: '/api/v1/mcp/private-thread', methods: { POST: authenticated() } },
+  // A private thread's Overlay-billed model token: the agent lookup checks access, and the route requires a paid workspace.
+  { path: '/api/v1/private-threads/model-access', methods: { POST: authenticated() } },
   { path: '/api/v1/transcribe', methods: { POST: capability('tools.use') } },
   { path: '/api/v1/extensions/:extensionId/*', methods: { ALL: capability('tools.use') } },
   {
@@ -446,6 +448,18 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     path: '/api/v1/work/:id/events',
     methods: { GET: capability('work.use'), POST: capability('work.use') },
   },
+  // Extensions > Apps. Convex checks the caller may read or edit each app (theirs, or shared with a workspace they belong to).
+  {
+    path: '/api/v1/apps',
+    methods: {
+      GET: capability('tools.use'),
+      POST: capability('tools.use'),
+      PATCH: capability('tools.use'),
+      DELETE: capability('tools.use'),
+    },
+  },
+  { path: '/api/v1/apps/:appId/page', methods: { GET: capability('tools.use') } },
+  { path: '/api/v1/apps/preview', methods: { GET: capability('tools.use') } },
   {
     path: '/api/v1/skills',
     methods: {

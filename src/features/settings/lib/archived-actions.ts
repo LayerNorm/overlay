@@ -68,7 +68,14 @@ export function archivedFiles(rows: readonly (FileTreeEntry & ScopedFields)[]): 
     })
 }
 
-export function archivedExtensions(skills: readonly SkillSummary[], servers: readonly McpServerSummary[]): ArchivedItem[] {
+/** An archived Extensions > Apps row: everything but its HTML. */
+export type ArchivedAppRow = ScopedFields & { _id: string; name: string; description?: string }
+
+export function archivedExtensions(
+  skills: readonly SkillSummary[],
+  servers: readonly McpServerSummary[],
+  apps: readonly ArchivedAppRow[] = [],
+): ArchivedItem[] {
   return [
     ...skills.map((skill): ArchivedItem => ({
       key: archivedItemKey('skill', skill._id),
@@ -89,6 +96,16 @@ export function archivedExtensions(skills: readonly SkillSummary[], servers: rea
       detail: server.description,
       scope: scopeOf(server),
       archivedAt: server.archivedAt,
+    })),
+    ...apps.map((app): ArchivedItem => ({
+      key: archivedItemKey('app', app._id),
+      kind: 'app',
+      category: 'extensions',
+      id: app._id,
+      name: app.name,
+      detail: app.description || undefined,
+      scope: scopeOf(app),
+      archivedAt: app.archivedAt,
     })),
   ]
 }
@@ -197,6 +214,9 @@ export async function restoreArchivedItem(
     case 'skill':
       await overlayAppClient.scope.restore('skills', item.id)
       return
+    case 'app':
+      await overlayAppClient.scope.restore('apps', item.id)
+      return
     case 'mcp-server':
       await overlayAppClient.scope.restore('mcp-servers', item.id)
       return
@@ -219,7 +239,10 @@ export async function restoreArchivedItem(
 }
 
 /** Deletes one archived item for good. Only ever called on rows from the Archived list. */
-export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string | null): Promise<void> {
+/** Deletes an app through its live Convex mutation (the Apps page's own), which checks who may. */
+export type RemoveApp = (appId: string) => Promise<unknown>
+
+export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string | null, removeApp?: RemoveApp): Promise<void> {
   switch (item.kind) {
     case 'chat':
       await deleteArchivedChat(item)
@@ -234,6 +257,10 @@ export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string
       return
     case 'skill':
       await requireOk(await overlayAppClient.skills.deleteResponse({ skillId: item.id }), 'Skill was not deleted')
+      return
+    case 'app':
+      if (!removeApp) throw new Error('Apps are not available')
+      await removeApp(item.id)
       return
     case 'mcp-server':
       await requireOk(await overlayAppClient.mcpServers.deleteResponse({ mcpServerId: item.id }), 'MCP server was not deleted')
@@ -267,8 +294,9 @@ export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string
 async function deleteArchivedChat(item: ArchivedItem): Promise<void> {
   if (item.conversationType === 'channel' || item.conversationType === 'dm') {
     const { participants, currentPrincipalId } = await overlayAppClient.conversations.participants(item.id)
-    // A room must keep one human: when this person is the only one left (imported Slack rooms), delete it outright.
-    if (participants.length <= 1) {
+    // A room must keep one human: when this person is the only one left (a personal channel, an imported Slack room),
+    // delete it outright instead of leaving its agents alone in it.
+    if (participants.filter((participant) => participant.principalType === 'human').length <= 1) {
       await requireOk(await overlayAppClient.conversations.deleteResponse({ conversationId: item.id, scope: 'self' }), 'Conversation was not deleted')
       return
     }
@@ -317,10 +345,11 @@ export function runBulk(
   mode: 'restore' | 'delete',
   workspaceId: string | null,
   restoreNativePersonal?: NativePersonalRestore,
+  removeApp?: RemoveApp,
 ): Promise<BulkOutcome> {
   return runBulkWith(items, mode, (item) => (
     mode === 'delete'
-      ? deleteArchivedItem(item, workspaceId)
+      ? deleteArchivedItem(item, workspaceId, removeApp)
       : restoreArchivedItem(item, workspaceId, restoreNativePersonal)
   ))
 }

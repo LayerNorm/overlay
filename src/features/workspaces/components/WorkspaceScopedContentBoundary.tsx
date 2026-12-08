@@ -5,11 +5,13 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { WORKSPACE_CHANGED_EVENT, type WorkspaceChangedEventDetail } from '@/shared/workspaces/events'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { usePanelScope, usePanelScopeState } from '@/hooks/use-panel-scope'
-import { parsePanelScope } from '@/shared/workspaces/panel-scope'
+import { parsePanelScope, type PanelScope } from '@/shared/workspaces/panel-scope'
+import { LANDING_SCOPE_COOKIE } from '@/shared/workspaces/constants'
 import {
   buildWorkspaceHandleHref,
   isSupportedWorkspaceRoute,
   isWorkspaceNavigationPending,
+  chatViewScope,
   isWorkspaceRouteTargetPending,
   parseWorkspaceHandleRoute,
   readWorkspaceRouteDescriptor,
@@ -19,6 +21,19 @@ import {
   SCOPED_WORKSPACE_SURFACES,
 } from '@/shared/workspaces/routing'
 import { validateWorkspaceHandleAddress } from '@/shared/workspaces/handle-policy'
+
+/**
+ * Tells the server which scope this person is in, so the next visit to `/` redirects straight to the scoped page.
+ * Only a hint: the app still resolves the scope itself. Blocked cookies change nothing.
+ */
+function rememberLandingScope(scope: PanelScope): void {
+  try {
+    const secure = window.location.protocol === 'https:' ? '; secure' : ''
+    document.cookie = `${LANDING_SCOPE_COOKIE}=${scope}; path=/; max-age=31536000; samesite=lax${secure}`
+  } catch {
+    // Not remembered; the next visit takes one more redirect.
+  }
+}
 
 function canonicalHandleDestination(pathname: string, search: string, hash: string): string | null {
   const parsed = parseWorkspaceHandleRoute(pathname, search)
@@ -41,9 +56,7 @@ function legacyScopedDestination(args: {
   const view = params.get('view')
   const legacyViewScope = descriptor.surface === 'agents' && (view === 'personal' || view === 'workspace')
     ? view
-    : descriptor.surface === 'chat' && (view === 'dms' || view === 'channels' || view === 'workspace-chats')
-      ? 'workspace'
-      : descriptor.surface === 'chat' && view === 'personal' ? 'personal' : null
+    : descriptor.surface === 'chat' ? chatViewScope(view) : null
   const scope = descriptor.scope ?? readWorkspacePathScope(pathname)
     ?? parsePanelScope(params.get('scope'))
     ?? legacyViewScope
@@ -253,6 +266,10 @@ export function WorkspaceScopedContentBoundary({
     })
     if (destination && current !== destination) router.replace(destination, { scroll: false })
   }, [currentScope, currentWorkspace?.routingHandle, descriptor, pathname, router, routeTarget?.kind, routeTarget?.value, scopeKnown, searchParams])
+
+  useEffect(() => {
+    if (scopeKnown) rememberLandingScope(currentScope)
+  }, [currentScope, scopeKnown])
 
   useEffect(() => {
     function handleWorkspaceChanged(event: Event) {

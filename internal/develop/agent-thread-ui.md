@@ -10,11 +10,19 @@ Only sidebar thread rows render `ThreadPullRequests`. Its popover lists
 repository, number, title, lifecycle state and observation time, with a GitHub link.
 Draft, open, merged and closed use distinct Lucide icons and accessible labels.
 No PR indicator appears in the conversation header or body; the thread panel's
-Changes tab (below) lists the same pull requests beside the thread. Sending a new message
+Changes tab (below) lists the same pull requests beside the thread. A pull request is
+recorded from GitHub connector calls and from `gh pr create` run on the agent's computer
+(`thread-pull-requests.ts`): the create command and exactly one printed PR link, in the
+same call or a later read of its output. Later `gh` state changes are not tracked. Sending a new message
 must retain all previous exchanges in the continuous scrollable transcript.
 Newly sent agent exchanges start near the viewport top using a shrinking bottom
 spacer, not a filtered transcript. Streaming does not pull readers away from
 history. Jump to latest releases the turn anchor and resumes bottom following.
+A new turn starts 4px below the header, so a day divider above it is hidden. If the
+reply row shrinks and the browser pulls the list up, `useAgentTurnScroll` restores
+that position until the reader scrolls, clicks or presses a key in the transcript.
+
+While a PR is open or a draft, `convex/agents/threadPullRequestRefresh.ts` also rechecks it (after 1, 3, 10 and 30 minutes, then backing off to 12 hours for about two weeks), because merges by the merge queue, people or shell commands never reach the thread's tool results. One pending check per thread (`pullRequestRefreshJobId`). Convex asks the app server (`POST /api/v1/github/pull-requests`), which reads with a read-only GitHub App installation token, because the app's key stays on Vercel and Convex's shared addresses exhaust GitHub's anonymous limit. A private repository without the app keeps the last state the agent saw.
 
 PR metadata is optional on the conversation and returned through the existing
 caller-owned agent thread bundle. Associations come from successful structured
@@ -77,6 +85,14 @@ approval and input cards) stays around it. There is no separate dots row.
 The Notebook assistant panel renders its note conversation with `ChatExchange`
 itself (through `EmbeddedPersonalTranscript`), so it shows the same body and mark.
 
+A tool call that waits for the person's approval is saved as waiting (`input-available`, `approvalStatus: 'requested'`),
+so its row reads as the action about to run ("Reading notes.txt") above the Approve card, never as failed. The
+workflow agent ends that step with the bare call and no approval part, so `publicHarnessStepPersistence` adds one
+(`withPausedApprovalRequests`); the result replaces the row once the person approves. `buildAssistantVisualSequence` keeps such a call running
+(`input-available`) even when the reply around it has settled, so the row carries the working mark and no separate
+"Thinking" line shows. Approve and input answers wake the waiting run through its wake hook
+(`wakeWaitingHarnessRun`); the wait's once-a-minute check is only the fallback.
+
 Work task status and priority live in an anchored settings popover. Their values
 remain in the composer draft when the popover closes and reset only after successful
 submission. Opening the menu must not change the composer height.
@@ -87,10 +103,21 @@ response runs" in `interface-design.md`). Steering stops each generating
 reply, including one that appears after the request, then sends the message.
 Side-thread replies do not count as running for the main composer.
 
+Opening a chat, agent room or private thread puts the cursor in its composer, and `/`
+outside another text field jumps there (`src/features/chat/components/chat/useComposerFocus.ts`).
+Focus is left alone on touch screens, under an open dialog and when another field has it.
+
+A reply that could not start for a billing reason (`budget_exhausted`,
+`subscription_required`, `payment_pending`, `billing_suspended`) shows its short reason
+with one button that opens Settings › Workspace › Billing (`billingRecoveryAction` in
+`src/features/chat/components/collaboration/billing-recovery.ts`). `upgrade=1` opens
+Choose a plan when the workspace has no plan; a paid workspace lands on its credits and
+top-ups.
+
 ## Thread panel
 
 The right panel of an agent thread (`ThreadPanel`, rendered by
-`AgentRightSidebar`) shows each surface as a tab: Assignments, Progress,
+`AgentRightSidebar`) shows each surface as a tab: Progress,
 Computer, Changes, Files, the agent's settings (labelled with the
 agent's name) and any opened file. Panels open once and are focused when opened
 again; a file opens once per file. With no tab open the panel is the agent's
@@ -101,7 +128,11 @@ tabs, and closing the last tab returns to it. A first visit starts on the home.
 picked from it. ⌥F opens Files, opening the panel when it is closed. Shortcuts
 use Option only, so they never take a browser or text-editing command, and they
 do nothing while a dialog is open. There is no Terminal tab: commands the agent
-ran are tool rows in the transcript and in Progress. With four or more tabs, inactive tabs shrink to their icons.
+ran are tool rows in the transcript. With four or more tabs, inactive tabs shrink to their icons.
+
+A private thread (not synced) has the same panel without Files, which need a cloud conversation
+(`PRIVATE_THREAD_PANELS`). `tabsShowing` hides those tabs there but keeps them for synced threads, and ⌥F does
+nothing. See `private-threads.md`.
 
 ## Assignments
 
@@ -118,16 +149,23 @@ avatar, agent and task and its state, and links to its thread; a failed line is 
 reason underneath. Assignments with no
 traceable response and the "Assigned from" link stay below the transcript.
 `AssignmentsPanel` lists every assignment grouped by response with "Show in
-conversation"; it is the Assignments tab of the agent thread panel and the first
-view of the room sidebar. Chats and channels have one sidebar button
+conversation"; it is the first view of the room sidebar. Agent threads have no
+Assignments tab: a saved Assignments tab opens Progress. Chats and channels have one sidebar button
 (`RoomHeaderActions`) that opens Assignments, with People and Pinned as tabs
 (`RoomViewTabs`) and their counts. The button is hidden when the host supplies
 its own right panel, as agent threads do; there People is in the ⋯ menu. Thread replies keep their own panel.
 
-- Progress reads the newest `agentPlan` (shown with `RunPlan`) and every tool
-  call in the loaded transcript, in the transcript's row style.
-- Changes lists the thread's pull requests from the agent thread bundle and the
-  files its computer edits changed, with summed line counts. There is no stored
+- In the transcript, the plan at the end of a reply is open only while that reply runs or waits for an answer;
+  once it ends, `RunPlan` folds to its "Plan · x of y done" header, which opens it, so a thread with several
+  replies shows one open plan.
+- Progress shows each reply's `agentPlan`, newest first: the latest as a `RunPlan`,
+  earlier ones folded with "x of y done". Below them, "Handed off" lists the
+  thread's assignments and the subagents its replies started
+  (`harness/threadSubagents:forConversation`, from each reply's `harnessChildren`;
+  `workspace:` children are assignments and are skipped). It lists no tool calls.
+  Private threads show only their newest plan.
+- Changes lists the thread's pull requests from the agent thread bundle, as cards
+  with their state that open GitHub, and the files its computer edits changed, with summed line counts. There is no stored
   diff text, so it shows no line-by-line diff.
 - The panel reads messages through `RoomTranscriptProvider`, which
   `DirectMessageExperience` provides; `threadActivity` derives all three views.

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ToolSet } from '@/server/ai/sdk'
 import {
+  applyAccountToolPolicy,
   applyRuntimeToolGates,
+  withRequestedOverlayToolIds,
   buildActTooling,
   withAgentGrantToolIds,
   withPersonalComputerToolIds,
@@ -95,6 +97,13 @@ test('personal Computers enable Computer tools only in eligible Work chats', asy
   })
   assert.deepEqual(noComputerToolIds, baseToolIds)
 
+  const browserToolIds = await withPersonalComputerToolIds(baseToolIds, {
+    ...workParams, findPersonalComputer: async () => null, findPersonalBrowser: async () => ({ environmentId: 'env-chrome' }),
+  })
+  assert.deepEqual(browserToolIds, [...baseToolIds, 'chrome_browser'])
+  assert.equal(workToolIds.includes('chrome_browser'), false)
+  assert.equal(applyRuntimeToolGates(browserToolIds, { ...DEFAULT_OVERLAY_CAPABILITIES, computers: false }).includes('chrome_browser'), false)
+
   const capabilityOffToolIds = applyRuntimeToolGates(
     workToolIds,
     { ...DEFAULT_OVERLAY_CAPABILITIES, computers: false },
@@ -112,6 +121,13 @@ test('personal Computers enable Computer tools only in eligible Work chats', asy
   })
   assert.deepEqual(nonWorkToolIds, baseToolIds)
   assert.equal(lookupCalled, false)
+})
+
+test('asking to generate media offers the media tools, and workspace policy still removes them', () => {
+  const offered = withRequestedOverlayToolIds(['read_file'], ['media'], true)
+  assert.ok(['read_file', 'generate_image', 'generate_video', 'edit_video'].every((id) => offered.includes(id)))
+  assert.deepEqual(applyAccountToolPolicy(offered, ['read_file', 'generate_image']), ['read_file', 'generate_image'])
+  assert.deepEqual(withRequestedOverlayToolIds(['read_file'], [], true), ['read_file'])
 })
 
 test('Data and APIs tools need both Overlay\'s Monid key and a paid plan', () => {

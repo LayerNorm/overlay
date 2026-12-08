@@ -33,7 +33,7 @@ const context: PersonalChatWorkToolingContext = {
 }
 const snapshot = () => ({ ...createHarnessSnapshot({ runId: 'harness', goal: 'Read a document', constraints: [], policy: {
   actorUserId: 'user', workspaceId: 'original-workspace', allowedToolIds: ['read_file', 'call_mcp_tool'], requiresPlan: false,
-  maxCostMicros: 1_000_000, deadlineAt: Date.now() + 60_000,
+  executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0, deadlineAt: Date.now() + 60_000,
 } }, Date.now()), workflowRunId: 'workflow' })
 const agentRun = () => ({ id: 'agent-run', conversationId: 'conversation', userId: 'user', harnessRunId: 'harness', workflowRunId: 'workflow',
   runner: 'workflow', executionEngine: 'overlay_harness', mode: 'work', status: 'running' })
@@ -54,6 +54,12 @@ beforeEach(() => {
     allowedConnectorIds: ['gmail', 'slack'] })
 })
 
+test('a request to generate media lasts past the first step and still adds nothing to the allowed tools', async () => {
+  const refreshed = await refreshPersonalHarnessAccess(access, { ...context, requestedToolIds: ['media', 'removed-tool'] }, 'read_file')
+  expect(refreshed.requestedToolIds).toEqual(['media'])
+  expect(refreshed.accountAllowedToolIds).toEqual(context.accountAllowedToolIds)
+})
+
 test('refreshes permissions and entitlements in the original workspace without expanding admission grants', async () => {
   mocks.filter.mockImplementation(async ({ resourceType }) => resourceType === 'tool' ? ['files', 'new-tool'] : ['slack', 'new-connector'])
   const refreshed = await refreshPersonalHarnessAccess(access, { ...context, accessToken: 'must-not-escape' } as typeof context, 'read_file')
@@ -71,6 +77,20 @@ test('keeps the Notebook note on refreshed tool contexts so its note tools are r
   const refreshed = await refreshPersonalHarnessAccess(access, { ...context, notebookNoteId: 'note-1' }, 'read_file')
   expect(refreshed).toMatchObject({ notebookNoteId: 'note-1' })
   expect(await refreshPersonalHarnessAccess(access, context, 'read_file')).not.toHaveProperty('notebookNoteId')
+})
+
+test('only a run started from a signed-in session says the person made the request', async () => {
+  mocks.agentRun.mockResolvedValue({ ...agentRun(), createdAt: 42 })
+  expect((await refreshPersonalHarnessAccess(access, context, 'read_file')).directRequestAt).toBe(42)
+  mocks.keys.mockResolvedValue([{ id: 'key', userId: 'user', scopes: ['chat:write'], expiresAt: Date.now() + 60_000 }])
+  for (const authentication of [{ type: 'access-token' as const }, { type: 'api-key' as const, apiKeyId: 'key' }]) {
+    const refreshed = await refreshPersonalHarnessAccess({ ...access, authentication }, { ...context, directRequestAt: 7 }, 'read_file')
+    expect(refreshed).not.toHaveProperty('directRequestAt')
+  }
+  const automation = { type: 'automation' as const, automationId: 'automation', automationRunId: 'run', originWorkflowRunId: 'origin' }
+  const refreshed = await refreshPersonalHarnessAccess({ ...access, authentication: automation }, { ...context, directRequestAt: 7,
+    automationExecution: true, automationId: 'automation', automationRunId: 'run', billingProgrammaticSubjectId: 'automation:automation' })
+  expect(refreshed).not.toHaveProperty('directRequestAt')
 })
 
 test('rejects stale execution, cancelled delivery, changed principals and out-of-run tools', async () => {
@@ -176,6 +196,32 @@ test('automation resumes reject agent tool revocation and connector revocation a
     resourceType === 'connector' ? resourceIds.filter((id: string) => id === 'slack') : resourceIds)
   mocks.state.mockResolvedValueOnce({ ...snapshot(), policy: { ...snapshot().policy, allowedToolIds: ['read_file', 'gmail_send'] } })
   await expect(refreshPersonalHarnessAccess(automationAccess, automationContext, 'gmail_send')).rejects.toThrow(/permissions have been revoked/)
+})
+
+test('a workspace automation may only use a workspace model connection', async () => {
+  const automationAccess: PersonalHarnessAccess = {
+    ...access,
+    authentication: { type: 'automation', automationId: 'automation', automationRunId: 'automation-run', originWorkflowRunId: 'workflow' },
+  }
+  const automationContext: PersonalChatWorkToolingContext = {
+    ...context, effectiveModelId: 'byok/connection/model',
+    accountAllowedToolIds: ['read_file'], accountAllowedConnectorIds: [], integrationToolIds: [], requestedToolIds: [],
+    automationExecution: true, automationId: 'automation', automationRunId: 'automation-run',
+    billingProgrammaticSubjectId: 'automation:automation',
+  }
+  mocks.state.mockResolvedValue({ ...snapshot(), policy: { ...snapshot().policy, allowedToolIds: ['read_file'] } })
+  for (const workspaceReach of [true, false]) {
+    mocks.automationGrant.mockResolvedValueOnce({
+      approvalMode: 'ask', allowedToolIds: ['read_file'], allowedConnectorIds: [], withheldToolIds: [], workspaceReach,
+    })
+    await refreshPersonalHarnessAccess(automationAccess, automationContext)
+    expect(mocks.byok).toHaveBeenLastCalledWith('byok/connection/model', 'user', access.workspaceId, { workspaceOnly: workspaceReach })
+  }
+  mocks.byok.mockRejectedValueOnce(new Error('BYOK connection not found'))
+  mocks.automationGrant.mockResolvedValueOnce({
+    approvalMode: 'ask', allowedToolIds: ['read_file'], allowedConnectorIds: [], withheldToolIds: [], workspaceReach: true,
+  })
+  await expect(refreshPersonalHarnessAccess(automationAccess, automationContext)).rejects.toThrow(/not found/)
 })
 
 test('an automation admitted with connected-app router tools and no connectors keeps running until a connector grant changes', async () => {

@@ -1,30 +1,4 @@
-import {
-  derivePlanAmountCents,
-  derivePlanKind,
-  getStorageLimitBytes,
-  type LegacyOverlayTier,
-} from '@/shared/billing/billing-pricing'
-
-export type OverlayTier = LegacyOverlayTier
-
-export function getOverlayStorageBytesLimit(tier: OverlayTier): number {
-  return getStorageLimitBytes({
-    planKind: derivePlanKind({ tier }),
-    planAmountCents: derivePlanAmountCents({ tier }),
-  })
-}
-
-export function getOverlayStorageBytesLimitForPlan(params: {
-  planKind?: string | null
-  planAmountCents?: number | null
-  tier?: string | null
-}): number {
-  return getStorageLimitBytes({
-    planKind: derivePlanKind(params),
-    planAmountCents: derivePlanAmountCents(params),
-  })
-}
-
+/** Storage limits come from `getStorageLimitBytes` (src/shared/billing/billing-pricing.ts): 1 GB on Free, 10 GB for every $8 of a paid plan. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
   const units = ['B', 'KB', 'MB', 'GB', 'TB']

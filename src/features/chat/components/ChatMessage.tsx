@@ -413,8 +413,8 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
   const userDisplay = resolveUserDisplayParts(message)
   const responseMessageId = response.responseMessageId
   const { plan, planPhase } = exchangePlan(getUserTurnId(message), response.responseMsg, instLoading, props.liveRun)
-  const trace = usePublicTrace({ messageId: responseMessageId, enabled: !instLoading && planPhase === 'ended',
-    blocks: assistantVisualBlocks, terminalState: persistedError ? 'error' : turn.interruptedHere ? 'interrupted' : 'completed' })
+  const trace = usePublicTrace({ messageId: responseMessageId, enabled: !instLoading && planPhase === 'ended', live: instLoading,
+    parts: response.responseParts, blocks: assistantVisualBlocks, terminalState: persistedError ? 'error' : turn.interruptedHere ? 'interrupted' : 'completed' })
 
   return (
     <ChatToolSurface
@@ -429,6 +429,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       responseSources={[...normalizedAssistant.sources, ...(trace.sources?.filter(source => !normalizedAssistant.sources.some(saved => saved.id === source.id)) ?? [])]}
       onWorkExpandedChange={trace.onWorkExpandedChange}
       workDetails={trace.workDetails}
+      replyDetails={trace.replyDetails}
       isStreaming={isStreaming}
       isTextStreaming={isTextStreaming}
       workedDurationMs={response.workedDurationMs}

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { access, readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +26,20 @@ type LicenseAllowlist = {
 }
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const agplLicense = 'AGPL-3.0-only'
+const firstPartyLicense = 'BUSL-1.1'
+
+// BUSL 1.1 doesn't allow its terms to be changed. Overlay's own parameters sit above this line.
+const licenseTermsSeparator = `\n${'-'.repeat(77)}\n\n`
+const officialTermsSha256 = '497046531e9a15946864a2a3cd6ab11b0e71bac22f01016f11f1e325c6b4e06a'
+
+// BUSL must be displayed on every copy, so each separate download carries its own.
+const licenseCopies = [
+  'apps/chrome/public/LICENSE',
+  'apps/desktop/LICENSE',
+  'deploy/installer/LICENSE',
+  'packages/overlay-agent-bridge-protocol/LICENSE',
+  'packages/overlay-agent-host/LICENSE',
+]
 
 const rootPackageJsonPath = 'package.json'
 
@@ -42,7 +56,7 @@ const requiredDocs = [
 ]
 
 const requiredDocSnippets = [
-  'AGPL-3.0-only',
+  'BUSL-1.1',
   'commercial license',
   'trademark',
   'self-host',
@@ -72,11 +86,12 @@ const allowedLicenseIds = new Set([
 async function main() {
   const failures: string[] = []
 
-  const agplPackageJsonPaths = [rootPackageJsonPath, ...await listFirstPartyPackageJsonPaths()]
-  for (const packagePath of agplPackageJsonPaths) {
-    await checkPackageLicense(packagePath, agplLicense, failures)
+  const firstPartyPackageJsonPaths = [rootPackageJsonPath, ...await listFirstPartyPackageJsonPaths()]
+  for (const packagePath of firstPartyPackageJsonPaths) {
+    await checkPackageLicense(packagePath, firstPartyLicense, failures)
   }
 
+  await checkLicenseText(failures)
   await checkRequiredDocs(failures)
   await checkRuntimeDependencyLicenses(failures)
 
@@ -87,19 +102,21 @@ async function main() {
   }
 
   console.log(
-    `OK license:check: ${agplPackageJsonPaths.length} AGPL first-party manifests, ` +
-      'required docs, and runtime dependency licenses verified.',
+    `OK license:check: ${firstPartyPackageJsonPaths.length} ${firstPartyLicense} first-party manifests, ` +
+      'license text and copies, required docs, and runtime dependency licenses verified.',
   )
 }
 
 async function listFirstPartyPackageJsonPaths(): Promise<string[]> {
-  const packageDirs = await readdir(path.join(root, 'packages'), { withFileTypes: true })
   const packageJsonPaths: string[] = []
 
-  for (const entry of packageDirs) {
-    if (!entry.isDirectory()) continue
-    const packageJsonPath = `packages/${entry.name}/package.json`
-    if (await fileExists(packageJsonPath)) packageJsonPaths.push(packageJsonPath)
+  for (const parent of ['apps', 'packages']) {
+    const workspaceDirs = await readdir(path.join(root, parent), { withFileTypes: true })
+    for (const entry of workspaceDirs) {
+      if (!entry.isDirectory()) continue
+      const packageJsonPath = `${parent}/${entry.name}/package.json`
+      if (await fileExists(packageJsonPath)) packageJsonPaths.push(packageJsonPath)
+    }
   }
 
   return packageJsonPaths.sort()
@@ -114,6 +131,20 @@ async function checkPackageLicense(packagePath: string, expectedLicense: string,
   }
 }
 
+async function checkLicenseText(failures: string[]) {
+  const license = await readFile(path.join(root, 'LICENSE'), 'utf8')
+  const separatorIndex = license.indexOf(licenseTermsSeparator)
+  const terms = separatorIndex < 0 ? '' : license.slice(separatorIndex + licenseTermsSeparator.length)
+  if (createHash('sha256').update(terms).digest('hex') !== officialTermsSha256) {
+    failures.push('LICENSE must contain the official BUSL 1.1 terms, unchanged, below the parameters')
+  }
+
+  for (const copyPath of licenseCopies) {
+    const copy = await readFile(path.join(root, copyPath), 'utf8').catch(() => null)
+    if (copy !== license) failures.push(`${copyPath} must match the root LICENSE`)
+  }
+}
+
 async function checkRequiredDocs(failures: string[]) {
   const docs: string[] = []
   for (const docPath of requiredDocs) {
@@ -122,7 +153,7 @@ async function checkRequiredDocs(failures: string[]) {
       await access(absolutePath)
       docs.push(await readFile(absolutePath, 'utf8'))
     } catch {
-      failures.push(`${docPath} is required for the AGPL and commercial licensing policy`)
+      failures.push(`${docPath} is required for the BUSL and commercial licensing policy`)
     }
   }
 

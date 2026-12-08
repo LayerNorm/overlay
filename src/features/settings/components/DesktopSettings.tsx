@@ -19,6 +19,7 @@ import {
 } from "./DesktopSettingsParts";
 import { DesktopLocalComputerSettings } from "./DesktopLocalComputerSettings";
 import { DesktopModelKeysSettings } from "./DesktopModelKeysSettings";
+import { DesktopLocalMcpSettings } from "./DesktopLocalMcpSettings";
 import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
 import type {
   DesktopBridge,
@@ -179,6 +180,7 @@ export function DesktopSettings() {
         <DesktopLocalComputerSettings bridge={bridge} />
       ) : null}
       {can("localThreads") ? <DesktopModelKeysSettings /> : null}
+      {can("localMcp") ? <DesktopLocalMcpSettings bridge={bridge} /> : null}
       <DesktopSection title="About">
         <SettingsGroup>
           <DesktopRow
@@ -225,7 +227,7 @@ export function DesktopSettings() {
                       bridge.call("notifications.show", {
                         title: "Overlay",
                         body: "Desktop notifications are working.",
-                        route: "/app/work",
+                        route: "/app",
                       }),
                     )
                   }

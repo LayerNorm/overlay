@@ -2,6 +2,8 @@ import { createUnsubscribedEntitlements } from '../entitlements'
 import { paidInvoiceFunding, type PaidInvoice } from '../paid-invoice'
 import type {
   BillingProvider,
+  ChangePlanArgs,
+  ChangePlanResult,
   CheckoutArgs,
   CheckoutResult,
   CheckoutSessionVerificationArgs,
@@ -41,6 +43,7 @@ export interface StripeCustomer {
 }
 
 export interface StripeSubscriptionItem {
+  id?: string
   current_period_end?: number | null
   current_period_start?: number | null
   price?: { id?: string | null } | null
@@ -51,8 +54,11 @@ export interface StripeSubscription {
   latest_invoice?: string | PaidInvoice | null
   id: string
   billing_cycle_anchor?: number | null
+  cancel_at?: number | null
+  cancel_at_period_end?: boolean | null
   customer?: string | { id?: string } | null
   items?: { data?: StripeSubscriptionItem[] } | null
+  metadata?: Record<string, string> | null
   status?: string | null
 }
 
@@ -62,6 +68,7 @@ export interface StripeBillingClient {
       create(params: Record<string, unknown>): Promise<StripeCheckoutSession>
       list?(params: Record<string, unknown>): Promise<{ data: StripeCheckoutSession[] }>
       retrieve?(sessionId: string, params?: Record<string, unknown>): Promise<StripeCheckoutSession>
+      expire?(sessionId: string): Promise<unknown>
     }
   }
   billingPortal: {
@@ -78,6 +85,7 @@ export interface StripeBillingClient {
     list?(params: Record<string, unknown>): Promise<{ data: StripeSubscription[] }>
     retrieve(subscriptionId: string): Promise<StripeSubscription>
     cancel(subscriptionId: string): Promise<unknown>
+    update?(subscriptionId: string, params: Record<string, unknown>, options?: { idempotencyKey?: string }): Promise<StripeSubscription>
   }
 }
 
@@ -231,6 +239,53 @@ export class StripeBillingProvider implements BillingProvider {
     await this.options.stripe.subscriptions.cancel(subscriptionId)
   }
 
+  async endTrialNow(args: { subscriptionId: string; billingAccountId: string }): Promise<'charged' | 'canceled' | 'over'> {
+    const subscriptions = this.options.stripe.subscriptions
+    if (!subscriptions?.update) throw new Error('Stripe subscription updates are not available')
+    const subscription = await subscriptions.retrieve(args.subscriptionId)
+    if (subscription.metadata?.billingAccountId !== args.billingAccountId) throw new Error('Subscription mismatch')
+    // Canceled in Stripe, where our saved copy may not say so yet.
+    if (subscription.status === 'canceled' || subscription.cancel_at_period_end || subscription.cancel_at) return 'canceled'
+    if (subscription.status !== 'trialing') return 'over'
+    // A declined card leaves the trial as it was. Two clicks in the same minute are one request, and Stripe doesn't
+    // charge again for ending a trial that is already over.
+    await subscriptions.update(args.subscriptionId, {
+      trial_end: 'now', proration_behavior: 'none', payment_behavior: 'error_if_incomplete',
+    }, { idempotencyKey: `overlay_end_trial_${args.subscriptionId}_${Math.floor(Date.now() / 60_000)}` })
+    return 'charged'
+  }
+
+  /**
+   * Moves a live subscription to another plan tier and monthly amount. The difference is settled at once (charged, or
+   * credited to the customer's balance); the new amount's credit starts with the next paid period.
+   */
+  async changePlan(args: ChangePlanArgs): Promise<ChangePlanResult> {
+    const subscriptions = this.options.stripe.subscriptions
+    if (!subscriptions?.update) throw new Error('Stripe subscription updates are not available')
+    const subscription = await subscriptions.retrieve(args.subscriptionId)
+    // The caller read this subscription from the workspace's own billing account. Subscriptions started before plans
+    // moved to workspaces carry no billingAccountId; they get it now, so later events route by metadata.
+    const metadataAccountId = subscription.metadata?.billingAccountId
+    if (metadataAccountId && metadataAccountId !== args.billingAccountId) throw new Error('Subscription mismatch')
+    if (subscription.status !== 'active') throw new Error('subscription_not_active')
+    const item = subscription.items?.data?.[0]
+    if (!item?.id) throw new Error('subscription_item_missing')
+    const planAmountCents = this.normalizePlanAmount(Number(args.planAmountCents))
+    const quantity = this.options.planQuantityForAmountCents?.(planAmountCents) ?? centsToDollarsQuantity(planAmountCents)
+    const updated = await subscriptions.update(args.subscriptionId, {
+      items: [{ id: item.id, quantity }],
+      metadata: {
+        ...subscription.metadata, billingAccountId: args.billingAccountId,
+        overlayPlanTier: args.planTier, planAmountCents: String(planAmountCents), stripeQuantity: String(quantity),
+      },
+      // Settle the difference now: an upgrade is charged at once and a downgrade becomes customer balance. Nothing is
+      // left pending, so the next renewal invoice is a single plan line that funds the period (paid-invoice.ts).
+      proration_behavior: 'always_invoice',
+      payment_behavior: 'error_if_incomplete',
+    }, { idempotencyKey: `overlay_change_plan_${args.subscriptionId}_${args.planTier}_${quantity}_${Math.floor(Date.now() / 60_000)}` })
+    return { planAmountCents, quantity, status: updated.status ?? undefined }
+  }
+
   private async createPaidPlanCheckoutSession(args: CheckoutArgs): Promise<CheckoutResult> {
     const priceId = resolve(this.options.paidPlanPriceId)
     if (!priceId) {
@@ -240,6 +295,7 @@ export class StripeBillingProvider implements BillingProvider {
     const planAmountCents = this.normalizePlanAmount(Number(args.planAmountCents))
     const topUpAmountCents = this.normalizeTopUpAmount(Number(args.topUpAmountCents))
     const quantity = this.options.planQuantityForAmountCents?.(planAmountCents) ?? centsToDollarsQuantity(planAmountCents)
+    const trialDays = args.trialDays
     const autoTopUpEnabled = Boolean(args.autoTopUpEnabled)
     const baseMetadata = toStripeMetadata(args.metadata)
     const metadataOffSessionConsentAt = Number.parseInt(baseMetadata.offSessionConsentAt ?? '', 10)
@@ -258,6 +314,7 @@ export class StripeBillingProvider implements BillingProvider {
       planKind: 'paid',
       planVersion: 'variable_v2',
       planAmountCents: String(planAmountCents),
+      ...(trialDays ? { trial: 'true' } : {}),
       stripeQuantity: String(quantity),
       topUpAmountCents: String(topUpAmountCents),
       autoTopUpEnabled: String(autoTopUpEnabled),
@@ -266,6 +323,7 @@ export class StripeBillingProvider implements BillingProvider {
     }
 
     const customerId = await this.ensureCheckoutCustomer(args)
+    if (customerId && args.billingAccountId) await this.expireOpenPlanCheckouts(customerId)
     const session = await this.options.stripe.checkout.sessions.create({
       billing_address_collection: 'auto',
       line_items: [{ price: priceId, quantity }],
@@ -275,15 +333,40 @@ export class StripeBillingProvider implements BillingProvider {
         `${this.baseUrl()}/account?success=true&session_id={CHECKOUT_SESSION_ID}&open_app=true`,
       cancel_url: args.cancelUrl ?? `${this.baseUrl()}/pricing?canceled=true`,
       metadata,
-      subscription_data: { metadata },
+      subscription_data: {
+        metadata,
+        ...(trialDays ? { trial_period_days: trialDays, trial_settings: { end_behavior: { missing_payment_method: 'cancel' } } } : {}),
+      },
       ...(customerId ? { customer: customerId } : args.email ? { customer_email: args.email } : {}),
-      allow_promotion_codes: true,
+      // Only a card can be checked for an earlier trial, and only the full price funds the plan when the trial ends.
+      ...(trialDays ? {
+        payment_method_collection: 'always',
+        payment_method_types: ['card'],
+        // Cards alone still lets Stripe offer Link, and bank payments through it.
+        wallet_options: { link: { display: 'never' } },
+        custom_text: { submit: { message: `You won't be charged today. After ${trialDays} days it's $${planAmountCents / 100} a month, until you cancel in billing settings.` } },
+      } : { allow_promotion_codes: true }),
     })
 
     if (!session.url) {
       throw new Error('Stripe did not return a checkout URL')
     }
     return { url: session.url, providerSessionId: session.id }
+  }
+
+  /**
+   * A workspace has one open plan checkout, so two people can't each pay for a plan when only one would be used.
+   * Expiring one that is being paid fails, and then no new checkout opens.
+   */
+  private async expireOpenPlanCheckouts(customerId: string): Promise<void> {
+    const { list, expire } = this.options.stripe.checkout.sessions
+    if (!list || !expire) return
+    const open = await this.options.stripe.checkout.sessions.list!({ customer: customerId, status: 'open', limit: 100 })
+    for (const session of open.data) {
+      // One at a time: there is usually none, and the first failure must stop the new checkout.
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop
+      if (session.mode === 'subscription') await this.options.stripe.checkout.sessions.expire!(session.id)
+    }
   }
 
   private async createTopUpCheckoutSession(args: CheckoutArgs): Promise<CheckoutResult> {
@@ -447,11 +530,17 @@ export class StripeBillingProvider implements BillingProvider {
     if (
       checkoutSession.status !== 'complete' ||
       checkoutSession.mode !== 'subscription' ||
-      checkoutSession.metadata?.kind !== 'paid_plan' ||
-      checkoutSession.payment_status !== 'paid'
+      checkoutSession.metadata?.kind !== 'paid_plan'
     ) {
       throw new Error('Payment not completed')
     }
+    // A trial has no payment to verify; its card is checked, and its credit added, by the billing backend.
+    if (checkoutSession.metadata.trial === 'true') {
+      const providerSubscriptionId = getId(checkoutSession.subscription)
+      if (!providerSubscriptionId) throw new Error('Subscription not found')
+      return { providerSessionId: checkoutSession.id, providerSubscriptionId, trial: true }
+    }
+    if (checkoutSession.payment_status !== 'paid') throw new Error('Payment not completed')
 
     const subscription = getSubscriptionObject(checkoutSession.subscription)
     if (!subscription) {

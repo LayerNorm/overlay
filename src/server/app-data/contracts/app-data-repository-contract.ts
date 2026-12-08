@@ -140,7 +140,8 @@ export async function runAppDataRepositoryContractSuite(
       })
       assert.ok(assistantMessageId)
 
-      const messages = await backend.conversations.getConversationMessages({
+      const messages = await backend.conversations.getRecentMessages({
+        limit: 100,
         conversationId,
         userId,
       })
@@ -197,7 +198,8 @@ export async function runAppDataRepositoryContractSuite(
       })
       assert.equal(completedAgentRun?.status, 'completed')
       assert.equal(completedAgentRun?.completedAt !== undefined, true)
-      const afterAgentRunComplete = await backend.conversations.getConversationMessages({
+      const afterAgentRunComplete = await backend.conversations.getRecentMessages({
+        limit: 100,
         conversationId,
         userId,
       })
@@ -306,7 +308,8 @@ export async function runAppDataRepositoryContractSuite(
         tokens: { input: 1, output: 1 },
       })
       assert.equal(lateCompletion?.status, 'cancelled')
-      const afterAgentRunCancel = await backend.conversations.getConversationMessages({
+      const afterAgentRunCancel = await backend.conversations.getRecentMessages({
+        limit: 100,
         conversationId,
         userId,
       })
@@ -322,7 +325,9 @@ export async function runAppDataRepositoryContractSuite(
       })
       assert.equal(publicShare?.visibility, 'public')
       assert.equal(typeof publicShare?.token, 'string')
-      const shared = await backend.conversations.getPublicConversationByToken({
+      const shared = await backend.conversations.getPublicConversationPage({
+        direction: 'newer',
+        limit: 30,
         token: publicShare!.token!,
       })
       assert.equal(shared?._id, conversationId)
@@ -335,7 +340,9 @@ export async function runAppDataRepositoryContractSuite(
         visibility: 'private',
       })
       assert.deepEqual(privateShare, { visibility: 'private', token: null })
-      assert.equal(await backend.conversations.getPublicConversationByToken({
+      assert.equal(await backend.conversations.getPublicConversationPage({
+        direction: 'newer',
+        limit: 30,
         token: publicShare!.token!,
       }), null)
 
@@ -355,7 +362,8 @@ export async function runAppDataRepositoryContractSuite(
         userId,
       })
       assert.equal(deletedTurn.deletedMessages, 1)
-      assert.equal((await backend.conversations.getConversationMessages({
+      assert.equal((await backend.conversations.getRecentMessages({
+        limit: 100,
         conversationId,
         userId,
       })).some((message) => message.turnId === 'turn_delete'), false)
@@ -373,27 +381,6 @@ export async function runAppDataRepositoryContractSuite(
       })
       assert.equal(updated?.title, 'Renamed contract conversation')
       assert.equal(updated?.lastMode, 'ask')
-
-      await backend.conversations.upsertContextSummary({
-        conversationId,
-        userId,
-        scope: 'contract',
-        summary: 'contract summary',
-        summarizedThroughMessageId: assistantMessageId,
-        summarizedThroughCreatedAt: Date.now(),
-        sourceMessageCount: 2,
-        sourceEstimatedTokens: 5,
-        summaryEstimatedTokens: 2,
-        contextWindow: 8192,
-        targetModelId: 'openrouter/free',
-        summarizerModelId: 'openrouter/free',
-      })
-      const summary = await backend.conversations.getContextSummary({
-        conversationId,
-        userId,
-        scope: 'contract',
-      })
-      assert.equal(summary?.summary, 'contract summary')
 
       await backend.conversations.deleteConversation({ conversationId, userId })
       const active = await backend.conversations.listConversations({ userId })

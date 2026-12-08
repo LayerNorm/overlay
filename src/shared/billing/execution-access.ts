@@ -17,6 +17,15 @@ export type ExecutionSubscription = {
   paidPeriodEnd?: number
 }
 
+/** A free trial needs a card: this many days with this much usage, then the plan's monthly price. */
+export const WORKSPACE_TRIAL_DAYS = 3
+export const WORKSPACE_TRIAL_CREDIT_CENTS = 100
+
+/** A plan whose first payment is still to come. It has every paid feature, with only the trial's credit. */
+export function isWorkspaceTrial(subscription: Pick<ExecutionSubscription, 'planKind' | 'status'> | null | undefined): boolean {
+  return subscription?.planKind === 'paid' && subscription.status === 'trialing'
+}
+
 /** Work stops once less than this fraction of the workspace budget is left. */
 export const WORKSPACE_BUDGET_STOP_FRACTION = 0.02
 
@@ -53,6 +62,12 @@ export function workspaceExecutionAccess(input: {
   if (!input.accountStatus || !subscription || subscription.planKind !== 'paid') return access('subscription_required')
   if (subscription.status === 'past_due' || subscription.status === 'canceled' || subscription.status === 'unpaid' || subscription.status === 'paused') {
     return access('billing_suspended')
+  }
+  if (isWorkspaceTrial(subscription)) {
+    // The credit is added once Stripe confirms the card, so a trial without any hasn't started. Stripe's events end
+    // it: until the first payment succeeds or fails (about an hour after the last day), what's left stays usable.
+    if (!(input.totalCents! > 0)) return access('payment_pending')
+    return access(workspaceBudgetLow(input) ? 'budget_exhausted' : 'ready')
   }
   const now = input.now ?? Date.now()
   if (subscription.status !== 'active'

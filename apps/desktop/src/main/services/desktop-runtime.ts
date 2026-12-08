@@ -394,7 +394,13 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'diagnostics' || Boolean(process.env.SENTRY_DSN)) &&
         (capability !== 'localComputer' || process.platform === 'darwin') &&
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
-        (capability !== 'localSetup' || process.platform === 'darwin')
+        (capability !== 'localSetup' || process.platform === 'darwin') &&
+        (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
+        (capability !== 'localThreadPages' || (process.platform === 'darwin' && privateThreadsService.supportsPages())) &&
+        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
+        (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions())) &&
+        (capability !== 'threadUndo' || (process.platform === 'darwin' && privateThreadsService.supportsUndo())) &&
+        (capability !== 'threadComposer' || (process.platform === 'darwin' && privateThreadsService.supportsComposer()))
     )
   }),
   'window.openDataFolder': async () => {
@@ -579,6 +585,13 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   },
   'localThreads.list': async (input) => { await authenticated(); return privateThreadsService.list(input) },
   'localThreads.get': async (input) => { await authenticated(); return privateThreadsService.get(input) },
+  'localThreads.activity': async (input) => { await authenticated(); return privateThreadsService.activity(input) },
+  'localThreads.edits': async (input) => { await authenticated(); return privateThreadsService.edits(input) },
+  'localThreads.pieces': async (input) => { await authenticated(); return privateThreadsService.pieces(input) },
+  'localThreads.part': async (input) => { await authenticated(); return privateThreadsService.part(input) },
+  'localThreads.search': async (input) => { await authenticated(); return privateThreadsService.search(input) },
+  'localThreads.checkpoint': async (input) => { await authenticated(); return privateThreadsService.checkpoint(input) },
+  'localThreads.undo': async (input) => { await authenticated(); return privateThreadsService.undo(input) },
   'localThreads.create': async (input) => { await authenticated(); return privateThreadsService.create(input) },
   'localThreads.send': async (input) => { await authenticated(); return privateThreadsService.send(input) },
   'localThreads.stop': (input) => privateThreadsService.stop(input),
@@ -587,9 +600,17 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localThreads.keys': async () => { await authenticated(); return privateThreadsService.keys() },
   'localThreads.setKey': async (input) => { await authenticated(); return privateThreadsService.setKey(input) },
   'localThreads.models': async (input) => { await authenticated(); return privateThreadsService.models(input) },
-  'localSetup.scan': async () => { await authenticated(); return localSetupService.scan() },
+  'localSetup.scan': async (input) => { await authenticated(); return localSetupService.scan(input) },
   'localSetup.import': async (input) => { await authenticated(); return localSetupService.import(input) },
   'localSetup.useShellKey': async (input) => { await authenticated(); return localSetupService.useShellKey(input) },
+  'localMcp.list': async () => { await authenticated(); return privateThreadsService.mcpList() },
+  'localMcp.add': async (input) => {
+    await authenticated()
+    await privateThreadsService.mcpSave({ ...input, importedFrom: null })
+    return privateThreadsService.mcpList()
+  },
+  'localMcp.remove': async (input) => { await authenticated(); return privateThreadsService.mcpRemove(input) },
+  'localMcp.check': async (input) => { await authenticated(); return privateThreadsService.mcpCheck(input) },
   'agentHost.stop': () => embeddedHostService.stop(),
   'agentHost.logs': () => embeddedHostService.getStatus().logTail,
   'diagnostics.status': () => ({ enabled: settingsService.analyticsConsentEnabled }),

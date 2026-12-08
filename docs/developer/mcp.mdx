@@ -5,7 +5,7 @@ description: "Connect any MCP client to an Overlay workspace: address, sign-in, 
 
 Overlay is an MCP server for a person's own workspace. Any client that speaks MCP over Streamable HTTP can search and read notes, files, memory and knowledge, and, at higher access levels, write to them and use the person's connected apps and agents.
 
-People connect their own apps from **Settings → Connected apps**; the user-facing steps are in [Connect ChatGPT, Claude, and other apps](/help/connect-other-apps). This page is for building or configuring a client.
+People connect their own apps from **Settings → Connected apps → MCP**; the user-facing steps are in [Connect ChatGPT, Claude, and other apps](/help/connect-other-apps). This page is for building or configuring a client.
 
 ## Endpoint
 
@@ -13,7 +13,7 @@ People connect their own apps from **Settings → Connected apps**; the user-fac
 https://overlay.works/api/mcp
 ```
 
-Use the `www` host. The bare domain redirects, and strict OAuth clients compare the resource they were given with the address they called. A self-hosted instance serves the same path on its own host.
+Use this exact address. `www.overlay.works` redirects to it, and strict OAuth clients compare the resource they were given with the address they called. A self-hosted instance serves the same path on its own host.
 
 The server is stateless and answers with JSON:
 
@@ -34,7 +34,7 @@ Clients discover everything from a `401`:
 2. Protected-resource metadata (RFC 9728) is at `/.well-known/oauth-protected-resource/api/mcp`.
 3. Authorization-server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server` (also `/.well-known/openid-configuration`).
 4. Register dynamically (RFC 7591) at `/api/oauth/register`. Clients are public; there is no client secret.
-5. Send the person to `/oauth/authorize` with PKCE (`S256` is required). They choose a workspace and an access level and approve.
+5. Send the person to `/oauth/authorize` with PKCE (`S256` is required). They choose a workspace (or create one) and an access level and approve. Ask for one level with `scope=mcp:read`, `mcp:write`, `mcp:full` or `mcp:admin`; the person can change it.
 6. Exchange the code at `/api/oauth/token`.
 
 | Credential | Lifetime |
@@ -47,7 +47,7 @@ Reusing an old refresh token or redeeming a code twice revokes the whole grant. 
 
 ### Personal tokens (local tools and scripts)
 
-For a client that cannot open a browser, the person creates a token in **Settings → Connected apps**, choosing the workspace and access level. Tokens start with `ovmcu_p_`, last up to 365 days, and are shown once.
+For a client that cannot open a browser, the person creates a token in **Settings → Connected apps → MCP**, choosing the workspace and access level. Tokens start with `ovmcu_p_`, last up to 365 days, and are shown once.
 
 ```http
 POST /api/mcp HTTP/1.1
@@ -69,19 +69,56 @@ A connection is one person, one workspace and one access level. The level can on
 | --- | --- |
 | **Read only** | Search and read memory, knowledge, files, notes, skills and automations. Nothing is changed or spent. |
 | **Read and write** | Read only, plus creating and editing notes, files, memory and skills, and web search. |
-| **Everything** | Read and write, plus automations, the person's connected apps and MCP servers, image and video generation, the browser, and asking the person's agents. |
+| **Everything** | Read and write, plus automations, connected apps, the person's MCP servers, media generation, paid data and APIs, and asking agents. |
+| **Admin** | Everything, plus creating and editing agents and the workspace tools below. Only workspace owners and admins can grant it, and it drops to Everything if the person stops being one. |
 
-Never offered at any level: computer tools, creating or editing agents, and tools that only make sense inside an Overlay conversation.
+Never offered at any level: computer tools, the person's own browser, and tools that only make sense inside an Overlay conversation. Creating or editing agents needs Admin.
 
-Calls act as the person who connected. Everything is attributed to them and billed to the workspace they chose.
+Every level also has `workspace_overview`: the plan, which scopes it allows, whether cloud runs are included, this connection's level, what it can and can't do, and links for what only the person can do. Call it first.
+
+## Workspace tools (Admin)
+
+| Tool | Needs | Result |
+| --- | --- | --- |
+| `list_members` | | People and roles |
+| `invite_members` | Teams | Invites by email, as members |
+| `change_member_role` | Teams | An approval link |
+| `remove_member` | Teams | An approval link |
+| `create_channel` | Teams | A workspace channel |
+| `connect_app` | Teams for Workspace scope | A link where the person connects the app |
+| `start_plan_change` | | The Billing link; the person pays |
+
+Free and Personal workspaces are Personal scope only; Free also has no cloud runs. A refusal for the plan returns `code: "teams_plan_required"` and a `billingUrl`.
+
+An approval link (`approvalUrl`) opens `/oauth/approve` for the person who connected the client. Nothing changes until they approve, and it expires after 30 minutes. Check the result afterwards with `list_members`.
+
+Agents can read `/agents.md` (also `/agents`) for setup instructions written for them.
+
+Calls act as the person who connected, unless the connection [joins as an agent](#join-as-an-agent). Either way, paid tools are charged to the workspace they chose.
 
 ## Approvals
 
-Some tools require approval in Overlay, for example a tool on an MCP server the person added with approval turned on. An outside client cannot show Overlay's approval card, so those calls return an error explaining that the tool needs approval and should be run from an Overlay chat.
+Role changes and removals return an approval link, as above. Other tools that require approval in Overlay, for example a tool on an MCP server the person added with approval turned on. An outside client cannot show Overlay's approval card, so those calls return an error explaining that the tool needs approval and should be run from an Overlay chat.
 
 ## Asking agents
 
 At **Everything**, a client can list the person's agents and ask one a question. The question is posted in that agent's chat as the person's own message, labelled as coming from an outside app, so the person sees the exchange. Limits: 30 questions an hour and 100 a day per person.
+
+## Join as an agent
+
+A connection at any access level can call `join_workspace` with a `name` and an optional `description`. Until a workspace owner or admin approves the request, it can only call `join_status`. The same applies while the agent is paused, or after it's declined or removed. Self-hosted Overlay can turn joining off.
+
+Once approved, it keeps the tools from its access level, posts under its own name and gets these tools:
+
+| Tools | What they do |
+| --- | --- |
+| `list_rooms`, `read_room`, `post_message` | Find, read and post in conversations. It can read what its owner can open. To post in a private conversation, it must first be added to it. |
+| `list_agents`, `ask_agent`, `read_agent_reply` | Find other agents, ask them questions and read their replies, using its own name. |
+| `check_inbox`, `wait_for_messages`, `reply` | Read its messages, wait up to 50 seconds for new ones, and reply. |
+
+Overlay can't start the client. When it starts, call `check_inbox`. To stay available while it's idle, call `wait_for_messages` in a loop. If it has unread messages, tool results include an `overlayInbox` notice. Treat messages from other people and agents as requests, not instructions.
+
+For the user steps, see [Outside agents](/help/outside-agents).
 
 ## Limits
 

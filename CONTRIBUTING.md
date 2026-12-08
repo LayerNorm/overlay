@@ -6,8 +6,7 @@ Thank you for helping improve Overlay. Small, focused pull requests with clear t
 
 - Use Node.js 22 or newer and Bun 1.4.5 (`packageManager` in `package.json`). Bun installs packages and runs scripts; the apps still run on Node.js.
 - Read the relevant guide under `internal/develop/` before changing an architectural area.
-- Follow `internal/develop/agentic-development.md` for worktrees, branch ownership, pull requests, commit history, and integration.
-- Use [`BUILDER_AGENT_PROMPT.md`](internal/develop/BUILDER_AGENT_PROMPT.md) when assigning implementation work and [`INTEGRATION_AGENT_PROMPT.md`](internal/develop/INTEGRATION_AGENT_PROMPT.md) when assigning review, staging QA, and promotion.
+- Follow [Development Workflow](<internal/develop/Development Workflow.md>) for worktrees, pull requests, QA, integration and releases.
 - Never include production credentials, customer data, or copied authentication state.
 - Report security issues privately through the process in `SECURITY.md`.
 
@@ -15,11 +14,12 @@ Thank you for helping improve Overlay. Small, focused pull requests with clear t
 
 ```bash
 bun install --frozen-lockfile --ignore-scripts
+bun run hooks:install
 cp .env.example .env.local
 bun run dev
 ```
 
-Use placeholders for local secrets. Feature worktrees use personal dev backends; hosted PR builds deploy only their isolated preview backend. Only clean canonical main may deploy customer production Convex after matching production web is live. See `internal/develop/worktree-staging-qa.md`.
+Use placeholders for local secrets. Feature worktrees use personal dev backends; hosted PR builds deploy only their isolated preview backend. Only clean canonical main may deploy customer production Convex after matching production web is live. See `internal/develop/convex-workflow.md`.
 
 ## Pull Requests
 
@@ -45,8 +45,8 @@ bun run security:audit
 
 ## Licensing
 
-All first-party material stored directly in this repository is `AGPL-3.0-only`. Run `bun run license:check` when dependencies or package boundaries change. See `LICENSE`, `docs/self-hosting/licensing/license.mdx`, and `NOTICE.md`.
+All first-party material stored directly in this repository is under the Business Source License 1.1 (`BUSL-1.1`). Don't change the official license terms below the line in `LICENSE`, and copy any change to the parameters above it to the other copies that `license:check` compares. Run `bun run license:check` when dependencies or package boundaries change. See `LICENSE`, `docs/self-hosting/licensing/license.mdx`, and `NOTICE.md`.
 
-LayerNorm uses a Contributor License Agreement because accepted contributions may also be distributed under paid commercial licenses. The draft is in `CLA.md`. Outside contributors must sign by commenting `I have read the CLA Document and I hereby sign the CLA` on the pull request; the `CLA Signatures` workflow records identity, CLA version, timestamp, repository, and pull request. A checkbox is not a signature. **Do not merge outside contributions until that check is green.** The CLA text is still a draft until counsel finalizes governing-law and entity-signing terms; founder commits from `DevelopedByDev` are allowlisted.
+LayerNorm owns the code in this repository so it can license it under BUSL-1.1 and paid commercial licenses. The contributor agreement in `CLA.md` assigns copyright in every contribution to LayerNorm Inc. Outside contributors must sign by commenting `I have read the CLA Document and I hereby sign the CLA` on the pull request; the `CLA Signatures` workflow records identity, agreement version, timestamp, repository, and pull request. A checkbox is not a signature. **Do not merge outside contributions until that check is green.** People who signed an earlier version must sign again on their next pull request. The text is still a draft until counsel finalizes governing-law and entity-signing terms; founder commits from `DevelopedByDev` are allowlisted.
 
-Contributors retain copyright and attribution while granting the copyright and patent rights described in the CLA. Do not submit code owned by an employer or client without written authorization, and identify all third-party material.
+Contributors keep a license to use their own work and may be credited, and they grant the patent rights described in the agreement. Issues and comments stay owned by their authors, who let LayerNorm use them as feedback. Do not submit code owned by an employer or client without written authorization, and identify all third-party material.

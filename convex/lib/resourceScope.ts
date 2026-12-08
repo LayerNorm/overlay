@@ -18,6 +18,8 @@ import {
   type ScopedRow,
 } from '../../src/shared/workspaces/resource-scope'
 
+import { workspaceHasWorkspaceScope } from '../billing/planTier'
+
 type Reader = { db: GenericDatabaseReader<DataModel> }
 
 export type ScopeContext = {
@@ -103,7 +105,7 @@ export async function readableRowsInWorkspace<Row extends ScopedRow & { workspac
 
 export type ScopeAction =
   | { ok: true }
-  | { ok: false; reason: MoveDenial | 'not_found' | 'forbidden' | 'workspace_creation_restricted' | 'already_archived' | 'not_archived' }
+  | { ok: false; reason: MoveDenial | 'not_found' | 'forbidden' | 'workspace_creation_restricted' | 'teams_plan_required' | 'already_archived' | 'not_archived' }
 
 export { scopeErrorMessage }
 
@@ -117,6 +119,8 @@ export async function assertCanCreateInScope(
   if (!args.workspaceId) throw new Error('RESOURCE_SCOPE_FORBIDDEN:workspace_required')
   const { viewer, policy } = await loadScopeContext(ctx, args.workspaceId, args.userId)
   if (!canCreateInScope(args.kind, 'workspace', viewer, policy)) throw new Error('RESOURCE_SCOPE_FORBIDDEN:workspace_creation_restricted')
+  // The workspace scope is Teams-only (or billing off). Existing workspace rows stay; only new ones are refused.
+  if (!(await workspaceHasWorkspaceScope(ctx, args.workspaceId))) throw new Error('RESOURCE_SCOPE_FORBIDDEN:teams_plan_required')
   return 'workspace'
 }
 
@@ -131,7 +135,11 @@ export async function planMove(
   if (!args.row.workspaceId) return { ok: false, reason: 'forbidden' }
   const { viewer, policy } = await loadScopeContext(ctx, args.row.workspaceId, args.userId)
   const check = checkMoveResource(args.kind, args.row, args.to, viewer, policy)
-  return check.ok ? { ok: true, patch: { scope: args.to } } : { ok: false, reason: check.reason }
+  if (!check.ok) return { ok: false, reason: check.reason }
+  if (args.to === 'workspace' && !(await workspaceHasWorkspaceScope(ctx, args.row.workspaceId))) {
+    return { ok: false, reason: 'teams_plan_required' }
+  }
+  return { ok: true, patch: { scope: args.to } }
 }
 
 /** The patch for archiving a row (who may: anyone who can edit it). */
@@ -159,7 +167,7 @@ export async function planRestore(
   return { ok: true, scope: args.row.archivedFromScope ?? args.row.scope ?? 'personal' }
 }
 
-type ScopedTable = 'files' | 'skills' | 'mcpServers' | 'workspaceConnectors' | 'automations' | 'workItems'
+type ScopedTable = 'files' | 'skills' | 'apps' | 'mcpServers' | 'workspaceConnectors' | 'automations' | 'workItems'
 
 /**
  * Gathers the rows `userId` can see for a list: with a workspace, their own rows plus other members' workspace-scoped

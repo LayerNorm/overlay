@@ -59,6 +59,8 @@ cp convex.env.example convex.env
 #          INSTANCE_SECRET (openssl rand -hex 32), CONVEX_CLOUD_ORIGIN,
 #          CONVEX_SITE_ORIGIN
 
+The example leaves `DO_NOT_REQUIRE_SSL=false`, so Postgres connections require TLS. The bundled Postgres image has no TLS; set `DO_NOT_REQUIRE_SSL=true` in `convex.env` only when the database stays on that local service. Leave it false for RDS, Aurora, or any other host. `CONVEX_CLOUD_ORIGIN` and `CONVEX_SITE_ORIGIN` stay `https://` except on localhost.
+
 docker compose -f docker-compose.convex.yml --env-file convex.env up -d
 docker compose -f docker-compose.convex.yml ps   # backend should be healthy
 
@@ -101,7 +103,7 @@ The first user signs up through the normal app flow (AuthKit/OIDC/Better Auth de
 ### Health
 
 ```bash
-curl http://<backend-host>:3210/version        # 200 = healthy
+curl -fsS http://127.0.0.1:3210/version        # 200 = healthy on the local port
 docker compose -f docker-compose.convex.yml logs -f backend
 ```
 
@@ -181,6 +183,6 @@ This exact stack was validated against Overlay's real code path (see `internal/d
 ## Known limitations
 
 - **`convex-dashboard:latest` image is broken upstream** (missing vendored `@radix-ui/react-icons` — returns HTTP 500). Pin a known-good tag or run without the dashboard; the backend needs only the CLI.
-- The bundled postgres service is a reference — production should point `POSTGRES_URL` at managed Postgres (RDS/Aurora) with TLS (`DO_NOT_REQUIRE_SSL=false`).
+- The bundled postgres service is a reference and has no TLS. `DO_NOT_REQUIRE_SSL` defaults to false; set it true only for that local database. Production should point `POSTGRES_URL` at managed Postgres and leave the flag false.
 - Object stores without KMS-backed encryption require `AWS_S3_DISABLE_SSE=true`. Real S3 doesn't.
 - Active-active backend HA is not supported — single writer, lease-based failover.

@@ -26,10 +26,10 @@ export class AgentEnvironmentsClient {
     )
   }
 
-  createEnrollment(workspaceId: string, init?: RequestInit) {
+  createEnrollment(workspaceId: string, init?: RequestInit, kind?: 'browser') {
     return this.http.json<{ enrollmentSessionId: string; code: string; command: string; expiresAt: number }>(
       '/api/v1/agent-environments/enrollment-sessions',
-      this.http.jsonRequest({}, { ...workspaceInit(workspaceId, init), method: 'POST' }),
+      this.http.jsonRequest(kind ? { kind } : {}, { ...workspaceInit(workspaceId, init), method: 'POST' }),
     )
   }
 
@@ -47,10 +47,17 @@ export class AgentEnvironmentsClient {
     )
   }
 
-  /** Copies a folder on the person's own Mac into Overlay Files, once. */
-  copyToFiles(workspaceId: string, environmentId: string, body: { path: string; scope?: 'personal' | 'workspace' }, init?: RequestInit) {
-    return this.http.json<{ folderId: string; copied: number; skipped: string[] }>(
-      `/api/v1/agent-environments/${encodeURIComponent(environmentId)}/copy-to-files`,
+  /**
+   * Mirrors a synced thread's folder on the person's own Mac into Overlay Files: the first time (no `folderId`) it
+   * copies the folder, after that only what changed since `manifest`.
+   */
+  mirrorToFiles(workspaceId: string, environmentId: string, body: {
+    path: string
+    folderId: string | null
+    manifest: Record<string, { sha256: string; fileId: string }>
+  }, init?: RequestInit) {
+    return this.http.json<{ folderId: string; copied: number; removed: number; skipped: string[]; manifest: Record<string, { sha256: string; fileId: string }> }>(
+      `/api/v1/agent-environments/${encodeURIComponent(environmentId)}/mirror-to-files`,
       this.http.jsonRequest(body, { ...workspaceInit(workspaceId, init), method: 'POST' }),
     )
   }

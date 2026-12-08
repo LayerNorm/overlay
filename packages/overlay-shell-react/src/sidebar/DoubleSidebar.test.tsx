@@ -97,13 +97,15 @@ test('work keeps view navigation plus separately rendered task groups', () => {
   for (const label of ['List', 'Board', 'Timeline', 'tasks-mine', 'tasks-all']) assert.match(html, new RegExp(label))
 })
 
-test('the one mode switch sits at the bottom of the rail just above the account, Workspace first, and not in the panel', () => {
+test('the one mode switch sits directly below More, Workspace first, and not in the panel', () => {
   const html = render({ scope: 'workspace' })
   const split = html.indexOf('id="context-panel"')
   const rail = html.slice(0, split)
   assert.equal((html.match(/aria-label="Mode"/g) ?? []).length, 1)
   assert.match(rail, /role="radiogroup" aria-label="Mode"/)
   assert.ok(rail.indexOf('href="/app/work"') < rail.indexOf('aria-label="Mode"'))
+  assert.ok(rail.indexOf('aria-label="More"') < rail.indexOf('aria-label="Mode"'))
+  assert.ok(rail.indexOf('aria-label="Mode"') < rail.indexOf('mt-auto'), 'the switch is not in the footer')
   assert.ok(rail.indexOf('aria-label="Mode"') < rail.indexOf('Account'))
   assert.ok(rail.indexOf('aria-label="Workspace"') < rail.indexOf('aria-label="Personal"'))
   assert.match(rail, /role="radio" aria-checked="true"[^>]*aria-label="Workspace"/)
@@ -114,4 +116,8 @@ test('settings keeps its own navigation and the rail mode switch', () => {
   const html = render({ title: 'Settings', panelKind: 'settings', panelNav: { items: [{ id: 'general', label: 'General', href: '/app/settings' }], activeId: 'general', onSelect: noop } })
   assert.match(html, /General/)
   assert.equal((html.match(/aria-label="Mode"/g) ?? []).length, 1)
+})
+
+test('without Workspace mode (Free or Personal plan) the rail has no mode switch', () => {
+  assert.doesNotMatch(render({ modeSwitch: false }), /aria-label="Mode"/)
 })

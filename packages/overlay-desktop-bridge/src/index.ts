@@ -1,4 +1,16 @@
 import { z } from "zod";
+import { localMcpEnvName, type LocalMcpServer } from "./local-mcp";
+import {
+  localModelProviders,
+  localThreadSchemas,
+  type LocalModelKeys,
+  type LocalModelProvider,
+  type LocalThreadEvents,
+  type LocalThreadResults,
+} from "./local-threads";
+
+export * from "./local-threads";
+export { localMcpEnvName, parseEnvironmentLines, splitCommandLine, type LocalMcpServer } from "./local-mcp";
 
 export const BRIDGE_VERSION = 1 as const;
 export const BRIDGE_CHANNEL = "overlay-desktop:call";
@@ -15,11 +27,33 @@ export const capabilities = [
   "localComputer",
   "localThreads",
   "localSetup",
+  "localMcp",
+  /** Private threads can call Overlay's models and provider connections through Overlay's servers. */
+  "modelRelay",
+  /** Private threads can ask the person questions and continue with the answers. */
+  "threadQuestions",
+  /**
+   * Private threads are read in pages and a send carries only what is new. `localThreads.get` takes `page`,
+   * `localThreads.list` takes `page`, `localThreads.send` takes `input`, and `activity`, `edits`, `search`, `pieces` and
+   * `part` exist.
+   */
+  "localThreadPages",
+  /**
+   * Private threads keep a copy of the files each turn writes or edits: `localThreads.checkpoint` names the latest turn
+   * that changed files and `localThreads.undo` puts them back.
+   */
+  "threadUndo",
+  /**
+   * Private threads have the whole message box: `localThreads.send` takes images with a message (`files`) and the
+   * agent's Memory switch (`memory`).
+   */
+  "threadComposer",
   "updates",
   "diagnostics",
 ] as const;
 export type Capability = (typeof capabilities)[number];
 const empty = z.undefined();
+const id = z.string().trim().min(1).max(200);
 const panel = z.object({ kind: z.enum(["chat", "notes"]) }).strict();
 const modelId = z.enum([
   "parakeet_v2",
@@ -28,18 +62,6 @@ const modelId = z.enum([
   "openai_whisper-small",
   "openai_whisper-large-v3_turbo",
 ]);
-const id = z.string().trim().min(1).max(200);
-/** Private threads belong to one person in one workspace on this computer. */
-const owner = z.object({ userId: id, workspaceId: id }).strict();
-const thread = { owner, threadId: id };
-export const localModelProviders = [
-  "anthropic",
-  "openai",
-  "google",
-  "openrouter",
-] as const;
-export type LocalModelProvider = (typeof localModelProviders)[number];
-const localFolder = z.string().trim().min(1).max(4096).startsWith("/");
 export const methodSchemas = {
   handshake: empty,
   "window.openDataFolder": empty,
@@ -132,60 +154,12 @@ export const methodSchemas = {
     .strict(),
   /** Opens the system's folder dialog. Choosing a folder is the person's consent to let agents work in it. */
   "localComputer.chooseFolder": empty,
-  "localThreads.list": z.object({ owner }).strict(),
-  "localThreads.get": z.object(thread).strict(),
-  /** Choosing "Not synced" before the first message creates the thread on this computer only. */
-  "localThreads.create": z
-    .object({ ...thread, agentId: id, folder: localFolder.nullable() })
-    .strict(),
-  "localThreads.send": z
-    .object({
-      ...thread,
-      turnId: id,
-      /** The whole transcript as the page holds it (AI SDK UI messages). */
-      messages: z
-        .array(z.record(z.string(), z.unknown()))
-        .min(1)
-        .max(2000),
-      model: z
-        .object({
-          provider: z.enum(localModelProviders),
-          modelId: z.string().trim().min(1).max(200),
-        })
-        .strict(),
-      agent: z
-        .object({
-          name: z.string().trim().min(1).max(200),
-          instructions: z.string().max(50_000).optional(),
-        })
-        .strict(),
-      approvalMode: z.enum(["ask", "auto"]),
-    })
-    .strict(),
-  "localThreads.stop": z.object(thread).strict(),
-  /** Renames a thread, or changes its folder before the first message. */
-  "localThreads.update": z
-    .object({
-      ...thread,
-      title: z.string().trim().min(1).max(200).optional(),
-      folder: localFolder.nullable().optional(),
-    })
-    .strict(),
-  "localThreads.delete": z.object(thread).strict(),
-  /** Which providers have a key on this computer. Keys never leave the desktop app. */
-  "localThreads.keys": empty,
-  /** Checks the key with the provider, then stores it in the system keychain; null removes it. */
-  "localThreads.setKey": z
-    .object({
-      provider: z.enum(localModelProviders),
-      apiKey: z.string().trim().min(8).max(4096).nullable(),
-    })
-    .strict(),
-  "localThreads.models": z
-    .object({ provider: z.enum(localModelProviders) })
-    .strict(),
-  /** Names and counts of the AI tools' settings on this computer (Claude Code, Codex…); never contents or secrets. */
-  "localSetup.scan": empty,
+  ...localThreadSchemas,
+  /**
+   * Names and counts of the AI tools' settings on this computer (Claude Code, Codex…); never contents or secrets.
+   * With a workspace, items already imported into it are marked.
+   */
+  "localSetup.scan": z.object({ workspaceId: id }).strict().optional(),
   /** Reads the chosen items again and adds them to the workspace with the app's own session. */
   "localSetup.import": z
     .object({
@@ -201,6 +175,22 @@ export const methodSchemas = {
   "localSetup.useShellKey": z
     .object({ provider: z.enum(localModelProviders) })
     .strict(),
+  /** MCP servers that run on this computer for private threads; environment values are never returned. */
+  "localMcp.list": empty,
+  /** Adds a server by hand. Environment values go to the system keychain. */
+  "localMcp.add": z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      command: z.string().trim().min(1).max(4096),
+      args: z.array(z.string().max(4096)).max(100),
+      env: z
+        .record(localMcpEnvName, z.string().max(32_768))
+        .refine((value) => Object.keys(value).length <= 100),
+    })
+    .strict(),
+  "localMcp.remove": z.object({ id }).strict(),
+  /** Starts the server (or reuses it) and lists its tools. */
+  "localMcp.check": z.object({ id }).strict(),
   "diagnostics.status": empty,
   "diagnostics.configure": z.object({ enabled: z.boolean() }).strict(),
   "updates.status": empty,
@@ -236,28 +226,6 @@ export type LocalComputerStatus = {
   workFolder: string;
   permissions: { accessibility: boolean; screenRecording: boolean };
 };
-/** A thread that runs and is stored only on this computer. */
-export type LocalThread = {
-  id: string;
-  userId: string;
-  workspaceId: string;
-  agentId: string;
-  title: string;
-  folder: string | null;
-  /** `provider/model` of the last run. */
-  model: string | null;
-  createdAt: number;
-  updatedAt: number;
-};
-/** AI SDK UI message, as stored on this computer. */
-export type LocalThreadMessage = {
-  id: string;
-  role: "system" | "user" | "assistant";
-  parts: Array<{ type: string } & Record<string, unknown>>;
-  metadata?: unknown;
-};
-export type LocalThreadTurnState = "running" | "finished" | "stopped" | "error";
-export type LocalModelKeys = Record<LocalModelProvider, boolean>;
 /** What an AI tool keeps on this computer, and what it becomes in Overlay when imported. */
 export type LocalSetupItemKind =
   | "instructions"
@@ -271,8 +239,10 @@ export type LocalSetupItem = {
   kind: LocalSetupItemKind;
   name: string;
   detail: string;
-  /** Local (command) MCP servers can't be imported yet. */
+  /** False when this app can't bring it over (a local MCP server on an app without local MCP support, an http URL). */
   importable: boolean;
+  /** Already brought into this workspace with the same contents (or onto this computer, for a local server). */
+  imported?: boolean;
 };
 export type LocalSetupApp = {
   id: "claude_code" | "codex" | "claude_desktop" | "cursor" | "gemini_cli";
@@ -285,8 +255,6 @@ export type LocalSetupScan = {
   apps: LocalSetupApp[];
   /** Model keys set in the login shell's environment; only the variable name and the key's last four characters. */
   shellKeys: { provider: LocalModelProvider; variable: string; hint: string }[];
-  /** Model plans this computer is signed in to, for using them in private threads later. */
-  subscriptions: { claude: boolean; chatgpt: boolean };
 };
 export type LocalSetupImportResult = {
   imported: { id: string; kind: LocalSetupItemKind; name: string }[];
@@ -308,7 +276,7 @@ export type TranscriptionStatus = {
   accessibility: boolean;
 };
 export type Model = { id: string; name: string; downloaded: boolean };
-export type Results = {
+export type Results = LocalThreadResults & {
   handshake: Handshake;
   "window.openDataFolder": void;
   "window.openExternal": void;
@@ -340,30 +308,20 @@ export type Results = {
   "localComputer.requestPermission": LocalComputerStatus;
   "localComputer.setKeepAvailable": LocalComputerStatus;
   "localComputer.chooseFolder": { path: string } | null;
-  "localThreads.list": { threads: LocalThread[]; running: string[] };
-  "localThreads.get": {
-    thread: LocalThread;
-    messages: LocalThreadMessage[];
-    running: boolean;
-  };
-  "localThreads.create": { thread: LocalThread };
-  "localThreads.send": { turnId: string };
-  "localThreads.stop": { stopped: boolean };
-  "localThreads.update": { thread: LocalThread };
-  "localThreads.delete": { deleted: boolean };
-  "localThreads.keys": LocalModelKeys;
-  "localThreads.setKey": LocalModelKeys;
-  "localThreads.models": { models: { id: string; name: string }[] };
   "localSetup.scan": LocalSetupScan;
   "localSetup.import": LocalSetupImportResult;
   "localSetup.useShellKey": LocalModelKeys;
+  "localMcp.list": { servers: LocalMcpServer[] };
+  "localMcp.add": { servers: LocalMcpServer[] };
+  "localMcp.remove": { servers: LocalMcpServer[] };
+  "localMcp.check": { tools: { name: string; description: string }[] };
   "diagnostics.status": { enabled: boolean };
   "diagnostics.configure": void;
   "updates.status": UpdateStatus;
   "updates.check": UpdateStatus;
   "updates.install": void;
 };
-export type Events = {
+export type Events = LocalThreadEvents & {
   "window.focus": boolean;
   "notifications.click": string;
   "agentHost.status": HostStatus;
@@ -372,20 +330,6 @@ export type Events = {
   "transcription.stop": undefined;
   "transcription.cancel": undefined;
   "transcription.final": { text: string };
-  /** One AI SDK UI message stream chunk of a running private turn. */
-  "localThreads.chunk": {
-    threadId: string;
-    turnId: string;
-    chunk: { type: string } & Record<string, unknown>;
-  };
-  "localThreads.turn": {
-    threadId: string;
-    turnId: string;
-    state: LocalThreadTurnState;
-    error?: string;
-  };
-  /** The thread list of this person in this workspace changed. */
-  "localThreads.threads": { userId: string; workspaceId: string };
 };
 export interface DesktopBridge {
   handshake(): Promise<Handshake>;
@@ -406,6 +350,7 @@ export function getDesktopBridge(): DesktopBridge | null {
     ? bridge
     : null;
 }
+
 export function capabilityForMethod(method: Method): Capability | null {
   return method === "handshake" ? null : (method.split(".")[0] as Capability);
 }

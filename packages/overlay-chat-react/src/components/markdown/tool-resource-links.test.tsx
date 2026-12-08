@@ -103,3 +103,17 @@ test('personal and room transcripts pass tool URLs to streaming and reloaded fin
     }
   }
 })
+
+test('app links from save_app repair a dropped leading slash and nothing else', () => {
+  const appHref = '/app/tools?view=apps&id=app123'
+  assert.deepEqual(collectToolResourceHrefs([
+    tool('save_app', { success: true, url: appHref }),
+    tool('get_app', { success: true, app: { url: appHref } }),
+    tool('save_app', { success: true, url: '/app/tools?view=skills&id=app123' }),
+  ]), [appHref])
+  assert.equal(resolveToolResourceHref('app/tools?view=apps&id=app123', [appHref]), appHref)
+  assert.equal(resolveToolResourceHref(`https://invented.example${appHref}`, [appHref]), appHref)
+  for (const href of ['app/tools?view=apps&id=other', 'javascript:alert(1)', '#top', '?id=app123', '//evil.example/app/tools?view=apps&id=app123']) {
+    assert.equal(resolveToolResourceHref(href, [appHref]), undefined)
+  }
+})

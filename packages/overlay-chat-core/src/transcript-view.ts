@@ -240,6 +240,12 @@ function normalizedTranscriptSource(
   }
 }
 
+function isStorageOmissionMarker(part: unknown): boolean {
+  if (!part || typeof part !== 'object') return false
+  const { type, storageOmittedParts } = part as { type?: unknown; storageOmittedParts?: unknown }
+  return type === 'text' && typeof storageOmittedParts === 'number' && storageOmittedParts > 0
+}
+
 export function normalizeTranscriptAssistantParts(
   parts: readonly unknown[] | undefined,
   options: { terminalState?: 'completed' | 'error' | 'cancelled' | 'interrupted' } = {},
@@ -258,6 +264,8 @@ export function normalizeTranscriptAssistantParts(
   }
 
   for (const [originIndex, part] of (parts ?? []).entries()) {
+    // A saved reply may mark where steps were left out; readers see the steps, never the marker.
+    if (isStorageOmissionMarker(part)) continue
     const normalizedSource = normalizedTranscriptSource(part, originIndex)
     if (!normalizedSource) {
       visualChunk.push(part)

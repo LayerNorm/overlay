@@ -18,6 +18,7 @@ import {
   type NativeTranscriptTrustedReplyTarget,
 } from '../../lib/nativeChatTranscriptActions'
 import { createNativeTranscriptDomSnapshot, MAX_NATIVE_TRANSCRIPT_DELIVERY_EPOCH, type NativeTranscriptDomSnapshot, type NativeTranscriptScrollIntent as NativeTranscriptScrollIntentContract } from '../../lib/nativeChatTranscriptProjection'
+import { NO_TRANSCRIPT_PAGING, type TranscriptPageRequest, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { getNativeTranscriptCitationEntries, isNativeTranscriptResourceId } from '../../lib/nativeTranscriptCitations'
 import { NativeTranscriptResourceRegistry } from '../../lib/nativeTranscriptResources'
 import { nativeTranscriptShareAdapters, shareNativeTranscriptText } from '../../lib/nativeTranscriptShareCache'
@@ -32,6 +33,7 @@ export type NativeTranscriptPublicModelLabel = { id: string; name: string }
 
 export interface NativePersonalChatTranscriptProps {
   view: ChatTranscriptView
+  paging?: TranscriptPaging
   workspaceId: string | null
   conversationId: string
   query: string
@@ -41,6 +43,7 @@ export interface NativePersonalChatTranscriptProps {
   onReply?: (target: TrustedReplyTarget, scope: NativeTranscriptScope) => void | Promise<void>
   onJumpToReply?: (parentExchangeId: string, scope: NativeTranscriptScope) => void | Promise<void>
   onSaveDraft?: (editedDraft: DraftModalState, scope: NativeTranscriptScope) => void | Promise<void>
+  onPage?: (request: TranscriptPageRequest) => void
 }
 
 type TranscriptScopeIds = Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>
@@ -123,6 +126,15 @@ function hasCurrentCitation(view: ChatTranscriptView, kind: 'file' | 'memory', s
       .some(({ citation }) => citation.kind === kind && citation.sourceId === sourceId)))
 }
 
+/** Accepts only exchanges on screen here, so the web view can't name anything else. */
+function readPageRequest(value: unknown, view: ChatTranscriptView): TranscriptPageRequest | null {
+  const request = value as Partial<TranscriptPageRequest> | null
+  if (!request || typeof request !== 'object' || !Array.isArray(request.near)) return null
+  const load = (['older', 'newer', 'latest'] as const).find(kind => kind === request.load) ?? null
+  const near = new Set<unknown>(request.near)
+  return { near: view.exchanges.filter(({ id }) => near.has(id)).map(({ id }) => id), load }
+}
+
 function emptyActionResult(error: NativeTranscriptError): NativeTranscriptActionResult {
   return { ok: false, error }
 }
@@ -138,6 +150,7 @@ export const NativePersonalChatTranscript = React.memo(function NativePersonalCh
 
 function NativePersonalChatTranscriptScope({
   view,
+  paging = NO_TRANSCRIPT_PAGING,
   workspaceId,
   conversationId,
   query,
@@ -147,6 +160,7 @@ function NativePersonalChatTranscriptScope({
   onReply,
   onJumpToReply,
   onSaveDraft,
+  onPage,
 }: NativePersonalChatTranscriptProps): React.ReactElement {
   const { theme, isDark } = useTheme()
   const router = useRouter()
@@ -172,13 +186,13 @@ function NativePersonalChatTranscriptScope({
   const contextRef = useRef<NativeTranscriptCommittedContext | null>(null)
   const draftRef = useRef<NativeDraftSession | null>(null)
   const pendingDraftTokenRef = useRef<string | null>(null)
-  const callbacksRef = useRef({ onReply, onJumpToReply, onSaveDraft })
+  const callbacksRef = useRef({ onReply, onJumpToReply, onSaveDraft, onPage })
   const [resourceRegistry] = useState(() => new NativeTranscriptResourceRegistry(opaqueId))
 
   useLayoutEffect(() => {
     authorityActiveRef.current = authorityActive
-    callbacksRef.current = { onReply, onJumpToReply, onSaveDraft }
-  }, [authorityActive, onJumpToReply, onReply, onSaveDraft])
+    callbacksRef.current = { onReply, onJumpToReply, onSaveDraft, onPage }
+  }, [authorityActive, onJumpToReply, onPage, onReply, onSaveDraft])
 
   useLayoutEffect(() => {
     const changed = resourceRegistry.commitView(view)
@@ -382,6 +396,13 @@ function NativePersonalChatTranscriptScope({
     return mountedRef.current && current ? current.controller.dispatch(request) : Promise.resolve(emptyActionResult('stale-scope'))
   }, [])
 
+  const onPageRequest = useCallback(async (scope: TranscriptScopeIds, value: unknown) => {
+    const context = contextRef.current
+    if (!mountedRef.current || !context?.focused || !scope || !sameScope(scope, context)) return
+    const request = readPageRequest(value, context.view)
+    if (request) callbacksRef.current.onPage?.(request)
+  }, [])
+
   const onReady = useCallback((scope: TranscriptScopeIds) => {
     if (!mountedRef.current) return
     const context = contextRef.current
@@ -467,9 +488,10 @@ function NativePersonalChatTranscriptScope({
       mounted: true,
       allowedActions: supportedActions,
       view,
+      partial: paging.hasOlder || paging.gapAfterId !== null,
       assets: resourceRegistry.currentAssets(),
     }
-  }, [active, conversationId, focusNonce, mountNonce, resourceRegistry, resourceVersion, supportedActions, view, workspaceId])
+  }, [active, conversationId, focusNonce, mountNonce, paging, resourceRegistry, resourceVersion, supportedActions, view, workspaceId])
 
   const snapshot = useMemo(() => ({
     ...createNativeTranscriptDomSnapshot({
@@ -482,11 +504,15 @@ function NativePersonalChatTranscriptScope({
       supportedActions,
       publicModelLabels: authorityActive ? publicModelLabels : [],
       query: authorityActive ? query : '',
+      paging: authorityActive ? {
+        hasOlder: paging.hasOlder, loadingOlder: paging.loadingOlder, loadingGap: paging.loadingGap,
+        gapAfterExchangeId: paging.gapAfterId,
+      } : undefined,
       scrollIntent: authorityActive ? scrollIntent : null,
       assets: authorityActive ? assets : [],
       deliveryEpoch: snapshotRefreshEpoch,
     }),
-  }), [assets, authorityActive, conversationId, effectiveView, focusNonce, isDark, mountNonce, publicModelLabels, query, scrollIntent, snapshotRefreshEpoch, supportedActions, workspaceId])
+  }), [assets, authorityActive, conversationId, effectiveView, focusNonce, isDark, mountNonce, paging, publicModelLabels, query, scrollIntent, snapshotRefreshEpoch, supportedActions, workspaceId])
   const ready = active && readyFocusNonce === focusNonce
   useEffect(() => {
     if (!active || ready) return
@@ -521,6 +547,7 @@ function NativePersonalChatTranscriptScope({
         snapshot={snapshot}
         onAction={onAction}
         onReady={onReady}
+        onPage={onPageRequest}
       />
       {!ready ? (
         <View pointerEvents="auto" style={[styles.cover, { backgroundColor: theme.background }]}>

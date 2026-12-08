@@ -2,8 +2,8 @@
   "account.desktopLinkResponse": [
     "src/app/app/account/account-handoffs.ts"
   ],
-  "agentEnvironments.copyToFiles": [
-    "src/features/chat/components/thread-work/useThreadWork.ts"
+  "agentEnvironments.mirrorToFiles": [
+    "src/features/chat/components/private-threads/useLocalThreadSync.ts"
   ],
   "agents.archive": [
     "src/features/agents/components/use-agent-editor-actions.ts"
@@ -197,6 +197,12 @@
   "mcpAccess.createToken": [
     "src/features/settings/components/McpTokenDialog.tsx"
   ],
+  "mcpAccess.decideApproval": [
+    "src/app/oauth/approve/ApproveClient.tsx"
+  ],
+  "mcpAccess.describeApproval": [
+    "src/app/oauth/approve/ApproveClient.tsx"
+  ],
   "mcpAccess.describeClient": [
     "src/app/oauth/authorize/AuthorizeClient.tsx"
   ],
@@ -313,6 +319,12 @@
   ],
   "workspaces.activate": [
     "src/features/account/components/AccountWorkspaces.tsx"
+  ],
+  "workspaces.billing": [
+    "src/app/oauth/authorize/AuthorizeClient.tsx"
+  ],
+  "workspaces.create": [
+    "src/app/oauth/authorize/AuthorizeClient.tsx"
   ],
   "workspaces.createBillingCheckout": [
     "src/app/_components/onboarding/OnboardingPayment.tsx",

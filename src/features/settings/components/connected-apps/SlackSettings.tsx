@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import { Building2, ShieldCheck, UserRound, UsersRound } from 'lucide-react'
 import { Button, ListboxSelect, toast } from '@overlay/ui/primitives'
@@ -11,6 +10,8 @@ import { SlackMark } from '@/components/brand/AppMarks'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { SettingsAppRow } from './SettingsAppRow'
 import { api } from '../../../../../convex/_generated/api'
+import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
+import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
 
 const RETURN_TO = '/app/settings?section=connected-apps&app=slack'
 
@@ -37,8 +38,8 @@ function slackFlowUrl(path: 'install' | 'link', workspaceId: string): string {
 
 /** Settings › Connected apps › Slack: the connected Slack workspace, your linked account and who Overlay answers. */
 export function SlackSettings() {
-  const router = useRouter()
-  const params = useSearchParams()
+  const navigate = useSettingsNavigate()
+  const params = useSettingsParams()
   const { activeWorkspaceId } = useWorkspace()
   const { isAuthenticated, isLoading } = useConvexAuth()
   const status = useQuery(api.integrations.slack.status, activeWorkspaceId && isAuthenticated && !isLoading ? { workspaceId: activeWorkspaceId } : 'skip')
@@ -55,8 +56,8 @@ export function SlackSettings() {
     if (!result && !error) return
     if (result) toast.success(RESULT_MESSAGES[result] ?? 'Done.')
     else toast.error(ERROR_MESSAGES[error!] ?? 'Slack couldn’t finish. Try again.')
-    router.replace(RETURN_TO)
-  }, [result, error, router])
+    navigate(RETURN_TO)
+  }, [result, error, navigate])
 
   if (!activeWorkspaceId || status === undefined) return null
   if (status === null) {
@@ -87,7 +88,7 @@ export function SlackSettings() {
           title="Not connected"
           description={canManage ? 'Add Overlay to your Slack workspace.' : 'Ask a workspace owner or admin to add Overlay to Slack.'}
         >
-          {canManage ? <Button variant="secondary" size="sm" onClick={() => window.location.assign(slackFlowUrl('install', activeWorkspaceId))}>Add to Slack</Button> : null}
+          {canManage ? <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowUrl('install', activeWorkspaceId))}>Add to Slack</Button> : null}
         </SettingsAppRow>
       </SettingsGroup>
     )
@@ -110,7 +111,7 @@ export function SlackSettings() {
         >
           {link
             ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => unlink({ workspaceId: activeWorkspaceId }), 'Couldn’t unlink your account.')}>Unlink</Button>
-            : <Button variant="secondary" size="sm" onClick={() => window.location.assign(slackFlowUrl('link', activeWorkspaceId))}>Link</Button>}
+            : <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowUrl('link', activeWorkspaceId))}>Link</Button>}
         </SettingsAppRow>
       </SettingsGroup>
       <SettingsGroup>

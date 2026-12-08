@@ -92,6 +92,11 @@ test('computer browser guidance uses the connected Computer in personal chat', (
   assert.doesNotMatch(instructions, /Work mode/)
 })
 
+test('Generate media asks for the matching media tool', () => {
+  const instructions = buildInstructions({ availableToolIds: ['generate_image'], requestedToolIds: ['media'] })
+  assert.match(instructions, /Generate media: the user asked for an image or video/)
+})
+
 test('Computer capability guidance follows the exposed tool set', () => {
   const connected = buildInstructions({ availableToolIds: ['computer_exec', 'computer_browser'] })
   assert.match(connected, /call computer_exec with a command argument/)

@@ -59,7 +59,7 @@ export function ExtensionDialog({ title, description, icon, onClose, enabled, on
   </Dialog>
 }
 
-export function DeleteExtensionButton({ name, kind, disabled, onConfirm }: { name: string; kind: 'server' | 'skill'; disabled?: boolean; onConfirm: () => void }) {
+export function DeleteExtensionButton({ name, kind, disabled, onConfirm }: { name: string; kind: 'server' | 'skill' | 'app'; disabled?: boolean; onConfirm: () => void }) {
   return <AlertDialog>
     <AlertDialogTrigger asChild><Button variant="ghost" className="-ml-2 px-2 hover:text-red-500" disabled={disabled}><Trash2 size={15} />Delete</Button></AlertDialogTrigger>
     <AlertDialogContent className="w-[min(440px,calc(100vw-2rem))] p-6">

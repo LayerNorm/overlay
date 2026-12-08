@@ -84,6 +84,10 @@ function CollaborationViewEmptyState({ view }: { view: 'dms' | 'channels' }) {
   )
 }
 
+function isChannelView(view: string | null | undefined): boolean {
+  return view === 'channels' || view === 'personal-channels'
+}
+
 export function ConversationExperienceRouter(props: ComponentProps<typeof ChatExperience>) {
   const pathname = usePathname() ?? ''
   const router = useRouter()
@@ -142,6 +146,8 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
     new URLSearchParams(searchParams?.toString() ?? ''),
   )
   const view = selectedScope ? normalizeChatViewForScope(selectedScope, route.view) : route.view
+  const channelView = isChannelView(view)
+  const roomView = view === 'dms' || channelView
 
   let content: ReactNode
   if (view === 'dms' && conversationId) {
@@ -154,7 +160,7 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
 
       />
     )
-  } else if (view === 'channels' && conversationId) {
+  } else if (channelView && conversationId) {
     content = (
       <DirectMessageExperience
         key={`channel:${conversationId}`}
@@ -165,8 +171,8 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
 
       />
     )
-  } else if (view === 'dms' || view === 'channels') {
-    content = <CollaborationViewEmptyState view={view} />
+  } else if (roomView) {
+    content = <CollaborationViewEmptyState view={channelView ? 'channels' : 'dms'} />
   } else {
     content = <ChatExperience {...props} />
   }
@@ -174,7 +180,7 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
     <ConversationDetailScopeGate
       routeKey={resourceRouteKey}
       status={scopeRouteStatus}
-      pending={view === 'dms' || view === 'channels' ? <ConversationRouteSkeleton /> : <ChatRouteSkeleton hideHeader={props.hideHeader} />}
+      pending={roomView ? <ConversationRouteSkeleton /> : <ChatRouteSkeleton hideHeader={props.hideHeader} />}
       fallback={(
         <ChatSurfaceEmptyState
           icon={Mail}

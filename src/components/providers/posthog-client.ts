@@ -1,6 +1,16 @@
 import type { PostHog } from 'posthog-js'
+import { isChromeExtensionFrame } from '@/components/chrome/chrome-extension'
+import { isDesktopShell } from '@/components/desktop/desktop-bridge-loader'
+import { cleanPostHogEvent } from '@/shared/security/analytics-privacy'
 
 let client: Promise<PostHog | null> | null = null
+
+/**
+ * The Chrome side panel can show the title and address of any site the person is on, and the desktop app can show
+ * private threads. These features record what is on the page, and PostHog's own settings can turn them on remotely
+ * unless the code turns them off.
+ */
+const NO_PAGE_RECORDING = { disable_session_recording: true, capture_heatmaps: false, capture_dead_clicks: false }
 
 function envFeatureEnabled(name: string): boolean {
   const value = process.env[`NEXT_PUBLIC_${name}`] ?? process.env[name]
@@ -52,6 +62,11 @@ export function loadPosthog(): Promise<PostHog | null> {
         capture_pageview: false,
         capture_pageleave: true,
         persistence: resolvePersistence(),
+        before_send: cleanPostHogEvent,
+        // Flags are checked on the server. The browser's request for them sends the visit's first address, and
+        // before_send never sees it.
+        advanced_disable_feature_flags: true,
+        ...(isChromeExtensionFrame() || isDesktopShell() ? NO_PAGE_RECORDING : {}),
       })
       posthog.register(clientObservabilityContext())
       return posthog

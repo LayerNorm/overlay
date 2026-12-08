@@ -40,12 +40,27 @@ export interface CheckoutArgs {
   email?: string
   kind?: 'paid_plan' | 'budget_topup'
   planAmountCents?: number
+  /** Start with this many free days; the card is saved now and charged when they end. */
+  trialDays?: number
   topUpAmountCents?: number
   autoTopUpEnabled?: boolean
   successUrl?: string
   cancelUrl?: string
   returnUrl?: string
   metadata?: Record<string, string | number | boolean | null | undefined>
+}
+
+export interface ChangePlanArgs {
+  subscriptionId: string
+  billingAccountId: string
+  planTier: 'personal' | 'teams'
+  planAmountCents: number
+}
+
+export interface ChangePlanResult {
+  planAmountCents: number
+  quantity: number
+  status?: string
 }
 
 export interface CheckoutResult {
@@ -77,6 +92,8 @@ export interface CheckoutSessionVerificationArgs {
 }
 
 export interface CheckoutSessionVerificationResult {
+  /** This checkout started a free trial, so there is no payment yet to verify. */
+  trial?: boolean
   paidInvoiceId?: string
   paidPeriodStart?: number
   paidPeriodEnd?: number
@@ -129,4 +146,11 @@ export interface BillingProvider {
   verifyCheckoutSession?(args: CheckoutSessionVerificationArgs): Promise<CheckoutSessionVerificationResult>
   recordUsage(args: UsageArgs): Promise<void>
   cancelSubscription?(subscriptionId: string): Promise<void>
+  /**
+   * Ends a free trial now and charges the saved card, unless the trial has been canceled or is already over. Throws,
+   * with the trial unchanged, when the charge fails.
+   */
+  endTrialNow?(args: { subscriptionId: string; billingAccountId: string }): Promise<'charged' | 'canceled' | 'over'>
+  /** Moves a live plan to another tier and amount, prorated. */
+  changePlan?(args: ChangePlanArgs): Promise<ChangePlanResult>
 }

@@ -7,11 +7,18 @@ import {
   convexReactClientEnabled,
 } from '@/components/providers/convex-react-client'
 import { useAuth } from '@/contexts/AuthContext'
-import { createNativeConvexTokenFetcher } from './native-convex-token-broker'
+import { createNativeConvexTokenFetcher, type InitialConvexToken } from './native-convex-token-broker'
 
 const ConvexClientContext = createContext(false)
+const InitialConvexTokenContext = createContext<{ current: InitialConvexToken | null } | undefined>(undefined)
 
-export function ConvexAuthProvider({ children }: { children: React.ReactNode }) {
+export function ConvexAuthProvider({
+  children,
+  initialConvexToken = null,
+}: {
+  children: React.ReactNode
+  initialConvexToken?: InitialConvexToken | null
+}) {
   const { user } = useAuth()
   if (!convexReactClientEnabled) {
     return (
@@ -22,7 +29,7 @@ export function ConvexAuthProvider({ children }: { children: React.ReactNode }) 
   }
   // Remount query caches and transient children before another identity can render.
   return (
-    <ConvexIdentityScope key={user ? `user:${user.id}` : 'anonymous'}>
+    <ConvexIdentityScope key={user ? `user:${user.id}` : 'anonymous'} initialConvexToken={initialConvexToken}>
       {children}
     </ConvexIdentityScope>
   )
@@ -39,6 +46,7 @@ export function convexTokenRetryDelay(failures: number): number {
 function useNativeConvexAuth() {
   const { user, isLoading, refreshSession } = useAuth()
   const userId = user?.id ?? null
+  const initialToken = useContext(InitialConvexTokenContext)
   // Convex asks a fetcher for a token once; a failed request would leave every live query signed out (and every
   // page waiting on one) until a reload. A new fetcher makes Convex ask again, so a failure schedules one.
   const [retry, setRetry] = useState({ userId, failures: 0, waiting: false })
@@ -55,13 +63,21 @@ function useNativeConvexAuth() {
       if (state.userId !== userId) return { userId, failures: 0, waiting: true }
       return state.waiting ? state : { ...state, waiting: true }
     })
+  }, initialToken),
   // A new fetcher after each failure is what makes Convex ask for a token again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [userId, refreshSession, failures])
+  [userId, refreshSession, failures, initialToken])
   return useMemo(() => ({ isLoading, isAuthenticated: Boolean(userId), fetchAccessToken }), [isLoading, userId, fetchAccessToken])
 }
 
-function ConvexIdentityScope({ children }: { children: React.ReactNode }) {
+function ConvexIdentityScope({
+  children,
+  initialConvexToken,
+}: {
+  children: React.ReactNode
+  initialConvexToken: InitialConvexToken | null
+}) {
+  const [initialTokenHolder] = useState(() => ({ current: initialConvexToken }))
   const [client] = useState(createConvexReactClient)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -79,7 +95,11 @@ function ConvexIdentityScope({ children }: { children: React.ReactNode }) {
     </ConvexClientContext.Provider>
   )
   if (!client) return content
-  return <ConvexProviderWithAuth client={client} useAuth={useNativeConvexAuth}>{content}</ConvexProviderWithAuth>
+  return (
+    <InitialConvexTokenContext.Provider value={initialTokenHolder}>
+      <ConvexProviderWithAuth client={client} useAuth={useNativeConvexAuth}>{content}</ConvexProviderWithAuth>
+    </InitialConvexTokenContext.Provider>
+  )
 }
 
 export function useHasConvexClient(): boolean {

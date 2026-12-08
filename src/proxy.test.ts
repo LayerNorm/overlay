@@ -117,7 +117,7 @@ test('signed-out handle routes preserve a local return path and query', async ()
   assert.equal(location.searchParams.get('redirect'), '/w/acme-labs/agents/agent_1?tab=activity')
 })
 
-test('authenticated handle roots redirect to canonical Workspace Work without leaking selectors', async () => {
+test('authenticated handle roots redirect to canonical Workspace Agents without leaking selectors', async () => {
   process.env.AUTH_PROVIDER = 'workos'
   const payload = 'synthetic-workspace-session'
   const signature = createHmac('sha256', secret).update(payload).digest('hex')
@@ -126,7 +126,7 @@ test('authenticated handle roots redirect to canonical Workspace Work without le
   }))
   const location = new URL(response.headers.get('location')!)
   assert.equal(response.status, 307)
-  assert.equal(location.pathname, '/w/acme/workspace/work')
+  assert.equal(location.pathname, '/w/acme/workspace/agents')
   assert.equal(location.searchParams.get('workspaceId'), null)
   assert.equal(location.searchParams.get('tab'), 'activity')
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
@@ -230,10 +230,51 @@ test('stored file content owns its security policy so the app policy cannot repl
   const { ownsContentSecurityPolicy } = await import('./proxy')
   assert.equal(ownsContentSecurityPolicy('/api/v1/files/abc123/content'), true)
   assert.equal(ownsContentSecurityPolicy('/api/v1/outputs/out1/content'), true)
+  // An app opened as a page sets its own sandbox policy, like an HTML file opened as a page.
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps/app1/page'), true)
+  // So does the editor's draft preview page, or the app policy would block a draft's inline scripts.
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps/preview'), true)
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps'), false)
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps'), false)
+  assert.equal(ownsContentSecurityPolicy('/api/v1/apps/app1/page/extra'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/files'), false)
   assert.equal(ownsContentSecurityPolicy('/api/v1/files/abc/content/extra'), false)
   const response = await proxy(new NextRequest(origin + '/api/v1/files/abc123/content?view=page'))
   assert.equal(response.headers.get('content-security-policy'), null)
   const other = await proxy(new NextRequest(origin + '/api/v1/work'))
   assert.notEqual(other.headers.get('content-security-policy') ?? other.headers.get('content-security-policy-report-only'), null)
+})
+
+test('only this site and the Chrome extension side panel may frame the app, even under a report-only policy', async () => {
+  const { CHROME_EXTENSION_ORIGIN } = await import('@overlay/chrome-bridge')
+  const response = await proxy(new NextRequest(origin + '/app'))
+  const enforced = response.headers.get('content-security-policy')
+  assert.equal(enforced, `frame-ancestors 'self' ${CHROME_EXTENSION_ORIGIN}`)
+  assert.match(response.headers.get('content-security-policy-report-only') ?? '', new RegExp(`frame-ancestors 'self' ${CHROME_EXTENSION_ORIGIN};`))
+})
+
+test('a signed-in visit to / or /app goes straight to the landing redirect; guests and queries render as before', async () => {
+  process.env.AUTH_PROVIDER = 'workos'
+  const payload = 'synthetic-session-payload'
+  const signature = createHmac('sha256', secret).update(payload).digest('hex')
+  const signedIn = { cookie: `overlay_session=${payload}.${signature}` }
+  const rewriteOf = (response: Response) => response.headers.get('x-middleware-rewrite')
+
+  const root = await proxy(new NextRequest(origin + '/', { headers: signedIn }))
+  assert.equal(new URL(rewriteOf(root)!).pathname, '/api/auth/landing')
+  assert.equal(new URL(rewriteOf(root)!).searchParams.get('from'), 'root')
+  const app = await proxy(new NextRequest(origin + '/app', { headers: signedIn }))
+  assert.equal(new URL(rewriteOf(app)!).pathname, '/api/auth/landing')
+  assert.equal(new URL(rewriteOf(app)!).searchParams.get('from'), null)
+
+  for (const [url, headers] of [
+    ['/', {}],
+    ['/', { cookie: 'overlay_session=invalid.signature' }],
+    ['/app', {}],
+    ['/app?signin=nav', signedIn],
+    ['/app/agents', signedIn],
+  ] as const) {
+    const response = await proxy(new NextRequest(origin + url, { headers }))
+    assert.notEqual(rewriteOf(response) && new URL(rewriteOf(response)!).pathname, '/api/auth/landing', url)
+  }
 })

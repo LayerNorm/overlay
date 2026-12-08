@@ -1,7 +1,10 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { messageBytes } from '../lib/messagePages'
+import { forgetThreadSummaries } from '../lib/threadSummaries'
+import { hasLiveClosingPlan } from '../billing/lib/closingPlans'
 import { v } from 'convex/values'
 import { mutation, query } from '../_generated/server'
-import type { Id, TableNames } from '../_generated/dataModel'
+import type { Doc, Id, TableNames } from '../_generated/dataModel'
 import { requireAccessToken, requireServerSecret } from '../lib/auth'
 import { logAuthDebug, summarizeJwtForLog } from '../lib/authDebug'
 
@@ -373,6 +376,44 @@ export const setChatStartersByServer = mutation({
  *
  * Server-secret-gated; never expose to the client.
  */
+/** Enough to finish quickly, and few enough that a batch of the largest messages stays within Convex's limits. */
+const DELETE_MESSAGES_BATCH = 100
+const DELETE_MESSAGES_BATCH_BYTES = 4 * 1024 * 1024
+
+/**
+ * Deletes the next batch of a person's messages. Call until `done`, then `deleteUserAccountByServer`, which could never
+ * read them all at once. Each batch is saved on its own, so a deletion that was cut off continues where it stopped.
+ */
+export const deleteUserMessagesByServer = mutation({
+  args: { serverSecret: v.string(), userId: v.string() },
+  returns: v.object({ deletedRowCount: v.number(), done: v.boolean() }),
+  handler: async (ctx, { serverSecret, userId }) => {
+    requireServerSecret(serverSecret)
+    if (!userId.trim()) throw new Error('userId is required')
+    if (await hasLiveClosingPlan(ctx, { userId })) throw new Error('account_has_live_plan')
+    const batch: Doc<'conversationMessages'>[] = []
+    let bytes = 0
+    let done = true
+    for await (const message of ctx.db.query('conversationMessages').withIndex('by_userId', q => q.eq('userId', userId))) {
+      const size = messageBytes(message)
+      if (batch.length && (batch.length >= DELETE_MESSAGES_BATCH || bytes + size > DELETE_MESSAGES_BATCH_BYTES)) {
+        done = false
+        break
+      }
+      batch.push(message)
+      bytes += size
+    }
+    for (const message of batch) {
+      await deleteRemoteMessageText(ctx, message)
+      await ctx.db.delete(message._id)
+    }
+    let deletedRowCount = batch.length
+    // Their messages are also in rooms that stay, so those rooms' summaries go too.
+    for (const id of new Set(batch.map(message => message.conversationId))) deletedRowCount += await forgetThreadSummaries(ctx, id)
+    return { deletedRowCount, done }
+  },
+})
+
 export const deleteUserAccountByServer = mutation({
   args: {
     serverSecret: v.string(),
@@ -389,12 +430,15 @@ export const deleteUserAccountByServer = mutation({
 
     if (!userId.trim()) throw new Error('userId is required')
 
+    // The caller cancels them first; one that started since then must be canceled too, or nobody could stop its charges.
+    if (await hasLiveClosingPlan(ctx, { userId })) throw new Error('account_has_live_plan')
+
     let deletedRowCount = 0
     const r2Keys: string[] = []
     const storageIds: string[] = []
 
-    // Plans belong to workspaces, so a person has no subscription of their own to cancel; workspace plans are
-    // handled with the workspace.
+    // Plans belong to workspaces, so a person has no subscription of their own to cancel; the check above covers
+    // the plans nobody else could cancel.
     const subscription = await ctx.db
       .query('subscriptions')
       .withIndex('by_userId', (q) => q.eq('userId', userId))
@@ -532,15 +576,23 @@ export const deleteUserAccountByServer = mutation({
         .withIndex('by_userId_createdAt', (q) => q.eq('userId', userId))
         .collect(),
     )
+    await deleteIndexed(async () => {
+      const conversations = await ctx.db.query('conversations').withIndex('by_userId', q => q.eq('userId', userId)).collect()
+      for (const conversation of conversations) deletedRowCount += await forgetThreadSummaries(ctx, conversation._id)
+      return conversations
+    })
+    // Written before thread summaries; never read now, but they hold what the person wrote.
     await deleteIndexed(() =>
       ctx.db
-        .query('conversations')
-        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .query('conversationContextSummaries')
+        .withIndex('by_userId_updatedAt', (q) => q.eq('userId', userId))
         .collect(),
     )
     await deleteIndexed(async () => {
       const messages = await ctx.db.query('conversationMessages')
         .withIndex('by_userId', q => q.eq('userId', userId)).collect()
+      // Their messages are also in rooms that stay, so those rooms' summaries go too.
+      for (const id of new Set(messages.map(message => message.conversationId))) deletedRowCount += await forgetThreadSummaries(ctx, id)
       await Promise.all(messages.map(message => deleteRemoteMessageText(ctx, message)))
       return messages
     })
@@ -578,7 +630,21 @@ export const deleteUserAccountByServer = mutation({
         .withIndex('by_userId', (q) => q.eq('userId', userId))
         .collect(),
     )
-    // 4. The person's own row last. After this, the user has no rows left in Convex.
+    // 4. Their place in each workspace, for good. A session that is still open can write their own row below again,
+    //    and some sign-in providers keep the account, so nothing may link this user id to their old workspaces. If
+    //    they return, they start fresh. What they wrote keeps its author.
+    const principals = await ctx.db.query('workspacePrincipals').withIndex('by_userId', (q) => q.eq('userId', userId)).collect()
+    const now = Date.now()
+    await Promise.all(principals.map(async (row) => {
+      const membership = await ctx.db.query('workspaceMemberships').withIndex('by_workspaceId_principalId', (q) =>
+        q.eq('workspaceId', row.workspaceId).eq('principalId', row.principalId)).unique()
+      if (membership?.status === 'active') await ctx.db.patch(membership._id, { status: 'suspended', updatedAt: now })
+      await ctx.db.patch(row._id, { userId: undefined, archivedAt: row.archivedAt ?? now, updatedAt: now })
+    }))
+    const personal = await ctx.db.query('workspaces').withIndex('by_personalOwnerUserId', (q) => q.eq('personalOwnerUserId', userId)).collect()
+    await Promise.all(personal.map((row) => ctx.db.patch(row._id, { personalOwnerUserId: undefined, updatedAt: now })))
+
+    // 5. The person's own row last. After this, the user has no rows left in Convex.
     if (subscription) {
       await ctx.db.delete(subscription._id)
       deletedRowCount += 1

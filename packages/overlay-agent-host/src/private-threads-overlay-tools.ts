@@ -14,14 +14,25 @@ export type OverlayToolsConnection = {
   close: () => Promise<void>
 }
 
-export type OverlayToolsAccess = { url: string; token: string }
+export type OverlayToolsAccess = { url: string; token: string; expiresAt?: number }
 
 const CONNECT_TIMEOUT_MS = 15_000
+
+/** Tells Overlay's server this host asks before `OVERLAY_TOOLS_THAT_ASK`; older hosts don't, so they don't get them. */
+export const ASKS_FIRST_HEADER = 'x-overlay-asks-first'
+
+function askingFetch(fetchImpl: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set(ASKS_FIRST_HEADER, '1')
+    return fetchImpl(input, { ...init, headers })
+  }
+}
 
 /** Never fails the turn: without Overlay's tools the thread still has this computer's. */
 export async function connectOverlayTools(
   access: OverlayToolsAccess | undefined,
-  options: { signal: AbortSignal; onUnavailable?: (reason: string) => void; connect?: typeof createMCPClient },
+  options: { signal: AbortSignal; fetch: typeof fetch; onUnavailable?: (reason: string) => void; connect?: typeof createMCPClient },
 ): Promise<OverlayToolsConnection | null> {
   if (!access) return null
   let client: MCPClient | null = null
@@ -29,7 +40,8 @@ export async function connectOverlayTools(
   const signal = AbortSignal.any([options.signal, AbortSignal.timeout(CONNECT_TIMEOUT_MS)])
   try {
     const connecting = (options.connect ?? createMCPClient)({
-      transport: { type: 'http', url: access.url, headers: { Authorization: `Bearer ${access.token}` }, redirect: 'error' },
+      // `fetch` adds the turn's token, which can be renewed while the connection is open.
+      transport: { type: 'http', url: access.url, fetch: askingFetch(options.fetch), redirect: 'error' },
       // Overlay's server is stateless and answers `initialize` directly.
       protocolVersionDiscovery: false,
       clientName: 'overlay-private-thread',
@@ -61,12 +73,22 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   })
 }
 
+/**
+ * Overlay tools that post for others to see, change what agents may do, or move and hide work. The person allows each
+ * call, as they do in a cloud thread, whatever the agent's Ask or Auto setting. Overlay's server keeps the same list
+ * (`PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`), and a test checks they match.
+ */
+export const OVERLAY_TOOLS_THAT_ASK: ReadonlySet<string> = new Set([
+  'post_message', 'create_agent', 'update_agent', 'move_to_workspace', 'archive_item', 'restore_item',
+])
+
 /** This computer's tools win a name clash: they are what the thread runs on. */
 export function withOverlayTools(computerTools: ToolSet, overlay: OverlayToolsConnection | null): ToolSet {
   if (!overlay) return computerTools
   const merged: ToolSet = {}
   for (const [name, definition] of Object.entries(overlay.tools)) {
-    if (!(name in computerTools)) merged[name] = definition
+    if (name in computerTools) continue
+    merged[name] = OVERLAY_TOOLS_THAT_ASK.has(name) ? { ...definition, needsApproval: true } as ToolSet[string] : definition
   }
   return { ...merged, ...computerTools }
 }

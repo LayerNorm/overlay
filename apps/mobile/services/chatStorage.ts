@@ -2,9 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { api, convexWorkspaceId, mutateConvex, queryConvex, subscribeConvex, type Id } from './convexClient'
 import { appRequest } from './appApi'
 import type { FunctionReturnType } from 'convex/server'
-import { projectActivePublicStreams, type ActivePublicStreamSnapshot } from '../../../src/shared/chat/public-stream-projection'
+import type { MessagePosition } from '../../../src/shared/chat/message-position'
+import { projectActivePublicStreams } from '../../../src/shared/chat/public-stream-projection'
+import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
 import { queryAllPages, subscribeAllPages } from './convexPagination'
-import { mapNativePersonalMessageRows } from '../lib/toNativeChatMessage'
+import { watchMessageWindow, type MessageWindowActions, type MessageWindowHandle, type MessageWindowView } from './messageWindow'
+import { mapNativePersonalMessageRows, type NativePersonalMessageRow } from '../lib/toNativeChatMessage'
+import { NO_TRANSCRIPT_PAGING, transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
 import { getCurrentMode } from './modeState'
 import {
   generateChatId,
@@ -24,13 +28,23 @@ interface ChatSnapshot {
   chat: Chat
 }
 
+/** Saves and removals happen in order, so a save already under way can't bring back a chat that was just removed. */
+let snapshotWrites: Promise<void> = Promise.resolve()
+function afterSnapshotWrites(write: () => Promise<void>): Promise<void> {
+  snapshotWrites = snapshotWrites.then(write, write)
+  return snapshotWrites
+}
+
 /**
  * Read-through snapshot cache: keeps the last N opened conversations readable
  * offline. Snapshots store the already-mapped `Chat` (render model survives a
  * round trip) and are evicted LRU-style beyond `MAX_SNAPSHOTS`; oversized
  * transcripts are skipped so AsyncStorage stays bounded.
  */
-export async function saveChatSnapshot(chat: Chat): Promise<void> {
+export function saveChatSnapshot(chat: Chat): Promise<void> {
+  return afterSnapshotWrites(() => writeChatSnapshot(chat))
+}
+async function writeChatSnapshot(chat: Chat): Promise<void> {
   try {
     const payload = JSON.stringify({ savedAt: Date.now(), chat } satisfies ChatSnapshot)
     if (payload.length > MAX_SNAPSHOT_BYTES) return
@@ -62,7 +76,10 @@ export async function loadChatSnapshot(id: string): Promise<Chat | null> {
   }
 }
 
-async function removeChatSnapshot(id: string): Promise<void> {
+function removeChatSnapshot(id: string): Promise<void> {
+  return afterSnapshotWrites(() => deleteChatSnapshot(id))
+}
+async function deleteChatSnapshot(id: string): Promise<void> {
   try {
     await AsyncStorage.removeItem(`${SNAPSHOT_PREFIX}${id}`)
     const rawIndex = await AsyncStorage.getItem(SNAPSHOT_INDEX_KEY)
@@ -143,57 +160,105 @@ export async function saveChat(chat: Chat, workspaceId?: string): Promise<void> 
     }),
   ])
 }
-function nativeChat(summary: NativeSummary, rows: FunctionReturnType<typeof api.chat.personal.getMessages>['page']): Chat {
+function nativeChat(summary: NativeSummary, rows: readonly NativePersonalMessageRow[]): Chat {
   const messages = mapNativePersonalMessageRows(rows)
   return { ...mapNativeSummary(summary), modelId: summary.actModelId || summary.askModelIds[0], messages,
     lastMessage: messages.at(-1)?.content.slice(0, 100) }
 }
+/** A chat with its newest page. `subscribePersonalChat` loads the rest as the reader scrolls. */
 export async function loadChat(id: string, workspaceId?: string): Promise<Chat | null> {
   if (id.startsWith('chat-')) return null
   const args = personalArgs(id, workspaceId)
-  const summary = await queryConvex(api.chat.personal.getSummary, args)
+  const [summary, page] = await Promise.all([
+    queryConvex(api.chat.personal.getSummary, args),
+    queryConvex(api.chat.personal.messagePage, { ...args, direction: 'older', limit: transcriptPageMessages('ai') }),
+  ])
   if (!summary) return null
-  const rows = await queryAllPages(api.chat.personal.getMessages, args)
-  const chat = nativeChat(summary, rows)
+  const chat = nativeChat(summary, page.messages)
   void saveChatSnapshot(chat)
   return chat
 }
-export function subscribePersonalChat(id: string, onValue: (chat: Chat | null) => void, workspaceId?: string) {
-  if (id.startsWith('chat-')) return () => {}
+
+export type PersonalChatSubscription = MessageWindowActions & {
+  /** Opens the page around a turn. Resolves to false if it can't be read. */
+  openTurn: (turnId: string) => Promise<boolean>
+  /** Everything loaded, once it is as new as the server. Null if there is nothing to show. */
+  refresh: (turnId: string) => Promise<Chat | null>
+  stop: () => void
+}
+
+/** Null means the chat can't be read, so nothing from it may stay on screen. */
+export function subscribePersonalChat(id: string, onValue: (chat: Chat | null, paging: TranscriptPaging) => void, workspaceId?: string): PersonalChatSubscription {
+  let messages: MessageWindowHandle | undefined
+  let closed = false
+  const handle = (shown: () => Chat | null, place: (turnId: string) => Promise<MessagePosition | null>,
+    stopSummary: () => void = () => {}): PersonalChatSubscription => ({
+    loadOlder: () => messages?.loadOlder(),
+    loadNewer: () => messages?.loadNewer(),
+    showLatest: () => messages?.showLatest(),
+    keepPages: near => messages?.keepPages(near),
+    openTurn: async (turnId) => {
+      const opened = messages
+      const position = opened ? await place(turnId) : null
+      if (!position || closed || messages !== opened) return false
+      opened!.openAround(position)
+      return true
+    },
+    // This read isn't subscribed, so it goes to the server. Its answer comes with every page's latest result.
+    refresh: async (turnId) => {
+      await place(turnId)
+      return closed ? null : shown()
+    },
+    stop: () => { closed = true; stopSummary(); messages?.stop() },
+  })
+  if (id.startsWith('chat-')) return handle(() => null, async () => null)
+
   const args = personalArgs(id, workspaceId)
   let summary: NativeSummary | null | undefined
-  let rows: FunctionReturnType<typeof api.chat.personal.getMessages>['page'] | undefined
-  let stopMessages: (() => void) | undefined
-  let stopStreams: (() => void) | undefined
-  let streams: ActivePublicStreamSnapshot[] = []
-  let streamKey = ''
-  const emit = () => {
-    if (summary === null) { onValue(null); return }
-    if (summary && rows) {
-      const projected = projectActivePublicStreams(rows.map(row => row.message), streams)
-      const chat = nativeChat(summary, rows.map((row, index) => ({ ...row, message: projected[index] })))
-      void saveChatSnapshot(chat)
-      onValue(chat)
-    }
+  let view: MessageWindowView<NativePersonalMessageRow> | undefined
+  const shownChat = (count?: number) => {
+    if (!summary || !view || (view.loadingFirst && !view.failed)) return null
+    const rows = view.rows.slice(0, count).map(row => row.message)
+    const projected = projectActivePublicStreams(rows.map(row => row.message), view.streams)
+    return nativeChat(summary, rows.map((row, index) => ({ ...row, message: projected[index]! })))
   }
-  const stopSummary = subscribeConvex(api.chat.personal.getSummary, args, value => {
-    summary = value
-    if (!value) {
-      stopMessages?.(); stopMessages = undefined; rows = undefined
-      stopStreams?.(); stopStreams = undefined; streams = []; streamKey = ''
-    } else if (!stopMessages) stopMessages = subscribeAllPages(api.chat.personal.getMessages, args, value => {
-      rows = value
-      const messageIds = rows.filter(row => row.message.status === 'generating').slice(0, 50).map(row => row.message._id)
-      const key = messageIds.join(',')
-      if (key !== streamKey) {
-        stopStreams?.(); streams = []; streamKey = key
-        stopStreams = messageIds.length ? subscribeConvex(api.chat.personal.activePublicStreams, { ...args, messageIds }, value => { streams = value; emit() }) : undefined
-      }
-      emit()
-    })
-    emit()
+  const emit = () => {
+    if (closed) return
+    const chat = shownChat()
+    if (!chat || !view) return
+    // Only the newest run: a page open elsewhere isn't where a chat opens.
+    if (view.failed) void removeChatSnapshot(id)
+    else void saveChatSnapshot(view.gap ? shownChat(view.liveCount)! : chat)
+    onValue(chat, transcriptPaging(view, row => row.message.turnId))
+  }
+  const watchMessages = () => watchMessageWindow({
+    query: api.chat.personal.messagePage, args, pageSize: transcriptPageMessages('ai'),
+    replies: {
+      query: api.chat.personal.activePublicStreams,
+      args,
+      generatingId: ({ message }) => message.status === 'generating' ? message._id : null,
+    },
+    onChange: (value) => { view = value; emit() },
   })
-  return () => { stopSummary(); stopMessages?.(); stopStreams?.() }
+  const clearChat = () => {
+    if (closed) return
+    summary = null
+    messages?.stop()
+    messages = undefined
+    view = undefined
+    void removeChatSnapshot(id)
+    onValue(null, NO_TRANSCRIPT_PAGING)
+  }
+  // Reads alongside the summary: a chat this person can't open returns no messages.
+  messages = watchMessages()
+  const stopSummary = subscribeConvex(api.chat.personal.getSummary, args, (value) => {
+    if (closed) return
+    if (!value) { clearChat(); return }
+    summary = value
+    messages ??= watchMessages()
+    emit()
+  }, clearChat)
+  return handle(shownChat, turnId => queryConvex(api.chat.personal.messagePlace, { ...args, turnId }), stopSummary)
 }
 export async function deleteChat(id: string): Promise<void> {
   await appRequest('/api/v1/conversations', { method: 'DELETE', query: { conversationId: id } })

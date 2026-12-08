@@ -424,3 +424,32 @@ test('replays do not refresh timestamps and older GitHub snapshots do not regres
   assert.equal(afterStale[0]?.state, 'closed')
   assert.equal(afterStale[0]?.observedAt, 300)
 })
+
+test('records a pull request opened with gh on a computer', () => {
+  const parts = [
+    toolPart('exec', 'computer_exec', {
+      command: 'cd ~/wt && gh pr create --draft --base main --title "Mobile parity: agent threads" --body "Fixes"',
+    }, { success: true, stdout: 'https://github.com/LayerNorm/overlay/pull/766\n', exitCode: 0 }),
+  ]
+  const associations = reduceThreadPullRequests(undefined, [], parts, 100)
+  assert.deepEqual(associations?.map(item => [item.owner, item.repo, item.number, item.title, item.state]),
+    [['LayerNorm', 'overlay', 766, 'Mobile parity: agent threads', 'draft']])
+})
+
+test('reads the link from a terminal session started with gh pr create', () => {
+  const start = toolPart('start', 'computer_terminal', { action: 'start', command: "gh pr create -t 'Fix login' -b body" },
+    { success: true, action: 'start', sessionId: 's1' })
+  const read = toolPart('read', 'computer_terminal', { action: 'read', sessionId: 's1' },
+    { success: true, action: 'read', output: 'Creating pull request for fix-login into main\n\nhttps://github.com/acme/widgets/pull/12\n' })
+  const associations = reduceThreadPullRequests(undefined, [start], [start, read], 100)
+  assert.deepEqual(associations?.map(item => [item.number, item.title, item.state]), [[12, 'Fix login', 'open']])
+})
+
+test('ignores pull request links printed without a create command', () => {
+  const parts = [
+    toolPart('view', 'computer_exec', { command: 'gh pr view 9 --json url' }, { stdout: 'https://github.com/acme/widgets/pull/9' }),
+    toolPart('failed', 'computer_exec', { command: 'gh pr create --title "x"' },
+      { success: false, error: 'already exists: https://github.com/acme/widgets/pull/9' }),
+  ]
+  assert.equal(reduceThreadPullRequests(undefined, [], parts, 100), undefined)
+})

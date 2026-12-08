@@ -293,12 +293,23 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     pendingCredentialRef = undefined
     return NextResponse.json({ id: connectionId })
   } catch (error) {
-    if (pendingCredentialRef) {
-      await getOverlayServerContext().byokCredentialStore.delete(pendingCredentialRef).catch((_error) => undefined)
-    }
-    logger.error('[BYOK] Failed to create provider connection', summarizeErrorForLog(error))
-    return NextResponse.json({ error: 'Failed to create provider connection' }, { status: 500 })
+    return await createConnectionFailure(error, pendingCredentialRef)
   }
+}
+
+/** Removes a credential stored for a connection that wasn't created, and says why it wasn't. */
+async function createConnectionFailure(error: unknown, pendingCredentialRef: string | undefined): Promise<NextResponse> {
+  if (pendingCredentialRef) {
+    await getOverlayServerContext().byokCredentialStore.delete(pendingCredentialRef).catch((_error) => undefined)
+  }
+  if (error instanceof Error && error.message.includes('TEAMS_PLAN_REQUIRED')) {
+    return NextResponse.json({
+      error: 'Workspace connections need the Teams plan. An owner can change the plan in Workspace → Billing.',
+      code: 'teams_plan_required',
+    }, { status: 402 })
+  }
+  logger.error('[BYOK] Failed to create provider connection', summarizeErrorForLog(error))
+  return NextResponse.json({ error: 'Failed to create provider connection' }, { status: 500 })
 }
 
 // PATCH /api/v1/providers/connections — update an existing connection

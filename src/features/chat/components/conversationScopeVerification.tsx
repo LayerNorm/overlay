@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { WorkspaceHrefBuilder } from '@/hooks/use-workspace-href'
-import { scopeForConversationDetail } from '@/shared/chat/chat-view-navigation'
+import { chatViewForConversationDetail, scopeForConversationDetail } from '@/shared/chat/chat-view-navigation'
 import { normalizeChatViewForScope, readWorkspacePathScope } from '@/shared/workspaces/routing'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 
@@ -118,14 +118,7 @@ export function startConversationDetailScopeProbe(args: {
     const params = new URLSearchParams(location.search)
     const requestedView = params.get('view')
     const actualScope = scopeForConversationDetail(detail)
-    const actualView = normalizeChatViewForScope(
-      actualScope,
-      detail.conversationType === 'dm'
-        ? 'dms'
-        : detail.conversationType === 'channel'
-          ? 'channels'
-          : actualScope === 'workspace' ? 'workspace-chats' : 'personal',
-    )
+    const actualView = normalizeChatViewForScope(actualScope, chatViewForConversationDetail(detail))
     if (requestedView !== actualView) params.set('view', actualView)
 
     const source = `${location.pathname}${params.toString() ? `?${params.toString()}` : ''}${location.hash}`

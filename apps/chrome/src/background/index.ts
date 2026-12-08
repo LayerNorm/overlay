@@ -1,325 +1,63 @@
-import type {
-  ExtensionSession,
-  RuntimeRequest,
-  RuntimeResponse,
-} from '@overlay/extension-contracts'
-import {
-  fetchSessionTransferPayload,
-  prepareExtensionSignInTabUrl,
-  takeHandoffVerifier,
-} from './extension-auth'
-import { getExtensionStorage } from './storage'
-import { normalizeTrustedOverlayBaseUrl } from './trusted-origins'
-import {
-  bootstrapRuntime,
-  captureBrowserContextEnvelope,
-  clearSessionState,
-  createConversation,
-  deleteConversation,
-  ingestDocument,
-  refreshEntitlements,
-  refreshParitySnapshot,
-  refreshSessionState,
-  resolveApproval,
-  saveConversationSettings,
-  savePreferencesState,
-  saveSessionState,
-  selectConversation,
-  startActRun,
-  startChatRun,
-  startMediaGeneration,
-  stopActRun,
-  stopChatRun,
-  transcribeAudio,
-} from './runtime'
-import { registerStreamPort } from './stream-bus'
+import type { BrowserStatus, ExtensionPageMessage, InPageMessage } from '../messages'
+import { answer, clearControl, stopActive, watchTabs } from './control'
+import { browserState, disableBrowser, enableBrowser, setConsent, startLoop } from './service'
+import { siteOf } from './sites'
+import { readLocal, readSession, updateSites } from './store'
 
-function isAllowedExternalOrigin(url: string | undefined): boolean {
-  if (!url) return false
-  try {
-    const origin = new URL(url).origin
-    return (
-      origin === 'http://localhost:3000' ||
-      origin === 'https://getoverlay.io' ||
-      origin === 'https://www.getoverlay.io'
-    )
-  } catch {
-    return false
-  }
-}
+const WAKE = 'overlay-wake'
 
-chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
-  void (async () => {
-    try {
-      if (!isAllowedExternalOrigin(sender.url)) {
-        sendResponse({ ok: false, error: 'Unauthorized sender' })
-        return
-      }
-      if (!message || typeof message !== 'object' || (message as { type?: string }).type !== 'overlay.extension.auth.handoff') {
-        sendResponse({ ok: false, error: 'Unknown message' })
-        return
-      }
-      const token = typeof (message as { token?: string }).token === 'string' ? (message as { token: string }).token.trim() : ''
-      if (!token) {
-        sendResponse({ ok: false, error: 'Missing token' })
-        return
-      }
-      const { preferences } = await getExtensionStorage()
-      const baseUrl = normalizeTrustedOverlayBaseUrl(preferences?.baseUrl)
-      const verifier = await takeHandoffVerifier()
-      if (!verifier) {
-        sendResponse({
-          ok: false,
-          error: 'Sign-in handshake expired. Open the extension sidebar → Account settings → Connect again.',
-        })
-        return
-      }
-      const data = await fetchSessionTransferPayload({ baseUrl, token, codeVerifier: verifier })
-      const session: ExtensionSession = {
-        status: 'connected',
-        baseUrl,
-        accessToken: data.accessToken,
-        refreshToken: data.refreshToken,
-        user: {
-          id: data.userId,
-          email: data.email,
-          firstName: data.firstName,
-          lastName: data.lastName,
-        },
-        lastValidatedAt: Date.now(),
-        refreshError: null,
-      }
-      await saveSessionState(session)
-      sendResponse({ ok: true })
-    } catch (error) {
-      sendResponse({
-        ok: false,
-        error: error instanceof Error ? error.message : 'Extension sign-in failed',
-      })
-    }
-  })()
-  return true
-})
-
-async function reinjectScriptsIntoOpenTabs() {
-  const tabs = await chrome.tabs.query({})
-
-  await Promise.all(
-    tabs.map(async (tab) => {
-      if (!tab.id || !tab.url) return
-      const url = tab.url
-      if (!/^https?:\/\//i.test(url)) return
-
-      try {
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: ['content.js'],
-        })
-      } catch {
-        // ignore unsupported pages
-      }
-
-      if (
-        url.startsWith('http://localhost:3000/') ||
-        url.startsWith('https://getoverlay.io/') ||
-        url.startsWith('https://www.getoverlay.io/')
-      ) {
-        try {
-          await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
-            files: ['bridge.js'],
-          })
-        } catch {
-          // ignore unsupported pages
-        }
-      }
-    }),
-  )
-}
-
-chrome.runtime.onInstalled.addListener(() => {
+// The toolbar button opens Overlay in the side panel.
+const setUp = () => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
-  void reinjectScriptsIntoOpenTabs()
-})
+}
+chrome.runtime.onInstalled.addListener(setUp)
+chrome.runtime.onStartup.addListener(setUp)
 
-chrome.runtime.onStartup.addListener(() => {
-  void reinjectScriptsIntoOpenTabs()
-})
+// Chrome can stop this worker at any time; the alarm starts it again, which restarts the loop.
+void chrome.alarms.create(WAKE, { periodInMinutes: 0.5 })
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === WAKE) startLoop() })
 
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== 'overlay-runtime-stream') return
-  registerStreamPort(port)
-})
+// Only the extension's own pages and worker may read what is stored here, never the code it runs inside web pages.
+void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+watchTabs()
+// A call that was running when Chrome stopped the worker is gone, so its controls must not stay on screen.
+const ready = clearControl()
+startLoop()
 
-chrome.runtime.onMessage.addListener((message: RuntimeRequest, _sender, sendResponse) => {
-  async function handle() {
-    if (!message || typeof message !== 'object' || !('type' in message)) {
-      return { ok: false, error: 'Invalid runtime request' } satisfies RuntimeResponse
-    }
+async function status(): Promise<BrowserStatus> {
+  return { browser: await browserState(), sites: (await readLocal()).sites }
+}
 
-    switch (message.type) {
-      case 'overlay.runtime.ping':
-        return { ok: true, type: 'overlay.runtime.pong', timestamp: Date.now() } satisfies RuntimeResponse
-      case 'overlay.runtime.bootstrap':
-        return {
-          ok: true,
-          type: 'overlay.runtime.bootstrap',
-          bootstrap: await bootstrapRuntime(),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.session.save':
-        return {
-          ok: true,
-          type: 'overlay.runtime.session.saved',
-          session: await saveSessionState(message.session),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.session.clear':
-        await clearSessionState()
-        return { ok: true, type: 'overlay.runtime.session.cleared' } satisfies RuntimeResponse
-      case 'overlay.runtime.session.refresh':
-        return {
-          ok: true,
-          type: 'overlay.runtime.session.refreshed',
-          session: await refreshSessionState(),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.preferences.save':
-        return {
-          ok: true,
-          type: 'overlay.runtime.preferences.saved',
-          preferences: await savePreferencesState(message.preferences),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.conversations.create':
-        return {
-          ok: true,
-          type: 'overlay.runtime.conversation.created',
-          conversation: await createConversation(),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.conversations.delete':
-        await deleteConversation(message.conversationId)
-        return {
-          ok: true,
-          type: 'overlay.runtime.conversation.deleted',
-          conversationId: message.conversationId,
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.conversations.select':
-        await selectConversation(message.conversationId)
-        return {
-          ok: true,
-          type: 'overlay.runtime.conversation.selected',
-          conversationId: message.conversationId,
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.act.start':
-        return {
-          ok: true,
-          type: 'overlay.runtime.act.started',
-          run: await startActRun({
-            conversationId: message.conversationId,
-            prompt: message.prompt,
-            scope: message.scope,
-            sourceTabId: message.sourceTabId,
-            actPolicy: message.actPolicy,
-            attachments: message.attachments,
-          }),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.chat.start':
-        return {
-          ok: true,
-          type: 'overlay.runtime.chat.started',
-          runs: await startChatRun({
-            conversationId: message.conversationId,
-            prompt: message.prompt,
-            scope: message.scope,
-            sourceTabId: message.sourceTabId,
-            attachments: message.attachments,
-          }),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.chat.stop':
-        await stopChatRun(message.conversationId)
-        return {
-          ok: true,
-          type: 'overlay.runtime.chat.stopped',
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.act.stop':
-        await stopActRun(message.conversationId)
-        return {
-          ok: true,
-          type: 'overlay.runtime.act.stopped',
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.conversation.settings.save':
-        return {
-          ok: true,
-          type: 'overlay.runtime.conversation.settings.saved',
-          conversation: await saveConversationSettings(message.conversationId, message.settings),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.approval.resolve':
-        return {
-          ok: true,
-          type: 'overlay.runtime.approval.resolved',
-          bootstrap: await resolveApproval(message),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.bridge.capture-browser-context':
-        return {
-          ok: true,
-          type: 'overlay.runtime.bridge.browser-context',
-          context: await captureBrowserContextEnvelope(),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.media.generate':
-        await startMediaGeneration(message)
-        return {
-          ok: true,
-          type: 'overlay.runtime.media.generated',
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.entitlements.refresh':
-        return {
-          ok: true,
-          type: 'overlay.runtime.entitlements.refreshed',
-          entitlements: await refreshEntitlements(),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.parity.refresh':
-        return {
-          ok: true,
-          type: 'overlay.runtime.parity.refreshed',
-          parity: await refreshParitySnapshot(),
-        } satisfies RuntimeResponse
-      case 'overlay.runtime.files.ingest': {
-        const result = await ingestDocument({
-          fileName: message.fileName,
-          mimeType: message.mimeType,
-          base64: message.base64,
-        })
-        return {
-          ok: true,
-          type: 'overlay.runtime.files.ingested',
-          documentId: result.documentId,
-          indexedFileName: result.indexedFileName,
-        } satisfies RuntimeResponse
-      }
-      case 'overlay.runtime.audio.transcribe': {
-        const result = await transcribeAudio({
-          mimeType: message.mimeType,
-          base64: message.base64,
-        })
-        return {
-          ok: true,
-          type: 'overlay.runtime.audio.transcribed',
-          text: result.text,
-        } satisfies RuntimeResponse
-      }
-      case 'overlay.runtime.auth.open-sign-in': {
-        const { url } = await prepareExtensionSignInTabUrl()
-        return { ok: true, type: 'overlay.runtime.auth.open-sign-in', url } satisfies RuntimeResponse
-      }
-      default:
-        return { ok: false, error: 'Unknown runtime request' } satisfies RuntimeResponse
-    }
+async function fromExtensionPage(message: ExtensionPageMessage): Promise<BrowserStatus> {
+  if (message.type === 'consent.set') await setConsent(message.agreed === true)
+  else if (message.type === 'browser.enable') await enableBrowser(message.code)
+  else if (message.type === 'browser.disable') await disableBrowser()
+  else if (message.type === 'browser.remove-site') {
+    await updateSites(({ [message.site]: _removed, ...sites }) => sites)
+  } else if (message.type === 'ask.answer') answer(message.id, message.decision)
+  else if (message.type === 'control.stop') await stopActive()
+  return await status()
+}
+
+/**
+ * A page's own frame can be taken over, so it may only answer about its own site, and only stop what uses its tab.
+ * `url` is Chrome's record of the page that was clicked: the tab may have moved since the question was drawn.
+ */
+async function fromPage(message: InPageMessage, tabId: number, url: string): Promise<void> {
+  const { ask, active } = await readSession()
+  if (message.type === 'page.control.stop') {
+    if (active?.tabId === tabId) await stopActive()
+  } else if (message.type === 'page.ask.answer' && ask?.inPage && ask.tabId === tabId && ask.id === message.id
+    && siteOf(url) === ask.site) {
+    answer(message.id, message.decision)
   }
+}
 
-  void handle()
-    .then(sendResponse)
-    .catch((error) => {
-      sendResponse({
-        ok: false,
-        error: error instanceof Error ? error.message : 'Runtime request failed',
-      } satisfies RuntimeResponse)
-    })
-  return true
+chrome.runtime.onMessage.addListener((message: ExtensionPageMessage | InPageMessage, sender, respond) => {
+  if (sender.id !== chrome.runtime.id || typeof message?.type !== 'string') return
+  if (sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    void ready.then(() => fromExtensionPage(message as ExtensionPageMessage)).then(respond)
+    return true
+  }
+  if (sender.tab?.id !== undefined && sender.frameId === 0) void fromPage(message as InPageMessage, sender.tab.id, sender.url ?? '')
 })

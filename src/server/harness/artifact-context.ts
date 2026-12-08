@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { keepStartAndEnd } from '@layernorm/overlay-agent-bridge-protocol'
 import type { LanguageModelV4Prompt } from '@ai-sdk/provider'
 
 export const HARNESS_ARTIFACT_MAX_BYTES = 16 * 1024 * 1024
@@ -7,6 +8,8 @@ export const HARNESS_ARTIFACT_RUN_MAX_BYTES = 128 * 1024 * 1024
 export const HARNESS_ARTIFACT_MAX_INLINE_TEXT = 16_000
 export const HARNESS_ARTIFACT_MAX_READ_CHARS = 16_000
 export const HARNESS_ARTIFACT_MAX_EXCERPT = 2_000
+const HARNESS_LATEST_RESULTS_MAX_TOKENS = 16_000
+const EXCERPT_GAP = ' [... middle left out ...] '
 
 export type HarnessArtifactMetadata = {
   artifactId: string
@@ -122,28 +125,68 @@ export async function harnessArtifactId(runId: string, toolCallId: string, diges
   return `ha_${identity}`
 }
 
-export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFACT_MAX_EXCERPT): string {
-  const chunks: string[] = []
-  const visit = (value: unknown) => {
-    if (typeof value === 'string') {
-      if (!value.startsWith('data:') && value.length < 512) chunks.push(value)
-      else if (value.length >= 512) chunks.push(value.slice(0, maxChars))
-      return
-    }
-    if (value instanceof Uint8Array) return
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item)
-      return
-    }
+const BINARY_KEYS = new Set(['data', 'base64', 'bytes', 'image', 'binary'])
+
+/**
+ * A tool output as the model reads it: text stays text, and structured results stay JSON with their keys, so a read
+ * of a stored result shows which value belongs to which field. Binary and inline media are left out.
+ */
+export function renderHarnessToolOutputText(output: unknown): string {
+  const strip = (value: unknown): unknown => {
+    if (value instanceof Uint8Array) return undefined
+    if (typeof value === 'string') return value.startsWith('data:') && value.includes(';base64,') ? undefined : value
+    if (Array.isArray(value)) return value.map(strip).filter(item => item !== undefined)
     if (value && typeof value === 'object') {
-      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-        if (['data', 'base64', 'bytes', 'image', 'binary'].includes(key.toLowerCase())) continue
-        visit(entry)
-      }
+      const entries = Object.entries(value as Record<string, unknown>)
+        .filter(([key, entry]) => !BINARY_KEYS.has(key.toLowerCase())
+          && !(entry && typeof entry === 'object' && '__harnessBinaryPart' in entry))
+        .map(([key, entry]) => [key, strip(entry)] as const)
+        .filter(([key, entry]) => entry !== undefined && key !== '__harnessBinaryPart')
+      return Object.fromEntries(entries)
     }
+    return value
   }
-  visit(output)
-  return chunks.join('\n').replace(/\s+/g, ' ').trim().slice(0, maxChars)
+  const render = (value: unknown): string => {
+    if (typeof value === 'string') return value
+    if (value == null) return ''
+    if (Array.isArray(value)) return value.map(render).filter(Boolean).join('\n')
+    if (typeof value === 'object') {
+      const text = envelopeText(value as Record<string, unknown>, render)
+      if (text !== undefined) return text
+    }
+    const stripped = strip(value)
+    if (typeof stripped === 'string') return stripped
+    // One line per top-level field: text fields stay readable (a command's output, a page's text) and everything
+    // else stays compact JSON.
+    if (stripped && typeof stripped === 'object' && !Array.isArray(stripped)) {
+      return Object.entries(stripped as Record<string, unknown>)
+        .map(([key, entry]) => `${key}: ${typeof entry === 'string' ? entry : JSON.stringify(entry)}`)
+        .join('\n')
+    }
+    return JSON.stringify(stripped) ?? ''
+  }
+  return render(output)
+}
+
+const MEDIA_PART_TYPES = new Set(['image', 'file', 'media', 'image-data', 'file-data'])
+
+/** Tool result envelopes ({ type: 'text' | 'json' | 'content', value }), text parts and MCP content lists. */
+function envelopeText(record: Record<string, unknown>, render: (value: unknown) => string): string | undefined {
+  if ((record.type === 'text' || record.type === 'error-text') && typeof record.value === 'string') return record.value
+  if ((record.type === 'json' || record.type === 'error-json') && 'value' in record) return render(record.value)
+  if (record.type === 'content' && Array.isArray(record.value)) return render(record.value)
+  if (record.type === 'text' && typeof record.text === 'string') return record.text
+  if (typeof record.type === 'string' && MEDIA_PART_TYPES.has(record.type)) return ''
+  // An MCP result is a list of content parts; its text is what the server returned.
+  if (Array.isArray(record.content) && Object.keys(record).every(key => key === 'content' || key === 'isError')) {
+    return render(record.content)
+  }
+  return undefined
+}
+
+export function harnessToolResultText(output: unknown, maxChars = HARNESS_ARTIFACT_MAX_EXCERPT): string {
+  // Both ends stay: a test run or build usually reports its failure last.
+  return keepStartAndEnd(renderHarnessToolOutputText(output).replace(/\s+/g, ' ').trim(), maxChars, EXCERPT_GAP)
 }
 
 export function harnessArtifactReference(metadata: HarnessArtifactMetadata, excerpt: string): string {
@@ -210,26 +253,39 @@ export function shouldExternalizeHarnessToolOutput(output: unknown): boolean {
   }
 }
 
+/**
+ * The large results of the latest step that stay in full, newest first, while they fit the limit together. Tools can
+ * run side by side, and the model has seen none of that step's results yet.
+ */
+function fullHarnessToolResults(messages: LanguageModelV4Prompt): Set<string> {
+  const keep = new Set<string>()
+  let last = messages.length - 1
+  while (last >= 0 && messages[last]!.role !== 'tool') last--
+  let room = HARNESS_LATEST_RESULTS_MAX_TOKENS
+  for (let index = last; index >= 0; index--) {
+    const message = messages[index]!
+    if (message.role !== 'tool') break
+    for (const part of [...message.content].reverse()) {
+      if (part.type !== 'tool-result') continue
+      const tokens = estimateHarnessPromptTokens(part.output)
+      if (tokens > room) continue
+      room -= tokens
+      keep.add(part.toolCallId)
+    }
+  }
+  return keep
+}
+
 export function externalizeOlderHarnessToolResults(
   messages: LanguageModelV4Prompt,
   metadataByCallId: Map<string, HarnessArtifactMetadata>,
 ): LanguageModelV4Prompt {
-  const lastToolResult = (() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const message = messages[i]
-      if (message.role !== 'tool') continue
-      for (let j = message.content.length - 1; j >= 0; j--) {
-        const part = message.content[j]
-        if (part.type === 'tool-result') return part.toolCallId
-      }
-    }
-    return undefined
-  })()
+  const keep = fullHarnessToolResults(messages)
   return messages.map(message => {
     if (message.role !== 'tool') return message
     return { ...message, content: message.content.map(part => {
       if (part.type !== 'tool-result' || !shouldExternalizeHarnessToolOutput(part.output)) return part
-      if (part.toolCallId === lastToolResult && estimateHarnessPromptTokens(part.output) <= 16_000) return part
+      if (keep.has(part.toolCallId)) return part
       const metadata = metadataByCallId.get(part.toolCallId)
       if (!metadata) throw new Error('A large Harness tool result was not persisted as an artifact.')
       const excerpt = harnessToolResultText(part.output)
@@ -241,19 +297,7 @@ export function externalizeOlderHarnessToolResults(
 export function readHarnessArtifactText(bytes: Uint8Array, start: number, end: number): string {
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start
     || end - start > HARNESS_ARTIFACT_MAX_READ_CHARS) throw new Error('Harness artifact text range exceeds its bounds.')
-  const content = parseHarnessArtifactOutput(bytes)
-  const chunks: string[] = []
-  const visit = (value: unknown) => {
-    if (typeof value === 'string' && !value.startsWith('data:')) chunks.push(value)
-    else if (Array.isArray(value)) value.forEach(visit)
-    else if (value && typeof value === 'object') {
-      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-        if (!['data', 'base64'].includes(key.toLowerCase()) && !(entry && typeof entry === 'object' && '__harnessBinaryPart' in entry)) visit(entry)
-      }
-    }
-  }
-  visit(content.output)
-  const text = chunks.join('\n')
+  const text = renderHarnessToolOutputText(parseHarnessArtifactOutput(bytes).output)
   const excerpt = text.slice(start, end)
   const prefix = start > 0 ? `[Incomplete: characters before ${start} were omitted.]\n` : ''
   const suffix = end < text.length ? `\n[Incomplete: more artifact text is available after character ${end}.]` : ''

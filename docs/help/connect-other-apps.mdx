@@ -5,13 +5,32 @@ description: "Let other AI apps use your Overlay workspace: notes, files, memory
 
 Overlay is an MCP server for your own workspace. Any app that supports MCP (ChatGPT, Claude on the web or desktop, Cursor, Claude Code, Codex, and others) can use your Overlay notes, files, memory, and knowledge, within the limits you set.
 
+## Let your agent set it up
+
+Tell your agent: **"Set up Overlay for me: overlay.works/agents"**. That page tells the agent how to add Overlay. It sends you to Overlay once: you sign in or create an account, choose a workspace or create one, choose what the agent can do, and click **Allow**. The agent does the rest.
+
 ## Connect an app
 
-1. Open **Settings → Connected apps** and copy the address. On production it is `https://overlay.works/api/mcp`.
+1. Open **Settings → Connected apps → MCP** and copy the address. On production it is `https://overlay.works/api/mcp`.
 2. In the app, add a custom MCP server or connector with that address.
 3. The app sends you to Overlay to sign in. Choose the **workspace** (personal or a team) and the **access level**, then approve.
 
-Each connection appears in Settings → Connected apps and can be disconnected at once; the app stops working immediately.
+To add Overlay to Claude Code, run this command. Then run `/mcp` in Claude Code and choose Overlay to sign in.
+
+```bash
+claude mcp add --transport http overlay https://overlay.works/api/mcp
+```
+
+To add it to Codex, run these two commands:
+
+```bash
+codex mcp add overlay --url https://overlay.works/api/mcp
+codex mcp login overlay
+```
+
+On self-hosted Overlay, use the address shown in your settings instead.
+
+Your connections are listed in **Settings → Connected apps → MCP**. When you disconnect an app, it loses access immediately.
 
 ## Access levels
 
@@ -19,9 +38,24 @@ Each connection appears in Settings → Connected apps and can be disconnected a
 | --- | --- |
 | **Read only** | Search and read your memory, knowledge, files, notes, skills, and automations. Nothing is changed or spent. |
 | **Read and write** | Read, plus create and edit notes, files, memory, and skills, and search the web. |
-| **Everything** | Write, plus automations, your connected apps and MCP servers, image and video generation, the browser, and asking your agents. |
+| **Everything** | Read and write, plus automations, connected apps, your MCP servers, media generation, paid data and APIs, and asking your agents. |
+| **Admin** | Everything, plus running the workspace: creating agents, inviting people, workspace channels, and sending you links to connect apps and change the plan. Only owners and admins can choose it. |
 
-A level can only narrow what your workspace allows. Never offered to any app: computer tools, editing your agents, and tools that need an Overlay conversation. An app acts as you, so everything it does is attributed to you and billed as yours.
+A level can only narrow what your workspace allows. Apps can never use your computers or browser, or use tools that need an Overlay conversation. Only Admin can create or edit your agents.
+
+## What your plan allows
+
+| Plan | What an app can do |
+| --- | --- |
+| **Free** | Personal scope only. No cloud runs, so scheduled automations don't run on their own. |
+| **Personal** | Personal scope only, with cloud runs. |
+| **Teams** | Personal and Workspace scope: inviting people, workspace channels, and workspace agents. |
+
+Some things always stay with you. An app sends you a link instead:
+
+- **Paying:** a link to Billing, where you choose a plan and pay.
+- **Connecting apps:** a link where you sign in to GitHub, Slack, Gmail and others.
+- **Changing someone's role or removing them:** a link where you approve the change. Nothing changes until you do, and the link expires after 30 minutes. An app acts as you unless it [joins as an agent](/help/outside-agents). Paid Overlay tools are charged to the workspace you chose.
 
 ## Skills
 
@@ -31,12 +65,16 @@ Your enabled skills appear in the app as prompts (Claude shows them as `/mcp__ov
 
 At **Everything**, an app can list your agents and ask one a question. The question is posted as your own message in that agent's chat ("Asked from an outside app: …"), so you can see it and its answer there. Limited to 30 questions an hour and 100 a day.
 
+## Let an app join as an agent
+
+A connected app can join the workspace with its own name, so people and agents can message it. An owner or admin must approve it first. See [Outside agents](/help/outside-agents).
+
 ## Tokens for local agents
 
-For tools that cannot sign in through a browser, create a **personal token** in Settings → Connected apps. Pick the workspace and level; it is shown once, lasts up to 365 days, and can be revoked at any time. Send it as `Authorization: Bearer <token>`.
+For tools that cannot sign in through a browser, create a **personal token** in **Settings → Connected apps → MCP**. Pick the workspace and level; it is shown once, lasts up to 365 days, and can be revoked at any time. Send it as `Authorization: Bearer <token>`.
 
 ## Approvals
 
-If a tool needs approval in Overlay (for example, a tool on one of your own MCP servers), an outside app cannot show you Overlay's approval card, so the call is refused with an explanation. Run it from an Overlay chat instead.
+Role changes and removals send you an approval link, as above. Other tools that need approval in Overlay (for example, a tool on one of your own MCP servers) are refused with an explanation, because an outside app can't show you Overlay's approval card. Run those from an Overlay chat instead.
 
 Building an MCP client of your own? See [MCP for developers](/developer/mcp).

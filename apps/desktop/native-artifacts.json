@@ -23,16 +23,6 @@
       "buildScript": "scripts/build-parakeet-bundle.sh"
     },
     {
-      "path": "resources/ax-helper",
-      "sha256": "4ce96e9a634c0e9e918406639940afe4cec193aadd13b5855e09e4d53e484edf",
-      "architecture": "arm64",
-      "source": "ax-helper/ax-helper.swift",
-      "sourceRevision": "c365ffcb36f043548e6cdb6b4fa511b642b1d93b912f486779a92d239c388711",
-      "sourceLicense": "AGPL-3.0-or-later",
-      "licenseFile": "LICENSE",
-      "buildScript": "scripts/build-ax-helper.sh"
-    },
-    {
       "path": "agent-host-bundle/runtime/node",
       "sha256": "ba7073582822078d8c90bca3facacc46690bc5366fab4b815aeef9148cd6e854",
       "architecture": "arm64",
@@ -44,6 +34,36 @@
       "fetched": true,
       "upstreamBuildHomes": [
         "admin/build/ws/"
+      ]
+    },
+    {
+      "path": "agent-host-bundle/runtime/agent-desktop",
+      "sha256": "9a6b0829736a486da532a9d1ceed1e07192fa8967326c7b27125646adab6baf7",
+      "architecture": "arm64",
+      "source": "https://registry.npmjs.org/agent-desktop/-/agent-desktop-1.3.1.tgz",
+      "sourceRevision": "sha512-5pBKkFkdB/VIAWRfqoA8lYp5/fenfxUHI15Pc4k8Nn2LmLxxo1PkAb0WLypknyOCczuIwuzFp/rZHGGawEV+hw==",
+      "upstreamRevision": "b0b7277bea09b770ef9d1fb45aad667bc432cd57",
+      "sourceLicense": "Apache-2.0",
+      "licenseFile": "third_party/licenses/agent-desktop-LICENSE",
+      "buildScript": "scripts/build-agent-host-bundle.mjs",
+      "fetched": true,
+      "upstreamBuildHomes": [
+        "runner/"
+      ]
+    },
+    {
+      "path": "agent-host-bundle/runtime/agent-desktop-macos-helper",
+      "sha256": "87348178e546974ee0f96b74dd03410f61f4972cae5eb5fbd36bf04d2cb50a42",
+      "architecture": "arm64",
+      "source": "https://registry.npmjs.org/agent-desktop/-/agent-desktop-1.3.1.tgz",
+      "sourceRevision": "sha512-5pBKkFkdB/VIAWRfqoA8lYp5/fenfxUHI15Pc4k8Nn2LmLxxo1PkAb0WLypknyOCczuIwuzFp/rZHGGawEV+hw==",
+      "upstreamRevision": "b0b7277bea09b770ef9d1fb45aad667bc432cd57",
+      "sourceLicense": "Apache-2.0",
+      "licenseFile": "third_party/licenses/agent-desktop-LICENSE",
+      "buildScript": "scripts/build-agent-host-bundle.mjs",
+      "fetched": true,
+      "upstreamBuildHomes": [
+        "runner/"
       ]
     }
   ]

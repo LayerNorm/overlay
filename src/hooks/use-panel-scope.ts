@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
+import { isWorkspaceScopeBlocked, useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import {
   DEFAULT_PANEL_SCOPE,
   listViewForScope,
@@ -36,9 +37,13 @@ function readSavedPanelScope(): PanelScope | null {
 // the default for a render and the page never asks for the wrong list.
 let savedSnapshot: { scope: PanelScope | null } | undefined
 
-/** The remembered scope outside React (event handlers, send paths); null when nothing was chosen or storage is blocked. */
+/**
+ * The remembered scope outside React (event handlers, send paths); null when nothing was chosen or storage is blocked.
+ * Personal when the active workspace has no workspace scope (Free or Personal plan).
+ */
 export function readRememberedPanelScope(): PanelScope | null {
   if (typeof window === 'undefined') return null
+  if (isWorkspaceScopeBlocked()) return 'personal'
   return savedSnapshot ? savedSnapshot.scope : readSavedPanelScope()
 }
 
@@ -89,11 +94,15 @@ export function useSavedPanelScope(): PanelScope | null {
  * The scope every scoped page shows: the URL's scope, else the remembered choice, else Workspace. `known` is false
  * only while the URL names no scope and the remembered choice has not been read yet (the hydration render); callers
  * that redirect or load data wait for it instead of acting on a guess.
+ *
+ * Without the workspace scope (Free or Personal plan) it is always Personal: Workspace mode is Teams-only. The
+ * remembered choice is kept, so it comes back when the workspace moves to Teams.
  */
 export function usePanelScopeState(): { scope: PanelScope; known: boolean } {
   const pathname = usePathname() ?? ''
   const params = useSearchParams()
   const { saved, known: savedKnown } = useSavedPanelScopeState()
+  const workspaceScopeAvailable = useWorkspaceScopeAvailable()
   const pathScope = readWorkspacePathScope(pathname)
   const scopeLessHandleRoot = /^\/w\/[^/]+\/?$/.test(pathname)
   const queryParams = new URLSearchParams(params?.toString() ?? '')
@@ -114,6 +123,7 @@ export function usePanelScopeState(): { scope: PanelScope; known: boolean } {
     rememberedRequestRef.current = requested
     if (requested && requested !== savedSnapshot?.scope) rememberPanelScope(requested)
   }, [param, pathScope, savedKnown, scopeLessHandleRoot])
+  if (!workspaceScopeAvailable) return { scope: 'personal', known: true }
   if (scopeLessHandleRoot) return { scope: DEFAULT_PANEL_SCOPE, known: true }
   return {
     scope: resolvePanelScope({ pathScope, param, saved }),

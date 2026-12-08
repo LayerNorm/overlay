@@ -32,7 +32,7 @@ test('native metrics count persisted non-control tool results and classify failu
       allowedToolIds: [],
       requiresPlan: false,
       deadlineAt: 1_000,
-      maxCostMicros: 0,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0,
     },
   }, 1)
   for (const item of evidence) snapshot = recordHarnessEvidence(snapshot, item, item.createdAt)

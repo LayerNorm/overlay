@@ -57,6 +57,7 @@ import {
 } from './WorkspaceManagementDialogs'
 import { WorkspaceBillingSection } from './WorkspaceBillingSection'
 import { useLiveWorkspacePolicy } from '@/hooks/use-workspace-create-access'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useLiveWorkspaceManagement, useLiveWorkspacePrincipals, type WorkspaceManagementTab } from '@/hooks/use-workspace-members'
 import { AgentCreature } from '@/components/orb/Creature'
 import { IdentityImageEditor, type IdentityImageChoice } from '@/components/identity/IdentityImageEditor'
@@ -138,11 +139,14 @@ export function WorkspaceManagementContent({
   onManageTeam,
   onArchiveTeam,
   busyItemId,
+  primaryActionBlocked = false,
 }: {
   tab: WorkspaceSettingsTab
   state: WorkspaceManagementState
   onRetry?(): void
   onPrimaryAction?(): void
+  /** Inviting needs the Teams plan; the notice above the list says so. */
+  primaryActionBlocked?: boolean
   onMemberRoleChange?(item: WorkspaceManagementItem, role: WorkspaceMembershipRole): void
   onRemoveMember?(item: WorkspaceManagementItem): void
   onInvitationAction?(item: WorkspaceManagementItem, action: 'cancel' | 'resend'): void
@@ -191,6 +195,7 @@ export function WorkspaceManagementContent({
   if (state.items.length === 0) {
     const actionEnabled = Boolean(
       onPrimaryAction
+      && !(tab === 'people' && primaryActionBlocked)
       && (
         tab === 'teams'
         || (tab === 'people' && state.canManage)
@@ -745,6 +750,8 @@ export function WorkspaceSettingsPanel({
 
   // Live: an owner's policy change in another tab or by another admin shows here at once.
   const livePolicy = useLiveWorkspacePolicy(activeWorkspace?.id ?? null)
+  // Members are Teams-only: without it, inviting is shown but turned off.
+  const invitesNeedTeams = !useWorkspaceScopeAvailable(activeWorkspace?.id ?? null)
   const canManagePolicy = livePolicy?.canManage === true
   const [metrics, setMetrics] = useState<{ workspaceId: string; value: WorkspaceOperationalMetrics } | null>(null)
   useEffect(() => {
@@ -880,6 +887,7 @@ export function WorkspaceSettingsPanel({
         showPrimaryAction={showHeaderPrimaryAction}
         primaryActionLabel={headerPrimaryLabel}
         onPrimaryAction={openPrimaryAction}
+        invitesNeedTeams={invitesNeedTeams && activeTab === 'people'}
         onArchiveWorkspace={openArchiveWorkspace}
         activeTab={activeTab}
         onTabChange={handleTabChange}
@@ -1020,6 +1028,7 @@ function WorkspacePanelBody({
   showPrimaryAction,
   primaryActionLabel,
   onPrimaryAction,
+  invitesNeedTeams,
   onArchiveWorkspace,
   activeTab,
   onTabChange,
@@ -1044,6 +1053,7 @@ function WorkspacePanelBody({
   showPrimaryAction: boolean
   primaryActionLabel: string | undefined
   onPrimaryAction(): void
+  invitesNeedTeams: boolean
   onArchiveWorkspace(): void
   activeTab: WorkspaceSettingsTab
   onTabChange(tab: WorkspaceSettingsTab): void
@@ -1072,7 +1082,7 @@ function WorkspacePanelBody({
           <p className="mt-0.5 truncate text-xs text-(--muted)">{workspaceLabel}</p>
         </div>
         {showPrimaryAction ? (
-          <Button size="sm" onClick={onPrimaryAction}>
+          <Button size="sm" disabled={invitesNeedTeams} onClick={invitesNeedTeams ? undefined : onPrimaryAction}>
             {primaryActionLabel}
           </Button>
         ) : null}
@@ -1088,6 +1098,12 @@ function WorkspacePanelBody({
         </span>
       </header>
       <WorkspaceSettingsTabs activeTab={activeTab} onTabChange={onTabChange} />
+      {invitesNeedTeams ? (
+        <TeamsPlanInviteNotice
+          canChangePlan={activeWorkspace.role === 'owner' || activeWorkspace.role === 'admin'}
+          onOpenBilling={() => onTabChange('billing')}
+        />
+      ) : null}
       {actionError && !hasAction ? (
         <div role="alert" className="border-b border-(--border) bg-red-500/5 px-5 py-2.5 text-xs text-red-500">
           {actionError}
@@ -1117,6 +1133,7 @@ function WorkspacePanelBody({
         onInvitationAction={onInvitationAction}
         onManageTeam={onManageTeam}
         onArchiveTeam={onArchiveTeam}
+        primaryActionBlocked={invitesNeedTeams}
       />
       )}
       {activeTab === 'chats-agents' ? (
@@ -1126,6 +1143,20 @@ function WorkspacePanelBody({
         </footer>
       ) : null}
     </section>
+  )
+}
+
+/** Members are Teams-only. One line, and the way to Billing for those who can change the plan. */
+export function TeamsPlanInviteNotice({ canChangePlan, onOpenBilling }: { canChangePlan: boolean; onOpenBilling(): void }) {
+  return (
+    <div role="status" className="flex items-center gap-3 border-b border-(--border) px-5 py-2.5 text-xs text-(--muted)">
+      <span className="min-w-0 flex-1">Inviting people needs the Teams plan.</span>
+      {canChangePlan ? (
+        <Button size="sm" variant="ghost" onClick={onOpenBilling}>
+          Go to Billing
+        </Button>
+      ) : null}
+    </div>
   )
 }
 
@@ -1359,7 +1390,7 @@ function WorkspaceActionDialogs({
       <ConfirmWorkspaceActionDialog
         open={action?.type === 'archive-workspace'}
         title="Archive this workspace?"
-        description="Members will immediately lose access to this workspace. Data is retained for the configured retention period; permanent erasure is a separate audited operation."
+        description="Members will immediately lose access to this workspace. Its plan or free trial ends now, and paid time isn’t refunded unless the law requires it. Data is retained for the configured retention period; permanent erasure is a separate audited operation."
         confirmLabel="Archive workspace"
         destructive
         busy={actionBusy}

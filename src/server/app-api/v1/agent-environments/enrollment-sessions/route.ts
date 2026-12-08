@@ -10,6 +10,7 @@ export async function POST(request: Request, context: AppApiRouteContext) {
     const enrollment = await getOverlayServerContext().connectedAgentControlPlane.createEnrollmentSession({
       actorUserId: context.auth.userId,
       workspaceId: context.workspace.workspace.id,
+      ...(context.parsedJson.kind === 'browser' ? { kind: 'browser' as const } : {}),
     })
     return NextResponse.json({
       ...enrollment,

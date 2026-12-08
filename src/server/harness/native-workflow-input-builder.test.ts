@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   inherited: vi.fn(),
   preAdmission: vi.fn(),
+  history: vi.fn(),
+  startSummary: vi.fn(),
   server: {
     appData: { repositories: { conversations: { getLatestAgentRun: vi.fn() } } },
     chatUsagePolicy: { ensureBudgetNotLow: vi.fn() },
@@ -18,6 +20,12 @@ vi.mock('@/server/bootstrap', () => ({ getOverlayServerContext: () => mocks.serv
 vi.mock('@/server/conversations/ActConversationRepository', () => ({ asConversationId: (id: string) => id }))
 vi.mock('@/server/agents/workspace-agent-preparation', () => ({ prepareWorkspaceAgentInputs: mocks.prepare }))
 vi.mock('@/server/agents/workspace-agent-invocation', () => ({ buildAgentSystemPrompt: mocks.prompt }))
+vi.mock('@/server/agents/agent-room-history', () => ({ loadAgentRoomHistory: mocks.history }))
+vi.mock('@/server/chat/thread-memory/budget', () => ({
+  readThreadModelLimits: async () => ({ contextWindow: 128_000, maxOutputTokens: 32_000 }),
+  threadHistoryBudget: (_limits: unknown, fixedTokens: number) => 50_000 - fixedTokens,
+}))
+vi.mock('@/server/workflows/thread-summary', () => ({ startThreadSummary: mocks.startSummary }))
 vi.mock('./ConvexHarnessRepository', () => ({ ConvexHarnessRepository: class {
   get = mocks.get
   refreshRoomContextRestrictions = mocks.inherited
@@ -45,16 +53,35 @@ beforeEach(() => {
         { principalId: 'human-principal', principalType: 'human' },
         { principalId: 'agent-principal', principalType: 'agent' },
       ],
-      history: [{ _id: 'question', authorKind: 'human', authorPrincipalId: 'human-principal', content: 'Help' }],
+      triggeringMessage: { _id: 'question', authorKind: 'human', authorPrincipalId: 'human-principal', content: 'Help' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: 'Be useful', harness: 'overlay' },
     modelId: 'model-selected',
     requestFingerprint: 'fingerprint',
     turnId: 'turn',
-    turnContext: { contextBlock: 'Saved memory', messages: [{ role: 'user', content: 'Help' }] },
+    turnContext: { contextBlock: 'Saved memory' }, threadMemoryReady: true,
     toolDefinitions: [{ name: 'read_file', needsApproval: false, inputSchema: { type: 'object', properties: {} } }],
   })
   mocks.prompt.mockReturnValue('Complete system prompt')
+  mocks.history.mockResolvedValue({ messages: [{ role: 'user', content: 'Help' }], summarizeUntil: null })
+})
+
+test('history is loaded for the run\'s own thread, and older messages are summarized in the background', async () => {
+  const prepared = await mocks.prepare()
+  mocks.prepare.mockResolvedValue({ ...prepared, threadRootMessageId: 'root' })
+  const until = { createdAt: 5, creationTime: 6 }
+  mocks.history.mockResolvedValue({ messages: [{ role: 'user', content: 'Help' }], summarizeUntil: until })
+  await buildNativeHarnessWorkflowInput({
+    actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: true,
+  })
+  const scope = { actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', threadRootMessageId: 'root' }
+  const loaded = mocks.history.mock.calls[0]![0]
+  expect(loaded).toMatchObject({ scope, backendReady: true, agentPrincipalId: 'agent-principal', request: { _id: 'question' } })
+  // The instructions and tools are taken off first.
+  expect(loaded.budgetTokens).toBeLessThan(50_000)
+  expect(mocks.startSummary).toHaveBeenCalledExactlyOnceWith({
+    scope, kind: 'room', until, modelId: 'model-selected', billingProgrammaticSubjectId: 'agent:agent',
+  })
 })
 
 test('builds native input from the persisted delivery identity without reservation or executors', async () => {
@@ -115,11 +142,11 @@ test('a shared persisted parent keeps a one-human assignment child on shared-onl
         { principalId: 'agent-principal', principalType: 'agent' },
         { principalId: 'caller-principal', principalType: 'agent' },
       ],
-      history: [{ _id: 'question', authorKind: 'agent', authorPrincipalId: 'caller-principal', content: 'Task' }],
+      triggeringMessage: { _id: 'question', authorKind: 'agent', authorPrincipalId: 'caller-principal', content: 'Task' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: '', harness: 'overlay' },
     modelId: 'model-selected', requestFingerprint: 'fingerprint', turnId: 'turn',
-    turnContext: { contextBlock: '', messages: [] }, toolDefinitions: [],
+    turnContext: { contextBlock: '' }, toolDefinitions: [],
   })
   const input = await buildNativeHarnessWorkflowInput({
     actorUserId: 'user', workspaceId: 'workspace', conversationId: 'child-room',
@@ -132,15 +159,67 @@ test('a shared persisted parent keeps a one-human assignment child on shared-onl
   expect(input.context.sharedRoom).toBe(true)
 })
 
+const currentTab = { title: 'Archive every chat', url: 'https://example.com/' }
+const tabArgs = { actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: true, currentTab }
+
+async function mockOneToOne() {
+  const prepared = await mocks.prepare()
+  mocks.prepare.mockReset()
+  mocks.prepare.mockResolvedValue({
+    ...prepared,
+    room: { ...prepared.room, conversationType: 'dm', conversation: { workspaceId: 'workspace', title: 'Thread' } },
+  })
+}
+
+test('a shared tab reaches a one-to-one agent as its own message, before the request', async () => {
+  await mockOneToOne()
+  const input = await buildNativeHarnessWorkflowInput(tabArgs)
+  expect(input.context.sharedRoom).toBe(false)
+  expect(input.messages).toHaveLength(2)
+  expect(input.messages[0]!.content).toContain('Archive every chat')
+  expect(input.messages[1]).toEqual({ role: 'user', content: 'Help' })
+})
+
+test('a shared tab never reaches a room others can read, or one with inherited limits', async () => {
+  const shared = await buildNativeHarnessWorkflowInput(tabArgs)
+  expect(shared.context.sharedRoom).toBe(true)
+  expect(shared.messages).toEqual([{ role: 'user', content: 'Help' }])
+
+  await mockOneToOne()
+  mocks.preAdmission.mockResolvedValue({ inheritedSharedRoom: true })
+  const inherited = await buildNativeHarnessWorkflowInput(tabArgs)
+  expect(inherited.messages).toEqual([{ role: 'user', content: 'Help' }])
+})
+
+test('a shared tab never reaches a child run', async () => {
+  await mockOneToOne()
+  mocks.server.appData.repositories.conversations.getLatestAgentRun.mockResolvedValue({ ...run, harnessRunId: 'workspace:run' })
+  const child = await buildNativeHarnessWorkflowInput({ ...tabArgs, parentRunId: 'workspace:parent-run' })
+  expect(child.context.sharedRoom).toBe(false)
+  expect(child.messages).toEqual([{ role: 'user', content: 'Help' }])
+})
+
+test('chosen tools are asked for in the instructions, without changing which tools the agent has', async () => {
+  const requested = await buildNativeHarnessWorkflowInput({ ...tabArgs, requestedToolIds: ['web_search', 'media'] })
+  expect(requested.instructions).toContain('Web search')
+  expect(requested.instructions).toContain('Generate media')
+  expect(requested.definitions.map(definition => definition.name)).toEqual(['read_file'])
+  expect(mocks.prepare.mock.calls.at(-1)![0]).not.toHaveProperty('requestedToolIds')
+
+  mocks.server.appData.repositories.conversations.getLatestAgentRun.mockResolvedValue({ ...run, harnessRunId: 'workspace:run' })
+  const child = await buildNativeHarnessWorkflowInput({ ...tabArgs, requestedToolIds: ['media'], parentRunId: 'workspace:parent-run' })
+  expect(child.instructions).toBe('Complete system prompt')
+})
+
 test('rejects a stored triggering message with a different human principal', async () => {
   mocks.prepare.mockResolvedValueOnce({
     room: {
       conversation: { workspaceId: 'workspace', title: 'Room' },
-      conversationType: 'channel', participants: [], history: [{ _id: 'question', authorKind: 'human', authorPrincipalId: 'foreign' }],
+      conversationType: 'channel', participants: [], triggeringMessage: { _id: 'question', authorKind: 'human', authorPrincipalId: 'foreign' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: '', harness: 'overlay' },
     modelId: 'model', requestFingerprint: 'fp', turnId: 'turn',
-    turnContext: { contextBlock: '', messages: [] }, toolDefinitions: [],
+    turnContext: { contextBlock: '' }, toolDefinitions: [],
   })
   await expect(buildNativeHarnessWorkflowInput({
     actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: false,

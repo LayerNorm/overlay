@@ -4,24 +4,32 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ArrowRight, Play } from 'lucide-react'
 import { Button, Checkbox } from '@overlay/ui/primitives'
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
+import { ApiRequestError } from '@overlay/api-client'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
 import { EXECUTION_ACCESS_MESSAGES } from '@/shared/billing/execution-access'
+import { PLAN_TIER_MIN_AMOUNT_CENTS, type PaidPlanTier } from '@/shared/billing/billing-pricing'
+import { WorkspacePlanPicker } from '@/features/workspaces/components/WorkspacePlanPicker'
+import { trackOnboarding } from './onboarding-analytics'
 import { navigateToOnboardingCheckout } from './checkout-navigation'
 import { onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
 import { OverlayMark } from '@/components/brand/OverlayMark'
 
-function BillingOffer({ canManage, locked, accepted, setAccepted }: {
+type PlanChoice = { tier: PaidPlanTier; amountCents: number }
+
+function BillingOffer({ plan, setPlan, canManage, locked, accepted, setAccepted }: {
+  plan: PlanChoice
+  setPlan(value: PlanChoice): void
   canManage: boolean
   locked: boolean
   accepted: boolean
   setAccepted(value: boolean): void
 }) {
   return <>
-    <div><p><strong className="text-2xl font-semibold">$8</strong><span className="text-sm text-muted-foreground"> / month</span></p>
-      <p className="mt-2 text-sm">$8 in usage credit for models, computers and tools.</p>
-      <p className="mt-1 text-xs text-muted-foreground">Renews monthly. Unused credit expires at renewal. Cancel in billing settings.</p>
+    <div className="space-y-2">
+      <WorkspacePlanPicker tier={plan.tier} amountCents={plan.amountCents} disabled={locked} onChange={setPlan} />
+      <p className="text-xs text-muted-foreground">Your monthly amount becomes usage credit for models, computers and tools. Renews monthly. Unused credit expires at renewal. Cancel in billing settings.</p>
     </div>
     {canManage ? <label className="flex items-start gap-2 text-xs text-muted-foreground">
       <Checkbox checked={accepted} disabled={locked} onCheckedChange={(value) => setAccepted(value === true)} aria-label="Accept terms and privacy policy" />
@@ -37,7 +45,7 @@ function BillingStatus({ ready, pending, needsRecovery, access }: {
   access: WorkspaceBillingSummaryResponse['executionAccess'] | undefined
 }) {
   if (ready) return null
-  if (pending) return <p role="status" className="text-sm">Confirming your payment. Your task won’t start automatically.</p>
+  if (pending) return <p role="status" className="text-sm">Confirming with Stripe. Your task won’t start automatically.</p>
   return needsRecovery && access ? <p role="status" className="text-sm">{EXECUTION_ACCESS_MESSAGES[access.state]}</p> : null
 }
 
@@ -58,7 +66,7 @@ function BillingActions({ workspaceId, ready, pending, needsRecovery, canManage,
     {ready ? <Button variant="primary" size="sm" disabled={locked} onClick={onStart}><Play size={13} />Start task</Button>
       : pending ? <Button variant="primary" size="sm" disabled={locked} onClick={onRefresh}>Check payment</Button>
         : needsRecovery ? canManage ? <Button variant="primary" size="sm" disabled={locked} onClick={() => window.location.assign(`/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing`)}>Open billing</Button> : null
-          : canManage ? <Button variant="primary" size="sm" disabled={locked || !accepted} onClick={onSubscribe}>Subscribe<ArrowRight size={14} /></Button> : null}
+          : canManage ? <Button variant="primary" size="sm" disabled={locked || !accepted} onClick={onSubscribe}>Continue to payment<ArrowRight size={14} /></Button> : null}
     <Button variant="ghost" size="sm" disabled={locked} onClick={onEdit}>Edit task</Button>
   </div>
 }
@@ -109,6 +117,22 @@ function MemberBillingControls({ summary, ready, workspaceName, billingContactNa
   </>
 }
 
+function CheckoutNotice({ canceled }: { canceled: boolean }) {
+  return canceled ? <p role="status" className="text-xs text-muted-foreground">Checkout wasn’t completed. Your draft is saved.</p> : null
+}
+
+function paymentNote({ ready, workspaceName }: { ready: boolean; workspaceName: string }): string {
+  if (ready) return `Usage is charged to ${workspaceName}'s workspace budget.`
+  return 'Payment won’t start your task automatically.'
+}
+
+function clearCheckoutReturn() {
+  const params = new URLSearchParams(window.location.search)
+  if (!params.has('onboarding_session_id')) return
+  params.delete('onboarding_session_id'); params.delete('onboarding_billing')
+  window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`)
+}
+
 function LiveOnboardingPayment(props: PaymentProps) {
   const summary = useLiveWorkspaceBilling(props.workspaceId)
   return <OnboardingPaymentState {...props} summary={summary} />
@@ -135,6 +159,10 @@ export function OnboardingPaymentState({
   const requested = controlledRequested ?? localRequested
   const setRequested = onRequestedChange ?? setLocalRequested
   const [accepted, setAccepted] = useState(false)
+  // A shared workspace needs Teams; a personal start defaults to Personal.
+  const [plan, setPlan] = useState<PlanChoice>(() => personal
+    ? { tier: 'personal', amountCents: PLAN_TIER_MIN_AMOUNT_CENTS.personal }
+    : { tier: 'teams', amountCents: PLAN_TIER_MIN_AMOUNT_CENTS.teams })
   const [error, setError] = useState<string | null>(null)
   const [checkoutReturn, setCheckoutReturn] = useState<string | null>(null)
   const [verificationError, setVerificationError] = useState<string | null>(null)
@@ -148,7 +176,13 @@ export function OnboardingPaymentState({
       await overlayAppClient.workspaces.verifyBillingCheckout(workspaceId, { kind: 'paid_plan', sessionId }, { signal })
       setVerificationError(null)
     } catch (failure) {
-      if (!signal?.aborted) setVerificationError(failure instanceof Error ? failure.message : 'Payment is not confirmed yet.')
+      if (signal?.aborted) return
+      // A refused checkout is final, so stop waiting for it and show the plan again with the reason.
+      if (failure instanceof ApiRequestError && failure.status === 409) {
+        clearCheckoutReturn()
+        setCheckoutReturn(null)
+      }
+      setVerificationError(failure instanceof Error ? failure.message : 'Payment is not confirmed yet.')
     }
   }, [workspaceId])
   useEffect(() => {
@@ -161,11 +195,7 @@ export function OnboardingPaymentState({
 
   const canExecute = summary?.executionAccess?.canExecute === true
   useEffect(() => {
-    if (!canExecute) return
-    const params = new URLSearchParams(window.location.search)
-    if (!params.has('onboarding_session_id')) return
-    params.delete('onboarding_session_id'); params.delete('onboarding_billing')
-    window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`)
+    if (canExecute) clearCheckoutReturn()
   }, [canExecute])
   const shownError = error ?? (canExecute ? null : verificationError)
 
@@ -181,9 +211,10 @@ export function OnboardingPaymentState({
     await onPrepare()
     if (!summary.initialized) await overlayAppClient.workspaces.initializeBilling(workspaceId)
     const { url } = await overlayAppClient.workspaces.createBillingCheckout(workspaceId, {
-      planAmountCents: 800, topUpAmountCents: 800, autoTopUpEnabled: false, returnTo: 'onboarding', ...currentLegalAcceptancePayload(),
+      planTier: plan.tier, planAmountCents: plan.amountCents, topUpAmountCents: 800, autoTopUpEnabled: false, returnTo: 'onboarding', ...currentLegalAcceptancePayload(),
     })
     if (!url) throw new Error('Checkout could not be opened. Your draft is saved.')
+    trackOnboarding('onboarding_checkout_opened', { planTier: plan.tier })
     navigateToOnboardingCheckout(url)
   })
   const requestBilling = () => run(async () => {
@@ -211,8 +242,8 @@ export function OnboardingPaymentState({
       <p className="mt-1 text-sm font-medium break-words">{title}</p>
       <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><OverlayMark size={16} />Overlay<span className="ml-2">{personal ? 'Personal' : workspaceName}</span></div>
     </div>
-    {summary.canManage && !ready && !pending && !needsRecovery ? <BillingOffer canManage locked={locked} accepted={accepted} setAccepted={setAccepted} /> : null}
-    {checkoutReturn === 'canceled' ? <p role="status" className="text-xs text-muted-foreground">Checkout wasn’t completed. Your draft is saved.</p> : null}
+    {summary.canManage && !ready && !pending && !needsRecovery ? <BillingOffer plan={plan} setPlan={setPlan} canManage locked={locked} accepted={accepted} setAccepted={setAccepted} /> : null}
+    <CheckoutNotice canceled={checkoutReturn === 'canceled'} />
     <BillingStatus ready={ready} pending={pending} needsRecovery={needsRecovery} access={access} />
     {!summary.canManage && needsRecovery ? <p className="text-sm">Ask a workspace owner or admin to activate billing. Your draft is saved.</p> : null}
     <MemberBillingControls summary={summary} ready={ready} workspaceName={workspaceName}
@@ -223,7 +254,7 @@ export function OnboardingPaymentState({
         onStart={() => void run(onStart)} onSubscribe={() => void subscribe()}
         onRefresh={() => void run(() => verifyCheckout())} onEdit={onEdit} />
     </MemberBillingControls>
-    {ready || summary.canManage ? <p className="text-xs text-muted-foreground">{ready ? `Usage is charged to ${workspaceName}'s workspace budget.` : 'No trial. Payment won’t start your task automatically.'}</p> : null}
+    {ready || summary.canManage ? <p className="text-xs text-muted-foreground">{paymentNote({ ready, workspaceName })}</p> : null}
     {shownError ? <p role="alert" className="text-xs text-destructive">{shownError}</p> : null}
   </div>
 }

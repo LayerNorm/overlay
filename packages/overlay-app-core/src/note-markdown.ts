@@ -274,8 +274,69 @@ function unescapeTableMathPipes(node: MdastNodes, inCell = false): void {
   if ('children' in node) for (const child of node.children) unescapeTableMathPipes(child, inCell || node.type === 'tableCell')
 }
 
+const TEX_HINT = /\\[a-zA-Z]+|\^|[{}]|[A-Za-z0-9]_[A-Za-z0-9]/
+const COMPACT_EQUATION = /[A-Za-z0-9)]\s*[=+×]\s*[A-Za-z0-9(\\]/
+const CODE_SPAN = /((?:^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\2[^\n]*(?=\n|$)|$)|`+[^`\n]*`+)/g
+
+/** Index of the `$` that would close a span opened just before `from`, within the same paragraph. */
+function findSingleDollarClose(text: string, from: number): number {
+  for (let i = from; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') { i++; continue }
+    if (ch === '\n' && /^\n[ \t]*\n/.test(text.slice(i, i + 66))) return -1
+    if (ch === '$') return text[i + 1] === '$' ? -1 : i
+  }
+  return -1
+}
+
+function escapeCurrencyInProse(text: string): string {
+  let out = ''
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '\\') {
+      out += text.slice(i, i + 2)
+      i++
+      continue
+    }
+    if (ch === '$' && text[i + 1] === '$') {
+      const close = text.indexOf('$$', i + 2)
+      const end = close < 0 ? i + 2 : close + 2
+      out += text.slice(i, end)
+      i = end - 1
+      continue
+    }
+    if (ch === '$' && /\d/.test(text[i + 1] ?? '')) {
+      const close = findSingleDollarClose(text, i + 1)
+      const inner = close < 0 ? '' : text.slice(i + 1, close)
+      if (close >= 0 && (TEX_HINT.test(inner) || COMPACT_EQUATION.test(inner))) {
+        out += text.slice(i, close + 1)
+        i = close
+      } else {
+        out += '\\$'
+      }
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
+/**
+ * A `$` followed by a digit is a price, not math: `$1M ARR … ($100M` must not
+ * become one italic KaTeX span. Such a dollar is escaped unless the span it
+ * would open holds TeX (`\cmd`, `^`, `{}`, `x_1`) or a compact equation
+ * (`$2x + 1 = 5$`). Code stays literal. Chat applies the same rule.
+ */
+export function escapeCurrencyDollars(markdown: string): string {
+  if (!markdown.includes('$')) return markdown
+  return markdown
+    .split(CODE_SPAN)
+    .map((part, index) => (index % 3 === 0 ? escapeCurrencyInProse(part) : index % 3 === 1 ? part : ''))
+    .join('')
+}
+
 export function parseNoteMarkdown(markdown: string): MdastRoot {
-  const tree = fromMarkdown(markdown, {
+  const tree = fromMarkdown(escapeCurrencyDollars(markdown), {
     extensions: [gfm(), math()],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   })

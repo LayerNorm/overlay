@@ -2,11 +2,9 @@ import {
   Hash,
   Mail,
   MessageSquare,
-  Package,
   Plug,
   Server,
-  Sparkles,
-} from 'lucide-react'
+  Sparkles, AppWindow } from 'lucide-react'
 import { buildWorkspaceHandleHref, mergeHrefSearchParams, readWorkspaceRouteDescriptor } from '@/shared/workspaces/routing'
 import type { AssignmentExecution } from '@/shared/work/assignment-execution'
 
@@ -53,8 +51,10 @@ export function assignmentThreadHref(target: Pick<AssignmentExecution['parent'],
   if (target.agentId && (!target.conversationType || target.conversationType === 'dm')) {
     return agentThreadHref('/app/agents', target.agentId, target.conversationId, target.scope)
   }
-  const view = target.conversationType === 'channel' ? 'channels' : target.conversationType === 'dm' ? 'dms'
-    : target.scope === 'workspace' ? 'workspace-chats' : 'personal'
+  // A channel's parent scope is its own (personal channels live in Personal); DMs are always Workspace.
+  const view = target.conversationType === 'channel' ? (target.scope === 'personal' ? 'personal-channels' : 'channels')
+    : target.conversationType === 'dm' ? 'dms'
+      : target.scope === 'workspace' ? 'workspace-chats' : 'personal'
   const scope = view === 'channels' || view === 'dms' ? 'workspace' : target.scope
   return mergeHrefSearchParams('/app/chat', new URLSearchParams({ view, id: target.conversationId, scope }))
 }
@@ -63,7 +63,7 @@ export const toolsInlineItems = [
   { id: 'connectors', label: 'Connectors', icon: Plug },
   { id: 'skills', label: 'Skills', icon: Sparkles },
   { id: 'mcps', label: 'MCPs', icon: Server },
-  { id: 'apps', label: 'Apps', icon: Package, locked: true },
+  { id: 'apps', label: 'Apps', icon: AppWindow },
 ] as const
 
 export const chatsInlineItems = [

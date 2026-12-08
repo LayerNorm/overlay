@@ -8,6 +8,7 @@ import {
   compareRoomMessageRecords,
   isOwnRoomMessage,
   mergeRoomMessages,
+  replaceLoadedRoomMessages,
   roomMessageRowKey,
   toRoomMessageView,
   type RoomMessageRecord,
@@ -373,3 +374,26 @@ test('chat and agent-thread replies render the same loading indicator for the sa
   }
 })
 
+
+test('unloading a page removes its messages but never the reader\'s own unsaved one', () => {
+  const at = (id: string, extra: Partial<RoomMessageRecord> = {}): RoomMessageRecord => ({
+    id, turnId: id, authorKind: 'human', content: id, createdAt: Number(id.replace(/\D/g, '')) || 99, ...extra,
+  } as RoomMessageRecord)
+  const sending = at('optimistic_1', { createdAt: 50, delivery: 'sending', clientNonce: 'n1' })
+  const loaded = [at('m1'), at('m2'), at('m3')]
+  const shown = replaceLoadedRoomMessages(loaded, [sending], new Set())
+  assert.deepEqual(shown.map((message) => message.id), ['m1', 'm2', 'm3', 'optimistic_1'])
+  const after = replaceLoadedRoomMessages([at('m3'), at('m4')], shown, new Set(loaded.map((message) => message.id)))
+  assert.deepEqual(after.map((message) => message.id), ['m3', 'm4', 'optimistic_1'])
+  // A thread's first message stays out of the main timeline until its own page loads.
+  const root = replaceLoadedRoomMessages([at('m1', { outsideTimeline: true }), at('m3')], shown, new Set(['m1', 'm2', 'm3']))
+  assert.equal(root.find((message) => message.id === 'm1')?.outsideTimeline, true)
+  const back = replaceLoadedRoomMessages([at('m1'), at('m3')], root, new Set(['m1', 'm3']))
+  assert.equal(back.find((message) => message.id === 'm1')?.outsideTimeline, undefined)
+})
+
+test('messages sent at the same moment stay in the order they were saved, with unsaved ones last', () => {
+  const at = (id: string, insertedAt?: number) => ({ id, createdAt: 5, insertedAt })
+  const rows = [at('z-unsaved'), at('a', 3), at('z', 1), at('b-unsaved'), at('m', 2)]
+  assert.deepEqual(rows.sort(compareRoomMessageRecords).map((row) => row.id), ['z', 'm', 'a', 'b-unsaved', 'z-unsaved'])
+})

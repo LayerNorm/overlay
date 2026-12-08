@@ -180,6 +180,8 @@ export interface AccountWorkspaceDirectoryResponse extends WorkspaceListResponse
 export type WorkspaceBillingSubscription = {
   planKind: 'free' | 'paid'
   planAmountCents: number
+  /** Paid plans: Personal (one person, personal scope) or Teams (members and the workspace scope). */
+  planTier?: 'personal' | 'teams'
   status?: 'active' | 'canceled' | 'past_due' | 'trialing'
   currentPeriodEnd?: number
 }
@@ -190,6 +192,8 @@ export type WorkspaceBillingSummaryResponse = {
     canExecute: boolean
   }
   workspaceId: string
+  /** False where this Overlay has no billing (self-hosted, Enterprise): every plan limit is off. */
+  billingEnabled?: boolean
   canManage: boolean
   /** May add credits: owners and admins always, members when the workspace lets them (`usageTopUpBy`). */
   canTopUp: boolean
@@ -205,6 +209,15 @@ export type WorkspaceBillingSummaryResponse = {
     topUpBalance: number
   }
   subscription: WorkspaceBillingSubscription
+  /** Free trials, which need a card. Only owners and admins are offered one. */
+  trial?: {
+    /** Checkout would start with a free trial for this person. */
+    available: boolean
+    /** A running trial: when it ends, and whether it has been canceled (so the plan won't start). */
+    running?: { endsAt: number; canceled: boolean }
+    /** Why the last trial checkout didn't start one. It was canceled and nothing was charged. */
+    refused?: 'card_used' | 'person_used' | 'prepaid_card' | 'not_card'
+  }
   storage?: { usedBytes: number; limitBytes: number }
   /**
    * What happens when the workspace's credit runs out: a hard stop (`enabled: false`, the default) or an automatic
@@ -244,6 +257,7 @@ export type WorkspaceBillingUsage = {
 }
 
 export type WorkspaceBillingCheckoutInput = {
+  planTier: 'personal' | 'teams'
   returnTo?: 'onboarding'
   acceptedLegalTerms: true
   privacyVersion: string
@@ -251,6 +265,11 @@ export type WorkspaceBillingCheckoutInput = {
   planAmountCents: number
   topUpAmountCents: number
   autoTopUpEnabled?: boolean
+}
+
+export type WorkspaceBillingPlanChangeInput = {
+  planTier: 'personal' | 'teams'
+  planAmountCents: number
 }
 
 export type WorkspaceBillingAutoTopUpInput = {
@@ -487,6 +506,8 @@ export type WorkspaceNotification = {
   readAt?: number
   /** Lets a notification open its room without looking the room up. */
   conversationType?: 'personal' | 'dm' | 'channel'
+  /** `personal` for a channel in its creator's Personal mode; absent for workspace rooms. */
+  conversationScope?: 'personal'
   /** Set when the related conversation is archived for this actor or deleted. */
   conversationState?: 'archived' | 'deleted'
 }
@@ -520,6 +541,8 @@ export type ChannelSummary = {
   slug: string
   topic?: string
   visibility: ChannelVisibility
+  /** `personal`: a channel in its creator's Personal mode, with no other person in it. Missing means workspace. */
+  scope?: 'personal' | 'workspace'
   participantCount: number
   createdAt: number
   updatedAt: number
@@ -529,6 +552,8 @@ export type ChannelCreateInput = {
   name: string
   topic?: string
   visibility: ChannelVisibility
+  /** `personal` makes a Personal-mode channel: private, its creator plus the agents in `principalIds`. */
+  scope?: 'personal' | 'workspace'
   principalIds?: string[]
 }
 
@@ -714,6 +739,8 @@ export type WorkspaceAgentThread = {
   isMain: boolean
   /** Set when the thread started in Slack (internal/develop/slack-integration.md). */
   origin?: { platform: 'slack'; kind: 'channel' | 'dm' }
+  /** A thread on someone's computer whose Sync is on, so it can be read on any device. */
+  synced?: boolean
 }
 
 /** An automation created inside an agent thread; runs append to its own thread. */

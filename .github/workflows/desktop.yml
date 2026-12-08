@@ -15,7 +15,7 @@ on:
       - packages/overlay-desktop-bridge/**
       - scripts/ci/desktop-web-shell-boundary*.mjs
       - scripts/ci/bun-lock.mjs
-      - scripts/ci/security-audit.mjs
+      - scripts/ci/security-audit*.mjs
       - bun.lock
       - bunfig.toml
       - .github/actions/ci-dependencies/**
@@ -28,7 +28,7 @@ on:
       - packages/overlay-desktop-bridge/**
       - scripts/ci/desktop-web-shell-boundary*.mjs
       - scripts/ci/bun-lock.mjs
-      - scripts/ci/security-audit.mjs
+      - scripts/ci/security-audit*.mjs
       - bun.lock
       - bunfig.toml
       - .github/actions/ci-dependencies/**
@@ -69,6 +69,9 @@ jobs:
           lifecycle-scripts: 'true'
 
       - name: Verify public source boundaries
+        env:
+          # The audit fails only for problems this change adds.
+          AUDIT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           bun run license:check
           # Gate on production dependencies only. Dev-tool advisories (eslint,

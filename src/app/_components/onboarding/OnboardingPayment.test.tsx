@@ -75,7 +75,7 @@ test('checkout consent survives task preparation, errors, retry and redirect', a
   await act(async () => { renderer = create(render()) })
   const checkbox = () => renderer.root.findByType(Checkbox)
   const subscribe = () => renderer.root.findAllByType(Button).find((button) =>
-    React.Children.toArray(button.props.children).includes('Subscribe'))!
+    React.Children.toArray(button.props.children).includes('Continue to payment'))!
   try {
     assert.equal(checkbox().props.checked, false)
     assert.equal(subscribe().props.disabled, true)
@@ -131,17 +131,17 @@ async function paymentFixture(t: TestContext, summary: WorkspaceBillingSummaryRe
 test('billing loading and missing access never show the offer or Subscribe', async t => {
   const f = await paymentFixture(t, undefined)
   assert.match(f.text(), /Loading workspace billing/)
-  assert.doesNotMatch(f.text(), /\$8|Subscribe/)
+  assert.doesNotMatch(f.text(), /\$8|Continue to payment/)
   await f.update(null)
   assert.match(f.text(), /unavailable/)
-  assert.doesNotMatch(f.text(), /\$8|Subscribe/)
+  assert.doesNotMatch(f.text(), /\$8|Continue to payment/)
 })
 
 test('paid ready task shows workspace budget, scope and Start, without an offer', async t => {
   const f = await paymentFixture(t, billing('ready'))
   assert.match(f.text(), /Saved. Acme's budget covers this/)
   assert.match(f.text(), /Usage is charged to Acme's workspace budget/)
-  assert.doesNotMatch(f.text(), /Personal|\$8|Subscribe/)
+  assert.doesNotMatch(f.text(), /\$8|Continue to payment/)
   assert.ok(f.button('Edit task'))
   await f.click('Start task')
   assert.equal(f.started, 1)
@@ -241,10 +241,17 @@ test('request failure keeps the request retryable and Finish setup never starts 
 
 test('free admin keeps the offer and consent-gated Subscribe, without member request controls', async t => {
   const f = await paymentFixture(t, billing('subscription_required', true))
-  assert.match(f.text(), /\$8/)
-  assert.equal(f.button('Subscribe')?.props.disabled, true)
+  assert.match(f.text(), /Monthly amount/)
+  assert.equal(f.button('Continue to payment')?.props.disabled, true)
   assert.equal(f.button('Ask Priya to subscribe'), undefined)
   assert.equal(f.button('Finish setup'), undefined)
+})
+
+test('a team workspace starts on Teams from $50, with no trial', async t => {
+  const f = await paymentFixture(t, billing('subscription_required', true))
+  assert.match(f.text(), /"aria-selected":true[^}]*\},"children":\[\{"type":"span"[^\]]*"Teams"/)
+  assert.match(f.text(), /"From \$","50"," a month"/)
+  assert.doesNotMatch(f.text(), /free trial/i)
 })
 
 test('non-managers with exhausted or suspended billing see contact guidance, not a subscription request', async t => {
@@ -253,6 +260,6 @@ test('non-managers with exhausted or suspended billing see contact guidance, not
     await f.update(billing(state))
     assert.match(f.text(), /Ask a workspace owner or admin/)
     assert.equal(f.button('Ask Priya to subscribe'), undefined)
-    assert.equal(f.button('Subscribe'), undefined)
+    assert.equal(f.button('Continue to payment'), undefined)
   }
 })

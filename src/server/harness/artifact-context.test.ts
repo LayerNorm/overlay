@@ -58,7 +58,7 @@ test('mapped SDK file content captures declared bare base64 bytes without exposi
 })
 
 test('artifact text reads are bounded and explicitly identify remaining text', () => {
-  const serialized = serializeHarnessArtifactOutput({ text: 'A'.repeat(100) })
+  const serialized = serializeHarnessArtifactOutput({ type: 'text', value: 'A'.repeat(100) })
   expect(readHarnessArtifactText(serialized, 10, 30)).toBe(`[Incomplete: characters before 10 were omitted.]\n${'A'.repeat(20)}\n[Incomplete: more artifact text is available after character 30.]`)
   expect(readHarnessArtifactText(serialized, 90, 100)).toBe(`[Incomplete: characters before 90 were omitted.]\n${'A'.repeat(10)}`)
   expect(() => readHarnessArtifactText(serialized, 0, 16_001)).toThrow(/range exceeds/)
@@ -95,6 +95,37 @@ test('externalization preserves tool result pairing and keeps the latest fitting
   }
   expect(transformed[2]).toEqual(prompt[2])
   expect(transformed[3]).toEqual(prompt[3])
+})
+
+test('an excerpt keeps the end of long output, where failures are reported', () => {
+  const excerpt = harnessToolResultText({ stdout: `START${' ok line\n'.repeat(5_000)}1 test failed`, exitCode: 1 })
+  expect(excerpt.startsWith('stdout: START')).toBe(true)
+  expect(excerpt.endsWith('1 test failed exitCode: 1')).toBe(true)
+  expect(excerpt.length).toBeLessThanOrEqual(2_000)
+})
+
+test('stored structured results keep their field names, numbers and booleans', () => {
+  const output = { type: 'json', value: { results: [{ name: 'Acme', employees: 120, public: false }], cost: 0.02 } }
+  const text = readHarnessArtifactText(serializeHarnessArtifactOutput(output), 0, 1_000)
+  expect(text).toBe('results: [{"name":"Acme","employees":120,"public":false}]\ncost: 0.02')
+  expect(harnessToolResultText({ content: [{ type: 'text', text: 'from an MCP server' }] })).toBe('from an MCP server')
+})
+
+test('large results from one step stay in full while they fit together, whichever finished last', () => {
+  const result = (toolCallId: string, size: number) => ({
+    type: 'tool-result' as const, toolCallId, toolName: 'computer_exec', output: { type: 'text' as const, value: 'x'.repeat(size) },
+  })
+  const prompt: LanguageModelV4Prompt = [
+    { role: 'tool', content: [result('older', 20_000)] },
+    { role: 'assistant', content: [] },
+    { role: 'tool', content: [result('too-big', 50_000), result('tests', 30_000)] },
+    { role: 'tool', content: [result('read', 20_000)] },
+  ]
+  const ids = ['older', 'too-big', 'tests', 'read']
+  const transformed = externalizeOlderHarnessToolResults(prompt, new Map(ids.map(id => [id, { ...metadata, toolCallId: id }])))
+  const shortened = transformed.flatMap(message => message.role === 'tool' ? message.content : [])
+    .flatMap(part => part.type === 'tool-result' && JSON.stringify(part.output).includes(metadata.artifactId) ? [part.toolCallId] : [])
+  expect(shortened).toEqual(['older', 'too-big'])
 })
 
 test('modality-aware estimates do not expand image bytes as base64 text and still charge arbitrary files', () => {

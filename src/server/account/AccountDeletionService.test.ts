@@ -47,7 +47,7 @@ test('account deletion stops before row deletion when subscription vault cleanup
   const ctx = {} as unknown as OverlayServerContext
   const deletion = new AccountDeletionService(ctx, {
     revokeAllForUser: async () => { throw new Error('vault unavailable') },
-  }) as unknown as {
+  }, async () => {}) as unknown as {
     deleteAccount(args: { userId: string }): Promise<unknown>
     deleteIntegrationConnectionsBestEffort(userId: string): Promise<void>
   }
@@ -61,4 +61,15 @@ test('account deletion stops before row deletion when subscription vault cleanup
     /Could not revoke subscription connections\. Nothing else was deleted/,
   )
   assert.equal(integrationCleanupCalled, false)
+})
+
+test('plans are canceled first, and account deletion stops if that fails', async () => {
+  let revoked = false
+  const targets: unknown[] = []
+  const deletion = new AccountDeletionService({} as OverlayServerContext, {
+    revokeAllForUser: async () => { revoked = true },
+  }, async (target) => { targets.push(target); throw new Error('Stripe unavailable') })
+  await assert.rejects(deletion.deleteAccount({ userId: 'user-1' }), /Stripe unavailable/)
+  assert.deepEqual(targets, [{ userId: 'user-1' }])
+  assert.equal(revoked, false)
 })

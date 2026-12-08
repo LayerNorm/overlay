@@ -1,7 +1,7 @@
 'use client'
 
 
-import { memo, useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useSearchParams, type useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import {
@@ -10,6 +10,7 @@ import {
   BellOff,
   Hash,
   MoreHorizontal,
+  Search,
   PanelRight,
   Pin,
   Share2,
@@ -17,20 +18,32 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react'
-import { Button, FloatingMenu, MenuItem } from '@overlay/ui/primitives'
+import { Button, FloatingMenu, MenuItem, toast } from '@overlay/ui/primitives'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
+import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import { AgentCreature } from '@/components/orb/Creature'
 import { AttachmentPreviewDialog } from '@overlay/chat-react'
 import type { AttachmentPreview } from '@overlay/chat-react'
 import type { ConversationParticipant } from '@overlay/workspace-contracts'
+import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { MentionCategory, MentionItem } from '@/shared/knowledge/mention-types'
 import type { CapabilityCheck } from '@overlay/app-core'
 import { ChatComposer } from './ChatComposer'
+import { ConversationEmptyHero } from './ConversationEmptyHero'
 import { RoomMessageRowsSkeleton } from './ChatSkeletons'
 import { ConversationScopeActionDialog } from './collaboration/ConversationScopeActionDialog'
+import { useConvex, useMutation, useQuery } from 'convex/react'
+import { api } from '../../../../convex/_generated/api'
+import type { Id } from '../../../../convex/_generated/dataModel'
+import type { TimelinePaging } from '@/components/providers/timeline-paging'
+import type { ThreadSearch } from '@/components/providers/thread-search'
+import { ThreadSearchDialog } from './timeline/ThreadSearchDialog'
+import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from './timeline/NearbyRow'
+import { TimelineLoader } from './collaboration/TimelineLoader'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
+import { AddChannelAgentsDialog } from './ChannelAgentPicker'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { RoomMessageItem } from './collaboration/RoomMessageItem'
 import { RoomViewTabs, isRoomView, type RoomViewKind } from './collaboration/RoomViewTabs'
@@ -39,6 +52,7 @@ import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { sameRoomMessageRowProps, type RoomMessageRowProps } from './collaboration/room-message-row'
 import {
+  roomMessageDomId,
   roomMessageRowKey,
   toRoomMessageView,
   type RoomMessageRecord,
@@ -112,6 +126,7 @@ export function RoomRealtimeSubscriptions({
   onMessages,
   onRoom,
   onPaging,
+  onLinkedMessage,
 }: {
   conversationId: string
   threadRootId: string | null
@@ -119,15 +134,17 @@ export function RoomRealtimeSubscriptions({
   onMessages: (messages: RoomMessageRecord[]) => void
   onRoom: (room: RoomSummary | null | undefined) => void
   onPaging: (paging: RoomPaging) => void
+  onLinkedMessage: (messageId: string | null) => void
 }) {
-  const permalinkMessageId = useSearchParams()?.get('message')?.trim() || null
+  const linkedMessageId = useSearchParams()?.get('message')?.trim() || null
+  // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent
+  useEffect(() => { onLinkedMessage(linkedMessageId) }, [linkedMessageId, onLinkedMessage])
   if (!workspaceId) return null
   return (
     <>
       <ConvexRoomMessageSubscription
         conversationId={conversationId}
         threadRootMessageId={threadRootId}
-        permalinkMessageId={permalinkMessageId}
         workspaceId={workspaceId}
         onMessages={onMessages}
         onRoom={onRoom}
@@ -190,6 +207,7 @@ export function RoomHeaderActions({
   setMenuOpen,
   menuTriggerRef,
   onShare,
+  onSearch,
 }: {
   vm: ReturnType<typeof useRoomViewModels>
   /** False when the host brings its own right sidebar, as agent threads do. */
@@ -204,6 +222,7 @@ export function RoomHeaderActions({
   setMenuOpen: Dispatch<SetStateAction<boolean>>
   menuTriggerRef: React.RefObject<HTMLButtonElement | null>
   onShare: () => void
+  onSearch: () => void
 }) {
   const { currentParticipant } = vm
   const { updateState: onUpdateState, archiveMenuAction: onArchive } = roomActions
@@ -229,7 +248,16 @@ export function RoomHeaderActions({
         align="end"
         className="w-48 p-1"
       >
-        {currentParticipant?.role === 'moderator' ? (
+        <MenuButton
+          icon={Search}
+          label="Search in thread"
+          onClick={() => {
+            setMenuOpen(false)
+            onSearch()
+          }}
+        />
+        {/* A personal channel is for its creator only, so it offers no share link. */}
+        {currentParticipant?.role === 'moderator' && collab.channel?.scope !== 'personal' ? (
           <MenuButton
             icon={Share2}
             label="Share"
@@ -449,23 +477,57 @@ function RoomEmptyState({
   conversationType,
   title,
   channelTopic,
+  vm,
 }: {
   conversationType: 'dm' | 'channel'
   title: string
   channelTopic: string | undefined
+  vm: ReturnType<typeof useRoomViewModels>
 }) {
+  if (conversationType === 'channel') {
+    return (
+      <ConversationEmptyHero
+        avatar={<Hash size={40} strokeWidth={1.5} className="text-(--muted)" aria-hidden />}
+        title={title}
+        description={channelTopic ?? 'This is the beginning of this channel.'}
+      />
+    )
+  }
+  const { headerAgent, otherParticipants } = vm
+  if (headerAgent) {
+    return (
+      <ConversationEmptyHero
+        avatar={<AgentCreature agent={headerAgent} isDefault={headerAgent.isDefault} size={64} animated />}
+        title={headerAgent.name}
+        description={headerAgent.description}
+      />
+    )
+  }
+  // Who is here is still loading; a placeholder would flash before the real avatar.
+  if (otherParticipants.length === 0) return null
+  const [person] = otherParticipants
   return (
-    <div className="flex flex-col items-center justify-center text-center">
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-(--surface-muted) text-(--muted)">
-        {conversationType === 'channel' ? <Hash size={20} /> : <UsersRound size={20} />}
-      </span>
-      <h2 className="mt-4 text-base font-medium text-(--foreground)">{title}</h2>
-      <p className="mt-1 max-w-sm text-sm text-(--muted)">
-        {conversationType === 'channel'
-          ? channelTopic ?? 'This is the beginning of this channel.'
-          : 'This is the beginning of your conversation. Messages are visible only to its participants.'}
-      </p>
-    </div>
+    <ConversationEmptyHero
+      avatar={otherParticipants.length === 1 && person
+        ? <PrincipalAvatar principal={{ name: person.displayName, principalType: person.principalType, photoUrl: person.photoUrl }} size={64} />
+        : <UsersRound size={40} strokeWidth={1.5} className="text-(--muted)" aria-hidden />}
+      title={title}
+      description="Only its participants can see this conversation."
+    />
+  )
+}
+
+/** Renders a message only near the screen. The live reply and the newest message always stay. */
+function RoomRow({ message, latest, children }: { message: RoomMessageRecord; latest: boolean; children: ReactNode }) {
+  return (
+    <NearbyRow
+      rowProps={{ id: roomMessageDomId(message.id), 'data-room-message': message.id }}
+      label={message.content.slice(0, ROW_LABEL_CHARS) || 'Message'}
+      keep={latest || message.status === 'generating' || Boolean(message.delivery)}
+      className="min-w-0"
+    >
+      {children}
+    </NearbyRow>
   )
 }
 
@@ -509,7 +571,7 @@ export function RoomTranscript({
   const { newMessageCount } = readMarkers
   const { jumpToLatest: onJumpToLatest } = navigation
   const { mainMessages, unreadBoundaryMessageId } = vm
-  const onLoadOlder = () => void loadOlderMessages()
+  const { gapAfterId, loadingGap, loadNewer } = transcript.paging.main
   return (
     <div className="overlay-chat-surface relative min-h-0 flex-1">
       {hasContentBelow ? (
@@ -528,22 +590,16 @@ export function RoomTranscript({
         onScroll={onScroll}
         className={`h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-4 sm:py-4 ${hideScrollbar ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''}`}
       >
+        <NearbyRows scrollerRef={listRef}>
         <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 ? 'justify-center' : 'justify-end'}`}>
           {hasMoreMessages ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={onLoadOlder}
-              disabled={loadingOlderMessages}
-              className="mx-auto my-2 h-auto rounded-lg bg-(--surface-subtle) px-3 py-1.5 text-xs font-normal text-(--muted) hover:bg-(--surface-muted) disabled:opacity-60"
-            >
-              {loadingOlderMessages ? 'Loading older messages…' : 'Load older messages'}
-            </Button>
+            <TimelineLoader label="Load older messages" loadingLabel="Loading older messages…"
+              loading={loadingOlderMessages} onLoad={loadOlderMessages} />
           ) : null}
           {loading ? (
             <RoomMessageRowsSkeleton />
           ) : mainMessages.length === 0 ? (
-            <RoomEmptyState conversationType={conversationType} title={title} channelTopic={channelTopic} />
+            <RoomEmptyState conversationType={conversationType} title={title} channelTopic={channelTopic} vm={vm} />
           ) : (
             mainMessages.map((message, index) => {
               const previous = mainMessages[index - 1]
@@ -574,12 +630,18 @@ export function RoomTranscript({
                       <span className="h-px flex-1 bg-rose-200 dark:bg-rose-900" />
                     </div>
                   ) : null}
-                  <RoomMessage
-                    message={message}
-                    ctx={ctx}
-                    grouped={grouped}
-                    hideToolbar={guided}
-                  />
+                  <RoomRow message={message} latest={index === mainMessages.length - 1}>
+                    <RoomMessage
+                      message={message}
+                      ctx={ctx}
+                      grouped={grouped}
+                      hideToolbar={guided}
+                    />
+                  </RoomRow>
+                  {message.id === gapAfterId ? (
+                    <TimelineLoader gap label="Load newer messages" loadingLabel="Loading newer messages…"
+                      loading={loadingGap} onLoad={loadNewer} />
+                  ) : null}
                 </div>
               )
             })
@@ -587,9 +649,66 @@ export function RoomTranscript({
           {footer}
           <div ref={turnSpacerRef} aria-hidden className="shrink-0" />
         </div>
+        </NearbyRows>
       </div>
     </div>
   )
+}
+
+/** What the side panels read: the room's messages, and which room they are from. */
+export function useRoomPanelTranscript<Message>(messages: Message[], workspaceId: string | null | undefined, conversationId: string) {
+  return useMemo(() => ({ messages, room: workspaceId ? { workspaceId, conversationId } : null }),
+    [conversationId, messages, workspaceId])
+}
+
+/** Searches a room and its replies. A result opens where it is, in its reply thread if it has one. Guided onboarding has none. */
+export function RoomSearch({ guided, workspaceId, ...props }: Omit<Parameters<typeof RoomSearchDialog>[0], 'workspaceId'> & {
+  guided: boolean
+  workspaceId: string | null | undefined
+}) {
+  return workspaceId && !guided ? <RoomSearchDialog workspaceId={workspaceId} {...props} /> : null
+}
+
+function RoomSearchDialog({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  workspaceId: string
+  conversationId: string
+  ctx: RoomMessageContext
+  onOpenMessage: (messageId: string) => void
+}) {
+  const client = useConvex()
+  const { currentPrincipalId, participants, directoryAgentsByPrincipal } = ctx
+  const search = useCallback<ThreadSearch>(async (query, cursor) => {
+    const page = await client.query(api.collaboration.rooms.search, {
+      workspaceId, conversationId: conversationId as Id<'conversations'>, query, cursor,
+    })
+    const authorOf = (principalId: string | null) => principalId === currentPrincipalId ? 'You'
+      : (principalId ? directoryAgentsByPrincipal.get(principalId)?.name : undefined)
+        ?? participants.find((participant) => participant.principalId === principalId)?.displayName ?? 'Someone'
+    return { cursor: page.cursor, matches: page.matches.map((match) => ({
+      id: match.messageId, key: match.messageId, author: match.authorName ?? authorOf(match.authorPrincipalId),
+      excerpt: match.excerpt, createdAt: match.createdAt,
+    })) }
+  }, [client, conversationId, currentPrincipalId, directoryAgentsByPrincipal, participants, workspaceId])
+  return <ThreadSearchDialog open={open} onOpenChange={onOpenChange} search={search} onOpenResult={onOpenMessage} />
+}
+
+/** Reads the pins when the panel opens, so they show wherever they are in the room's history. */
+function RoomPinnedMessages({ workspaceId, conversationId, ctx, ...panel }: {
+  workspaceId: string | null | undefined
+  conversationId: string
+  ctx: RoomMessageContext
+} & Omit<ComponentProps<typeof RoomPinnedPanel>, 'pinned'>) {
+  const pins = useQuery(api.collaboration.rooms.pinnedMessages, workspaceId
+    ? { workspaceId, conversationId: conversationId as Id<'conversations'> } : 'skip')
+  const pinned = useMemo(() => pins?.map(({ authorPrincipalId, ...pin }) => ({
+    ...pin,
+    authorName: authorPrincipalId === ctx.currentPrincipalId ? 'You'
+      : ctx.participants.find((participant) => participant.principalId === authorPrincipalId)?.displayName ?? 'Someone',
+    preview: pin.preview.trim() || 'Attachment',
+  })), [ctx.currentPrincipalId, ctx.participants, pins])
+  return <RoomPinnedPanel pinned={pinned} {...panel} />
 }
 
 export function RoomSidePanel({
@@ -605,10 +724,14 @@ export function RoomSidePanel({
   actions,
   sendMessage,
   onAddPeople,
+  personalChannel = false,
   onClosePanel,
   onSelectView,
   ctx,
   readOnlyNotice,
+  paging,
+  workspaceId,
+  conversationId,
 }: {
   readOnlyFooter?: ReactNode
   roomPanel: RoomPanelKind | null
@@ -622,13 +745,19 @@ export function RoomSidePanel({
   actions: ReturnType<typeof useMessageActions>
   sendMessage: RoomMessageContext['sendMessage']
   onAddPeople: () => void
+  /** A channel in its creator's Personal mode: agents only, and they can be removed here. */
+  personalChannel?: boolean
   onClosePanel: () => void
   onSelectView(view: RoomViewKind): void
   ctx: RoomMessageContext
   /** Replaces the thread composer for surface-mirrored rooms. */
   readOnlyNotice?: string
+  /** The open reply thread's paging. */
+  paging: TimelinePaging
+  workspaceId: string | null | undefined
+  conversationId: string
 }) {
-  const { threadRoot, threadReplies, pinnedSummaries } = vm
+  const { threadRoot, threadReplies } = vm
   const {
     threadFollowing,
     toggleThreadFollow,
@@ -639,9 +768,10 @@ export function RoomSidePanel({
   const { jumpToMessage } = navigation
   const { togglePinned } = actions
   const assignmentCount = useAssignmentCount()
+  const removeParticipant = useMutation(api.collaboration.rooms.removeParticipant)
   const header = isRoomView(roomPanel) ? (
     <RoomViewTabs active={roomPanel} onSelect={onSelectView} onClose={onClosePanel}
-      counts={{ assignments: assignmentCount, people: roster.participants.length, pinned: pinnedSummaries.length }} />
+      counts={{ assignments: assignmentCount, people: roster.participants.length, pinned: ctx.pins.length }} />
   ) : null
   if (roomPanel === 'assignments') {
     return <AppScreenSidePanel header={header} bodyClassName="flex flex-col"><AssignmentsPanel /></AppScreenSidePanel>
@@ -654,6 +784,11 @@ export function RoomSidePanel({
         presence={roster.presence}
         currentPrincipalId={roster.currentPrincipalId}
         onAddPeople={onAddPeople}
+        personal={personalChannel}
+        onRemoveAgent={personalChannel && workspaceId ? (principalId) => {
+          void removeParticipant({ workspaceId, conversationId: conversationId as Id<'conversations'>, principalId })
+            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not remove the agent.'))
+        } : undefined}
         onClose={onClosePanel}
         header={header}
       />
@@ -661,8 +796,10 @@ export function RoomSidePanel({
   }
   if (roomPanel === 'pinned') {
     return (
-      <RoomPinnedPanel
-        pinned={pinnedSummaries}
+      <RoomPinnedMessages
+        workspaceId={workspaceId}
+        conversationId={conversationId}
+        ctx={ctx}
         onJump={jumpToMessage}
         onUnpin={(messageId) => void togglePinned(messageId)}
         onClose={onClosePanel}
@@ -674,7 +811,9 @@ export function RoomSidePanel({
     return (
       <RoomThreadPanel
         roomLabel={conversationType === 'channel' ? `#${title}` : title}
-        replyCount={threadReplies.length}
+        key={threadRoot.id}
+        replies={`${threadReplies.length}${paging.hasOlder || paging.gapAfterId ? '+' : ''} ${threadReplies.length === 1 ? 'reply' : 'replies'}`}
+        paging={paging}
         following={threadFollowing}
         onToggleFollow={toggleThreadFollow}
         input={threadInput}
@@ -689,16 +828,18 @@ export function RoomSidePanel({
           onClosePanel()
           setThreadRootId(null)
         }}
-        messages={[
-          ...[threadRoot, ...threadReplies].map((message) => (
-            <RoomMessage
-              key={roomMessageRowKey(message)}
-              message={message}
-              ctx={ctx}
-              inThread
-            />
-          )),
-        ]}
+        root={<RoomMessage message={threadRoot} ctx={ctx} inThread />}
+        messages={threadReplies.map((message) => (
+          <Fragment key={roomMessageRowKey(message)}>
+            <RoomRow message={message} latest={message === threadReplies.at(-1)}>
+              <RoomMessage message={message} ctx={ctx} inThread />
+            </RoomRow>
+            {message.id === paging.gapAfterId ? (
+              <TimelineLoader gap label="Load newer replies" loadingLabel="Loading newer replies…"
+                loading={paging.loadingGap} onLoad={paging.loadNewer} />
+            ) : null}
+          </Fragment>
+        ))}
       />
     )
   }
@@ -740,6 +881,8 @@ export function RoomComposer({
   participantsHaveAgent,
   memoryEnabled,
   setMemoryEnabled,
+  requestedToolIds,
+  setRequestedToolIds,
   setMentions,
   onOpenAttachmentPreview,
   onOpenFilePreview,
@@ -747,6 +890,7 @@ export function RoomComposer({
   footer,
   attachMenuExtra,
   queue,
+  currentTabScope,
 }: {
   composer: ReturnType<typeof useRoomComposer>
   mentionCategories: MentionCategory[]
@@ -754,6 +898,8 @@ export function RoomComposer({
   participantsHaveAgent: boolean
   memoryEnabled: boolean
   setMemoryEnabled: Dispatch<SetStateAction<boolean>>
+  requestedToolIds: ChatToolRequestId[]
+  setRequestedToolIds: Dispatch<SetStateAction<ChatToolRequestId[]>>
   setMentions: Dispatch<SetStateAction<MentionItem[]>>
   onOpenAttachmentPreview: RoomMessageContext['onOpenAttachmentPreview']
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
@@ -761,8 +907,10 @@ export function RoomComposer({
   /** Shown under the message box instead of the disclaimer: an agent thread's computer and folder pickers. */
   footer?: ReactNode
   /** Rows for the + menu: an agent thread's folder on the web. */
-  attachMenuExtra?: (close: () => void) => ReactNode
+  attachMenuExtra?: () => ReactNode
   queue?: ReturnType<typeof useRoomComposerQueue>
+  /** Set only in a thread with one person and one agent, where nobody else can read what the agent says. */
+  currentTabScope?: string
 }) {
   recordRender('RoomComposer')
   const activeQueue = guided ? undefined : queue
@@ -780,6 +928,7 @@ export function RoomComposer({
         placeholder: guided?.placeholder ?? 'What do you want to get done?',
         mentionCategories: guided ? [] : mentionCategories,
         textOnly: Boolean(guided),
+        currentTabScope: guided || activeQueue?.running ? undefined : currentTabScope,
       }}
       emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
       queue={activeQueue?.controls}
@@ -816,21 +965,20 @@ export function RoomComposer({
         hasComposerText: guided ? Boolean(guided.value.trim()) : composer.hasComposerText,
       }}
       toolState={{
-        showAttachMenu: composer.showAttachMenu,
-        setShowAttachMenu: composer.setShowAttachMenu,
-        attachMenuRef: composer.attachMenuRef,
-        selectedToolIds: [],
+        selectedToolIds: requestedToolIds,
+        canRequestTools: !guided && participantsHaveAgent,
         memoryEnabled: guided ? false : memoryEnabled,
         capabilities: !guided && participantsHaveAgent
           ? capabilities
           : { ...capabilities, memory: false, vectorSearch: false },
-        onToggleTool: () => {},
+        onToggleTool: (toolId) => setRequestedToolIds((current) => (
+          current.includes(toolId) ? current.filter((id) => id !== toolId) : [...current, toolId]
+        )),
         onToggleMemory: () => setMemoryEnabled((current) => !current),
-        onRemoveTool: () => {},
+        onRemoveTool: (toolId) => setRequestedToolIds((current) => current.filter((id) => id !== toolId)),
         ...(attachMenuExtra && !guided ? { attachMenuExtra } : {}),
       }}
       modeState={{
-        onModeChange: () => {},
         generationChip: null,
         setGenerationChip: () => {},
         showModeMenu: composer.showModeMenu,
@@ -858,6 +1006,7 @@ export function RoomDialogs({
   onAddPeopleOpenChange,
   conversationId,
   conversationType,
+  personalChannel = false,
   title,
   currentParticipant,
   participants,
@@ -874,6 +1023,8 @@ export function RoomDialogs({
   onAddPeopleOpenChange: (open: boolean) => void
   conversationId: string
   conversationType: 'dm' | 'channel'
+  /** A channel in its creator's Personal mode: Add opens the agent picker, never people. */
+  personalChannel?: boolean
   title: string
   currentParticipant: ConversationParticipant | undefined
   participants: ConversationParticipant[]
@@ -918,7 +1069,17 @@ export function RoomDialogs({
         }}
       />
 
-      {addPeopleOpen ? (
+      {addPeopleOpen && personalChannel ? (
+        <AddChannelAgentsDialog
+          open
+          workspaceId={activeWorkspaceId ?? ''}
+          conversationId={conversationId}
+          channelName={title}
+          memberPrincipalIds={participants.map((participant) => participant.principalId)}
+          onOpenChange={onAddPeopleOpenChange}
+          onAdded={onParticipantsAdded}
+        />
+      ) : addPeopleOpen ? (
         <NewDirectMessageDialog
           open
           workspaceId={currentParticipant?.workspaceId ?? ''}

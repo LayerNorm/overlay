@@ -77,7 +77,7 @@ async function seedWritableStream(
     runId, goal: 'Answer the request.', constraints: [],
     policy: {
       actorUserId: 'owner', allowedToolIds: [], requiresPlan: false, deadlineAt: now + 60_000,
-      maxCostMicros: 1_000, publicStreamVersion: 1 as const,
+      executionPolicyVersion: 2 as const, spendingMode: 'none' as const, maxCostMicros: 0, publicStreamVersion: 1 as const,
       workspaceId,
     },
     source: { conversationId }, deliveryAgentRunId: deliveryId,

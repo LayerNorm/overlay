@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { threadActivity } from './thread-activity'
+import { threadActivity, withLiveActivity } from './thread-activity'
 
 const call = (toolCallId: string, toolName: string, toolInput: Record<string, unknown>, toolOutput?: unknown, state = 'output-available') => ({
   type: 'tool-invocation', toolInvocation: { toolCallId, toolName, state, toolInput, toolOutput },
 })
 
 test('an empty or human-only thread has no activity', () => {
-  assert.deepEqual(threadActivity([]), { plan: null, calls: [], edits: [] })
+  assert.deepEqual(threadActivity([]), { plan: null, plans: [], calls: [], edits: [] })
   const human = threadActivity([{ id: 'h', authorKind: 'human', createdAt: 1, parts: [call('x', 'computer_exec', { command: 'ls' })] }])
   assert.equal(human.calls.length, 0)
 })
 
-test('the newest plan is read with whether its run is still going', () => {
+test('each reply’s plan is read, newest first, with whether its run is still going', () => {
   const steps = [{ id: 'a', title: 'Reproduce', status: 'done' }]
   const later = [{ id: 'b', title: 'Fix', status: 'running' }]
   const activity = threadActivity([
@@ -20,7 +20,11 @@ test('the newest plan is read with whether its run is still going', () => {
     { id: '2', authorKind: 'agent', createdAt: 2, status: 'generating', agentPlan: later },
     { id: '3', authorKind: 'agent', createdAt: 3, status: 'completed' },
   ])
-  assert.deepEqual(activity.plan, { steps: later, phase: 'active' })
+  assert.deepEqual(activity.plan, { messageId: '2', createdAt: 2, steps: later, phase: 'active' })
+  assert.deepEqual(activity.plans, [
+    { messageId: '2', createdAt: 2, steps: later, phase: 'active' },
+    { messageId: '1', createdAt: 1, steps, phase: 'ended' },
+  ])
 })
 
 test('a plan whose run asked a question is waiting for the answer', () => {
@@ -33,6 +37,13 @@ test('a plan whose run asked a question is waiting for the answer', () => {
   assert.equal(activity.plan?.phase, 'waiting')
 })
 
+test('a finished reply that waits for the person shows its plan as waiting', () => {
+  const steps = [{ id: 'a', title: 'Ship', status: 'running' }]
+  const reply = { id: '1', authorKind: 'agent', createdAt: 1, status: 'completed' as const, agentPlan: steps }
+  assert.equal(threadActivity([{ ...reply, waiting: true }]).plan?.phase, 'waiting')
+  assert.equal(threadActivity([reply]).plan?.phase, 'ended')
+})
+
 test('edits to the same file add up their line counts', () => {
   const activity = threadActivity([{
     id: '1', authorKind: 'agent', createdAt: 1, parts: [
@@ -42,4 +53,12 @@ test('edits to the same file add up their line counts', () => {
     ],
   }])
   assert.deepEqual(activity.edits, [{ path: 'src/a.ts', added: 5, removed: 3 }])
+})
+
+test('saved activity takes its newer versions from the loaded messages and skips a gap before it', () => {
+  const at = (id: string, createdAt: number, status: 'generating' | 'completed' = 'completed') => ({ id, authorKind: 'agent', createdAt, status })
+  const saved = [at('m5', 5), at('m6', 6)]
+  const loaded = [at('m1', 1), at('m2', 2), at('m6', 6, 'generating'), at('m7', 7)]
+  assert.deepEqual(withLiveActivity(saved, loaded), [at('m5', 5), at('m6', 6, 'generating'), at('m7', 7)])
+  assert.equal(withLiveActivity([], loaded), loaded)
 })

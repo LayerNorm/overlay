@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createNativeConvexTokenFetcher } from './native-convex-token-broker'
+import { createNativeConvexTokenFetcher, tokenHasTimeLeft } from './native-convex-token-broker'
 
 test('native tokens use a separate endpoint, force refresh and deduplicate matching requests', async (t) => {
   let refreshes = 0
@@ -88,4 +88,40 @@ test('network errors and timeouts also report a failure; signed-out callers neve
   assert.equal(failures, 1)
   assert.equal(await createNativeConvexTokenFetcher(null, async () => {}, () => { failures++ })({ forceRefreshToken: true }), null)
   assert.equal(failures, 1)
+})
+
+function jwtExpiringIn(seconds: number): string {
+  const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds })).toString('base64url')
+  return `header.${payload}.signature`
+}
+
+test('the server-rendered token answers the first request once, for its own user, while it has time left', async (t) => {
+  let requests = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++
+    return Response.json({ token: 'fetched-token', userId: 'user-a' })
+  })
+  const seeded = jwtExpiringIn(600)
+  const holder = { current: { userId: 'user-a', token: seeded } }
+  const fetchToken = createNativeConvexTokenFetcher('user-a', async () => {}, undefined, holder)
+  assert.equal(await fetchToken({ forceRefreshToken: false }), seeded)
+  assert.equal(requests, 0)
+  // A new fetcher after a failure shares the holder and never reuses the seed.
+  const retry = createNativeConvexTokenFetcher('user-a', async () => {}, undefined, holder)
+  assert.equal(await retry({ forceRefreshToken: false }), 'fetched-token')
+  assert.equal(requests, 1)
+
+  const forced = { current: { userId: 'user-a', token: jwtExpiringIn(600) } }
+  assert.equal(await createNativeConvexTokenFetcher('user-a', async () => {}, undefined, forced)({ forceRefreshToken: true }), 'fetched-token')
+  const otherUser = { current: { userId: 'user-b', token: jwtExpiringIn(600) } }
+  assert.equal(await createNativeConvexTokenFetcher('user-a', async () => {}, undefined, otherUser)({ forceRefreshToken: false }), 'fetched-token')
+  const expiring = { current: { userId: 'user-a', token: jwtExpiringIn(30) } }
+  assert.equal(await createNativeConvexTokenFetcher('user-a', async () => {}, undefined, expiring)({ forceRefreshToken: false }), 'fetched-token')
+  assert.equal(requests, 4)
+})
+
+test('unreadable tokens count as expired', () => {
+  assert.equal(tokenHasTimeLeft('not-a-jwt'), false)
+  assert.equal(tokenHasTimeLeft('a.@@@.c'), false)
+  assert.equal(tokenHasTimeLeft(jwtExpiringIn(3600)), true)
 })

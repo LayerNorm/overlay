@@ -1,10 +1,7 @@
 import { createHarnessDiagnostic, stableHarnessDiagnosticId, type HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
 import { reportHarnessRetrying } from './harness-alerts'
 import { HARNESS_SILENT_TOOL_BATCHES } from './public-progress'
-import {
-  WorkflowAgent,
-  type ModelCallStreamPart,
-} from '@ai-sdk/workflow'
+import { WorkflowAgent } from '@ai-sdk/workflow'
 import { isLoopFinished, type ModelMessage, type StepResult, type ToolSet } from 'ai'
 import {
   assertHarnessRunnable,
@@ -16,6 +13,7 @@ import {
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import {
   buildHarnessInstructions, buildHarnessStepInstructions,
+  HARNESS_COMPLETION_CHECK_MESSAGE, HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS, HARNESS_COMPLETION_CHECK_UNCHANGED,
   HARNESS_CONTROL_TOOLS, harnessProgressFingerprint, hasPendingHarnessAnswer,
 } from './context'
 import { buildHarnessCheckpoint } from './continuity'
@@ -34,6 +32,7 @@ import {
 } from './tool-outcome-persistence'
 import { stripTextualToolCalls, TEXTUAL_TOOL_CALL_MARKERS } from './textual-tool-calls'
 import { HarnessWaitRollover } from './waits'
+import { harnessRetryPauseMs, saveObservedUsage } from './observed-usage'
 import { describeHarnessFailureCause, harnessDiagnosticForFailure } from './harness-diagnostics'
 import { buildHarnessRunnerCheckpoint } from './runner-checkpoint'
 import {
@@ -48,8 +47,9 @@ export type HarnessExecutionInput = {
   model: HarnessModelReference
   tools: ToolSet
   settings?: HarnessModelSettings
-  writable?: WritableStream<ModelCallStreamPart<ToolSet>>
   continuation?: HarnessRunnerCheckpoint
+  /** Ask once for a check against the request before a run that did real work finishes. */
+  completionCheck?: boolean
 }
 
 export type HarnessExecutionResult = {
@@ -91,7 +91,7 @@ async function processHarnessWait(input: {
     }
     return await handleHarnessWaitingState(input.state, input.messages, input.ports, input.invocation)
   } catch (error) {
-    if (error instanceof HarnessWaitRollover && input.state.policy.executionPolicyVersion === 2) return { kind: 'handoff' }
+    if (error instanceof HarnessWaitRollover) return { kind: 'handoff' }
     throw error
   }
 }
@@ -102,7 +102,7 @@ function segmentLimitReached(
   segmentModelCallStart: number,
   segmentStartedAt: number,
 ): boolean {
-  return state.policy.executionPolicyVersion === 2 && state.status !== 'waiting_for_authorization'
+  return state.status !== 'waiting_for_authorization'
     && (modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60_000)
 }
 
@@ -185,11 +185,6 @@ const RESUMABLE_FAULTS = new Set<HarnessDiagnosticCode>([
   'PROVIDER_RATE_LIMIT', 'BACKEND_UNAVAILABLE',
 ])
 
-/** The pause before the next replay: 5 s, doubling, at most 5 minutes. */
-export function internalFaultPauseMs(resumes: number): number {
-  return Math.min(5_000 * 2 ** Math.min(resumes, 6), 300_000)
-}
-
 type InvocationOutcome = Awaited<ReturnType<typeof runHarnessModelInvocation>>
 
 async function resumeAfterInternalFault(
@@ -203,6 +198,15 @@ async function resumeAfterInternalFault(
     if (!resumed) throw error
     return resumed
   }
+}
+
+/**
+ * The first model call number not used yet. A call whose receipt is saved already happened, so its number can't be
+ * reserved again: replaying it would reuse the recorded reservation, find no open one, and yield forever.
+ */
+export function firstUnsettledModelCall(state: Pick<HarnessSnapshot, 'latestReceipt'>, modelCall: number): number {
+  const settled = /^model:(\d+)$/.exec(state.latestReceipt?.id ?? '')
+  return settled && Number(settled[1]) >= modelCall ? Number(settled[1]) + 1 : modelCall
 }
 
 /** Returns the next model call number when the run may replay from its last boundary, else null. */
@@ -226,8 +230,8 @@ export async function settleInternalFault(
     await reportHarnessRetrying({ runId: state.runId, code, attempts: execution.resumes, kind: 'fault' })
   }
   if (!reservation) {
-    await ports.pause?.(internalFaultPauseMs(execution.resumes))
-    return execution.modelCall
+    await ports.pause?.(harnessRetryPauseMs(execution.resumes))
+    return firstUnsettledModelCall(state, execution.modelCall)
   }
   // The interrupted call is settled as a zero-usage receipt, which also paces the retry.
   if (!await ports.recoverModelFailure?.(reservation.id, error, { internalFault: true })) return null
@@ -265,6 +269,7 @@ const STAGNATION_RECOVERY_START = 2
 
 type InvocationContinuation =
   | { kind: 'finished'; snapshot: HarnessSnapshot }
+  | { kind: 'completion_check'; answer: string }
   | { kind: 'continue'; stagnantSegments: number; finalAnswerRequired: boolean }
 
 async function finishOrCheckpointInvocation(
@@ -276,6 +281,8 @@ async function finishOrCheckpointInvocation(
   toolNames: ReadonlySet<string>,
   truncatedResponse: boolean,
   stagnantSegments: number,
+  completionCheckDue = false,
+  preCheckAnswer?: string,
 ): Promise<InvocationContinuation> {
   const assignmentIssues = await ports.readAssignmentIssues?.() ?? []
   if (onlyChildrenRemain(state) && !assignmentIssues.length) {
@@ -283,8 +290,13 @@ async function finishOrCheckpointInvocation(
     return { kind: 'continue', stagnantSegments, finalAnswerRequired: false }
   }
   const completionIssues = [...harnessCompletionIssues(state), ...assignmentIssues]
-  const resultSummary = latestFinalAnswerText(runSteps, toolNames)
+  const latestAnswer = latestFinalAnswerText(runSteps, toolNames)
+  // A check that changed nothing keeps the answer it checked as the result.
+  const resultSummary = preCheckAnswer && latestAnswer.trim() === HARNESS_COMPLETION_CHECK_UNCHANGED ? preCheckAnswer : latestAnswer
   const finalAnswerRequired = !truncatedResponse && !completionIssues.length && !resultSummary
+  if (!truncatedResponse && !completionIssues.length && resultSummary && completionCheckDue) {
+    return { kind: 'completion_check', answer: resultSummary }
+  }
   if (!truncatedResponse && !completionIssues.length && resultSummary) {
     const completed = await ports.apply(`finish:${segment}`, {
       type: 'finish', ...(resultSummary ? { resultSummary: resultSummary.slice(0, 8_000) } : {}),
@@ -356,12 +368,7 @@ async function authorizeModelBoundary(
   state: HarnessSnapshot,
   ports: HarnessExecutionPorts,
   operationId: string,
-  renew = true,
 ): Promise<HarnessSnapshot> {
-  if (renew && state.policy.executionPolicyVersion === 2) {
-    await ports.renewLease()
-    state = await ports.read()
-  }
   // Only an explicit deadline stops a run here. Spending is checked against the
   // real workspace balance at dispatch, never against an estimate of the call.
   if (state.status === 'running') {
@@ -394,7 +401,6 @@ async function authorizeModelBoundary(
 export async function runOverlayHarness(input: HarnessExecutionInput, ports: HarnessExecutionPorts): Promise<HarnessExecutionResult> {
   if (input.messages.some(message => message.role === 'system')) throw new Error('Supply trusted system content through harness instructions, not conversation messages.')
   let messages = input.continuation?.messages ?? input.messages
-  const steps: StepResult<ToolSet>[] = []
   const stepReceiptIds: Array<string | undefined> = input.continuation?.stepReceiptIds ?? Array(input.continuation?.deliverySteps?.length ?? 0).fill(undefined)
   const receiptIdsByStep = new WeakMap<StepResult<ToolSet>, string>()
   const deliverySteps: StepResult<ToolSet>[] = [...(input.continuation?.deliverySteps ?? [])]
@@ -446,12 +452,14 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
   let invocation = input.continuation?.invocation ?? 0
   let modelCall = input.continuation?.modelCall ?? 0
   let stagnantSegments = input.continuation?.stagnantSegments ?? 0
+  let completionCheckDone = input.continuation?.completionCheckDone ?? false
+  let preCheckAnswer = input.continuation?.preCheckAnswer
   const segmentStartedAt = Date.now()
   const segmentModelCallStart = modelCall
   let pendingApproval = input.continuation?.pendingApproval
   const handoff = async (): Promise<HarnessExecutionResult> => {
     const checkpoint = buildHarnessRunnerCheckpoint({
-      messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse,
+      messages, invocation, modelCall, stagnantSegments, finalAnswerRequired, truncatedResponse, completionCheckDone, preCheckAnswer,
       segmentStartedAt: Date.now(), deliverySteps, pendingApproval, toolApprovals: approvals.snapshot(),
       executionOutcomes, authenticatedDenials, stepReceiptIds, publicProgress: { due: publicProgressDue, silentToolBatches },
     })
@@ -501,14 +509,30 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     let preparedReceiptId = `model:${modelCall}`
     const recordedSteps = new Set<number>()
     const receiptByStepNumber = new Map<number, string>()
+    // Steps the SDK reported whose usage is not saved yet. It hides callback errors, so the runner saves them itself.
+    const unsavedSteps = new Map<number, Parameters<HarnessExecutionPorts['recordModelStep']>[0]>()
     const recordModelStep = async (step: Parameters<HarnessExecutionPorts['recordModelStep']>[0]) => {
       const receiptId = receiptByStepNumber.get(step.stepNumber) ?? `model:${modelCall++}`
       receiptByStepNumber.set(step.stepNumber, receiptId)
       receiptIdsByStep.set(step as StepResult<ToolSet>, receiptId)
       if (recordedSteps.has(step.stepNumber)) return
+      unsavedSteps.set(step.stepNumber, step)
       await ports.recordModelStep(step, receiptId)
+      unsavedSteps.delete(step.stepNumber)
       recordedSteps.add(step.stepNumber)
       settledSteps.push(step)
+    }
+    const saveUnsavedSteps = async () => {
+      for (const step of [...unsavedSteps.values()]) {
+        await saveObservedUsage({
+          runId: acquisition.initial.runId,
+          receiptId: receiptByStepNumber.get(step.stepNumber)!,
+          owner: { workflowRunId: executionOwner, executionGeneration },
+          read: ports.read,
+          save: () => recordModelStep(step),
+          pause: async milliseconds => { await ports.pause?.(milliseconds) },
+        })
+      }
     }
     const agent = new WorkflowAgent({
       model: new HarnessLanguageModel(input.model),
@@ -527,17 +551,19 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         previous = progress
         return commentaryInvocation || (publicProgressEnabled && publicProgressDue)
           || observedState.status !== 'running' || onlyChildrenRemain(observedState) || stagnantCalls >= 3 || joinRolledOver
-          || (observedState.policy.executionPolicyVersion === 2
-            && (modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60 * 1000))
+          || modelCall - segmentModelCallStart >= 32 || Date.now() - segmentStartedAt >= 60 * 60 * 1000
       }],
       prepareStep: async ({ messages: prompt }) => {
+        await saveUnsavedSteps()
         // This boundary includes completed tools, but none of the next call's partial output.
         recoveryMessages = withoutHarnessStateMessages(prompt.filter(message => message.role !== 'system'))
         recoverySteps = [...settledSteps]
         toolsStartedSinceBoundary = 0
         toolNamesStartedSinceBoundary = []
-        // Authority and the lease are renewed once, just before the call is reserved.
-        let current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`, false)
+        // Preparing the call refreshes authority and renews the lease, and dispatch does both again right before the
+        // provider request. These boundaries only re-read the run's status and deadline.
+        let current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`)
+        modelCall = firstUnsettledModelCall(current, modelCall)
         const assignmentIssues = await ports.readAssignmentIssues?.() ?? []
         const instructionContext = {
           instructions,
@@ -545,7 +571,8 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           continuation: segment > 0,
           truncatedResponse,
           assignmentIssues,
-          finalAnswerRequired: !assignmentIssues.length && (finalAnswerRequired || (current.plan.length > 0 && harnessCompletionIssues(current).length === 0)),
+          ...(preCheckAnswer ? { completionCheckActive: true } : {}),
+          finalAnswerRequired: !preCheckAnswer && !assignmentIssues.length && (finalAnswerRequired || (current.plan.length > 0 && harnessCompletionIssues(current).length === 0)),
           ...(stagnantSegments >= STAGNATION_RECOVERY_START
             ? { stagnationRecoveryAttempt: stagnantSegments - STAGNATION_RECOVERY_START + 1 } : {}),
         }
@@ -557,7 +584,8 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           toolNames: Object.keys(tools), toolDefinitions, settings })
         assertPreparedModelAuthority(prepared, input.model.credentialOwnerId)
         current = await authorizeModelBoundary(await ports.read(), ports, `budget:${segment}:${modelCall}`)
-        const complete = !assignmentIssues.length && harnessCompletionIssues(current).length === 0 && current.plan.length > 0
+        // During the completion check the model needs its work tools to re-test and fix.
+        const complete = !preCheckAnswer && !assignmentIssues.length && harnessCompletionIssues(current).length === 0 && current.plan.length > 0
         current = await ports.apply(`reserve:${receiptId}`, { type: 'reserve_model', id: receiptId, maxCostMicros: 0 })
         observedState = current
         const activeTools = activeModelTools(current, prepared.activeToolNames, tools, controls, complete)
@@ -620,7 +648,13 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
 
     let pending: HarnessApprovalRequest[] = []
     const invocationResult = await resumeAfterInternalFault(() => runHarnessModelInvocation(
-      () => agent.stream({ messages, writable: input.writable, preventClose: true, sendFinish: false }),
+      async () => {
+        try {
+          return await agent.stream({ messages })
+        } finally {
+          await saveUnsavedSteps()
+        }
+      },
       () => ({ messages: recoveryMessages, steps: recoverySteps, preparedReceiptId, modelCall }),
       unresolvedApprovalCalls,
       ports.recoverModelFailure,
@@ -656,7 +690,6 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       messages = withRecoveryNotes(recoveryMessages, interruptionNote, (await ports.read()).modelRecovery?.attempt ?? 0)
       interruptionNote = undefined
       stepReceiptIds.push(...recoverySteps.map(step => receiptIdsByStep.get(step)))
-      steps.push(...recoverySteps)
       deliverySteps.push(...recoverySteps)
       continue
     }
@@ -664,7 +697,6 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     // from trusted instructions and current durable state on every invocation.
     messages = withCutOffResponse(withoutHarnessStateMessages(invocationMessages.filter(message => message.role !== 'system')), invocationSteps.at(-1))
     stepReceiptIds.push(...invocationSteps.map(step => receiptByStepNumber.get(step.stepNumber)))
-    steps.push(...invocationSteps)
     deliverySteps.push(...invocationSteps)
     const updatedState = await ports.read()
     const finishReason = invocationSteps.at(-1)?.finishReason
@@ -694,10 +726,20 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       pendingApproval = { requests: pending, segment }
       continue
     }
+    const workToolCalls = deliverySteps.reduce((count, step) =>
+      count + (step.toolCalls ?? []).filter(item => !controls.has(item.toolName)).length, 0)
     const continuation = await finishOrCheckpointInvocation(
       updatedState, ports, segment, before, invocationSteps,
       toolNames, truncatedResponse, stagnantSegments,
+      input.completionCheck === true && !completionCheckDone && workToolCalls >= HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS,
+      preCheckAnswer,
     )
+    if (continuation.kind === 'completion_check') {
+      completionCheckDone = true
+      preCheckAnswer = continuation.answer
+      messages = [...messages, { role: 'user', content: HARNESS_COMPLETION_CHECK_MESSAGE }]
+      continue
+    }
     if (continuation.kind === 'finished') {
       return withObservedToolOutcomes({ outcome: 'finished', snapshot: continuation.snapshot, messages, steps: deliverySteps, stepReceiptIds }, executionOutcomes, authenticatedDenials)
     }

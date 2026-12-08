@@ -1,6 +1,6 @@
 FROM oven/bun:1.4.5 AS bun
 
-FROM node:22-bookworm AS deps
+FROM node:22.23.5-bookworm AS deps
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -11,13 +11,12 @@ COPY packages ./packages
 # bun.lock covers every workspace; their manifests must be present to install from it.
 COPY apps/admin/package.json ./apps/admin/
 COPY apps/chrome/package.json ./apps/chrome/
-COPY apps/chrome/packages ./apps/chrome/packages
 COPY apps/desktop/package.json ./apps/desktop/
 COPY apps/mobile/package.json ./apps/mobile/
-# Only the web app and the workspace packages it uses.
-RUN bun install --frozen-lockfile --filter getoverlay-landing
+# The web app and every shared package: `next build` type-checks all of packages/, used by web or not.
+RUN bun install --frozen-lockfile --filter getoverlay-landing --filter './packages/*'
 
-FROM node:22-bookworm AS builder
+FROM node:22.23.5-bookworm AS builder
 WORKDIR /app
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -29,7 +28,7 @@ COPY --from=deps /app/packages ./packages
 COPY . .
 RUN bun run build
 
-FROM node:22-bookworm-slim AS runner
+FROM node:22.23.5-bookworm-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -37,6 +36,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 
+COPY --from=builder --chown=node:node /app/LICENSE ./LICENSE
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/.next/standalone ./

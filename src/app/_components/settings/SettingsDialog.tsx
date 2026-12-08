@@ -1,0 +1,308 @@
+'use client'
+
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { ChevronRight, Settings, X } from 'lucide-react'
+import { resolveOverlayAppShellConfig } from '@overlay/app-core'
+import { resolveSettingsPanel } from '@overlay/app-core/settings-account'
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@overlay/ui/primitives'
+import { SettingsSectionSkeleton } from '@overlay/ui/feedback'
+import { cn } from '@overlay/ui'
+import overlayAppConfig from '@/overlay.config'
+import { useAuth } from '@/contexts/AuthContext'
+import { useAppSettings } from '@/components/providers/AppSettingsProvider'
+import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
+import { useAuthorization } from '@/components/providers/AuthorizationProvider'
+import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { useChromeExtensionFrame } from '@/components/chrome/useChromeExtensionFrame'
+import { chromeSettingsSections, desktopSettingsSections } from '@/components/desktop/desktop-settings-sections'
+import { SETTINGS_SECTION_ICONS } from '@/components/layout/sidebar/appSidebarNav'
+import { getSettingsSectionAuthorizationRequirement } from '@/shared/authorization/client-policy'
+import { readWorkspaceRouteDescriptor } from '@/shared/workspaces/routing'
+import { renderExtensionComponent } from '@/extensions/registry'
+import { MemoriesLoadingState } from '@/features/knowledge/components/MemoriesLoadingState'
+import { connectedAppHeader } from '@/features/settings/components/connected-apps/ConnectedAppsHub'
+import { SettingsSectionContent, type MemoriesHeaderState } from './SettingsSectionContent'
+import { SettingsLocationContext, type SettingsLocation } from '@/components/settings/settings-location-context'
+import {
+  isSettingsPathname,
+  OPEN_SETTINGS_EVENT,
+  settingsPageAfterNavigation,
+  settingsSearchFromHref,
+  type OpenSettingsDetail,
+} from '@/shared/app/settings-location'
+
+/** Settings sections this person can open here, in sidebar order. */
+function useSettingsSections() {
+  const { capabilities } = useOverlayCapabilities()
+  const { user } = useAuth()
+  const { allows } = useAuthorization()
+  const desktop = useDesktopBridge()
+  const inSidePanel = useChromeExtensionFrame()
+  const appShell = useMemo(
+    () => resolveOverlayAppShellConfig(overlayAppConfig, { capabilities }),
+    [capabilities],
+  )
+  const sections = useMemo(
+    () => [
+      ...appShell.settingsSections,
+      ...desktopSettingsSections(desktop?.info.capabilities),
+      ...chromeSettingsSections(inSidePanel),
+    ].filter((section) => !user || allows(getSettingsSectionAuthorizationRequirement(section.id))),
+    [allows, appShell.settingsSections, desktop, inSidePanel, user],
+  )
+  return { appShell, sections }
+}
+
+/** Where a visit to a settings URL lands under the dialog: the page that was open, if it is in the same workspace. */
+function settingsBackTo(settingsPath: string, lastPage: string | null): string {
+  const target = readWorkspaceRouteDescriptor(settingsPath)
+  const targetKey = target?.workspaceId ?? target?.handle ?? null
+  if (lastPage) {
+    const last = readWorkspaceRouteDescriptor(lastPage.split('?')[0]!)
+    if (!targetKey || targetKey === (last?.workspaceId ?? last?.handle ?? null)) return lastPage
+  }
+  // A settings URL in another (or a new) workspace opens over that workspace's Agents page.
+  return targetKey ? settingsPath.replace(/\/settings\/?$/, '/agents') : '/app'
+}
+
+/**
+ * Hosts Settings as a dialog over whatever page is open. It opens from `openSettings()`, from any
+ * same-origin link to a settings URL, and from a direct visit to one (an email, a Stripe or OAuth return):
+ * then it takes the settings params and puts the URL back on the page that was open, or the app's landing page.
+ */
+export function SettingsDialogHost() {
+  return (
+    <Suspense fallback={null}>
+      <SettingsDialogHostInner />
+    </Suspense>
+  )
+}
+
+type SettingsDialogState = { search: string; openedOn: string; landing?: boolean }
+
+// The host unmounts while the workspace switches (`WorkspaceScopedContentBoundary` shows its fallback), as it does
+// when a settings link opens another workspace. The open dialog is carried across that remount, for a few seconds
+// only, so leaving the app shell with Settings open doesn't bring it back later.
+const CARRY_MS = 10_000
+let carriedDialog: { state: SettingsDialogState; at: number } | null = null
+
+function takeCarriedDialog(): SettingsDialogState | null {
+  const carried = carriedDialog
+  carriedDialog = null
+  return carried && Date.now() - carried.at < CARRY_MS ? carried.state : null
+}
+
+function SettingsDialogHostInner() {
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const { isAuthenticated } = useAuth()
+  // `openedOn` is the page Settings opened over: leaving it closes Settings. '' adopts the next page (after /app redirects).
+  // `landing` marks a direct visit to a settings URL, whose page underneath may still redirect.
+  const [dialog, setDialog] = useState<SettingsDialogState | null>(takeCarriedDialog)
+  const dialogRef = useRef(dialog)
+  useEffect(() => { dialogRef.current = dialog }, [dialog])
+  useEffect(() => () => {
+    carriedDialog = dialogRef.current ? { state: dialogRef.current, at: Date.now() } : null
+  }, [])
+  // The last page that was not Settings, and where a visit to a settings URL goes back to.
+  const [route, setRoute] = useState<{ key: string | null; lastPage: string | null; backTo: string | null }>(
+    { key: null, lastPage: null, backTo: null },
+  )
+
+  const open = useCallback((search: string) => {
+    setDialog({ search, openedOn: window.location.pathname })
+  }, [])
+  const close = useCallback(() => setDialog(null), [])
+
+  // Adjusted while rendering when the route changes, so the dialog and the page underneath change together.
+  const query = searchParams?.toString() ?? ''
+  const routeKey = `${isAuthenticated ? 1 : 0}|${pathname}?${query}`
+  if (pathname && routeKey !== route.key) {
+    if (!isSettingsPathname(pathname)) {
+      setRoute({ key: routeKey, lastPage: query ? `${pathname}?${query}` : pathname, backTo: null })
+      if (dialog) {
+        // Following a link out of Settings (a thread, a file) closes it.
+        const openedOn = settingsPageAfterNavigation(dialog.openedOn, dialog.landing === true, pathname)
+        setDialog(openedOn === null ? null : openedOn === dialog.openedOn ? dialog : { ...dialog, openedOn })
+      }
+    } else if (isAuthenticated && searchParams?.get('section') !== 'account') {
+      const backTo = settingsBackTo(pathname, route.lastPage)
+      setRoute({ key: routeKey, lastPage: route.lastPage, backTo })
+      setDialog({ search: query, openedOn: backTo === route.lastPage ? backTo.split('?')[0]! : '', landing: true })
+    } else {
+      setRoute({ ...route, key: routeKey })
+    }
+  }
+
+  useEffect(() => {
+    if (route.backTo) router.replace(route.backTo, { scroll: false })
+  }, [route.backTo, router])
+
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const href = (event as CustomEvent<OpenSettingsDetail>).detail?.href ?? '/app/settings'
+      const nextSearch = settingsSearchFromHref(href, window.location.origin)
+      if (nextSearch === null) router.push(href)
+      else open(nextSearch)
+    }
+    // Capture phase, before Next's <Link> navigates: a prevented click is not followed.
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      if (!(anchor instanceof HTMLAnchorElement)) return
+      if ((anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return
+      const nextSearch = settingsSearchFromHref(anchor.href, window.location.origin)
+      if (nextSearch === null) return
+      event.preventDefault()
+      open(nextSearch)
+    }
+    window.addEventListener(OPEN_SETTINGS_EVENT, onOpen)
+    window.addEventListener('click', onClick, true)
+    return () => {
+      window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen)
+      window.removeEventListener('click', onClick, true)
+    }
+  }, [open, router])
+
+  const search = dialog?.search ?? null
+  const settingsLocation = useMemo<SettingsLocation | null>(() => (search === null ? null : {
+    params: new URLSearchParams(search),
+    navigate: (href: string) => {
+      const nextSearch = settingsSearchFromHref(href, window.location.origin)
+      if (nextSearch === null) {
+        setDialog(null)
+        router.push(href)
+        return
+      }
+      setDialog((current) => current && { ...current, search: nextSearch })
+    },
+  }), [router, search])
+
+  if (!isAuthenticated) return null
+  return (
+    <Dialog open={settingsLocation !== null} onOpenChange={(next) => { if (!next) close() }}>
+      {settingsLocation ? (
+        <SettingsLocationContext.Provider value={settingsLocation}>
+          <SettingsDialogContent location={settingsLocation} onClose={close} />
+        </SettingsLocationContext.Provider>
+      ) : null}
+    </Dialog>
+  )
+}
+
+function SettingsDialogContent({ location, onClose }: { location: SettingsLocation; onClose: () => void }) {
+  const { appShell, sections } = useSettingsSections()
+  const { capabilities } = useOverlayCapabilities()
+  const { settings, isLoading, isSaving, updateSettings } = useAppSettings()
+  const [memoriesHeader, setMemoriesHeader] = useState<MemoriesHeaderState | null>(null)
+  const { params, navigate } = location
+
+  const defaultSectionId = sections[0]?.id ?? 'general'
+  const rawSection = params.get('section') ?? defaultSectionId
+  const section = sections.some((entry) => entry.id === rawSection) ? rawSection : defaultSectionId
+  const sectionLabel = sections.find((entry) => entry.id === section)?.label ?? 'General'
+  const appHeader = connectedAppHeader(section, params.get('app'))
+  const registeredPanel = resolveSettingsPanel(appShell.settingsPanels, section)
+  const extensionSettingsPanel = renderExtensionComponent(
+    registeredPanel?.componentKey,
+    { settingsPanel: registeredPanel ?? undefined },
+  )
+  const fullBleed = section === 'memories'
+  const title = appHeader?.label ?? sectionLabel
+
+  return (
+    <DialogContent
+      showCloseButton={false}
+      aria-describedby={undefined}
+      className={cn(
+        'flex h-[min(760px,calc(100dvh-48px))] w-[min(1040px,calc(100vw-32px))] flex-col gap-0 overflow-hidden p-0',
+        'max-sm:h-dvh max-sm:w-screen max-sm:rounded-none max-sm:border-0',
+      )}
+    >
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-(--border) pl-5 pr-2.5">
+        <DialogTitle className="text-sm font-medium text-(--foreground)">Settings</DialogTitle>
+        <DialogDescription className="sr-only">Account, workspace and app settings</DialogDescription>
+        <Button variant="ghost" size="icon-sm" aria-label="Close settings" onClick={onClose}>
+          <X size={16} />
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1 max-sm:flex-col">
+        <nav
+          aria-label="Settings sections"
+          className="flex shrink-0 gap-0.5 overflow-auto border-(--border) p-2 sm:w-56 sm:flex-col sm:border-r max-sm:border-b"
+        >
+          {sections.map((entry) => {
+            const Icon = SETTINGS_SECTION_ICONS[entry.id] ?? Settings
+            const active = entry.id === section
+            return (
+              <Button
+                key={entry.id}
+                variant="ghost"
+                size="sm"
+                aria-current={active ? 'page' : undefined}
+                onClick={() => navigate(`/app/settings?section=${encodeURIComponent(entry.id)}`)}
+                className={cn(
+                  'h-8 shrink-0 justify-start gap-2.5 px-2.5 font-normal text-(--muted) sm:w-full',
+                  active && 'bg-(--surface-subtle) text-(--foreground)',
+                )}
+              >
+                <Icon size={15} strokeWidth={1.8} />
+                {entry.label}
+              </Button>
+            )
+          })}
+        </nav>
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-6">
+            <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-(--foreground)">
+              {appHeader?.parents.map((parent) => (
+                <span key={parent.href} className="flex items-center gap-1.5">
+                  <Button variant="ghost" size="xs" className="-ml-1.5 px-1.5 font-normal text-(--muted)" onClick={() => navigate(parent.href)}>
+                    {parent.label}
+                  </Button>
+                  <ChevronRight size={14} className="text-(--muted-light)" />
+                </span>
+              ))}
+              <span className="truncate">{title}</span>
+              {section === 'memories' && memoriesHeader && memoriesHeader.count > 0
+                ? <span className="text-xs font-normal text-(--muted-light)">{memoriesHeader.count}</span>
+                : null}
+            </h2>
+            {section === 'memories' && memoriesHeader?.actions
+              ? <div className="flex shrink-0 items-center gap-2">{memoriesHeader.actions}</div>
+              : null}
+          </div>
+          <div className={cn('min-h-0 flex-1', fullBleed ? 'overflow-hidden' : 'overflow-y-auto px-6 pb-6')}>
+            <SettingsBody fullBleed={fullBleed}>
+              {isLoading ? (
+                fullBleed ? <MemoriesLoadingState /> : <SettingsSectionSkeleton rows={section === 'general' ? 3 : 1} />
+              ) : (
+                <SettingsSectionContent
+                  section={section}
+                  settings={settings}
+                  busy={isLoading || isSaving}
+                  billingEnabled={capabilities.billing}
+                  workspaceTabParam={params.get('workspace_tab')}
+                  updateSettings={updateSettings}
+                  onMemoriesHeaderStateChange={setMemoriesHeader}
+                  supportEmail={appShell.brand.supportEmail}
+                  registeredPanel={registeredPanel}
+                  sectionLabel={sectionLabel}
+                  extensionSettingsPanel={extensionSettingsPanel}
+                />
+              )}
+            </SettingsBody>
+          </div>
+        </section>
+      </div>
+    </DialogContent>
+  )
+}
+
+function SettingsBody({ fullBleed, children }: { fullBleed: boolean; children: ReactNode }) {
+  if (fullBleed) return <>{children}</>
+  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">{children}</div>
+}

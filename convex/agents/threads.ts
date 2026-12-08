@@ -114,6 +114,29 @@ export const setArchived = mutation({
   },
 })
 
+/**
+ * Discards a thread nobody has written in, for the This computer / Cloud switch. Unlike `remove` it refuses a thread
+ * with any message or an automation bound to it, so a client that judges "empty" before history has loaded can never
+ * delete real work. Returns false when refused; the caller then keeps the thread.
+ */
+export const discardEmpty = mutation({
+  args: { ...agentArgs, conversationId: v.id('conversations') },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const { viewer } = await visibleAgent(ctx, args)
+    const conversation = await ctx.db.get(args.conversationId)
+    if (conversation?.workspaceId !== args.workspaceId) throw new Error('THREAD_NOT_FOUND')
+    const message = await ctx.db.query('conversationMessages')
+      .withIndex('by_conversationId', q => q.eq('conversationId', args.conversationId)).first()
+    const automation = await ctx.db.query('automations')
+      .withIndex('by_conversationId_deletedAt', q => q.eq('conversationId', args.conversationId).eq('deletedAt', undefined))
+      .first()
+    if (message || automation) return false
+    await deleteAgentThread(ctx, { ...args, userId: viewer.userId })
+    return true
+  },
+})
+
 export const remove = mutation({
   args: { ...agentArgs, conversationId: v.id('conversations') },
   handler: async (ctx, args) => {

@@ -11,7 +11,7 @@ backend.
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
 | Desktop | `apps/desktop` | Electron | Mac app that loads the web app and adds OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |
-| Chrome extension | `apps/chrome` | Vite, MV3 side panel | Browser side panel chat with tab context and approvals |
+| Chrome extension | `apps/chrome` | Vite, MV3 side panel | Side panel that frames the web app, as desktop loads it, and adds "Add this page", current-tab sharing and browser control for agents; see `chrome-extension.md` |
 
 ## Rules
 
@@ -36,7 +36,7 @@ currently 1.4.5) is the package manager and script runner; every app still runs 
 runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 
 - `bun install` at the root installs web, `packages/*` and every app from `bun.lock`.
-  Workspaces: `packages/*`, `apps/admin`, `apps/chrome` (+ `apps/chrome/packages/*`),
+  Workspaces: `packages/*`, `apps/admin`, `apps/chrome`,
   `apps/desktop`, `apps/mobile`. No app has a lockfile of its own; `apps/desktop/agent-host-bundle`
   keeps an npm lockfile because it pins the published Agent Host the app ships, and
   `examples/` are standalone.
@@ -47,16 +47,40 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 - The native typechecker (`scripts/ci/typecheck-native.mjs`) is the same Bun, read from `packageManager`.
 - **Supply chain:** `minimumReleaseAge` (7 days) in `bunfig.toml`; install scripts run only
   for `trustedDependencies` in `package.json`; CI installs with `--frozen-lockfile`.
-  Overrides are top-level only (Bun has no nested or range-keyed overrides): pin a
-  vulnerable transitive by overriding the package that depends on it, or by an override of
-  the package itself when one version fits everyone.
+  An urgent security fix may skip the wait only with the owner's approval and a review of its code: list only that
+  package in `minimumReleaseAgeExcludes`, pin the exact version in `overrides`, and remove the entry when that version
+  is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others: adding
+  the cross-spawn override downgraded `undici8`.
+  Overrides can't be range-keyed. Prefer a parent update within its range, then a top-level
+  override when one version fits everyone. When a parent pins an exact vulnerable version and
+  other users need another major (as with `ws` 7.x for React Native), scope it:
+  `"convex": { "ws": "8.23.0" }`. Bun 1.4.5 accepts nested overrides in our lockfile, but any
+  install that re-resolves rewrites the whole lock, so edit `bun.lock` by hand (the overrides
+  block and the affected entries), then confirm `bun install --frozen-lockfile` and a plain
+  `bun install` leave it byte-identical.
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),
-  `bun run license:check` at the root and in `apps/desktop`. The desktop SBOM comes from the
+  `bun run license:check` at the root and in `apps/desktop`. On PRs, merge groups and pushes, CI sets
+  `AUDIT_BASE_SHA`: the audit fails only for high or critical problems the change adds, and warns about ones its base
+  already has, because blocking unrelated changes doesn't protect what is already deployed. A base that can't be read
+  fails. Without a base every problem fails: release checks, local runs, and `dependency-audit.yml`, which audits `main`
+  daily and stays red until each problem is fixed or has a dated exception. An affected version that the base doesn't have
+  counts as added, even if it replaces another one. Don't use an exception to get an
+  unrelated PR merged, and don't skip `minimumReleaseAge` without the owner's approval. The desktop SBOM comes from the
   same walk.
 - npm still publishes `@layernorm/overlay-agent-*` (trusted publishing with provenance);
-  `npm pack` and `npm publish` work in the Bun workspace.
+  `npm pack` and `npm publish` work in the Bun workspace. Each package's trusted publisher on
+  npmjs.com must name `LayerNorm` / `overlay` / `publish-agent-host.yml` / `Production` exactly
+  and allow `npm publish` (new ones allow only `npm stage publish`). npm can't edit one: delete
+  and recreate it, then publish within 2 days or it expires. A refused sign-in shows as a 404
+  on the upload; the reason is the `oidc` line in the publish step's verbose log. npm reviews an
+  upload before it is public, so wait for it before rerunning the workflow or moving the desktop pin.
+- **New host features ship web first.** Deploy the web version that accepts a new `LOCAL_TOOL_FEATURES` name before
+  publishing a host that reports it, then move the desktop pin. An older server rejects all of that host's local tools.
+- **Desktop host lockfile:** `apps/desktop/agent-host-bundle/package-lock.json` is npm's, so Bun's
+  7-day rule does not cover it. After a relock, check publish dates and lock anything younger
+  (except our own packages) to an older allowed version.
 
 ## Building, testing and releasing
 
@@ -65,11 +89,17 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 | Web | `bun run lint`, `bun run typecheck`, `node scripts/ci/run-all-tests.mjs` | `Security Checks` (every PR and merge group; required) | Native Vercel Git deployment from `main` (Vercel installs with Bun from `bun.lock`) |
 | Desktop | in `apps/desktop`: `bun run lint && bun run test && bun run build`, `bun run test:e2e` | `Desktop app` (`apps/desktop/**`, the bridge package, `bun.lock`) on macOS | `Desktop release (macOS)`: manual, from one full source SHA; publishes `desktop-v<version>` to this repository's Releases |
 | Mobile | `bun run --filter '@layernorm/overlay-agent-*' build` once, then in `apps/mobile`: `bun run check`, `node scripts/lint-mobile.cjs`, node tests, `bun run test:native-transcript`, `bunx expo export` + asset verification | `Mobile app` (`apps/mobile/**`, `packages/**`, `src/shared/**`, `src/features/automations/**`, `convex/**`, `bun.lock`) | EAS Build from `apps/mobile`: EAS installs the workspace with Bun (`bun` in `eas.json`); `eas-build-post-install` builds the agent packages and shared Markdown CSS |
-| Chrome | in `apps/chrome`: `bun run check` | `Chrome extension` (`apps/chrome/**`) | Built `dist/` loaded unpacked; no store release yet |
+| Chrome | in `apps/chrome`: `bun run check`; bridge contract: `bun run --cwd packages/overlay-chrome-bridge test` | `Chrome extension` (`apps/chrome/**`, `packages/overlay-chrome-bridge/**`, `bun.lock`) | Built `dist/` loaded unpacked (frames overlay.works; `VITE_OVERLAY_APP_ORIGIN` selects a preview or localhost); no store release yet |
 
-Every workflow installs through `.github/actions/ci-dependencies` (pinned Node.js, Bun from
-`package.json`, Bun's download cache, `bun install --frozen-lockfile`); signed desktop
-releases install without a restored cache.
+Monorepo installs go through `.github/actions/ci-dependencies` (Bun from `package.json`,
+Bun's download cache, `bun install --frozen-lockfile`). The action pins Node.js 22 to
+22.23.5 and Node.js 24 to 24.22.3. 22.23.5 bundles OpenSSL 3.5, which keeps Node's
+default key shares (`X25519MLKEM768` and `X25519`); do not float Node 22 or set
+`ecdhCurve` or a cipher list. Desktop release and preview recovery pass that same
+22.23.5 patch to `actions/setup-node`. Web and self-host images use `node:22.23.5`.
+`vercel.json` `services.*.runtime` accepts a lambda major such as `nodejs22.x`, not a
+patch, so it does not pin the function runtime; Vercel's Node 22 runtime already offers
+the hybrid. Signed desktop releases install without a restored cache.
 
 - Root lint (`eslint.config.mjs` ignores `apps/**`), typecheck (`tsconfig.json` excludes
   `apps`), the test runner (`scripts/ci/run-all-tests.mjs` skips `apps/desktop|mobile|chrome`),
@@ -81,7 +111,18 @@ releases install without a restored cache.
   `latest-mac.yml`. Desktop releases are therefore the only releases marked latest here; any
   other release must be created as a prerelease or with `--latest=false`. The workflow needs
   the `mac-release` environment (Apple signing and notarization secrets, `SENTRY_DSN`) and the
-  `release-publish` environment.
+  `release-publish` environment. The updater follows the release marked latest and does not
+  parse its tag, so `desktop-v<version>` works.
+- **Moving updates here (done 2026-11-29).** Desktop 0.7.1 went out in both repositories with the
+  same files: `desktop-v0.7.1` here and `v0.7.1` in the archived `LayerNorm/overlay-desktop`, where
+  apps up to 0.6.0 look. A real 0.6.0 app updated to 0.7.1, which then looks for updates here. Keep
+  `overlay-desktop` archived, with its releases and `v0.7.1` marked latest: older apps update
+  through it. Later releases go out only here. The download page reads this repository too and
+  drops `desktop-` from the version. 0.7.0 was published only here, before customers' apps looked
+  here.
+- **Test a desktop release before approving `release-publish`.** Publishing reaches customers at
+  once. Install the build's signed app and send a private thread message on a connected
+  subscription and on a connected API key.
 - **Mobile EAS builds** upload the repository from the root and build `apps/mobile`. Mobile's
   `scripts/prepare-eas-workspace.cjs` refuses to run outside the monorepo, so a mobile build
   always uses the same shared code as web at that commit.
@@ -97,14 +138,37 @@ releases install without a restored cache.
 - **Mobile transcript tests and streamed text.** Shared Markdown paces streamed text word
   by word, so mounted transcript tests that grow a response must wait for the viewport to
   settle (`waitForSettledViewport`) before reading pointer targets or scroll baselines.
-
-## Known gaps
-
-- The Chrome side panel imports `MessageList`, which `@overlay/chat-react` no longer
-  exports, so the extension does not typecheck or build. (Its React types now match web's
-  through the shared install.) Its workflow runs only on `apps/chrome/**` until it is ported.
+- **Mobile transcripts load in pages.** `services/messageWindow.ts` runs `src/shared/chat/message-window.ts`
+  over Convex: one subscription per loaded page, ended when the page unloads. Start a new one for each
+  thread, workspace and account. If any page can't be read, it clears every message. Read messages only
+  through it; `convexPagination.ts` loads everything, so it is for chat lists. `lib/transcriptPaging.ts`
+  decides what to load and keep, and both kinds of transcript use it. Offline copies save only the newest
+  run of pages. They aren't saved per account, and nothing reads them; don't show them until they are.
+- **Mobile rooms and agent threads use `TranscriptList`, not a FlatList.** A FlatList tracks rows by
+  number, so it mounts the wrong ones when a page above the reader unloads. In `TranscriptList`, every
+  loaded row keeps a box and only rows near the screen have content. A live reply, the row last tapped
+  and, with a screen reader on, every loaded row stay mounted.
+  iOS holds the reader's place (`maintainVisibleContentPosition`). But when content gets shorter, iOS
+  first limits its place to the new length, then moves it by the full change. Brief space after the last
+  row prevents this, so don't remove it without testing on iOS: React Native for web can't show the bug.
+- **Mobile tab bar and tool rows match the web.** On iOS 26 the tab bar stays clear (no blur, background
+  or shadow line) and never minimizes, because the minimized bar splits into two far-apart buttons and the
+  default bar paints a band its glass capsule crosses. Agent replies describe tool calls with
+  `describeToolCall` / `getDescriptiveToolLabel` from `@overlay/chat-core`, as one text line, never the raw
+  tool name or its JSON.
+- **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
+  exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
+  the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a
+  row from its `message-scroller-item`, because what is inside an undrawn row has a size it doesn't have
+  on the page. iOS web views don't hold the reader's place, so the transcript does.
+- **Mobile Search in thread** (`ThreadSearchSheet`) is in the menu of personal chats, agent threads,
+  channels and DMs. Results open the page around a message: `TranscriptList` takes a `target` and centres
+  it, and the personal chat's web view starts at the turn. Both highlight it for 2 seconds. A result in a
+  reply thread opens that thread, which has no search of its own because a room's search includes it.
 
 ## Feature parity
+
+Update the availability table in the root `README.md` when a surface is released or withdrawn.
 
 Mobile is a companion for workspaces that already exist (owner decision, 2026-11-27). It
 does not create workspaces, run the setup conversation or offer paid features: no plan
@@ -112,20 +176,29 @@ picker, prices or checkout. A paid workspace keeps its entitlements on mobile, a
 set up and pay on web or desktop. Accepting an invitation to an existing workspace is fine.
 
 Update this table when a feature lands on, or is removed from, any surface. "Web" means
-the desktop app too: it renders the web app, adding only the native rows marked below.
+the desktop app too: it renders the web app, adding only the native rows marked below. The
+Chrome side panel also renders the web app (`chrome-extension.md`), so it has every web row
+except the desktop-only ones; flows that leave Overlay (checkout, GitHub and Slack installs)
+open in a new tab there.
 
 | Feature | Web / Desktop | Mobile | Chrome |
 | --- | --- | --- | --- |
-| Agents and agent threads | Yes | Yes | No |
-| Chats (personal) | Yes | Yes | Side panel chat |
-| Rooms, channels and DMs | Yes | Yes | No |
-| Work (tasks) | Yes | Yes | No |
-| Files, notes and memories | Yes | Yes | No |
-| Automations | Yes | Yes | No |
-| Extensions / tools and MCP | Yes | Yes (Tools) | No |
-| Workspace and Personal modes | Yes | Yes | No |
+| Agents and agent threads | Yes | Yes | Yes |
+| Chats (personal) | Yes | Yes | Yes |
+| Rooms, channels and DMs | Yes | Yes | Yes |
+| Personal channels (one person and their agents) | Yes | Not yet | Yes |
+| Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
+| Work (tasks) | Yes | Yes | Yes |
+| Files, notes and memories | Yes | Yes | Yes |
+| Automations | Yes | Yes | Yes |
+| Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
+| Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | Desktop dictation | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
-| Browser tab context and actions | No | No | Yes |
+| Attach the current browser tab ("Add this page") | No | No | Yes |
+| Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
+| Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes (Settings → Browser); no screenshots, downloads, tab sharing, console or network yet |
 | This Mac (local computer), private threads, first-run setup | Desktop only | No | No |
-| Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | No |
+| Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
+| Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
+| Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |

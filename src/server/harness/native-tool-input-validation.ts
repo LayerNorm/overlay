@@ -68,7 +68,7 @@ function safeValidationIssues(error: unknown, schema: unknown): NativeInputIssue
 
 export function nativeToolInputFailure(toolName: string, error: unknown, schema: unknown) {
   const issues = safeValidationIssues(error, schema)
-  const guidance = toolName === 'computer_browser' || toolName === 'computer_open_url'
+  const guidance = toolName === 'computer_browser' || toolName === 'chrome_browser' || toolName === 'computer_open_url'
     ? 'Browser URLs must use HTTP or HTTPS. Serve local HTML over a verified HTTP(S) origin; file:// URLs are unsupported.'
     : 'Tool input does not match the expected fields. Correct the reported fields and try again.'
   const fields = issues.map(issue => `${issue.path.join('.') || 'input'} (${issue.code})`).join(', ')
