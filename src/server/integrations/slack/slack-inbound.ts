@@ -9,6 +9,8 @@ import { logger } from '@/server/observability/logger'
 import { getBaseUrl } from '@/server/web/app-url'
 import { startWorkspaceAgentTurns } from '@/server/agents/start-agent-turns'
 import { buildWorkspaceHref } from '@/shared/workspaces/routing'
+import { fallbackChatTitle } from '@/shared/chat/chat-title'
+import { generateChatTitle } from '@/server/chat/generate-chat-title'
 import { slackReplyWorkflow, type SlackReplyInput } from '@/server/workflows/slack-reply'
 import { postSlackEphemeral, type SlackBot, type SlackBotMessage, type SlackBotThread } from './slack-bot'
 
@@ -67,6 +69,8 @@ export type SlackAdmissionDependencies = {
     workspaceId: string; userId: string; conversationId: string; prompt: string; turnId: string
   }) => Promise<string>
   startDelivery?: (input: SlackReplyInput) => Promise<void>
+  /** Gives a thread Slack just created a generated title, like a thread started on the web. */
+  nameThread?: (args: { workspaceId: string; userId: string; conversationId: string; prompt: string }) => Promise<void>
 }
 
 const call = { throwOnError: true } as const
@@ -169,9 +173,17 @@ export async function startSlackRequest(args: {
   const thread = await (dependencies.resolveThread ?? ((resolve) => convex.mutation<{ conversationId: string; agentId: string; created: boolean }>(
     'integrations/slack:resolveThreadByServer', { serverSecret: getInternalApiSecret(), ...resolve }, call,
   ).then((value) => value!)))({
-    workspaceId: args.workspaceId, userId: args.userId, principalId: args.principalId, title: args.prompt.slice(0, 80), agentRole: args.agentRole, origin: args.origin,
+    workspaceId: args.workspaceId, userId: args.userId, principalId: args.principalId, title: fallbackChatTitle(args.prompt), agentRole: args.agentRole, origin: args.origin,
   })
   const threadUrl = slackThreadUrl(args.workspaceId, thread.conversationId, thread.agentId)
+  // Runs beside the turn and never fails the request: the first words stay as the title if it can't finish.
+  const naming = thread.created
+    ? (dependencies.nameThread ?? nameSlackThread)({
+      workspaceId: args.workspaceId, userId: args.userId, conversationId: thread.conversationId, prompt: args.prompt,
+    }).catch((error: unknown) => {
+      logger.warn('[slack] could not title a thread', { reason: error instanceof Error ? error.message.slice(0, 200) : 'unknown' })
+    })
+    : null
   try {
     const turnId = await (dependencies.startTurn ?? startSlackTurn)({
       workspaceId: args.workspaceId, userId: args.userId, conversationId: thread.conversationId, prompt: args.prompt, turnId: randomUUID(),
@@ -186,7 +198,17 @@ export async function startSlackRequest(args: {
   } catch (error) {
     // The thread exists, so the asker can open it and see the failure Overlay recorded there.
     throw new SlackRequestStartError(threadUrl, error)
+  } finally {
+    await naming
   }
+}
+
+/** Titles a new Slack thread the way the web titles one from its first message. */
+export async function nameSlackThread(args: { workspaceId: string; userId: string; conversationId: string; prompt: string }): Promise<void> {
+  const title = await generateChatTitle({ text: args.prompt, userId: args.userId, workspaceId: args.workspaceId })
+  await convex.mutation('chat/conversations:update', {
+    serverSecret: getInternalApiSecret(), userId: args.userId, workspaceId: args.workspaceId, conversationId: args.conversationId, title,
+  }, call)
 }
 
 export async function startSlackDelivery(input: SlackReplyInput): Promise<void> {

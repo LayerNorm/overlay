@@ -839,7 +839,7 @@ Every chat, agent-thread and automation-thread composer passes `queue` controls
 to the shared `ChatComposer`. While a response runs, Enter queues the draft and
 Cmd/Ctrl+Enter steers. The submit button becomes a queue button (`ListEnd`)
 when the draft has text and stays Stop when it is empty. A small "↵ queue · ⌘↵ steer"
-hint appears in the row under the box while there is a draft. Queued messages render in `ComposerQueueTray` directly
+hint appears inside the box, left of that button, while there is a draft, so typing never changes the composer's height. Queued messages render in `ComposerQueueTray` directly
 above the composer, with Steer now (Send now when idle), Edit and Remove on
 each row. Edit is disabled while the composer has text, so it never overwrites
 a draft.

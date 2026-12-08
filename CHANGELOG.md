@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Threads started from Slack now get a generated title like any other thread, instead of the first 80 characters of the message. While a reply runs, the queue and steer hint now sits inside the composer beside its button, so typing no longer pushes the composer up, and plans from earlier replies fold into a dropdown so only the running reply's plan stays open.
 - Fix prices in notes rendering as broken math: `$1M ARR … $100M` was read as one italic formula. Notes and shared notes now treat a `$` before a digit as a price unless the text after it holds real math, the same rule chat uses, and the next save stores those prices as plain text.
 - Sidebar page tooltips now open beside the icon instead of covering it, the More button opens its menu only on click, and pages inside the More menu no longer show tooltips that repeat their names.
 - Agents now change existing files by editing only the lines that change instead of rewriting whole files, which cuts the output they pay for. On a coding benchmark subset this lowered cost per task by about 9% with no loss in tasks solved.

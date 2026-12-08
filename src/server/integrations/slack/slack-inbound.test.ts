@@ -25,6 +25,7 @@ function deps(requester: SlackRequester | null) {
         return 'agent_turn_1'
       },
       startDelivery: async (input: { turnId: string }) => { calls.push('deliver:' + input.turnId) },
+      nameThread: async (args: { conversationId: string; prompt: string }) => { calls.push('name:' + args.conversationId + ':' + args.prompt) },
     },
   }
 }
@@ -50,7 +51,16 @@ test('a linked member starts a turn and its delivery', async () => {
   const { calls, dependencies } = deps(member)
   const result = await admitSlackMessage(inbound, dependencies as never)
   assert.deepEqual(result, { status: 'started', conversationId: 'conv_1', turnId: 'agent_turn_1' })
-  assert.deepEqual(calls, ['thread:C1', 'turn:what changed?', 'deliver:agent_turn_1'])
+  assert.deepEqual(calls, ['thread:C1', 'name:conv_1:what changed?', 'turn:what changed?', 'deliver:agent_turn_1'])
+})
+
+test('a new Slack thread gets a generated title; a reused one and a failed title change nothing', async () => {
+  const { calls, dependencies } = deps(member)
+  const reused = { ...dependencies, resolveThread: async () => ({ conversationId: 'conv_1', agentId: 'agent_1', created: false }) }
+  assert.equal((await admitSlackMessage(inbound, reused as never)).status, 'started')
+  assert.equal(calls.some(call => call.startsWith('name:')), false)
+  const failing = { ...dependencies, nameThread: async () => { throw new Error('TITLE_MODEL_DOWN') } }
+  assert.equal((await admitSlackMessage(inbound, failing as never)).status, 'started')
 })
 
 test('unlinked people, Slack Connect and unknown teams start nothing', async () => {
@@ -85,7 +95,7 @@ test('a question asked before linking runs once the same Slack user links', asyn
   } as never)
   assert.equal(result?.status, 'started')
   assert.deepEqual(keys, ['overlay:pending:T1:U1'])
-  assert.deepEqual(calls, ['thread:C1', 'turn:what changed?', 'deliver:agent_turn_1'])
+  assert.deepEqual(calls, ['thread:C1', 'name:conv_1:what changed?', 'turn:what changed?', 'deliver:agent_turn_1'])
 })
 
 test('nothing waiting, or a saved request from someone else, starts nothing', async () => {

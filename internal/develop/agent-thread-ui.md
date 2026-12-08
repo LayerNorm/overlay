@@ -155,6 +155,9 @@ Assignments tab: a saved Assignments tab opens Progress. Chats and channels have
 (`RoomViewTabs`) and their counts. The button is hidden when the host supplies
 its own right panel, as agent threads do; there People is in the ⋯ menu. Thread replies keep their own panel.
 
+- In the transcript, the plan at the end of a reply is open only while that reply runs or waits for an answer;
+  once it ends, `RunPlan` folds to its "Plan · x of y done" header, which opens it, so a thread with several
+  replies shows one open plan.
 - Progress shows each reply's `agentPlan`, newest first: the latest as a `RunPlan`,
   earlier ones folded with "x of y done". Below them, "Handed off" lists the
   thread's assignments and the subagents its replies started
