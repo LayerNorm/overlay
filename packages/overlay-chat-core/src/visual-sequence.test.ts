@@ -80,13 +80,43 @@ test('plan and question tools are not shown as work, but a wait is', () => {
   assert.deepEqual(blocks.map(block => block.kind === 'tool' ? block.name : block.kind), ['harness_wait', 'web_search'])
 })
 
-test('a call waiting for approval stays about to run in a settled reply, and settles when the turn fails', () => {
+const approvalCall = (invocation: Record<string, unknown>) => [{ type: 'tool-invocation', toolInvocation: {
+  toolCallId: 'mcp', toolName: 'call_mcp_tool', toolInput: { toolName: 'echo' }, ...invocation,
+} }]
+const stateOf = (invocation: Record<string, unknown>, options?: Parameters<typeof buildAssistantVisualSequence>[1]) => {
+  const [block] = buildAssistantVisualSequence(approvalCall(invocation), options)
+  return block?.kind === 'tool' ? block.state : undefined
+}
+
+test('a call waiting for approval is never running, done or failed, and one left waiting was not run', () => {
+  const waiting = { state: 'input-available', approvalStatus: 'requested' }
+  assert.equal(stateOf(waiting), 'approval-requested')
+  assert.equal(stateOf(waiting, { approvalsClosed: false }), 'approval-requested')
+  assert.equal(stateOf(waiting, { approvalsClosed: true }), 'output-denied')
+  for (const terminalState of ['error', 'cancelled', 'interrupted'] as const) {
+    assert.equal(stateOf(waiting, { terminalState }), 'output-denied')
+  }
+})
+
+test('decided calls show what happened, and one approved without a result is never shown as done', () => {
+  const approved = { state: 'input-available', approvalStatus: 'approved' }
+  assert.equal(stateOf(approved), 'input-available')
+  assert.equal(stateOf(approved, { terminalState: 'completed' }), 'input-available')
+  assert.equal(stateOf(approved, { terminalState: 'error' }), 'output-error')
+  assert.equal(stateOf(approved, { approvalsClosed: true }), 'output-error')
+  assert.equal(stateOf({ state: 'output-available', approvalStatus: 'requested' }), 'output-available')
+  assert.equal(stateOf({ state: 'output-denied', approvalStatus: 'denied' }), 'output-denied')
+  assert.equal(stateOf({ state: 'output-error' }, { approvalsClosed: true }), 'output-error')
+})
+
+// A personal chat's reply can read as completed while it waits, because its step is already saved.
+test('a call waiting for approval keeps waiting in a settled reply, and was not run when the turn fails', () => {
   const parts = [{ type: 'tool-invocation', toolInvocation: {
     toolCallId: 'read-1', toolName: 'computer_read_file', state: 'input-available', approvalStatus: 'requested',
     toolInput: { path: '/notes.txt' },
   } }]
   const waiting = buildAssistantVisualSequence(parts as never, { terminalState: 'completed' })
-  assert.equal(waiting.find((block) => block.kind === 'tool')?.state, 'input-available')
+  assert.equal(waiting.find((block) => block.kind === 'tool')?.state, 'approval-requested')
   const failed = buildAssistantVisualSequence(parts as never, { terminalState: 'error' })
-  assert.equal(failed.find((block) => block.kind === 'tool')?.state, 'output-error')
+  assert.equal(failed.find((block) => block.kind === 'tool')?.state, 'output-denied')
 })

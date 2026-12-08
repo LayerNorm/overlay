@@ -9,6 +9,19 @@ export const TOOL_UI_DONE_STATES = new Set([
   'completed',
 ])
 
+/** A call paused until a person decides. It isn't running, and it hasn't failed. */
+export const TOOL_AWAITING_APPROVAL_STATE = 'approval-requested'
+
+export function isToolRunning(state: string): boolean {
+  return !TOOL_UI_DONE_STATES.has(state) && state !== TOOL_AWAITING_APPROVAL_STATE && state !== 'input-error'
+}
+
+/** Said after the action on a call that hasn't run. Null for any other call. */
+export function toolNotRunNote(state: string | undefined): string | null {
+  if (state === TOOL_AWAITING_APPROVAL_STATE) return 'waiting for approval'
+  return state === 'output-denied' ? 'not run' : null
+}
+
 export const INTEGRATION_SERVICE_NAMES: Record<string, string> = {
   GMAIL: 'Gmail',
   GOOGLE_CALENDAR: 'Google Calendar',

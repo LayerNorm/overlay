@@ -10,7 +10,7 @@ import { cancelOutstandingAssignments } from '../collaboration/assignmentCoordin
 import { validateServerSecret } from '../lib/auth'
 import { getReadableRow } from '../lib/resourceScope'
 import { assertNativeThreadWritable } from '../lib/nativeThreadCompatibility'
-import { projectNativePersonalProgress } from '../lib/nativePersonalProgress'
+import { projectNativePersonalProgress, projectReconciledToolOutcomes } from '../lib/nativePersonalProgress'
 import { compactTranscriptSnapshot } from '@/shared/chat/compact-transcript-snapshot'
 import { reconcileToolInvocationOutcomes } from '@/shared/chat/tool-outcomes'
 import { readActivePublicStreams, transcriptStepHasOutput } from '../lib/publicStreamRead'
@@ -2010,6 +2010,7 @@ export const writeTranscriptStep = mutation({
         await ctx.storage.delete(existing.fullPersistenceStorageId)
       }
       await projectNativePersonalProgress(ctx, run, lineage[0]!.metadata, Number(sequenceMatch[1]))
+      await projectReconciledToolOutcomes(ctx, run, lineage[0]!.metadata, stored)
       return { persisted: true }
     }
     await ctx.db.insert('harnessTranscriptSteps', {

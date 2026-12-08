@@ -158,7 +158,7 @@ function boundedInteger(value: unknown, min: number, max: number): number | unde
 const CHAT_STATUSES = new Set<ChatTranscriptExchangeView['status']>([
   'idle', 'submitted', 'streaming', 'awaiting-approval', 'executing-tool', 'completed', 'interrupted', 'error', 'cancelled',
 ])
-const TOOL_STATES = new Set(['input-streaming', 'input-available', 'input-error', 'output-available', 'output-error', 'output-denied'])
+const TOOL_STATES = new Set(['input-streaming', 'input-available', 'input-error', 'approval-requested', 'output-available', 'output-error', 'output-denied'])
 
 function safeChatStatus(value: unknown, fallback: ChatTranscriptExchangeView['status'] = 'error'): ChatTranscriptExchangeView['status'] {
   return typeof value === 'string' && CHAT_STATUSES.has(value as ChatTranscriptExchangeView['status'])

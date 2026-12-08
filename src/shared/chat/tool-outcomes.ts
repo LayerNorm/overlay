@@ -121,7 +121,7 @@ function mergeOutcome(
  */
 export function resolveToolOutcomes(
   steps: readonly { toolCalls?: readonly unknown[]; toolResults?: readonly unknown[]; content?: readonly unknown[] }[],
-  options: { fullValues?: boolean } = {},
+  options: { fullValues?: boolean; awaitingApproval?: ReadonlySet<string> } = {},
 ): ReadonlyMap<string, ResolvedToolOutcome> {
   const formatError = options.fullValues ? toolErrorMessage : boundedToolError
   const failureOutput = (error: unknown, fallback?: string) => ({ success: false, error: formatError(error, fallback) })
@@ -225,6 +225,10 @@ export function resolveToolOutcomes(
 
   for (const [toolCallId, call] of calls) {
     if (outcomes.has(toolCallId) || call.providerExecuted === true) continue
+    if (options.awaitingApproval?.has(toolCallId)) {
+      outcomes.set(toolCallId, { state: 'pending', hasOutput: false, approvalStatus: 'requested' })
+      continue
+    }
     outcomes.set(toolCallId, {
       state: 'output-error',
       hasOutput: true,
@@ -267,7 +271,9 @@ export function reconcileToolInvocationOutcomes(
     const pendingOutcome = next.state === 'input-available'
       && (next.approvalStatus === 'requested' || next.approvalStatus === 'approved')
     if (!actualOutcome && !pendingOutcome) return part
-    const invocation: ToolRecord = { ...current, state: next.state, toolOutput: next.toolOutput }
+    const invocation: ToolRecord = { ...current, state: next.state }
+    if (next.toolOutput === undefined) delete invocation.toolOutput
+    else invocation.toolOutput = next.toolOutput
     for (const key of ['approvalStatus', 'approvalReason'] as const) {
       if (typeof next[key] === 'string') invocation[key] = next[key]
       else delete invocation[key]

@@ -1,6 +1,6 @@
 import type { AssistantVisualBlock, ChatExchangeStatus } from '@overlay/chat-core'
 import React from 'react'
-import { WorkingLine, hasRunningTool } from '../exchange/working-orb'
+import { WorkingLine, hasRunningTool, hasToolAwaitingApproval } from '../exchange/working-orb'
 
 const ACTIVE_EXCHANGE_STATUSES = new Set<ChatExchangeStatus>([
   'submitted',
@@ -47,7 +47,8 @@ export function responseLoadingPresentation(
 
 /**
  * The bottom of a live response between tool calls: a working orb and what the agent is doing ("Thinking",
- * "Writing the reply"). While a tool runs, that tool's row carries the orb instead, so nothing shows here.
+ * "Writing the reply"). While a tool runs, that tool's row carries the orb instead, so nothing shows here,
+ * nor while a call waits for approval.
  */
 export function ExchangeLoadingState({
   presentation,
@@ -56,6 +57,7 @@ export function ExchangeLoadingState({
   presentation: ExchangeLoadingPresentation
   blocks?: readonly AssistantVisualBlock[]
 }) {
-  if (!presentation.active || presentation.marker === 'none' || hasRunningTool(blocks)) return null
+  if (!presentation.active || presentation.marker === 'none' || hasRunningTool(blocks)
+    || hasToolAwaitingApproval(blocks)) return null
   return <WorkingLine blocks={blocks} />
 }

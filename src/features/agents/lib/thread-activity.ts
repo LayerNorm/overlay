@@ -61,8 +61,10 @@ export function threadActivity(messages: readonly ActivityMessage[]): ThreadActi
   const plans = agentMessages.flatMap((message): ReplyPlan[] => message.agentPlan?.length
     ? [{ messageId: message.id, createdAt: message.createdAt, steps: message.agentPlan, phase: planPhase(message) }]
     : []).reverse()
-  const calls = agentMessages.flatMap((message) =>
-    buildAssistantVisualSequence(message.parts).filter((block): block is ToolVisualBlock => block.kind === 'tool'))
+  const calls = agentMessages.flatMap((message) => buildAssistantVisualSequence(message.parts, {
+    // A private thread's turn ends when it asks, so its reply is marked as waiting instead of generating.
+    approvalsClosed: message.status !== 'generating' && !message.waiting,
+  }).filter((block): block is ToolVisualBlock => block.kind === 'tool'))
   const edits = new Map<string, ThreadEdit>()
   for (const call of calls) {
     if (call.state !== 'output-available') continue

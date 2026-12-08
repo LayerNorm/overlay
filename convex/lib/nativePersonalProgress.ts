@@ -6,6 +6,7 @@ import { ACTIVE_AGENT_RUN_STATUSES } from '@/shared/agents/agent-run'
 import { compactTranscriptSnapshot } from '@/shared/chat/compact-transcript-snapshot'
 import { withTranscriptPartIds } from '@/shared/chat/transcript-part-identity'
 import { joinStepTranscripts } from '@/shared/chat/step-text-join'
+import { reconcileToolInvocationOutcomes } from '@/shared/chat/tool-outcomes'
 
 const ACTIVE = new Set<string>(ACTIVE_AGENT_RUN_STATUSES)
 type Metadata = Pick<HarnessSnapshot, 'workflowRunId' | 'status' | 'policy' | 'executionGeneration'>
@@ -101,6 +102,26 @@ export async function projectNativePersonalProgress(
       receiptId: `model:${sequence}`,
       invocation: sequence,
     } } : {}),
+    updatedAt: Date.now(),
+  })
+}
+
+/**
+ * Shows a decision or result on a call whose step is already in the live reply. It changes only that call, so newer
+ * text and other calls' progress stay as they are.
+ */
+export async function projectReconciledToolOutcomes(
+  ctx: MutationCtx,
+  run: Doc<'harnessRuns'>,
+  metadata: Metadata,
+  persistence: HarnessTranscriptPersistence,
+) {
+  const target = await nativeDelivery(ctx, run, metadata)
+  if (!target?.message.parts) return
+  const reconciled = reconcileToolInvocationOutcomes({ content: '', parts: target.message.parts }, persistence)
+  if (!reconciled.changed) return
+  await ctx.db.patch(target.message._id, {
+    parts: reconciled.persistence.parts as NonNullable<Doc<'conversationMessages'>['parts']>,
     updatedAt: Date.now(),
   })
 }
