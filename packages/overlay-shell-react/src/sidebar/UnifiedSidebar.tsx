@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { Fragment, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
 import { Bell, ChevronRight, Ellipsis, Loader2, PanelLeft, Pin, Search, SlidersHorizontal } from 'lucide-react'
 import {
   Button,
@@ -54,10 +54,23 @@ export function groupMoreItems(
 
 /** Pages whose subviews are different views of one page, so they become header tabs. */
 const TAB_PANEL_KINDS = new Set(['work', 'files', 'notes', 'tools'])
-const MORE_CLOSE_DELAY_MS = 150
 
 
-export function NavRow({ item, collapsed, action }: { item: PrimaryRailItem; collapsed: boolean; action?: ReactNode }) {
+/** Sidebar page tooltips open beside the row, so they never cover the icon or its neighbours. */
+function SideTooltip({ label, children }: { label?: string; children: ReactNode }) {
+  if (!label) return children
+  return (
+    <DelayedTooltip label={label} side="right" sideOffset={8} className="flex w-full">
+      {children}
+    </DelayedTooltip>
+  )
+}
+
+/**
+ * One sidebar page. Its tooltip names the page when the rail is collapsed and adds the shortcut when it is not;
+ * `tooltip={false}` drops it where the name is already in view, as in the More menu.
+ */
+export function NavRow({ item, collapsed, action, tooltip = true }: { item: PrimaryRailItem; collapsed: boolean; action?: ReactNode; tooltip?: boolean }) {
   const { Link } = useShellAdapter()
   const Icon = item.pending ? Loader2 : item.icon
   const content = (
@@ -66,16 +79,17 @@ export function NavRow({ item, collapsed, action }: { item: PrimaryRailItem; col
       {collapsed ? null : <span>{item.label}</span>}
     </>
   )
+  const tooltipLabel = tooltip ? (collapsed ? item.label : item.title) : undefined
   const shared = {
     isActive: item.active,
     size: 'lg' as const,
-    title: collapsed ? item.label : item.title,
     'aria-current': item.active ? ('page' as const) : undefined,
     'data-tour': item.dataTour,
     className: collapsed ? 'justify-center px-0' : '[&>svg]:mx-1',
   }
   return (
     <SidebarMenuItem>
+      <SideTooltip label={tooltipLabel}>
       {item.href && !item.disabled ? (
         <SidebarMenuButton asChild {...shared}>
           <Link
@@ -95,6 +109,7 @@ export function NavRow({ item, collapsed, action }: { item: PrimaryRailItem; col
           {content}
         </SidebarMenuButton>
       )}
+      </SideTooltip>
       {item.badgeCount && !collapsed ? <SidebarMenuBadge>{badgeLabel(item.badgeCount)}</SidebarMenuBadge> : null}
       {action}
     </SidebarMenuItem>
@@ -102,8 +117,8 @@ export function NavRow({ item, collapsed, action }: { item: PrimaryRailItem; col
 }
 
 /**
- * More pages. Opens on hover with a short close delay; click, Enter and touch still open it. With `customization`,
- * each row can be pinned to the sidebar and the menu ends with Customize.
+ * More pages. Opens on click (or Enter), never on hover. Its rows show their names, so they have no tooltips. With
+ * `customization`, each row can be pinned to the sidebar and the menu ends with Customize.
  */
 export function MoreMenu({ groups, collapsed, items, customization }: {
   groups: ReadonlyArray<MoreItemGroup>
@@ -114,80 +129,36 @@ export function MoreMenu({ groups, collapsed, items, customization }: {
 }) {
   const [open, setOpen] = useState(false)
   const [customizing, setCustomizing] = useState(false)
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // A click right after hover opened the menu should keep it open, not toggle it shut.
-  const openedByHover = useRef(false)
-  // Closing because the pointer left must not hand focus back to the trigger, or its focus ring lingers.
-  const closedByHover = useRef(false)
-  const cancelClose = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current)
-    closeTimer.current = null
-  }
-  const scheduleClose = () => {
-    cancelClose()
-    closeTimer.current = setTimeout(() => changeOpen(false), MORE_CLOSE_DELAY_MS)
-  }
-  const changeOpen = (next: boolean) => {
-    if (!next) openedByHover.current = false
-    setOpen(next)
-  }
-  useEffect(() => cancelClose, [])
   if (groups.length === 0 && !customization) return null
   const activeItem = groups.flatMap((group) => group.items).find((item) => item.active)
   const label = 'More'
-  const hoverOpen = (event: React.PointerEvent) => {
-    if (event.pointerType !== 'mouse') return
-    cancelClose()
-    closedByHover.current = false
-    if (!open) openedByHover.current = true
-    setOpen(true)
-  }
-  const hoverClose = (event: React.PointerEvent) => {
-    if (event.pointerType !== 'mouse') return
-    closedByHover.current = true
-    scheduleClose()
-  }
   return (
     <SidebarMenuItem>
-      <Popover open={open} onOpenChange={changeOpen}>
-        <PopoverTrigger asChild>
-          <SidebarMenuButton
-            size="lg"
-            isActive={Boolean(activeItem)}
-            title={collapsed ? label : undefined}
-            aria-label={label}
-            data-tour="nav-more"
-            className={collapsed ? 'justify-center px-0' : '[&>svg]:mx-1'}
-            onPointerEnter={hoverOpen}
-            onPointerLeave={hoverClose}
-            onClick={(event) => {
-              if (!open || !openedByHover.current) return
-              openedByHover.current = false
-              event.preventDefault()
-            }}
-          >
-            <Ellipsis aria-hidden />
-            {collapsed ? null : (
-              <>
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                <ChevronRight aria-hidden className="text-(--muted-light)" />
-              </>
-            )}
-          </SidebarMenuButton>
-        </PopoverTrigger>
+      <Popover open={open} onOpenChange={setOpen}>
+        <SideTooltip label={collapsed && !open ? label : undefined}>
+          <PopoverTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              isActive={Boolean(activeItem)}
+              aria-label={label}
+              data-tour="nav-more"
+              className={collapsed ? 'justify-center px-0' : '[&>svg]:mx-1'}
+            >
+              <Ellipsis aria-hidden />
+              {collapsed ? null : (
+                <>
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <ChevronRight aria-hidden className="text-(--muted-light)" />
+                </>
+              )}
+            </SidebarMenuButton>
+          </PopoverTrigger>
+        </SideTooltip>
         <PopoverContent
           side="right"
           align="start"
           sideOffset={8}
           className={customization ? 'w-52 p-1' : 'w-48 p-1'}
-          onPointerEnter={hoverOpen}
-          onPointerLeave={hoverClose}
-          onOpenAutoFocus={(event) => { if (openedByHover.current) event.preventDefault() }}
-          onCloseAutoFocus={(event) => {
-            if (!closedByHover.current) return
-            closedByHover.current = false
-            event.preventDefault()
-          }}
         >
           <SidebarMenu>
             {groups.map((group, index) => (
@@ -200,8 +171,9 @@ export function MoreMenu({ groups, collapsed, items, customization }: {
                 {group.items.map((item) => (
                   <NavRow
                     key={item.id}
-                    item={{ ...item, onSelect: () => { changeOpen(false); item.onSelect() } }}
+                    item={{ ...item, onSelect: () => { setOpen(false); item.onSelect() } }}
                     collapsed={false}
+                    tooltip={false}
                     action={customization ? (
                       <SidebarMenuAction
                         showOnHover
@@ -222,7 +194,7 @@ export function MoreMenu({ groups, collapsed, items, customization }: {
                 {groups.length === 0 ? <li className="px-3 py-2 text-xs text-(--muted-light)">Every page is pinned to the sidebar.</li> : null}
                 <li role="separator" className="-mx-1 my-1 h-px bg-(--border)" />
                 <SidebarMenuItem>
-                  <SidebarMenuButton size="lg" className="text-(--muted) [&>svg]:mx-1" onClick={() => { changeOpen(false); setCustomizing(true) }}>
+                  <SidebarMenuButton size="lg" className="text-(--muted) [&>svg]:mx-1" onClick={() => { setOpen(false); setCustomizing(true) }}>
                     <SlidersHorizontal aria-hidden />
                     <span>Customize</span>
                   </SidebarMenuButton>
