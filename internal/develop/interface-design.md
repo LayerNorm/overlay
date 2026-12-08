@@ -261,6 +261,14 @@ animation. Touch/coarse input suppresses tooltips, including capability changes
 while mounted. Run `node scripts/qa/tooltip-interactions.mjs` for rendered
 association, cleanup, pointer and media-query checks in installed Chrome.
 
+Sidebar page rows (`NavRow`) and the More trigger use `DelayedTooltip` with
+`side="right"`, never a `title`, so the tooltip opens beside the icon instead of
+covering it. Collapsed rows show the page name; expanded rows show the name and
+its shortcut. Rows inside the More menu have no tooltip, because the name is
+already visible. As a rule, add a tooltip only to an icon-only control or to
+add something the row does not show (a shortcut, a disabled reason, a full
+path); never to repeat visible text, as on tool-call rows.
+
 ## Menus and rich popovers
 
 Import dropdown/popover primitives from `@overlay/ui` (or its `primitives`
@@ -544,7 +552,7 @@ never remounts form state.
 The default shell is one shadcn sidebar (`packages/overlay-shell-react/src/sidebar/UnifiedSidebar.tsx`): the brand, search and
 collapse controls, the Workspace | Personal mode switch (`ScopeToggle`, Workspace first; it is the only switch in this
 layout), the main pages with Files and
-Extensions under an Explore menu that opens on hover (click, Enter and touch also open it), then the current page's own
+Extensions under a More menu that opens on click or Enter, never on hover, then the current page's own
 rows and items, then the account. It reuses `useAppSidebarState`, so routes, scope persistence, badges and pending states
 match the classic layout. Subviews that are different views of one page (Work's List/Board/Timeline, Files categories,
 Extensions' Skills/MCPs/Connectors/Apps) are published through `pageSubviewStore` and rendered as header tabs by
@@ -833,7 +841,7 @@ Every chat, agent-thread and automation-thread composer passes `queue` controls
 to the shared `ChatComposer`. While a response runs, Enter queues the draft and
 Cmd/Ctrl+Enter steers. The submit button becomes a queue button (`ListEnd`)
 when the draft has text and stays Stop when it is empty. A small "↵ queue · ⌘↵ steer"
-hint appears in the row under the box while there is a draft. Queued messages render in `ComposerQueueTray` directly
+hint appears inside the box, left of that button, while there is a draft, so typing never changes the composer's height. Queued messages render in `ComposerQueueTray` directly
 above the composer, with Steer now (Send now when idle), Edit and Remove on
 each row. Edit is disabled while the composer has text, so it never overwrites
 a draft.

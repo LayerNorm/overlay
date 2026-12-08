@@ -154,8 +154,6 @@ const ChatComposerView = memo(function ChatComposerView({ viewProps }: { viewPro
                 Overlay can make mistakes.<span className="max-sm:hidden"> Check important info.</span>
               </p>
             ) : null)}
-            queueing={Boolean(viewProps.queue?.running && viewProps.hasComposerText)}
-            steerKey={steerShortcutLabel()}
             contextUsage={viewProps.contextUsage}
             controls={<>{viewProps.composerControls}{viewProps.modelControl}</>}
           />
@@ -286,11 +284,15 @@ function ComposerSend(props: ComposerViewProps & { disabledSend: boolean }) {
   return (
     <>
       {props.queue?.running && props.hasComposerText ? (
-        <DelayedTooltip label={`Queue (↵) · steer now (${steerShortcutLabel()}↵)`} side="top">
+        <>
+          {/* Inside the box, beside the button, so typing during a reply never changes the composer's height. */}
+          <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ queue · {steerShortcutLabel()}↵ steer</span>
+          <DelayedTooltip label={`Queue (↵) · steer now (${steerShortcutLabel()}↵)`} side="top">
           <Button variant="primary" size="icon" type="button" aria-label="Queue message" className="size-8 shrink-0 rounded-[10px]" onClick={props.queue.onQueueDraft}>
             <ListEnd size={17} strokeWidth={2} />
           </Button>
-        </DelayedTooltip>
+          </DelayedTooltip>
+        </>
       ) : (
         <DelayedTooltip label={props.isActiveLoading ? 'Stop generating' : 'Send (↵) · new line (⇧↵)'} side="top">
           <PromptInputSubmit
