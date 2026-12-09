@@ -1,3 +1,4 @@
+import type { LanguageModelV4FunctionTool } from '@ai-sdk/provider'
 import { createHarnessDiagnostic, stableHarnessDiagnosticId, type HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
 import { reportHarnessRetrying } from './harness-alerts'
 import { HARNESS_SILENT_TOOL_BATCHES } from './public-progress'
@@ -131,6 +132,17 @@ function activeModelTools(
       || (current.children.length > 0 && (name === 'harness_read_child'
         || (name === 'read_agent_reply' && current.policy.allowedToolIds.includes(name) && allowed.has(name))))
     : controls.has(name) || (current.policy.allowedToolIds.includes(name) && allowed.has(name)))
+}
+
+function withStableToolCatalog(
+  reference: HarnessModelReference | undefined,
+  activeTools: string[],
+  authorizedCatalog: () => LanguageModelV4FunctionTool[],
+): HarnessModelReference | undefined {
+  if (reference?.modelId !== 'openai/gpt-6.2-sol' || reference.purpose !== 'response'
+    || (!reference.native && !reference.personal)) return reference
+  const catalog = authorizedCatalog()
+  return catalog.length > activeTools.length ? { ...reference, openAIStableTools: { catalog } } : reference
 }
 
 function assertPreparedModelAuthority(
@@ -591,14 +603,11 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         const activeTools = activeModelTools(current, prepared.activeToolNames, tools, controls, complete)
         const pendingAnswerControls = complete && activeTools.length > 0
         const stepTools = commentaryInvocation ? [] : activeTools
-        let dispatchModel = prepared.model
-        if (dispatchModel?.modelId === 'openai/gpt-6.2-sol' && dispatchModel.purpose === 'response'
-          && (dispatchModel.native || dispatchModel.personal)) {
+        const dispatchModel = withStableToolCatalog(prepared.model, stepTools, () => {
           // Build this from current authority, even when the step itself may not call tools.
           const catalogNames = new Set(activeModelTools(current, prepared.activeToolNames, tools, controls, false))
-          const catalog = toolDefinitions.filter(tool => catalogNames.has(tool.name))
-          if (catalog.length > stepTools.length) dispatchModel = { ...dispatchModel, openAIStableTools: { catalog } }
-        }
+          return toolDefinitions.filter(tool => catalogNames.has(tool.name))
+        })
         return {
           system: prepared.instructions ?? buildHarnessStepInstructions(current, instructionContext),
           messages: prepared.messages.filter(message => message.role !== 'system'),
