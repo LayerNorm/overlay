@@ -395,12 +395,16 @@ test('API-key compatibility list excludes subscription credentials and preserves
   error = new Error('Denied')
   await assert.rejects(service.listProviderConnections(), (value) => value === error)
 })
-test('account photos never forward credentials to external or non-photo destinations', () => {
+test('identity photos forward credentials only to the app own API', () => {
   const { accountPhotoSource } = load('lib/settingsPhoto.ts')
   const base = 'https://isolated.invalid'
   assert.equal(accountPhotoSource('http://untrusted.invalid/pic', base, 'token'), null)
+  assert.equal(accountPhotoSource('https://user:pass@isolated.invalid/api/x', base, 'token'), null)
   assert.equal(accountPhotoSource('https://cdn.invalid/pic', base, 'token').headers, undefined)
-  assert.equal(accountPhotoSource('/api/other', base, 'token').headers, undefined)
+  assert.equal(accountPhotoSource('https://cdn.invalid/api/v1/account/profile/photo', base, 'token').headers, undefined)
+  assert.equal(accountPhotoSource('/static/pic.png', base, 'token').headers, undefined)
+  // Member photos and workspace icons are also private images on the app's own /api/ routes.
+  assert.equal(accountPhotoSource('/api/v1/workspaces/w/icon', base, 'token').headers.Authorization, 'Bearer token')
   assert.equal(
     accountPhotoSource('/api/v1/account/profile/photo?v=1', base, 'token').headers.Authorization,
     'Bearer token',
@@ -447,6 +451,7 @@ function views(h) {
     '@expo/ui/swift-ui/modifiers': new Proxy({}, { get: (_, key) => (...args) => ({ modifier: key, args }) }),
     '../knowledge/ResourceViews': { ResourceState: 'State' },
     '../shell/AgentAvatar': { AgentAvatar: 'AgentAvatar' },
+    '../identity/IdentityAvatar': { MemberAvatar: 'MemberAvatar' },
     './SettingsPrompts': { PushPrePrompt: 'PushPrePrompt' },
     '../../lib/nativeControls': { useSwitchTint: () => [] },
   })
