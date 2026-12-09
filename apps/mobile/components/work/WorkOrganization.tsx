@@ -21,6 +21,7 @@ import { useMode } from '../../contexts/ModeContext'
 import { subscribeAgents, type ShellAgent } from '../../services/shellService'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { secondary } from './WorkForms'
+import { FormSkeletonSection } from '../ui/FormSkeleton'
 
 type Directory = { agents: ShellAgent[]; viewerPrincipalId: string | null }
 
@@ -104,7 +105,7 @@ export function WorkOrganization({
           ) : !workspaceId ? (
             <Section footer={<Text>Choose a workspace to view its organization.</Text>}>{null}</Section>
           ) : !ready || !directory ? (
-            <Section footer={<Text>Loading…</Text>}>{null}</Section>
+            <FormSkeletonSection rows={5} />
           ) : (
             <>
               <Section title="Chief of staff" footer={chief ? undefined : <Text>No chief of staff is available in this scope.</Text>}>

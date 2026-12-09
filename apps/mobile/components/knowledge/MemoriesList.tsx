@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   StyleSheet,
@@ -23,6 +22,7 @@ import {
   bulkDeleteMemories,
 } from '../../services/knowledgeService'
 import type { MemoryRow } from '@overlay/app-core'
+import { SkeletonRows } from '../ui/Skeleton'
 
 type MemoryHeaderAction = 'new' | 'import' | 'selectMemories'
 
@@ -250,8 +250,8 @@ export function MemoriesList({
       {isLoading ? (
         <>
           {listHeader}
-          <View style={styles.centered}>
-            <ActivityIndicator color={theme.textSecondary} />
+          <View style={{ padding: 16 }}>
+            <SkeletonRows rows={8} />
           </View>
         </>
       ) : filtered.length === 0 ? (

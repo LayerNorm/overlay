@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   StyleSheet,
@@ -34,6 +33,7 @@ import {
   shareKnowledgeFile,
 } from '../../services/knowledgeService'
 import type { KnowledgeFile } from '@overlay/app-core'
+import { SkeletonRows } from '../ui/Skeleton'
 
 interface TreeNode extends KnowledgeFile {
   depth: number
@@ -408,8 +408,8 @@ export function FilesTree({
       {isLoading ? (
         <>
           {listHeader}
-          <View style={styles.centered}>
-            <ActivityIndicator color={theme.textSecondary} />
+          <View style={{ padding: 16 }}>
+            <SkeletonRows rows={8} avatar />
           </View>
         </>
       ) : tree.length === 0 ? (

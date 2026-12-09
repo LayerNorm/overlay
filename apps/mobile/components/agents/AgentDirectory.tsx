@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Image } from 'expo-image'
+import { List } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import type { AgentRecord } from '../../services/agentThreadService'
 import { api, subscribeConvex } from '../../services/convexClient'
@@ -79,13 +80,15 @@ const STATUS_LABEL: Record<Exclude<Status, null>, string> = {
   ready: 'Ready to review',
 }
 
-function QuickAgent({ agent, workspaceId, theme, dark, onOpen }: RowProps) {
+function QuickAgent({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowProps) {
   const { status, waiting } = useAgentStatus(workspaceId, agent.id)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${agent.name}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
+      accessibilityHint={onThreads ? 'Touch and hold to see its threads' : undefined}
       onPress={() => onOpen(agent)}
+      onLongPress={onThreads ? () => onThreads(agent) : undefined}
       style={({ pressed }) => ({ width: 93, paddingHorizontal: 4, alignItems: 'center', gap: 8, opacity: pressed ? 0.6 : 1 })}
     >
       <View>
@@ -132,15 +135,17 @@ type RowProps = {
   theme: Theme
   dark: boolean
   onOpen: (agent: AgentRecord) => void
+  onThreads?: (agent: AgentRecord) => void
 }
 
-function AgentRow({ agent, workspaceId, theme, dark, onOpen }: RowProps) {
+function AgentRow({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowProps) {
   const { status } = useAgentStatus(workspaceId, agent.id)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${agent.name}`}
       onPress={() => onOpen(agent)}
+      onLongPress={onThreads ? () => onThreads(agent) : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -169,6 +174,24 @@ function AgentRow({ agent, workspaceId, theme, dark, onOpen }: RowProps) {
           </View>
         ) : null}
       </View>
+      {onThreads ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${agent.name}'s threads`}
+          hitSlop={8}
+          onPress={() => onThreads(agent)}
+          style={({ pressed }) => ({
+            width: 36,
+            height: 36,
+            borderRadius: 18,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
+          })}
+        >
+          <List size={17} color={theme.foreground as string} strokeWidth={2} />
+        </Pressable>
+      ) : null}
     </Pressable>
   )
 }
@@ -184,6 +207,7 @@ export function AgentDirectoryView({
   theme,
   dark,
   onOpen,
+  onThreads,
   onCreate,
 }: {
   agents: AgentRecord[]
@@ -191,6 +215,7 @@ export function AgentDirectoryView({
   theme: Theme
   dark: boolean
   onOpen: (agent: AgentRecord) => void
+  onThreads?: (agent: AgentRecord) => void
   onCreate?: () => void
 }) {
   const { recent, remember } = useRecentAgents(workspaceId)
@@ -229,7 +254,7 @@ export function AgentDirectoryView({
           contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 12, paddingBottom: 20, gap: 0 }}
         >
           {quick.map((agent) => (
-            <QuickAgent key={agent.id} agent={agent} workspaceId={workspaceId} theme={theme} dark={dark} onOpen={open} />
+            <QuickAgent key={agent.id} agent={agent} workspaceId={workspaceId} theme={theme} dark={dark} onOpen={open} onThreads={onThreads} />
           ))}
         </ScrollView>
       ) : null}
@@ -239,7 +264,7 @@ export function AgentDirectoryView({
         </T>
       ) : null}
       {ordered.map((agent) => (
-        <AgentRow key={agent.id} agent={agent} workspaceId={workspaceId} theme={theme} dark={dark} onOpen={open} />
+        <AgentRow key={agent.id} agent={agent} workspaceId={workspaceId} theme={theme} dark={dark} onOpen={open} onThreads={onThreads} />
       ))}
       {onCreate ? (
         <Pressable

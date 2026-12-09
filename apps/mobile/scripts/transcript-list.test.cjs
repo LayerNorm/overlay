@@ -138,6 +138,7 @@ test.before(async () => {
         export const ScrollView = HeldScrollView
         export const AccessibilityInfo = {
           isScreenReaderEnabled: async () => location.hash.includes('screen-reader'),
+          isReduceMotionEnabled: async () => false,
           addEventListener: () => ({ remove() {} }),
         }
       ` }))

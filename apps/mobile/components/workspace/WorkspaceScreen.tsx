@@ -26,6 +26,7 @@ import {
   Menu,
   Picker,
   ProgressView,
+  RNHostView,
   Section,
   Spacer,
   Text,
@@ -51,6 +52,7 @@ import type {
   WorkspaceSharingPolicy,
 } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
+import { WorkspaceLogo } from '../identity/IdentityAvatar'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -237,10 +239,23 @@ function WorkspaceHome() {
 
   return (
     <Page title={activeWorkspace?.name ?? 'Workspace'} confirmation={confirmation} onCloseConfirmation={() => setConfirmation(null)}>
+      {activeWorkspace ? (
+        <Section>
+          <HStack spacing={14}>
+            <RNHostView matchContents>
+              <WorkspaceLogo workspace={activeWorkspace} size={48} />
+            </RNHostView>
+            <VStack alignment="leading" spacing={2}>
+              <Text modifiers={[font({ size: 17, weight: 'semibold' }), lineLimit(1)]}>{activeWorkspace.name}</Text>
+              <Text modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), lineLimit(1)]}>
+                {isOrganization ? 'Team workspace' : 'Personal workspace'}
+              </Text>
+            </VStack>
+            <Spacer />
+          </HStack>
+        </Section>
+      ) : null}
       <Section>
-        <LabeledContent label="Type">
-          <Text>{isOrganization ? 'Team workspace' : 'Personal workspace'}</Text>
-        </LabeledContent>
         {role ? (
           <LabeledContent label="Your role">
             <Text>{sentence(role)}</Text>

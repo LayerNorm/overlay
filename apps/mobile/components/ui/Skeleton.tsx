@@ -46,7 +46,7 @@ export function Skeleton({
   style,
 }: {
   width?: DimensionValue
-  height?: number
+  height?: DimensionValue
   radius?: number
   style?: StyleProp<ViewStyle>
 }) {
@@ -113,6 +113,39 @@ export function CardSkeleton({ cards = 4 }: { cards?: number }) {
           <View style={{ flex: 1, gap: 8 }}>
             <Skeleton width={WIDTHS[(index + 2) % WIDTHS.length]} height={14} />
             <Skeleton width="44%" height={11} radius={5} />
+          </View>
+        </View>
+      ))}
+    </SkeletonGroup>
+  )
+}
+
+/** Square tiles (generated outputs, images). */
+export function GridSkeleton({ tiles = 9, columns = 3 }: { tiles?: number; columns?: number }) {
+  return (
+    <SkeletonGroup style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 }}>
+      {Array.from({ length: tiles }, (_, index) => (
+        <Skeleton key={index} width={`${100 / columns - 1.2}%`} height="auto" radius={8} style={{ aspectRatio: 1 }} />
+      ))}
+    </SkeletonGroup>
+  )
+}
+
+/** A settings page loading: inset grouped rows like the native form. */
+export function GroupedListSkeleton({ sections = 2, rows = 4 }: { sections?: number; rows?: number }) {
+  const { theme } = useTheme()
+  return (
+    <SkeletonGroup style={{ gap: 26 }}>
+      {Array.from({ length: sections }, (_, section) => (
+        <View key={section} style={{ gap: 8 }}>
+          <Skeleton width="30%" height={10} radius={5} style={{ marginLeft: 16 }} />
+          <View style={{ borderRadius: 18, borderCurve: 'continuous', backgroundColor: theme.surface, paddingHorizontal: 16 }}>
+            {Array.from({ length: rows }, (_, row) => (
+              <View key={row} style={{ height: 50, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Skeleton width={22} height={22} radius={6} />
+                <Skeleton width={WIDTHS[(row + section) % WIDTHS.length]} height={13} style={{ flexShrink: 1 }} />
+              </View>
+            ))}
           </View>
         </View>
       ))}

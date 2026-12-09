@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   SectionList,
   StyleSheet,
@@ -20,6 +19,7 @@ import { useTheme } from '../../hooks/useTheme'
 import { GlassSurface } from '../ui/GlassSurface'
 import { loadNotesIndex, createNote, deleteNote } from '../../services/noteStorage'
 import type { NoteMeta } from '../../services/types'
+import { SkeletonRows } from '../ui/Skeleton'
 
 type Section = {
   title: string
@@ -243,8 +243,8 @@ export function NotesScreen(): React.ReactElement {
       {/* Main Content */}
       <View style={styles.content}>
         {isLoading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator color={theme.textSecondary} />
+          <View style={{ padding: 20 }}>
+            <SkeletonRows rows={8} />
           </View>
         ) : filteredNotes.length === 0 ? (
           <View style={styles.emptyState}>

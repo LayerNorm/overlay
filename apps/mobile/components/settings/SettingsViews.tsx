@@ -1,6 +1,6 @@
 import { useSwitchTint } from '../../lib/nativeControls'
 import React, { useState } from 'react'
-import { ActivityIndicator, Image as RNImage, Text as RNText, ScrollView, View } from 'react-native'
+import { Image as RNImage, Text as RNText, ScrollView, View } from 'react-native'
 import { Stack } from 'expo-router'
 import {
   Button,
@@ -39,6 +39,7 @@ import type {
 } from '@overlay/workspace-contracts'
 import { ResourceState } from '../knowledge/ResourceViews'
 import type { BannerPreferences, BannerCategory } from '../../services/bannerPreferencesService'
+import { GroupedListSkeleton } from '../ui/Skeleton'
 
 export const SETTINGS_PAGES = [
   ['memories', 'Memories', 'sparkles'],
@@ -238,9 +239,9 @@ export function SettingsView({
     return (
       <>
         {screen}
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}>
-          <ActivityIndicator color={theme.muted as string} />
-        </View>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false} style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: 16 }}>
+          <GroupedListSkeleton />
+        </ScrollView>
       </>
     )
   if (blocked) return plain(<ResourceState theme={theme} error={error ?? undefined} onRetry={onRetry} />)
