@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { Check, CircleAlert, LoaderCircle, MessageCircleQuestion, Square } from 'lucide-react-native'
@@ -19,7 +19,7 @@ const ICONS = { working: LoaderCircle, needs_input: MessageCircleQuestion, ready
 /** Web's sidebar status mark: only unreviewed or live work shows one. */
 function ThreadStatus({ status }: { status?: ThreadActivityStatus }) {
   const { theme } = useTheme()
-  const spin = useRef(new Animated.Value(0)).current
+  const [spin] = useState(() => new Animated.Value(0))
   const [reduced, setReduced] = useState(true)
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced)
@@ -87,7 +87,7 @@ export function AgentThreadsSheet({
   const threads = bundle?.threads ?? []
   const active = threads.filter((thread) => !thread.archivedAt)
   const archived = threads.filter((thread) => thread.archivedAt)
-  const now = Date.now()
+  const [now, setNow] = useState(() => Date.now())
   const row = (thread: Thread, index: number) => {
     const status = statuses.get(thread.conversationId)
     const current = thread.conversationId === currentId
@@ -137,7 +137,7 @@ export function AgentThreadsSheet({
   }
   const card = { borderRadius: 18, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle, overflow: 'hidden' } as const
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => setNow(Date.now())} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: theme.background }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 }}>
           <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={28} />
