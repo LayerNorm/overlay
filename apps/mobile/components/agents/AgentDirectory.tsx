@@ -186,10 +186,10 @@ function AgentRow({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowPro
             borderRadius: 18,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
+            backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
           })}
         >
-          <List size={17} color={theme.foreground as string} strokeWidth={2} />
+          <List size={18} color={theme.muted as string} strokeWidth={1.9} />
         </Pressable>
       ) : null}
     </Pressable>
