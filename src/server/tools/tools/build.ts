@@ -53,6 +53,7 @@ import {
 import { executeChromeBrowser } from './browser-executes'
 import { executeListChats, executeReadChat } from './chats-executes'
 import {
+  CLOUD_COMMAND_OUTPUT_DEFAULT_CHARS,
   executeComputerExec,
   executeComputerBrowser,
   executeComputerInput,
@@ -1067,7 +1068,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           .optional()
           .describe('Max run time in ms (default 60s, max 5m)'),
         maxOutputChars: commandOutputLimitSchema.optional()
-          .describe('Most characters of output to return, stdout and stderr together (default 40000)'),
+          .describe(`Most characters of output to return, stdout and stderr together (cloud default ${CLOUD_COMMAND_OUTPUT_DEFAULT_CHARS}, local default 40000)`),
         target: computerTargetSchema,
       }),
       ...(options.computerApprovalContext !== undefined

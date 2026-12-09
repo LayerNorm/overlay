@@ -138,13 +138,13 @@ test('checkpoints separate stale narrative from chronological exact-resource obs
 
   const working = JSON.parse(buildHarnessWorkingContext(state)) as {
     unverifiedNarrative: string
-    authoritativeCheckpoint: ReturnType<typeof buildHarnessCheckpoint>
+    observations: ReturnType<typeof buildHarnessCheckpoint>['evidence']
   }
   expect(working.unverifiedNarrative).toBe('0 pages processed.')
-  expect(working.authoritativeCheckpoint.evidence.map(item => item.id)).toEqual([
+  expect(working.observations.map(item => item.id)).toEqual([
     'tool:failed-render', 'tool:successful-render',
   ])
-  expect(working.authoritativeCheckpoint.evidence[1]).toMatchObject({
+  expect(working.observations[1]).toMatchObject({
     verdict: 'observed', resource: { id: 'file-1', revision: 'rev-7', page: 1 },
   })
   expect(buildHarnessInstructions('Surface instructions')).toContain(HARNESS_EVIDENCE_POLICY)
@@ -164,7 +164,9 @@ test('bounded checkpoints remain valid JSON and report omitted evidence for look
   expect(JSON.parse(serialized).omittedEvidenceCount).toBeGreaterThan(0)
   expect(JSON.parse(serialized).evidenceLookup).toBe('harness_read_evidence')
   const working = JSON.parse(buildHarnessWorkingContext(state))
-  expect(working.observations).toHaveLength(working.authoritativeCheckpoint.evidence.length)
+  expect(working.observations).toHaveLength(buildHarnessCheckpoint(state).evidence.length)
+  expect(working.omittedEvidenceCount).toBeGreaterThan(0)
+  expect(working.authoritativeCheckpoint).toBeUndefined()
 
   const longText = recordHarnessEvidence(make(false), {
     id: 'tool:long-text', kind: 'tool_result', source: 'read',
@@ -223,4 +225,10 @@ test('a continuation with no plan never implies that plan steps were done', () =
   })
   expect(instructions).toContain('Only work shown in the observations has been done')
   expect(instructions).not.toContain('remaining plan steps')
+})
+
+test('can point to the verified current request without duplicating it in working state', () => {
+  const state = make(false)
+  expect(JSON.parse(buildHarnessWorkingContext(state)).goal).toBe(state.goal)
+  expect(JSON.parse(buildHarnessWorkingContext(state, true)).goal).toBeUndefined()
 })

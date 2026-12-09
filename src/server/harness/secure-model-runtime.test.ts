@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { createOpenAI } from '@ai-sdk/openai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { APICallError, StreamProviderError } from 'ai'
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
@@ -26,6 +27,55 @@ const nativeReference: HarnessModelReference = { modelId: 'openai/gpt-4.1-mini',
 } }
 
 beforeEach(() => { vi.resetAllMocks(); mocks.confirmed.mockReturnValue(false) })
+
+const functionTool = (name: string) => ({ type: 'function' as const, name, inputSchema: { type: 'object' as const } })
+
+test('the native Sol catalog serializes separately from its allowed tools', async () => {
+  const read = functionTool('read')
+  const write = functionTool('write')
+  let body: Record<string, unknown> | undefined
+  const provider = createOpenAI({
+    apiKey: 'fixture-key',
+    fetch: async (_input, init) => {
+      body = JSON.parse(String(init?.body))
+      return new Response(JSON.stringify({ error: { message: 'Captured request' } }), { status: 400 })
+    },
+  }).responses('gpt-6.2-sol')
+  mocks.model.mockResolvedValue(provider)
+  await expect(secureModelDoStream({
+    ...nativeReference, modelId: 'openai/gpt-6.2-sol', purpose: 'response', openAIStableTools: { catalog: [read, write] },
+  }, { prompt: [], tools: [read] })).rejects.toMatchObject({ name: 'HarnessModelFailure' })
+  expect(body).toMatchObject({
+    tools: [{ type: 'function', name: 'read' }, { type: 'function', name: 'write' }],
+    tool_choice: { type: 'allowed_tools', mode: 'auto', tools: [{ type: 'function', name: 'read' }] },
+  })
+})
+
+test('stable Sol tools preserve the provider call restrictions and reject a disabled tool emitted by the provider', async () => {
+  const allowed = functionTool('allowed')
+  const disabled = functionTool('disabled')
+  const catalog = [allowed, disabled]
+  const selected = { ...nativeReference, modelId: 'openai/gpt-6.2-sol', purpose: 'response' as const, openAIStableTools: { catalog } }
+  const provider = new MockLanguageModelV4({ provider: 'openai.responses', doStream: async () => ({
+    stream: new ReadableStream<LanguageModelV4StreamPart>({ start(controller) {
+      controller.enqueue({ type: 'tool-call', toolCallId: 'fixture', toolName: 'disabled', input: '{}' })
+      controller.close()
+    } }),
+  }) })
+  mocks.model.mockResolvedValue(provider)
+  const options = { prompt: [], tools: [allowed], providerOptions: { gateway: { zeroDataRetention: true } } }
+  const restricted = await secureModelDoStream(selected, { ...options, toolChoice: { type: 'required' } })
+  await expect(restricted.stream.getReader().read()).rejects.toThrow(/disabled on this step/)
+  expect(provider.doStreamCalls[0]).toMatchObject({
+    tools: catalog,
+    providerOptions: { gateway: { zeroDataRetention: true }, openai: { allowedTools: { toolNames: ['allowed'], mode: 'required' } } },
+  })
+  const disabledStep = await secureModelDoStream(selected, { prompt: [], toolChoice: { type: 'none' } })
+  await expect(disabledStep.stream.getReader().read()).rejects.toThrow(/disabled on this step/)
+  expect(provider.doStreamCalls[1]).toMatchObject({ tools: catalog, toolChoice: { type: 'none' } })
+  expect(provider.doStreamCalls[1]?.providerOptions?.openai?.allowedTools).toBeUndefined()
+  expect(options.tools).toEqual([allowed])
+})
 
 test.each([
   [secureModelDoStream, reference], [secureModelDoGenerate, reference],

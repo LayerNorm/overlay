@@ -1306,6 +1306,8 @@ export async function executeComputerPublishFile(
   })
 }
 
+export const CLOUD_COMMAND_OUTPUT_DEFAULT_CHARS = 8_000
+
 export async function executeComputerExec(
   options: OverlayToolsOptions,
   input: { command: string; cwd?: string; timeoutMs?: number; maxOutputChars?: number; target?: ComputerTarget },
@@ -1339,9 +1341,12 @@ export async function executeComputerExec(
         timeoutMs,
       })
       const ran = await handle.wait()
-      const limited = limitCommandOutput(ran, input.maxOutputChars)
+      const limited = limitCommandOutput(ran, input.maxOutputChars ?? CLOUD_COMMAND_OUTPUT_DEFAULT_CHARS)
       const outputPath = limited.truncated ? await saveCloudCommandOutput(instance, ran) : undefined
-      return { ...ran, ...limited, outputPath }
+      // If the log cannot be saved, keep the previous default excerpt so details stay available.
+      const excerpt = limited.truncated && !outputPath && input.maxOutputChars === undefined
+        ? limitCommandOutput(ran) : limited
+      return { ...ran, ...excerpt, outputPath }
     }, timeoutMs + COMMAND_OUTPUT_SAVE_TIMEOUT_MS)
     return {
       success: result.exitCode === 0,

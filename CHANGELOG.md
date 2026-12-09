@@ -5,6 +5,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - Fix the issues from the Aikido security scan: the GitHub, Slack and sign-in redirects can no longer send someone to another site (a return path like `/\evil.example` slipped through GitHub connect), and vulnerable copies of samlify, vite, xmldom, Tiptap, ProseMirror, the MCP SDK, Electron (now 43), expo-file-system, Next.js, Convex, DOMPurify, node-forge and the desktop Agent Host's cross-spawn are upgraded.
+- Agents can group plan updates, send less repeated context, and return shorter cloud command excerpts with a link to the saved output. The completion check verifies requested entry points and independent failure cases in one pass.
 - On iPhone, each agent's threads button on the Agents tab is now a plain list icon instead of a filled circle, so the list reads more quietly.
 - Reopening the desktop app while signed out now shows the Welcome screen instead of an empty guest workspace with a sign-in popup: the server sends the app's signed-out window home before any workspace page loads.
 - More iPhone polish: Work, Files, Notes, Settings, Tools and Archived load with placeholders shaped like their content instead of spinners, each agent on the Agents tab opens its list of threads, the Workspace page shows the workspace's logo, and threads fade in already scrolled to the newest message instead of drawing at the top and jumping.
