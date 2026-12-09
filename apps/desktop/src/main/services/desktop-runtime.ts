@@ -411,7 +411,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'window.setBadgeCount': ({ count }) => {
     app.setBadgeCount(count)
   },
-  'auth.signIn': ({ force }) => startWebShellSignIn(force),
+  'auth.signIn': ({ force, signUp }) => startWebShellSignIn(force, signUp),
   'auth.signedOut': () => clearNativeSession(),
   'hotkeys.list': () => ({ ...keys }),
   'hotkeys.set': ({ id, accelerator }) => registerShortcut(id, accelerator),

@@ -108,6 +108,15 @@ test('a query containing an external URL stays inside the local return path', as
   assert.equal(location.searchParams.get('redirect'), destination)
 })
 
+test("the desktop app's Create an account opens sign-up with the same return path", async () => {
+  process.env.AUTH_PROVIDER = 'workos'
+  const response = await proxy(new NextRequest(origin + '/account?desktop_code_challenge=pkce-fixture&sign_up=1'))
+  assert.equal(response.status, 307)
+  const location = new URL(response.headers.get('location')!)
+  assert.equal(location.pathname, '/auth/sign-up')
+  assert.equal(location.searchParams.get('redirect'), '/account?desktop_code_challenge=pkce-fixture')
+})
+
 test('signed-out handle routes preserve a local return path and query', async () => {
   process.env.AUTH_PROVIDER = 'workos'
   const response = await proxy(new NextRequest(origin + '/w/acme-labs/agents/agent_1?tab=activity'))

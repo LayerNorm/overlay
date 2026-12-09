@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, LogOut } from 'lucide-react'
+import { ArrowLeft, LogOut, SquareArrowOutUpRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { AccountMessageBanner } from '@overlay/modules-react/settings'
 import { BrandLockup } from '@/components/brand/BrandLockup'
@@ -22,9 +22,19 @@ export function AccountPageContent() {
   const searchParams = useSearchParams()
   const billing = useAccountBillingState()
   const sessionCheckComplete = useSessionCheckOnMount(isAuthenticated, isLoading, refreshSession)
-  const { accountSignInHref, handleOpenInApp } = useAccountHandoffs({ searchParams, isAuthenticated, currentUserId: user?.id ?? null, sessionCheckComplete, billing })
+  const { accountSignInHref, handleOpenInApp, desktopSignInDone, reopenDesktop } = useAccountHandoffs({ searchParams, isAuthenticated, currentUserId: user?.id ?? null, sessionCheckComplete, billing })
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
+
+  // The desktop app opened this tab to sign in. Once it is handed back, the tab only says where to go next.
+  if (desktopSignInDone) return <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <header className="px-6 py-6 sm:px-10"><BrandLockup className="text-2xl" /></header>
+    <main className="flex flex-1 flex-col items-center justify-center px-6 pb-32 text-center">
+      <h1 className="text-2xl font-semibold tracking-tight">You&rsquo;re signed in</h1>
+      <p className="mt-2 max-w-[340px] text-sm text-muted-foreground">Overlay is opening on your computer. You can close this tab.</p>
+      <Button variant="secondary" className="mt-8" onClick={reopenDesktop}><SquareArrowOutUpRight className="size-4" />Open Overlay</Button>
+    </main>
+  </div>
 
   return <div className="min-h-dvh bg-background text-foreground">
     <header className="flex items-center justify-between px-6 py-6 sm:px-10"><BrandLockup className="text-2xl" /><Button asChild variant="ghost" size="sm"><Link href="/app"><ArrowLeft className="size-4" />Back to app</Link></Button></header>

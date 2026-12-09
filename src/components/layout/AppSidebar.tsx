@@ -16,7 +16,7 @@ import {
   SecondaryPanelResourceList,
   SidebarBrandLink,
 } from './sidebar/AppSidebarChrome'
-import { signOutToLanding } from './sidebar/appSidebarNav'
+import { signOutToHome } from './sidebar/appSidebarNav'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
@@ -205,7 +205,7 @@ export default function AppSidebar({
       extraItems={accountActions(s.closeAccountMenus)}
       onSignOut={() => {
         s.closeAccountMenus()
-        void signOutToLanding()
+        void signOutToHome()
       }}
     />
   )
@@ -216,7 +216,7 @@ export default function AppSidebar({
       itemPaddingClass="py-2.5"
       onSignOut={() => {
         closeMobileAccountMenus()
-        void signOutToLanding()
+        void signOutToHome()
       }}
     />
   )
