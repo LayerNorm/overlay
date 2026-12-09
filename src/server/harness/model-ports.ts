@@ -308,7 +308,13 @@ export function createHarnessModelPorts(input: {
       // Keep the cached prefix stable: fixed instructions in the system prompt,
       // the working state as one trailing message (see prompt-cache.ts).
       const instructions = request.instructionContext.instructions
-      messages = [...messages, harnessStateMessage(buildHarnessStepStateMessage(state, request.instructionContext))]
+      const latestUser = messages.findLast(message => message.role === 'user')
+      const goalInPrompt = latestUser?.role === 'user' && (
+        typeof latestUser.content === 'string' ? latestUser.content === state.goal
+          : latestUser.content.length === 1 && latestUser.content[0]?.type === 'text'
+            && latestUser.content[0].text === state.goal
+      )
+      messages = [...messages, harnessStateMessage(buildHarnessStepStateMessage(state, request.instructionContext, goalInPrompt))]
       const prepared = await prepare({
         modelId: input.modelId,
         receiptId: request.receiptId,

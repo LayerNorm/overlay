@@ -590,14 +590,23 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         observedState = current
         const activeTools = activeModelTools(current, prepared.activeToolNames, tools, controls, complete)
         const pendingAnswerControls = complete && activeTools.length > 0
+        const stepTools = commentaryInvocation ? [] : activeTools
+        let dispatchModel = prepared.model
+        if (dispatchModel?.modelId === 'openai/gpt-6.2-sol' && dispatchModel.purpose === 'response'
+          && (dispatchModel.native || dispatchModel.personal)) {
+          // Build this from current authority, even when the step itself may not call tools.
+          const catalogNames = new Set(activeModelTools(current, prepared.activeToolNames, tools, controls, false))
+          const catalog = toolDefinitions.filter(tool => catalogNames.has(tool.name))
+          if (catalog.length > stepTools.length) dispatchModel = { ...dispatchModel, openAIStableTools: { catalog } }
+        }
         return {
           system: prepared.instructions ?? buildHarnessStepInstructions(current, instructionContext),
           messages: prepared.messages.filter(message => message.role !== 'system'),
           ...prepared.settings,
-          activeTools: commentaryInvocation ? [] : activeTools,
+          activeTools: stepTools,
           ...(pendingAnswerControls ? { toolChoice: 'auto' as const } : {}),
           ...(!commentaryInvocation && activeTools.length ? {} : { toolChoice: 'none' as const }),
-          ...(prepared.model ? { model: new HarnessLanguageModel(prepared.model) } : {}),
+          ...(dispatchModel ? { model: new HarnessLanguageModel(dispatchModel) } : {}),
         }
       },
       onStepEnd: async step => {

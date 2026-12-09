@@ -385,3 +385,21 @@ test('a wait ends when the run is stopped, and fails when access is lost', async
   expect(revoked.pause).toHaveBeenCalledTimes(1)
   vi.restoreAllMocks()
 })
+
+test('groups plan updates using existing transitions and stops at the first failure', async () => {
+  const f = fixture()
+  const plan = replaceHarnessPlan(noPlanState(), ['a', 'b'].map(id => ({
+    id, title: id, dependsOn: [], acceptanceCriteria: [id], requiresVerification: false,
+  })), Date.now())
+  f.setParent(plan)
+  const update = createHarnessControlTools(f.ports).harness_update_step
+  expect(await update.execute!({ updates: [
+    { id: 'a', status: 'running' },
+    { id: 'missing', status: 'running' },
+    { id: 'b', status: 'running' },
+  ] }, { toolCallId: 'batch', messages: [] })).toMatchObject({
+    success: false, applied: [{ id: 'a', status: 'running' }], failedStepId: 'missing',
+  })
+  expect(f.apply.mock.calls.map(([id]) => id)).toEqual(['control:batch:0', 'control:batch:1'])
+  expect((await f.ports.read()).plan.map(step => step.status)).toEqual(['running', 'pending'])
+})
