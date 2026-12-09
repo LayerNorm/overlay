@@ -439,6 +439,20 @@ function hasDuplicateInterruptedCompaction(
     && compaction.retryCount === previous.retryCount && state.latestReceipt?.id === compaction.attemptId
 }
 
+/**
+ * Closes an interrupted cycle that will not be retried (its retry is spent), so the next step starts a fresh summary.
+ * Nothing may be billing against the attempt.
+ */
+function isClosingInterruptedCompaction(
+  state: HarnessSnapshot,
+  previous: HarnessCompaction | undefined,
+  compaction: HarnessCompaction,
+): boolean {
+  return previous?.cycleId === compaction.cycleId && previous.attemptId === compaction.attemptId
+    && previous.status === 'interrupted' && compaction.status === 'completed'
+    && compaction.retryCount === previous.retryCount && state.modelReservation?.id !== compaction.attemptId
+}
+
 function validateCompactionTransition(
   state: HarnessSnapshot,
   previous: HarnessCompaction | undefined,
@@ -473,7 +487,7 @@ export function setHarnessCompaction(
     return changed(next, now, false)
   } else if (hasDuplicateInterruptedCompaction(state, previous, compaction)) {
     return state
-  } else {
+  } else if (!isClosingInterruptedCompaction(state, previous, compaction)) {
     validateCompactionTransition(state, previous, compaction)
   }
   const next = mutable(state)

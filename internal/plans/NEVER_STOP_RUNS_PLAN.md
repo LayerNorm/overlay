@@ -35,6 +35,10 @@ Orphans, runs whose workflow died while they stayed "running", exist but are rar
 - **Stalled-run sweep (detection):** every 10 minutes, runs still marked running and quiet for 20 minutes are
   checked with the Workflow SDK; a run whose workflow ended is reported once (`harness_run_orphaned`,
   `convex/harness/stalledRuns.ts`, `POST /api/v1/harness/stalled`).
+- **Refused operations stop after three replays:** a fault that is the run's own records refusing an operation
+  (`FatalError` from a harness operation) repeats the same way every time, so `settleInternalFault` replays it only
+  `MAX_REJECTED_OPERATION_REPLAYS` times before the run stops with a diagnostic. Found when a refused compaction
+  close kept runs "running" for days (2026-12-09); ordinary internal faults still replay without limit.
 - **Computer stays up for terminal sessions:** the idle check asks the machine and keeps it running while a
   session runs (`hasRunningTerminalSessions`).
 - Earlier: subscription and BYOK model streams may be silent for 780 s.

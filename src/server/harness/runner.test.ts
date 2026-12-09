@@ -10,7 +10,7 @@ import { buildHarnessStepInstructions } from './context'
 import { createHarnessTools } from './tools'
 import { getLanguageModel } from '@/server/ai/model-runtime'
 import { executePersonalChatWorkToolResult } from '@/server/conversations/personal-chat-work-tools'
-import { firstUnsettledModelCall, HARNESS_CUT_OFF_CONTINUATION_MESSAGE, interruptedStepNote, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
+import { firstUnsettledModelCall, HARNESS_CUT_OFF_CONTINUATION_MESSAGE, interruptedStepNote, MAX_REJECTED_OPERATION_REPLAYS, REPEATED_FAILURE_NOTE, runOverlayHarness, settleInternalFault, withRecoveryNotes } from './runner'
 import { createHarnessAuthorizedTools } from './authorized-tools'
 import { publicHarnessStepPersistence } from './harness-transcript'
 import { buildNativeHarnessDelivery } from './native-tool-metrics'
@@ -323,6 +323,18 @@ test('a replayed step moves past a model call that already settled instead of wa
   expect(firstUnsettledModelCall({ latestReceipt: { id: 'model:32' } as never }, 33)).toBe(33)
   expect(firstUnsettledModelCall({ latestReceipt: { id: 'summary:model:33:0' } as never }, 33)).toBe(33)
   expect(firstUnsettledModelCall({ latestReceipt: undefined }, 0)).toBe(0)
+})
+
+test('a harness operation the run refused is replayed a few times, then stops instead of looping forever', async () => {
+  const f = fixture(false)
+  await f.ports.claim()
+  const refused = Object.assign(new Error('Compaction transition does not match its active attempt.'), { name: 'FatalError' })
+  const execution = { executionOwner: 'workflow', executionGeneration: 0, modelCall: 0, toolsStarted: 0 }
+  await expect(settleInternalFault(refused, f.ports, { ...execution, resumes: 0 })).resolves.toBe(0)
+  await expect(settleInternalFault(refused, f.ports, { ...execution, resumes: MAX_REJECTED_OPERATION_REPLAYS })).resolves.toBeNull()
+  // An ordinary internal fault still replays however often it repeats.
+  await expect(settleInternalFault(new Error('Native delivery execution changed.'), f.ports,
+    { ...execution, resumes: MAX_REJECTED_OPERATION_REPLAYS })).resolves.toBe(0)
 })
 
 test('a permanent failure is not replayed as a temporary fault', async () => {

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Bot, ChevronRight } from 'lucide-react'
+import { formatWorkDuration } from '@overlay/chat-core'
 import { Button } from '@overlay/ui/primitives'
 import { api } from '../../../../convex/_generated/api'
 import { AgentCreature } from '@/components/orb/Creature'
@@ -46,8 +47,7 @@ function useThreadSubagents(): Subagent[] {
 /** How long a finished subagent took, or when a running one started. */
 function subagentTime(subagent: Subagent) {
   if (subagent.status === 'running') return roomMessageTime(subagent.startedAt)
-  const seconds = Math.max(1, Math.round((subagent.updatedAt - subagent.startedAt) / 1000))
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  return formatWorkDuration(Math.max(1_000, subagent.updatedAt - subagent.startedAt))
 }
 
 function showInConversation(messageId: string) {

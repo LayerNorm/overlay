@@ -5,6 +5,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - Fix the issues from the Aikido security scan: the GitHub, Slack and sign-in redirects can no longer send someone to another site (a return path like `/\evil.example` slipped through GitHub connect), and vulnerable copies of samlify, vite, xmldom, Tiptap, ProseMirror, the MCP SDK, Electron (now 43), expo-file-system, Next.js, Convex, DOMPurify, node-forge and the desktop Agent Host's cross-spawn are upgraded.
+- Fix agent runs that kept going for hours or days without progress after a context summary failed twice: closing the spent summary was refused by the run's own rules, and the run replayed that refusal forever. The run now moves on with its newest history, and a step that the run's records keep refusing stops after three tries with an error instead of spinning.
+- "Worked for" and subagent times now count up through hours, days, weeks, months and years (for example "1d 21h") instead of stopping at minutes.
 - Agents can group plan updates, send less repeated context, and return shorter cloud command excerpts with the path to the saved output. The completion check verifies requested entry points and independent failure cases in one pass.
 
 - On iPhone, each agent's threads button on the Agents tab is now a plain list icon instead of a filled circle, so the list reads more quietly.
