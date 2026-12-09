@@ -7,6 +7,7 @@
  * Thread mode (`threadRootMessageId` set) renders the root message + its
  * replies with a follow toggle, mirroring the web thread panel.
  */
+import { TranscriptSkeleton } from '../ui/Skeleton'
 import { useHeaderHeight } from '@react-navigation/elements'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -922,9 +923,7 @@ function RoomScreenOwner({
       >
         <View style={styles.transcriptRegion}>
           {state.loading && state.messages.length === 0 ? (
-            <View style={styles.loadingWrap}>
-              <ActivityIndicator color={theme.textSecondary} />
-            </View>
+            <TranscriptSkeleton />
           ) : displayRecords.length === 0 ? (
             <EmptyState
               theme={theme}

@@ -94,6 +94,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 - `desktop-onboarding.*`, `desktop-signed-out-home.html` and
   `build-desktop-onboarding.mjs`: `DESKTOP_ONBOARDING_PLAN.md`. Delete them once
   it is accepted in a released desktop app. The builder reads the signed-out page.
+- `desktop-first-run.*`: the desktop first run as it works today, from the signed-out home through
+  browser sign-up and setup to the first task, with notes on its rough edges. Built by
+  `build-desktop-onboarding.mjs`; delete it with the desktop onboarding mockups.
 - `chrome-extension.html` and `overlay-app/features/chrome-extension`: the Chrome
   extension design for `CHROME_EXTENSION_PARITY_PLAN.md`. Build the feature first;
   the page frames the result. Downloads are still to be built. Delete both when

@@ -40,10 +40,13 @@ const iconGroup = lockup.match(/<g data-brand-icon=""[\s\S]*?<\/g><\/g>/)?.[0]
 if (!iconGroup) throw new Error('lockup has no brand icon group')
 const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 40 906 906" fill="currentColor" role="img" aria-label="Overlay" style="width:100%;height:100%"><g transform="translate(0 50.0)">${iconGroup}</g></svg>`
 
-const source = fs.readFileSync(path.join(here, 'desktop-onboarding.src.html'), 'utf8')
-const out = source
-  .replace('/*LOGOS*/{}', JSON.stringify(logos))
-  .replace('`/*LOCKUP*/`', JSON.stringify(lockup))
-  .replace('`/*MARK*/`', JSON.stringify(mark))
-fs.writeFileSync(path.join(here, 'desktop-onboarding.html'), out)
-console.log(`Wrote desktop-onboarding.html (${Math.round(out.length / 1024)} KB)`)
+// desktop-first-run.html is the whole first run as it ships today, from the signed-out home to the first task.
+for (const name of ['desktop-onboarding', 'desktop-first-run']) {
+  const source = fs.readFileSync(path.join(here, `${name}.src.html`), 'utf8')
+  const out = source
+    .replace('/*LOGOS*/{}', JSON.stringify(logos))
+    .replace('`/*LOCKUP*/`', JSON.stringify(lockup))
+    .replace('`/*MARK*/`', JSON.stringify(mark))
+  fs.writeFileSync(path.join(here, `${name}.html`), out)
+  console.log(`Wrote ${name}.html (${Math.round(out.length / 1024)} KB)`)
+}

@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop First Run</title>
+<style>
+/* Tokens copied from packages/overlay-ui/src/styles.css (as in desktop-onboarding.src.html) */
+:root{
+  --background:#fafafa;--foreground:#0a0a0a;--muted:#71717a;--muted-light:#a1a1aa;--border:#e4e4e7;
+  --surface:#ffffff;--surface-hover:#f4f4f5;--surface-subtle:#f0f0f0;--selected-border:#a1a1aa;--chip:#f4f4f5;
+  --btn-primary-bg:#dcdce1;--btn-primary-hover:#ccccd3;--btn-primary-text:#27272a;
+  --btn-secondary-bg:#eaeaed;--btn-secondary-hover:#dedee4;--btn-secondary-text:#27272a;
+  --ok:#16a34a;--desk:#e9e9ec;--chrome-shadow:0 30px 80px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08);
+  --bar-bg:rgba(255,255,255,.85);--browser-chrome:#ececef;--browser-field:#ffffff;
+}
+:root[data-theme="dark"]{
+  --background:#09090b;--foreground:#f5f5f5;--muted:#a1a1aa;--muted-light:#71717a;--border:#27272a;
+  --surface:#111113;--surface-hover:#1f1f23;--surface-subtle:#1c1c20;--selected-border:#52525b;--chip:#232327;
+  --btn-primary-bg:#3b3b42;--btn-primary-hover:#484850;--btn-primary-text:#ededf0;
+  --btn-secondary-bg:#252529;--btn-secondary-hover:#303036;--btn-secondary-text:#ededf0;
+  --ok:#22c55e;--desk:#1a1a1d;--chrome-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08);
+  --bar-bg:rgba(24,24,27,.85);--browser-chrome:#202023;--browser-field:#2a2a2e;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--desk);color:var(--foreground);font-family:Geist,ui-sans-serif,system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 16px 120px}
+button,input{font:inherit;color:inherit}
+
+/* Windows (context only) */
+.window{position:relative;width:min(1040px,100%);height:min(680px,calc(100vh - 170px));min-height:540px;
+  background:var(--background);border-radius:12px;box-shadow:var(--chrome-shadow);overflow:hidden;display:flex;flex-direction:column}
+.titlebar{height:40px;flex:none;position:relative}
+.lights{position:absolute;top:14px;left:14px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.which{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--muted-light)}
+
+/* Browser window (generic, context only) */
+.window.browser{background:var(--background)}
+.bchrome{flex:none;background:var(--browser-chrome);border-bottom:1px solid var(--border);padding:8px 12px 8px 86px;position:relative;display:flex;align-items:center;gap:10px}
+.bchrome .lights{top:15px}
+.url{flex:1;height:28px;border-radius:7px;background:var(--browser-field);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12px;color:var(--muted);overflow:hidden;white-space:nowrap}
+.url b{color:var(--foreground);font-weight:400}
+.bbody{flex:1;overflow:auto;position:relative}
+
+/* Website auth pages (LandingAuthPageChrome) */
+.auth{display:flex;min-height:100%}
+.auth aside{width:45%;border-right:1px solid var(--border);background:var(--surface-subtle);padding:44px 48px;display:flex;flex-direction:column;justify-content:space-between}
+.auth aside .big{font-family:"Libre Baskerville",Georgia,serif;font-size:28px;line-height:1.35;max-width:380px}
+.auth aside .small{margin-top:18px;font-size:14px;line-height:24px;color:var(--muted);max-width:340px}
+.auth aside .legal{display:flex;gap:20px;font-size:12px;color:var(--muted-light)}
+.auth main{flex:1;display:flex;flex-direction:column;align-items:center;padding:40px 32px;overflow:auto}
+.auth .col{margin:auto 0;width:100%;max-width:360px}
+.serif{font-family:"Libre Baskerville",Georgia,serif;font-size:24px;line-height:32px;margin-bottom:8px}
+.auth .lead{font-size:14px;color:var(--muted);margin-bottom:28px;line-height:20px}
+.sso{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;padding:11px 16px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);font-size:14px;font-weight:500;cursor:pointer}
+.sso+.sso{margin-top:10px}
+.sso:hover{background:var(--surface-hover)}
+.or{display:flex;align-items:center;gap:12px;margin:22px 0;font-size:12px;color:var(--muted-light)}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--border)}
+.flabel{display:block;font-size:14px;font-weight:500;margin-bottom:8px}
+.field{width:100%;padding:11px 16px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font-size:14px;outline:none}
+.field::placeholder{color:var(--muted-light)}
+.fgroup+.fgroup{margin-top:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.submit{width:100%;margin-top:20px;padding:12px 16px;border:0;border-radius:12px;background:var(--btn-primary-bg);color:var(--btn-primary-text);font-size:14px;font-weight:500;cursor:pointer}
+.submit:hover{opacity:.9}
+.switch{margin-top:28px;text-align:center;font-size:14px;color:var(--muted)}
+.switch button{appearance:none;border:0;background:none;padding:0;font-weight:500;color:var(--foreground);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.fine{margin-top:6px;font-size:12px;color:var(--muted)}
+
+/* Account page under the "Open Overlay?" prompt */
+.acct-head{display:flex;align-items:center;justify-content:space-between;padding:24px 40px}
+.acct{max-width:636px;margin:0 auto;padding:48px 24px}
+.acct h2{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.acct .lead{margin-top:8px;font-size:14px;color:var(--muted)}
+.sheet{position:absolute;top:0;left:50%;transform:translateX(-50%);width:420px;background:var(--surface);border:1px solid var(--border);border-top:0;
+  border-radius:0 0 12px 12px;box-shadow:0 18px 40px rgba(0,0,0,.18);padding:18px 18px 16px;font-size:13px}
+.sheet b{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.sheet p{color:var(--muted);line-height:19px}
+.sheet .row2{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* The app's screens */
+.stage{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:12px 24px 0}
+.step{width:100%;max-width:520px;margin:auto 0;padding:16px 0 24px}
+.step.wide{max-width:640px}
+.mark{width:28px;height:28px;color:var(--foreground);margin-bottom:20px;display:block}
+h1{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+.sub{margin-top:6px;font-size:14px;line-height:20px;color:var(--muted)}
+.label{margin:24px 0 8px;font-size:13px;font-weight:500}
+.label .opt{color:var(--muted-light);font-weight:400}
+.hint{margin-top:8px;font-size:12px;line-height:18px;color:var(--muted)}
+
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px}
+.choice{appearance:none;text-align:left;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:14px;cursor:pointer;
+  display:flex;flex-direction:column;gap:12px;transition:border-color .15s ease,background-color .15s ease}
+.choice:hover{background:var(--surface-hover)}
+.choice[aria-pressed="true"]{border-color:var(--selected-border)}
+.choice .top{display:flex;justify-content:space-between;align-items:flex-start}
+.choice b{display:block;font-size:14px;font-weight:500}
+.choice .desc{display:block;margin-top:2px;font-size:13px;color:var(--muted);line-height:18px}
+.radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--muted-light);flex:none;display:grid;place-items:center}
+[aria-pressed="true"] .radio{border-color:var(--foreground)}
+[aria-pressed="true"] .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--foreground)}
+.tile{width:32px;height:32px;border-radius:8px;background:var(--chip);display:grid;place-items:center;flex:none;color:var(--muted)}
+.tile img{width:18px;height:18px}
+
+.input{width:100%;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--surface);padding:0 12px;font-size:14px;outline:none}
+.input:focus{border-color:var(--selected-border)}
+.input::placeholder{color:var(--muted-light)}
+.who{display:flex;gap:12px;align-items:flex-end;margin-top:24px}
+.who .avatar{width:44px;height:44px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-weight:500;color:var(--muted);flex:none}
+.who .fieldw{flex:1}
+.who .fieldw .label{margin-top:0}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chipbtn{appearance:none;border:1px solid var(--border);background:var(--surface);border-radius:999px;height:30px;padding:0 12px;font-size:13px;cursor:pointer}
+.chipbtn:hover{background:var(--surface-hover)}
+.chipbtn[aria-pressed="true"]{border-color:var(--selected-border);background:var(--chip)}
+
+.list{margin-top:20px;border:1px solid var(--border);border-radius:10px;background:var(--surface);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:56px}
+.row+.row,.group+.group{border-top:1px solid var(--border)}
+.row .text{flex:1;min-width:0}
+.row b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span.d{display:block;margin-top:1px;font-size:12px;color:var(--muted);line-height:17px}
+.row .end{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.mono{font-family:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.soon{font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:2px 8px}
+.done{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.done svg{color:var(--ok)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
+
+.group summary{list-style:none;cursor:pointer}
+.group summary::-webkit-details-marker{display:none}
+.group summary .chev{transition:transform .15s ease;color:var(--muted)}
+.group[open] summary .chev{transform:rotate(90deg)}
+.items{padding:0 14px 10px 58px}
+.item{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px}
+.item .name{flex:1;min-width:0}
+.item .name small{display:block;color:var(--muted);font-size:12px}
+.item .to{color:var(--muted);font-size:12px;white-space:nowrap}
+.check{appearance:none;width:16px;height:16px;border-radius:4px;border:1.5px solid var(--muted-light);display:grid;place-items:center;cursor:pointer;flex:none;margin:0}
+.check:checked{background:var(--foreground);border-color:var(--foreground)}
+.check:checked::after{content:"";width:8px;height:4px;border:solid var(--background);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.privacy{display:flex;gap:8px;margin-top:14px;font-size:12px;line-height:18px;color:var(--muted)}
+.privacy svg{flex:none;margin-top:1px}
+.scanning{margin-top:28px;display:flex;flex-direction:column;align-items:center;gap:10px;padding:40px 0;color:var(--muted);font-size:13px}
+
+.toggle{appearance:none;width:30px;height:18px;border-radius:999px;background:var(--btn-secondary-hover);position:relative;cursor:pointer;flex:none;transition:background-color .15s ease}
+.toggle::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--background);transition:transform .15s ease}
+.toggle:checked{background:var(--foreground)}
+.toggle:checked::after{transform:translateX(12px)}
+
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:24px}
+.plan{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px;cursor:pointer;text-align:left;appearance:none}
+.plan[aria-pressed="true"]{border-color:var(--selected-border)}
+.plan[disabled]{opacity:.5;cursor:default}
+.plan .price{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.plan .price small{font-size:13px;font-weight:400;color:var(--muted)}
+.plan ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:7px;font-size:13px}
+.plan li{display:flex;gap:8px;align-items:flex-start}
+.plan li svg{flex:none;margin-top:2px;color:var(--muted)}
+.plan .head{display:flex;justify-content:space-between;align-items:flex-start}
+.plan .head b{font-size:14px;font-weight:500}
+.terms{display:flex;gap:8px;align-items:flex-start;margin-top:16px;font-size:12px;color:var(--muted);cursor:pointer}
+.terms a{color:inherit}
+
+.btn{appearance:none;border:0;height:36px;border-radius:8px;padding:0 14px;font:500 14px/1 Geist,system-ui,sans-serif;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background-color .15s ease;white-space:nowrap}
+.btn.sm{height:30px;font-size:13px;padding:0 10px;border-radius:7px}
+.btn.full{width:100%}
+.primary{background:var(--btn-primary-bg);color:var(--btn-primary-text)}
+.primary:hover{background:var(--btn-primary-hover)}
+.secondary{background:var(--btn-secondary-bg);color:var(--btn-secondary-text)}
+.secondary:hover{background:var(--btn-secondary-hover)}
+.ghost{background:transparent;color:var(--muted);font-weight:400}
+.ghost:hover{color:var(--foreground)}
+.btn[disabled]{opacity:.5;cursor:default}
+.actions{display:flex;align-items:center;gap:8px;margin-top:28px}
+.actions .spacer{flex:1}
+.linkbtn{appearance:none;border:0;background:none;padding:0;font:500 13px Geist,system-ui,sans-serif;color:var(--foreground);cursor:pointer}
+.linkbtn:hover{text-decoration:underline;text-underline-offset:3px}
+
+.dots{flex:none;display:flex;justify-content:center;gap:6px;padding:12px 0 20px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--border)}
+.dots i.on{background:var(--muted)}
+
+/* Signed-out home (DesktopHome) */
+.home{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px}
+.lockup{height:40px;width:auto;color:var(--foreground);display:block}
+.tagline{margin-top:30px;font-size:14px;line-height:21px;color:var(--muted);display:flex;align-items:center;gap:8px;min-height:21px}
+.homeact{margin-top:28px;width:260px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.note{margin-top:8px;width:340px;text-align:center;font-size:12px;color:var(--muted-light)}
+.homefoot{position:absolute;left:0;right:0;bottom:16px;display:flex;flex-direction:column;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.homefoot .ver{font-size:12px;color:var(--muted-light)}
+
+/* Onboarding conversation (after setup) */
+.convo{width:100%;max-width:640px;margin:auto 0;display:flex;flex-direction:column;gap:18px;padding:16px 0 24px}
+.msg{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:21px}
+.msg .face{width:24px;height:24px;flex:none;color:var(--foreground);margin-top:-1px}
+.msg .body p+p{margin-top:8px}
+.mine{align-self:flex-end;background:var(--chip);border-radius:14px;padding:8px 12px;font-size:14px;max-width:70%}
+.picks{display:flex;flex-wrap:wrap;gap:6px;padding-left:36px}
+.composer{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--muted-light);height:84px;margin-top:8px}
+.skipline{text-align:center;font-size:12px;color:var(--muted)}
+
+.center{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.enter{animation:enter .3s ease-out both}
+@keyframes enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.enter,.spin{animation:none}}
+
+/* Mockup controls and notes (not part of the design) */
+.caption{width:min(1040px,100%);margin-top:14px;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:19px;color:var(--muted)}
+.caption .n{flex:none;font:500 11px Geist,system-ui;color:var(--foreground);background:var(--btn-secondary-bg);border-radius:999px;padding:2px 8px;margin-top:1px}
+.caption .flag{color:#b45309}
+:root[data-theme="dark"] .caption .flag{color:#f59e0b}
+.bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;padding:4px;border-radius:10px;
+  background:var(--bar-bg);backdrop-filter:blur(12px);box-shadow:0 0 0 1px var(--border),0 8px 24px rgba(0,0,0,.08);
+  max-width:calc(100vw - 32px);overflow-x:auto}
+.bar button{appearance:none;border:0;background:transparent;color:var(--muted);font:500 12px Geist,system-ui;padding:7px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.bar button[aria-pressed="true"]{background:var(--btn-secondary-bg);color:var(--foreground)}
+.bar hr{border:0;width:1px;background:var(--border);margin:4px 2px}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+</style>
+</head>
+<body>
+<div class="window" id="win"></div>
+<p class="caption" id="caption"></p>
+
+<nav class="bar" aria-label="Mockup controls">
+  <button id="prev" title="Previous screen">←</button>
+  <span id="sceneButtons" style="display:contents"></span>
+  <button id="next" title="Next screen">→</button>
+  <hr>
+  <button id="team">Team path</button>
+  <button id="theme">Dark</button>
+</nav>
+
+<script>
+const LOGOS = /*LOGOS*/{}
+const LOCKUP = `/*LOCKUP*/`
+const MARK = `/*MARK*/`
+
+/* Lucide icons (paths from lucide-static) */
+const P = {
+  user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  building:'<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+  arrowLeft:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  chevron:'<path d="m9 18 6-6-6-6"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  circleCheck:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  laptop:'<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  folderPlus:'<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  monitor:'<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  pointer:'<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',
+  key:'<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  loader:'<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  external:'<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  mail:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+}
+const icon = (name, size = 16, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" style="width:${size}px;height:${size}px" aria-hidden="true">${P[name]}</svg>`
+const spinner = (size = 16) => icon('loader', size, 'spin')
+const logo = (name) => {
+  const dark = document.documentElement.dataset.theme === 'dark'
+  return `<img src="${(dark && LOGOS[name + '_dark']) || LOGOS[name]}" alt="">`
+}
+/* Generic sign-in provider marks (single colour) */
+const SSO = {
+  google:'<svg viewBox="0 0 24 24" width="16" height="16"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.09A6.6 6.6 0 0 1 5.49 12c0-.73.13-1.43.35-2.09V7.07H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>',
+  apple:'<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/></svg>',
+  microsoft:'<svg viewBox="0 0 24 24" width="16" height="16"><path fill="#F25022" d="M1 1h10v10H1z"/><path fill="#7FBA00" d="M13 1h10v10H13z"/><path fill="#00A4EF" d="M1 13h10v10H1z"/><path fill="#FFB900" d="M13 13h10v10H13z"/></svg>',
+}
+
+const state = {
+  team: false, workspace: 'Northwind', name: 'Sam Rivera', about: 'Operations',
+  scanned: false, picked: new Set(['cc-instr', 'cc-skills', 'cc-agents', 'cc-linear', 'cx-instr', 'cx-notion']),
+  keys: {}, adding: null, connected: false, folders: ['Documents'], screen: false, access: false, keep: true,
+  plan: 'free', accepted: false, heard: null,
+}
+
+/* What the scan found (fixture). */
+const FOUND = [
+  { app: 'Claude Code', logo: 'claude', where: '~/.claude', items: [
+    { id: 'cc-instr', name: 'Instructions', small: 'CLAUDE.md · 38 lines', to: 'Memories' },
+    { id: 'cc-skills', name: '5 skills', small: 'weekly-report, meeting-notes, competitor-scan +2', to: 'Skills' },
+    { id: 'cc-agents', name: '2 subagents', small: 'researcher, editor', to: 'Agents' },
+    { id: 'cc-linear', name: 'Linear', small: 'MCP server · mcp.linear.app', to: 'MCP server' },
+  ] },
+  { app: 'Codex', logo: 'openai', where: '~/.codex', items: [
+    { id: 'cx-instr', name: 'Instructions', small: 'AGENTS.md · 12 lines', to: 'Memories' },
+    { id: 'cx-notion', name: 'Notion', small: 'MCP server · signs in again', to: 'MCP server' },
+  ] },
+  { app: 'Cursor', logo: 'cursor', where: '~/.cursor/mcp.json', items: [
+    { id: 'cu-sentry', name: 'Sentry', small: 'MCP server · mcp.sentry.dev', to: 'MCP server' },
+  ] },
+]
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const actions = ({ back = true, skip = false, next = 'Continue', nextDisabled = false, to } = {}) => `
+  <div class="actions">
+    ${back ? `<button class="btn ghost" data-go="-1">${icon('arrowLeft')}Back</button>` : ''}
+    <span class="spacer"></span>
+    ${skip ? `<button class="btn ghost" data-go="1">Skip</button>` : ''}
+    <button class="btn primary" ${to ? `data-to="${to}"` : 'data-go="1"'} ${nextDisabled ? 'disabled' : ''}>${next}</button>
+  </div>`
+const SETUP = ['who', 'about', 'setup', 'models', 'computer', 'plan']
+const dots = (id) => `<div class="dots" aria-hidden="true">${SETUP.map((s) => `<i class="${s === id ? 'on' : ''}"></i>`).join('')}</div>`
+const appWindow = (inner, { setup = null } = {}) =>
+  `<div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><span class="which">Overlay Desktop</span></div>${inner}${setup ? dots(setup) : ''}`
+const browserWindow = (url, inner) =>
+  `<div class="bchrome"><div class="lights"><i></i><i></i><i></i></div><div class="url">${icon('lock', 12)}<span><b>overlay.works</b>${esc(url)}</span></div></div><div class="bbody">${inner}</div>`
+const authAside = `<aside><span class="lockup" style="height:20px">${LOCKUP}</span><div><p class="big">The control plane for AI employees.</p>
+  <p class="small">Create, deploy, and manage your agents in one workspace — or bring the ones you already trust.</p></div>
+  <div class="legal"><span>Terms</span><span>Privacy</span></div></aside>`
+const ssoButtons = (to) => ['google', 'apple', 'microsoft'].map((p) =>
+  `<button class="sso" data-to="${to}">${SSO[p]}Continue with ${p[0].toUpperCase() + p.slice(1)}</button>`).join('')
+const home = ({ tagline, body = '', foot = '' }) => appWindow(`<div class="home">
+  <span class="lockup">${LOCKUP}</span>
+  <p class="tagline" role="status">${tagline}</p>
+  ${body}
+  <div class="homefoot">${foot}<span class="ver">Overlay 0.11.0</span></div>
+</div>`)
+const li = (t) => `<li>${icon('check', 14)}<span>${t}</span></li>`
+
+/* Each scene: which window it shows, what it says underneath, and how it draws. */
+const SCENES = [
+  { id: 'home', label: 'Open app', caption: 'The app opens <span class="mono">/app</span> on overlay.works. Signed out, it lands on its own home screen. Both buttons do the same thing: open the browser.',
+    draw: () => home({ tagline: 'Your AI Chief of Staff.',
+      body: `<div class="homeact enter"><button class="btn primary full" data-to="signin">Sign in</button><p class="note">Opens in your browser, then brings you back here.</p></div>`,
+      foot: `<p class="enter">New to Overlay? <button class="linkbtn" data-to="signin">Create an account</button></p>` }) },
+  { id: 'signin', label: 'Browser', browser: true, caption: 'The browser opens <span class="mono">/account?desktop_code_challenge=…</span>. Signed out there too, so it goes to sign-in. <span class="flag">Even after “Create an account”, a new person lands on “Welcome back” and has to find “Create one”.</span> The app now says “Finish signing in in your browser…”.',
+    draw: () => browserWindow('/auth/sign-in?redirect=%2Faccount%3Fdesktop_code_challenge%3D…', `<div class="auth">${authAside}<main><div class="col enter">
+      <h2 class="serif">Welcome back</h2><p class="lead">Sign in to your overlay account</p>
+      ${ssoButtons('handoff')}
+      <p class="or">or</p>
+      <div class="fgroup"><label class="flabel">Email</label><input class="field" placeholder="you@example.com"></div>
+      <div class="fgroup"><label class="flabel">Password</label><input class="field" type="password" placeholder="••••••••"></div>
+      <button class="submit" data-to="handoff">Sign in</button>
+      <p class="switch">Don’t have an account? <button data-to="signup">Create one</button></p>
+    </div></main></div>`) },
+  { id: 'signup', label: 'Sign up', browser: true, caption: 'Sign-up keeps the desktop return path. With Google, Apple or Microsoft it skips the form and the email code.',
+    draw: () => browserWindow('/auth/sign-up?redirect=%2Faccount%3Fdesktop_code_challenge%3D…', `<div class="auth">${authAside}<main><div class="col enter">
+      <h2 class="serif">Create your account</h2><p class="lead">Get started with Overlay</p>
+      ${ssoButtons('handoff')}
+      <p class="or">or</p>
+      <div class="two"><div><label class="flabel">First name</label><input class="field" placeholder="John" value="Sam"></div><div><label class="flabel">Last name</label><input class="field" placeholder="Doe" value="Rivera"></div></div>
+      <div class="fgroup" style="margin-top:14px"><label class="flabel">Email</label><input class="field" placeholder="you@example.com" value="sam@northwind.co"></div>
+      <div class="fgroup"><label class="flabel">Password</label><input class="field" type="password" placeholder="••••••••"><p class="fine">Must be at least 8 characters</p></div>
+      <div class="fgroup"><label class="flabel">Confirm password</label><input class="field" type="password" placeholder="••••••••"></div>
+      <button class="submit" data-to="verify">Create account</button>
+      <p class="switch">Already have an account? <button data-to="signin">Sign in</button></p>
+    </div></main></div>`) },
+  { id: 'verify', label: 'Email code', browser: true, caption: 'Email and password sign-ups confirm a 6-digit code, then sign in on their own.',
+    draw: () => browserWindow('/auth/sign-up?redirect=%2Faccount%3Fdesktop_code_challenge%3D…', `<div class="auth">${authAside}<main><div class="col enter">
+      <span class="tile" style="width:48px;height:48px;border-radius:12px;margin-bottom:20px">${icon('mail', 22)}</span>
+      <h2 class="serif">Check your email</h2>
+      <p class="lead">We’ve sent a verification code to <b style="color:var(--foreground)">sam@northwind.co</b>. Enter the code below to verify your account.</p>
+      <input class="field" placeholder="Enter 6-digit code" value="482 913" style="text-align:center;letter-spacing:.2em">
+      <button class="submit" data-to="handoff">Verify email</button>
+      <p class="switch">Didn’t get it? <button>Resend</button></p>
+    </div></main></div>`) },
+  { id: 'handoff', label: 'Back to app', browser: true, caption: 'Signed in, the Account page asks for a one-time link and opens <span class="mono">overlay://auth/transfer</span>. The browser asks before opening the app. <span class="flag">This tab stays on the Account page afterwards.</span>',
+    draw: () => browserWindow('/account?desktop_code_challenge=…', `<div class="acct-head"><span class="lockup" style="height:24px">${LOCKUP}</span><button class="btn ghost sm">${icon('arrowLeft', 14)}Back to app</button></div>
+    <div class="acct">
+      <h2>Account</h2><p class="lead">Your identity across Overlay.</p>
+      <div class="list"><div class="row"><span class="tile" style="border-radius:50%">SR</span><span class="text"><b>Sam Rivera</b><span class="d">sam@northwind.co</span></span></div></div>
+    </div>
+    <div class="sheet enter" role="dialog"><b>Open Overlay?</b><p>overlay.works wants to open this application.</p>
+      <div class="row2"><button class="btn secondary sm">Cancel</button><button class="btn primary sm" data-to="opening">Open Overlay</button></div></div>`) },
+  { id: 'opening', label: 'Opening', caption: 'The app comes to the front, swaps the link for the browser’s session and loads <span class="mono">/app</span>. A new account on Overlay Desktop gets setup before anything else; the sidebar stays hidden.',
+    draw: () => home({ tagline: `${spinner()}Opening Workspace…` }) },
+  { id: 'who', label: '1 Who', setup: true, caption: 'Setup 1 of 6. “My team” creates a team workspace right away and makes Teams the only plan on the last screen.',
+    draw: () => appWindow(`<main class="stage"><section class="step enter">
+      <span class="mark">${MARK}</span>
+      <h1>Who is this workspace for?</h1><p class="sub">You can invite people later either way</p>
+      <div class="choices">
+        <button class="choice" data-team="0" aria-pressed="${!state.team}"><div class="top"><span class="tile">${icon('user')}</span><i class="radio"></i></div><div><b>Just me</b><span class="desc">Your agents, files and notes</span></div></button>
+        <button class="choice" data-team="1" aria-pressed="${state.team}"><div class="top"><span class="tile">${icon('building')}</span><i class="radio"></i></div><div><b>My team</b><span class="desc">Shared agents, channels and work</span></div></button>
+      </div>
+      ${state.team ? `<p class="label">Workspace name</p><input class="input" id="wsName" placeholder="Northwind" value="${esc(state.workspace)}"><p class="hint">Team workspaces are on the paid plan.</p>` : ''}
+      ${actions({ back: false, nextDisabled: state.team && !state.workspace.trim() })}
+    </section></main>`, { setup: 'who' }) },
+  { id: 'about', label: '2 About', setup: true, caption: 'Setup 2 of 6. The name comes from sign-up. Continue needs a name and a kind of work.',
+    draw: () => appWindow(`<main class="stage"><section class="step enter">
+      <h1>About you</h1><p class="sub">Overlay uses this to suggest agents and a first task</p>
+      <div class="who"><span class="avatar">${esc(state.name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?')}</span>
+        <div class="fieldw"><p class="label">Your name</p><input class="input" id="name" value="${esc(state.name)}"></div></div>
+      <p class="label">What kind of work do you do?</p>
+      <div class="chips">${['Founder', 'Operations', 'Sales', 'Marketing', 'Product', 'Research', 'Finance', 'Engineering', 'Recruiting'].map((r) =>
+        `<button class="chipbtn" data-role="${r}" aria-pressed="${state.about === r}">${r}</button>`).join('')}</div>
+      <input class="input" style="margin-top:10px" placeholder="Or describe it in your own words">
+      ${actions({ nextDisabled: !state.name.trim() || !state.about })}
+    </section></main>`, { setup: 'about' }) },
+  { id: 'setup', label: '3 Setup', setup: true, caption: 'Setup 3 of 6. Overlay reads known settings files from Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI. Ticked items are imported into the workspace.',
+    draw: () => appWindow(`<main class="stage">${state.scanned ? `<section class="step wide enter">
+      <h1>Bring your setup</h1><p class="sub">We found AI tools on this computer. Choose what Overlay should bring in.</p>
+      <div class="list">${FOUND.map((g, gi) => {
+        const count = g.items.filter((i) => state.picked.has(i.id)).length
+        return `<details class="group" ${gi === 0 ? 'open' : ''}><summary class="row"><span class="tile">${logo(g.logo)}</span>
+          <span class="text"><b>${g.app}</b><span class="d mono">${esc(g.where)}</span></span>
+          <span class="end">${count ? `${count} of ${g.items.length}` : `${g.items.length} found`}${icon('chevron', 16, 'chev')}</span></summary>
+          <div class="items">${g.items.map((i) => `<label class="item"><input type="checkbox" class="check" data-pick="${i.id}" ${state.picked.has(i.id) ? 'checked' : ''}>
+            <span class="name">${esc(i.name)}<small>${esc(i.small)}</small></span><span class="to">${esc(i.to)}</span></label>`).join('')}</div></details>`
+      }).join('')}</div>
+      <p class="privacy">${icon('lock', 14)}<span>Overlay read these settings on this computer and changed nothing. Only what you tick goes to your workspace; servers that run on this computer and tokens you leave unticked stay here.</span></p>
+      ${actions({ skip: true, next: state.picked.size ? `Import ${state.picked.size} ${state.picked.size === 1 ? 'item' : 'items'}` : 'Continue' })}
+    </section>` : `<section class="step enter">
+      <h1>Bring your setup</h1><p class="sub">Looking for Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI on this computer</p>
+      <div class="scanning">${spinner(18)}Checking known settings files…</div>
+      ${actions({ skip: true, nextDisabled: true })}
+    </section>`}</main>`, { setup: 'setup' }) },
+  { id: 'models', label: '4 Models', setup: true, caption: 'Setup 4 of 6. Keys found in the shell can be used with one click and go into the macOS keychain. Free accounts need a key here, or a connected ChatGPT or Claude plan later, for private threads to answer.',
+    draw: () => {
+      const has = (p) => state.keys[p]
+      const found = (p, title, env, hint) => `<div class="row"><span class="tile">${logo(p)}</span><span class="text"><b>${title}</b><span class="d">${has(p) ? `Checked with ${title} · in your keychain` : `Found <span class="mono">${env}</span> in your shell · <span class="mono">…${hint}</span>`}</span></span>
+        ${has(p) ? `<span class="done">${icon('circleCheck', 14)}Added</span>` : `<button class="btn secondary sm" data-key="${p}">Use this key</button>`}</div>`
+      const other = (p, title, detail) => state.adding === p
+        ? `<div class="row"><span class="tile">${logo(p)}</span><input class="input" type="password" placeholder="${title} API key" autofocus><button class="btn secondary sm" data-key="${p}">Save</button><button class="btn ghost sm" data-adding="">Cancel</button></div>`
+        : `<div class="row"><span class="tile">${logo(p)}</span><span class="text"><b>${title}</b>${has(p) ? '<span class="d">In your keychain</span>' : detail ? `<span class="d">${detail}</span>` : ''}</span>
+          ${has(p) ? `<span class="done">${icon('circleCheck', 14)}Added</span>` : `<button class="btn ghost sm" data-adding="${p}">${icon('key', 14)}Add key</button>`}</div>`
+      return appWindow(`<main class="stage"><section class="step wide enter">
+        <h1>How private threads think</h1>
+        <p class="sub">Private threads can use a model key saved on this computer, or your own connected ChatGPT, Claude or API key through Overlay’s servers, which don’t store the messages. Paid plans can also use Overlay’s models.</p>
+        <p class="label">Found on this computer</p>
+        <div class="list" style="margin-top:0">${found('anthropic', 'Anthropic', 'ANTHROPIC_API_KEY', '4f2c')}${found('openai', 'OpenAI', 'OPENAI_API_KEY', '9e1a')}</div>
+        <p class="label">Add another key <span class="opt">optional</span></p>
+        <div class="list" style="margin-top:0">${other('google', 'Google')}${other('openrouter', 'OpenRouter', 'Hundreds of models with one key')}</div>
+        ${actions({ skip: true })}
+      </section></main>`, { setup: 'models' })
+    } },
+  { id: 'computer', label: '5 Computer', setup: true, caption: 'Setup 5 of 6. Folders and screen permissions appear only after Connect. Allow opens macOS System Settings.',
+    draw: () => appWindow(`<main class="stage"><section class="step wide enter">
+      <h1>This computer</h1><p class="sub">Agents can work here: read and write files in the folders you choose and run commands, asking first</p>
+      <div class="list"><div class="row"><span class="tile">${icon('laptop')}</span>
+        <span class="text"><b>Sam’s MacBook Pro</b><span class="d">${state.connected ? '<span class="dot"></span>&nbsp;Connected to your workspace' : 'Not connected yet'}</span></span>
+        ${state.connected ? `<span class="done">${icon('circleCheck', 14)}Connected</span>` : `<button class="btn secondary sm" data-connect>Connect</button>`}</div></div>
+      ${state.connected ? `
+      <p class="label">Folders agents may use</p>
+      <div class="list" style="margin-top:0">
+        <div class="row"><span class="tile">${icon('folder')}</span><span class="text"><b>Overlay Files</b><span class="d mono">~/Overlay Files</span></span><span class="end">Always</span></div>
+        ${state.folders.map((f) => `<div class="row"><span class="tile">${icon('folder')}</span><span class="text"><b>${f}</b><span class="d mono">~/${f}</span></span><button class="btn ghost sm" data-unfolder="${f}">Remove</button></div>`).join('')}
+        <div class="row"><span class="tile">${icon('folderPlus')}</span><span class="text"><b>Choose a folder…</b><span class="d">Opens the system folder picker</span></span><button class="btn ghost sm" data-folder>Choose</button></div>
+      </div>
+      <p class="label">Screen tools <span class="opt">optional</span></p>
+      <div class="list" style="margin-top:0">
+        <div class="row"><span class="tile">${icon('monitor')}</span><span class="text"><b>Screen Recording</b><span class="d">Lets agents take screenshots</span></span>${state.screen ? `<span class="done">${icon('circleCheck', 14)}Allowed</span>` : `<button class="btn ghost sm" data-perm="screen">Allow</button>`}</div>
+        <div class="row"><span class="tile">${icon('pointer')}</span><span class="text"><b>Accessibility</b><span class="d">Lets agents click and type, always asking first</span></span>${state.access ? `<span class="done">${icon('circleCheck', 14)}Allowed</span>` : `<button class="btn ghost sm" data-perm="access">Allow</button>`}</div>
+        <label class="row"><span class="tile">${icon('laptop')}</span><span class="text"><b>Keep available when Overlay is closed</b><span class="d">Agents can still reach this computer while it’s awake</span></span><input type="checkbox" class="toggle" data-keep ${state.keep ? 'checked' : ''}></label>
+      </div>` : ''}
+      ${actions({ skip: true })}
+    </section></main>`, { setup: 'computer' }) },
+  { id: 'plan', label: '6 Plan', setup: true, caption: 'Setup 6 of 6. Free continues straight into the chat. A paid plan needs the terms box, then opens Stripe checkout and comes back to the chat.',
+    draw: () => {
+      const plan = state.team ? 'teams' : state.plan
+      const paid = plan !== 'free'
+      const card = (id, title, price, unit, items) => `<button class="plan" data-plan="${id}" aria-pressed="${plan === id}" ${state.team && id !== 'teams' ? 'disabled' : ''}>
+        <div class="head"><b>${title}</b><i class="radio"></i></div><p class="price">${price} <small>${unit}</small></p><ul>${items.map(li).join('')}</ul></button>`
+      return appWindow(`<main class="stage"><section class="step wide enter">
+        <h1>Pick a plan</h1>
+        <p class="sub">${state.team ? `${esc(state.workspace.trim() || 'Your workspace')} is a team workspace, so it needs Teams.` : 'Start free on this computer. Upgrade any time in Settings.'}</p>
+        <div class="plans">
+          ${card('free', 'Free', '$0', 'forever', ['Overlay Desktop with your own models', 'Your own ChatGPT, Claude or API key', '1 GB of storage', '500 memories', '100 synced threads'])}
+          ${card('personal', 'Personal', '$8', '/ month', ['Everything in Free', 'Your monthly amount as usage credit', 'Overlay’s models and Cloud computers', 'Gmail, Calendar, Slack, Notion and more'])}
+          ${card('teams', 'Teams', '$50', '/ month', ['Everything in Personal', 'Invite your team', 'A shared workspace for people and agents', 'Shared credit, no seat fee'])}
+        </div>
+        ${paid ? `<p class="hint" style="margin-top:12px">You can raise the monthly amount any time in Settings.</p>
+          <label class="terms"><input type="checkbox" class="check" data-accept ${state.accepted ? 'checked' : ''}><span>I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</span></label>` : ''}
+        ${actions({ to: 'chat', next: paid ? 'Continue to payment' : 'Continue free', nextDisabled: paid && !state.accepted })}
+      </section></main>`, { setup: 'plan' })
+    } },
+  { id: 'chat', label: 'Chat', caption: 'Setup hands its answers to the Overlay conversation, which picks up at the first question setup didn’t ask. <span class="flag">That question is “How did you hear about Overlay?”, so the first thing after six setup screens is a survey question.</span>',
+    draw: () => appWindow(`<main class="stage"><section class="convo enter">
+      <div class="msg"><span class="face">${MARK}</span><div class="body"><p>Hi, I’m Overlay, your AI chief of staff. A few quick questions, then I’ll get to work on something for you.</p><p>First, how did you hear about Overlay?</p></div></div>
+      <div class="picks">${['X', 'LinkedIn', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else'].map((c) => `<button class="chipbtn" data-heard="${c}">${c}</button>`).join('')}</div>
+      <div class="composer">Reply to Overlay</div>
+      <p class="skipline"><button class="btn ghost sm">Skip setup</button></p>
+    </section></main>`) },
+  { id: 'task', label: 'First task', caption: 'Next is the first task, with suggestions for the kind of work picked in setup. Sending one starts it in the agent’s thread and opens Agents with the full sidebar. Skipping opens Agents too.',
+    draw: () => appWindow(`<main class="stage"><section class="convo enter">
+      <div class="msg"><span class="face">${MARK}</span><div class="body"><p>Hi, I’m Overlay, your AI chief of staff. A few quick questions, then I’ll get to work on something for you.</p><p>First, how did you hear about Overlay?</p></div></div>
+      <div class="mine">${esc(state.heard || 'A friend or colleague')}</div>
+      <div class="msg"><span class="face">${MARK}</span><div class="body"><p>What’s one task I can take off your plate?</p></div></div>
+      <div class="picks">${(state.about === 'Engineering' ? ['Write a spec for the next feature I am building', 'Research my top three competitors and write a one-page brief']
+        : ['Make a prioritized plan for my week', 'Outline a weekly report for the numbers I track']).map((c) => `<button class="chipbtn">${c}</button>`).join('')}</div>
+      <div class="composer">Describe a task</div>
+      <p class="skipline"><button class="btn ghost sm">Skip setup</button></p>
+    </section></main>`) },
+]
+
+let current = 0
+const win = document.getElementById('win')
+function render(keepAnimation = true) {
+  const scene = SCENES[current]
+  win.className = `window${scene.browser ? ' browser' : ''}`
+  let html = scene.draw()
+  if (!keepAnimation) html = html.replace(/ enter"/g, '"').replace(/class="enter"/g, '')
+  win.innerHTML = html
+  document.getElementById('caption').innerHTML = `<span class="n">${current + 1} / ${SCENES.length}</span><span>${scene.caption}</span>`
+  document.getElementById('sceneButtons').innerHTML = SCENES.map((s, i) =>
+    `<button data-jump="${i}" aria-pressed="${i === current}">${s.label}</button>`).join('')
+  document.getElementById('team').setAttribute('aria-pressed', String(state.team))
+  if (scene.id === 'opening') setTimeout(() => { if (SCENES[current].id === 'opening') goTo('who') }, 1800)
+  if (scene.id === 'setup' && !state.scanned) setTimeout(() => { if (SCENES[current].id === 'setup' && !state.scanned) { state.scanned = true; render() } }, 1400)
+}
+const goTo = (id) => { current = SCENES.findIndex((s) => s.id === id); render() }
+const move = (offset) => { current = Math.min(SCENES.length - 1, Math.max(0, current + offset)); render() }
+const redraw = () => {
+  const open = [...win.querySelectorAll('details')].map((x) => x.open)
+  render(false)
+  win.querySelectorAll('details').forEach((x, i) => { if (i in open) x.open = open[i] })
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button, input, a')
+  if (!t) return
+  if (t.tagName === 'A') { e.preventDefault(); return }
+  const d = t.dataset
+  if (t.disabled) return
+  if (t.id === 'prev') move(-1)
+  else if (t.id === 'next') move(1)
+  else if (d.jump !== undefined) { current = Number(d.jump); render() }
+  else if (d.to) goTo(d.to)
+  else if (d.go) move(Number(d.go))
+  else if (d.team !== undefined) { state.team = d.team === '1'; redraw() }
+  else if (d.role) { state.about = d.role; redraw() }
+  else if (d.pick) { t.checked ? state.picked.add(d.pick) : state.picked.delete(d.pick); redraw() }
+  else if (d.key) { state.keys[d.key] = true; state.adding = null; redraw() }
+  else if (d.adding !== undefined) { state.adding = d.adding || null; redraw() }
+  else if (d.connect !== undefined) { state.connected = true; redraw() }
+  else if (d.folder !== undefined) { if (!state.folders.includes('Projects')) state.folders.push('Projects'); redraw() }
+  else if (d.unfolder) { state.folders = state.folders.filter((f) => f !== d.unfolder); redraw() }
+  else if (d.perm) { state[d.perm === 'screen' ? 'screen' : 'access'] = true; redraw() }
+  else if (d.keep !== undefined) { state.keep = t.checked }
+  else if (d.plan) { state.plan = d.plan; redraw() }
+  else if (d.accept !== undefined) { state.accepted = t.checked; redraw() }
+  else if (d.heard) { state.heard = d.heard; goTo('task') }
+})
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'wsName') { state.workspace = e.target.value; const btn = win.querySelector('.actions .primary'); if (btn) btn.disabled = !state.workspace.trim() }
+  if (e.target.id === 'name') { state.name = e.target.value; const btn = win.querySelector('.actions .primary'); if (btn) btn.disabled = !state.name.trim() || !state.about }
+})
+document.getElementById('team').addEventListener('click', () => { state.team = !state.team; render(false) })
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = document.documentElement.dataset.theme !== 'dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  e.target.textContent = dark ? 'Light' : 'Dark'; render(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input')) return
+  if (e.key === 'ArrowRight') move(1)
+  if (e.key === 'ArrowLeft') move(-1)
+})
+render()
+</script>
+</body>
+</html>

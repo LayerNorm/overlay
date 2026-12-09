@@ -22,6 +22,7 @@ import { listOutputs, deleteOutput, bulkDeleteOutputs } from '../../services/kno
 import type { OutputSummary } from '@overlay/app-core'
 import { AUTH_BASE_URL } from '../../services/appConfig'
 import { useAuth } from '../../contexts/AuthContext'
+import { GridSkeleton } from '../ui/Skeleton'
 
 function resolveOutputUri(rawUrl: string | undefined): string {
   if (!rawUrl) return ''
@@ -281,8 +282,8 @@ export function OutputsGallery({
       {isLoading ? (
         <>
           {listHeader}
-          <View style={styles.centered}>
-            <ActivityIndicator color={theme.textSecondary} />
+          <View style={{ padding: 16 }}>
+            <GridSkeleton />
           </View>
         </>
       ) : filtered.length === 0 ? (

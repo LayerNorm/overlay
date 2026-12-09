@@ -50,6 +50,8 @@ export const capabilities = [
   "threadComposer",
   "updates",
   "diagnostics",
+  /** `auth.signIn` takes `signUp`, which opens the browser on the sign-up page instead of sign-in. */
+  "authSignUp",
 ] as const;
 export type Capability = (typeof capabilities)[number];
 const empty = z.undefined();
@@ -79,7 +81,7 @@ export const methodSchemas = {
   "window.setBadgeCount": z
     .object({ count: z.number().int().min(0).max(99999) })
     .strict(),
-  "auth.signIn": z.object({ force: z.boolean().optional() }).strict(),
+  "auth.signIn": z.object({ force: z.boolean().optional(), signUp: z.boolean().optional() }).strict(),
   "auth.signedOut": empty,
   "hotkeys.list": empty,
   "hotkeys.set": z

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  contrastTextColor,
   creatureEyeColor,
   hexToRgb,
   normalizeCreatureShape,
@@ -14,12 +15,15 @@ test('parses six- and three-digit hex colors', () => {
   assert.equal(hexToRgb('#12345'), null)
 })
 
-test('picks dark eyes for light bodies and light eyes for dark bodies', () => {
-  assert.equal(creatureEyeColor('#ffffff'), '#1c1917')
-  assert.equal(creatureEyeColor('#fbbf24'), '#1c1917')
-  assert.equal(creatureEyeColor('#18181b'), '#fafaf9')
-  assert.equal(creatureEyeColor('#2563eb'), '#fafaf9')
-  assert.equal(creatureEyeColor('bogus'), '#1c1917')
+test('eyes follow the theme: white in light mode, dark in dark mode', () => {
+  assert.equal(creatureEyeColor(false), '#ffffff')
+  assert.equal(creatureEyeColor(true), '#1c1917')
+})
+
+test('picks readable text for a fill', () => {
+  assert.equal(contrastTextColor('#ffffff'), '#1c1917')
+  assert.equal(contrastTextColor('#2563eb'), '#fafaf9')
+  assert.equal(contrastTextColor('bogus'), '#1c1917')
 })
 
 test('normalizes unknown shapes to the circle body', () => {

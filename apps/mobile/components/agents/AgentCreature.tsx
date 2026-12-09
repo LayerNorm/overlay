@@ -1,7 +1,7 @@
 /**
  * Anthropomorphic agent avatars: solid-color creature bodies with straight
  * eyes. react-native-svg port of web `src/components/orb/Creature.tsx` — same
- * 0 0 100 100 geometry, same luminance-based eye color, same theme-adaptive
+ * 0 0 100 100 geometry, same theme eye color (white in light, dark in dark), same theme-adaptive
  * fills. No blink animation on mobile (lists stay static).
  */
 import React from 'react'
@@ -94,7 +94,7 @@ export function AgentCreature({
     >
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <CreatureBody shape={resolved} fill={isDark ? fills.dark : fills.light} />
-        <G fill={creatureEyeColor(color)}>
+        <G fill={creatureEyeColor(isDark)}>
           <Rect x="36" y="45" width="9.5" height="17" rx="4.75" />
           <Rect x="54.5" y="45" width="9.5" height="17" rx="4.75" />
         </G>

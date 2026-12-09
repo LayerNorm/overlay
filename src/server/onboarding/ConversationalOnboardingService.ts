@@ -122,12 +122,13 @@ export class ConversationalOnboardingService {
       ? `Welcome to ${workspaceContext.workspaceName}. ${workspaceContext.inviterName ? `${workspaceContext.inviterName} invited you to work here with Overlay.` : "I'll help you get set up here with Overlay."}`
       : flow === 4 ? ONBOARDING_INTRO_V4 : ONBOARDING_INTRO
     // Overlay Desktop's setup may already have asked the first questions; the conversation continues after them.
+    // After that setup the chat opens on the work itself, not on how the person heard about Overlay.
     const prefill = options.prefill
     const profile: OnboardingProfile = prefill
       ? { name: prefill.name, about: prefill.about, daily: '', ...(prefill.team ? { team: prefill.team } : {}) }
       : { name: '', about: '', daily: '' }
     const firstStep = onboardingProfileSteps({ flowVersion: flow, member: options.member ?? false })
-      .find((candidate) => !profile[onboardingProfileKey(candidate)]) ?? (flow === 4 ? 'task' : 'daily')
+      .find((candidate) => !(prefill && candidate === 'heard') && !profile[onboardingProfileKey(candidate)]) ?? (flow === 4 ? 'task' : 'daily')
     const reply = await this.makeReply(firstStep, profile, false, { flowVersion: flow })
     const runId = this.deps.createRunId?.() ?? randomUUID()
     if (!OnboardingRunIdSchema.safeParse(runId).success) throw new OnboardingServiceError('Onboarding run is invalid', 500, 'run_invalid')

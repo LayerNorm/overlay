@@ -88,6 +88,14 @@ describe('native authentication boundary', () => {
     expect(consumeSessionTransferVerifier('https://www.getoverlay.io')).toBeNull()
   })
 
+  it('asks a signed-out browser for sign-up when the person chose Create an account', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(discovery)))
+    await startNativeSignIn(false, fetch, true)
+    const handoffUrl = new URL(String(mocks.openExternal.mock.calls[0]?.[0]))
+    expect(handoffUrl.searchParams.get('sign_up')).toBe('1')
+    expect(handoffUrl.searchParams.get('desktop_code_challenge')).toBeTruthy()
+  })
+
   it('rejects malformed or cross-origin browser handoff discovery paths', async () => {
     vi.stubGlobal(
       'fetch',

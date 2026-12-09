@@ -1,6 +1,6 @@
 import { useSwitchTint } from '../../lib/nativeControls'
 import React, { useState } from 'react'
-import { ActivityIndicator, Image as RNImage, Text as RNText, ScrollView, View } from 'react-native'
+import { Image as RNImage, Text as RNText, ScrollView, View } from 'react-native'
 import { Stack } from 'expo-router'
 import {
   Button,
@@ -30,6 +30,7 @@ import {
 import type { SFSymbol } from 'sf-symbols-typescript'
 import type { Theme } from '../../constants/theme'
 import { AgentAvatar } from '../shell/AgentAvatar'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { PushPrePrompt } from './SettingsPrompts'
 import type { MemoryRow } from '@overlay/app-core'
 import type {
@@ -38,6 +39,7 @@ import type {
 } from '@overlay/workspace-contracts'
 import { ResourceState } from '../knowledge/ResourceViews'
 import type { BannerPreferences, BannerCategory } from '../../services/bannerPreferencesService'
+import { GroupedListSkeleton } from '../ui/Skeleton'
 
 export const SETTINGS_PAGES = [
   ['memories', 'Memories', 'sparkles'],
@@ -237,9 +239,9 @@ export function SettingsView({
     return (
       <>
         {screen}
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}>
-          <ActivityIndicator color={theme.muted as string} />
-        </View>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false} style={{ backgroundColor: theme.background }} contentContainerStyle={{ padding: 16 }}>
+          <GroupedListSkeleton />
+        </ScrollView>
       </>
     )
   if (blocked) return plain(<ResourceState theme={theme} error={error ?? undefined} onRetry={onRetry} />)
@@ -342,9 +344,7 @@ export function SettingsView({
                             size={30}
                           />
                         ) : (
-                          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: theme.surfaceSubtle, alignItems: 'center', justifyContent: 'center' }}>
-                            <RNInitials text={initials(member.name)} color={theme.muted as string} />
-                          </View>
+                          <MemberAvatar name={member.name} photoUrl={member.photoUrl} size={30} />
                         )}
                       </RNHostView>
                       <Text modifiers={[lineLimit(1)]}>{member.name}</Text>

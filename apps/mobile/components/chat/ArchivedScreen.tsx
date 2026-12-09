@@ -22,6 +22,7 @@ import { loadArchivedChats } from '../../services/chatStorage'
 import { deleteConversation, unarchiveConversation } from '../../services/conversationActionsService'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
+import { FormSkeletonSection } from '../ui/FormSkeleton'
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
 
@@ -101,7 +102,8 @@ export function ArchivedScreen(): React.ReactElement {
           />
         ) : (
           <Form modifiers={[tint(theme.foreground as string)]}>
-            <Section footer={chats === null ? <Text>Loading…</Text> : <Text>Touch and hold a chat to unarchive it.</Text>}>
+            {chats === null ? <FormSkeletonSection rows={6} /> : null}
+            <Section footer={chats === null ? undefined : <Text>Touch and hold a chat to unarchive it.</Text>}>
               {visible.map((chat) => {
                 const kind = chat.conversationType && chat.conversationType !== 'personal' ? chat.conversationType : null
                 return (

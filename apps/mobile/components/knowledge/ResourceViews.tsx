@@ -35,6 +35,7 @@ import { AgentAvatar } from '../shell/AgentAvatar'
 import { activityPreview, filterNotifications } from '../../lib/activity'
 import { formatSchedule } from '../../lib/automationSchedule'
 import { normalizeHtmlForMobileMarkdown } from '../../services/noteContentFormat'
+import { SkeletonRows } from '../ui/Skeleton'
 
 export const ACTIVITY_FILTERS: WorkspaceNotificationFilter[] = [
   'all',
@@ -183,7 +184,9 @@ export function ResourceState({
   onRetry?: () => void
 }) {
   return loading ? (
-    <ActivityIndicator accessibilityLabel="Loading" color={theme.muted} style={{ margin: 30 }} />
+    <View style={{ paddingVertical: 20 }}>
+      <SkeletonRows rows={5} />
+    </View>
   ) : (
     <View style={{ paddingVertical: 24, gap: 12 }}>
       <T accessibilityRole={error ? 'alert' : 'text'} style={{ color: theme.muted, fontSize: 13 }}>

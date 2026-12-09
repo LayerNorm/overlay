@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { SkeletonRows } from '../ui/Skeleton'
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { Image } from 'expo-image'
@@ -198,7 +199,9 @@ export function ChatsScreen(): React.ReactElement {
         <View style={{ height: 0.5, backgroundColor: theme.border, marginBottom: 6 }} />
 
         {loading && !chats.length ? (
-          <ActivityIndicator color={theme.muted} style={{ paddingTop: 48 }} />
+          <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>
+            <SkeletonRows rows={8} />
+          </View>
         ) : error ? (
           <T selectable style={{ color: theme.muted, textAlign: 'center', padding: 40 }}>
             {error}

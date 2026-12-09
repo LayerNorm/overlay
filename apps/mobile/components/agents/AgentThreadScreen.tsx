@@ -10,6 +10,7 @@ import { getRequestWorkspaceId } from '../../services/appApi'
 import { api, subscribeConvex } from '../../services/convexClient'
 import { useAgentDirectory } from '../../hooks/useAgentDirectory'
 import { useMode } from '../../contexts/ModeContext'
+import { useAppSession } from '../../contexts/AppSessionContext'
 import { openAgentThread } from '../../services/shellService'
 import {
   archiveAgentThread,
@@ -28,6 +29,7 @@ import {
   type AgentComputer,
   type AgentFiles,
   type AgentMessages,
+  type ThreadActivity,
   type ThreadBundle,
   type ThreadCompatibility,
 } from '../../services/agentThreadService'
@@ -43,21 +45,32 @@ import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { AgentProfileSheet } from './AgentProfileSheet'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
+import { CardSkeleton, TranscriptSkeleton } from '../ui/Skeleton'
+import { AgentThreadsSheet } from './AgentThreadsSheet'
+import { hapticSelect } from '../../lib/haptics'
 
 /**
  * While a conversation loads, show nothing for a beat (most open instantly),
- * then a small spinner, never a line of status text.
+ * then the conversation's shape, never a spinner or a line of status text.
  */
-function AgentLoading() {
+function AgentLoading({ kind = 'transcript' }: { kind?: 'transcript' | 'directory' }) {
   const { theme } = useTheme()
   const [show, setShow] = useState(false)
   useEffect(() => {
-    const timer = setTimeout(() => setShow(true), 450)
+    const timer = setTimeout(() => setShow(true), 250)
     return () => clearTimeout(timer)
   }, [])
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}>
-      {show ? <ActivityIndicator color={theme.muted as string} /> : null}
+    <View style={{ flex: 1, backgroundColor: theme.background }}>
+      {show ? (
+        kind === 'directory' ? (
+          <View style={{ paddingHorizontal: 20, paddingTop: 120 }}>
+            <CardSkeleton cards={6} />
+          </View>
+        ) : (
+          <TranscriptSkeleton />
+        )
+      ) : null}
     </View>
   )
 }
@@ -199,11 +212,14 @@ function ConnectedAgentThread({
 }) {
   const { theme, isDark } = useTheme()
   const { user } = useAuth()
+  const { uiSettings } = useAppSession()
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const [attempt, retry] = useState(0)
   const [agent, setAgent] = useState<AgentRecord | null>()
   const [bundle, setBundle] = useState<ThreadBundle | undefined>()
+  const [activity, setActivity] = useState<ThreadActivity | undefined>()
+  const [threadsOpen, setThreadsOpen] = useState(false)
   const [compatibility, setCompatibility] = useState<
     ThreadCompatibility | undefined
   >()
@@ -251,7 +267,7 @@ function ConnectedAgentThread({
           workspaceId,
           agentId,
           write(setBundle),
-          () => {},
+          write(setActivity),
           fail,
         ),
       )
@@ -471,6 +487,7 @@ function ConnectedAgentThread({
         avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={26} />}
         onPressTitle={() => setDetails(true)}
       >
+        <Stack.Toolbar.Button icon="list.bullet" accessibilityLabel="Threads" onPress={() => setThreadsOpen(true)} />
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
           <Stack.Toolbar.MenuAction
             icon="square.and.pencil"
@@ -544,6 +561,7 @@ function ConnectedAgentThread({
           sendAgentMessage(workspaceId, conversationId, text, nonce)
         }
         onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
+        foldWork={uiSettings.collapseAgentWork !== false}
       />
       <ThreadSearchSheet
         open={searching}
@@ -551,6 +569,26 @@ function ConnectedAgentThread({
         search={search}
         authorOf={searchAuthor}
         onOpenResult={(id) => void openMessage(id)}
+      />
+      <AgentThreadsSheet
+        visible={threadsOpen}
+        agent={agent}
+        bundle={bundle}
+        activity={activity}
+        currentId={conversationId}
+        onClose={() => setThreadsOpen(false)}
+        onOpen={(id) => {
+          setThreadsOpen(false)
+          if (id !== conversationId) router.replace(`/dm/${id}` as never)
+        }}
+        onNewThread={() => {
+          setThreadsOpen(false)
+          void command(async () => {
+            const result = await openAgentThread(workspaceId, agentId, true)
+            if (result && getRequestWorkspaceId() === workspaceId)
+              router.replace(`/dm/${result.conversationId}` as never)
+          })
+        }}
       />
       <AgentProfileSheet
         visible={details}
@@ -563,6 +601,11 @@ function ConnectedAgentThread({
         }
         files={files}
         archived={Boolean(thread?.archivedAt)}
+        threadCount={bundle?.threads.filter((item) => !item.archivedAt).length}
+        onThreads={() => {
+          setDetails(false)
+          setThreadsOpen(true)
+        }}
         onClose={() => setDetails(false)}
         onFile={(file) => {
           setDetails(false)
@@ -624,6 +667,7 @@ function ConnectedAgentDirectory({
   const [attempt, retry] = useState(0)
   const { agents: directory, canCreate, error: loadError } = useAgentDirectory(workspaceId, attempt, mode)
   const [openError, setError] = useState('')
+  const [threadsAgent, setThreadsAgent] = useState<AgentRecord | null>(null)
   const error = loadError || openError
   if (error)
     return (
@@ -635,7 +679,7 @@ function ConnectedAgentDirectory({
         }}
       />
     )
-  if (directory === undefined) return <AgentLoading />
+  if (directory === undefined) return <AgentLoading kind="directory" />
   if (!directory)
     return (
       <AgentState
@@ -678,6 +722,10 @@ function ConnectedAgentDirectory({
         theme={theme}
         dark={isDark}
         onCreate={canCreate ? () => router.push('/agent-create') : undefined}
+        onThreads={workspaceId ? (agent) => {
+          hapticSelect()
+          setThreadsAgent(agent)
+        } : undefined}
         onOpen={(agent) => {
           if (workspaceId)
             void openAgentThread(workspaceId, agent.id)
@@ -688,6 +736,70 @@ function ConnectedAgentDirectory({
               .catch((reason) => setError(String(reason)))
         }}
       />
+      {workspaceId && threadsAgent ? (
+        <DirectoryThreadsSheet
+          key={threadsAgent.id}
+          workspaceId={workspaceId}
+          agent={threadsAgent}
+          onClose={() => setThreadsAgent(null)}
+          onOpen={(conversationId) => {
+            setThreadsAgent(null)
+            router.push(`/dm/${conversationId}` as never)
+          }}
+          onError={(reason) => setError(String(reason))}
+        />
+      ) : null}
     </>
+  )
+}
+
+/** An agent's threads, opened from the Agents tab without entering a thread first. */
+function DirectoryThreadsSheet({
+  workspaceId,
+  agent,
+  onClose,
+  onOpen,
+  onError,
+}: {
+  workspaceId: string
+  agent: AgentRecord
+  onClose: () => void
+  onOpen: (conversationId: string) => void
+  onError: (reason: unknown) => void
+}) {
+  const [bundle, setBundle] = useState<ThreadBundle | undefined>()
+  const [activity, setActivity] = useState<ThreadActivity | undefined>()
+  useEffect(() => {
+    let active = true
+    const guard =
+      <T,>(setter: (value: T) => void) =>
+      (value: T) => {
+        if (active) setter(value)
+      }
+    const stop = watchAgentThreads(workspaceId, agent.id, guard(setBundle), guard(setActivity), guard(onError))
+    return () => {
+      active = false
+      stop()
+    }
+    // onError is a fresh closure each render; the subscription only depends on the agent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, agent.id])
+  return (
+    <AgentThreadsSheet
+      visible
+      agent={agent}
+      bundle={bundle}
+      activity={activity}
+      currentId=""
+      onClose={onClose}
+      onOpen={onOpen}
+      onNewThread={() => {
+        void openAgentThread(workspaceId, agent.id, true)
+          .then((result) => {
+            if (result && getRequestWorkspaceId() === workspaceId) onOpen(result.conversationId)
+          })
+          .catch(onError)
+      }}
+    />
   )
 }

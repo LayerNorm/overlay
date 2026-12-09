@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions,
+  AccessibilityInfo, ActivityIndicator, Animated, Pressable, ScrollView, Text, View, useWindowDimensions,
   type StyleProp, type ViewStyle,
 } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
@@ -22,6 +22,15 @@ const SCROLL_SETTLE_MS = 250
 /** How long to keep centring a message while the rows around it are measured, and how long it stays highlighted, in ms. */
 const GO_TO_MS = 600
 const HIGHLIGHT_MS = 2_000
+
+/**
+ * A thread opens hidden while its newest rows are measured and the list settles at the end, then fades in, so the
+ * reader never sees it draw at the top and jump. It shows after the content stops changing size for a few frames, or
+ * after REVEAL_MAX_MS at the latest.
+ */
+const REVEAL_SETTLE_FRAMES = 2
+const REVEAL_MAX_MS = 450
+const REVEAL_FADE_MS = 180
 
 /** A message to show. A new object goes there again, even for the same message. */
 export type TranscriptTarget = { id: string }
@@ -137,6 +146,10 @@ export function TranscriptList<Row extends { id: string }>({
   const [inUse, setInUse] = useState<string | null>(null)
   const [atEnd, setAtEnd] = useState(true)
   const [screenReader, setScreenReader] = useState(false)
+  const [reduceMotion, setReduceMotion] = useState(false)
+  const opacity = useRef(new Animated.Value(0)).current
+  const revealed = useRef(false)
+  const revealFrame = useRef<{ frame: number | null; count: number }>({ frame: null, count: 0 })
   const keys = useMemo(() => rows.map(row => ({ id: keyOf?.(row) ?? row.id, messageId: row.id })), [keyOf, rows])
 
   useEffect(() => {
@@ -145,6 +158,45 @@ export function TranscriptList<Row extends { id: string }>({
     const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader)
     return () => { active = false; subscription.remove() }
   }, [])
+  useEffect(() => {
+    let active = true
+    void AccessibilityInfo.isReduceMotionEnabled().then((on) => { if (active) setReduceMotion(on) }).catch(() => undefined)
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion)
+    return () => { active = false; subscription.remove() }
+  }, [])
+
+  const reveal = useCallback(() => {
+    if (revealed.current) return
+    revealed.current = true
+    if (revealFrame.current.frame !== null) cancelAnimationFrame(revealFrame.current.frame)
+    revealFrame.current.frame = null
+    if (reduceMotion) opacity.setValue(1)
+    else Animated.timing(opacity, { toValue: 1, duration: REVEAL_FADE_MS, useNativeDriver: true }).start()
+  }, [opacity, reduceMotion])
+  /** Waits until the content size has held still for a few frames. */
+  const revealWhenSettled = useCallback(() => {
+    if (revealed.current) return
+    revealFrame.current.count = 0
+    if (revealFrame.current.frame !== null) return
+    const tick = () => {
+      revealFrame.current.count += 1
+      if (revealFrame.current.count >= REVEAL_SETTLE_FRAMES) reveal()
+      else revealFrame.current.frame = requestAnimationFrame(tick)
+    }
+    revealFrame.current.frame = requestAnimationFrame(tick)
+  }, [reveal])
+  useEffect(() => {
+    const timer = setTimeout(reveal, REVEAL_MAX_MS)
+    const frames = revealFrame.current
+    return () => {
+      clearTimeout(timer)
+      if (frames.frame !== null) cancelAnimationFrame(frames.frame)
+    }
+  }, [reveal])
+  // Nothing to settle: an empty thread or a screen reader shows at once.
+  useEffect(() => {
+    if (!rows.length || screenReader) reveal()
+  }, [reveal, rows.length, screenReader])
 
   const request = useCallback((next: TranscriptPageRequest) => applyPageRequest(next, paging.pagesOf, actions), [actions, paging.pagesOf])
 
@@ -290,88 +342,91 @@ export function TranscriptList<Row extends { id: string }>({
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      <ScrollView
-        ref={scroll}
-        style={{ flex: 1 }}
-        contentContainerStyle={[{ flexGrow: 1 }, contentContainerStyle]}
-        keyboardShouldPersistTaps={keyboardShouldPersistTaps}
-        // The first child is the header, which stays put while rows load under it.
-        maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
-        scrollEventThrottle={16}
-        onScrollBeginDrag={() => { goingTo.current = null }}
-        onLayout={(event) => {
-          position.current.height = event.nativeEvent.layout.height
-          stayAtEnd()
-        }}
-        onContentSizeChange={(_width, height) => {
-          measured.current = true
-          contentHeight.current = height
-          stayAtEnd()
-        }}
-        onScroll={(event) => {
-          const { contentOffset: { y: offset }, contentSize, layoutMeasurement: { height } } = event.nativeEvent
-          const last = lastScroll.current
-          const fromEnd = contentSize.height - offset - height
-          lastScroll.current = { offset, fromEnd }
-          // Only scrolling up moves the reader both nearer the start and further from the end. New rows below only do
-          // the second, and losing rows above only the first.
-          const held = shift.current.by === 0 && !tailHeight.current
-          if (fromEnd < NEAR_END) following.current = true
-          else if (held && offset < last.offset - 1 && fromEnd > last.fromEnd + 1) following.current = false
-          setAtEnd(following.current)
-          position.current.height = height
-          const moved = offset + shift.current.by
-          const { top } = position.current
-          if (Math.abs(moved - top) < Math.abs(offset - top)) setTop(moved)
-          else {
-            clearTimeout(shift.current.timer)
-            shift.current.by = 0
-            setTop(offset)
-          }
-          updateSoon()
-        }}
-      >
-        <View
-          collapsable={false}
+      <Animated.View style={{ flex: 1, minHeight: 0, opacity }}>
+        <ScrollView
+          ref={scroll}
+          style={{ flex: 1 }}
+          contentContainerStyle={[{ flexGrow: 1 }, contentContainerStyle]}
+          keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+          // The first child is the header, which stays put while rows load under it.
+          maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+          scrollEventThrottle={16}
+          onScrollBeginDrag={() => { goingTo.current = null }}
           onLayout={(event) => {
-            position.current.headerHeight = event.nativeEvent.layout.y + event.nativeEvent.layout.height
+            position.current.height = event.nativeEvent.layout.height
+            stayAtEnd()
+          }}
+          onContentSizeChange={(_width, height) => {
+            measured.current = true
+            contentHeight.current = height
+            stayAtEnd()
+            revealWhenSettled()
+          }}
+          onScroll={(event) => {
+            const { contentOffset: { y: offset }, contentSize, layoutMeasurement: { height } } = event.nativeEvent
+            const last = lastScroll.current
+            const fromEnd = contentSize.height - offset - height
+            lastScroll.current = { offset, fromEnd }
+            // Only scrolling up moves the reader both nearer the start and further from the end. New rows below only do
+            // the second, and losing rows above only the first.
+            const held = shift.current.by === 0 && !tailHeight.current
+            if (fromEnd < NEAR_END) following.current = true
+            else if (held && offset < last.offset - 1 && fromEnd > last.fromEnd + 1) following.current = false
+            setAtEnd(following.current)
+            position.current.height = height
+            const moved = offset + shift.current.by
+            const { top } = position.current
+            if (Math.abs(moved - top) < Math.abs(offset - top)) setTop(moved)
+            else {
+              clearTimeout(shift.current.timer)
+              shift.current.by = 0
+              setTop(offset)
+            }
             updateSoon()
           }}
         >
-          {header}
-          {paging.hasOlder ? (
-            <Loader
-              label="Load earlier messages"
-              loading={paging.loadingOlder}
-              theme={theme}
-              onPress={() => request({ near: [], load: 'older' })}
-            />
-          ) : null}
-        </View>
-        {rows.length ? rows.map((row, index) => {
-          const { id } = keys[index]!
-          // A screen reader can only reach rows that exist, so it gets everything that is loaded.
-          const visible = screenReader || id === inUse || shown.mounted.has(id)
-          return (
-            <TranscriptRow
-              key={id}
-              rowKey={id}
-              row={row}
-              index={index}
-              visible={visible}
-              highlighted={row.id === highlighted}
-              height={visible ? undefined : shown.boxes.get(id) ?? UNMEASURED_ROW_HEIGHT}
-              gap={row.id !== paging.gapAfterId ? null : paging.loadingGap ? 'loading' : 'idle'}
-              theme={theme}
-              renderRow={renderRow}
-              onHeight={onHeight}
-              onUse={setInUse}
-              onLoadNewer={loadNewer}
-            />
-          )
-        }) : empty}
-        {shown.tail ? <View collapsable={false} style={{ height: shown.tail }} /> : null}
-      </ScrollView>
+          <View
+            collapsable={false}
+            onLayout={(event) => {
+              position.current.headerHeight = event.nativeEvent.layout.y + event.nativeEvent.layout.height
+              updateSoon()
+            }}
+          >
+            {header}
+            {paging.hasOlder ? (
+              <Loader
+                label="Load earlier messages"
+                loading={paging.loadingOlder}
+                theme={theme}
+                onPress={() => request({ near: [], load: 'older' })}
+              />
+            ) : null}
+          </View>
+          {rows.length ? rows.map((row, index) => {
+            const { id } = keys[index]!
+            // A screen reader can only reach rows that exist, so it gets everything that is loaded.
+            const visible = screenReader || id === inUse || shown.mounted.has(id)
+            return (
+              <TranscriptRow
+                key={id}
+                rowKey={id}
+                row={row}
+                index={index}
+                visible={visible}
+                highlighted={row.id === highlighted}
+                height={visible ? undefined : shown.boxes.get(id) ?? UNMEASURED_ROW_HEIGHT}
+                gap={row.id !== paging.gapAfterId ? null : paging.loadingGap ? 'loading' : 'idle'}
+                theme={theme}
+                renderRow={renderRow}
+                onHeight={onHeight}
+                onUse={setInUse}
+                onLoadNewer={loadNewer}
+              />
+            )
+          }) : empty}
+          {shown.tail ? <View collapsable={false} style={{ height: shown.tail }} /> : null}
+        </ScrollView>
+      </Animated.View>
       {rows.length && !atEnd ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' }}>
           <Pressable

@@ -1,8 +1,10 @@
 import React, { useState } from 'react'
 import { Alert } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Button, Form, Host, Picker, Section, Text } from '@expo/ui/swift-ui'
-import { pickerStyle, tag, tint } from '@expo/ui/swift-ui/modifiers'
+import { Button, Form, HStack, Host, Image, RNHostView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui'
+import { foregroundStyle, lineLimit, tint } from '@expo/ui/swift-ui/modifiers'
+import { useAccountIdentity } from '../hooks/useAccountIdentity'
+import { UserAvatar, WorkspaceLogo } from '../components/identity/IdentityAvatar'
 import { useAuth } from '../contexts/AuthContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAppSession } from '../contexts/AppSessionContext'
@@ -16,12 +18,12 @@ import { showShellExtensions } from '../lib/shellNavigation'
 export default function AccountSheet(): React.ReactElement {
   const router = useRouter()
   const { theme, isDark } = useTheme()
-  const { user, signOut } = useAuth()
+  const { signOut } = useAuth()
   const workspace = useWorkspace()
   const { bootstrap, isFeatureEnabled } = useAppSession()
   const [pendingId, setPendingId] = useState<string | null>(null)
 
-  const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email || 'Account'
+  const identity = useAccountIdentity()
   const go = (path: string) => {
     router.dismiss()
     router.push(path as never)
@@ -51,30 +53,49 @@ export default function AccountSheet(): React.ReactElement {
       </Stack.Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string)]}>
-          <Section footer={<Text>{user?.email ?? ''}</Text>}>
-            <Button onPress={() => go('/settings?section=account')} systemImage="person.crop.circle" label={name} />
+          <Section>
+            <Button onPress={() => go('/settings?section=account')}>
+              <HStack spacing={12}>
+                <RNHostView matchContents>
+                  <UserAvatar name={identity.name} photo={identity.photo} size={40} />
+                </RNHostView>
+                <VStack alignment="leading" spacing={2}>
+                  <Text modifiers={[lineLimit(1), foregroundStyle(theme.foreground as string)]}>{identity.name}</Text>
+                  {identity.email ? (
+                    <Text modifiers={[lineLimit(1), foregroundStyle(theme.muted as string)]}>{identity.email}</Text>
+                  ) : null}
+                </VStack>
+                <Spacer />
+              </HStack>
+            </Button>
           </Section>
           {workspace.workspacesEnabled && workspace.workspaces.length ? (
             <Section title="Workspace">
-              <Picker
-                selection={selectedWorkspace}
-                onSelectionChange={(id: string) => {
-                  if (!id || id === workspace.activeWorkspaceId || workspace.isSwitching) return
-                  setPendingId(id)
-                  void workspace
-                    .switchWorkspace(id)
-                    .then(() => { if (router.canDismiss()) router.dismiss() })
-                    .catch(() => Alert.alert('Could not switch workspace', 'Check your connection and try again.'))
-                    .finally(() => setPendingId(null))
-                }}
-                modifiers={[pickerStyle('inline')]}
-              >
-                {workspace.workspaces.map((item) => (
-                  <Text key={item.id} modifiers={[tag(item.id)]}>
-                    {item.name}
-                  </Text>
-                ))}
-              </Picker>
+              {workspace.workspaces.map((item) => (
+                <Button
+                  key={item.id}
+                  onPress={() => {
+                    if (item.id === workspace.activeWorkspaceId || workspace.isSwitching) return
+                    setPendingId(item.id)
+                    void workspace
+                      .switchWorkspace(item.id)
+                      .then(() => { if (router.canDismiss()) router.dismiss() })
+                      .catch(() => Alert.alert('Could not switch workspace', 'Check your connection and try again.'))
+                      .finally(() => setPendingId(null))
+                  }}
+                >
+                  <HStack spacing={12}>
+                    <RNHostView matchContents>
+                      <WorkspaceLogo workspace={item} size={28} />
+                    </RNHostView>
+                    <Text modifiers={[lineLimit(1), foregroundStyle(theme.foreground as string)]}>{item.name}</Text>
+                    <Spacer />
+                    {item.id === selectedWorkspace ? (
+                      <Image systemName="checkmark" size={14} color={theme.foreground as string} />
+                    ) : null}
+                  </HStack>
+                </Button>
+              ))}
               <Button onPress={() => go('/workspace')} systemImage="building.2" label="Manage workspace" />
             </Section>
           ) : null}

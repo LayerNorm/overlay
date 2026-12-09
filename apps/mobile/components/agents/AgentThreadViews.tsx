@@ -33,9 +33,15 @@ import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcrip
 import { TranscriptList, type TranscriptTarget } from '../chat/TranscriptList'
 import {
   TOOL_UI_DONE_STATES,
+  buildAssistantVisualSegments,
   describeToolCall,
   getDescriptiveToolLabel,
+  planAssistantWorkCollapse,
+  summarizeToolGroup,
   toolCallDescriptionText,
+  workedForLabel,
+  type AssistantVisualSegment,
+  type ToolGroupItem,
 } from '@overlay/chat-core'
 import {
   agentMessageProjection,
@@ -43,7 +49,7 @@ import {
   formatRunAnswers,
 } from '../../lib/agentThread'
 import { AgentAvatar } from '../shell/AgentAvatar'
-import { creatureEyeColor, hexToRgb, themeCreatureFills } from '../../lib/agentCreature'
+import { contrastTextColor, hexToRgb, themeCreatureFills } from '../../lib/agentCreature'
 import { Button, IconButton, T } from '../shell/primitives'
 import { WorkMarkdown } from '../work/WorkMarkdown'
 
@@ -177,6 +183,69 @@ function AgentToolRow({ block, theme }: { block: ToolBlock; theme: Theme }) {
         </T>
       )}
     </View>
+  )
+}
+
+/**
+ * A run of tool calls, as web's collapsed group: one quiet line ("14 tools
+ * called") that opens to the calls in order. A run with one call shows that
+ * call directly.
+ */
+function AgentToolGroup({ items, theme }: { items: ToolGroupItem[]; theme: Theme }) {
+  const [open, setOpen] = useState(false)
+  const summary = summarizeToolGroup(items)
+  if (items.length === 1 && items[0]!.kind === 'tool') return <AgentToolRow block={items[0]!} theme={theme} />
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={summary.label}
+        onPress={() => {
+          hapticSelect()
+          setOpen(!open)
+        }}
+        hitSlop={4}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, alignSelf: 'flex-start' }}
+      >
+        {/* A failed call is red on its own row only; the group's label stays neutral, as on web. */}
+        <T style={{ fontSize: 14, color: theme.muted }}>{summary.label}</T>
+        {open ? <ChevronDown size={14} color={theme.mutedLight} /> : <ChevronRight size={14} color={theme.mutedLight} />}
+      </Pressable>
+      {open ? (
+        <View style={{ paddingLeft: 10, marginLeft: 2, borderLeftWidth: 1, borderLeftColor: theme.border, gap: 1 }}>
+          {items.map((item, index) =>
+            item.kind === 'tool' ? (
+              <AgentToolRow key={`${item.key}:${index}`} block={item} theme={theme} />
+            ) : item.text.trim() ? (
+              <T key={`${item.key}:${index}`} numberOfLines={4} style={{ fontSize: 13, lineHeight: 18, color: theme.mutedLight, paddingVertical: 3 }}>
+                {item.text.trim()}
+              </T>
+            ) : null,
+          )}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+/** The settled turn's top row; tapping it shows the work back in place. */
+function WorkedForRow({ label, expanded, onToggle, theme }: { label: string; expanded: boolean; onToggle: () => void; theme: Theme }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={label}
+      onPress={() => {
+        hapticSelect()
+        onToggle()
+      }}
+      hitSlop={4}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, alignSelf: 'flex-start' }}
+    >
+      <T style={{ fontSize: 14, color: theme.muted }}>{label}</T>
+      {expanded ? <ChevronDown size={14} color={theme.mutedLight} /> : <ChevronRight size={14} color={theme.mutedLight} />}
+    </Pressable>
   )
 }
 
@@ -463,6 +532,22 @@ function AgentQuestion({
   )
 }
 
+/** One piece of an agent reply, in the order the agent produced it. */
+const AgentSegment = memo(function AgentSegment({ segment, theme }: { segment: AssistantVisualSegment; theme: Theme }) {
+  if (segment.kind === 'text') {
+    return segment.block.text ? <WorkMarkdown text={segment.block.text} theme={theme} variant="chat" /> : null
+  }
+  if (segment.kind === 'tools') return <AgentToolGroup items={segment.items} theme={theme} />
+  if (segment.kind === 'reasoning') {
+    return segment.block.text.trim() ? (
+      <AgentFold theme={theme} title="Reasoning">
+        <WorkMarkdown text={segment.block.text} theme={theme} />
+      </AgentFold>
+    ) : null
+  }
+  return null
+})
+
 const AgentReply = memo(function AgentReply({
   message,
   agent,
@@ -472,6 +557,7 @@ const AgentReply = memo(function AgentReply({
   actions,
   reducedMotion,
   readOnly,
+  foldWork = true,
 }: {
   message: RoomMessageRecord
   agent: AgentIdentity
@@ -481,14 +567,23 @@ const AgentReply = memo(function AgentReply({
   actions: AgentActions
   reducedMotion?: boolean
   readOnly?: boolean
+  /** Settled replies show only the final answer, with the work behind "Worked for…" (web `collapseAgentWork`). */
+  foldWork?: boolean
 }) {
-  const projection = agentMessageProjection(message)
+  const projection = useMemo(() => agentMessageProjection(message), [message])
+  const segments = useMemo(() => buildAssistantVisualSegments(projection.blocks), [projection.blocks])
+  const settled = message.status !== 'generating'
+  const collapse = useMemo(
+    () => settled ? planAssistantWorkCollapse(segments, { foldTextBeforeLastWork: foldWork }) : null,
+    [segments, settled, foldWork],
+  )
+  const collapsed = useMemo(() => new Set(collapse?.collapsedIndexes ?? []), [collapse])
+  const [workOpen, setWorkOpen] = useState(false)
   const working =
     message.status === 'generating' &&
     !projection.approval &&
     !projection.question &&
     !projection.remoteRequest
-  const toolCount = projection.blocks.filter((block) => block.kind === 'tool').length
   const replyText = projection.blocks
     .filter((block) => block.kind === 'text')
     .map((block) => block.text)
@@ -496,20 +591,21 @@ const AgentReply = memo(function AgentReply({
     .trim()
   return (
     <View style={{ gap: 4 }}>
-      {projection.blocks.map((block, index) =>
-        block.kind === 'text' ? (
-          block.text ? (
-            <View key={index}>
-              <WorkMarkdown text={block.text} theme={theme} variant="chat" />
-            </View>
-          ) : null
-        ) : block.kind === 'tool' ? (
-          <AgentToolRow key={index} theme={theme} block={block} />
-        ) : block.kind === 'reasoning' ? (
-          <AgentFold key={index} theme={theme} title="Reasoning">
-            <WorkMarkdown text={block.text} theme={theme} />
-          </AgentFold>
-        ) : null,
+      {collapse && collapse.collapsedIndexes.length ? (
+        <WorkedForRow
+          theme={theme}
+          expanded={workOpen}
+          onToggle={() => setWorkOpen(!workOpen)}
+          label={workedForLabel(
+            message.updatedAt && message.updatedAt > message.createdAt ? message.updatedAt - message.createdAt : null,
+            collapse.collapsedToolCallCount,
+          )}
+        />
+      ) : null}
+      {segments.map((segment, index) =>
+        !workOpen && collapsed.has(index) ? null : (
+          <AgentSegment key={`${segment.kind}:${segment.originIndex}`} segment={segment} theme={theme} />
+        ),
       )}
       {working ? (
         <View style={{ paddingTop: 6 }}>
@@ -524,15 +620,7 @@ const AgentReply = memo(function AgentReply({
         </View>
       ) : null}
       {message.status !== 'generating' && replyText ? (
-        <ReplyActions
-          theme={theme}
-          text={replyText}
-          workedFor={
-            message.updatedAt && message.updatedAt > message.createdAt
-              ? `Worked for ${formatDuration(message.updatedAt - message.createdAt)}${toolCount ? ` · ${toolCount} ${toolCount === 1 ? 'step' : 'steps'}` : ''}`
-              : undefined
-          }
-        />
+        <ReplyActions theme={theme} text={replyText} />
       ) : null}
       {projection.approval ? (
         <AgentDecision
@@ -579,15 +667,8 @@ const AgentReply = memo(function AgentReply({
   )
 })
 
-function formatDuration(ms: number) {
-  const seconds = Math.max(1, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  return seconds % 60 ? `${minutes}m ${seconds % 60}s` : `${minutes}m`
-}
-
-/** Copy / share under a settled reply, with how long the agent worked. */
-function ReplyActions({ theme, text, workedFor }: { theme: Theme; text: string; workedFor?: string }) {
+/** Copy / share under a settled reply. */
+function ReplyActions({ theme, text }: { theme: Theme; text: string }) {
   const [copied, setCopied] = useState(false)
   const button = (symbol: string, label: string, onPress: () => void) => (
     <Pressable
@@ -616,9 +697,6 @@ function ReplyActions({ theme, text, workedFor }: { theme: Theme; text: string; 
         setTimeout(() => setCopied(false), 1400)
       })}
       {button('square.and.arrow.up', 'Share reply', () => void Share.share({ message: text }))}
-      {workedFor ? (
-        <T style={{ marginLeft: 6, color: theme.mutedLight, fontSize: 13 }}>{workedFor}</T>
-      ) : null}
     </View>
   )
 }
@@ -626,7 +704,7 @@ function ReplyActions({ theme, text, workedFor }: { theme: Theme; text: string; 
 /**
  * Your messages to an agent wear its body color, so each conversation reads as
  * that agent's. The default Overlay agent is monochrome and keeps the neutral
- * bubble; text contrast follows the creature's eye rule.
+ * bubble; text picks dark or light from the fill.
  */
 function agentBubbleColors(
   agent: { isDefault?: boolean; avatarColor?: string },
@@ -639,7 +717,7 @@ function agentBubbleColors(
   }
   const fills = themeCreatureFills(agent.avatarColor)
   const background = dark ? fills.dark : fills.light
-  return { background, text: creatureEyeColor(background) }
+  return { background, text: contrastTextColor(background) }
 }
 
 export function AgentThreadView({
@@ -657,7 +735,9 @@ export function AgentThreadView({
   paging = NO_TRANSCRIPT_PAGING,
   pageActions = NO_PAGE_ACTIONS,
   target,
+  foldWork = true,
 }: {
+  foldWork?: boolean
   agent: AgentIdentity
   messages: RoomMessageRecord[]
   theme: Theme
@@ -719,11 +799,12 @@ export function AgentThreadView({
             userId={userId}
             actions={actions}
             reducedMotion={reducedMotion}
+            foldWork={foldWork}
           />
         )}
       </View>
     )
-  }, [actions, agent, bubbleColor, bubbleText, canSend, dark, reducedMotion, theme, userId])
+  }, [actions, agent, bubbleColor, bubbleText, canSend, dark, foldWork, reducedMotion, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )

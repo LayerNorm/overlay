@@ -629,9 +629,16 @@ test('flow 4 keeps the saved task when the session loads again, as it does after
 
 test('flow 4 asks only what Overlay Desktop setup did not', async () => {
   const f = v4Fixture()
+  // After desktop setup the chat opens on the task, not on how the person heard about Overlay.
   let result = await f.service.start('user-1', 'workspace-1', { prefill: { name: 'Ada', about: 'Engineering', team: 'Just me' } })
-  assert.equal(result.session?.step, 'heard')
-  result = await f.service.act('user-1', 'workspace-1', { action: 'answer', runId: result.session!.runId, revision: result.session!.revision, value: 'Search' })
   assert.equal(result.session?.step, 'task')
   assert.equal(result.session?.profile.name, 'Ada')
+  assert.equal(result.session?.profile.heardFrom, undefined)
+  assert.match(f.messages.at(-1)!.content, /one task I can take off your plate/)
+  // Without a team answer, the team question comes next and then the task.
+  const g = v4Fixture()
+  result = await g.service.start('user-1', 'workspace-1', { prefill: { name: 'Ada', about: 'Engineering' } })
+  assert.equal(result.session?.step, 'team')
+  result = await g.service.act('user-1', 'workspace-1', { action: 'answer', runId: result.session!.runId, revision: result.session!.revision, value: 'With a team' })
+  assert.equal(result.session?.step, 'task')
 })

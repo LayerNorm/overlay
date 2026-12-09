@@ -1,3 +1,4 @@
+/* Eyes are a mask cut-out, so the surface behind shows through in either theme. */
 .eyes {
   transform-box: fill-box;
   transform-origin: center;

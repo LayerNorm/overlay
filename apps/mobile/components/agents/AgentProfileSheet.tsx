@@ -27,6 +27,8 @@ export function AgentProfileSheet({
   computerError,
   files,
   archived,
+  threadCount,
+  onThreads,
   onFile,
   onEdit,
   onWeb,
@@ -40,6 +42,8 @@ export function AgentProfileSheet({
   computerError?: boolean
   files?: AgentFiles
   archived: boolean
+  threadCount?: number
+  onThreads: () => void
   onFile: (file: NonNullable<AgentFiles>[number]) => void
   onEdit: () => void
   onWeb: () => void
@@ -120,6 +124,7 @@ export function AgentProfileSheet({
           <Group
             title="This thread"
             rows={[
+              { key: 'threads', symbol: 'list.bullet', label: 'All threads', value: threadCount === undefined ? undefined : `${threadCount}`, onPress: onThreads },
               { key: 'new', symbol: 'square.and.pencil', label: 'New thread', onPress: onNewThread },
               { key: 'archive', symbol: archived ? 'tray.and.arrow.up' : 'archivebox', label: archived ? 'Unarchive thread' : 'Archive thread', onPress: onArchive },
             ]}
