@@ -225,6 +225,13 @@ body {
 .desktop-home-drag { -webkit-app-region: drag; }
 .desktop-home-enter { animation: appBrandWslineFade 400ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { .desktop-home-enter { animation: none; } }
+/* The agents on the desktop home blink at different moments, never in step. */
+.desktop-home-crew > :nth-child(1) svg > g:last-child { animation-delay: -1.1s; }
+.desktop-home-crew > :nth-child(2) svg > g:last-child { animation-delay: -2.6s; }
+.desktop-home-crew > :nth-child(3) svg > g:last-child { animation-delay: -3.7s; }
+.desktop-home-crew > :nth-child(5) svg > g:last-child { animation-delay: -0.4s; }
+.desktop-home-crew > :nth-child(6) svg > g:last-child { animation-delay: -4.6s; }
+.desktop-home-crew > :nth-child(7) svg > g:last-child { animation-delay: -1.9s; }
 @keyframes appBrandTagline { 0%, 20% { opacity: 0; } 40%, 88% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Settled variant: the identical screen with the entrance already played. Every

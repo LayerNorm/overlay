@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The desktop app's signed-out screen is new: on first launch and after signing out it shows Overlay's agents, "Welcome to Overlay", and Create account above Sign in, instead of only the wordmark and a Sign in button.
 - Signing out of the desktop app now returns to the app's own signed-out home instead of loading the website's landing page inside the window, the browser tab says "You're signed in" after handing back to the app, and the first chat after desktop setup asks for a task instead of how you heard about Overlay. "Create an account" in the app opens the sign-up page from the next desktop release; adds mockups of today's desktop first run and a proposed new desktop home.
 - Threads started from Slack now get a generated title like any other thread, instead of the first 80 characters of the message. While a reply runs, the queue and steer hint now sits inside the composer beside its button, so typing no longer pushes the composer up, and plans from earlier replies fold into a dropdown so only the running reply's plan stays open.
 - Fix prices in notes rendering as broken math: `$1M ARR … $100M` was read as one italic formula. Notes and shared notes now treat a `$` before a digit as a price unless the text after it holds real math, the same rule chat uses, and the next save stores those prices as plain text.

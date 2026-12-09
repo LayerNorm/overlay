@@ -49,9 +49,9 @@ website: every sign-out (AuthContext and the sidebar) navigates to `signedOutHom
 sends a signed-out main window there instead of the guest app (panels stay), and the
 proxy redirects a signed-out `/w/…` request from the app's user agent
 (`Overlay/<v> … Electron/<v>`) there instead of to `/auth/sign-in`. The user agent only
-picks the page; it grants nothing. The home is the loading screen's wordmark and line
-with **Sign in** (and "Create an account"), both calling `auth.signIn`, which opens the
-browser handoff. "Create an account" passes `signUp` when the app advertises `authSignUp`
+picks the page; it grants nothing. The home is the same on first launch and after sign-out:
+the landing page's agents around the Overlay mark, "Welcome to Overlay", and **Create
+account** above **Sign in**, both calling `auth.signIn`, which opens the browser handoff. "Create an account" passes `signUp` when the app advertises `authSignUp`
 (older apps reject unknown options); the app adds `sign_up=1` to the `/account` handoff and
 the proxy sends a signed-out browser to `/auth/sign-up` with the same return path. Once the
 browser hands the session back, the tab shows "You're signed in" instead of the Account
