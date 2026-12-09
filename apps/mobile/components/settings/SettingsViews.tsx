@@ -30,6 +30,7 @@ import {
 import type { SFSymbol } from 'sf-symbols-typescript'
 import type { Theme } from '../../constants/theme'
 import { AgentAvatar } from '../shell/AgentAvatar'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { PushPrePrompt } from './SettingsPrompts'
 import type { MemoryRow } from '@overlay/app-core'
 import type {
@@ -342,9 +343,7 @@ export function SettingsView({
                             size={30}
                           />
                         ) : (
-                          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: theme.surfaceSubtle, alignItems: 'center', justifyContent: 'center' }}>
-                            <RNInitials text={initials(member.name)} color={theme.muted as string} />
-                          </View>
+                          <MemberAvatar name={member.name} photoUrl={member.photoUrl} size={30} />
                         )}
                       </RNHostView>
                       <Text modifiers={[lineLimit(1)]}>{member.name}</Text>

@@ -2,19 +2,12 @@ import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@overlay/ui/ai'
 import { ChevronRight } from 'lucide-react'
+import { workedForLabel } from '@overlay/chat-core'
 
 import { TraceMark } from './tool-rail'
 import { DiffStats } from './tool-call-description-line'
 
-/** "Worked for 12s" / "Worked for 1m 5s" — the settled-turn label. */
-export function formatWorkDuration(ms: number): string {
-  const totalSeconds = Math.max(0, Math.round(ms / 1000))
-  if (totalSeconds < 1) return '<1s'
-  if (totalSeconds < 60) return `${totalSeconds}s`
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
-}
+export { formatWorkDuration } from '@overlay/chat-core'
 
 /**
  * The row a settled assistant turn shows at the top when it did any work.
@@ -36,9 +29,7 @@ export function WorkedForGroup({
   /** Lines the turn's file edits added and removed, when any edit reported counts. */
   diff?: { added: number; removed: number } | null
 }) {
-  const label =
-    (durationMs != null ? `Worked for ${formatWorkDuration(durationMs)}` : 'Worked') +
-    (toolCallCount > 0 ? `, called ${toolCallCount} tool${toolCallCount === 1 ? '' : 's'}` : '')
+  const label = workedForLabel(durationMs, toolCallCount)
 
   return (
     <Trace className="pr-1 py-0.5">

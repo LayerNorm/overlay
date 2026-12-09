@@ -155,10 +155,10 @@ function AgentBlocks({ view, theme, markdownStyles }: {
   markdownStyles: MarkdownStyle
 }) {
   const segments = useMemo(() => buildAssistantVisualSegments(view.blocks), [view.blocks])
-  const toolCount = segments.reduce(
-    (count, seg) => count + (seg.kind === 'tools' ? seg.items.length : 0),
-    0,
-  )
+  // Count each call once (remote terminal details share their action's call key), as web does.
+  const toolCount = new Set(
+    segments.flatMap((seg) => (seg.kind === 'tools' ? seg.items.flatMap((item) => (item.kind === 'tool' ? [item.key] : [])) : [])),
+  ).size
 
   return (
     <View>

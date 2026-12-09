@@ -10,7 +10,8 @@ import type { ToolGroupItem, ToolVisualBlock } from '@overlay/chat-core'
 import {
 TOOL_UI_DONE_STATES,
 describeToolCall,
-isOverlayGatedToolOutput
+isOverlayGatedToolOutput,
+summarizeToolGroup,
 } from '@overlay/chat-core'
 import { useState } from 'react'
 import { getDescriptiveToolLabel } from '../../lib/tool-labels'
@@ -117,19 +118,7 @@ export function ToolCallsCollapsedGroup({
   connectBottom?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const tools = items.filter((it): it is ToolVisualBlock => it.kind === 'tool')
-  // Terminal details and their action share a call key; count the action once.
-  const n = new Set(tools.map(tool => tool.key)).size
-  const running = new Set(tools.filter(tool => !TOOL_UI_DONE_STATES.has(tool.state)).map(tool => tool.key)).size
-  const anyRunning =
-    running > 0 ||
-    items.some((it) => it.kind === 'reasoning' && it.state !== 'done')
-  const runningTool = tools.find((tool) => !TOOL_UI_DONE_STATES.has(tool.state))
-  const summary =
-    running > 0
-      ? running < n ? `${n} tools · ${running} running`
-        : n === 1 ? '1 tool in progress' : `${n} tools in progress`
-      : n === 0 && anyRunning ? 'Working' : n === 1 ? '1 tool called' : `${n} tools called`
+  const { label: summary, running: anyRunning, runningTool } = summarizeToolGroup(items)
 
   return (
     <Trace className="pr-1 py-0.5">

@@ -1,0 +1,209 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { Image } from 'expo-image'
+import { Check, CircleAlert, LoaderCircle, MessageCircleQuestion, Square } from 'lucide-react-native'
+import { useTheme } from '../../hooks/useTheme'
+import { hapticSelect } from '../../lib/haptics'
+import {
+  THREAD_ACTIVITY_LABELS,
+  type ThreadActivityStatus,
+} from '../../../../src/shared/agents/thread-activity'
+import type { AgentRecord, ThreadActivity, ThreadBundle } from '../../services/agentThreadService'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { SkeletonRows } from '../ui/Skeleton'
+
+type Thread = NonNullable<ThreadBundle>['threads'][number]
+
+const ICONS = { working: LoaderCircle, needs_input: MessageCircleQuestion, ready: Check, failed: CircleAlert, cancelled: Square }
+
+/** Web's sidebar status mark: only unreviewed or live work shows one. */
+function ThreadStatus({ status }: { status?: ThreadActivityStatus }) {
+  const { theme } = useTheme()
+  const spin = useRef(new Animated.Value(0)).current
+  const [reduced, setReduced] = useState(true)
+  useEffect(() => {
+    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced)
+  }, [])
+  useEffect(() => {
+    if (status !== 'working' || reduced) return
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }))
+    loop.start()
+    return () => loop.stop()
+  }, [status, reduced, spin])
+  if (!status || status === 'idle' || status === 'completed') return null
+  const Icon = ICONS[status]
+  const color = status === 'failed' ? theme.chatAlertErrorText : theme.muted
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
+  return (
+    <Animated.View
+      accessibilityLabel={THREAD_ACTIVITY_LABELS[status]}
+      style={status === 'working' ? { transform: [{ rotate }] } : undefined}
+    >
+      <Icon size={15} color={color as string} />
+    </Animated.View>
+  )
+}
+
+function relativeTime(at: number, now: number): string {
+  const minutes = Math.round((now - at) / 60_000)
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.round(hours / 24)
+  if (days < 7) return `${days}d`
+  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+/**
+ * An agent's threads, as web lists them under the agent in the sidebar: the
+ * newest first, with live status, and archived threads folded at the end.
+ */
+export function AgentThreadsSheet({
+  visible,
+  agent,
+  bundle,
+  activity,
+  currentId,
+  onOpen,
+  onNewThread,
+  onClose,
+}: {
+  visible: boolean
+  agent: AgentRecord
+  bundle: ThreadBundle | undefined
+  activity: ThreadActivity | undefined
+  currentId: string
+  onOpen: (conversationId: string) => void
+  onNewThread: () => void
+  onClose: () => void
+}) {
+  const { theme, isDark } = useTheme()
+  const [showArchived, setShowArchived] = useState(false)
+  const statuses = useMemo(
+    () => new Map((activity ?? []).map((item) => [item.conversationId, item.status])),
+    [activity],
+  )
+  const threads = bundle?.threads ?? []
+  const active = threads.filter((thread) => !thread.archivedAt)
+  const archived = threads.filter((thread) => thread.archivedAt)
+  const now = Date.now()
+  const row = (thread: Thread, index: number) => {
+    const status = statuses.get(thread.conversationId)
+    const current = thread.conversationId === currentId
+    return (
+      <View key={thread.conversationId}>
+        {index ? <View style={{ height: 0.5, marginLeft: 16, backgroundColor: theme.border }} /> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: current }}
+          accessibilityLabel={
+            status && status !== 'idle' && status !== 'completed'
+              ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}`
+              : thread.title
+          }
+          onPress={() => {
+            hapticSelect()
+            onOpen(thread.conversationId)
+          }}
+          style={({ pressed }) => ({
+            minHeight: 52,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            paddingHorizontal: 16,
+            backgroundColor: pressed ? theme.surfaceMuted : 'transparent',
+          })}
+        >
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              fontFamily: current ? 'GeistMedium' : 'Geist',
+              fontSize: 16,
+              color: thread.archivedAt ? theme.muted : theme.foreground,
+            }}
+          >
+            {thread.title || 'Untitled thread'}
+          </Text>
+          <ThreadStatus status={status} />
+          <Text style={{ fontFamily: 'Geist', fontSize: 13, color: theme.mutedLight, fontVariant: ['tabular-nums'] }}>
+            {relativeTime(thread.lastModified, now)}
+          </Text>
+          {current ? <Image source="sf:checkmark" style={{ width: 13, height: 13 }} tintColor={theme.foreground as string} /> : null}
+        </Pressable>
+      </View>
+    )
+  }
+  const card = { borderRadius: 18, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle, overflow: 'hidden' } as const
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: theme.background }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 }}>
+          <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={28} />
+          <Text numberOfLines={1} style={{ flex: 1, fontFamily: 'GeistSemibold', fontSize: 20, letterSpacing: -0.4, color: theme.foreground }}>
+            Threads
+          </Text>
+          <SheetButton symbol="square.and.pencil" label="New thread" onPress={onNewThread} />
+          <SheetButton symbol="xmark" label="Close" onPress={onClose} />
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 22 }}>
+          {bundle === undefined ? (
+            <View style={[card, { padding: 16 }]}>
+              <SkeletonRows rows={5} />
+            </View>
+          ) : active.length ? (
+            <View style={card}>{active.map(row)}</View>
+          ) : (
+            <Text style={{ fontFamily: 'Geist', fontSize: 15, color: theme.muted, textAlign: 'center', paddingTop: 24 }}>
+              No threads yet.
+            </Text>
+          )}
+          {archived.length ? (
+            <View style={{ gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showArchived }}
+                onPress={() => setShowArchived(!showArchived)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 }}
+              >
+                <Text style={{ fontFamily: 'GeistMedium', fontSize: 13, color: theme.muted }}>
+                  Archived · {archived.length}
+                </Text>
+                <Image
+                  source={showArchived ? 'sf:chevron.down' : 'sf:chevron.right'}
+                  style={{ width: 9, height: 9 }}
+                  contentFit="contain"
+                  tintColor={theme.muted as string}
+                />
+              </Pressable>
+              {showArchived ? <View style={card}>{archived.map(row)}</View> : null}
+            </View>
+          ) : null}
+        </ScrollView>
+      </View>
+    </Modal>
+  )
+}
+
+function SheetButton({ symbol, label, onPress }: { symbol: string; label: string; onPress: () => void }) {
+  const { theme } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => ({
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
+      })}
+    >
+      <Image source={`sf:${symbol}`} style={{ width: 16, height: 16 }} contentFit="contain" tintColor={theme.foreground as string} />
+    </Pressable>
+  )
+}

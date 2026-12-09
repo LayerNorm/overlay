@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { TranscriptSkeleton } from '../ui/Skeleton'
 import * as Clipboard from 'expo-clipboard'
 import * as Crypto from 'expo-crypto'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -551,8 +552,7 @@ function NativePersonalChatTranscriptScope({
       />
       {!ready ? (
         <View pointerEvents="auto" style={[styles.cover, { backgroundColor: theme.background }]}>
-          {authorityActive && appActive && navigationFocused ? <ActivityIndicator color={isDark ? '#f5f5f5' : '#0a0a0a'} /> : null}
-          {authorityActive && appActive && navigationFocused ? <Text style={{ color: theme.textSecondary, marginTop: 10 }}>Loading conversation…</Text> : null}
+          {authorityActive && appActive && navigationFocused ? <TranscriptSkeleton style={{ alignSelf: 'stretch' }} /> : null}
         </View>
       ) : null}
       <DraftReviewSheet

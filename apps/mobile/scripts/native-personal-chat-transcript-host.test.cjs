@@ -146,6 +146,10 @@ const expoCrypto = {
 }
 const expoFileSystem = { Directory: MockDirectory, File: MockFile, Paths: { cache: cacheDirectory } }
 
+function MockTranscriptSkeleton() {
+  return React.createElement('View', { accessibilityLabel: 'Loading' })
+}
+
 const originalLoad = Module._load
 Module._load = function loadNativeHostMocks(request, parent, isMain) {
   if (request === 'react-native') return reactNative
@@ -161,6 +165,7 @@ Module._load = function loadNativeHostMocks(request, parent, isMain) {
     if (request === '../../hooks/useTheme') return { useTheme: () => ({ theme, isDark: true }) }
     if (request === './DraftReviewSheet') return { DraftReviewSheet: MockDraftReviewSheet }
     if (request === './NativeSharedTranscript.dom') return { __esModule: true, default: MockNativeSharedTranscript }
+    if (request === '../ui/Skeleton') return { TranscriptSkeleton: MockTranscriptSkeleton }
   }
   return originalLoad.call(this, request, parent, isMain)
 }
@@ -243,7 +248,7 @@ function action(snapshot, kind, fields = {}) {
 }
 
 function loadingVisible(tree) {
-  return tree.root.findAllByType('Text').some((node) => node.children.join('') === 'Loading conversation…')
+  return tree.root.findAllByType('View').some((node) => node.props.accessibilityLabel === 'Loading')
 }
 
 function coverVisible(tree) {

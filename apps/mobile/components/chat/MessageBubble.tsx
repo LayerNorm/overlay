@@ -15,6 +15,7 @@ import { Feather } from '@expo/vector-icons'
 import {
   buildAssistantVisualSegments,
   getDraftFromToolBlock,
+  summarizeToolGroup,
   type AssistantVisualBlock,
   type AssistantVisualSegment,
   type ChatTranscriptSourceView,
@@ -235,7 +236,6 @@ function ToolGroupBlock({
   const tools = items.filter(
     (item): item is Extract<AssistantVisualBlock, { kind: 'tool' }> => item.kind === 'tool',
   )
-  const anyRunning = tools.some((tool) => !DONE_STATES.has(tool.state ?? ''))
   const anyError = tools.some(
     (tool) => tool.state === 'output-error' || tool.state === 'output-denied',
   )
@@ -276,11 +276,9 @@ function ToolGroupBlock({
     )
   }
 
-  const label = anyRunning
-    ? `${tools.length} actions…`
-    : anyError
-      ? `${tools.length} actions — some failed`
-      : `${tools.length} actions`
+  const label = summarizeToolGroup(
+    items.filter((item): item is Extract<AssistantVisualBlock, { kind: 'tool' | 'reasoning' }> => item.kind === 'tool' || item.kind === 'reasoning'),
+  ).label
 
   return (
     <View>

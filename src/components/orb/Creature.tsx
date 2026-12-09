@@ -3,8 +3,8 @@
 /**
  * Anthropomorphic agent avatars: solid-color creature bodies with straight
  * eyes. Pure SVG, no dependencies. The body shape and color are per-agent
- * identity (`avatarShape` / `avatarColor`); eyes pick dark or light from the
- * body luminance, and very dark/light bodies adapt per theme so they read on
+ * identity (`avatarShape` / `avatarColor`); eyes are white in light mode and
+ * dark in dark mode, and very dark/light bodies adapt per theme so they read on
  * any background.
  *
  * Motion is a periodic blink (transform only, staggered per instance), or a
@@ -16,7 +16,6 @@ import {
   type WorkspaceAgentCreatureShape,
 } from '@overlay/workspace-contracts'
 import {
-  creatureEyeColor,
   DEFAULT_CREATURE_SHAPE,
   normalizeCreatureShape,
   themeCreatureFills,
@@ -69,9 +68,9 @@ function CreatureBody({ shape }: { shape: CreatureShape }) {
   }
 }
 
-function CreatureEyes({ color }: { color: string }) {
+function CreatureEyes() {
   return (
-    <g className={styles.eyes} fill={color}>
+    <g className={styles.eyes}>
       <rect x="36" y="45" width="9.5" height="17" rx="4.75" />
       <rect x="54.5" y="45" width="9.5" height="17" rx="4.75" />
     </g>
@@ -102,7 +101,7 @@ export function Creature({
         >
           <CreatureBody shape={resolved} />
         </g>
-        <CreatureEyes color={creatureEyeColor(color)} />
+        <CreatureEyes />
       </svg>
     </span>
   )

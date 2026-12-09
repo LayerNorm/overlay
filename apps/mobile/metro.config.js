@@ -100,4 +100,12 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolveNormally()
 }
 
+// Local env files hold secrets and are not JavaScript: never let one into the bundle.
+const envFiles = /[\\/]\.env(\..*)?$/
+const existingBlockList = config.resolver.blockList
+config.resolver.blockList = [
+  ...(Array.isArray(existingBlockList) ? existingBlockList : existingBlockList ? [existingBlockList] : []),
+  envFiles,
+]
+
 module.exports = config
