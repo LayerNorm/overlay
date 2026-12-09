@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { APICallError } from 'ai'
-import { createHarnessSnapshot, recordHarnessReceipt, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
+import { createHarnessSnapshot, recordHarnessReceipt, setHarnessCompaction, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { HarnessExecutionReference } from './state-steps'
 import type { HarnessModelReference } from './secure-model'
 import type { PreparedHarnessModel } from './model-ports'
@@ -300,6 +300,47 @@ test('an aborted summary with no billing hold is closed and retried, so the resp
   expect(mocks.stream).toHaveBeenCalledTimes(2)
   expect(current.modelReservation).toBeUndefined()
   expect(current.compaction).toMatchObject({ status: 'completed', retryCount: 1 })
+})
+
+test('a summary cycle whose retry is spent is closed under the real state rules and the response is prepared', async () => {
+  const cycleId = 'summary:model:13:0'
+  let current: HarnessSnapshot = {
+    ...runningState(),
+    workflowRunId: 'workflow',
+    modelReservation: undefined,
+    compaction: {
+      cycleId, attemptId: `${cycleId}:retry:1`, status: 'interrupted', retryCount: 1,
+      failureReason: 'provider_error', updatedAt: Date.now(),
+    },
+  }
+  mocks.read.mockImplementation(async () => current)
+  // Production checks every compaction change; a mock that accepts anything hid a run that looped for days.
+  mocks.apply.mockImplementation(async (_reference, _operationId, operation) => {
+    if (operation.type === 'set_compaction') current = setHarnessCompaction(current, operation.compaction, Date.now())
+    return current
+  })
+  const prepare = vi.fn(async (): Promise<PreparedHarnessModel> => ({
+    model: {} as HarnessModelReference, options: { prompt: [] }, contextWindow: 32_000,
+  }))
+  const ports = createHarnessModelPorts({ reference, modelId: 'openrouter/free', contextBudgetTokens: 16_000, prepare })
+
+  await expect(ports.prepareModel!({
+    receiptId: 'model:14',
+    state: current,
+    messages: [
+      { role: 'user', content: [{ type: 'text', text: 'Old request '.repeat(4_000) }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'Old answer '.repeat(4_000) }] },
+      { role: 'user', content: [{ type: 'text', text: 'Continue with the current request.' }] },
+    ],
+    instructionContext: { surfaceInstructions: 'Surface instructions' },
+    toolNames: [],
+    toolDefinitions: [],
+    settings: { maxOutputTokens: 512 },
+  } as never)).resolves.toMatchObject({ activeToolNames: [] })
+
+  expect(mocks.stream).not.toHaveBeenCalled()
+  expect(current.compaction).toMatchObject({ cycleId, status: 'completed', retryCount: 1 })
+  expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ receiptId: 'model:14', purpose: 'response' }))
 })
 
 test('an unsettled billed summary hold survives pause and resumes only after its receipt arrives', async () => {

@@ -199,6 +199,16 @@ const RESUMABLE_FAULTS = new Set<HarnessDiagnosticCode>([
 
 type InvocationOutcome = Awaited<ReturnType<typeof runHarnessModelInvocation>>
 
+/**
+ * Replays allowed for a fault the run's own records refused (a `FatalError` from a harness operation). Such a refusal
+ * repeats the same way on every replay, so after a few tries the run stops with a diagnostic instead of looping for days.
+ */
+export const MAX_REJECTED_OPERATION_REPLAYS = 3
+
+function isRejectedHarnessOperation(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'name' in error && error.name === 'FatalError')
+}
+
 async function resumeAfterInternalFault(
   invoke: () => Promise<InvocationOutcome>,
   resume: (error: unknown) => Promise<InvocationOutcome | null>,
@@ -232,6 +242,7 @@ export async function settleInternalFault(
     || (state.executionGeneration ?? 0) !== execution.executionGeneration) return null
   const code = harnessDiagnosticForFailure(state.runId, state, error, 'model').code
   if (!RESUMABLE_FAULTS.has(code)) return null
+  if (isRejectedHarnessOperation(error) && execution.resumes >= MAX_REJECTED_OPERATION_REPLAYS) return null
   const reservation = state.modelReservation
   // eslint-disable-next-line no-console
   console.warn(`[harness] resuming after a temporary fault ${JSON.stringify({
