@@ -21,6 +21,8 @@ export function DesktopHome() {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('checking')
   const [bridge, setBridge] = useState<DesktopBridge | null>(null)
+  const [canSignUp, setCanSignUp] = useState(false)
+  const [signingUp, setSigningUp] = useState(false)
   const [version, setVersion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -38,6 +40,7 @@ export function DesktopHome() {
       }
       setBridge(desktop)
       setVersion(info.appVersion)
+      setCanSignUp(info.capabilities.includes('authSignUp'))
       const session = await requestSessionState()
       if (!active) return
       if (session.status === 'authenticated') {
@@ -50,11 +53,13 @@ export function DesktopHome() {
     return () => { active = false }
   }, [router])
 
-  const signIn = () => {
+  const openBrowser = (signUp: boolean) => {
     if (!bridge) return
     setError(null)
+    setSigningUp(signUp)
     setPhase('waiting')
-    void bridge.call('auth.signIn', {}).catch(() => {
+    // Older apps reject options they do not know, so sign-up is asked for only when the app supports it.
+    void bridge.call('auth.signIn', signUp && canSignUp ? { signUp: true } : {}).catch(() => {
       setPhase('signed-out')
       setError('Could not open your browser. Try again.')
     })
@@ -68,7 +73,7 @@ export function DesktopHome() {
       <BrandLockup className="app-brand-loader-lockup" motion="look" />
       <div className="mt-[30px] flex min-h-[21px] items-center justify-center text-sm text-(--muted)" role="status" aria-live="polite">
         {phase === 'waiting' ? (
-          <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />Finish signing in in your browser&hellip;</span>
+          <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />{signingUp ? 'Finish creating your account in your browser' : 'Finish signing in in your browser'}&hellip;</span>
         ) : phase === 'opening' ? (
           <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />Opening Workspace&hellip;</span>
         ) : (
@@ -78,7 +83,7 @@ export function DesktopHome() {
 
       {phase === 'signed-out' ? (
         <div className="desktop-home-enter mt-7 flex w-[260px] flex-col items-center">
-          <Button variant="primary" className="w-full" onClick={signIn}>Sign in</Button>
+          <Button variant="primary" className="w-full" onClick={() => openBrowser(false)}>Sign in</Button>
           <p className="mt-4 w-[340px] text-center text-xs text-(--muted-light)" role={error ? 'alert' : undefined}>
             {error ?? 'Opens in your browser, then brings you back here.'}
           </p>
@@ -87,7 +92,7 @@ export function DesktopHome() {
 
       {phase === 'waiting' ? (
         <div className="desktop-home-enter mt-7 flex w-[260px] flex-col gap-2">
-          <Button variant="secondary" className="w-full" onClick={signIn}>
+          <Button variant="secondary" className="w-full" onClick={() => openBrowser(signingUp)}>
             <SquareArrowOutUpRight size={16} strokeWidth={1.75} />Open browser again
           </Button>
           <Button variant="ghost" className="w-full" onClick={() => setPhase('signed-out')}>Cancel</Button>
@@ -99,7 +104,7 @@ export function DesktopHome() {
           {phase === 'signed-out' ? (
             <p className="desktop-home-enter text-[13px] text-(--muted)">
               New to Overlay?{' '}
-              <Button variant="link" className="text-[13px]" onClick={signIn}>Create an account</Button>
+              <Button variant="link" className="text-[13px]" onClick={() => openBrowser(true)}>Create an account</Button>
             </p>
           ) : null}
           {version ? <p className="text-xs text-(--muted-light)">Overlay {version}</p> : null}

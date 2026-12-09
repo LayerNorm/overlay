@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { notifyDesktopSignedOut } from '@/components/desktop/desktop-bridge-loader'
+import { signedOutHomePath } from '@/components/auth/signed-out-home'
 import {
   Chrome,
   Archive,
@@ -432,10 +433,10 @@ export function selectMobileNavItem(
   else ctx.closeDrawer()
 }
 
-export async function signOutToLanding() {
+export async function signOutToHome() {
   await notifyDesktopSignedOut()
   await fetch('/api/auth/sign-out', { method: 'POST' })
-  window.location.href = '/'
+  window.location.href = signedOutHomePath()
 }
 
 export function resolveResourceAction({

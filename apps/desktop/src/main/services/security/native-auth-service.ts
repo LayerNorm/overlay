@@ -69,7 +69,8 @@ function validateDiscovery(value: unknown, expectedOrigin: string): OverlayServe
 
 export async function startNativeSignIn(
   forceSignIn = false,
-  fetchDiscovery: (url: string, init: RequestInit) => Promise<Response> = fetch
+  fetchDiscovery: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  signUp = false
 ): Promise<void> {
   if (!safeStorageService.isEncryptionAvailable()) {
     throw new Error('native_auth_secure_storage_unavailable')
@@ -98,6 +99,8 @@ export async function startNativeSignIn(
   const handoffUrl = new URL(discovery.nativeAuth.browserHandoffPath ?? '/account', serverOrigin)
   handoffUrl.searchParams.set('desktop_code_challenge', codeChallenge)
   if (forceSignIn) handoffUrl.searchParams.set('force', 'true')
+  // A signed-out browser shows sign-up instead of sign-in, then returns here the same way.
+  if (signUp) handoffUrl.searchParams.set('sign_up', '1')
 
   console.log('[Auth] Opening browser session handoff through configured Overlay Server')
   await shell.openExternal(handoffUrl.toString())

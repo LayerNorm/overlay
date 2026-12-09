@@ -80,6 +80,8 @@ function useDesktopHandoff({
   setActionLoading: AccountBillingState['setActionLoading']
 }) {
   const handoffSentRef = useRef(false)
+  // The link the app was last opened with, kept so the browser can offer to open the app again.
+  const [sentDeepLink, setSentDeepLink] = useState<string | null>(null)
 
   const performDesktopHandoff = useCallback(async (fallbackToApp: boolean): Promise<boolean> => {
     setActionLoading('openApp')
@@ -105,6 +107,7 @@ function useDesktopHandoff({
       console.log('[Account] Opening desktop app via deep link')
       clearStoredDesktopPkceChallenge()
       triggerDeepLink(link.deepLink)
+      setSentDeepLink(link.deepLink)
       return true
     } catch (error) {
       console.error('[Account] Error generating desktop link:', error)
@@ -138,9 +141,15 @@ function useDesktopHandoff({
     sessionCheckComplete,
   ])
 
-  return useCallback(() => {
+  const handleOpenInApp = useCallback(() => {
     void performDesktopHandoff(true)
   }, [performDesktopHandoff])
+  // The sign-in the app asked for is finished: the tab says so instead of showing the Account page.
+  const desktopSignInDone = Boolean(desktopCodeChallengeFromUrl && sentDeepLink)
+  const reopenDesktop = useCallback(() => {
+    if (sentDeepLink) triggerDeepLink(sentDeepLink)
+  }, [sentDeepLink])
+  return { handleOpenInApp, desktopSignInDone, reopenDesktop }
 }
 
 // Refresh session on mount to ensure we have the latest session state
@@ -201,7 +210,7 @@ export function useAccountHandoffs({
     persistMobilePkceChallengeFromUrl(searchParams)
   }, [searchParams])
 
-  const handleOpenInApp = useDesktopHandoff({
+  const { handleOpenInApp, desktopSignInDone, reopenDesktop } = useDesktopHandoff({
     desktopCodeChallenge,
     desktopCodeChallengeFromUrl,
     isAuthenticated,
@@ -210,5 +219,5 @@ export function useAccountHandoffs({
     setActionLoading: billing.setActionLoading,
   })
 
-  return { accountSignInHref, handleOpenInApp }
+  return { accountSignInHref, handleOpenInApp, desktopSignInDone, reopenDesktop }
 }

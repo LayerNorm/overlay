@@ -433,7 +433,8 @@ function createProxySecurityContext(request: NextRequest, pathname: string): Pro
  * Where a signed-out request for a protected page goes. The desktop app's window
  * gets its own signed-out home for workspace pages, which signs in through the
  * browser; everyone else, including the browser half of the desktop sign-in
- * (`/account?desktop_code_challenge`), gets the sign-in page with a return path.
+ * (`/account?desktop_code_challenge`), gets the sign-in page with a return path. The desktop app's
+ * "Create an account" adds `sign_up=1` to that handoff, which shows sign-up instead.
  * Signed-out `/app` pages are not redirected here: they render as a guest, and
  * `DesktopProvider` sends the desktop window home.
  */
@@ -441,6 +442,13 @@ function signedOutDestination(request: NextRequest): URL {
   const { pathname, search } = request.nextUrl
   if (pathname.startsWith('/w/') && isOverlayDesktopUserAgent(request.headers.get('user-agent'))) {
     return new URL(DESKTOP_HOME_PATH, request.url)
+  }
+  if (pathname === '/account' && request.nextUrl.searchParams.get('sign_up') === '1') {
+    const returnTo = new URLSearchParams(search)
+    returnTo.delete('sign_up')
+    const signUp = new URL('/auth/sign-up', request.url)
+    signUp.searchParams.set('redirect', `/account?${returnTo}`)
+    return signUp
   }
   const signIn = new URL('/auth/sign-in', request.url)
   signIn.searchParams.set('redirect', pathname + search)

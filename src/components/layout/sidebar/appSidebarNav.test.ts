@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveNavItemDestination, resolveSidebarRouteState, selectMobileNavItem, selectSidebarNavItem, SETTINGS_SECTION_ICONS, signOutToLanding, type SidebarNavItem } from './appSidebarNav'
+import { resolveNavItemDestination, resolveSidebarRouteState, selectMobileNavItem, selectSidebarNavItem, SETTINGS_SECTION_ICONS, signOutToHome, type SidebarNavItem } from './appSidebarNav'
 import { agentHref, agentThreadHref, assignmentThreadHref } from '@/components/layout/sidebar-nav'
 import { resolveWorkspaceSurface } from '@/shared/workspaces/routing'
 import { MessageSquare } from 'lucide-react'
@@ -93,9 +93,9 @@ test('sidebar sign-out stops native work before clearing the session and navigat
     return new Response(null, { status: 204 })
   }
   try {
-    await signOutToLanding()
+    await signOutToHome()
     assert.deepEqual(events, ['auth.signedOut', 'session.signOut'])
-    assert.equal(location.href, '/')
+    assert.equal(location.href, '/auth/desktop', 'the desktop app returns to its own signed-out home, not the website')
   } finally {
     globalThis.fetch = originalFetch
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow)
