@@ -452,6 +452,7 @@ function views(h) {
     '../knowledge/ResourceViews': { ResourceState: 'State' },
     '../shell/AgentAvatar': { AgentAvatar: 'AgentAvatar' },
     '../identity/IdentityAvatar': { MemberAvatar: 'MemberAvatar' },
+    '../ui/Skeleton': { GroupedListSkeleton: 'GroupedListSkeleton' },
     './SettingsPrompts': { PushPrePrompt: 'PushPrePrompt' },
     '../../lib/nativeControls': { useSwitchTint: () => [] },
   })
