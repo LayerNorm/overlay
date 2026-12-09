@@ -226,6 +226,22 @@ test('the signed-out desktop app opening a workspace page goes to its own home',
   }
 })
 
+test('the signed-out desktop app opening the app goes to its own home, not the guest workspace', async () => {
+  for (const provider of ['workos', 'better-auth']) {
+    process.env.AUTH_PROVIDER = provider
+    for (const path of ['/app', '/app/agents', '/app/chat?id=1']) {
+      const response = await proxy(new NextRequest(origin + path, { headers: { 'user-agent': desktopUserAgent } }))
+      assert.equal(response.status, 307, `${provider} ${path}`)
+      assert.equal(new URL(response.headers.get('location')!).href, origin + '/auth/desktop', `${provider} ${path}`)
+    }
+  }
+  process.env.AUTH_PROVIDER = 'workos'
+  const panel = await proxy(new NextRequest(origin + '/app/chat?surface=panel', { headers: { 'user-agent': desktopUserAgent } }))
+  assert.equal(panel.headers.get('location'), null)
+  const browser = await proxy(new NextRequest(origin + '/app/agents'))
+  assert.equal(browser.headers.get('location'), null)
+})
+
 test('the browser half of desktop sign-in still reaches the sign-in page', async () => {
   process.env.AUTH_PROVIDER = 'workos'
   const destination = '/account?desktop_code_challenge=pkce-fixture'

@@ -47,8 +47,10 @@ stops the host, closes panels, cancels dictation (including microphone tracks an
 Signed out, the main window shows the desktop home at `/auth/desktop`, never the
 website: every sign-out (AuthContext and the sidebar) navigates to `signedOutHomePath()`, which is there when `window.overlayDesktop` exists, `DesktopProvider`
 sends a signed-out main window there instead of the guest app (panels stay), and the
-proxy redirects a signed-out `/w/…` request from the app's user agent
-(`Overlay/<v> … Electron/<v>`) there instead of to `/auth/sign-in`. The user agent only
+proxy redirects a signed-out `/w/…` or `/app…` request from the app's user agent
+(`Overlay/<v> … Electron/<v>`) there instead of to `/auth/sign-in` or the guest app, and
+`/api/auth/landing` does the same for an expired session. The server redirect is what a
+relaunch relies on: the client redirect alone lost a race with `/app` → `/app/agents`. The user agent only
 picks the page; it grants nothing. The home is the same on first launch and after sign-out:
 the landing page's agents around the Overlay mark, "Welcome to Overlay", and **Create
 account** above **Sign in**, both calling `auth.signIn`, which opens the browser handoff. "Create an account" passes `signUp` when the app advertises `authSignUp`

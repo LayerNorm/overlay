@@ -344,6 +344,9 @@ export async function proxy(request: NextRequest) {
   const handleRouteResponse = await resolveWorkspaceHandleRoute(request, security)
   if (handleRouteResponse) return handleRouteResponse
 
+  const desktopHomeResponse = await sendSignedOutDesktopHome(request, security)
+  if (desktopHomeResponse) return desktopHomeResponse
+
   // Canonical workspace routes rewrite last: the checks above own specific
   // paths, while this one claims the /app/w/:workspaceId space.
   const workspaceRewrite = getCanonicalWorkspaceRewrite(request)
@@ -435,8 +438,8 @@ function createProxySecurityContext(request: NextRequest, pathname: string): Pro
  * browser; everyone else, including the browser half of the desktop sign-in
  * (`/account?desktop_code_challenge`), gets the sign-in page with a return path. The desktop app's
  * "Create an account" adds `sign_up=1` to that handoff, which shows sign-up instead.
- * Signed-out `/app` pages are not redirected here: they render as a guest, and
- * `DesktopProvider` sends the desktop window home.
+ * Signed-out `/app` pages are not redirected here: they render as a guest, except in the desktop app's
+ * window (`sendSignedOutDesktopHome`).
  */
 function signedOutDestination(request: NextRequest): URL {
   const { pathname, search } = request.nextUrl
@@ -453,6 +456,28 @@ function signedOutDestination(request: NextRequest): URL {
   const signIn = new URL('/auth/sign-in', request.url)
   signIn.searchParams.set('redirect', pathname + search)
   return signIn
+}
+
+/**
+ * The desktop app's main window opens `/app`. Signed out, that would render the guest workspace, so send it to the
+ * desktop's own home before any app page loads. Panels (`surface=panel`) keep their own signed-out view.
+ */
+async function sendSignedOutDesktopHome(
+  request: NextRequest,
+  security: ProxySecurityContext,
+): Promise<NextResponse | null> {
+  const { pathname, searchParams } = request.nextUrl
+  if (request.method !== 'GET' || (pathname !== '/app' && !pathname.startsWith('/app/'))) return null
+  if (searchParams.get('surface') === 'panel' || !isOverlayDesktopUserAgent(request.headers.get('user-agent'))) return null
+  const hasSession = isBetterAuthSelected()
+    ? hasBetterAuthSessionCookie(request)
+    : await hasValidSessionCookieSignature(request.cookies.get(SESSION_COOKIE_NAME)?.value ?? '')
+  if (hasSession) return null
+  return applyBrowserSecurityHeaders(
+    NextResponse.redirect(new URL(DESKTOP_HOME_PATH, request.url), 307),
+    security.cspHeaderName,
+    security.cspPolicy,
+  )
 }
 
 async function resolveWorkspaceHandleRoute(

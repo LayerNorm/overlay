@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Reopening the desktop app while signed out now shows the Welcome screen instead of an empty guest workspace with a sign-in popup: the server sends the app's signed-out window home before any workspace page loads.
 - More iPhone polish: Work, Files, Notes, Settings, Tools and Archived load with placeholders shaped like their content instead of spinners, each agent on the Agents tab opens its list of threads, the Workspace page shows the workspace's logo, and threads fade in already scrolled to the newest message instead of drawing at the top and jumping.
 - Polish the iPhone app toward web parity: the account button and account sheet show your photo, workspaces show their logos, members show their photos, agent replies fold their work behind "Worked for …, called N tools" with tool runs grouped as on web (the count no longer triples for remote terminal steps), each agent thread has a Threads list with live status, and loading screens show skeletons instead of spinners. Creature eyes now follow the theme everywhere, white in light mode and dark in dark mode, and Metro never bundles local `.env` files.
 - The desktop app's signed-out screen is new: on first launch and after signing out it shows Overlay's agents, "Welcome to Overlay", and Create account above Sign in, instead of only the wordmark and a Sign in button.
