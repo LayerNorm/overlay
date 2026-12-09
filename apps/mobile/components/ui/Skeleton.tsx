@@ -1,0 +1,121 @@
+import React, { createContext, useContext, useEffect } from 'react'
+import { View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native'
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated'
+import { useTheme } from '../../hooks/useTheme'
+
+/**
+ * Loading placeholders shaped like the content they stand in for. One shared
+ * clock per skeleton group keeps every block pulsing in step, on the UI
+ * thread; under Reduce Motion they hold still.
+ */
+const Pulse = createContext<SharedValue<number> | null>(null)
+
+function SkeletonGroup({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const reduced = useReducedMotion()
+  const pulse = useSharedValue(0)
+  useEffect(() => {
+    if (reduced) return
+    pulse.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true)
+    return () => cancelAnimation(pulse)
+  }, [pulse, reduced])
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading"
+      style={style}
+    >
+      <Pulse.Provider value={pulse}>{children}</Pulse.Provider>
+    </View>
+  )
+}
+
+export function Skeleton({
+  width = '100%',
+  height = 14,
+  radius = 7,
+  style,
+}: {
+  width?: DimensionValue
+  height?: number
+  radius?: number
+  style?: StyleProp<ViewStyle>
+}) {
+  const { theme } = useTheme()
+  const pulse = useContext(Pulse)
+  const animated = useAnimatedStyle(() => ({ opacity: pulse ? 0.55 + pulse.value * 0.45 : 1 }))
+  return (
+    <Animated.View
+      style={[
+        { width, height, borderRadius: radius, borderCurve: 'continuous', backgroundColor: theme.surfaceMuted },
+        animated,
+        style,
+      ]}
+    />
+  )
+}
+
+/** Varied widths so the placeholder reads as text, not a grid. */
+const WIDTHS: DimensionValue[] = ['72%', '54%', '86%', '63%', '78%', '48%']
+
+/** Title lines for a list (threads, chats, files). */
+export function SkeletonRows({ rows = 6, avatar = false }: { rows?: number; avatar?: boolean }) {
+  return (
+    <SkeletonGroup style={{ gap: 18 }}>
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          {avatar ? <Skeleton width={32} height={32} radius={16} /> : null}
+          <View style={{ flex: 1, gap: 7 }}>
+            <Skeleton width={WIDTHS[index % WIDTHS.length]} height={13} />
+            {avatar ? <Skeleton width="38%" height={10} radius={5} /> : null}
+          </View>
+        </View>
+      ))}
+    </SkeletonGroup>
+  )
+}
+
+/** A conversation loading: your message on the right, a reply of a few lines on the left, twice. */
+export function TranscriptSkeleton({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <SkeletonGroup style={[{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: 20, paddingBottom: 24, gap: 26 }, style]}>
+      {[0, 1].map((turn) => (
+        <View key={turn} style={{ gap: 14 }}>
+          <Skeleton width={turn ? '46%' : '62%'} height={40} radius={20} style={{ alignSelf: 'flex-end' }} />
+          <View style={{ gap: 9 }}>
+            <Skeleton width="34%" height={11} radius={5} />
+            <Skeleton width="92%" />
+            <Skeleton width="84%" />
+            <Skeleton width={turn ? '58%' : '70%'} />
+          </View>
+        </View>
+      ))}
+    </SkeletonGroup>
+  )
+}
+
+/** Cards in a list (agents directory, work items). */
+export function CardSkeleton({ cards = 4 }: { cards?: number }) {
+  return (
+    <SkeletonGroup style={{ gap: 12 }}>
+      {Array.from({ length: cards }, (_, index) => (
+        <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 }}>
+          <Skeleton width={44} height={44} radius={22} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Skeleton width={WIDTHS[(index + 2) % WIDTHS.length]} height={14} />
+            <Skeleton width="44%" height={11} radius={5} />
+          </View>
+        </View>
+      ))}
+    </SkeletonGroup>
+  )
+}

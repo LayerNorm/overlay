@@ -55,7 +55,7 @@ export function AgentAvatar({
           <Circle cx="50" cy="53" r="40" />
         )}
       </G>
-      <G fill={creatureEyeColor(fill)} transform={`translate(${eyes.x} ${eyes.y})`}>
+      <G fill={creatureEyeColor(dark)} transform={`translate(${eyes.x} ${eyes.y})`}>
         <Rect x="36" y="45" width="9.5" height="17" rx="4.75" />
         <Rect x="54.5" y="45" width="9.5" height="17" rx="4.75" />
       </G>

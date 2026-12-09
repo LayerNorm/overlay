@@ -24,9 +24,16 @@ function luminance({ r, g, b }: RGB): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
 }
 
-/** Dark eyes on light bodies, near-white eyes on dark bodies. */
-export function creatureEyeColor(bodyColor: string): string {
-  const rgb = hexToRgb(bodyColor)
+/** Creature eyes follow the theme, not the body: dark in dark mode, white in light mode. */
+export const CREATURE_EYE_COLORS = { light: '#ffffff', dark: '#1c1917' } as const
+
+export function creatureEyeColor(dark: boolean): string {
+  return dark ? CREATURE_EYE_COLORS.dark : CREATURE_EYE_COLORS.light
+}
+
+/** Readable text on a solid fill: dark text on light fills, near-white on dark ones. */
+export function contrastTextColor(background: string): string {
+  const rgb = hexToRgb(background)
   if (!rgb) return '#1c1917'
   return luminance(rgb) > 0.5 ? '#1c1917' : '#fafaf9'
 }

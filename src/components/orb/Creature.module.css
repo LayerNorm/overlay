@@ -1,6 +1,12 @@
+/* Eyes follow the theme (white in light, dark in dark); agent-creature.ts CREATURE_EYE_COLORS. */
 .eyes {
+  fill: #ffffff;
   transform-box: fill-box;
   transform-origin: center;
+}
+:root[data-theme='dark'] .eyes,
+[data-landing-theme='dark'] .eyes {
+  fill: #1c1917;
 }
 
 .blink .eyes {

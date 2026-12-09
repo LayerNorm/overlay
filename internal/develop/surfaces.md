@@ -159,6 +159,12 @@ the hybrid. Signed desktop releases install without a restored cache.
   default bar paints a band its glass capsule crosses. Agent replies describe tool calls with
   `describeToolCall` / `getDescriptiveToolLabel` from `@overlay/chat-core`, as one text line, never the raw
   tool name or its JSON.
+- **Mobile agent replies group tool calls like web.** They use the same `@overlay/chat-core` helpers
+  (`buildAssistantVisualSegments`, `planAssistantWorkCollapse`, `summarizeToolGroup`, `workedForLabel`), so
+  counts and labels match. Never count raw tool blocks: remote terminal, plan and diff parts share one call key.
+- **Mobile pictures and loading.** People and workspaces show their pictures through
+  `components/identity/IdentityAvatar.tsx`, which sends the bearer token only to the app's own `/api/` image
+  routes. Loading states use `components/ui/Skeleton.tsx`, not spinners.
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
   exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a

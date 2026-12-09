@@ -4,6 +4,8 @@ import { Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack'
 import { useTheme } from '../../hooks/useTheme'
+import { useAccountIdentity } from '../../hooks/useAccountIdentity'
+import { UserAvatar } from '../identity/IdentityAvatar'
 
 /**
  * Native iOS navigation bar for every stack: system back button, large
@@ -60,15 +62,23 @@ export function useTabRootOptions(title: string): NativeStackNavigationOptions {
  */
 export function TabToolbar({ children }: { children?: React.ReactNode }) {
   const router = useRouter()
+  const identity = useAccountIdentity()
   return (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={() => router.push('/search')} />
       {children}
-      <Stack.Toolbar.Button
-        icon="person.crop.circle"
-        accessibilityLabel="Account"
-        onPress={() => router.push('/account')}
-      />
+      {/* The account button is the person's own photo (initials without one), as on web. */}
+      <Stack.Toolbar.View hidesSharedBackground>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Account"
+          hitSlop={6}
+          onPress={() => router.push('/account')}
+          style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+        >
+          <UserAvatar name={identity.name} photo={identity.photo} size={32} />
+        </Pressable>
+      </Stack.Toolbar.View>
     </Stack.Toolbar>
   )
 }

@@ -1,4 +1,5 @@
 import { useHeaderHeight } from '@react-navigation/elements'
+import { TranscriptSkeleton } from '../ui/Skeleton'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -2278,8 +2279,8 @@ function ChatScreenOwner({
 
   if (isLoading || startsNewChat) {
     return (
-      <View style={[styles.loadingScreen, { backgroundColor: theme.background }]}>
-        <ActivityIndicator color={theme.textSecondary} size="large" />
+      <View style={[styles.loadingScreen, { backgroundColor: theme.background, alignItems: 'stretch' }]}>
+        <TranscriptSkeleton />
       </View>
     )
   }

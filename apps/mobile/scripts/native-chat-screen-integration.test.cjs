@@ -209,7 +209,7 @@ Module._load = function (request, parent, isMain) {
         createSkill: async (...args) => { state.skillCalls.push(args); if (state.skillGate) await state.skillGate.promise },
       },
       '../ui/ScreenWithDrawer': { ScreenWithDrawer: p => React.createElement(React.Fragment, null, p.drawer, p.children) }, '../ui/FeatureGate': { FeatureGate: () => null }, '../../contexts/DrawerContext': { useDrawer: () => ({ openDrawer() {}, drawerVisible: false }) },
-      '../ui/FloatingSearchBar': { FloatingSearchBar: MockSearch },
+      '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) }, '../ui/FloatingSearchBar': { FloatingSearchBar: MockSearch },
       '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: state.models, imageModels: imageModelCatalog, videoModels: videoModelCatalog, uiSettings: {}, entitlements: { tier: 'free' }, capabilities: { chat: true }, memoryEnabled: false, setMemoryEnabled() {} }) },
       '../auth/UpgradePrompt': { UpgradePrompt: () => null }, '../../contexts/AuthContext': { useAuth: () => ({ user: state.user, isAuthenticated: true, isLoading: false }) },
       '../../contexts/ConvexAuthProvider': { useNativeDataReady: () => state.nativeReady }, '../../contexts/WorkspaceContext': { useWorkspace: () => ({ activeWorkspaceId: state.workspaceId }) },
@@ -217,7 +217,7 @@ Module._load = function (request, parent, isMain) {
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
   if (filename.endsWith('/components/chat/NativePersonalChatTranscript.tsx')) {
-    const mocks = { 'expo-clipboard': { setStringAsync: async () => {} }, 'expo-crypto': { randomUUID: () => 'native-transcript-' + String(++uuid).padStart(16, '0') }, 'expo-web-browser': { openBrowserAsync: async () => {} }, '../../hooks/useTheme': { useTheme }, '../../lib/nativeTranscriptShareCache': { nativeTranscriptShareAdapters: { isAvailable: async () => false }, shareNativeTranscriptText: async () => false }, './NativeSharedTranscript.dom': MockDom, './DraftReviewSheet': { DraftReviewSheet: props => { state.draftReviewProps = props; return null } } }
+    const mocks = { 'expo-clipboard': { setStringAsync: async () => {} }, 'expo-crypto': { randomUUID: () => 'native-transcript-' + String(++uuid).padStart(16, '0') }, 'expo-web-browser': { openBrowserAsync: async () => {} }, '../../hooks/useTheme': { useTheme }, '../../lib/nativeTranscriptShareCache': { nativeTranscriptShareAdapters: { isAvailable: async () => false }, shareNativeTranscriptText: async () => false }, './NativeSharedTranscript.dom': MockDom, './DraftReviewSheet': { DraftReviewSheet: props => { state.draftReviewProps = props; return null } }, '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) } }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
   return originalLoad.call(this, request, parent, isMain)
