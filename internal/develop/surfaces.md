@@ -164,7 +164,10 @@ the hybrid. Signed desktop releases install without a restored cache.
   counts and labels match. Never count raw tool blocks: remote terminal, plan and diff parts share one call key.
 - **Mobile pictures and loading.** People and workspaces show their pictures through
   `components/identity/IdentityAvatar.tsx`, which sends the bearer token only to the app's own `/api/` image
-  routes. Loading states use `components/ui/Skeleton.tsx`, not spinners.
+  routes. Loading states use `components/ui/Skeleton.tsx` (React Native screens) or
+  `components/ui/FormSkeleton.tsx` (SwiftUI forms), not spinners or "Loading…" text.
+- **Mobile agent threads** are one tap from the Agents tab: each agent row has a threads button, and touching and
+  holding any agent opens the same Threads sheet as inside a thread.
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
   exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native'
+import { Alert, ScrollView, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import type { UpdateWorkItemRequest, WorkItem, WorkStatus } from '@overlay/app-core'
 import { useTheme } from '../../hooks/useTheme'
@@ -18,6 +18,7 @@ import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
 import { moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 import { workError } from './WorkForms'
+import { SkeletonRows, TranscriptSkeleton } from '../ui/Skeleton'
 
 export function WorkScreen({ id }: { id?: string }) {
   const { activeWorkspaceId } = useWorkspace()
@@ -164,9 +165,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           />
         </ScrollView>
       ) : !data.items || !data.context || (id && data.item === undefined) ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator color={theme.muted} />
-        </View>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false} contentContainerStyle={{ padding: 20 }}>
+          {id ? <TranscriptSkeleton style={{ justifyContent: 'flex-start' }} /> : <SkeletonRows rows={8} avatar />}
+        </ScrollView>
       ) : id && data.item ? (
         <WorkDetailView
           item={data.item}

@@ -47,6 +47,7 @@ import { AgentProfileSheet } from './AgentProfileSheet'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { CardSkeleton, TranscriptSkeleton } from '../ui/Skeleton'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
+import { hapticSelect } from '../../lib/haptics'
 
 /**
  * While a conversation loads, show nothing for a beat (most open instantly),
@@ -666,6 +667,7 @@ function ConnectedAgentDirectory({
   const [attempt, retry] = useState(0)
   const { agents: directory, canCreate, error: loadError } = useAgentDirectory(workspaceId, attempt, mode)
   const [openError, setError] = useState('')
+  const [threadsAgent, setThreadsAgent] = useState<AgentRecord | null>(null)
   const error = loadError || openError
   if (error)
     return (
@@ -720,6 +722,10 @@ function ConnectedAgentDirectory({
         theme={theme}
         dark={isDark}
         onCreate={canCreate ? () => router.push('/agent-create') : undefined}
+        onThreads={workspaceId ? (agent) => {
+          hapticSelect()
+          setThreadsAgent(agent)
+        } : undefined}
         onOpen={(agent) => {
           if (workspaceId)
             void openAgentThread(workspaceId, agent.id)
@@ -730,6 +736,70 @@ function ConnectedAgentDirectory({
               .catch((reason) => setError(String(reason)))
         }}
       />
+      {workspaceId && threadsAgent ? (
+        <DirectoryThreadsSheet
+          key={threadsAgent.id}
+          workspaceId={workspaceId}
+          agent={threadsAgent}
+          onClose={() => setThreadsAgent(null)}
+          onOpen={(conversationId) => {
+            setThreadsAgent(null)
+            router.push(`/dm/${conversationId}` as never)
+          }}
+          onError={(reason) => setError(String(reason))}
+        />
+      ) : null}
     </>
+  )
+}
+
+/** An agent's threads, opened from the Agents tab without entering a thread first. */
+function DirectoryThreadsSheet({
+  workspaceId,
+  agent,
+  onClose,
+  onOpen,
+  onError,
+}: {
+  workspaceId: string
+  agent: AgentRecord
+  onClose: () => void
+  onOpen: (conversationId: string) => void
+  onError: (reason: unknown) => void
+}) {
+  const [bundle, setBundle] = useState<ThreadBundle | undefined>()
+  const [activity, setActivity] = useState<ThreadActivity | undefined>()
+  useEffect(() => {
+    let active = true
+    const guard =
+      <T,>(setter: (value: T) => void) =>
+      (value: T) => {
+        if (active) setter(value)
+      }
+    const stop = watchAgentThreads(workspaceId, agent.id, guard(setBundle), guard(setActivity), guard(onError))
+    return () => {
+      active = false
+      stop()
+    }
+    // onError is a fresh closure each render; the subscription only depends on the agent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, agent.id])
+  return (
+    <AgentThreadsSheet
+      visible
+      agent={agent}
+      bundle={bundle}
+      activity={activity}
+      currentId=""
+      onClose={onClose}
+      onOpen={onOpen}
+      onNewThread={() => {
+        void openAgentThread(workspaceId, agent.id, true)
+          .then((result) => {
+            if (result && getRequestWorkspaceId() === workspaceId) onOpen(result.conversationId)
+          })
+          .catch(onError)
+      }}
+    />
   )
 }

@@ -26,6 +26,7 @@ import {
   submitLabel,
   tint,
 } from '@expo/ui/swift-ui/modifiers'
+import { FormSkeletonRow } from '../ui/FormSkeleton'
 import Svg, { Circle, Path } from 'react-native-svg'
 import {
   Plus,
@@ -74,6 +75,7 @@ import {
   WorkTaskMenu,
   WorkStatusPicker,
 } from './WorkForms'
+
 
 function useWorkClock() {
   const [now, setNow] = useState(Date.now)
@@ -698,7 +700,7 @@ export function WorkDetailView({
           ) : null}
           <Section title="Activity">
             {events === undefined ? (
-              <SwiftText modifiers={[secondary]}>Loading…</SwiftText>
+              <FormSkeletonRow label />
             ) : !events.length ? (
               <SwiftText modifiers={[secondary]}>No activity yet.</SwiftText>
             ) : (

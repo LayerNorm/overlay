@@ -40,6 +40,7 @@ import {
   updateSkill,
   type IntegrationScope,
 } from '../../services/integrationsService'
+import { FormSkeletonSection } from '../ui/FormSkeleton'
 
 type ToolTab = 'integrations' | 'skills' | 'mcps'
 
@@ -241,7 +242,7 @@ function ScopedToolsScreen({ workspaceId, scope }: {
   )
 
   const list = (() => {
-    if (loading) return <Section footer={<SwiftText>Loading…</SwiftText>}>{null}</Section>
+    if (loading) return <FormSkeletonSection rows={6} />
     if (tab === 'integrations') {
       return filteredIntegrations.length ? (
         <Section footer={<SwiftText>{query.trim() ? 'Tap + to search all apps for this text.' : 'Tap an app to connect or disconnect it.'}</SwiftText>}>
