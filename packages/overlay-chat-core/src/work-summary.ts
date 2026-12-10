@@ -1,14 +1,29 @@
 import { TOOL_UI_DONE_STATES } from './constants'
 import type { ToolGroupItem, ToolVisualBlock } from './types'
 
-/** "12s" / "1m 5s" / "<1s": how long a turn worked. */
+const DURATION_UNITS: ReadonlyArray<readonly [string, number]> = [
+  ['y', 365 * 86_400],
+  ['mo', 30 * 86_400],
+  ['w', 7 * 86_400],
+  ['d', 86_400],
+  ['h', 3_600],
+  ['m', 60],
+  ['s', 1],
+]
+
+/**
+ * How long a turn worked, in its two largest units: "<1s", "12s", "1m 5s", "2h 15m", "3d 4h", "2w 1d", "5mo 2w",
+ * "1y 3mo". Years are the largest unit.
+ */
 export function formatWorkDuration(ms: number): string {
   const totalSeconds = Math.max(0, Math.round(ms / 1000))
   if (totalSeconds < 1) return '<1s'
-  if (totalSeconds < 60) return `${totalSeconds}s`
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
+  const first = DURATION_UNITS.findIndex(([, seconds]) => totalSeconds >= seconds)
+  const [unit, size] = DURATION_UNITS[first]
+  const whole = Math.floor(totalSeconds / size)
+  const next = DURATION_UNITS[first + 1]
+  const rest = next ? Math.floor((totalSeconds - whole * size) / next[1]) : 0
+  return next && rest > 0 ? `${whole}${unit} ${rest}${next[0]}` : `${whole}${unit}`
 }
 
 /** The settled turn's top row: "Worked for 1m 5s, called 14 tools". Shared by web and mobile. */

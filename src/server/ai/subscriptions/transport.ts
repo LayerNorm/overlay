@@ -82,6 +82,26 @@ function parseSseEvent(frame: string): unknown | '[DONE]' | null {
   }
 }
 
+/**
+ * Reasons a Responses stream may end `response.incomplete` with usable output: the output cap (Claude `max_tokens`)
+ * or a refusal. The AI SDK reports these as the `length` and `content-filter` finishes, which callers handle (a cut-off
+ * reply continues, a summary is trimmed). Any other incomplete response is a failure.
+ */
+const CUT_OFF_REASONS = new Set(['max_output_tokens', 'content_filter'])
+
+function incompleteCause(value: Record<string, unknown>): string | undefined {
+  const response = value.response
+  if (!response || typeof response !== 'object') return undefined
+  const cause = ((response as Record<string, unknown>).incomplete_details as { reason?: unknown } | null | undefined)?.reason
+  return typeof cause === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(cause) ? cause : undefined
+}
+
+function isCutOffResponse(value: Record<string, unknown>): boolean {
+  if (value.type !== 'response.incomplete' || !value.response || typeof value.response !== 'object') return false
+  const response = value.response as Record<string, unknown>
+  return !response.error && CUT_OFF_REASONS.has(incompleteCause(value) ?? '')
+}
+
 function encodeSseEvent(value: unknown): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(value)}\n\n`)
 }
@@ -97,13 +117,12 @@ function failedSseEvent(value: Record<string, unknown>) {
   const code = typeof suppliedCode === 'string' && Object.hasOwn(safeErrors, suppliedCode)
     ? suppliedCode
     : 'provider_unavailable'
-  // The person only sees the safe message, so record what the provider actually reported.
+  // The person only sees the safe message, so record what the provider actually reported. Field names avoid the
+  // logger's redacted key fragments (`reason`, `error`, ...), or the value is logged as [REDACTED].
   logger.warn('[subscription] provider ended the response with an error', {
     eventType: typeof value.type === 'string' ? value.type : undefined,
     providerCode: typeof suppliedCode === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(suppliedCode) ? suppliedCode : undefined,
-    incompleteReason: response && typeof response === 'object'
-      ? String(((response as Record<string, unknown>).incomplete_details as { reason?: unknown } | undefined)?.reason ?? '').slice(0, 64) || undefined
-      : undefined,
+    incompleteCause: incompleteCause(value),
   })
   const safe = safeErrors[code]!
   return {
@@ -143,6 +162,10 @@ async function completedResponseFrame(
   if (!event || typeof event !== 'object') return null
   const value = event as Record<string, unknown>
   const type = value.type
+  if (isCutOffResponse(value)) {
+    await reader.cancel().catch((_cancelError) => undefined)
+    return Response.json(value.response, { status })
+  }
   if (type === 'response.failed' || type === 'response.incomplete' || type === 'error') {
     throw responseFailure(value)
   }
@@ -227,19 +250,19 @@ export function boundedStream(stream: ReadableStream<Uint8Array>): ReadableStrea
               continue
             }
             const type = (event as { type: string }).type
+            if (type === 'response.completed' || isCutOffResponse(event as Record<string, unknown>)) {
+              completed = true
+              output.push(encodeSseEvent(event))
+              await reader.cancel().catch((_cancelError) => undefined)
+              controller.enqueue(concatBytes(output))
+              controller.close()
+              return
+            }
             if (type === 'response.failed' || type === 'response.incomplete' || type === 'error') {
               output.push(encodeSseEvent(failedSseEvent(event as Record<string, unknown>)))
               completed = true
               await reader.cancel().catch((_cancelError) => undefined)
               if (output.length) controller.enqueue(concatBytes(output))
-              controller.close()
-              return
-            }
-            if (type === 'response.completed') {
-              completed = true
-              output.push(encodeSseEvent(event))
-              await reader.cancel().catch((_cancelError) => undefined)
-              controller.enqueue(concatBytes(output))
               controller.close()
               return
             }

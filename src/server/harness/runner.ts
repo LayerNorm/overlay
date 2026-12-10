@@ -1,3 +1,4 @@
+import type { LanguageModelV4FunctionTool } from '@ai-sdk/provider'
 import { createHarnessDiagnostic, stableHarnessDiagnosticId, type HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
 import { reportHarnessRetrying } from './harness-alerts'
 import { HARNESS_SILENT_TOOL_BATCHES } from './public-progress'
@@ -133,6 +134,17 @@ function activeModelTools(
     : controls.has(name) || (current.policy.allowedToolIds.includes(name) && allowed.has(name)))
 }
 
+function withStableToolCatalog(
+  reference: HarnessModelReference | undefined,
+  activeTools: string[],
+  authorizedCatalog: () => LanguageModelV4FunctionTool[],
+): HarnessModelReference | undefined {
+  if (reference?.modelId !== 'openai/gpt-6.2-sol' || reference.purpose !== 'response'
+    || (!reference.native && !reference.personal)) return reference
+  const catalog = authorizedCatalog()
+  return catalog.length > activeTools.length ? { ...reference, openAIStableTools: { catalog } } : reference
+}
+
 function assertPreparedModelAuthority(
   prepared: Awaited<ReturnType<HarnessExecutionPorts['prepareModel']>>,
   credentialOwnerId: string,
@@ -187,6 +199,16 @@ const RESUMABLE_FAULTS = new Set<HarnessDiagnosticCode>([
 
 type InvocationOutcome = Awaited<ReturnType<typeof runHarnessModelInvocation>>
 
+/**
+ * Replays allowed for a fault the run's own records refused (a `FatalError` from a harness operation). Such a refusal
+ * repeats the same way on every replay, so after a few tries the run stops with a diagnostic instead of looping for days.
+ */
+export const MAX_REJECTED_OPERATION_REPLAYS = 3
+
+function isRejectedHarnessOperation(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'name' in error && error.name === 'FatalError')
+}
+
 async function resumeAfterInternalFault(
   invoke: () => Promise<InvocationOutcome>,
   resume: (error: unknown) => Promise<InvocationOutcome | null>,
@@ -220,6 +242,7 @@ export async function settleInternalFault(
     || (state.executionGeneration ?? 0) !== execution.executionGeneration) return null
   const code = harnessDiagnosticForFailure(state.runId, state, error, 'model').code
   if (!RESUMABLE_FAULTS.has(code)) return null
+  if (isRejectedHarnessOperation(error) && execution.resumes >= MAX_REJECTED_OPERATION_REPLAYS) return null
   const reservation = state.modelReservation
   // eslint-disable-next-line no-console
   console.warn(`[harness] resuming after a temporary fault ${JSON.stringify({
@@ -590,14 +613,20 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
         observedState = current
         const activeTools = activeModelTools(current, prepared.activeToolNames, tools, controls, complete)
         const pendingAnswerControls = complete && activeTools.length > 0
+        const stepTools = commentaryInvocation ? [] : activeTools
+        const dispatchModel = withStableToolCatalog(prepared.model, stepTools, () => {
+          // Build this from current authority, even when the step itself may not call tools.
+          const catalogNames = new Set(activeModelTools(current, prepared.activeToolNames, tools, controls, false))
+          return toolDefinitions.filter(tool => catalogNames.has(tool.name))
+        })
         return {
           system: prepared.instructions ?? buildHarnessStepInstructions(current, instructionContext),
           messages: prepared.messages.filter(message => message.role !== 'system'),
           ...prepared.settings,
-          activeTools: commentaryInvocation ? [] : activeTools,
+          activeTools: stepTools,
           ...(pendingAnswerControls ? { toolChoice: 'auto' as const } : {}),
           ...(!commentaryInvocation && activeTools.length ? {} : { toolChoice: 'none' as const }),
-          ...(prepared.model ? { model: new HarnessLanguageModel(prepared.model) } : {}),
+          ...(dispatchModel ? { model: new HarnessLanguageModel(dispatchModel) } : {}),
         }
       },
       onStepEnd: async step => {

@@ -121,13 +121,12 @@ runs them. Private threads also have a read-only `computer_search`, `computer_ch
 The rules are in the bridge protocol (`command-output.ts`), shared by the server and the Agent Host.
 
 - **Both ends are kept.** `computer_exec` returns the start and end of long output and marks the gap. The end gets two
-  thirds, because failures usually come last. stdout and stderr share one limit: 40,000 characters, or `maxOutputChars`
-  (2,000 to 56,000). The most it allows stays under the 16,000 tokens the cloud harness keeps in full.
+  thirds, because failures usually come last. Both streams share one limit. Cloud Computers return up to 8,000 characters by default when the longer output can be saved. Local Computers keep the 40,000-character default. Use `maxOutputChars` (2,000 to 56,000) to request a different limit.
 - **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
   20, at most about a day; hosts remove expired ones at startup and every hour). A log that can't be saved never fails the command. Cloud logs are in
   `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and
   `computer_read_file` can read one by its exact path. Deleting a private thread deletes its logs.
-- **Only agent commands are shortened this way.** They always send a limit (`maxOutputChars`, or 40,000). Without one,
+- **Only agent commands are shortened this way.** Agent commands sent to a local host include a limit. Without one,
   a host returns the first 256 KB of each stream and saves no log. Overlay's own commands rely on that: a folder listing
   ends with a marker, so a cut one is never mistaken for a whole one. Keeping its end would make the missing files look
   deleted. A listing marked `truncated` never deletes files or copies a folder, even if its marker arrived.
@@ -142,6 +141,27 @@ The rules are in the bridge protocol (`command-output.ts`), shared by the server
 
 `buildAgentSystemPrompt` tells agents to use only the tool names it lists, so it lists `HARNESS_CONTROL_TOOLS` too. When
 they were missing, some models refused `harness_wait` as unavailable. This only informs the model; it grants nothing.
+
+`harness_update_step` also accepts `updates` for two to sixteen ready transitions. It applies them in order
+using the same dependency checks and durable operation records as individual changes. If one fails, earlier
+updates remain applied and the tool reports the failed step.
+
+### Prompt caching and completion
+
+The current goal and plan are sent once in the working context. If the latest user message in the model
+prompt exactly matches the goal, the working state points to it. Successful plan tool results use compact
+confirmations in the provider prompt. The full plan and observations remain available.
+
+Hosted Sol response calls keep authorized tool definitions on steps with tool calling disabled. Direct
+OpenAI Responses also supports restricting a nonempty callable subset. Set
+`OVERLAY_HARNESS_OPENAI_STABLE_TOOLS=1` for a gateway that supports the same restriction.
+Direct OpenAI Responses uses explicit Sol prompt-cache boundaries. Set
+`OVERLAY_HARNESS_OPENAI_EXPLICIT_CACHE=1` for a compatible gateway. Zero-data-retention requests
+use implicit Sol caching.
+
+After substantial tool work, the existing completion pass checks the requested entry points and independent
+failure cases together. It reuses observations that still cover the result. User approvals and real
+clarifications still use the normal wait flow.
 
 ### Waiting
 

@@ -4,6 +4,7 @@ import { getLanguageModel } from '@/server/ai/model-runtime'
 import type { HarnessModelReference } from './secure-model'
 import { preserveHarnessSDKFailure } from './execution-failure'
 import { recordPublicStreamMetric } from './public-stream-metrics'
+import { applyHarnessPromptCache } from './prompt-cache'
 import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { logger } from '@/server/observability/logger'
 
@@ -32,12 +33,18 @@ async function recordConfirmedRejection(reference: HarnessModelReference, error:
 
 function captureModelFailure(
   stream: ReadableStream<LanguageModelV4StreamPart>,
+  callableTools?: ReadonlySet<string>,
 ): ReadableStream<LanguageModelV4StreamPart> {
   const reader = stream.getReader()
   return new ReadableStream({
     async pull(controller) {
       try {
         const result = await reader.read()
+        if (!result.done && callableTools && (result.value.type === 'tool-call' || result.value.type === 'tool-input-start')
+          && !callableTools.has(result.value.toolName)) {
+          void reader.cancel().catch(_error => {})
+          throw new Error('The provider requested a tool that is disabled on this step.')
+        }
         if (result.done) controller.close()
         else controller.enqueue(result.value.type === 'error'
           ? { ...result.value, error: preserveHarnessSDKFailure(result.value.error) } : result.value)
@@ -49,6 +56,33 @@ function captureModelFailure(
       return reader.cancel(reason)
     },
   })
+}
+
+function stableOpenAIToolOptions(
+  reference: HarnessModelReference, options: LanguageModelV4CallOptions, provider: string,
+): LanguageModelV4CallOptions {
+  const catalog = reference.openAIStableTools?.catalog
+  const choice = options.toolChoice?.type ?? 'auto'
+  if ((!reference.native && !reference.personal) || reference.purpose !== 'response' || reference.modelId !== 'openai/gpt-6.2-sol' || !catalog?.length
+    || (provider !== 'openai.responses' && provider !== 'gateway')
+    || options.providerOptions?.openai?.allowedTools || choice === 'tool') return options
+
+  const active = options.tools ?? []
+  if (active.some(tool => tool.type !== 'function' || !catalog.some(definition => definition.name === tool.name))) return options
+  const definitions = catalog.map(definition => active.find(tool => tool.type === 'function' && tool.name === definition.name) ?? definition)
+  if (choice === 'none' || !active.length) {
+    return choice === 'required' ? options : { ...options, tools: definitions, toolChoice: { type: 'none' as const } }
+  }
+  // A gateway may route to an upstream that cannot enforce Responses allowed_tools.
+  if (provider !== 'openai.responses' && process.env.OVERLAY_HARNESS_OPENAI_STABLE_TOOLS !== '1') return options
+  const toolNames = active.flatMap(tool => tool.type === 'function' ? [tool.name] : [])
+  return {
+    ...options, tools: definitions,
+    providerOptions: {
+      ...options.providerOptions,
+      openai: { ...options.providerOptions?.openai, allowedTools: { toolNames, mode: choice } },
+    },
+  }
 }
 
 export async function secureModelDoStream(reference: HarnessModelReference, options: LanguageModelV4CallOptions) {
@@ -68,17 +102,23 @@ export async function secureModelDoStream(reference: HarnessModelReference, opti
       modelId: reference.modelId,
     })
   }
+  const withStableTools = stableOpenAIToolOptions(reference, options, selectedModel.provider)
+  const explicitCache = reference.purpose === 'response' && (selectedModel.provider === 'openai.responses'
+    || (selectedModel.provider === 'gateway' && process.env.OVERLAY_HARNESS_OPENAI_EXPLICIT_CACHE === '1'))
+  const providerCall = applyHarnessPromptCache(reference.modelId, withStableTools, explicitCache)
   let result: Awaited<ReturnType<Awaited<ReturnType<typeof model>>['doStream']>>
   try {
-    result = await retryWithoutToolImages(options, next => selectedModel.doStream(next), logImageRetry(reference))
+    result = await retryWithoutToolImages(providerCall, next => selectedModel.doStream(next), logImageRetry(reference))
   } catch (error) {
     await recordConfirmedRejection(reference, error)
     throw preserveHarnessSDKFailure(error)
   }
-  const stream = captureModelFailure(result.stream)
   const toolNames = new Set((options.tools ?? []).flatMap(tool => (
     'name' in tool && typeof tool.name === 'string' ? [tool.name] : []
   )))
+  const callableTools = withStableTools === options ? undefined
+    : withStableTools.toolChoice?.type === 'none' ? new Set<string>() : toolNames
+  const stream = captureModelFailure(result.stream, callableTools)
   if (reference.publicStreamVersion === 1 && reference.purpose === 'response') {
     const { publishUnifiedHarnessStream } = await import('./public-stream-publisher')
     return { ...result, stream: publishUnifiedHarnessStream(reference, stream, toolNames, dispatchStartedAt) }

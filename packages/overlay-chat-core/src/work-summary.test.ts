@@ -10,6 +10,12 @@ test('formats work durations', () => {
   assert.equal(formatWorkDuration(12_000), '12s')
   assert.equal(formatWorkDuration(65_000), '1m 5s')
   assert.equal(formatWorkDuration(120_000), '2m')
+  assert.equal(formatWorkDuration((584 * 60 + 52) * 1000), '9h 44m')
+  assert.equal(formatWorkDuration((2757 * 60 + 59) * 1000), '1d 21h')
+  assert.equal(formatWorkDuration(9 * 86_400_000), '1w 2d')
+  assert.equal(formatWorkDuration(45 * 86_400_000), '1mo 2w')
+  assert.equal(formatWorkDuration(400 * 86_400_000), '1y 1mo')
+  assert.equal(formatWorkDuration(3 * 365 * 86_400_000), '3y')
 })
 
 test('labels a settled turn', () => {

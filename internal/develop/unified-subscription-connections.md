@@ -230,6 +230,16 @@ JSON for `generateText`. Cancellation, response/event size limits, and safe
 typed errors are enforced at the boundary. There is no timeout after an
 upstream inference stream has connected.
 
+A `response.incomplete` that stopped at the output cap (`max_output_tokens`, which
+the Claude translator sends for `max_tokens`) or for a refusal (`content_filter`)
+is a normal ending with usable output, so it passes through like
+`response.completed` and the SDK reports a `length` or `content-filter` finish.
+Before 2026-12-09 every incomplete response became a failure: a context summary
+that ran past its cap failed every time, and a reply that hit the cap could not
+continue. Any other incomplete response is still a failure, logged with its
+`incompleteCause` (field names must avoid the logger's redacted fragments such as
+`reason`).
+
 Subscription requests accept text and images (`input_image` with inline data or a
 URL; a stored provider file id is refused). Every pinned bridge translator converts
 images: Claude and Devin translate them, and Codex, xAI, Meta and Kimi receive

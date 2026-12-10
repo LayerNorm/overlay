@@ -1,4 +1,4 @@
-import type { LanguageModelV4, LanguageModelV4CallOptions } from '@ai-sdk/provider'
+import type { LanguageModelV4, LanguageModelV4CallOptions, LanguageModelV4FunctionTool } from '@ai-sdk/provider'
 import { WORKFLOW_DESERIALIZE, WORKFLOW_SERIALIZE } from '@workflow/serde'
 import type { PersonalHarnessModelDispatch } from './personal-model-dispatch'
 import type { NativeHarnessModelDispatch } from './native-model-dispatch'
@@ -10,6 +10,7 @@ export type HarnessModelReference = {
   sessionId?: string
   purpose?: 'response' | 'summary'
   publicStreamVersion?: 1
+  openAIStableTools?: { catalog: LanguageModelV4FunctionTool[] }
   personal?: PersonalHarnessModelDispatch
   native?: NativeHarnessModelDispatch
 }
@@ -37,6 +38,7 @@ export class HarnessLanguageModel implements LanguageModelV4 {
       ...(model.reference.sessionId ? { sessionId: model.reference.sessionId } : {}),
       ...(model.reference.purpose ? { purpose: model.reference.purpose } : {}),
       ...(model.reference.publicStreamVersion === 1 ? { publicStreamVersion: 1 as const } : {}),
+      ...(model.reference.openAIStableTools ? { openAIStableTools: model.reference.openAIStableTools } : {}),
       ...(personal ? { personal: {
         access: {
           actorUserId: personal.access.actorUserId, runId: personal.access.runId, workflowRunId: personal.access.workflowRunId,
@@ -86,12 +88,9 @@ export class HarnessLanguageModel implements LanguageModelV4 {
   }
 }
 
-export async function streamHarnessModel(reference: HarnessModelReference, rawOptions: LanguageModelV4CallOptions) {
+export async function streamHarnessModel(reference: HarnessModelReference, options: LanguageModelV4CallOptions) {
   'use step'
   assertSingleAuthority(reference)
-  // Provider prompt-cache markers, applied inside the step so the workflow bundle stays credential- and import-free.
-  const { applyHarnessPromptCache } = await import('./prompt-cache')
-  const options = applyHarnessPromptCache(reference.modelId, rawOptions)
   if (reference.personal) {
     const { authorizePersonalHarnessModelDispatch } = await import('./personal-model-dispatch')
     await authorizePersonalHarnessModelDispatch(reference, options)

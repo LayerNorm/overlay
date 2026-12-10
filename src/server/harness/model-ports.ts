@@ -1,5 +1,6 @@
 import { publicHarnessStepPersistence, writeSettledHarnessTranscriptStep } from './harness-transcript'
 import type { LanguageModelV4CallOptions } from '@ai-sdk/provider'
+import type { ModelMessage } from 'ai'
 import { FatalError } from 'workflow'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import type { HarnessDiagnosticCode } from '@overlay/agent-runtime/harness-diagnostic'
@@ -128,6 +129,14 @@ function summaryGenerator(
     }
     return compaction.summarize(prompt, targetSummaryTokens, `summary:${receiptId}:${summaryIndex++}`)
   }
+}
+
+function latestUserMessageMatchesGoal(messages: readonly ModelMessage[], goal: string): boolean {
+  const latest = messages.findLast(message => message.role === 'user')
+  if (!latest) return false
+  if (typeof latest.content === 'string') return latest.content === goal
+  const [part] = latest.content
+  return latest.content.length === 1 && part?.type === 'text' && part.text === goal
 }
 
 export function createHarnessModelPorts(input: {
@@ -308,7 +317,8 @@ export function createHarnessModelPorts(input: {
       // Keep the cached prefix stable: fixed instructions in the system prompt,
       // the working state as one trailing message (see prompt-cache.ts).
       const instructions = request.instructionContext.instructions
-      messages = [...messages, harnessStateMessage(buildHarnessStepStateMessage(state, request.instructionContext))]
+      const goalInPrompt = latestUserMessageMatchesGoal(messages, state.goal)
+      messages = [...messages, harnessStateMessage(buildHarnessStepStateMessage(state, request.instructionContext, goalInPrompt))]
       const prepared = await prepare({
         modelId: input.modelId,
         receiptId: request.receiptId,

@@ -97,6 +97,28 @@ test('a matching late free summary receipt reconciles the stored cycle before it
   }, now + 6), /Invalid compaction attempt/)
 })
 
+test('a spent interrupted summary cycle can be closed so the run moves on', () => {
+  const cycleId = 'summary:spent'
+  const attemptId = `${cycleId}:retry:1`
+  let state = setHarnessCompaction(make(), { cycleId, attemptId: cycleId, status: 'started', retryCount: 0, updatedAt: now }, now)
+  state = setHarnessCompaction(state, {
+    cycleId, attemptId: cycleId, status: 'interrupted', retryCount: 0, failureReason: 'provider_error', updatedAt: now + 1,
+  }, now + 1)
+  state = setHarnessCompaction(state, { cycleId, attemptId, status: 'started', retryCount: 1, updatedAt: now + 2 }, now + 2)
+  state = setHarnessCompaction(state, {
+    cycleId, attemptId, status: 'interrupted', retryCount: 1, failureReason: 'provider_error', updatedAt: now + 3,
+  }, now + 3)
+  const closed = { cycleId, attemptId, status: 'completed' as const, retryCount: 1, updatedAt: now + 4 }
+  assert.throws(() => setHarnessCompaction({ ...state, modelReservation: { id: attemptId, maxCostMicros: 0 } }, closed, now + 4),
+    /does not match its active attempt/)
+  state = setHarnessCompaction(state, closed, now + 4)
+  assert.equal(state.compaction?.status, 'completed')
+  state = setHarnessCompaction(state, {
+    cycleId: 'summary:fresh', attemptId: 'summary:fresh', status: 'started', retryCount: 0, updatedAt: now + 5,
+  }, now + 5)
+  assert.equal(state.compaction?.status, 'started')
+})
+
 test('paid or billing-bound inference cannot be reconciled as a free verifier failure', () => {
   let state = reserveHarnessModel(make(), 'verification:1', 0, now)
   state = bindHarnessModelDispatch(state, 'verification:1', {
