@@ -156,6 +156,8 @@ import type * as lib_harnessDiagnosticValidator from "../lib/harnessDiagnosticVa
 import type * as lib_harnessFailureTranscript from "../lib/harnessFailureTranscript.js";
 import type * as lib_logging from "../lib/logging.js";
 import type * as lib_memoryChunks from "../lib/memoryChunks.js";
+import type * as lib_messagePages from "../lib/messagePages.js";
+import type * as lib_mobilePush from "../lib/mobilePush.js";
 import type * as lib_nativeAgentErrorPart from "../lib/nativeAgentErrorPart.js";
 import type * as lib_nativeAuthConfig from "../lib/nativeAuthConfig.js";
 import type * as lib_nativeCapabilities from "../lib/nativeCapabilities.js";
@@ -187,8 +189,6 @@ import type * as lib_threadSummaries from "../lib/threadSummaries.js";
 import type * as lib_threadWork from "../lib/threadWork.js";
 import type * as lib_usageMarkup from "../lib/usageMarkup.js";
 import type * as lib_userMessageMetadata from "../lib/userMessageMetadata.js";
-import type * as lib_messagePages from "../lib/messagePages.js";
-import type * as lib_mobilePush from "../lib/mobilePush.js";
 import type * as lib_workDependencies from "../lib/workDependencies.js";
 import type * as lib_workItems from "../lib/workItems.js";
 import type * as lib_workspaceHandles from "../lib/workspaceHandles.js";
@@ -211,9 +211,9 @@ import type * as migrations_purgeConnectedAgents from "../migrations/purgeConnec
 import type * as migrations_renameGenericWorkspaces from "../migrations/renameGenericWorkspaces.js";
 import type * as migrations_workspaceAgentModels from "../migrations/workspaceAgentModels.js";
 import type * as migrations_workspaceHandles from "../migrations/workspaceHandles.js";
-import type * as platform_gatewayCatalog from "../platform/gatewayCatalog.js";
 import type * as notifications_push from "../notifications/push.js";
 import type * as notifications_tokens from "../notifications/tokens.js";
+import type * as platform_gatewayCatalog from "../platform/gatewayCatalog.js";
 import type * as platform_growth from "../platform/growth.js";
 import type * as platform_http from "../platform/http.js";
 import type * as platform_idempotency from "../platform/idempotency.js";
@@ -393,6 +393,8 @@ declare const fullApi: ApiFromModules<{
   "lib/harnessFailureTranscript": typeof lib_harnessFailureTranscript;
   "lib/logging": typeof lib_logging;
   "lib/memoryChunks": typeof lib_memoryChunks;
+  "lib/messagePages": typeof lib_messagePages;
+  "lib/mobilePush": typeof lib_mobilePush;
   "lib/nativeAgentErrorPart": typeof lib_nativeAgentErrorPart;
   "lib/nativeAuthConfig": typeof lib_nativeAuthConfig;
   "lib/nativeCapabilities": typeof lib_nativeCapabilities;
@@ -424,8 +426,6 @@ declare const fullApi: ApiFromModules<{
   "lib/threadWork": typeof lib_threadWork;
   "lib/usageMarkup": typeof lib_usageMarkup;
   "lib/userMessageMetadata": typeof lib_userMessageMetadata;
-  "lib/messagePages": typeof lib_messagePages;
-  "lib/mobilePush": typeof lib_mobilePush;
   "lib/workDependencies": typeof lib_workDependencies;
   "lib/workItems": typeof lib_workItems;
   "lib/workspaceHandles": typeof lib_workspaceHandles;
@@ -448,9 +448,9 @@ declare const fullApi: ApiFromModules<{
   "migrations/renameGenericWorkspaces": typeof migrations_renameGenericWorkspaces;
   "migrations/workspaceAgentModels": typeof migrations_workspaceAgentModels;
   "migrations/workspaceHandles": typeof migrations_workspaceHandles;
-  "platform/gatewayCatalog": typeof platform_gatewayCatalog;
   "notifications/push": typeof notifications_push;
   "notifications/tokens": typeof notifications_tokens;
+  "platform/gatewayCatalog": typeof platform_gatewayCatalog;
   "platform/growth": typeof platform_growth;
   "platform/http": typeof platform_http;
   "platform/idempotency": typeof platform_idempotency;

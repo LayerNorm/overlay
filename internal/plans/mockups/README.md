@@ -87,9 +87,6 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 - `overlay-app/features/local-cloud-continuity`: the original project handoff and
   delegation design. `LOCAL_CLOUD_CONTINUITY_PLAN.md` still has delegation open.
   Its composer patch no longer matches production, so update it before building.
-- `proactive-agents.*` and `build-proactive-agents.cjs`: proposed tasks, scheduled follow-ups and the
-  daily check-in for `PROACTIVE_AGENTS_PLAN.md`. Delete them when that plan ships.
-  `node internal/plans/mockups/build-proactive-agents.cjs` rebuilds the page.
 - `files-on-computers-architecture.html`: the `/overlay` mount design, which is
   still to be built (`todos.md`).
 - `paid-first.*` and `build-paid-first.mjs`: the onboarding design for
