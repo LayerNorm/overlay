@@ -8,6 +8,7 @@ const get = makeFunctionReference<'query'>('agents/checkIns:get')
 const ensureDefault = makeFunctionReference<'mutation'>('agents/checkIns:ensureDefault')
 const set = makeFunctionReference<'mutation'>('agents/checkIns:set')
 const list = makeFunctionReference<'query'>('automations/browse:list')
+const serverList = makeFunctionReference<'query'>('automations/automations:list')
 const backendUrl = 'https://fixture.convex.cloud'
 
 afterEach(() => { vi.unstubAllEnvs() })
@@ -16,6 +17,7 @@ async function fixture(options: { paid?: boolean } = {}) {
   vi.stubEnv('OVERLAY_BFF_URL', 'https://app.example.test')
   vi.stubEnv('CONVEX_CLOUD_URL', backendUrl)
   vi.stubEnv('OVERLAY_DEPLOYMENT_ENV', 'test')
+  vi.stubEnv('INTERNAL_API_SECRET', 'check-in-test-secret')
   const t = convexTest(schema, modules)
   await t.run(async ctx => {
     await ctx.db.insert('nativeDeploymentPolicies', {
@@ -61,6 +63,8 @@ test('an editor opening an agent turns its daily check-in on at 9:00 in their ti
   expect(await as('alice').query(get, { workspaceId: 'ws', agentId: 'agent-1' })).toMatchObject({ exists: true, enabled: true, hour: 9, ownedByViewer: true })
   // It lives under the agent, not on the Automations page.
   expect(await as('alice').query(list, { workspaceId: 'ws' })).toEqual([])
+  expect(await t.query(serverList, { userId: 'alice', workspaceId: 'ws', serverSecret: 'check-in-test-secret' })).toEqual([])
+  expect(await t.query(serverList, { userId: 'alice', serverSecret: 'check-in-test-secret' })).toEqual([])
 })
 
 test('only someone who can edit the agent sets it up or changes it; turning it off keeps it off', async () => {

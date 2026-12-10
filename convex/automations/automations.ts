@@ -213,18 +213,21 @@ export function computeNextRunAt(scheduleInput: AutomationSchedule, fromMs: numb
   return sharedComputeNextRunAt(scheduleInput, fromMs, timeZone)
 }
 
-/** The caller's own automations plus other members' workspace-scoped ones, for a view. */
+/**
+ * The caller's own automations plus other members' workspace-scoped ones, for a view.
+ * Agent check-ins are settings on their agent, never listed as automations.
+ */
 export async function listWorkspaceAutomations(
   ctx: QueryCtx,
   { userId, workspaceId, view }: { userId: string; workspaceId: string; view?: 'personal' | 'workspace' | 'archived' },
 ) {
-  return await listScopedRows(ctx, {
+  return (await listScopedRows(ctx, {
     userId, workspaceId, view,
     fetchMine: async () => await ctx.db.query('automations')
       .withIndex('by_workspaceId_userId', (q) => q.eq('workspaceId', workspaceId).eq('userId', userId)).collect(),
     fetchShared: async (ws) => await ctx.db.query('automations')
       .withIndex('by_workspaceId_scope_archivedAt', (q) => q.eq('workspaceId', ws).eq('scope', 'workspace')).collect(),
-  })
+  })).filter((row) => !row.checkInAgentId)
 }
 
 export const list = query({
@@ -270,7 +273,7 @@ export const list = query({
       .take(scanLimit)
     return (
       rows
-      .filter((row) => row.userId === userId)
+      .filter((row) => row.userId === userId && !row.checkInAgentId)
       .filter((row) => (view === 'archived' ? row.archivedAt !== undefined : row.archivedAt === undefined))
       .filter((row) => (includeDeleted ? true : !row.deletedAt))
       // The standalone Automations page lists only standalone automations;
