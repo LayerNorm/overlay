@@ -47,6 +47,7 @@ export function WorkList({
               <StatusIcon status={group.status} />
               <span>{WORK_STATUS_LABELS[group.status]}</span>
               <span className="font-normal text-(--muted-light)">{group.items.length}</span>
+              {group.status === 'proposed' ? <span className="hidden truncate font-normal text-(--muted-light) sm:inline">Agents want to do these. Approve to start them.</span> : null}
             </Button>
             {collapsed ? null : group.items.slice(0, shown[group.status] ?? GROUP_PAGE).map((item) => (
               <WorkRow

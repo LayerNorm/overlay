@@ -426,7 +426,15 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
 - **The done-when checklist is the one place a box is ticked.** Each condition is a `button role="checkbox"`, not an
   `<input type="checkbox">`: it is part of a task's content (a list the person writes), not an on/off setting, so the
   Toggle rule does not apply to it. Boolean settings on a task (Blocked) are Toggles.
-- Status is shown as a glyph first (dashed, empty, half, lens, filled with a check), colour second.
+- Status is shown as a glyph first (dashed, empty, half, lens, filled with a check), colour second. Proposed is a
+  dashed circle with a dot, in sky blue.
+- **Proposed is an agent's suggestion.** Only an agent creates a task as Proposed (with a reason); people never pick it, and
+  nothing is dragged into it. The group heads the list with "Agents want to do these. Approve to start them." and the
+  Board column appears only when it has tasks. The task panel shows a proposal card: Approve moves it to Todo and starts
+  the agent under the approver; Dismiss archives it, and an optional reason is left as a comment for the agent. Moving a
+  proposal to any other status also approves it (the only way on iPhone).
+- **Start times.** A task with `startAt` shows "Starts Fri 9:00 AM" on its row and a Starts row in the panel, with Start
+  now while the agent has not begun.
 
 ## Loading skeletons match what loads
 
@@ -722,6 +730,12 @@ Time zone disclosures, a read-only Agent row (the agent cannot change after
 creation), Model, the five most recent runs (Failed rows offer Retry) and Delete
 with an inline confirm. The Automations route has no Chat/Edit tabs, header model
 control or temporary-chat control.
+
+**Daily check-in.** Every agent has one built-in automation, its Daily check-in (`convex/agents/checkIns.ts`), set from a
+"Daily check-in" disclosure in the agent's details panel: a Toggle and a time (6 AM to 6 PM, whole hours, in the time
+zone of whoever first set it up). It is on at 9:00 AM by default: the first person who can edit the agent and opens it in
+a paid workspace turns it on and owns its thread. It never appears on the Automations page and does not count toward
+the 25 enabled automations. Others who can edit the agent change the same setting but cannot open the owner's thread.
 
 ## Chat AI primitives (`@overlay/ui/ai`)
 

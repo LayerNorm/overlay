@@ -169,3 +169,17 @@ test('room memory ingestion is owner-scoped and gated by the message toggle', as
 })
 
 // Convex rejects malformed Unicode before the command mutation handler runs.
+
+test('every workspace agent is told it is an employee, with follow-ups and proposals when it has the tools', async () => {
+  const { buildAgentSystemPrompt } = await import('./workspace-agent-invocation')
+  const base = { agentName: 'Scout', contextBlock: '', hasTools: true, instructions: 'Research customers.', isDefaultMaster: false }
+  const withTasks = buildAgentSystemPrompt({ ...base, exposedToolIds: ['create_task', 'create_automation'] })
+  assert.match(withTasks, /^You are Scout, an AI employee in this Overlay workspace\. Your instructions below are your job\./)
+  assert.match(withTasks, /assigned to "self" with a startAt/)
+  assert.match(withTasks, /For recurring work, create an automation\./)
+  assert.match(withTasks, /status "proposed" and a proposalReason/)
+  assert.ok(withTasks.indexOf('Research customers.') > withTasks.indexOf('AI employee'))
+  const without = buildAgentSystemPrompt({ ...base, exposedToolIds: [] })
+  assert.doesNotMatch(without, /startAt|create an automation|proposalReason/)
+  assert.match(without, /suggest it and wait for a person to agree/)
+})

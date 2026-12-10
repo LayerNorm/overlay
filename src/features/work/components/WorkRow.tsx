@@ -4,7 +4,9 @@ import { Button, Input } from '@overlay/ui/primitives'
 
 import { useEffect, useRef, useState } from 'react'
 import type { WorkItem } from '@overlay/app-core'
+import { Clock } from 'lucide-react'
 import { validateWorkTitle } from '@/shared/work/status'
+import { formatWorkStartAt } from '@/shared/work/dates'
 import { useWorkData } from './WorkDataProvider'
 import { OwnerPicker, StatusPicker } from './WorkPickers'
 import { Avatar, DueLabel, Tag } from './work-ui'
@@ -56,6 +58,8 @@ export function WorkRow({
 }) {
   const { updateTask, canWork, personByPrincipal, people, viewer } = useWorkData()
   const [renaming, setRenaming] = useState(false)
+  // Read once when the row mounts, like the due labels' "today".
+  const [now] = useState(() => Date.now())
   const editable = canWork(item)
   const done = item.status === 'done'
   const assignee = item.assigneePrincipalId ? personByPrincipal.get(item.assigneePrincipalId) ?? null : null
@@ -102,6 +106,11 @@ export function WorkRow({
       )}
       <div className="flex shrink-0 items-center gap-3.5 text-[12.5px] text-(--muted)">
         {item.blocked ? <Tag tone="danger">Blocked</Tag> : null}
+        {item.startAt !== null && item.startAt > now && item.status !== 'done' ? (
+          <span className="hidden items-center gap-1 whitespace-nowrap sm:inline-flex" title={`Starts ${formatWorkStartAt(item.startAt, { long: true })}`}>
+            <Clock size={12} aria-hidden />Starts {formatWorkStartAt(item.startAt)}
+          </span>
+        ) : null}
         {item.status === 'review' && viewer && (item.reviewerUserId ?? item.createdBy) === viewer.userId ? <Tag tone="attention">Ready for review</Tag> : null}
         {parentTitle ? <span className="hidden max-w-36 truncate md:inline" title={parentTitle}>{parentTitle}</span> : null}
         <DueLabel dueDate={item.dueDate} done={done} today={today} className="hidden w-14 text-right sm:inline" />

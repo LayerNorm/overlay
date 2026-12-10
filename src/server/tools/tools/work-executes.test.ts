@@ -283,3 +283,50 @@ test('limits archived tasks to workspace scope in shared rooms', async () => {
     api.restore()
   }
 })
+
+test('an agent schedules a follow-up for itself with "self" and a startAt', async () => {
+  const api = mockApi((url, _init, body) => url.pathname.endsWith('/context') ? contextBody : { item: { ...task, ...body, id: 'follow-up' } })
+  try {
+    const startAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString()
+    const result = await executeCreateTask({ ...baseOptions, agentPrincipalId: 'p-agent' }, { title: 'Check the fix', assignee: 'self', startAt })
+    assert.equal(result.success, true)
+    const create = api.requests.find((request) => request.method === 'POST')!
+    assert.equal(create.body?.assigneePrincipalId, 'p-agent')
+    assert.equal(create.body?.startAt, Date.parse(startAt))
+  } finally {
+    api.restore()
+  }
+})
+
+test('start times need a time zone and the future; "self" needs an agent', async () => {
+  const api = mockApi((url) => url.pathname.endsWith('/context') ? contextBody : { item: task })
+  try {
+    const agent = { ...baseOptions, agentPrincipalId: 'p-agent' }
+    for (const startAt of ['2030-01-01', '2030-01-01T09:00:00', new Date(Date.now() - 60_000).toISOString()]) {
+      const result = await executeCreateTask(agent, { title: 'Later', assignee: 'self', startAt })
+      assert.equal(result.success, false, startAt)
+    }
+    assert.equal((await executeCreateTask(baseOptions, { title: 'Mine', assignee: 'self' })).success, false)
+    assert.equal(api.requests.some((request) => request.method === 'POST'), false)
+  } finally {
+    api.restore()
+  }
+})
+
+test('an agent proposes with a reason and its thread; a person cannot propose', async () => {
+  const api = mockApi((url, _init, body) => url.pathname.endsWith('/context') ? contextBody : { item: { ...task, ...body, id: 'proposal' } })
+  try {
+    const agent = { ...baseOptions, agentPrincipalId: 'p-agent', conversationId: 'conv-9' }
+    assert.equal((await executeCreateTask(agent, { title: 'Reply to customers', status: 'proposed' })).success, false)
+    assert.equal((await executeCreateTask(baseOptions, { title: 'Reply', status: 'proposed', proposalReason: 'Why' })).success, false)
+    const result = await executeCreateTask(agent, { title: 'Reply to customers', status: 'proposed', proposalReason: 'Three are waiting.' })
+    assert.equal(result.success, true)
+    const create = api.requests.find((request) => request.method === 'POST')!
+    assert.deepEqual(
+      { status: create.body?.status, proposalReason: create.body?.proposalReason, proposalConversationId: create.body?.proposalConversationId },
+      { status: 'proposed', proposalReason: 'Three are waiting.', proposalConversationId: 'conv-9' },
+    )
+  } finally {
+    api.restore()
+  }
+})

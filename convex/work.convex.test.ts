@@ -949,3 +949,101 @@ describe('trusted callers, reviewers and batches', () => {
     expect((await work.list('alice', 'workspace')).length).toBe(2_000)
   })
 })
+
+describe('proposals and scheduled starts', () => {
+  async function withDispatch(run: (convex: Convex, callback: ReturnType<typeof vi.fn>) => Promise<void>) {
+    vi.useFakeTimers()
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://example.test')
+    vi.stubEnv('OVERLAY_BFF_URL', 'https://example.test')
+    vi.stubEnv('CONVEX_DEPLOYMENT', 'dev:test-work')
+    const callback = vi.fn(async () => new Response('{}', { status: 202 }))
+    vi.stubGlobal('fetch', callback)
+    try {
+      const convex = convexTest(schema, modules)
+      await seed(convex)
+      await run(convex, callback)
+    } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() }
+  }
+  const dispatched = (callback: ReturnType<typeof vi.fn>) => callback.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string) as { id: string; userId: string; generation: number })
+
+  test('only an agent proposes, only when creating, with a reason; the proposal is its own to do', async () => {
+    const convex = convexTest(schema, modules)
+    await seed(convex)
+    const work = api(convex)
+    await expect(work.create('alice', { status: 'proposed', proposalReason: 'Worth it' })).rejects.toThrow('WORK_INVALID:proposal_agent_only')
+    await expect(work.create('alice', { status: 'proposed', actingAgentPrincipalId: 'p-agent' })).rejects.toThrow('WORK_INVALID:proposal_reason')
+    await expect(work.create('alice', { status: 'proposed', actingAgentPrincipalId: 'p-agent', proposalReason: 'x'.repeat(501) })).rejects.toThrow('WORK_INVALID:proposal_reason_too_long')
+    const proposal = await work.create('alice', { status: 'proposed', actingAgentPrincipalId: 'p-agent', proposalReason: '  Three customers are waiting.  ', proposalConversationId: 'conv-1' }) as Item & { proposal?: Record<string, unknown> }
+    expect(proposal.status).toBe('proposed')
+    expect(proposal.assigneePrincipalId).toBe('p-agent')
+    expect(proposal.proposal).toEqual({ reason: 'Three customers are waiting.', agentPrincipalId: 'p-agent', conversationId: 'conv-1' })
+    expect(proposal.assignmentExecution?.status).toBe('pending')
+
+    const plain = await work.create('alice', { title: 'Plain' })
+    await expect(work.update('alice', plain._id, { status: 'proposed', actingAgentPrincipalId: 'p-agent' })).rejects.toThrow('WORK_INVALID:proposal_create_only')
+    await expect(work.move('alice', plain._id, { status: 'proposed' })).rejects.toThrow('WORK_INVALID:proposal_create_only')
+    await expect(work.update('alice', proposal._id, { status: 'todo', actingAgentPrincipalId: 'p-agent' })).rejects.toThrow('WORK_INVALID:proposal_needs_person')
+    await expect(work.move('alice', proposal._id, { status: 'progress', actingAgentPrincipalId: 'p-agent' })).rejects.toThrow('WORK_INVALID:proposal_needs_person')
+    expect((await work.events('alice', proposal._id))[0]).toMatchObject({ kind: 'created', data: { status: 'proposed' }, actorPrincipalId: 'p-agent' })
+  })
+
+  test('a proposal never starts until a person approves it; approving starts it for the approver', async () => {
+    await withDispatch(async (convex, callback) => {
+      const work = api(convex)
+      const proposal = await work.create('alice', { scope: 'workspace', status: 'proposed', actingAgentPrincipalId: 'p-agent', proposalReason: 'Worth doing.' })
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(callback).not.toHaveBeenCalled()
+      expect(await work.prepareAssignment('alice', proposal._id, 'p-agent', proposal.assignmentExecution!.generation, 'Start')).toMatchObject({ claimed: false })
+
+      const approved = await work.update('bob', proposal._id, { status: 'todo' })
+      expect(approved.assignmentExecution).toMatchObject({ status: 'pending', assignedByUserId: 'bob', assigneePrincipalId: 'p-agent' })
+      expect(approved.assignmentExecution!.generation).toBeGreaterThan(proposal.assignmentExecution!.generation)
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(dispatched(callback)).toEqual([expect.objectContaining({ id: proposal._id, userId: 'bob', generation: approved.assignmentExecution!.generation })])
+      const claim = await work.prepareAssignment('bob', proposal._id, 'p-agent', approved.assignmentExecution!.generation, 'Start')
+      expect(claim?.claimed).toBe(true)
+      expect((await work.events('bob', proposal._id)).some((event) => event.kind === 'status' && event.data?.from === 'proposed')).toBe(true)
+    })
+  })
+
+  test('approving by dragging on the board also starts the agent', async () => {
+    await withDispatch(async (convex, callback) => {
+      const work = api(convex)
+      const proposal = await work.create('alice', { scope: 'personal', status: 'proposed', actingAgentPrincipalId: 'p-agent', proposalReason: 'Worth doing.' })
+      const moved = await work.move('alice', proposal._id, { status: 'progress' })
+      expect(moved.assignmentExecution?.generation).toBeGreaterThan(proposal.assignmentExecution!.generation)
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(dispatched(callback)).toHaveLength(1)
+    })
+  })
+
+  test('a task assigned to start later waits for its time, and Start now starts it', async () => {
+    await withDispatch(async (convex, callback) => {
+      const work = api(convex)
+      const startAt = Date.now() + 60 * 60 * 1000
+      const task = await work.create('alice', { scope: 'personal', assigneePrincipalId: 'p-agent', startAt, actingAgentPrincipalId: 'p-agent' }) as Item & { startAt?: number }
+      expect(task.startAt).toBe(startAt)
+      // Before the time, nothing may claim it.
+      expect(await work.prepareAssignment('alice', task._id, 'p-agent', task.assignmentExecution!.generation, 'Start')).toMatchObject({ claimed: false })
+      vi.advanceTimersByTime(60 * 60 * 1000 + 1000)
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(dispatched(callback)).toEqual([expect.objectContaining({ id: task._id, generation: task.assignmentExecution!.generation })])
+      expect((await work.prepareAssignment('alice', task._id, 'p-agent', task.assignmentExecution!.generation, 'Start'))?.claimed).toBe(true)
+
+      const later = await work.create('alice', { scope: 'personal', assigneePrincipalId: 'p-agent', startAt: Date.now() + 24 * 60 * 60 * 1000 })
+      callback.mockClear()
+      await work.update('alice', later._id, { startAt: null })
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(dispatched(callback).map((call) => call.id)).toContain(later._id)
+    })
+  })
+
+  test('start times must be real and within a year', async () => {
+    const convex = convexTest(schema, modules)
+    await seed(convex)
+    const work = api(convex)
+    for (const startAt of [0, -5, 1.5, Date.now() + 400 * 24 * 60 * 60 * 1000]) {
+      await expect(work.create('alice', { startAt })).rejects.toThrow('WORK_INVALID:start_at')
+    }
+  })
+})

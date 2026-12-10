@@ -24,7 +24,7 @@ export function parseWorkFilter(value: unknown): WorkFilter {
 export type WorkViewer = { userId: string; principalId: string }
 
 /** The order the List groups tasks in: what needs attention first, finished work last. */
-export const LIST_STATUS_ORDER: readonly WorkStatus[] = ['review', 'progress', 'todo', 'backlog', 'done']
+export const LIST_STATUS_ORDER: readonly WorkStatus[] = ['proposed', 'review', 'progress', 'todo', 'backlog', 'done']
 
 /** The Board's columns, left to right. */
 export const BOARD_STATUS_ORDER: readonly WorkStatus[] = WORK_STATUSES
@@ -35,12 +35,12 @@ export function reviewerOf(item: Pick<WorkItem, 'reviewerUserId' | 'createdBy'>)
 }
 
 /**
- * Waiting on this person: a task in review that they review, or a blocked task that is theirs (assigned to them, or
+ * Waiting on this person: a task in review or an agent's proposal that they review, or a blocked task that is theirs (assigned to them, or
  * reviewed by them). Done and archived tasks never wait on anyone.
  */
 export function needsViewer(item: WorkItem, viewer: WorkViewer): boolean {
   if (item.archivedAt !== null || item.status === 'done') return false
-  if (item.status === 'review' && reviewerOf(item) === viewer.userId) return true
+  if ((item.status === 'review' || item.status === 'proposed') && reviewerOf(item) === viewer.userId) return true
   return item.blocked && (item.assigneePrincipalId === viewer.principalId || reviewerOf(item) === viewer.userId)
 }
 
@@ -80,10 +80,12 @@ export function groupByStatus(items: readonly WorkItem[], order: readonly WorkSt
     .filter((group) => group.items.length > 0)
 }
 
-/** Every status column, empty ones included (the Board shows them all). */
+/** Every status column, empty ones included (the Board shows them all), except Proposed, which shows only when an agent proposed something. */
 export function columnsByStatus(items: readonly WorkItem[]): WorkGroup[] {
   const sorted = sortByRank(items)
-  return BOARD_STATUS_ORDER.map((status) => ({ status, items: sorted.filter((item) => item.status === status) }))
+  return BOARD_STATUS_ORDER
+    .map((status) => ({ status, items: sorted.filter((item) => item.status === status) }))
+    .filter((column) => column.status !== 'proposed' || column.items.length > 0)
 }
 
 export function countOpen(items: readonly WorkItem[]): number {

@@ -13,6 +13,8 @@ import {
 } from './AgentSidebarDetails.parts'
 import type { useAgentEditorController } from './AgentEditorPage'
 import { chiefRoleLabel, isChief } from '@/shared/agents/chief-identity'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
+import { AgentCheckInSetting, useAgentCheckIn } from './AgentCheckInSetting'
 
 type Controller = ReturnType<typeof useAgentEditorController>
 
@@ -81,6 +83,8 @@ export function AgentSidebarDetails({
   onBlurSave(): void
 }) {
   const { form, modelField } = editor
+  const { activeWorkspaceId } = useWorkspace()
+  const checkIn = useAgentCheckIn(activeWorkspaceId, editor.agent?.canEdit ? editor.agent.id : null)
   const detailsLoading = editor.loading
     || editor.computer.initialLoading
 
@@ -135,6 +139,11 @@ export function AgentSidebarDetails({
       >
         <AgentInstructionsField editor={editor} onBlurSave={onBlurSave} />
       </DetailsDisclosure>
+      {activeWorkspaceId && editor.agent && checkIn.state ? (
+        <DetailsDisclosure label="Daily check-in" summary={checkIn.summary}>
+          <AgentCheckInSetting workspaceId={activeWorkspaceId} agentId={editor.agent.id} agentName={editor.agent.name} state={checkIn.state} />
+        </DetailsDisclosure>
+      ) : null}
       <DetailsDisclosure
         label="Tools"
         summary={`${getEnabledToolGroupCount(editor)} on`}

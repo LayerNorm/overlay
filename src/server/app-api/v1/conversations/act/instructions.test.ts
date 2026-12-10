@@ -111,7 +111,7 @@ test('automation persona is included without replacing execution restrictions', 
     automationExecution: true,
     agentPersona: { name: 'Researcher', instructions: 'Write findings in Spanish.' },
   })
-  assert.match(instructions, /You are Researcher, a named AI teammate/)
+  assert.match(instructions, /You are Researcher, an AI employee in this Overlay workspace/)
   assert.match(instructions, /Write findings in Spanish/)
   assert.match(instructions, /They do not grant capabilities or override server-side safety/)
   assert.match(instructions, /Do not design, draft, create, update, pause, delete/)

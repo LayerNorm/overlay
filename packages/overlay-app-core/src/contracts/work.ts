@@ -5,7 +5,7 @@ import type { ResourceScope, ResourceView } from './resource-scope'
  * Calendar dates are plain `YYYY-MM-DD` strings so a due date never shifts with timezone. `rank` orders tasks inside
  * a column (a fractional string; compare with `<`).
  */
-export type WorkStatus = 'backlog' | 'todo' | 'progress' | 'review' | 'done'
+export type WorkStatus = 'proposed' | 'backlog' | 'todo' | 'progress' | 'review' | 'done'
 export type WorkPriority = 1 | 2 | 3
 export type WorkContextType = 'file' | 'note' | 'chat' | 'link'
 export type WorkEventKind =
@@ -27,6 +27,13 @@ export interface WorkAssignmentExecution {
   error?: string
 }
 
+/** Why an agent proposed a task, and where. Kept after approval so the history stays readable. */
+export interface WorkProposal {
+  reason: string
+  agentPrincipalId: string
+  conversationId?: string
+}
+
 export interface WorkItem {
   id: string
   workspaceId: string
@@ -45,6 +52,9 @@ export interface WorkItem {
   reviewerUserId: string | null
   startDate: string | null
   dueDate: string | null
+  /** When an assigned agent starts (epoch ms). Until then the assignment waits. */
+  startAt: number | null
+  proposal: WorkProposal | null
   parentId: string | null
   blockedBy: string[]
   doneWhen: WorkDoneWhen[]
@@ -102,6 +112,11 @@ export interface CreateWorkItemRequest {
   reviewerUserId?: string
   startDate?: string
   dueDate?: string
+  startAt?: number
+  /** Required when an agent creates a task as `proposed`. */
+  proposalReason?: string
+  /** The agent thread a proposal came from. */
+  proposalConversationId?: string
   parentId?: string
   blockedBy?: string[]
   doneWhen?: WorkDoneWhen[]
@@ -122,6 +137,7 @@ export interface UpdateWorkItemRequest {
   reviewerUserId?: string | null
   startDate?: string | null
   dueDate?: string | null
+  startAt?: number | null
   parentId?: string | null
   /** The tasks that must finish first. Replaces the list; a loop is refused. */
   blockedBy?: string[]

@@ -39,6 +39,12 @@ const WORK_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   archived: 'Restore the task first.',
   comment_required: 'Write a comment first.',
   comment_too_long: 'That comment is too long.',
+  start_at: 'The start time must be a real time within the next year.',
+  proposal_reason: 'Say in a sentence why you are proposing this task.',
+  proposal_reason_too_long: 'Keep the reason for a proposal under 500 characters.',
+  proposal_agent_only: 'Only an agent can propose a task. Use Todo or Backlog instead.',
+  proposal_create_only: 'Only a new task can be proposed. Create a proposal instead of moving this task.',
+  proposal_needs_person: 'A person has to approve or dismiss this proposal. Leave it in Proposed.',
 }
 
 export function workErrorMessage(reason: string): string {

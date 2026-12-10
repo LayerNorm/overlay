@@ -148,7 +148,7 @@ function assertSchedulePolicy(schedule: AutomationSchedule): void {
 }
 
 /** Plans belong to workspaces: automations need the workspace they run in to have a paid plan. */
-async function workspaceIsPaid(ctx: AutomationPolicyCtx, userId: string, workspaceId: string | undefined) {
+export async function workspaceIsPaid(ctx: AutomationPolicyCtx, userId: string, workspaceId: string | undefined) {
   return Boolean(await paidWorkspaceAccountFor(ctx, userId, workspaceId))
 }
 
@@ -161,7 +161,8 @@ async function countEnabledAutomations(
     .query('automations')
     .withIndex('by_userId_enabled', (q) => q.eq('userId', userId).eq('enabled', true))
     .collect()
-  return rows.filter((row) => !row.deletedAt && row._id !== excludeAutomationId)
+  // Agents' Daily check-ins are built in and on by default, so they do not use up the person's own automations.
+  return rows.filter((row) => !row.deletedAt && !row.checkInAgentId && row._id !== excludeAutomationId)
     .length
 }
 
@@ -914,7 +915,7 @@ async function insertAutomationChat(ctx: MutationCtx, automation: Doc<'automatio
 }
 
 /** Returns the automation's thread, creating it when the automation has none that fits. */
-async function bindAutomationThread(ctx: MutationCtx, automation: Doc<'automations'>): Promise<{
+export async function bindAutomationThread(ctx: MutationCtx, automation: Doc<'automations'>): Promise<{
   conversationId: Id<'conversations'>
   kind: ThreadKind
   workspaceId: string

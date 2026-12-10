@@ -17,7 +17,7 @@ const contextArg = v.array(v.object({
   id: v.string(),
   label: v.string(),
 }))
-const statusArg = v.union(v.literal('backlog'), v.literal('todo'), v.literal('progress'), v.literal('review'), v.literal('done'))
+const statusArg = v.union(v.literal('proposed'), v.literal('backlog'), v.literal('todo'), v.literal('progress'), v.literal('review'), v.literal('done'))
 
 /**
  * The signed-in member, allowed to use Work: an active member of the workspace whose role grants `work.use` and whose
@@ -183,6 +183,7 @@ export const update = mutation({
     reviewerUserId: v.optional(v.union(v.string(), v.null())),
     startDate: v.optional(v.union(v.string(), v.null())),
     dueDate: v.optional(v.union(v.string(), v.null())),
+    startAt: v.optional(v.union(v.number(), v.null())),
     parentId: v.optional(v.union(v.string(), v.null())),
     blockedBy: v.optional(v.array(v.string())),
     doneWhen: v.optional(doneWhenArg),
