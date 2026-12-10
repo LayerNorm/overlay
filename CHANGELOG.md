@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents in threads on this computer write short progress updates between tool calls again. Their prompt never had the progress rule the cloud harness uses, so long runs showed only tool rows; both now share one `HARNESS_PROGRESS_UPDATES` rule.
 - Fix uneven spacing in threads that run on this computer: when one reply continues another, it no longer adds a full row gap, so the space from text to the next tool row now matches the space from a tool row to text.
 - Overlay Desktop 0.12.2 bundles Agent Host 0.13.1 for the updated This Computer harness. Desktop tests now verify the exact locked package so future Host updates need no separate test pin.
 
