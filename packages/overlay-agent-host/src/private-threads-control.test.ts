@@ -35,3 +35,21 @@ test('a new plan after a finished one starts fresh, but a finished step keeps it
   plan.update('3', 'skipped')
   assert.deepEqual(plan.set([{ id: '2', title: 'Design billing' }, { id: '3', title: 'Test it' }]).map(step => step.status), ['pending', 'pending'])
 })
+
+test('a batch applies its successful prefix with one durable plan write', async () => {
+  const writes: Array<readonly RunPlanItem[]> = []
+  const plan = new PrivatePlan([], steps => { writes.push(structuredClone(steps)) })
+  plan.set([{ id: 'first', title: 'First' }, { id: 'last', title: 'Last' }])
+  const update = privateControlTools({ plan, questions: false }).harness_update_step
+  const result = await update!.execute!({ updates: [
+    { id: 'first', status: 'running' },
+    { id: 'missing', status: 'done' },
+    { id: 'last', status: 'done' },
+  ] } as never, { toolCallId: 'batch', messages: [], context: {} } as never)
+  assert.deepEqual(result, {
+    success: false, applied: [{ id: 'first', status: 'running' }], failedStepId: 'missing',
+    error: 'There is no step with that ID.', plan: writes[1],
+  })
+  assert.equal(writes.length, 2)
+  assert.deepEqual(plan.current.map(step => step.status), ['running', 'pending'])
+})

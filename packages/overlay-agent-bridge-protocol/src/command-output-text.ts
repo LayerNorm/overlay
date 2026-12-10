@@ -3,6 +3,7 @@
  * replies: use `@layernorm/overlay-agent-bridge-protocol/command-output-text` there, not the package index.
  */
 export const COMMAND_OUTPUT_DEFAULT_CHARS = 40_000
+export const HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS = 8_000
 export const OUTPUT_GAP = '\n[... the middle of this output was left out ...]\n'
 
 /** Moves a cut so it never splits a surrogate pair. */

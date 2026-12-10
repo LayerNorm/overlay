@@ -121,7 +121,7 @@ runs them. Private threads also have a read-only `computer_search`, `computer_ch
 The rules are in the bridge protocol (`command-output.ts`), shared by the server and the Agent Host.
 
 - **Both ends are kept.** `computer_exec` returns the start and end of long output and marks the gap. The end gets two
-  thirds, because failures usually come last. Both streams share one limit. Cloud Computers return up to 8,000 characters by default when the longer output can be saved. Local Computers keep the 40,000-character default. Use `maxOutputChars` (2,000 to 56,000) to request a different limit.
+  thirds, because failures usually come last. Both streams share one limit. Cloud Computers return up to 8,000 characters by default when the longer output can be saved. Private threads on This Computer also default to 8,000 characters. Synced threads using a connected local computer default to 40,000. Use `maxOutputChars` (2,000 to 56,000) to request a different limit.
 - **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
   20, at most about a day; hosts remove expired ones at startup and every hour). A log that can't be saved never fails the command. Cloud logs are in
   `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and

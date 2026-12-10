@@ -400,3 +400,21 @@ test('a very large message is shortened only for showing: a waiting reply, its a
     assert.ok(prompts.at(-1)!.includes('LARGE-START') && prompts.at(-1)!.includes('LARGE-END'), 'the next turn sends all of it')
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
+
+test('private tool work gets the shared completion review without storing its internal prompt', async () => {
+  let calls = 0
+  const model = new MockLanguageModelV4({ doStream: async ({ prompt }) => {
+    const step = calls++
+    const reviewed = JSON.stringify(prompt).includes('[Overlay completion check]')
+    assert.equal(reviewed, step === 3)
+    return stream(step < 3
+      ? call(`read-${step}`, 'computer_exec', { command: `printf check-${step}` })
+      : reply('Verified all three outputs.'))
+  } })
+  const f = await fixture(model)
+  try {
+    assert.deepEqual(state(await f.send('Check three outputs.', 'auto')), ['finished', undefined])
+    assert.equal(calls, 4)
+    assert.ok(!JSON.stringify(f.saved()).includes('[Overlay completion check]'))
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})

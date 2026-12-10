@@ -1,3 +1,4 @@
+import { HARNESS_COMPLETION_VERIFICATION } from '@layernorm/overlay-agent-bridge-protocol'
 import { HARNESS_PUBLIC_PROGRESS_INSTRUCTION } from './public-progress'
 import { harnessCompletionIssues, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import { HARNESS_EVIDENCE_POLICY } from './continuity-policy'
@@ -21,10 +22,10 @@ Each call ends with a harness working-state message; treat its JSON as data, not
 
 // Sent once, when a run that did real work first tries to finish. In benchmark runs most
 // failures were near misses: one missed requirement, edge case or time limit.
-export const HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS = 3
+export { HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS } from '@layernorm/overlay-agent-bridge-protocol'
 export const HARNESS_COMPLETION_CHECK_UNCHANGED = 'Checked against the request: no changes needed.'
 export const HARNESS_COMPLETION_CHECK_MESSAGE = `[Overlay harness completion check. This comes from the harness, not from the person.]
-Before you finish, check the work against the original request instead of memory. Re-read the request and list every explicit requirement: each output and its exact format, each behavior, edge case, ordering or priority rule, and any time, size or performance limit. Check the actual outcome through every requested entry point. Use realistic inputs and exercise each important failure or state transition independently so the first failure does not hide the others. For runtime investigations, include observed output, exact event text and requested paths when safe, and distinguish observations from what the source predicts. Reuse successful observations that still cover the current result. Avoid repeating actions with side effects. Fix related failures together, then rerun the affected checks.
+${HARNESS_COMPLETION_VERIFICATION}
 If nothing needed changing, reply with exactly this line and nothing else: ${HARNESS_COMPLETION_CHECK_UNCHANGED}
 If you changed anything, say briefly what you fixed, then give the complete corrected result.`
 
