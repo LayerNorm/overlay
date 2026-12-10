@@ -57,7 +57,10 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   `"convex": { "ws": "8.23.0" }`. Bun 1.4.5 accepts nested overrides in our lockfile, but any
   install that re-resolves rewrites the whole lock, so edit `bun.lock` by hand (the overrides
   block and the affected entries), then confirm `bun install --frozen-lockfile` and a plain
-  `bun install` leave it byte-identical.
+  `bun install` leave it byte-identical. To move one parent's stale copy, scope an override to that
+  parent (`"vitest": { "vite": "8.3.8" }`): deleting its lock entry makes Bun fall back to the
+  hoisted version even when it doesn't satisfy the range. Bun also re-resolves the `npm:` alias
+  `undici8` to an older version on re-resolving installs; restore its lock entry by hand.
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),

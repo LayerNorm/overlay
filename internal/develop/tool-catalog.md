@@ -121,7 +121,7 @@ runs them. Private threads also have a read-only `computer_search`, `computer_ch
 The rules are in the bridge protocol (`command-output.ts`), shared by the server and the Agent Host.
 
 - **Both ends are kept.** `computer_exec` returns the start and end of long output and marks the gap. The end gets two
-  thirds, because failures usually come last. Both streams share one limit. Cloud Computers return up to 8,000 characters by default when the longer output can be saved. Local Computers keep the 40,000-character default. Use `maxOutputChars` (2,000 to 56,000) to request a different limit.
+  thirds, because failures usually come last. Both streams share one limit. Cloud Computers return up to 8,000 characters by default when the longer output can be saved. Private threads on This Computer also default to 8,000 characters. Synced threads using a connected local computer default to 40,000. Use `maxOutputChars` (2,000 to 56,000) to request a different limit.
 - **The full log stays on that computer.** When output is shortened, `outputPath` is the saved log (up to 10 MB, newest
   20, at most about a day; hosts remove expired ones at startup and every hour). A log that can't be saved never fails the command. Cloud logs are in
   `/tmp/overlay-computer/command-output` and go when the machine stops. Hosts keep theirs in their state folder, and
@@ -324,7 +324,7 @@ Comments also advance the task revision monotonically, so a same-tick comment ca
 does not turn a saved comment into a failure: the agent is told to read the task, not post a duplicate comment.
 Agents should serialize comments and updates on the same task; revision guards are never bypassed on retry.
 All Work mutations, including scope/archive/restore, require server authentication at the Convex boundary.
-Task tools never delete tasks or start an agent run. Agent turns supply activity attribution only through
+Task tools never delete tasks. Assigning an agent starts it, or at `startAt` when set; `assignee: "self"` is the calling agent, which is how an agent schedules its own follow-up. `create_task` with status `proposed` needs a `proposalReason`, records the calling thread, and is refused for non-agent callers; only a person can move a task out of Proposed. Agent turns supply activity attribution only through
 service-authenticated calls, including archive/restore scope requests; other callers cannot choose their event actor. Existing full-toolbox grants
 receive the later-added Tasks group through `LATER_GROUP_MEMBERS`.
 

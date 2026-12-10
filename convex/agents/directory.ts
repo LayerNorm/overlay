@@ -28,7 +28,7 @@ export function canSee(row: Row, viewer: Viewer) {
   return (row.visibility ?? 'workspace') !== 'creator' || row.createdByPrincipalId === viewer.principal.principalId
 }
 
-function canEdit(row: Row, viewer: Viewer) {
+export function canEdit(row: Row, viewer: Viewer) {
   const role = viewer.membership.role
   if (row.agentRole === 'personal_chief') return row.chiefOwnerUserId === viewer.userId
   if (role === 'owner' || role === 'admin') return true

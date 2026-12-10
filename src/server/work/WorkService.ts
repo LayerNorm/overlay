@@ -86,7 +86,10 @@ export class WorkService {
     await this.dispatchIfAgentAssigned(args, item, execution.assigneePrincipalId)
   }
 
-  private async dependenciesDone(args: Actor, item: WorkItem): Promise<boolean> {
+  /** Whether the assignment may start now; Convex checks the same before it claims a start. */
+  private async assignmentReady(args: Actor, item: WorkItem): Promise<boolean> {
+    if (item.status === 'proposed') return false
+    if (item.startAt !== null && item.startAt > Date.now()) return false
     for (const id of item.blockedBy ?? []) {
       const blocker = await this.guard(() => this.repository.get({ ...args, id }))
       if (!blocker || blocker.status !== 'done') return false
@@ -95,7 +98,7 @@ export class WorkService {
   }
 
   private async dispatchIfAgentAssigned(args: Actor, item: WorkItem, assigneePrincipalId: string): Promise<WorkItem> {
-    if (!await this.dependenciesDone(args, item)) return item
+    if (!await this.assignmentReady(args, item)) return item
     const context = await this.context(args)
     if (!context.people.some((person) => person.principalId === assigneePrincipalId && person.type === 'agent')) {
       if (item.assignmentExecution) {

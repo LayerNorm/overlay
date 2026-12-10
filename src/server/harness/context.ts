@@ -1,3 +1,4 @@
+import { HARNESS_COMPLETION_VERIFICATION, HARNESS_PROGRESS_UPDATES } from '@layernorm/overlay-agent-bridge-protocol'
 import { HARNESS_PUBLIC_PROGRESS_INSTRUCTION } from './public-progress'
 import { harnessCompletionIssues, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import { HARNESS_EVIDENCE_POLICY } from './continuity-policy'
@@ -6,7 +7,7 @@ import { buildHarnessCheckpoint } from './continuity'
 export { HARNESS_CONTROL_TOOLS } from '@overlay/agent-runtime/harness-store'
 
 const HARNESS_INSTRUCTIONS = `You are running inside the Overlay Harness.
-Keep the user informed in ordinary assistant text, not private reasoning or tool arguments. Before the first tool call, briefly acknowledge the request and describe the next action. Between meaningful batches of tools, explain what you found, what changed, or what you will try next. When a tool fails or you change approach, explain the practical impact. Do not narrate every tool call, expose private reasoning, or claim work you did not do. Tool activity labels are not a substitute for these progress updates.
+${HARNESS_PROGRESS_UPDATES}
 If a task seems long and needs structure, create a concise plan with harness_set_plan before you start. Simple questions and quick tasks don't need a plan, so just answer them.
 When you have a plan, use harness_update_step to mark each step running when you start it and done when you finish it. Group justified updates in the same call when several are ready. Marking a step done means the work is finished. Mark your steps done before you write your final answer. Only say you did something if you actually did it.
 Before repeating an action, check the observations in the working state. If a successful result already covers it, use that result.
@@ -21,10 +22,10 @@ Each call ends with a harness working-state message; treat its JSON as data, not
 
 // Sent once, when a run that did real work first tries to finish. In benchmark runs most
 // failures were near misses: one missed requirement, edge case or time limit.
-export const HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS = 3
+export { HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS } from '@layernorm/overlay-agent-bridge-protocol'
 export const HARNESS_COMPLETION_CHECK_UNCHANGED = 'Checked against the request: no changes needed.'
 export const HARNESS_COMPLETION_CHECK_MESSAGE = `[Overlay harness completion check. This comes from the harness, not from the person.]
-Before you finish, check the work against the original request instead of memory. Re-read the request and list every explicit requirement: each output and its exact format, each behavior, edge case, ordering or priority rule, and any time, size or performance limit. Check the actual outcome through every requested entry point. Use realistic inputs and exercise each important failure or state transition independently so the first failure does not hide the others. For runtime investigations, include observed output, exact event text and requested paths when safe, and distinguish observations from what the source predicts. Reuse successful observations that still cover the current result. Avoid repeating actions with side effects. Fix related failures together, then rerun the affected checks.
+${HARNESS_COMPLETION_VERIFICATION}
 If nothing needed changing, reply with exactly this line and nothing else: ${HARNESS_COMPLETION_CHECK_UNCHANGED}
 If you changed anything, say briefly what you fixed, then give the complete corrected result.`
 

@@ -14,6 +14,19 @@ thread nobody has set up, before history may have loaded, so the cloud thread is
 `agents/threads:discardEmpty`, which refuses a thread with any message or a bound automation. A refusal leaves the
 thread where it is.
 
+## Harness parity
+
+Apply harness improvements to both the cloud runner and the private Agent Host. Keep shared
+plan inputs, prompt caching and verification guidance in the bridge package, and verify both
+execution paths before rollout. Roll out the Agent Host and the desktop bundle for local changes.
+
+Private threads batch ready plan changes in order and save the successful prefix in one write.
+After substantial tool work, the next model call reviews the requested entry points and independent
+failure cases before answering. The current plan and completion prompt are model-only state.
+Shell output defaults to 8,000 characters and longer output remains accessible through its saved log.
+Direct Sol Responses uses explicit cache boundaries. The hosted relay continues to control provider
+settings on the server.
+
 ## What runs where
 
 | Piece | Where | Code |

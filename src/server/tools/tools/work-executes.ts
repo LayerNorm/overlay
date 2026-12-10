@@ -222,26 +222,45 @@ function apiFields(input: {
   reviewer?: string | null
   startDate?: string | null
   dueDate?: string | null
+  startAt?: string | null
   parentId?: string | null
   blockedBy?: string[]
   doneWhen?: WorkDoneWhen[]
   context?: WorkContextRef[]
-}, people?: TaskContext): Record<string, unknown> {
+}, people?: TaskContext, selfPrincipalId?: string): Record<string, unknown> {
   const fields: Record<string, unknown> = {}
+  if (input.startAt !== undefined) fields.startAt = startAtValue(input.startAt)
   for (const key of ['title', 'description', 'blocked', 'startDate', 'dueDate', 'parentId', 'blockedBy', 'doneWhen', 'context'] as const) {
     if (input[key] !== undefined) fields[key] = input[key]
   }
   if (input.status !== undefined) fields.status = input.status
   if (input.priority !== undefined) fields.priority = PRIORITY_NUMBER[input.priority]
   if (input.assignee !== undefined && people) {
-    const person = resolvePerson(input.assignee, people, 'assignee')
-    fields.assigneePrincipalId = person?.principalId ?? null
+    if (input.assignee?.trim().toLowerCase() === 'self') {
+      if (!selfPrincipalId) throw new NameResolutionError('Only an agent can assign a task to "self". Use "me" for the person you are working for.')
+      fields.assigneePrincipalId = selfPrincipalId
+    } else {
+      const person = resolvePerson(input.assignee, people, 'assignee')
+      fields.assigneePrincipalId = person?.principalId ?? null
+    }
   }
   if (input.reviewer !== undefined && people) {
     const person = resolvePerson(input.reviewer, people, 'reviewer')
     fields.reviewerUserId = person?.userId ?? null
   }
   return fields
+}
+
+/** An ISO 8601 date-time with a time zone ("2026-12-12T09:00:00-08:00" or "...Z") as epoch milliseconds. */
+function startAtValue(value: string | null): number | null {
+  if (value === null) return null
+  const trimmed = value.trim()
+  const parsed = Date.parse(trimmed)
+  if (!/T\d{2}:\d{2}/.test(trimmed) || !/(Z|[+-]\d{2}:?\d{2})$/i.test(trimmed) || !Number.isFinite(parsed)) {
+    throw new NameResolutionError('startAt must be an ISO 8601 date and time with a time zone, like 2026-12-12T09:00:00-08:00.')
+  }
+  if (parsed <= Date.now()) throw new NameResolutionError('startAt must be in the future. Leave it out to start now.')
+  return parsed
 }
 
 function dateValue(value: string | null | undefined): string | null | undefined {
@@ -260,6 +279,8 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
   reviewer?: string
   startDate?: string | null
   dueDate?: string | null
+  startAt?: string | null
+  proposalReason?: string
   parentId?: string
   blockedBy?: string[]
   doneWhen?: WorkDoneWhen[]
@@ -267,16 +288,26 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
   blocked?: boolean
 }) {
   try {
+    if (input.status === 'proposed' && !options.agentPrincipalId) {
+      return { success: false, error: 'Only an agent can propose a task. Create it as todo or backlog instead.' }
+    }
+    if (input.status === 'proposed' && !input.proposalReason?.trim()) {
+      return { success: false, error: 'Give a proposalReason: one or two sentences on why this task is worth doing.' }
+    }
     const contextResult = await taskContext(options)
     if (!contextResult.ok) return { success: false, error: contextResult.error }
-    const fields = apiFields({ ...input, startDate: dateValue(input.startDate), dueDate: dateValue(input.dueDate) }, contextResult.data)
+    const fields = apiFields({ ...input, startDate: dateValue(input.startDate), dueDate: dateValue(input.dueDate) }, contextResult.data, options.agentPrincipalId)
     delete fields.status
-    for (const key of ['startDate', 'dueDate'] as const) if (fields[key] === null) delete fields[key]
+    for (const key of ['startDate', 'dueDate', 'startAt'] as const) if (fields[key] === null) delete fields[key]
     const response = await sendJson<{ item?: WorkItem }>(options, WORK_PATH, {
       ...fields,
       title: input.title,
       scope: roomCreateScope(options, input.scope),
       ...(input.status ? { status: input.status } : {}),
+      ...(input.status === 'proposed' ? {
+        proposalReason: input.proposalReason,
+        ...(options.conversationId ? { proposalConversationId: options.conversationId } : {}),
+      } : {}),
     })
     if (!response.ok) return { success: false, error: response.error }
     const item = response.data.item
@@ -302,6 +333,7 @@ export async function executeUpdateTask(options: OverlayToolsOptions, input: {
   reviewer?: string | null
   startDate?: string | null
   dueDate?: string | null
+  startAt?: string | null
   parentId?: string | null
   blockedBy?: string[]
   doneWhen?: WorkDoneWhen[]
@@ -323,7 +355,7 @@ export async function executeUpdateTask(options: OverlayToolsOptions, input: {
       ...input,
       startDate: dateValue(input.startDate),
       dueDate: dateValue(input.dueDate),
-    }, contextResult.data)
+    }, contextResult.data, options.agentPrincipalId)
     // Moving a task to Workspace is one-way and needs a person's confirmation in the app; agents can't do it.
     if (expectedUpdatedAt !== undefined) fields.expectedUpdatedAt = expectedUpdatedAt
     const result = Object.keys(fields).length > 0

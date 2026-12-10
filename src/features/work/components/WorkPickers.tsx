@@ -76,7 +76,8 @@ export function StatusPicker({
       {(close) => (
         <>
           <div className={SECTION_LABEL}>Status</div>
-          {WORK_STATUSES.map((option) => (
+          {/* Only agents propose; a person sees Proposed only on a task that is already a proposal. */}
+          {WORK_STATUSES.filter((option) => option !== 'proposed' || status === 'proposed').map((option) => (
             <MenuItem
               key={option}
               role="menuitemradio"

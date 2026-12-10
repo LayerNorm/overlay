@@ -2,6 +2,7 @@ import { homedir, platform } from 'node:os'
 import type { ParsedPrivateRequest } from './private-threads-protocol.js'
 import type { OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import type { LocalMcpTurn } from './private-threads-local-mcp.js'
+import { HARNESS_PROGRESS_UPDATES } from '@layernorm/overlay-agent-bridge-protocol'
 import { RECALL_INSTRUCTIONS } from './private-threads-recall.js'
 
 type SendRequest = Extract<ParsedPrivateRequest, { method: 'send' }>
@@ -19,6 +20,8 @@ export function instructionsFor(request: Pick<SendRequest, 'agent' | 'roots'>, o
       `Today is ${new Date().toDateString()}.`,
       RECALL_INSTRUCTIONS,
       'Work step by step, check your results, and finish with a short summary of what you did.',
+      HARNESS_PROGRESS_UPDATES,
+      'Group ready plan updates. Before asking for input, verify what is missing and finish any work that does not depend on it.',
     ].join('\n'),
     project,
     overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',

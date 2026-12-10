@@ -11,9 +11,12 @@ import {
 } from './embedded-host-config'
 
 describe('embedded-host-config', () => {
-  it('pins the same host release line as the web enrollment command', () => {
+  it('locks the exact Agent Host package that Desktop ships', () => {
     const bundle = JSON.parse(readFileSync(join(process.cwd(), 'agent-host-bundle/package.json'), 'utf8'))
-    expect(bundle.dependencies).toEqual({ '@layernorm/overlay-agent-host': '0.13.0', 'agent-desktop': '1.3.1' })
+    const lock = JSON.parse(readFileSync(join(process.cwd(), 'agent-host-bundle/package-lock.json'), 'utf8'))
+    const bundledHost = lock.packages['node_modules/@layernorm/overlay-agent-host']
+    expect(bundledHost.version).toBe(bundle.dependencies['@layernorm/overlay-agent-host'])
+    expect(bundledHost.integrity).toMatch(/^sha512-/)
   })
 
   it('ships the agent-desktop release the host package pins', () => {

@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { enforceRateLimits, getClientIp } from '@/server/security/rate-limit'
 import { getEndpointRateLimitSpecs } from '@/server/security/rate-limit-specs'
 import { getBaseUrl } from '@/server/web/app-url'
+import { sameOriginPathUrl } from '@/shared/security/safe-url'
 
 /** Shared plumbing for the Slack browser flows: they end in redirects back to Settings, never JSON. */
 
@@ -11,7 +12,7 @@ export const SLACK_NO_STORE = { 'Cache-Control': 'no-store, max-age=0' } as cons
 export const SLACK_SETTINGS_PATH = '/app/settings?section=connected-apps&app=slack'
 
 export function slackBack(returnTo: string | undefined, params: Record<string, string>): NextResponse {
-  const url = new URL(returnTo ?? SLACK_SETTINGS_PATH, getBaseUrl())
+  const url = new URL(sameOriginPathUrl(getBaseUrl(), returnTo, SLACK_SETTINGS_PATH))
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
   return NextResponse.redirect(url.toString(), { headers: SLACK_NO_STORE })
 }

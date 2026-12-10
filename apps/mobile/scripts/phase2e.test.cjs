@@ -86,6 +86,7 @@ function views(h) {
     '../../lib/activity': load('lib/activity.ts', {}),
     '../../lib/automationSchedule': load('lib/automationSchedule.ts', {}),
     '../ui/AppChrome': { BottomSheet: 'Sheet' },
+    '../ui/Skeleton': { SkeletonRows: 'SkeletonRows' },
     '../../services/noteContentFormat': { normalizeHtmlForMobileMarkdown: (value) => value },
     '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' },
     './FileActions': { FileContextMenu: 'FileContextMenu' },

@@ -1060,7 +1060,7 @@ export default defineSchema({
     title: v.string(),
     /** Markdown (see @overlay/app-core/note-markdown). */
     description: v.optional(v.string()),
-    status: v.union(v.literal('backlog'), v.literal('todo'), v.literal('progress'), v.literal('review'), v.literal('done')),
+    status: v.union(v.literal('proposed'), v.literal('backlog'), v.literal('todo'), v.literal('progress'), v.literal('review'), v.literal('done')),
     blocked: v.boolean(),
     priority: v.number(),
     rank: v.string(),
@@ -1080,6 +1080,10 @@ export default defineSchema({
     reviewerUserId: v.optional(v.string()),
     startDate: v.optional(v.string()),
     dueDate: v.optional(v.string()),
+    /** When an assigned agent starts (epoch ms); the assignment stays pending until then. */
+    startAt: v.optional(v.number()),
+    /** Set when an agent proposed the task: why, which agent, and the thread it came from. */
+    proposal: v.optional(v.object({ reason: v.string(), agentPrincipalId: v.string(), conversationId: v.optional(v.string()) })),
     parentId: v.optional(v.id('workItems')),
     blockedBy: v.optional(v.array(v.id('workItems'))),
     doneWhen: v.optional(v.array(v.object({ text: v.string(), checked: v.boolean() }))),
@@ -1095,7 +1099,8 @@ export default defineSchema({
     .index('by_workspaceId_userId_scope_archivedAt', ['workspaceId', 'userId', 'scope', 'archivedAt'])
     .index('by_parentId', ['parentId'])
     .index('by_workspaceId_assignee', ['workspaceId', 'assigneePrincipalId'])
-    .index('by_workspaceId_status_rank', ['workspaceId', 'status', 'rank']),
+    .index('by_workspaceId_status_rank', ['workspaceId', 'status', 'rank'])
+    .index('by_proposal_conversationId', ['proposal.conversationId']),
 
   // The activity log and comments of a task. Agent runs will write here later.
   workItemEvents: defineTable({
@@ -1157,6 +1162,8 @@ export default defineSchema({
     // hidden from the standalone Automations page) and shares the agent's
     // instructions, tools, and environment through its thread.
     agentId: v.optional(v.string()),
+    /** Set on an agent's built-in Daily check-in (one per agent); `agentId` holds the same agent. */
+    checkInAgentId: v.optional(v.string()),
     concurrencyPolicy: v.optional(v.union(v.literal('skip'), v.literal('queue'))),
     // Legacy automation fields kept so existing production rows continue to validate.
     conversationId: v.optional(v.id('conversations')),
@@ -1195,6 +1202,7 @@ export default defineSchema({
     .index('by_userId_updatedAt', ['userId', 'updatedAt'])
     .index('by_userId_enabled', ['userId', 'enabled'])
     .index('by_agentId', ['agentId'])
+    .index('by_checkInAgentId', ['checkInAgentId'])
     .index('by_conversationId_deletedAt', ['conversationId', 'deletedAt'])
     .index('by_enabled_nextRunAt', ['enabled', 'nextRunAt'])
     .searchIndex('search_name', {

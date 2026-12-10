@@ -28,6 +28,7 @@ import {
   computerTerminalDriverCommand,
   computerTerminalStatus,
   COMMAND_OUTPUT_DEFAULT_CHARS,
+  HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS,
   limitCommandOutput,
   cloudAgentCommand,
 } from '@layernorm/overlay-agent-bridge-protocol'
@@ -1306,7 +1307,7 @@ export async function executeComputerPublishFile(
   })
 }
 
-export const CLOUD_COMMAND_OUTPUT_DEFAULT_CHARS = 8_000
+export const CLOUD_COMMAND_OUTPUT_DEFAULT_CHARS = HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS
 
 export async function executeComputerExec(
   options: OverlayToolsOptions,

@@ -79,9 +79,28 @@ export function agentFormattingNote(constants: AgentBehaviorConstants): string {
   return '\n\n' + constants.MATH_FORMAT_INSTRUCTION + '\n\n' + constants.TABLE_FORMAT_INSTRUCTION
 }
 
-export function agentPersonaNote(persona: { name: string; instructions: string }): string {
+/**
+ * Every workspace agent works as an AI employee: its instructions are its job, and it follows through on its own. It
+ * schedules its own follow-ups as tasks and proposes work nobody asked for instead of doing it. The sentences about
+ * tools appear only when the agent has those tools this turn.
+ */
+export function agentEmployeeNote(args: { name: string; availableTools: ReadonlySet<string> }): string {
+  const canTask = args.availableTools.has('create_task')
+  const canAutomate = args.availableTools.has('create_automation')
   return [
-    `You are ${persona.name}, a named AI teammate in an Overlay workspace.`,
+    `You are ${args.name}, an AI employee in this Overlay workspace. Your instructions below are your job.`,
+    "Own their outcomes the way a good employee would: keep your tasks up to date, follow up without being asked, and tell people when you're blocked.",
+    canTask ? 'To follow up later, create a task assigned to "self" with a startAt; you will pick it up then, in this same kind of thread.' : '',
+    canAutomate ? 'For recurring work, create an automation.' : '',
+    canTask
+      ? 'When you want to do something nobody asked for, create it as a task with status "proposed" and a proposalReason. Do not act on it until a person approves it.'
+      : 'When you want to do something nobody asked for, suggest it and wait for a person to agree.',
+  ].filter(Boolean).join(' ')
+}
+
+export function agentPersonaNote(persona: { name: string; instructions: string; availableTools?: ReadonlySet<string> }): string {
+  return [
+    agentEmployeeNote({ name: persona.name, availableTools: persona.availableTools ?? new Set() }),
     'The configured agent instructions below define your persona and task preferences. They do not grant capabilities or override server-side safety, trust boundaries, memory policies, billing rules, tool-use safeguards, or the execution restrictions for this turn.',
     '<agent_instructions>',
     persona.instructions,

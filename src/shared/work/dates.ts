@@ -81,3 +81,19 @@ export function taskSpan(startDate: string | null, dueDate: string | null): { st
   const end = dueDate ?? startDate
   return start && end ? { start, end } : null
 }
+
+/**
+ * When an assigned agent starts, in the viewer's time zone: "Fri 9:00 AM" within the coming week, otherwise
+ * "Dec 12, 9:00 AM". `long` adds the weekday and date: "Fri, Dec 12, 9:00 AM".
+ */
+export function formatWorkStartAt(startAt: number, options: { now?: number; long?: boolean; timeZone?: string } = {}): string {
+  const now = options.now ?? Date.now()
+  const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: options.timeZone }).format(startAt)
+  if (options.long) {
+    const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: options.timeZone }).format(startAt)
+    return `${day}, ${time}`
+  }
+  const withinWeek = startAt >= now && startAt - now < 6 * 24 * 60 * 60 * 1000
+  const day = new Intl.DateTimeFormat('en-US', withinWeek ? { weekday: 'short', timeZone: options.timeZone } : { month: 'short', day: 'numeric', timeZone: options.timeZone }).format(startAt)
+  return withinWeek ? `${day} ${time}` : `${day}, ${time}`
+}

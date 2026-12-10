@@ -94,7 +94,7 @@ test('threads that are loading show one placeholder per known thread; a failed l
 })
 test('single-line titles have accessible live status icons without status subtitles', () => {
   for (const [status, label, icon] of [
-    ['working', 'Working', 'lucide-loader-circle'],
+    ['working', 'Working', 'data-working-orb="thinking"'],
     ['ready', 'Ready to review', 'lucide-check'],
     ['needs_input', 'Needs you', 'lucide-message-circle-question'],
     ['failed', 'Failed', 'lucide-circle-alert'],

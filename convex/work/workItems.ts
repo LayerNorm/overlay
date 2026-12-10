@@ -2,7 +2,7 @@ import { ConvexError, v, type ObjectType } from 'convex/values'
 import { mutation, query, internalQuery, internalAction, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { makeFunctionReference } from 'convex/server'
 import { fetchAppCallback } from '../lib/appCallback'
-import { workDependenciesDone, scheduleReadyAssignment, releaseDependentsRef, dispatchReadyAssignmentRef } from '../lib/workDependencies'
+import { workAssignmentReady, scheduleReadyAssignment, releaseDependentsRef, dispatchReadyAssignmentRef } from '../lib/workDependencies'
 import type { Id } from '../_generated/dataModel'
 import { validateServerSecret } from '../lib/auth'
 import { insertCollaborationMessage } from '../collaboration/directMessages'
@@ -38,7 +38,7 @@ import { resolveIdentityDisplayName, resolveIdentityPhotoUrl, versionedIdentityU
 
 const scopeArg = v.optional(v.union(v.literal('personal'), v.literal('workspace')))
 const viewArg = v.optional(v.union(v.literal('personal'), v.literal('workspace'), v.literal('archived')))
-const statusArg = v.union(v.literal('backlog'), v.literal('todo'), v.literal('progress'), v.literal('review'), v.literal('done'))
+const statusArg = v.union(v.literal('proposed'), v.literal('backlog'), v.literal('todo'), v.literal('progress'), v.literal('review'), v.literal('done'))
 const doneWhenArg = v.array(v.object({ text: v.string(), checked: v.boolean() }))
 const contextArg = v.array(v.object({
   type: v.union(v.literal('file'), v.literal('note'), v.literal('chat'), v.literal('link')),
@@ -61,6 +61,45 @@ async function initialAssignmentExecution(
     generation: args.generation,
     status: 'pending' as const,
   }
+}
+
+/** How far ahead an agent may schedule a task to start: a year. */
+const MAX_START_AHEAD_MS = 366 * 24 * 60 * 60 * 1000
+
+function normalizeStartAt(value: number): number {
+  if (!Number.isSafeInteger(value) || value <= 0 || value > Date.now() + MAX_START_AHEAD_MS) throw new Error('WORK_INVALID:start_at')
+  return value
+}
+
+function normalizeProposalReason(value: string | undefined): string {
+  const reason = value?.trim() ?? ''
+  if (!reason) throw new Error('WORK_INVALID:proposal_reason')
+  if (reason.length > WORK_LIMITS.proposalReason) throw new Error('WORK_INVALID:proposal_reason_too_long')
+  return reason
+}
+
+/**
+ * Only an agent may put a task in Proposed, and only when it creates the task (so every proposal has its reason). Only a
+ * person may take it out (approving or dismissing it), so an agent can never approve its own suggestion.
+ */
+function assertStatusChange(from: string | undefined, to: string, actingAgentPrincipalId: string | undefined) {
+  if (to === 'proposed' && from === undefined && !actingAgentPrincipalId) throw new Error('WORK_INVALID:proposal_agent_only')
+  if (to === 'proposed' && from !== undefined && from !== 'proposed') throw new Error('WORK_INVALID:proposal_create_only')
+  if (from === 'proposed' && to !== 'proposed' && actingAgentPrincipalId) throw new Error('WORK_INVALID:proposal_needs_person')
+}
+
+/**
+ * A person approved a proposal. Its agent now works for them: the assignment is re-armed under the approver, so the
+ * run uses their access and budget, and starts once anything else it waits on is ready.
+ */
+async function approvedAssignment(ctx: MutationCtx, row: WorkItemDoc, approverUserId: string, generation: number) {
+  if (!row.assigneePrincipalId) return undefined
+  return await initialAssignmentExecution(ctx, {
+    workspaceId: row.workspaceId,
+    assignedByUserId: approverUserId,
+    principalId: row.assigneePrincipalId,
+    generation,
+  })
 }
 
 const auth = {
@@ -454,6 +493,11 @@ const createArgs = {
   reviewerUserId: v.optional(v.string()),
   startDate: v.optional(v.string()),
   dueDate: v.optional(v.string()),
+  startAt: v.optional(v.number()),
+  /** Why an agent proposes this task; required with status `proposed`. */
+  proposalReason: v.optional(v.string()),
+  /** The thread the proposal came from, recorded only for an agent's proposal. */
+  proposalConversationId: v.optional(v.string()),
   parentId: v.optional(v.string()),
   blockedBy: v.optional(v.array(v.string())),
   doneWhen: v.optional(doneWhenArg),
@@ -480,17 +524,28 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
   })
   const title = normalizeTitle(args.title)
   const status = args.status ?? DEFAULT_WORK_STATUS
+  assertStatusChange(undefined, status, args.actingAgentPrincipalId)
+  // A proposal is the proposing agent's to do once approved, unless it names someone else.
+  const assigneePrincipalId = args.assigneePrincipalId ?? (status === 'proposed' ? args.actingAgentPrincipalId : undefined)
+  const proposal = status === 'proposed'
+    ? {
+        reason: normalizeProposalReason(args.proposalReason),
+        agentPrincipalId: args.actingAgentPrincipalId as string,
+        ...(args.proposalConversationId ? { conversationId: args.proposalConversationId.slice(0, 200) } : {}),
+      }
+    : undefined
+  const startAt = args.startAt !== undefined ? normalizeStartAt(args.startAt) : undefined
   const startDate = args.startDate !== undefined ? normalizeDate(args.startDate) : undefined
   const dueDate = args.dueDate !== undefined ? normalizeDate(args.dueDate) : undefined
   assertDateOrder(startDate, dueDate)
-  if (args.assigneePrincipalId) {
-    await assertAssignable(ctx, { workspaceId: args.workspaceId, scope, creatorPrincipalId: viewer.principalId, principalId: args.assigneePrincipalId })
+  if (assigneePrincipalId) {
+    await assertAssignable(ctx, { workspaceId: args.workspaceId, scope, creatorPrincipalId: viewer.principalId, principalId: assigneePrincipalId })
   }
-  const assignmentExecution = args.assigneePrincipalId
+  const assignmentExecution = assigneePrincipalId
     ? await initialAssignmentExecution(ctx, {
         workspaceId: args.workspaceId,
         assignedByUserId: args.userId,
-        principalId: args.assigneePrincipalId,
+        principalId: assigneePrincipalId,
         generation: Date.now(),
       })
     : undefined
@@ -510,8 +565,10 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     blocked: args.blocked ?? false,
     priority: args.priority !== undefined ? normalizePriority(args.priority) : DEFAULT_WORK_PRIORITY,
     rank: await endRank(ctx, args.workspaceId, status),
-    ...(args.assigneePrincipalId ? { assigneePrincipalId: args.assigneePrincipalId } : {}),
+    ...(assigneePrincipalId ? { assigneePrincipalId } : {}),
     ...(assignmentExecution ? { assignmentExecution } : {}),
+    ...(startAt !== undefined ? { startAt } : {}),
+    ...(proposal ? { proposal } : {}),
     ...(args.reviewerUserId ? { reviewerUserId: args.reviewerUserId } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
     ...(dueDate !== undefined ? { dueDate } : {}),
@@ -528,11 +585,14 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     await ctx.db.patch(id, { blockedBy: blockers.map((blocker) => blocker._id) })
   }
   await logWorkEvent(ctx, { workItemId: id, workspaceId: args.workspaceId, actorPrincipalId, kind: 'created', data: { status, scope } })
-  return await ctx.db.get(id)
+  const created = await ctx.db.get(id)
+  // The server starts a ready assignment itself; one that must wait for its start time is scheduled here.
+  if (created && startAt !== undefined && startAt > Date.now()) await scheduleReadyAssignment(ctx, created)
+  return created
 }
 
 /** Every field `update` can change except `status`. */
-const UPDATE_FIELDS = ['title', 'description', 'blocked', 'priority', 'assigneePrincipalId', 'reviewerUserId', 'startDate', 'dueDate', 'parentId', 'blockedBy', 'doneWhen', 'context', 'scope'] as const
+const UPDATE_FIELDS = ['title', 'description', 'blocked', 'priority', 'assigneePrincipalId', 'reviewerUserId', 'startDate', 'dueDate', 'startAt', 'parentId', 'blockedBy', 'doneWhen', 'context', 'scope'] as const
 
 const updateArgs = {
   ...auth,
@@ -548,6 +608,7 @@ const updateArgs = {
   reviewerUserId: v.optional(v.union(v.string(), v.null())),
   startDate: v.optional(v.union(v.string(), v.null())),
   dueDate: v.optional(v.union(v.string(), v.null())),
+  startAt: v.optional(v.union(v.number(), v.null())),
   parentId: v.optional(v.union(v.string(), v.null())),
   blockedBy: v.optional(v.array(v.string())),
   doneWhen: v.optional(doneWhenArg),
@@ -605,10 +666,12 @@ export async function updateWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     events.push({ kind: 'blocked', data: { to: args.blocked } })
   }
   if (args.status !== undefined && args.status !== row.status) {
+    assertStatusChange(row.status, args.status, args.actingAgentPrincipalId)
     patch.status = args.status
     patch.rank = await endRank(ctx, row.workspaceId, args.status)
     events.push({ kind: 'status', data: { from: row.status, to: args.status } })
   }
+  const approved = patch.status !== undefined && row.status === 'proposed' && patch.status !== 'done'
   if (args.assigneePrincipalId !== undefined && (args.assigneePrincipalId ?? undefined) !== row.assigneePrincipalId) {
     if (args.assigneePrincipalId !== null) {
       await assertAssignable(ctx, { workspaceId: row.workspaceId, scope, creatorPrincipalId: viewer.principalId, principalId: args.assigneePrincipalId })
@@ -640,6 +703,15 @@ export async function updateWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
       patch.dueDate = dueDate
       events.push({ kind: 'dates', data: { startDate: startDate ?? null, dueDate: dueDate ?? null } })
     }
+  }
+  const startAtChanged = args.startAt !== undefined && (args.startAt ?? undefined) !== row.startAt
+  if (startAtChanged) {
+    patch.startAt = args.startAt === null ? undefined : normalizeStartAt(args.startAt as number)
+    events.push({ kind: 'dates', data: { startAt: patch.startAt ?? null } })
+  }
+  const assigneeChanged = patch.assigneePrincipalId !== undefined || 'assigneePrincipalId' in patch
+  if (approved && !assigneeChanged) {
+    patch.assignmentExecution = await approvedAssignment(ctx, row, args.userId, Math.max(Date.now(), row.updatedAt + 1))
   }
   if (args.parentId !== undefined && (args.parentId ?? undefined) !== (row.parentId ? String(row.parentId) : undefined)) {
     patch.parentId = args.parentId === null
@@ -680,8 +752,14 @@ export async function updateWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
   if (patch.status === 'done' && row.status !== 'done') {
     await ctx.scheduler.runAfter(0, releaseDependentsRef, { workspaceId: row.workspaceId, completedId: String(row._id) })
   }
-  if (patch.blockedBy !== undefined) await scheduleReadyAssignment(ctx, (await ctx.db.get(row._id))!)
-  return await ctx.db.get(row._id)
+  const saved = (await ctx.db.get(row._id))!
+  // The server starts an assignment it was just handed; everything else that became ready (or got a start time) is
+  // scheduled here.
+  const waitsForClock = saved.startAt !== undefined && saved.startAt > Date.now()
+  if (patch.blockedBy !== undefined || startAtChanged || approved || (assigneeChanged && waitsForClock)) {
+    if (!assigneeChanged || waitsForClock) await scheduleReadyAssignment(ctx, saved)
+  }
+  return saved
 }
 
 const assignmentExecutionValidator = v.object({
@@ -727,7 +805,7 @@ export const prepareAssignment = mutation({
     } else if (row.updatedAt !== args.generation) {
       return null
     }
-    if (!await workDependenciesDone(ctx, row)) {
+    if (!await workAssignmentReady(ctx, row)) {
       return current ? { execution: current, claimed: false } : null
     }
 
@@ -846,6 +924,8 @@ export async function moveWorkFor(ctx: MutationCtx, args: Omit<ObjectType<typeof
     actingAgentPrincipalId: args.actingAgentPrincipalId,
   })
   const status = args.status ?? row.status
+  assertStatusChange(row.status, status, args.actingAgentPrincipalId)
+  const approved = row.status === 'proposed' && status !== 'proposed' && status !== 'done'
 
   const neighbour = async (id: string | null | undefined) => {
     if (!id || id === args.id) return null
@@ -855,7 +935,9 @@ export async function moveWorkFor(ctx: MutationCtx, args: Omit<ObjectType<typeof
   const [above, below] = await Promise.all([neighbour(args.afterId), neighbour(args.beforeId)])
   const rank = above || below ? rankBetween(above?.rank ?? null, below?.rank ?? null) : await endRank(ctx, row.workspaceId, status)
 
-  await ctx.db.patch(row._id, { status, rank, updatedAt: Math.max(Date.now(), row.updatedAt + 1) })
+  const updatedAt = Math.max(Date.now(), row.updatedAt + 1)
+  const assignmentExecution = approved ? await approvedAssignment(ctx, row, args.userId, updatedAt) : undefined
+  await ctx.db.patch(row._id, { status, rank, updatedAt, ...(approved ? { assignmentExecution } : {}) })
   if (status !== row.status) {
     await logWorkEvent(ctx, { workItemId: row._id, workspaceId: row.workspaceId, actorPrincipalId, kind: 'status', data: { from: row.status, to: status } })
   }
@@ -863,7 +945,9 @@ export async function moveWorkFor(ctx: MutationCtx, args: Omit<ObjectType<typeof
   if (status === 'done' && row.status !== 'done') {
     await ctx.scheduler.runAfter(0, releaseDependentsRef, { workspaceId: row.workspaceId, completedId: String(row._id) })
   }
-  return await ctx.db.get(row._id)
+  const saved = (await ctx.db.get(row._id))!
+  if (approved) await scheduleReadyAssignment(ctx, saved)
+  return saved
 }
 
 export const pendingDependentPage = internalQuery({
@@ -876,7 +960,7 @@ export const pendingDependentPage = internalQuery({
       const execution = row.assignmentExecution
       if (row.archivedAt !== undefined || row.status === 'done' || execution?.status !== 'pending'
         || row.assigneePrincipalId !== execution.assigneePrincipalId
-        || !row.blockedBy?.some(id => String(id) === args.completedId) || !await workDependenciesDone(ctx, row)) continue
+        || !row.blockedBy?.some(id => String(id) === args.completedId) || !await workAssignmentReady(ctx, row)) continue
       candidates.push({ workspaceId: row.workspaceId, userId: execution.assignedByUserId, id: String(row._id), generation: execution.generation })
     }
     return { candidates, cursor: page.isDone ? null : page.continueCursor }

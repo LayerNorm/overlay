@@ -4,6 +4,7 @@ import { getOverlaySession } from '@/server/auth/session'
 import { enforceRateLimits, getClientIp } from '@/server/security/rate-limit'
 import { getEndpointRateLimitSpecs } from '@/server/security/rate-limit-specs'
 import { getBaseUrl } from '@/server/web/app-url'
+import { sameOriginPathUrl } from '@/shared/security/safe-url'
 import { authorizeUrl, githubAppConfigured, installPageUrl, sealGitHubConnectState } from '@/server/integrations/github/github-app'
 
 /**
@@ -18,12 +19,12 @@ const NO_STORE = { 'Cache-Control': 'no-store, max-age=0' } as const
 function sanitizeReturnTo(value: string | null | undefined): string | undefined {
   if (!value) return undefined
   const trimmed = value.trim()
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return undefined
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(trimmed)) return undefined
   return trimmed.slice(0, 512)
 }
 
 function back(returnTo: string | undefined, params: Record<string, string>): NextResponse {
-  const url = new URL(returnTo ?? '/app/agents', getBaseUrl())
+  const url = new URL(sameOriginPathUrl(getBaseUrl(), returnTo, '/app/agents'))
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
   return NextResponse.redirect(url.toString(), { headers: NO_STORE })
 }

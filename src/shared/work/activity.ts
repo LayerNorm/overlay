@@ -2,7 +2,7 @@
  * Turns a task's log into sentences: "Sam moved this to In review", "Mercedes assigned this to Research Agent".
  */
 import type { WorkEvent, WorkEventKind, WorkPerson } from '@overlay/app-core'
-import { formatWorkDateRange } from './dates'
+import { formatWorkDateRange, formatWorkStartAt } from './dates'
 import { WORK_PRIORITY_LABELS, WORK_STATUS_LABELS, parseWorkPriority, parseWorkStatus } from './status'
 
 export type ActivityPeople = {
@@ -37,9 +37,10 @@ function strings(value: unknown): string[] {
 const quote = (titles: string[]) => titles.map((title) => `“${title}”`).join(', ')
 
 const DESCRIBERS: Record<WorkEventKind, Describer> = {
-  created: () => 'created this task',
+  created: (data) => (data.status === 'proposed' ? 'proposed this task' : 'created this task'),
   status: (data) => {
     const to = parseWorkStatus(data.to)
+    if (data.from === 'proposed' && to && to !== 'proposed') return 'approved this proposal'
     return to ? `moved this to ${WORK_STATUS_LABELS[to]}` : 'changed the status'
   },
   assignee: (data, people) => {
@@ -60,6 +61,9 @@ const DESCRIBERS: Record<WorkEventKind, Describer> = {
     return to ? `set the priority to ${WORK_PRIORITY_LABELS[to]}` : 'changed the priority'
   },
   dates: (data) => {
+    if ('startAt' in data) {
+      return typeof data.startAt === 'number' ? `set it to start ${formatWorkStartAt(data.startAt, { long: true })}` : 'cleared the start time'
+    }
     const range = formatWorkDateRange(text(data.startDate), text(data.dueDate))
     return range ? `set the dates: ${range}` : 'cleared the dates'
   },

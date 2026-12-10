@@ -97,7 +97,7 @@ test('GET /api/v1/work lists tasks as clean JSON for the active workspace and vi
   assert.deepEqual(body.items[0], {
     id: 'item_1', workspaceId: 'ws_1', scope: 'workspace', createdBy: 'user_1', title: 'Write the plan', description: null,
     status: 'todo', blocked: false, priority: 2, rank: 'M', assigneePrincipalId: null, reviewerUserId: null, startDate: null,
-    dueDate: null, parentId: null, blockedBy: [], doneWhen: [], context: [], archivedAt: null, archivedFromScope: null,
+    dueDate: null, startAt: null, proposal: null, parentId: null, blockedBy: [], doneWhen: [], context: [], archivedAt: null, archivedFromScope: null,
     createdAt: 10, updatedAt: 20,
   })
   // An archived task reports the scope it came from.

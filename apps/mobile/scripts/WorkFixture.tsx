@@ -66,6 +66,8 @@ const base: WorkItem = {
   archivedFromScope: null,
   createdAt: Date.now() - 3600000,
   updatedAt: Date.now() - 480000,
+  startAt: null,
+  proposal: null,
 }
 const fixtures: WorkItem[] = [
   base,

@@ -1,7 +1,8 @@
 import { tool, type ToolSet } from 'ai'
 import { z } from 'zod'
 import {
-  RUN_PLAN_STATUSES,
+  runPlanUpdateSchema,
+  type RunPlanUpdate,
   RUN_QUESTION_TOOL,
   RUN_QUESTION_TOOL_DESCRIPTION,
   runQuestionsIssue,
@@ -33,11 +34,28 @@ export class PrivatePlan {
   }
 
   update(id: string, status: RunPlanItem['status']): RunPlanItem | null {
-    const step = this.steps.find(candidate => candidate.id === id)
-    if (!step) return null
-    this.steps = this.steps.map(candidate => candidate.id === id ? { ...candidate, status } : candidate)
-    this.save(this.steps)
-    return { ...step, status }
+    const { failedStepId } = this.updateMany([{ id, status }])
+    return failedStepId ? null : this.steps.find(candidate => candidate.id === id) ?? null
+  }
+
+  updateMany(updates: readonly RunPlanUpdate[]) {
+    const steps = this.steps.slice()
+    const applied: Array<Pick<RunPlanItem, 'id' | 'status'>> = []
+    let failedStepId: string | undefined
+    for (const { id, status } of updates) {
+      const index = steps.findIndex(step => step.id === id)
+      if (index === -1) {
+        failedStepId = id
+        break
+      }
+      steps[index] = { ...steps[index]!, status }
+      applied.push({ id, status })
+    }
+    if (applied.length) {
+      this.save(steps)
+      this.steps = steps
+    }
+    return { applied, failedStepId }
   }
 
   private get finished(): boolean {
@@ -46,11 +64,10 @@ export class PrivatePlan {
 
   get current(): RunPlanItem[] { return this.steps }
 
-  /** Added to the instructions when older messages were summarized, because they no longer show the plan. */
+  /** The pending plan supplied to the model outside the saved conversation. */
   note(): string {
     if (this.finished) return ''
-    return 'Your plan when the earlier messages were summarized. Plan results in later messages are newer:\n'
-      + JSON.stringify(this.steps)
+    return JSON.stringify(this.steps)
   }
 }
 
@@ -68,9 +85,16 @@ export function privateControlTools(options: { plan: PrivatePlan; questions: boo
         : { plan: plan.set(steps) },
     }),
     harness_update_step: tool({
-      description: 'Update an existing plan step by its ID: running when you start it, done when finished.',
-      inputSchema: z.object({ id: stepId, status: z.enum(RUN_PLAN_STATUSES) }),
-      execute: async ({ id, status }) => {
+      description: 'Update a step by ID or use updates to apply several justified changes in order. Mark work done only after it is complete.',
+      inputSchema: runPlanUpdateSchema,
+      execute: async ({ updates, id, status }) => {
+        if (updates) {
+          const { applied, failedStepId } = plan.updateMany(updates)
+          return failedStepId
+            ? { success: false, applied, failedStepId, error: 'There is no step with that ID.', plan: plan.current }
+            : { success: true, applied, plan: plan.current }
+        }
+        if (!id || !status) return { success: false, error: 'Pass a step ID and status.' }
         const step = plan.update(id, status)
         return step
           ? { step, plan: plan.current }

@@ -30,7 +30,7 @@ import {
   computerInputVariants,
   computerReadFileFields,
   computerTerminalDriverArgs,
-  COMMAND_OUTPUT_DEFAULT_CHARS,
+  HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS,
   computerTerminalFields,
   computerTerminalVariants,
   computerToolInputSchema,
@@ -141,12 +141,12 @@ export function privateComputerTools(options: {
         command: z.string().min(1).max(100_000).describe('Full shell command to run'),
         cwd: z.string().max(4096).optional().describe('Absolute working directory for the command'),
         timeoutMs: z.number().int().min(5_000).max(300_000).optional().describe('Max run time in ms (default 60s, max 5m)'),
-        maxOutputChars: commandOutputLimitSchema.optional().describe('Most characters of output to return, stdout and stderr together (default 40000)'),
+        maxOutputChars: commandOutputLimitSchema.optional().describe(`Most characters of output to return, stdout and stderr together (default ${HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS})`),
       }),
       needsApproval: needsApproval('computer_exec'),
       execute: async ({ command, cwd, timeoutMs, maxOutputChars }) => {
         const limit = timeoutMs ?? 60_000
-        return await run({ kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs: limit, maxOutputChars: maxOutputChars ?? COMMAND_OUTPUT_DEFAULT_CHARS }, limit + 5_000)
+        return await run({ kind: 'exec', command, ...(cwd ? { cwd } : {}), timeoutMs: limit, maxOutputChars: maxOutputChars ?? HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS }, limit + 5_000)
       },
     }),
     computer_read_file: tool({

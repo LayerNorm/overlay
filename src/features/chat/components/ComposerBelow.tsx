@@ -12,8 +12,9 @@ export function ComposerBelow({ left, contextUsage, controls }: {
   contextUsage?: { usedTokens: number; contextWindow: number } | null
   controls: ReactNode
 }) {
+  // Shown only when something in it shows, so an empty row never pushes the box up from the bottom of the page.
   return (
-    <div data-composer-below className="mt-1.5 flex min-h-6 min-w-0 items-center gap-0.5 px-1">
+    <div data-composer-below className="mt-1.5 hidden min-h-6 min-w-0 items-center gap-0.5 px-1 has-[>:not(:empty)]:flex">
       {/* Its parts are items of this row, so sync (`order-last`) comes after everything on the right. */}
       {left}
       <div className="order-1 ml-auto flex h-6 shrink-0 items-center gap-1.5 text-[11px] text-(--muted-light) empty:hidden">

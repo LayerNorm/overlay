@@ -111,7 +111,9 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
   const waiting = latest && waitsForPerson(message)
   const working = streaming && !waiting
   return (
-    <div className="flex gap-2.5">
+    // A continuing reply reads as part of the one above it, so it takes back the list's 16px row gap (`gap-4`) and
+    // sits as close as a tool row and text inside one reply.
+    <div className={`flex gap-2.5 ${continues ? '-mt-4' : ''}`}>
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
         {continues ? null : <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />}
       </span>

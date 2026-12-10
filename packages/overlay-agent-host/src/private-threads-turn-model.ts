@@ -3,7 +3,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { wrapLanguageModel, type LanguageModel } from 'ai'
-import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
+import { applyHarnessPromptCache, harnessStateMessage, retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import type { PrivateTurnModel } from './private-threads-protocol.js'
 
@@ -27,6 +27,25 @@ export function withImageRecovery(model: LanguageModel): LanguageModel {
       specificationVersion: 'v4',
       wrapGenerate: ({ params, model: inner }) => retryWithoutToolImages(params, next => inner.doGenerate(next)),
       wrapStream: ({ params, model: inner }) => retryWithoutToolImages(params, next => inner.doStream(next)),
+    },
+  })
+}
+
+/** Supply working state to the response model without adding it to the transcript or compaction. */
+export function withPrivateHarnessPrompt(model: LanguageModel, workingState: () => string | null): LanguageModel {
+  if (typeof model === 'string') return model
+  return wrapLanguageModel({
+    model: model as Parameters<typeof wrapLanguageModel>[0]['model'],
+    middleware: {
+      specificationVersion: 'v4',
+      transformParams: async ({ params }) => {
+        const state = workingState()
+        if (state === null) return params
+        const directSol = model.provider === 'openai.responses' && model.modelId === 'gpt-6.2-sol'
+        return applyHarnessPromptCache(directSol ? 'openai/gpt-6.2-sol' : '', {
+          ...params, prompt: [...params.prompt, harnessStateMessage(state)],
+        }, directSol)
+      },
     },
   })
 }

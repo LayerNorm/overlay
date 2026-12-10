@@ -6,6 +6,7 @@ import { dueTone, formatWorkDate } from '@/shared/work/dates'
 import { initialsOf } from '../lib/work-state'
 
 export const STATUS_TEXT: Record<WorkStatus, string> = {
+  proposed: 'text-sky-600 dark:text-sky-400',
   backlog: 'text-zinc-400 dark:text-zinc-500',
   todo: 'text-zinc-500 dark:text-zinc-400',
   progress: 'text-amber-600 dark:text-amber-400',
@@ -17,6 +18,12 @@ export const STATUS_TEXT: Record<WorkStatus, string> = {
 export function StatusIcon({ status, size = 16, className = '' }: { status: WorkStatus; size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" className={`shrink-0 ${STATUS_TEXT[status]} ${className}`} aria-hidden>
+      {status === 'proposed' ? (
+        <>
+          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2.2" />
+          <circle cx="8" cy="8" r="2" fill="currentColor" />
+        </>
+      ) : null}
       {status === 'backlog' ? <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2.2" /> : null}
       {status === 'todo' ? <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" /> : null}
       {status === 'progress' ? (

@@ -23,6 +23,7 @@
     "./transcript": "./src/components/transcript/index.ts",
     "./transcript-scroll": "./src/components/transcript/TranscriptScroll.ts",
     "./exchange": "./src/components/exchange/index.ts",
+    "./working-orb": "./src/components/exchange/working-orb.tsx",
     "./chat-surface.css": "./src/styles/chat-surface.css",
     "./styles.css": "./src/styles/overlay-theme.css"
   },
@@ -36,7 +37,7 @@
     "@overlay/modules-react": "workspace:*",
     "@overlay/ui": "workspace:*",
     "@streamdown/math": "^1.0.3",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "katex": "^0.16.11",
     "lucide-react": "^0.575.0",
     "mermaid": "^12.3.0",
