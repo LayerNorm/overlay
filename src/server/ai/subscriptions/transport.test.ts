@@ -42,6 +42,26 @@ test('non-stream incomplete responses are not reported as completed', async () =
   )
 })
 
+test('non-stream output cut off at the cap is returned with its incomplete details, not as a failure', async () => {
+  const response = await completedResponse(new Response(
+    'data: {"type":"response.incomplete","response":{"id":"response-1","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}\n\n',
+    { headers: { 'content-type': 'text/event-stream' } },
+  ))
+  assert.deepEqual(await response.json(), {
+    id: 'response-1', status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' },
+  })
+})
+
+test('an incomplete response for any other cause still fails', async () => {
+  await assert.rejects(
+    completedResponse(new Response(
+      'data: {"type":"response.incomplete","response":{"incomplete_details":{"reason":"interrupted"}}}\n\n',
+      { headers: { 'content-type': 'text/event-stream' } },
+    )),
+    /The provider is temporarily unavailable/,
+  )
+})
+
 const responseBody = {
   id: 'resp-1',
   model: 'account-model',
@@ -247,6 +267,26 @@ test('AI SDK streamText preserves Responses SSE mode and requires terminal compl
   assert.equal(bridgeRequest.store, false)
 })
 
+
+test('a reply cut off at the output cap reaches the SDK as a length finish with its text, streamed or not', async () => {
+  const cutOff = {
+    type: 'response.incomplete',
+    response: { ...responseBody, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } },
+  }
+  const model = modelWithFetch(async () => new Response([
+    'data: {"type":"response.created","response":{"id":"resp-stream","created_at":1,"model":"account-model"}}\n\n',
+    'data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg-1","type":"message","role":"assistant","content":[]}}\n\n',
+    'data: {"type":"response.output_text.delta","item_id":"msg-1","output_index":0,"content_index":0,"delta":"partial summary"}\n\n',
+    `data: ${JSON.stringify(cutOff)}\n\n`,
+  ].join(''), { headers: { 'content-type': 'text/event-stream' } }), 'claude-opus-5-5', 'claude')
+  const streamed = streamText({ model, prompt: 'summarize', maxRetries: 0 })
+  assert.equal(await streamed.text, 'partial summary')
+  assert.equal(await streamed.finishReason, 'length')
+
+  const generated = await generateText({ model, prompt: 'summarize', maxRetries: 0 })
+  assert.equal(generated.text, 'fixture response')
+  assert.equal(generated.finishReason, 'length')
+})
 
 test('translator event-only frames do not turn into invalid JSON data', async () => {
   const source = new Response('event: response.created\n\ndata: {"type":"response.created"}\n\nevent: response.completed\n\ndata: {"type":"response.completed","response":{"id":"done"}}\n\n')
