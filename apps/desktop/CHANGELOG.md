@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-09
+
+- Bundles Agent Host 0.13.1. This Computer threads can batch plan updates, send smaller command excerpts, and check substantial tool work before replying.
+
 ## [0.12.1] - 2026-12-07
 
 - The window buttons are back in their own band above the app's columns; the sidebar header no longer makes room for them.
