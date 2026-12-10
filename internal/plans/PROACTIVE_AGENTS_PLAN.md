@@ -1,6 +1,6 @@
 # Proactive Agents Plan
 
-Status: built 2026-12-10 on branch `claude/proactive-agents` (both phases), in review; not merged or deployed. Preview QA is tracked on the PR. [Mockup](mockups/proactive-agents.html).
+Status: built 2026-12-10 on branch `claude/proactive-agents` (both phases), in review; not merged or deployed. Preview QA on PR 777 passed (proposals, approve/dismiss, scheduled and Start now follow-ups, check-in setting and a real check-in run); a scheduled check-in firing at its daily time is untested. [Mockup](mockups/proactive-agents.html).
 
 Agents only act when asked. This plan lets them act on their own with what already exists: instructions, tasks and automations. External triggers stay out of scope (`EVENT_TRIGGERS_PLAN.md`).
 

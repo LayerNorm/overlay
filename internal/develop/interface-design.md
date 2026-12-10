@@ -734,8 +734,8 @@ control or temporary-chat control.
 **Daily check-in.** Every agent has one built-in automation, its Daily check-in (`convex/agents/checkIns.ts`), set from a
 "Daily check-in" disclosure in the agent's details panel: a Toggle and a time (6 AM to 6 PM, whole hours, in the time
 zone of whoever first set it up). It is on at 9:00 AM by default: the first person who can edit the agent and opens it in
-a paid workspace turns it on and owns its thread. It never appears on the Automations page and does not count toward
-the 25 enabled automations. Others who can edit the agent change the same setting but cannot open the owner's thread.
+a paid workspace turns it on and owns its thread, which shows under the agent as "Daily check-in". It never appears on
+the Automations page, the automations API list or automation search, and does not count toward the 25 enabled automations. Others who can edit the agent change the same setting but cannot open the owner's thread.
 
 ## Chat AI primitives (`@overlay/ui/ai`)
 
