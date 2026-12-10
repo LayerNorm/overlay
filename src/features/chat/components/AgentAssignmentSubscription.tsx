@@ -9,8 +9,11 @@ import { api } from '../../../../convex/_generated/api'
 import type { FunctionReturnType } from 'convex/server'
 import { AssignmentTrace } from './AssignmentTrace'
 import { AgentAssignments, assignmentsByResponse, type AssignmentNavigation, type AssignmentNavigationItem } from './AgentAssignments'
+import { ProposalTrace, type ThreadProposal } from '@/features/work/components/ProposalTrace'
+import { hrefForTask } from '@/shared/work/context-links'
 
 type AssignmentView = FunctionReturnType<typeof api.collaboration.agentAssignments.forConversation>
+type ProposalView = FunctionReturnType<typeof api.work.browse.proposalsForConversation>
 type Props = { workspaceId: string | null; conversationId: string }
 
 export type ConversationAssignments = {
@@ -18,6 +21,8 @@ export type ConversationAssignments = {
   assignments: AssignmentNavigationItem[]
   byMessage: Map<string, AssignmentNavigationItem[]>
   unanchored: AssignmentNavigationItem[]
+  /** The tasks each reply proposed, by reply. */
+  proposalsByMessage: Map<string, ThreadProposal[]>
 }
 
 /** The conversation's assignments with links, or null until they load. Call only with a Convex client. */
@@ -31,21 +36,35 @@ function useLoadedAssignments({ workspaceId, conversationId }: Props): Conversat
         query: api.collaboration.agentAssignments.forConversation,
         args: { workspaceId, conversationId },
       }
+      requests.proposals = {
+        query: api.work.browse.proposalsForConversation,
+        args: { workspaceId, conversationId },
+      }
     }
     return requests
   }, [workspaceId, conversationId, isAuthenticated])
-  const result = useQueries(queries).assignments as AssignmentView | Error | undefined
+  const results = useQueries(queries)
+  const result = results.assignments as AssignmentView | Error | undefined
+  const proposals = results.proposals as ProposalView | Error | undefined
   return useMemo(() => {
     if (!result || result instanceof Error) return null
     const href = (item: Parameters<typeof assignmentThreadHref>[0]) =>
       workspaceHref(workspaceId, assignmentThreadHref(item), item.scope)
     const assignments = result.assignments.map(item => ({ ...item, href: href(item) }))
+    const proposalsByMessage = new Map<string, ThreadProposal[]>()
+    for (const item of proposals && !(proposals instanceof Error) ? proposals : []) {
+      if (!item.messageId) continue
+      const list = proposalsByMessage.get(item.messageId) ?? []
+      list.push({ ...item, href: workspaceHref(workspaceId, hrefForTask(item.id), item.scope) })
+      proposalsByMessage.set(item.messageId, list)
+    }
     return {
+      proposalsByMessage,
       parent: result.parent ? { ...result.parent, href: href(result.parent) } : null,
       assignments,
       ...assignmentsByResponse(assignments),
     }
-  }, [result, workspaceHref, workspaceId])
+  }, [proposals, result, workspaceHref, workspaceId])
 }
 
 const AssignmentsContext = createContext<ConversationAssignments | null>(null)
@@ -67,11 +86,18 @@ export function useConversationAssignments(): ConversationAssignments | null {
   return useContext(AssignmentsContext)
 }
 
-/** The assignments one response made, as a dropdown row under that response's text. */
+/** The tasks one response proposed and the assignments it made, as rows under that response's text. */
 export function ResponseAssignments({ messageId }: { messageId: string }) {
-  const items = useContext(AssignmentsContext)?.byMessage.get(messageId)
-  if (!items) return null
-  return <AssignmentTrace items={items} />
+  const loaded = useContext(AssignmentsContext)
+  const proposals = loaded?.proposalsByMessage.get(messageId)
+  const items = loaded?.byMessage.get(messageId)
+  if (!proposals && !items) return null
+  return (
+    <>
+      {proposals ? <ProposalTrace items={proposals} /> : null}
+      {items ? <AssignmentTrace items={items} /> : null}
+    </>
+  )
 }
 
 /**

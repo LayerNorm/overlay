@@ -10,6 +10,7 @@ import { addWorkCommentFor, listWorkEventsFor } from './workItemEvents'
 import { workEventView, workItemView } from '../../src/shared/work/projection'
 import { assignmentExecutionForViewer } from '../collaboration/agentAssignments'
 import type { AssignmentExecution } from '../../src/shared/work/assignment-execution'
+import { rowScope } from '../../src/shared/workspaces/resource-scope'
 
 const doneWhenArg = v.array(v.object({ text: v.string(), checked: v.boolean() }))
 const contextArg = v.array(v.object({
@@ -65,6 +66,44 @@ export const assignments = query({
       if (execution && (!view || execution.scope === view)) page.push(execution)
     }
     return { ...batch, page }
+  },
+})
+
+/** How many proposals one thread shows; an agent proposes a handful per reply. */
+const CONVERSATION_PROPOSALS = 50
+
+/**
+ * The tasks agents proposed in a thread that the member can see, each with the reply that proposed it (the latest
+ * agent message sent before the task was made), so the thread can show them under that reply. Empty without Work.
+ */
+export const proposalsForConversation = query({
+  args: { workspaceId: v.string(), conversationId: v.string() },
+  handler: async (ctx, { workspaceId, conversationId }) => {
+    const viewer = await workViewerOrNull(ctx, workspaceId)
+    if (!viewer) return []
+    const conversation = ctx.db.normalizeId('conversations', conversationId)
+    const rows = await ctx.db.query('workItems')
+      .withIndex('by_proposal_conversationId', q => q.eq('proposal.conversationId', conversationId))
+      .order('desc').take(CONVERSATION_PROPOSALS)
+    const out = []
+    for (const candidate of rows.reverse()) {
+      if (candidate.workspaceId !== workspaceId) continue
+      const row = await getReadableRow(ctx, { row: candidate, userId: viewer.userId, workspaceId })
+      if (!row) continue
+      const reply = conversation ? (await ctx.db.query('conversationMessages')
+        .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversation).lte('createdAt', row.createdAt))
+        .order('desc').filter(q => q.eq(q.field('role'), 'assistant')).first()) : null
+      out.push({
+        id: String(row._id),
+        title: row.title,
+        status: row.status,
+        scope: rowScope(row),
+        archived: row.archivedAt !== undefined,
+        agentPrincipalId: row.proposal?.agentPrincipalId ?? null,
+        messageId: reply ? String(reply._id) : null,
+      })
+    }
+    return out
   },
 })
 

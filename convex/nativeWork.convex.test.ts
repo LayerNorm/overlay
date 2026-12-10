@@ -224,3 +224,35 @@ test('a task links to the agent thread working on it, for the member who owns th
   })
   expect(await as('alice').query(fn.linkedThread, { workspaceId: 'ws', id: ids.shared })).toMatchObject({ state: 'stopped' })
 })
+
+test('a thread lists the tasks agents proposed in it under the reply that proposed them, only for members who can see them', async () => {
+  const { t, as } = await fixture()
+  const { conversationId, early, late } = await t.run(async ctx => {
+    const conversationId = await ctx.db.insert('conversations', { userId: 'alice', workspaceId: 'ws', conversationType: 'dm', title: 'Chief', lastModified: 1, createdAt: 1, lastMode: 'act', askModelIds: [], actModelId: 'openrouter/free' })
+    const message = (role: 'user' | 'assistant', createdAt: number) => ctx.db.insert('conversationMessages', {
+      conversationId, userId: 'alice', authorKind: role === 'user' ? 'human' : 'agent', turnId: `t-${createdAt}`, role, mode: 'act',
+      content: 'Hi', contentType: 'text', status: 'completed', parts: [{ type: 'text', text: 'Hi' }], createdAt, updatedAt: createdAt,
+    } as never)
+    await message('user', 10)
+    const early = await message('assistant', 11)
+    await message('user', 20)
+    const late = await message('assistant', 21)
+    const proposal = (title: string, createdAt: number, fields: Record<string, unknown> = {}) => ctx.db.insert('workItems', {
+      workspaceId: 'ws', userId: 'alice', scope: 'personal', status: 'proposed', blocked: false, priority: 2, rank: title, title, createdAt, updatedAt: createdAt,
+      proposal: { reason: 'Worth it', agentPrincipalId: 'chief', conversationId: String(conversationId) }, ...fields,
+    } as never)
+    await proposal('Plan JPM week', 12)
+    await proposal('Target list', 22, { status: 'todo' })
+    await proposal('Dismissed', 23, { archivedAt: 30, archivedFromScope: 'personal' })
+    await proposal('Elsewhere', 24, { proposal: { reason: 'x', agentPrincipalId: 'chief', conversationId: 'other' } })
+    return { conversationId: String(conversationId), early: String(early), late: String(late) }
+  })
+  const read = (userId: string) => as(userId).query(makeFunctionReference<'query'>('work/browse:proposalsForConversation'), { workspaceId: 'ws', conversationId })
+  expect(await read('alice')).toEqual([
+    expect.objectContaining({ title: 'Plan JPM week', status: 'proposed', archived: false, messageId: early }),
+    expect.objectContaining({ title: 'Target list', status: 'todo', archived: false, messageId: late }),
+    expect.objectContaining({ title: 'Dismissed', archived: true, messageId: late }),
+  ])
+  expect(await read('bob')).toEqual([])
+  expect(await read('carol')).toEqual([])
+})

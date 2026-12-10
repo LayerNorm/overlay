@@ -1,11 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, X } from 'lucide-react'
+import { useConvexAuth, useQueries, type RequestForQueries } from '@/components/providers/convex-hooks'
+import type { ConnectedIntegrationsResponse } from '@overlay/app-core'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@overlay/ui/primitives'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { isApiKeySubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
-import { CHECKLIST_ITEMS, checklistVisible, readChecklist, writeChecklist, type ChecklistItemId, type ChecklistState } from './onboarding-checklist-state'
+import { isOverlayDesktopUserAgent } from '@/shared/auth/desktop-home'
+import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import type { FunctionReturnType } from 'convex/server'
+import { api } from '../../../../convex/_generated/api'
+import { CHECKLIST_ITEMS, checklistDone, checklistVisible, readChecklist, writeChecklist, type ChecklistItemId, type ChecklistState } from './onboarding-checklist-state'
 import { trackOnboarding } from './onboarding-analytics'
 
 function ProgressRing({ value }: { value: number }) {
@@ -34,23 +40,30 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
     window.addEventListener('storage', sync)
     return () => { window.removeEventListener('overlay:onboarding-checklist', sync); window.removeEventListener('storage', sync) }
   }, [workspaceId])
-  const visible = Boolean(state && checklistVisible(state))
-  const { connections } = useByokModels({ enabled: visible })
-  const subscribed = connections.some((connection) => (connection.providerId.startsWith('subscription:') || isApiKeySubscriptionConnection(connection)) && connection.status === 'active')
+  const shown = Boolean(state && checklistVisible(state))
+  const seen = useChecklistProgress(workspaceId, shown)
+  const done = useMemo(() => state ? checklistDone(state, seen) : new Set<ChecklistItemId>(), [seen, state])
+  const visible = Boolean(state && checklistVisible(state, done))
   const update = useCallback((change: (current: ChecklistState) => ChecklistState) => {
     if (!workspaceId) return
     const next = change(readChecklist(workspaceId))
     writeChecklist(workspaceId, next)
     setState(next)
   }, [workspaceId])
+  // A step stays done once seen, even if it is later undone (a subscription disconnected, the desktop app closed).
+  // Saved to storage only; its change event brings the state back in.
+  const fresh = [...done].filter((id) => !state?.done.includes(id)).join(',')
+  useEffect(() => {
+    if (!workspaceId || !fresh) return
+    const current = readChecklist(workspaceId)
+    writeChecklist(workspaceId, { ...current, done: [...checklistDone(current, fresh.split(',') as ChecklistItemId[])] })
+  }, [fresh, workspaceId])
   if (!workspaceId || !state || !visible) return null
-  // A connected subscription counts as done without being clicked.
-  const done = new Set<ChecklistItemId>([...state.done, ...(subscribed ? ['subscription' as const] : [])])
   const progress = done.size / CHECKLIST_ITEMS.length
   const showTooltip = !state.tooltipSeen && !open
+  // Opening a step only takes the member there; it is checked once they have really done it.
   const openItem = (id: ChecklistItemId, href: string) => {
     trackOnboarding('onboarding_checklist_item_clicked', { item: id })
-    update((current) => ({ ...current, done: [...new Set<ChecklistItemId>([...current.done, id])] }))
     setOpen(false)
     navigate(href === '/download' ? href : buildHref(href))
   }
@@ -92,4 +105,54 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
       </div> : null}
     </div>
   )
+}
+
+/**
+ * The steps the member's own data shows as done: a message they sent, an invitation or teammate, a memory they added,
+ * an active AI subscription, a connected app, Slack installed, and the desktop app in use. Read only while the
+ * checklist shows; connected apps are read again when the window regains focus (they connect in another tab).
+ */
+function useChecklistProgress(workspaceId: string | null, enabled: boolean): ChecklistItemId[] {
+  const { isAuthenticated, isLoading } = useConvexAuth()
+  // Errors come back as values rather than thrown, so a failed read leaves a step unchecked instead of breaking the shell.
+  const queries = useMemo(() => {
+    const requests: RequestForQueries = {}
+    if (enabled && workspaceId && isAuthenticated && !isLoading) {
+      requests.progress = { query: api.onboarding.checklist.progress, args: { workspaceId } }
+      requests.slack = { query: api.integrations.slack.status, args: { workspaceId } }
+    }
+    return requests
+  }, [enabled, isAuthenticated, isLoading, workspaceId])
+  const results = useQueries(queries)
+  const progress = valueOf<FunctionReturnType<typeof api.onboarding.checklist.progress>>(results.progress)
+  const slack = valueOf<FunctionReturnType<typeof api.integrations.slack.status>>(results.slack)
+  const { connections } = useByokModels({ enabled })
+  const subscribed = connections.some((connection) => (connection.providerId.startsWith('subscription:') || isApiKeySubscriptionConnection(connection)) && connection.status === 'active')
+  const [tools, setTools] = useState(false)
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    const load = () => void overlayAppClient.integrations.get<ConnectedIntegrationsResponse>()
+      .then((data) => { if (live) setTools((data.connected ?? []).length > 0) })
+      .catch(() => {})
+    load()
+    window.addEventListener('focus', load)
+    return () => { live = false; window.removeEventListener('focus', load) }
+  }, [enabled])
+  const desktop = typeof navigator !== 'undefined' && isOverlayDesktopUserAgent(navigator.userAgent)
+  return useMemo(() => {
+    const seen: ChecklistItemId[] = []
+    if (progress?.firstTask) seen.push('first-task')
+    if (progress?.invite) seen.push('invite')
+    if (progress?.memories) seen.push('memories')
+    if (subscribed) seen.push('subscription')
+    if (tools) seen.push('tools')
+    if (slack?.installation) seen.push('slack')
+    if (desktop) seen.push('desktop')
+    return seen
+  }, [desktop, progress, slack, subscribed, tools])
+}
+
+function valueOf<T>(result: unknown): T | undefined {
+  return result === undefined || result instanceof Error ? undefined : result as T
 }

@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Tasks an agent proposes now show under the reply that proposed them, as a "Proposed N tasks" row that opens each one in Work, so a reply saying it proposed tasks shows them. The Get started checklist now checks a step only when it is really done, not when it is clicked, and the composer no longer sits 30px high above an empty row in threads.
 - The proactive agents plan and its mockup are deleted now that the feature shipped; its two open items moved to `todos.md`.
 - Agents now act on their own: each one is told it is an AI employee, can schedule its own follow-ups as tasks that start at a set time, proposes work it was not asked for as Proposed tasks a person approves or dismisses, and checks in once a day (on by default, set from the agent's details panel). How it works: the Work and Daily check-in notes in `internal/develop/interface-design.md`.
 - A working thread in the sidebar now shows the same dot orb as the Thinking line in its reply, instead of a spinning circle, so the two loading states match.

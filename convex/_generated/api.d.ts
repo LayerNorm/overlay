@@ -213,6 +213,7 @@ import type * as migrations_workspaceAgentModels from "../migrations/workspaceAg
 import type * as migrations_workspaceHandles from "../migrations/workspaceHandles.js";
 import type * as notifications_push from "../notifications/push.js";
 import type * as notifications_tokens from "../notifications/tokens.js";
+import type * as onboarding_checklist from "../onboarding/checklist.js";
 import type * as platform_gatewayCatalog from "../platform/gatewayCatalog.js";
 import type * as platform_growth from "../platform/growth.js";
 import type * as platform_http from "../platform/http.js";
@@ -450,6 +451,7 @@ declare const fullApi: ApiFromModules<{
   "migrations/workspaceHandles": typeof migrations_workspaceHandles;
   "notifications/push": typeof notifications_push;
   "notifications/tokens": typeof notifications_tokens;
+  "onboarding/checklist": typeof onboarding_checklist;
   "platform/gatewayCatalog": typeof platform_gatewayCatalog;
   "platform/growth": typeof platform_growth;
   "platform/http": typeof platform_http;
