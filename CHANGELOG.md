@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Overlay Desktop 0.12.2 bundles Agent Host 0.13.1 for the updated This Computer harness.
+- Overlay Desktop 0.12.2 bundles Agent Host 0.13.1 for the updated This Computer harness. Desktop tests now verify the exact locked package so future Host updates need no separate test pin.
 
 - This Computer threads can batch plan updates, send smaller command excerpts, and check the result before finishing substantial tool work. The cloud and local harnesses share their verification and cache rules.
 
