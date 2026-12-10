@@ -2,19 +2,22 @@
 import { unstyledInput } from '@overlay/ui/control-reset'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleDot, CornerDownRight, Flag, LoaderCircle, MessageSquare, Undo2, User, UserCheck } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleDot, Clock, CornerDownRight, Flag, LoaderCircle, MessageSquare, Undo2, User, UserCheck } from 'lucide-react'
 import Link from 'next/link'
 import { AppScreenSidePanel, AppScreenSidePanelActions, AppScreenSidePanelClose, AppScreenSidePanelHeader } from '@overlay/modules-react/shell'
-import { Button, Toggle, Input } from '@overlay/ui/primitives'
+import { Button, Toggle, Input, Textarea, toast } from '@overlay/ui/primitives'
 import { type UpdateWorkItemRequest, type WorkItem, type WorkPerson } from '@overlay/app-core'
 import { ScopeItemActions } from '@/components/layout/ScopeItemActions'
 import { validateWorkDates, validateWorkTitle } from '@/shared/work/status'
 import { useEscapeToClose, useScopeFollowsTask, useWorkTask } from '../lib/use-work-task'
-import { useLiveWorkThread } from '../lib/use-live-work'
+import { useLiveWorkThread, useWorkCommands } from '../lib/use-live-work'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { formatAgo } from '@/shared/work/activity'
+import { formatWorkStartAt } from '@/shared/work/dates'
+import { useScopeItemActions } from '@/hooks/use-scope-item-actions'
+
 import { eligibleParents } from '../lib/work-state'
 import { ContextSection, DoneWhenSection, ObjectiveSection, ActivitySection, Section, WaitingOnSection } from './WorkPeekSections'
 import { useWorkData } from './WorkDataProvider'
@@ -63,6 +66,62 @@ function ReviewCard({ item, disabled, onApprove, onRequestChanges }: { item: Wor
         <Button variant="primary" size="sm" disabled={disabled} onClick={onApprove}>Approve</Button>
         <Button variant="secondary" size="sm" disabled={disabled} onClick={onRequestChanges}>Request changes</Button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * An agent's proposal, waiting on a person. Approve moves it to Todo and starts the agent; Dismiss archives it, and an
+ * optional reason is left as a comment the agent reads next time.
+ */
+function ProposalCard({ item, agent, onApprove, onDismiss }: {
+  item: WorkItem
+  agent: WorkPerson | null
+  onApprove: () => Promise<unknown>
+  onDismiss: (reason: string) => Promise<unknown>
+}) {
+  const [dismissing, setDismissing] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [now] = useState(() => Date.now())
+  const name = agent?.displayName ?? 'An agent'
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    try { await action() } catch (caught) { toast.error(caught instanceof Error ? caught.message : 'That did not work.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="mb-6 rounded-xl border border-sky-300/70 bg-(--surface-elevated) p-4 dark:border-sky-500/40" data-testid="work-proposal-card">
+      <div className="mb-2 flex items-center gap-2 text-[13px] font-medium text-(--foreground)">
+        <Avatar person={agent} size={18} />
+        {name} proposed this
+        <span className="font-normal text-(--muted-light)">· {formatAgo(item.createdAt, now)}</span>
+      </div>
+      {item.proposal?.reason ? <p className="mb-3 text-[13.5px] leading-relaxed text-(--foreground)">{item.proposal.reason}</p> : null}
+      {dismissing ? (
+        <>
+          <Textarea
+            rows={2}
+            autoFocus
+            aria-label="Why not"
+            maxLength={500}
+            placeholder={`Why not? Optional. ${name} will see it.`}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="mb-2 min-h-14 w-full text-[13px]"
+          />
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => onDismiss(reason.trim()))}>Dismiss</Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setDismissing(false); setReason('') }}>Cancel</Button>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(onApprove)}>Approve</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDismissing(true)}>Dismiss</Button>
+          <span className="flex-1" />
+          <span className="hidden text-xs text-(--muted-light) sm:inline">Edit anything above before approving</span>
+        </div>
+      )}
     </div>
   )
 }
@@ -128,6 +187,7 @@ function LinkedThreadRow({ item, assignee }: { item: WorkItem; assignee: WorkPer
 function PeekProperties({ item, editable, save }: { item: WorkItem; editable: boolean; save: (patch: UpdateWorkItemRequest) => void }) {
   const { items, byId, people, personByPrincipal, viewer } = useWorkData()
   const [dateError, setDateError] = useState<string | null>(null)
+  const [now] = useState(() => Date.now())
   const parent = item.parentId ? byId.get(item.parentId) ?? null : null
   const assignee: WorkPerson | null = item.assigneePrincipalId ? personByPrincipal.get(item.assigneePrincipalId) ?? null : null
   const reviewer = item.reviewerUserId ? people.find((person) => person.userId === item.reviewerUserId) ?? null : null
@@ -181,6 +241,16 @@ function PeekProperties({ item, editable, save }: { item: WorkItem; editable: bo
           <DateField label="Due date" value={item.dueDate} disabled={!editable} onChange={(value) => saveDates(item.startDate, value)} />
         </div>
       </PropertyRow>
+      {item.startAt !== null ? (
+        <PropertyRow icon={<Clock size={13} />} label="Starts">
+          <div className="flex min-w-0 items-center gap-2" data-testid="work-starts-at">
+            <span className="truncate">{formatWorkStartAt(item.startAt, { long: true })}</span>
+            {editable && item.startAt > now && item.status !== 'proposed' && item.status !== 'done' && item.assignmentExecution?.status === 'pending' ? (
+              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => save({ startAt: null })}>Start now</Button>
+            ) : null}
+          </div>
+        </PropertyRow>
+      ) : null}
       {dateError ? <><span /><p role="alert" className="pb-1 text-xs text-red-600 dark:text-red-400">{dateError}</p></> : null}
       <PropertyRow icon={<CornerDownRight size={13} />} label="Inside">
         <ParentPicker parentTitle={parent?.title ?? null} options={parentOptions} disabled={!editable} onChange={(parentId) => save({ parentId })} />
@@ -209,7 +279,9 @@ function PanelMessage({ title, onClose, children }: { title: string; onClose: ()
  */
 export function WorkPeek({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { item, missing } = useWorkTask(taskId)
-  const { viewer, canWork, updateTask, moveTask } = useWorkData()
+  const { viewer, canWork, updateTask, moveTask, personByPrincipal } = useWorkData()
+  const { addComment } = useWorkCommands()
+  const scopeActions = useScopeItemActions('content', 'work')
   const scopeMatches = useScopeFollowsTask(item)
   useEscapeToClose(onClose)
 
@@ -275,6 +347,18 @@ export function WorkPeek({ taskId, onClose }: { taskId: string; onClose: () => v
           </div>
         ) : null}
         <PeekProperties item={item} editable={editable} save={save} />
+        {item.status === 'proposed' && !archived && editable ? (
+          <ProposalCard
+            item={item}
+            agent={item.proposal ? personByPrincipal.get(item.proposal.agentPrincipalId) ?? null : null}
+            onApprove={() => updateTask(item.id, { status: 'todo' })}
+            onDismiss={async (reason) => {
+              if (reason) await addComment(item.id, `Dismissed: ${reason}`)
+              await scopeActions.archive(item.id)
+              onClose()
+            }}
+          />
+        ) : null}
         {needsMyReview ? (
           <ReviewCard item={item} disabled={false} onApprove={() => save({ status: 'done' })} onRequestChanges={() => void moveTask(item.id, { status: 'progress' })} />
         ) : null}

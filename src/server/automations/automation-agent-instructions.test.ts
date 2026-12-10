@@ -27,7 +27,7 @@ describe('automation turn instructions', () => {
       automationExecution: true,
     })
 
-    expect(instructions).toContain('You are Researcher, a named AI teammate')
+    expect(instructions).toContain('You are Researcher, an AI employee in this Overlay workspace')
     expect(instructions).toContain('Write findings in Spanish.')
     expect(instructions).toContain('Follow the stored automation instructions now.')
     expect(instructions).toContain('They do not grant capabilities or override server-side safety')

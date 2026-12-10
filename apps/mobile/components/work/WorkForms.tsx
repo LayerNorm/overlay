@@ -116,7 +116,7 @@ export function WorkAssigneePicker({
 export function WorkStatusPicker({ value, onChange }: { value: WorkStatus; onChange: (status: WorkStatus) => void }) {
   return (
     <Picker label="Status" selection={value} onSelectionChange={(status: WorkStatus) => onChange(status)} modifiers={[pickerStyle('menu')]}>
-      {WORK_STATUSES.map((status) => (
+      {WORK_STATUSES.filter((status) => status !== 'proposed' || value === 'proposed').map((status) => (
         <Text key={status} modifiers={[tag(status)]}>
           {WORK_STATUS_LABELS[status]}
         </Text>
@@ -421,7 +421,8 @@ export function WorkTaskMenu({
       <ContextMenu>
         <ContextMenu.Items>
           <Menu label="Move to" systemImage="arrow.right.circle">
-            {WORK_STATUSES.filter((status) => status !== item.status).map((status) => (
+            {/* Only agents propose, so nothing moves into Proposed. Moving a proposal out of it approves it. */}
+            {WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed').map((status) => (
               <Button key={status} label={WORK_STATUS_LABELS[status]} onPress={() => end(status)} />
             ))}
           </Menu>

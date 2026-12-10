@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents now act on their own: each one is told it is an AI employee, can schedule its own follow-ups as tasks that start at a set time, proposes work it was not asked for as Proposed tasks a person approves or dismisses, and checks in once a day (on by default, set from the agent's details panel). Plan: `internal/plans/PROACTIVE_AGENTS_PLAN.md`.
 - A working thread in the sidebar now shows the same dot orb as the Thinking line in its reply, instead of a spinning circle, so the two loading states match.
 - Agents in threads on this computer write short progress updates between tool calls again. Their prompt never had the progress rule the cloud harness uses, so long runs showed only tool rows; both now share one `HARNESS_PROGRESS_UPDATES` rule.
 - Fix uneven spacing in threads that run on this computer: when one reply continues another, it no longer adds a full row gap, so the space from text to the next tool row now matches the space from a tool row to text.

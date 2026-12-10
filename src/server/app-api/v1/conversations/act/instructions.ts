@@ -69,7 +69,7 @@ function buildActInstructionNotes(params: Parameters<typeof buildActAgentInstruc
     agentTaskBehavior: agentTaskBehavior(),
     automationDraftNote: automationDraftNote(params),
     taskToolsNote: [...availableTools].some((id) => id.endsWith('_task') || id === 'list_tasks')
-      ? '\nWhen task tools are available, use list_tasks and get_task to inspect Work, then create_task, update_task, comment_on_task, archive_task, or restore_task for the requested change. Assigning an agent does not start it.'
+      ? '\nWhen task tools are available, use list_tasks and get_task to inspect Work, then create_task, update_task, comment_on_task, archive_task, or restore_task for the requested change. Assigning an agent starts it, at startAt when one is set.'
       : '',
     generationNote: generationNote(params.exposedMediaTools),
     knowledgeNote: knowledgeNote(params, availableTools),

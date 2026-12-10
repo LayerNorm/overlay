@@ -14,6 +14,7 @@ import type * as admin_breakGlass from "../admin/breakGlass.js";
 import type * as admin_console from "../admin/console.js";
 import type * as agents_agentAsks from "../agents/agentAsks.js";
 import type * as agents_agentThreads from "../agents/agentThreads.js";
+import type * as agents_checkIns from "../agents/checkIns.js";
 import type * as agents_computers from "../agents/computers.js";
 import type * as agents_directory from "../agents/directory.js";
 import type * as agents_environmentControlPlane from "../agents/environmentControlPlane.js";
@@ -250,6 +251,7 @@ declare const fullApi: ApiFromModules<{
   "admin/console": typeof admin_console;
   "agents/agentAsks": typeof agents_agentAsks;
   "agents/agentThreads": typeof agents_agentThreads;
+  "agents/checkIns": typeof agents_checkIns;
   "agents/computers": typeof agents_computers;
   "agents/directory": typeof agents_directory;
   "agents/environmentControlPlane": typeof agents_environmentControlPlane;

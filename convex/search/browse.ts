@@ -123,7 +123,7 @@ async function automations(ctx: Ctx, viewer: Viewer, q: string) {
         ctx.db.query('automations').withIndex('by_workspaceId_scope_archivedAt', i =>
           i.eq('workspaceId', viewer.workspaceId).eq('scope', 'workspace').eq('archivedAt', undefined)).order('desc').take(SCAN),
       ])
-  return (await readable(ctx, viewer, own, shared)).map(row => ({ id: row._id, name: row.name, description: row.description, scope: row.scope ?? 'personal' }))
+  return (await readable(ctx, viewer, own, shared)).filter(row => !row.checkInAgentId).map(row => ({ id: row._id, name: row.name, description: row.description, scope: row.scope ?? 'personal' }))
 }
 
 async function skills(ctx: Ctx, viewer: Viewer, q: string) {

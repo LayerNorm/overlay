@@ -3,10 +3,12 @@
  * Statuses are intentionally not configurable in v1; "blocked" is a flag, and "canceled" is archive.
  */
 
-export const WORK_STATUSES = ['backlog', 'todo', 'progress', 'review', 'done'] as const
+/** `proposed` is work an agent suggests; only an agent can propose, and a person approves it into Todo. */
+export const WORK_STATUSES = ['proposed', 'backlog', 'todo', 'progress', 'review', 'done'] as const
 export type WorkStatus = (typeof WORK_STATUSES)[number]
 
 export const WORK_STATUS_LABELS: Record<WorkStatus, string> = {
+  proposed: 'Proposed',
   backlog: 'Backlog',
   todo: 'Todo',
   progress: 'In progress',
@@ -47,6 +49,7 @@ export const WORK_LIMITS = {
   title: 200,
   description: 20_000,
   comment: 5_000,
+  proposalReason: 500,
   doneWhenItems: 50,
   doneWhenText: 300,
   contextItems: 50,

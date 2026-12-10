@@ -17,6 +17,8 @@ export interface WorkItemRow {
   reviewerUserId?: string
   startDate?: string
   dueDate?: string
+  startAt?: number
+  proposal?: { reason: string; agentPrincipalId: string; conversationId?: string }
   parentId?: string
   blockedBy?: string[]
   doneWhen?: WorkItem['doneWhen']
@@ -54,6 +56,8 @@ export function workItemView(doc: WorkItemRow): WorkItem {
     reviewerUserId: doc.reviewerUserId ?? null,
     startDate: doc.startDate ?? null,
     dueDate: doc.dueDate ?? null,
+    startAt: doc.startAt ?? null,
+    proposal: doc.proposal ? { reason: doc.proposal.reason, agentPrincipalId: doc.proposal.agentPrincipalId, ...(doc.proposal.conversationId ? { conversationId: doc.proposal.conversationId } : {}) } : null,
     parentId: doc.parentId ?? null,
     blockedBy: doc.blockedBy ?? [],
     doneWhen: doc.doneWhen ?? [],

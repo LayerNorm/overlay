@@ -324,7 +324,7 @@ Comments also advance the task revision monotonically, so a same-tick comment ca
 does not turn a saved comment into a failure: the agent is told to read the task, not post a duplicate comment.
 Agents should serialize comments and updates on the same task; revision guards are never bypassed on retry.
 All Work mutations, including scope/archive/restore, require server authentication at the Convex boundary.
-Task tools never delete tasks or start an agent run. Agent turns supply activity attribution only through
+Task tools never delete tasks. Assigning an agent starts it, or at `startAt` when set; `assignee: "self"` is the calling agent, which is how an agent schedules its own follow-up. `create_task` with status `proposed` needs a `proposalReason`, records the calling thread, and is refused for non-agent callers; only a person can move a task out of Proposed. Agent turns supply activity attribution only through
 service-authenticated calls, including archive/restore scope requests; other callers cannot choose their event actor. Existing full-toolbox grants
 receive the later-added Tasks group through `LATER_GROUP_MEMBERS`.
 

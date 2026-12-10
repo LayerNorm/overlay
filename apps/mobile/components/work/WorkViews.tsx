@@ -88,7 +88,9 @@ function useWorkClock() {
 
 export function WorkStatusIcon({ status, theme }: { status: WorkStatus; theme: Theme }) {
   const color =
-    status === 'review'
+    status === 'proposed'
+      ? '#5b9bc8'
+      : status === 'review'
       ? '#a68abf'
       : status === 'progress'
         ? '#bc944c'
@@ -104,8 +106,9 @@ export function WorkStatusIcon({ status, theme }: { status: WorkStatus; theme: T
         fill={status === 'done' ? color : 'none'}
         stroke={color}
         strokeWidth={1.5}
-        strokeDasharray={status === 'backlog' ? '2.2 2.2' : undefined}
+        strokeDasharray={status === 'backlog' || status === 'proposed' ? '2.2 2.2' : undefined}
       />
+      {status === 'proposed' ? <Circle cx={8} cy={8} r={2} fill={color} /> : null}
       {status === 'progress' ? <Path d="M8 4a4 4 0 0 1 0 8Z" fill={color} /> : null}
       {status === 'review' ? <Circle cx={8} cy={8} r={4} fill={color} /> : null}
       {status === 'done' ? (

@@ -148,7 +148,7 @@ function assertSchedulePolicy(schedule: AutomationSchedule): void {
 }
 
 /** Plans belong to workspaces: automations need the workspace they run in to have a paid plan. */
-async function workspaceIsPaid(ctx: AutomationPolicyCtx, userId: string, workspaceId: string | undefined) {
+export async function workspaceIsPaid(ctx: AutomationPolicyCtx, userId: string, workspaceId: string | undefined) {
   return Boolean(await paidWorkspaceAccountFor(ctx, userId, workspaceId))
 }
 
@@ -161,7 +161,8 @@ async function countEnabledAutomations(
     .query('automations')
     .withIndex('by_userId_enabled', (q) => q.eq('userId', userId).eq('enabled', true))
     .collect()
-  return rows.filter((row) => !row.deletedAt && row._id !== excludeAutomationId)
+  // Agents' Daily check-ins are built in and on by default, so they do not use up the person's own automations.
+  return rows.filter((row) => !row.deletedAt && !row.checkInAgentId && row._id !== excludeAutomationId)
     .length
 }
 
@@ -212,18 +213,21 @@ export function computeNextRunAt(scheduleInput: AutomationSchedule, fromMs: numb
   return sharedComputeNextRunAt(scheduleInput, fromMs, timeZone)
 }
 
-/** The caller's own automations plus other members' workspace-scoped ones, for a view. */
+/**
+ * The caller's own automations plus other members' workspace-scoped ones, for a view.
+ * Agent check-ins are settings on their agent, never listed as automations.
+ */
 export async function listWorkspaceAutomations(
   ctx: QueryCtx,
   { userId, workspaceId, view }: { userId: string; workspaceId: string; view?: 'personal' | 'workspace' | 'archived' },
 ) {
-  return await listScopedRows(ctx, {
+  return (await listScopedRows(ctx, {
     userId, workspaceId, view,
     fetchMine: async () => await ctx.db.query('automations')
       .withIndex('by_workspaceId_userId', (q) => q.eq('workspaceId', workspaceId).eq('userId', userId)).collect(),
     fetchShared: async (ws) => await ctx.db.query('automations')
       .withIndex('by_workspaceId_scope_archivedAt', (q) => q.eq('workspaceId', ws).eq('scope', 'workspace')).collect(),
-  })
+  })).filter((row) => !row.checkInAgentId)
 }
 
 export const list = query({
@@ -269,7 +273,7 @@ export const list = query({
       .take(scanLimit)
     return (
       rows
-      .filter((row) => row.userId === userId)
+      .filter((row) => row.userId === userId && !row.checkInAgentId)
       .filter((row) => (view === 'archived' ? row.archivedAt !== undefined : row.archivedAt === undefined))
       .filter((row) => (includeDeleted ? true : !row.deletedAt))
       // The standalone Automations page lists only standalone automations;
@@ -914,7 +918,7 @@ async function insertAutomationChat(ctx: MutationCtx, automation: Doc<'automatio
 }
 
 /** Returns the automation's thread, creating it when the automation has none that fits. */
-async function bindAutomationThread(ctx: MutationCtx, automation: Doc<'automations'>): Promise<{
+export async function bindAutomationThread(ctx: MutationCtx, automation: Doc<'automations'>): Promise<{
   conversationId: Id<'conversations'>
   kind: ThreadKind
   workspaceId: string

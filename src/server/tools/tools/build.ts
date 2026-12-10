@@ -1524,6 +1524,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   const taskStatusSchema = z.enum(TASK_STATUS_VALUES)
   const taskPrioritySchema = z.enum(['low', 'medium', 'high'])
   const taskDateSchema = z.string().regex(TASK_DATE_PATTERN, 'Use YYYY-MM-DD')
+  const taskStartAtSchema = z.string().describe('When the assigned agent starts: an ISO 8601 date-time with a time zone, like 2026-12-12T09:00:00-08:00. Leave out to start now.')
   const taskContextSchema = z.array(z.object({
     type: z.enum(TASK_CONTEXT_TYPES),
     id: z.string(),
@@ -1558,7 +1559,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   }
   if (shouldExposeTool('create_task')) {
     tools.create_task = tool({
-      description: 'Create a task in Work. Assigning an agent does not start it.',
+      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. To follow up later yourself, set assignee to "self" with a startAt. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
       inputSchema: z.object({
         title: z.string().min(1),
         scope: z.enum(['personal', 'workspace']).optional(),
@@ -1569,6 +1570,8 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         reviewer: z.string().optional(),
         startDate: taskDateSchema.nullable().optional(),
         dueDate: taskDateSchema.nullable().optional(),
+        startAt: taskStartAtSchema.optional(),
+        proposalReason: z.string().max(500).optional().describe('Required with status "proposed": one or two sentences on why this is worth doing, shown to the person who approves it.'),
         parentId: z.string().optional(),
         blockedBy: z.array(z.string()).max(50).optional(),
         doneWhen: taskDoneWhenSchema.optional(),
@@ -1593,6 +1596,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         reviewer: z.string().nullable().optional(),
         startDate: taskDateSchema.nullable().optional(),
         dueDate: taskDateSchema.nullable().optional(),
+        startAt: taskStartAtSchema.nullable().optional(),
         parentId: z.string().nullable().optional(),
         blockedBy: z.array(z.string()).max(50).optional(),
         doneWhen: taskDoneWhenSchema.optional(),

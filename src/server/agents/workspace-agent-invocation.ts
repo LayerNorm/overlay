@@ -7,7 +7,7 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { logger } from '@/server/observability/logger'
 import type { ConversationCollaborationRepository } from '@/server/conversations/ConversationCollaborationRepository'
 import { resolveMentionFirstInvocations, resolveInvocableAgents } from './mention-policy'
-import { agentFormattingNote, apiToolsNote, chromeBrowserNote, computerCapabilityNote, generatedUiNote, knowledgeNote } from '@/server/agent/shared-agent-instructions'
+import { agentEmployeeNote, agentFormattingNote, apiToolsNote, chromeBrowserNote, computerCapabilityNote, generatedUiNote, knowledgeNote } from '@/server/agent/shared-agent-instructions'
 import { SHARED_AGENT_BEHAVIOR_CONSTANTS } from '@/server/agent/shared-agent-instruction-constants'
 import { chiefOrchestrationInstructions } from './chief-orchestration'
 
@@ -317,7 +317,7 @@ export function buildAgentSystemPrompt(args: {
   // that never happened.
   const canRecall = args.exposedToolIds.includes('search_memory')
   return [
-    `You are ${args.agentName}, a named AI teammate in an Overlay workspace.`,
+    agentEmployeeNote({ name: args.agentName, availableTools: new Set(args.exposedToolIds) }),
     args.instructions,
     chiefOrchestrationInstructions(args.agentRole),
     args.isDefaultMaster

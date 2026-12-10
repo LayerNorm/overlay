@@ -42,7 +42,7 @@ function clearableText(body: Body, key: string): string | null | undefined {
 function status(body: Body) {
   if (body.status === undefined) return undefined
   const parsed = parseWorkStatus(body.status)
-  if (!parsed) throw new WorkInputError('status must be backlog, todo, progress, review or done.')
+  if (!parsed) throw new WorkInputError('status must be proposed, backlog, todo, progress, review or done.')
   return parsed
 }
 
@@ -51,6 +51,17 @@ function priority(body: Body) {
   const parsed = parseWorkPriority(body.priority)
   if (!parsed) throw new WorkInputError('priority must be 1, 2 or 3.')
   return parsed
+}
+
+/** Epoch milliseconds, or `null` to clear when clearing is allowed. */
+function startAt(body: Body, clearable: boolean): number | null | undefined {
+  const value = body.startAt
+  if (value === undefined) return undefined
+  if (value === null && clearable) return null
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    throw new WorkInputError('startAt must be a time in milliseconds since 1970' + (clearable ? ', or null.' : '.'))
+  }
+  return value
 }
 
 function doneWhen(body: Body): WorkDoneWhen[] | undefined {
@@ -105,6 +116,9 @@ export function parseCreateWorkItem(body: unknown): CreateWorkItemRequest {
     reviewerUserId: text(body, 'reviewerUserId'),
     startDate: text(body, 'startDate'),
     dueDate: text(body, 'dueDate'),
+    startAt: startAt(body, false) ?? undefined,
+    proposalReason: text(body, 'proposalReason'),
+    proposalConversationId: text(body, 'proposalConversationId'),
     parentId: text(body, 'parentId'),
     blockedBy: blockedBy(body),
     doneWhen: doneWhen(body),
@@ -131,6 +145,7 @@ export function parseUpdateWorkItem(body: unknown): UpdateWorkItemRequest {
     reviewerUserId: clearableText(body, 'reviewerUserId'),
     startDate: clearableText(body, 'startDate'),
     dueDate: clearableText(body, 'dueDate'),
+    startAt: startAt(body, true),
     parentId: clearableText(body, 'parentId'),
     blockedBy: blockedBy(body),
     doneWhen: doneWhen(body),

@@ -111,7 +111,8 @@ export function WorkBoard({
     const id = dragId
     setDragId(null)
     setTarget(null)
-    if (!id) return
+    // Only agents propose: nothing is dropped into Proposed, and a proposal stays there until it is approved.
+    if (!id || status === 'proposed' && items.find((item) => item.id === id)?.status !== 'proposed') return
     const ordered = (columns.find((column) => column.status === status)?.items ?? []).filter((item) => item.id !== id)
     void moveTask(id, { status, ...neighborsForSlot(ordered, slot) })
   }
@@ -121,7 +122,7 @@ export function WorkBoard({
     if (!direction) return
     event.preventDefault()
     const move = keyboardMove(columns, id, direction)
-    if (!move) return
+    if (!move || (move.status === 'proposed' && items.find((item) => item.id === id)?.status !== 'proposed')) return
     const column = columns.find((entry) => entry.status === move.status)
     const count = (column?.items.length ?? 0) + (column?.items.some((item) => item.id === id) ? 0 : 1)
     setAnnouncement(`Moved to ${WORK_STATUS_LABELS[move.status]}, position ${move.position + 1} of ${count}`)
