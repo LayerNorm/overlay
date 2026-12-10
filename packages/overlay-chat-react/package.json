@@ -36,7 +36,7 @@
     "@overlay/modules-react": "workspace:*",
     "@overlay/ui": "workspace:*",
     "@streamdown/math": "^1.0.3",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.0",
     "katex": "^0.16.11",
     "lucide-react": "^0.575.0",
     "mermaid": "^12.3.0",

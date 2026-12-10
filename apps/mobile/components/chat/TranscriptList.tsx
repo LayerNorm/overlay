@@ -147,7 +147,7 @@ export function TranscriptList<Row extends { id: string }>({
   const [atEnd, setAtEnd] = useState(true)
   const [screenReader, setScreenReader] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(false)
-  const opacity = useRef(new Animated.Value(0)).current
+  const [opacity] = useState(() => new Animated.Value(0))
   const revealed = useRef(false)
   const revealFrame = useRef<{ frame: number | null; count: number }>({ frame: null, count: 0 })
   const keys = useMemo(() => rows.map(row => ({ id: keyOf?.(row) ?? row.id, messageId: row.id })), [keyOf, rows])
