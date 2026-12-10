@@ -697,14 +697,14 @@ test('Progress shows the plan, and the calls that make plans and ask questions a
 })
 
 test('the plan is sent word for word once older messages are summarized, however long ago it was made', async () => {
-  const systems: string[] = []
+  const prompts: string[] = []
   const model = new MockLanguageModelV4({
     doGenerate: async () => ({
       content: [{ type: 'text', text: 'Earlier work.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [],
     }),
     doStream: async ({ prompt }) => {
-      systems.push(prompt.filter(message => message.role === 'system').map(message => String(message.content)).join('\n'))
-      const parts = systems.length === 1
+      prompts.push(JSON.stringify(prompt))
+      const parts = prompts.length === 1
         ? toolCall('harness_set_plan', { steps: [{ id: 'ship', title: 'Ship the exact thing' }] }) : reply('x'.repeat(4_000))
       return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
     },
@@ -717,6 +717,7 @@ test('the plan is sent word for word once older messages are summarized, however
     for (let turn = 0; turn < 16 && covered() <= f.store.position('p1', planned)!; turn++) await f.send('y'.repeat(6_000 + turn))
     assert.ok(covered() > f.store.position('p1', planned)!, 'the message with the plan was summarized')
     await f.send('Go on')
-    assert.match(systems.at(-1)!, /Earlier work[\s\S]*Ship the exact thing/)
+    assert.match(prompts.at(-1)!, /Earlier work[\s\S]*Ship the exact thing/)
+    assert.equal(prompts.at(-1)!.match(/Ship the exact thing/g)?.length, 1)
   } finally { await f.service.shutdown(); await f.cleanup() }
 })

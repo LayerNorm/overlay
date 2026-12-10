@@ -129,3 +129,6 @@ export function canonicalHostRequestProof(input: {
     input.tokenSha256,
   ].join('\n')
 }
+
+export * from './harness-completion.js'
+export * from './harness-prompt-cache.js'

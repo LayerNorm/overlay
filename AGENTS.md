@@ -47,6 +47,7 @@ Read `internal/develop/codebase-facts.md` for the details.
 - Convert notes only through `@overlay/app-core/note-markdown`. Agent note writes must include the revision they read.
 - If a `files` row has `textInObjectStore: true`, read its full text with `fullText: true` or `readObjectStoreText`. Writing `content` back cuts off the file.
 - A new tool id in an existing agent tool group needs a `LATER_GROUP_MEMBERS` entry, or saved agents lose the whole group.
+- Apply harness improvements to both synced cloud runs and Desktop “This Computer” private runs. Share behavior through the bridge package when possible, test both paths, and track the Agent Host and Desktop release for local availability. Document any runtime-specific exception.
 - Overlay runs only its own agent harness. Don't bring back connected agents (Codex or Claude Code over ACP). Missing Preview settings don't mean a product is off.
 - Name public npm packages `@layernorm/overlay-<component>`. Workspace-only packages may use `@overlay/*`.
 - Blocked browser storage must never crash the app. Wrap sidebar panels that call `useSearchParams()` in `Suspense`.

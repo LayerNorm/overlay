@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- This Computer threads can batch plan updates, send smaller command excerpts, and check the result before finishing substantial tool work. The cloud and local harnesses share their verification and cache rules.
+
 - Fix context summaries and long replies failing on subscription models (such as Claude through your own subscription): a response that stopped at its output limit was treated as a provider error. It now ends as a normal cut-off, so summaries are trimmed and kept, and replies continue where they stopped.
 - Fix agent runs that kept going for hours or days without progress after a context summary failed twice: closing the spent summary was refused by the run's own rules, and the run replayed that refusal forever. The run now moves on with its newest history, and a step that the run's records keep refusing stops after three tries with an error instead of spinning.
 - "Worked for" and subagent times now count up through hours, days, weeks, months and years (for example "1d 21h") instead of stopping at minutes.

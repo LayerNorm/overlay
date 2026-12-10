@@ -2,6 +2,7 @@ import { tool } from 'ai'
 import { z } from 'zod'
 import { HarnessPlanValidationError, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import {
+  runPlanUpdateSchema, type RunPlanUpdate,
   RUN_WAIT_DESCRIPTION, RUN_WAIT_MAX_SECONDS, RUN_WAIT_TOOL, runWaitFields, waitForRun, type RunJobStatus,
   encodeRunQuestions, RUN_QUESTION_TOOL_DESCRIPTION, runQuestionsIssue, runQuestionToolInputSchema,
 } from '@layernorm/overlay-agent-bridge-protocol'
@@ -9,21 +10,6 @@ import type { HarnessArtifactReadResult, HarnessExecutionPorts, HarnessJob } fro
 import { HARNESS_STEP_VALIDATION, isHarnessStepValidation } from './step-validation'
 
 const id = z.string().min(1).max(256)
-const stepUpdate = z.object({
-  id,
-  status: z.enum(['pending', 'running', 'blocked', 'done', 'skipped']),
-  skipReason: z.string().max(2_000).optional(),
-})
-const stepUpdates = stepUpdate.partial().extend({
-  updates: z.array(stepUpdate).min(2).max(16).optional(),
-}).refine(
-  input => input.updates
-    ? input.id === undefined && input.status === undefined && input.skipReason === undefined
-    : input.id !== undefined && input.status !== undefined,
-  'Pass one step (id and status) or a list of updates.',
-)
-
-
 const childReadInput = z.object({ childRunId: id.optional(), assignmentId: id.optional() })
   .refine(input => Boolean(input.childRunId) !== Boolean(input.assignmentId), 'Pass exactly one of childRunId or assignmentId.')
 
@@ -70,7 +56,7 @@ async function readHarnessJob(ports: HarnessExecutionPorts, job: HarnessJob): Pr
   return await ports.readJob(job)
 }
 
-async function updateHarnessStep(ports: HarnessExecutionPorts, operationId: string, input: z.infer<typeof stepUpdate>) {
+async function updateHarnessStep(ports: HarnessExecutionPorts, operationId: string, input: RunPlanUpdate) {
   let state: HarnessSnapshot
   try {
     state = await ports.apply(operationId, { type: 'transition_step', ...input })
@@ -141,9 +127,12 @@ export function createHarnessControlTools(ports: HarnessExecutionPorts) {
     harness_update_step: tool({
       description: 'Update a plan step by ID. Mark it running when you start it and done after you finish. '
         + 'Pass updates to group multiple justified changes in order. If one fails, earlier changes stay applied.',
-      inputSchema: stepUpdates,
+      inputSchema: runPlanUpdateSchema,
       execute: async ({ updates, ...input }, { toolCallId }) => {
-        if (!updates) return updateHarnessStep(ports, `control:${toolCallId}`, stepUpdate.parse(input))
+        if (!updates) {
+          if (input.id === undefined || input.status === undefined) throw new Error('Pass a step ID and status.')
+          return updateHarnessStep(ports, `control:${toolCallId}`, { ...input, id: input.id, status: input.status })
+        }
         const applied = []
         for (const [index, update] of updates.entries()) {
           const result = await updateHarnessStep(ports, `control:${toolCallId}:${index}`, update)

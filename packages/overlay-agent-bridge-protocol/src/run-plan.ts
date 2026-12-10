@@ -1,7 +1,24 @@
+import { z } from 'zod'
+
 /** The plan a run shows the person. Private threads keep it in the results of their plan tools. */
 export const RUN_PLAN_STATUSES = ['pending', 'running', 'blocked', 'done', 'skipped'] as const
 export type RunPlanStatus = (typeof RUN_PLAN_STATUSES)[number]
 export type RunPlanItem = { id: string; title: string; status: RunPlanStatus }
+
+const planStepUpdate = z.object({
+  id: z.string().min(1).max(256),
+  status: z.enum(RUN_PLAN_STATUSES),
+  skipReason: z.string().max(2_000).optional(),
+})
+export const runPlanUpdateSchema = planStepUpdate.partial().extend({
+  updates: z.array(planStepUpdate).min(2).max(16).optional(),
+}).refine(
+  input => input.updates
+    ? input.id === undefined && input.status === undefined && input.skipReason === undefined
+    : input.id !== undefined && input.status !== undefined,
+  'Pass one step (id and status) or a list of updates.',
+)
+export type RunPlanUpdate = z.infer<typeof planStepUpdate>
 
 const PLAN_PARTS = new Set(['tool-harness_set_plan', 'tool-harness_update_step'])
 
