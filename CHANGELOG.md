@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Overlay Desktop 0.12.2 bundles Agent Host 0.13.1 for the updated This Computer harness.
+
 - This Computer threads can batch plan updates, send smaller command excerpts, and check the result before finishing substantial tool work. The cloud and local harnesses share their verification and cache rules.
 
 - Fix context summaries and long replies failing on subscription models (such as Claude through your own subscription): a response that stopped at its output limit was treated as a provider error. It now ends as a normal cut-off, so summaries are trimmed and kept, and replies continue where they stopped.
