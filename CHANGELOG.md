@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Adds the plan for switching a thread between the cloud and this computer at any point, with the owner's decisions: it stays one thread, Free workspaces run threads only on the computer, and moving to the cloud replaces the computer's copy (`internal/plans/MID_THREAD_CLOUD_LOCAL_PLAN.md`). Nothing in the app changes yet.
 - The Chief's details panel says "Personal chief of staff · Pinned" once under its name instead of repeating it with your name and an extra sentence, the Default model button in Settings → General fits inside its card instead of running past the edge, and a note's + and drag handles are centred in their boxes and sit on one vertical line for every block, list items included.
 - Tasks an agent proposes now show under the reply that proposed them, as a "Proposed N tasks" row that opens each one in Work, so a reply saying it proposed tasks shows them. The Get started checklist now checks a step only when it is really done, not when it is clicked, and the composer no longer sits 30px high above an empty row in threads.
 - The proactive agents plan and its mockup are deleted now that the feature shipped; its two open items moved to `todos.md`.
