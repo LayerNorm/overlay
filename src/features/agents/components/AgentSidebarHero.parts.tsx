@@ -54,7 +54,7 @@ export function AgentSidebarHero({
     titleText: name,
     subtitle: (
       <div className="space-y-1">
-      {agent && isChief(agent) ? <p className="text-xs text-(--muted)">{agent.agentRole === 'personal_chief' ? `${agent.createdByDisplayName || 'Member'} · ` : ''}{chiefRoleLabel(agent)}</p> : null}
+      {agent && isChief(agent) ? <p className="text-xs text-(--muted)">{chiefRoleLabel(agent)} · Pinned</p> : null}
       {readOnly ? <p className="text-[13px] text-(--muted)">{agent?.description}</p> : (
       <InlineEditor
         ariaLabel="Edit agent description"

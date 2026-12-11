@@ -12,7 +12,6 @@ import {
   getEnabledToolGroupCount,
 } from './AgentSidebarDetails.parts'
 import type { useAgentEditorController } from './AgentEditorPage'
-import { chiefRoleLabel, isChief } from '@/shared/agents/chief-identity'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { AgentCheckInSetting, useAgentCheckIn } from './AgentCheckInSetting'
 
@@ -108,12 +107,6 @@ export function AgentSidebarDetails({
 
   return (
     <div className="space-y-[22px]">
-      {editor.agent && isChief(editor.agent) ? (
-        <div className="space-y-2 text-xs text-(--muted)">
-          <p>{chiefRoleLabel(editor.agent)} · Pinned</p>
-          {editor.agent.agentRole === 'personal_chief' ? <p>Your Chief lives in Personal, only for you. Its name and avatar are the same in every workspace.</p> : null}
-        </div>
-      ) : null}
       {saveFailed ? (
         <p className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400" role="alert">
           Couldn&apos;t save
