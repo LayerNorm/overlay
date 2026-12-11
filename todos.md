@@ -5,6 +5,15 @@
 - [ ] **Find out why each cloud Computer call takes about 4 seconds** (added 2026-11-30). On a preview, a 2 ms command started about 4 seconds after the one before it. Measure each part: access checks (`authorized-tools.ts`, `native-tool-steps.ts`), the Workflow step, the Computer lease, and the provider starting the command and checking for its result (Box checks every 750 ms, `packages/overlay-sandbox-runtime/src/box.ts`). Don't weaken access checks. Background: Phase 4 in `internal/plans/CODING_TOOLS_PLAN.md`.
 - [ ] **Try codemode: agents write a short script that calls their tools** (added 2026-12-02). Like [pi's `codemode`](https://docs.pi.dev/latest/cli#tools), a script in a sandbox (pi uses QuickJS) calls tools, MCP tools included, runs them in parallel, and filters large output so only the result reaches the model. This saves calls and context, and lets people and agents build their own workflows from existing tools. Every call inside a script must still go through the same access checks, approvals, locks and billing as a direct call. Background: `internal/plans/CODING_AGENT_PARITY_PLAN.md`.
 
+## Moving threads between the cloud and a computer
+
+Shipped in PR 779: `internal/develop/private-threads.md` ("Moving a thread").
+
+- [ ] **Publish the Agent Host and desktop releases that carry the computer side** (added 2026-12-11). Only after the owner tries the local build: Agent Host on npm first, then the desktop pin, then the desktop release (the "Releases" section of `private-threads.md`).
+- [ ] **Check a computer thread's model call on a real build** (added 2026-12-11). Preview QA couldn't: Vercel protection answers the host's model calls with 401 on previews. QA confirmed that the host received all of the earlier text.
+- [ ] **Keep file versions when a folder mirror replaces a changed file** (added 2026-12-11). Today a mirror back to Files may make new file rows instead.
+- [ ] **Delete a synced thread's earlier cloud parts when it is deleted on the computer** (added 2026-12-11). Today they stay hidden in Convex.
+
 ## Proactive agents
 
 Shipped in PR 777: `internal/develop/interface-design.md` (Work, Daily check-in) and `internal/develop/tool-catalog.md`.
