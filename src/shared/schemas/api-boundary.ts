@@ -337,6 +337,13 @@ export const webApiBoundaryDefinitions = [
     publicReference: false,
   },
   {
+    method: 'POST', path: '/api/v1/agent-environments/{environmentId}/copy-from-files', routePath: '/api/v1/agent-environments/[environmentId]/copy-from-files',
+    pattern: /^\/api\/v1\/agent-environments\/[^/]+\/copy-from-files$/,
+    schema: { json: z.object({ folderId: z.string().min(1).max(200) }).strict(), response: UnknownResponse },
+    summary: 'Copy an Overlay Files folder onto your own connected Mac when moving a thread there', tag: 'Agent environments',
+    publicReference: false,
+  },
+  {
     method: 'GET', path: '/api/v1/github/repositories', schema: { query: EmptyQuery, response: UnknownResponse },
     summary: 'List repositories the workspace GitHub App installations can reach', tag: 'Agent environments',
     publicReference: false,
@@ -820,6 +827,12 @@ export const webApiBoundaryDefinitions = [
     method: 'POST', path: '/api/v1/private-threads/model-access',
     schema: { json: PrivateThreadAccessRequest, response: UnknownResponse },
     summary: 'Get a short-lived token for Overlay-billed model calls in one private thread turn on Overlay Desktop', tag: 'MCP access',
+    publicReference: false,
+  },
+  {
+    method: 'POST', path: '/api/v1/private-threads/earlier',
+    schema: { json: z.object({ workspaceId: z.string().min(1).max(256), conversationId: z.string().min(1).max(256) }).strict(), response: UnknownResponse },
+    summary: 'Read your own cloud thread\'s messages for Overlay Desktop when moving it to your computer', tag: 'MCP access',
     publicReference: false,
   },
   { method: 'POST', path: '/api/v1/providers/connections/test', schema: { json: ProviderConnectionTestRequest }, summary: 'Test a model provider connection and discover models', tag: 'Model Providers' },
