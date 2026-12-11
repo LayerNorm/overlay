@@ -98,6 +98,13 @@ export function AgentProfileSheet({
 
           <Group
             rows={[
+              { key: 'threads', symbol: 'list.bullet', label: 'Threads', value: threadCount === undefined ? undefined : `${threadCount}`, onPress: onThreads },
+              { key: 'new', symbol: 'square.and.pencil', label: 'New thread', onPress: onNewThread },
+            ]}
+          />
+
+          <Group
+            rows={[
               { key: 'library', symbol: 'folder', label: 'Library', value: fileCount, onPress: () => setLibraryOpen((open) => !open) },
               { key: 'computer', symbol: 'desktopcomputer', label: 'Computer', value: computerValue, onPress: onWeb },
             ]}
@@ -124,8 +131,6 @@ export function AgentProfileSheet({
           <Group
             title="This thread"
             rows={[
-              { key: 'threads', symbol: 'list.bullet', label: 'All threads', value: threadCount === undefined ? undefined : `${threadCount}`, onPress: onThreads },
-              { key: 'new', symbol: 'square.and.pencil', label: 'New thread', onPress: onNewThread },
               { key: 'archive', symbol: archived ? 'tray.and.arrow.up' : 'archivebox', label: archived ? 'Unarchive thread' : 'Archive thread', onPress: onArchive },
             ]}
           />

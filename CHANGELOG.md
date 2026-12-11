@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- On iPhone, an agent thread's header no longer has its own Threads button; Threads and New thread are now the first options when you tap the agent's name, so the header is less crowded.
 - A thread can now move between the cloud and your computer at any point, not only before its first message: it stays one thread, with the earlier part shown above a short status line, a Files folder is copied down to the computer (and a computer folder synced up to Files first, after asking), and Sync turns on when it moves to the computer. A thread moved back and forth more than once keeps all of it, and old links open where it is now.
 - Removed the finished plan for moving threads mid-thread and moved what is left (the desktop release, folder versions and deleting earlier cloud parts) to `todos.md`. Free workspaces run threads only on the computer, so choosing Cloud there opens the plans; the computer side needs the next desktop release.
 - The Chief's details panel says "Personal chief of staff · Pinned" once under its name instead of repeating it with your name and an extra sentence, the Default model button in Settings → General fits inside its card instead of running past the edge, and a note's + and drag handles are centred in their boxes and sit on one vertical line for every block, list items included.
