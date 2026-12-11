@@ -75,7 +75,7 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
     [results],
   )
   const transcript = useMemo(() => ({ messages: privateTranscript(messages, false), room: null, privateThread: null }), [messages])
-  const computer = copy.computerName ?? 'the computer it runs on'
+  const computer = copy.computerName ?? 'another computer'
 
   const cloudAllowed = useQuery(api.agents.threadMoves.cloudAllowed, { workspaceId })
   const startCloudThread = async () => {
