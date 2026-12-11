@@ -72,7 +72,8 @@ each move makes a new place for the thread and links the two.
      session, and the host saves it as the thread's opening summary and its `continues` column.
   3. `threadMoves.moveToComputer` marks the conversation `movedToComputer`. From then on
      `startAgentTurn` refuses it (`THREAD_MOVED_TO_COMPUTER`), the thread list hides it, and opening it goes to the
-     synced copy or says where it went.
+     synced copy or says where it went. Because it is no longer listed, the agent page's thread check
+     (`useAgentThreadScope`) asks `threadMoves.forConversation` before refusing an old link.
   4. Sync turns on (thread and folder when a folder came down, with the manifest so mirroring updates the same files).
      The person can turn it off; the earlier cloud messages still show on the computer.
 - **This computer → cloud** (`useLocalThreadSync().moveToCloud`): a thread with a folder on the computer asks first,
@@ -82,8 +83,15 @@ each move makes a new place for the thread and links the two.
 - **Free has no cloud threads.** `startAgentTurn` refuses cloud agent turns on Free (`workspace_execution_required`,
   shown as **Choose a plan**), `moveToCloud` refuses with `CLOUD_THREADS_NEED_PLAN`, and choosing Cloud anywhere opens
   the plans (`threadMoves.cloudAllowed`).
-- **Not yet:** a round trip (cloud → computer → cloud) makes a third conversation instead of returning to the first;
-  folder version history isn't kept when a mirror replaces a changed file.
+- **Moving more than once** (`convex/agents/threadChain.ts`): each move still starts a new place, linked to the last
+  (a cloud thread's `continuedFrom`, a copy's `continuesConversationId`). Walking those links gives the whole thread:
+  every place shows all earlier parts in order with a status line at each move (`threadMoves.history`,
+  `EarlierParts`), each agent is given all of it (`earlierTextByServer`, `transcriptByServer`), an old link opens the
+  newest place (`forConversation`), and deleting the thread deletes every place. We chose links over splicing the
+  computer's messages back into the first cloud thread: each place keeps one transcript store, and the person sees one
+  thread either way.
+- **Not yet:** folder version history isn't kept when a mirror replaces a changed file. Deleting a synced thread on
+  the computer leaves its earlier cloud part hidden in Convex.
 
 ## Sync
 

@@ -22,8 +22,20 @@ test('out-of-scope and missing agent links fail closed even with a conversation 
 test('only the member\'s own thread with the agent verifies', () => {
   const bundle = { threads: [{ conversationId: 'mine' }] }
   assert.deepEqual(state({ bundle }), { allowed: true, pending: false, error: null })
-  assert.deepEqual(state({ bundle, conversationId: 'someone-elses' }),
+  assert.deepEqual(state({ bundle, conversationId: 'someone-elses', moved: null }),
     { allowed: false, pending: false, error: 'This thread is not available for this agent.' })
   assert.deepEqual(state({ bundle: null }),
+    { allowed: false, pending: false, error: 'This thread is not available for this agent.' })
+})
+
+test('the member\'s own thread that moved to a computer still opens, so it can send them on', () => {
+  const bundle = { threads: [{ conversationId: 'mine' }] }
+  const movedToComputer = { at: 1 }
+  assert.deepEqual(state({ bundle, conversationId: 'moved' }), { allowed: false, pending: true, error: null })
+  assert.deepEqual(state({ bundle, conversationId: 'moved', moved: { agentId: 'workspace', movedToComputer } }),
+    { allowed: true, pending: false, error: null })
+  assert.deepEqual(state({ bundle, conversationId: 'moved', moved: { agentId: 'another-agent', movedToComputer } }),
+    { allowed: false, pending: false, error: 'This thread is not available for this agent.' })
+  assert.deepEqual(state({ bundle, conversationId: 'moved', moved: { agentId: 'workspace', movedToComputer: null } }),
     { allowed: false, pending: false, error: 'This thread is not available for this agent.' })
 })

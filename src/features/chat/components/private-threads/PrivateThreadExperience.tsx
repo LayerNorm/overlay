@@ -31,7 +31,7 @@ import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { useFocusComposerOnOpen, useSlashFocusesComposer } from '../chat/useComposerFocus'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
-import { EarlierCloudMessages, MoveStatus, movedToComputerText } from './MovedThreadParts'
+import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
@@ -486,7 +486,7 @@ function MovedFromCloud({ workspaceId, conversationId, hidden, agent, computerNa
   if (!conversationId || hidden) return null
   return (
     <>
-      <EarlierCloudMessages workspaceId={workspaceId} conversationId={conversationId} agent={agent} />
+      <EarlierParts workspaceId={workspaceId} last={{ kind: 'cloud', id: conversationId }} agent={agent} />
       <MoveStatus text={movedToComputerText({ computerName, folderName: folder ? folderName(folder) : null, synced })} />
     </>
   )

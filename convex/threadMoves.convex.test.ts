@@ -3,7 +3,7 @@ import { convexTest } from 'convex-test'
 import { makeFunctionReference } from 'convex/server'
 import schema from './schema'
 import type { Id } from './_generated/dataModel'
-import { listAgentThreads } from './agents/agentThreads'
+import { deleteAgentThread, listAgentThreads } from './agents/agentThreads'
 
 /** Moving a thread between the cloud and a person's computer (internal/develop/private-threads.md, "Moving a thread"). */
 
@@ -105,7 +105,9 @@ describe('moving a cloud thread to a computer', () => {
     await as('alice').mutation(moveToComputer, { ...args, environmentId: 'mac-alice', computerName: 'Studio' })
     // It is listed on the computer now, not here.
     expect(await listed(convex)).not.toContain(String(conversationId))
-    await expect(as('alice').query(forConversation, args)).resolves.toMatchObject({ movedToComputer: { computerName: 'Studio', localThreadId: null } })
+    await expect(as('alice').query(forConversation, args)).resolves.toMatchObject({ agentId: 'atlas', movedToComputer: { computerName: 'Studio', localThreadId: null } })
+    // An old link still finds it; an id from the address bar that isn't a thread answers null, never an error.
+    await expect(as('alice').query(forConversation, { workspaceId, conversationId: 'private_9' })).resolves.toBeNull()
 
     // Sync, on by default, links the computer's thread so the moved cloud thread can open it.
     await expect(as('alice').mutation(start, { workspaceId, agentId: 'atlas', localThreadId: 'private_9', title: 'T', folderMode: 'thread', continuesConversationId: conversationId }))
@@ -195,5 +197,58 @@ describe('moving a computer thread to the cloud', () => {
   test('paid workspaces have cloud threads', async () => {
     const { as } = await seed()
     await expect(as('alice').query(cloudAllowed, { workspaceId })).resolves.toBe(true)
+  })
+})
+
+describe('a thread that moves more than once', () => {
+  const body = (id: string, role: 'user' | 'assistant', text: string) => ({ position: Number(id.slice(1)), messageId: id, body: JSON.stringify({ id, role, parts: [{ type: 'text', text }] }) })
+
+  test('stays one thread: every place shows and hands on all of it, and old links open the newest', async () => {
+    const { convex, as } = await seed()
+    // 1. Started on the computer.
+    const first = await as('alice').mutation(start, { workspaceId, agentId: 'atlas', localThreadId: 'private_a', title: 'Trip', environmentId: 'mac-alice', folderMode: 'thread' }) as Id<'localThreadCopies'>
+    await as('alice').mutation(append, { workspaceId, copyId: first, messages: [body('m0', 'user', 'Remember copper-lynx')] })
+    // 2. To the cloud.
+    const { conversationId: cloud } = await as('alice').mutation(moveToCloud, { workspaceId, copyId: first }) as { conversationId: Id<'conversations'> }
+    await convex.run(async (ctx) => { await ctx.db.insert('conversationMessages', {
+      conversationId: cloud, userId: 'alice', turnId: 'tc', role: 'user', authorKind: 'human', authorPrincipalId: 'p-alice', mode: 'act',
+      content: 'Book the train', contentType: 'text', createdAt: now,
+    } as never) })
+    // 3. Back to the computer, synced.
+    await as('alice').mutation(moveToComputer, { workspaceId, conversationId: cloud, environmentId: 'mac-alice' })
+    const second = await as('alice').mutation(start, { workspaceId, agentId: 'atlas', localThreadId: 'private_b', title: 'Trip', environmentId: 'mac-alice', folderMode: 'thread', continuesConversationId: cloud }) as Id<'localThreadCopies'>
+    await as('alice').mutation(append, { workspaceId, copyId: second, messages: [body('m0', 'user', 'Pack the bags')] })
+
+    // The computer's agent gets everything said before it, from both earlier places.
+    const handed = await convex.query(earlierText, { serverSecret: secret, workspaceId, userId: 'alice', conversationId: cloud }) as { text: string }
+    expect(handed.text).toContain('Remember copper-lynx')
+    expect(handed.text).toContain('Book the train')
+    // The computer shows both earlier places, oldest first, each with where it went next.
+    await expect(as('alice').query(fn('agents/threadMoves:history', 'query'), { workspaceId, kind: 'computer', id: String(second) })).resolves.toEqual([
+      { kind: 'computer', id: String(first), computerName: "alice's Mac", folderName: null },
+      { kind: 'cloud', id: String(cloud), computerName: "alice's Mac", folderName: null },
+      { kind: 'computer', id: String(second), computerName: "alice's Mac", folderName: null },
+    ])
+    await expect(as('bob').query(fn('agents/threadMoves:history', 'query'), { workspaceId, kind: 'computer', id: String(second) })).resolves.toBeNull()
+
+    // 4. To the cloud again: the new cloud thread's agent reads all three earlier places.
+    const { conversationId: again } = await as('alice').mutation(moveToCloud, { workspaceId, copyId: second }) as { conversationId: Id<'conversations'> }
+    const transcript = await convex.query(fn('agents/localThreadCopies:transcriptByServer', 'query'), { serverSecret: secret, conversationId: again }) as { text: string }
+    for (const said of ['Remember copper-lynx', 'Book the train', 'Pack the bags']) expect(transcript.text).toContain(said)
+    // The first cloud thread's link opens the newest one.
+    await expect(as('alice').query(forConversation, { workspaceId, conversationId: cloud }))
+      .resolves.toMatchObject({ movedToComputer: { localThreadId: null, conversationId: again } })
+    // Only the newest place is listed.
+    expect(await listed(convex)).not.toContain(String(cloud))
+    expect(await listed(convex)).toContain(String(again))
+
+    // Deleting the thread deletes every place it ran.
+    await convex.run(async (ctx) => { await deleteAgentThread(ctx, { conversationId: again, agentId: 'atlas', userId: 'alice' }) })
+    const left = await convex.run(async (ctx) => ({
+      cloud: await ctx.db.get(cloud), first: await ctx.db.get(first), second: await ctx.db.get(second),
+    }))
+    expect(left.cloud?.deletedAt).toBeDefined()
+    expect(left.first?.userId).toBe('deleted:alice')
+    expect(left.second?.userId).toBe('deleted:alice')
   })
 })

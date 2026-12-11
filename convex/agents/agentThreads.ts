@@ -9,6 +9,7 @@ import { threadPullRequestValidator } from '../lib/threadPullRequests'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { resolveThreadActivity } from '../../src/shared/agents/thread-activity'
+import { deleteEarlierPlaces } from './threadChain'
 
 type Ctx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>
 
@@ -577,13 +578,8 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
   await forgetThreadSummaries(ctx, args.conversationId)
   await ctx.db.patch(args.conversationId, { deletedAt: now, updatedAt: now })
   await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId: args.conversationId })
-  // A thread moved here from a computer owns that thread's copy, as its start: it goes with the thread.
-  if (conversation.continuedFrom) {
-    const copy = await ctx.db.get(conversation.continuedFrom)
-    if (copy?.movedTo === args.conversationId) {
-      await ctx.db.patch(copy._id, { userId: `deleted:${copy.userId}` })
-      await ctx.scheduler.runAfter(0, internal.agents.localThreadCopies.finishDeleting, { copyId: copy._id })
-    }
-  }
+  // A thread that moved here owns every place it ran before (its start on a computer, an earlier cloud part): they
+  // go with it.
+  await deleteEarlierPlaces(ctx, { kind: 'cloud', conversation }, args.userId)
   return null
 }

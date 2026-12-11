@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo } from 'react'
-import { usePaginatedQuery } from 'convex/react'
+import { Fragment, useMemo } from 'react'
+import { usePaginatedQuery, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
@@ -97,4 +97,34 @@ export function EarlierComputerMessages({ workspaceId, copyId, agent }: {
     [results],
   )
   return <EarlierRows messages={messages} agent={agent} status={status} onLoad={() => loadMore(PAGE)} />
+}
+
+/**
+ * Everything a thread said before it ran here, oldest first, up to and including `last`: a thread that moved more
+ * than once shows each part, with the line for each move between them. The caller adds the line after `last`.
+ */
+export function EarlierParts({ workspaceId, last, agent }: {
+  workspaceId: string
+  last: { kind: 'cloud' | 'computer'; id: string }
+  agent: ReplyAgent
+}) {
+  const history = useQuery(api.agents.threadMoves.history, { workspaceId, kind: last.kind, id: last.id })
+  // Until the history loads, the part this thread came from.
+  const parts = history ?? [{ ...last, computerName: null, folderName: null }]
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={`${part.kind}:${part.id}`}>
+          {part.kind === 'cloud'
+            ? <EarlierCloudMessages workspaceId={workspaceId} conversationId={part.id} agent={agent} />
+            : <EarlierComputerMessages workspaceId={workspaceId} copyId={part.id} agent={agent} />}
+          {index < parts.length - 1 ? (
+            <MoveStatus text={part.kind === 'cloud'
+              ? movedToComputerText({ computerName: part.computerName, folderName: part.folderName })
+              : movedToCloudText(part.folderName)} />
+          ) : null}
+        </Fragment>
+      ))}
+    </>
+  )
 }

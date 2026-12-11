@@ -636,6 +636,7 @@
     "convex/agents/agentThreads.ts",
     "convex/agents/localThreadCopies.ts",
     "convex/agents/machineLeases.ts",
+    "convex/agents/threadChain.ts",
     "convex/agents/threadPullRequestRefresh.ts",
     "convex/automations/automationRunner.ts",
     "convex/automations/automations.ts",

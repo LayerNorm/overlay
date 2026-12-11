@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useQuery } from 'convex/react'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
-import { EarlierComputerMessages, MoveStatus, movedToCloudText } from '../private-threads/MovedThreadParts'
+import { EarlierParts, MoveStatus, movedToCloudText } from '../private-threads/MovedThreadParts'
 import type { ReplyAgent } from '../private-threads/PrivateThreadRows'
 import type { usePrivateThreadSwitch } from '../private-threads/usePrivateThreadSwitch'
 import type { ThreadWorkControls } from './useThreadWork'
@@ -30,13 +30,14 @@ export function useThreadMoves({ enabled, workspaceId: given, conversationId, ag
   const moves = useQuery(api.agents.threadMoves.forConversation, args)
   const cloudAllowed = useQuery(api.agents.threadMoves.cloudAllowed, workspaceId ? { workspaceId } : 'skip')
   const movedTo = moves?.movedToComputer ?? null
-  const localThreadId = movedTo?.localThreadId ?? null
+  // Where the thread is now: its synced thread on a computer, or a newer cloud thread after it came back.
+  const openId = movedTo?.localThreadId ?? movedTo?.conversationId ?? null
   useEffect(() => {
-    if (!localThreadId) return
+    if (!openId) return
     const params = new URLSearchParams(window.location.search)
-    params.set('id', localThreadId)
+    params.set('id', openId)
     router.replace(`${pathname}?${params.toString()}`)
-  }, [localThreadId, pathname, router])
+  }, [openId, pathname, router])
   const earlier = moves?.earlier ?? null
   return useMemo(() => ({
     // A thread that moved here started on the computer, so its folder and where it runs are already set.
@@ -44,14 +45,14 @@ export function useThreadMoves({ enabled, workspaceId: given, conversationId, ag
     cloudNeedsPlan: cloudAllowed === false,
     earlier: earlier && workspaceId && agent ? (
       <>
-        <EarlierComputerMessages workspaceId={workspaceId} copyId={earlier.copyId} agent={agent} />
+        <EarlierParts workspaceId={workspaceId} last={{ kind: 'computer', id: earlier.copyId }} agent={agent} />
         <MoveStatus text={movedToCloudText(earlier.folderName)} />
       </>
     ) : undefined,
-    movedAway: movedTo && !movedTo.localThreadId
+    movedAway: movedTo && !openId
       ? <MoveStatus text={`Moved to ${movedTo.computerName ?? 'your computer'}. Continue it there.`} />
       : null,
-  }), [agent, cloudAllowed, earlier, messageCount, movedTo, workspaceId])
+  }), [agent, cloudAllowed, earlier, messageCount, movedTo, openId, workspaceId])
 }
 
 /** The message box, or where the thread went when it moved to a computer. */

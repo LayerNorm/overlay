@@ -6,6 +6,7 @@ import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireServerSecret } from '../lib/auth'
 import { workspacePlanTierFor } from '../billing/planTier'
 import { localThreadCopyTranscript } from '../../src/shared/agents/local-thread-copy'
+import { chainBodies, earlierPlaces, inThread, latestPlace, type Place } from './threadChain'
 
 /**
  * Moving one of the person's agent threads between the cloud and their computer, at any point
@@ -29,11 +30,6 @@ async function requireOwnThread(ctx: QueryCtx, args: { workspaceId: string; conv
 /** A message as plain words, the way the earlier part of a moved thread is shown and given to the agent. */
 function earlierMessage(row: Doc<'conversationMessages'>) {
   return { id: row._id as string, role: row.role, text: row.content, createdAt: row._creationTime }
-}
-
-/** The thread's own messages: no side threads, and only the first answer of a regenerated reply. */
-function inThread(row: Doc<'conversationMessages'>): boolean {
-  return row.threadRootMessageId === undefined && (row.variantIndex ?? 0) === 0 && row.content.trim().length > 0
 }
 
 /**
@@ -81,40 +77,95 @@ export const earlierMessages = query({
  * other devices can open it), and the synced thread from a computer it continues, which is shown above it.
  */
 export const forConversation = query({
-  args: { workspaceId: v.string(), conversationId: v.id('conversations') },
+  // Any id from the address bar: one that isn't a thread of the viewer's answers null instead of failing the page.
+  args: { workspaceId: v.string(), conversationId: v.string() },
   handler: async (ctx, args) => {
+    const conversationId = ctx.db.normalizeId('conversations', args.conversationId)
+    if (!conversationId) return null
     let found
     try {
-      found = await requireOwnThread(ctx, args)
+      found = await requireOwnThread(ctx, { workspaceId: args.workspaceId, conversationId })
     } catch {
       return null
     }
     const { viewer, conversation } = found
-    const continued = await ctx.db.query('localThreadCopies')
-      .withIndex('by_continuesConversationId', q => q.eq('continuesConversationId', conversation._id)).first()
     const earlier = conversation.continuedFrom ? await ctx.db.get(conversation.continuedFrom) : null
-    const computerName = async (environmentId: string | undefined) => {
-      if (!environmentId) return null
-      const environment = await ctx.db.query('agentEnvironments')
-        .withIndex('by_environmentId', q => q.eq('environmentId', environmentId)).unique()
-      return environment?.name ?? null
-    }
+    // Where the thread is now: an old link opens it there. A thread on a computer opens there only when synced.
+    const latest = await latestPlace(ctx, { kind: 'cloud', conversation }, viewer.userId)
     return {
+      agentId: conversation.agentId ?? null,
       movedToComputer: conversation.movedToComputer
         ? {
           at: conversation.movedToComputer.at,
-          computerName: conversation.movedToComputer.computerName ?? await computerName(conversation.movedToComputer.environmentId),
-          // The synced thread there, when Sync is on; other devices open it in place of this one.
-          localThreadId: continued && continued.userId === viewer.userId ? continued.localThreadId : null,
+          computerName: conversation.movedToComputer.computerName ?? await environmentName(ctx, conversation.movedToComputer.environmentId),
+          localThreadId: latest.kind === 'computer' ? latest.copy.localThreadId : null,
+          // It came back to the cloud since, as a newer cloud thread.
+          conversationId: latest.kind === 'cloud' && latest.conversation._id !== conversation._id ? latest.conversation._id : null,
         }
         : null,
       earlier: earlier && earlier.userId === viewer.userId && earlier.movedTo === conversation._id
         ? {
-          copyId: earlier._id, title: earlier.title, computerName: await computerName(earlier.environmentId), movedAt: conversation.createdAt,
+          copyId: earlier._id, title: earlier.title, computerName: await environmentName(ctx, earlier.environmentId), movedAt: conversation.createdAt,
           folderName: earlier.folderMode === 'folder' && earlier.filesFolderId ? earlier.folderName ?? null : null,
         }
         : null,
     }
+  },
+})
+
+async function environmentName(ctx: Pick<QueryCtx, 'db'>, environmentId: string | undefined): Promise<string | null> {
+  if (!environmentId) return null
+  const environment = await ctx.db.query('agentEnvironments')
+    .withIndex('by_environmentId', q => q.eq('environmentId', environmentId)).unique()
+  return environment?.name ?? null
+}
+
+/** A place's line in the thread's history, and the move that ended it. */
+async function historyPart(ctx: Pick<QueryCtx, 'db'>, place: Place) {
+  if (place.kind === 'cloud') {
+    const { conversation } = place
+    const folder = conversation.work?.folders?.find(entry => entry.source === 'overlay')
+    return {
+      kind: 'cloud' as const, id: conversation._id as string,
+      computerName: conversation.movedToComputer?.computerName ?? await environmentName(ctx, conversation.movedToComputer?.environmentId),
+      folderName: folder?.name ?? null,
+    }
+  }
+  const { copy } = place
+  return {
+    kind: 'computer' as const, id: copy._id as string, computerName: await environmentName(ctx, copy.environmentId),
+    folderName: copy.folderMode === 'folder' && copy.filesFolderId ? copy.folderName ?? null : null,
+  }
+}
+
+/**
+ * Every place a thread ran, up to and including the one named, oldest first, so a thread that moved more than once
+ * shows all of it (internal/develop/private-threads.md, "Moving a thread"). Each line says where the thread went
+ * next, for the status line under it. Only the person whose thread it is.
+ */
+export const history = query({
+  args: { workspaceId: v.string(), kind: v.union(v.literal('cloud'), v.literal('computer')), id: v.string() },
+  handler: async (ctx, args) => {
+    let viewer
+    try {
+      viewer = await requireNativeWorkspace(ctx, args.workspaceId)
+    } catch {
+      return null
+    }
+    let place: Place | null = null
+    if (args.kind === 'cloud') {
+      const id = ctx.db.normalizeId('conversations', args.id)
+      const conversation = id ? await ctx.db.get(id) : null
+      if (conversation && conversation.workspaceId === args.workspaceId && conversation.userId === viewer.userId
+        && conversation.deletedAt === undefined && conversation.agentId) place = { kind: 'cloud', conversation }
+    } else {
+      const id = ctx.db.normalizeId('localThreadCopies', args.id)
+      const copy = id ? await ctx.db.get(id) : null
+      if (copy && copy.workspaceId === args.workspaceId && copy.userId === viewer.userId) place = { kind: 'computer', copy }
+    }
+    if (!place) return null
+    const places = [...await earlierPlaces(ctx, place, viewer.userId), place]
+    return await Promise.all(places.map(entry => historyPart(ctx, entry)))
   },
 })
 
@@ -130,20 +181,9 @@ export const earlierTextByServer = query({
     const conversation = id ? await ctx.db.get(id) : null
     if (!conversation || conversation.deletedAt !== undefined || conversation.workspaceId !== args.workspaceId
       || conversation.userId !== args.userId || !conversation.agentId) return null
-    const bodies: string[] = []
-    // A thread that itself came from a computer starts with what was said there.
-    const earlier = conversation.continuedFrom ? await ctx.db.get(conversation.continuedFrom) : null
-    if (earlier && earlier.userId === args.userId) {
-      const rows = await ctx.db.query('localThreadCopyMessages')
-        .withIndex('by_copyId_position', q => q.eq('copyId', earlier._id)).order('desc').take(EARLIER_MESSAGES)
-      bodies.push(...rows.reverse().map(row => row.body))
-    }
-    const rows = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId', q => q.eq('conversationId', conversation._id)).order('desc').take(EARLIER_MESSAGES)
-    for (const row of rows.reverse()) {
-      if (!inThread(row)) continue
-      bodies.push(JSON.stringify({ id: row._id, role: row.role, parts: [{ type: 'text', text: row.content }] }))
-    }
+    // Everything said in the thread so far, wherever it ran: a thread that moved before carries all of it.
+    const place: Place = { kind: 'cloud', conversation }
+    const bodies = await chainBodies(ctx, [...await earlierPlaces(ctx, place, args.userId), place], EARLIER_MESSAGES)
     return { agentId: conversation.agentId, title: conversation.title, text: localThreadCopyTranscript(bodies) }
   },
 })

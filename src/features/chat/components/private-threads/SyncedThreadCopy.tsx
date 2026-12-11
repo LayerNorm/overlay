@@ -15,7 +15,7 @@ import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { privateTranscript } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
-import { EarlierCloudMessages, MoveStatus, movedToComputerText } from './MovedThreadParts'
+import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
 import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
 import type { PrivateThreadPanel } from './PrivateThreadExperience'
 
@@ -110,7 +110,7 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
               <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6">
                 {copy.continuesConversationId ? (
                   <>
-                    <EarlierCloudMessages workspaceId={workspaceId} conversationId={copy.continuesConversationId} agent={agent} />
+                    <EarlierParts workspaceId={workspaceId} last={{ kind: 'cloud', id: copy.continuesConversationId }} agent={agent} />
                     <MoveStatus text={movedToComputerText({ computerName: copy.computerName, synced: true })} />
                   </>
                 ) : null}

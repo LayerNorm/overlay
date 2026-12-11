@@ -10,6 +10,7 @@ import { workspacePlanTierFor } from '../billing/planTier'
 import { FREE_PLAN_SYNCED_THREAD_LIMIT } from '../../src/shared/billing/billing-pricing'
 import { FREE_SYNC_LIMIT } from '../../src/shared/billing/free-plan-limit-errors'
 import { CLOUD_THREADS_NEED_PLAN } from '../../src/shared/agents/thread-work'
+import { chainBodies, earlierPlaces } from './threadChain'
 import {
   LOCAL_THREAD_COPY_MAX_BODY_CHARACTERS,
   LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL,
@@ -287,8 +288,8 @@ export const transcriptByServer = query({
     const copy = await ctx.db.get(conversation.continuedFrom)
     // Only for the person whose thread it was, and never once they turned Sync off.
     if (!copy || copy.userId !== conversation.userId) return null
-    const rows = await ctx.db.query('localThreadCopyMessages')
-      .withIndex('by_copyId_position', q => q.eq('copyId', copy._id)).order('desc').take(400)
-    return { title: copy.title, computerName: await computerName(ctx, copy), text: localThreadCopyTranscript(rows.reverse().map(row => row.body)) }
+    // Everything said before, wherever it ran: a thread that moved more than once carries all of it.
+    const bodies = await chainBodies(ctx, await earlierPlaces(ctx, { kind: 'cloud', conversation }, copy.userId), 400)
+    return { title: copy.title, computerName: await computerName(ctx, copy), text: localThreadCopyTranscript(bodies) }
   },
 })

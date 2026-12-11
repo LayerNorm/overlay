@@ -24,18 +24,26 @@ export function useAgentThreadScope({ workspaceId, agentId, conversationId, dire
       : 'skip',
   )
 
+  // A thread that moved to a computer leaves the list, but its old link still opens it, so it can send the reader on.
+  const listed = Boolean(bundle?.threads.some((thread) => thread.conversationId === conversationId))
+  const moves = useQuery(
+    api.agents.threadMoves.forConversation,
+    workspaceId && conversationId && bundle && !listed ? { workspaceId, conversationId } : 'skip',
+  )
   const pullRequests = bundle?.threads.find((thread) => thread.conversationId === conversationId)?.pullRequests ?? NO_PULL_REQUESTS
-  return { ...agentThreadScopeState({ agentId, conversationId, directory, bundle }), pullRequests }
+  return { ...agentThreadScopeState({ agentId, conversationId, directory, bundle, moved: moves }), pullRequests }
 }
 
 const NO_PULL_REQUESTS: readonly WorkspaceThreadPullRequest[] = []
 
 /** The scope decision, kept pure so it can be tested without a Convex client. */
-export function agentThreadScopeState({ agentId, conversationId, directory, bundle }: {
+export function agentThreadScopeState({ agentId, conversationId, directory, bundle, moved }: {
   agentId: string | null
   conversationId: string | null
   directory: WorkspaceAgentDirectoryItem[] | null
   bundle: { threads: Array<{ conversationId: string }> } | null | undefined
+  /** For a thread not in the list: whether it is the viewer's thread with this agent that moved to a computer. */
+  moved?: { agentId: string | null; movedToComputer: unknown } | null
 }) {
   if (!conversationId) return { allowed: false, pending: false, error: null }
   const allowedAgent = Boolean(agentId && directory?.some((agent) => agent.id === agentId))
@@ -43,6 +51,8 @@ export function agentThreadScopeState({ agentId, conversationId, directory, bund
     return { allowed: false, pending: false, error: 'This agent is not available in this scope.' }
   }
   if (directory === null || bundle === undefined) return { allowed: false, pending: true, error: null }
-  const allowed = Boolean(bundle?.threads.some((thread) => thread.conversationId === conversationId))
+  if (bundle?.threads.some((thread) => thread.conversationId === conversationId)) return { allowed: true, pending: false, error: null }
+  if (bundle && moved === undefined) return { allowed: false, pending: true, error: null }
+  const allowed = Boolean(moved?.movedToComputer && moved.agentId === agentId)
   return { allowed, pending: false, error: allowed ? null : 'This thread is not available for this agent.' }
 }
