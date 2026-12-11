@@ -94,7 +94,7 @@ The contract covers removed-member payer denial. The 2% check, direct charges, s
 
 Overlay has four plans (`internal/plans/PRICING_TIERS_PLAN.md`):
 
-- **Free:** Overlay Desktop with the person's own models, 1 GB of storage, 500 memories and 100 synced threads. Personal scope only.
+- **Free:** Overlay Desktop with the person's own models, 1 GB of storage, 500 memories and 100 synced threads. Personal scope only. No cloud agent threads: `startAgentTurn` refuses them (`workspace_execution_required`) and choosing Cloud opens the plans (`convex/agents/threadMoves.ts`, `cloudThreadsAllowed`).
 - **Personal:** from $8 a month, in whole dollars up to $500. The amount is the workspace's monthly credit. Personal scope only, one person.
 - **Teams:** from $50 a month. Adds members and the workspace scope (channels, workspace agents, shared threads and connections). No seat fee.
 - **Enterprise:** self-hosted with a forward-deployed engineer, sold by talking to the founder. Billing is off there, so the tier is `unlimited`.

@@ -31,6 +31,8 @@ import type { MentionInputHandle } from '../chat-interface/MentionInput'
 import { useFocusComposerOnOpen, useSlashFocusesComposer } from '../chat/useComposerFocus'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
+import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
+import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { userMessageContent } from './private-message-files'
@@ -117,7 +119,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const { localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
-  const environmentId = useThisComputer(owner.workspaceId).environmentId
+  const thisComputer = useThisComputer(owner.workspaceId)
+  const environmentId = thisComputer.environmentId
   const sync = useLocalThreadSync({ bridge, owner, thread, environmentId, enabled: paged })
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
@@ -257,7 +260,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       ) : null,
     }
   })
-  const started = rows.length > 0
+  const started = threadStarted(rows.length, thread)
   const composer = privateComposer({ full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
@@ -273,6 +276,13 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
         } catch (error) {
           toast.error(error instanceof Error ? error.message : 'Couldn’t use that folder.')
         }
+      }}
+      onMovedToCloud={(conversationId) => {
+        // The cloud thread starts with this thread's copy; the thread on this computer goes.
+        const params = new URLSearchParams(window.location.search)
+        params.set('id', conversationId)
+        router.replace(`${window.location.pathname}?${params.toString()}`)
+        void bridge.call('localThreads.delete', { owner, threadId }).catch(NOOP)
       }}
     />
   )
@@ -345,6 +355,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             ) : null}
             <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4">
               <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6 ${started ? '' : 'justify-center'}`}>
+                <MovedFromCloud workspaceId={owner.workspaceId} conversationId={thread.continues} hidden={hasOlder} agent={agent}
+                  computerName={thisComputer.name} folder={thread.folder} synced={sync.synced} />
                 {started ? null : (
                   <ConversationEmptyHero
                     avatar={<AgentCreature agent={agent} isDefault={agent.isDefault} size={64} animated />}
@@ -452,6 +464,31 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       />
     </AppScreenShell>
     </RoomTranscriptProvider>
+  )
+}
+
+/** A thread moved here from the cloud started there, so its folder is already set. */
+function threadStarted(messageCount: number, thread: { continues?: string | null }): boolean {
+  return messageCount > 0 || Boolean(thread.continues)
+}
+
+/** The cloud part of a thread that moved here, and the line that marks the move, above its first message here. */
+function MovedFromCloud({ workspaceId, conversationId, hidden, agent, computerName, folder, synced }: {
+  workspaceId: string
+  conversationId: string | null | undefined
+  /** Older messages here aren't loaded yet. */
+  hidden: boolean
+  agent: WorkspaceAgentLike
+  computerName: string | null
+  folder: string | null
+  synced: boolean | null
+}) {
+  if (!conversationId || hidden) return null
+  return (
+    <>
+      <EarlierParts workspaceId={workspaceId} last={{ kind: 'cloud', id: conversationId }} agent={agent} />
+      <MoveStatus text={movedToComputerText({ computerName, folderName: folder ? folderName(folder) : null, synced })} />
+    </>
   )
 }
 

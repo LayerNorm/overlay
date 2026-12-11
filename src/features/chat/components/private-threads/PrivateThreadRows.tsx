@@ -92,9 +92,12 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
   )
 }
 
+/** Enough of an agent to show its replies. */
+export type ReplyAgent = Pick<WorkspaceAgentLike, 'name' | 'avatarColor' | 'avatarShape' | 'isDefault'>
+
 export function PrivateAgentMessage({ message, agent, continues, streaming, latest, onApprove, onAnswer }: {
   message: UIMessage
-  agent: WorkspaceAgentLike
+  agent: ReplyAgent
   /** The same reply as the row above, so it has no avatar or name of its own. */
   continues: boolean
   streaming: boolean

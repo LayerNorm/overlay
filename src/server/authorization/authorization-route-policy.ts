@@ -115,6 +115,10 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
     path: '/api/v1/agent-environments/:environmentId/mirror-to-files',
     methods: { POST: authenticated() },
   },
+  {
+    path: '/api/v1/agent-environments/:environmentId/copy-from-files',
+    methods: { POST: authenticated() },
+  },
   { path: '/api/v1/github/repositories', methods: { GET: authenticated() } },
   { path: '/api/v1/github/connect', methods: { GET: authenticated() } },
   { path: '/api/v1/github/callback', methods: { GET: authenticated() } },
@@ -424,6 +428,8 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
   { path: '/api/v1/mcp/private-thread', methods: { POST: authenticated() } },
   // A private thread's Overlay-billed model token: the agent lookup checks access, and the route requires a paid workspace.
   { path: '/api/v1/private-threads/model-access', methods: { POST: authenticated() } },
+  // A moved thread's earlier messages: Convex returns them only to the thread's owner.
+  { path: '/api/v1/private-threads/earlier', methods: { POST: authenticated() } },
   { path: '/api/v1/transcribe', methods: { POST: capability('tools.use') } },
   { path: '/api/v1/extensions/:extensionId/*', methods: { ALL: capability('tools.use') } },
   {

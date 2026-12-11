@@ -9,6 +9,8 @@ import { createAgentThread } from './agentThreads'
 import { workspacePlanTierFor } from '../billing/planTier'
 import { FREE_PLAN_SYNCED_THREAD_LIMIT } from '../../src/shared/billing/billing-pricing'
 import { FREE_SYNC_LIMIT } from '../../src/shared/billing/free-plan-limit-errors'
+import { CLOUD_THREADS_NEED_PLAN } from '../../src/shared/agents/thread-work'
+import { chainBodies, earlierPlaces } from './threadChain'
 import {
   LOCAL_THREAD_COPY_MAX_BODY_CHARACTERS,
   LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL,
@@ -43,6 +45,7 @@ function summary(copy: Doc<'localThreadCopies'>, computer: string | null) {
     environmentId: copy.environmentId ?? null, computerName: computer, folderMode: copy.folderMode,
     folderName: copy.folderName ?? null, filesFolderId: copy.filesFolderId ?? null,
     messageCount: copy.messageCount, updatedAt: copy.updatedAt,
+    continuesConversationId: copy.continuesConversationId ?? null, movedTo: copy.movedTo ?? null,
   }
 }
 
@@ -54,7 +57,8 @@ export const list = query({
     const copies = await ctx.db.query('localThreadCopies')
       .withIndex('by_workspaceId_userId_updatedAt', q => q.eq('workspaceId', args.workspaceId).eq('userId', viewer.userId))
       .order('desc').take(500)
-    return await Promise.all(copies.map(async copy => summary(copy, await computerName(ctx, copy))))
+    // A thread that moved to the cloud is listed there.
+    return await Promise.all(copies.filter(copy => !copy.movedTo).map(async copy => summary(copy, await computerName(ctx, copy))))
   },
 })
 
@@ -99,9 +103,16 @@ export const start = mutation({
     workspaceId: v.string(), agentId: v.string(), localThreadId: v.string(), title: v.string(),
     environmentId: v.optional(v.string()), folderMode: v.union(v.literal('thread'), v.literal('folder')),
     folderName: v.optional(v.string()),
+    /** The cloud thread this one continues, after the person moved it here. */
+    continuesConversationId: v.optional(v.id('conversations')),
   },
   handler: async (ctx, args) => {
     const viewer = await requireNativeWorkspace(ctx, args.workspaceId)
+    if (args.continuesConversationId) {
+      const continued = await ctx.db.get(args.continuesConversationId)
+      if (!continued || continued.workspaceId !== args.workspaceId || continued.userId !== viewer.userId
+        || !continued.movedToComputer) throw new ConvexError('THREAD_NOT_FOUND')
+    }
     if (args.localThreadId.length > 200 || args.agentId.length > 200) throw new ConvexError('INVALID_THREAD')
     const title = args.title.trim().slice(0, 200) || 'New thread'
     const existing = await ctx.db.query('localThreadCopies')
@@ -109,7 +120,10 @@ export const start = mutation({
     const now = Date.now()
     if (existing) {
       if (existing.workspaceId !== args.workspaceId) throw new ConvexError('THREAD_NOT_FOUND')
-      await ctx.db.patch(existing._id, { title, folderMode: args.folderMode, folderName: args.folderName?.slice(0, 255), updatedAt: now })
+      await ctx.db.patch(existing._id, {
+        title, folderMode: args.folderMode, folderName: args.folderName?.slice(0, 255), updatedAt: now,
+        ...(args.continuesConversationId ? { continuesConversationId: args.continuesConversationId } : {}),
+      })
       return existing._id
     }
     // Free syncs a limited number of threads per person in the workspace. Copies are deleted when Sync is turned off,
@@ -131,6 +145,7 @@ export const start = mutation({
       workspaceId: args.workspaceId, userId: viewer.userId, agentId: args.agentId, localThreadId: args.localThreadId, title,
       ...(args.environmentId ? { environmentId: args.environmentId } : {}),
       folderMode: args.folderMode, ...(args.folderName ? { folderName: args.folderName.slice(0, 255) } : {}),
+      ...(args.continuesConversationId ? { continuesConversationId: args.continuesConversationId } : {}),
       messageCount: 0, createdAt: now, updatedAt: now,
     })
   },
@@ -198,6 +213,8 @@ export const stop = mutation({
   args: { workspaceId: v.string(), copyId: v.id('localThreadCopies') },
   handler: async (ctx, args) => {
     const { copy } = await requireCopy(ctx, args.workspaceId, args.copyId)
+    // A copy whose thread moved to the cloud is that cloud thread's start: it stays until that thread is deleted.
+    if (copy.movedTo) return null
     // Other devices stop showing it at once, even while its messages are still being deleted.
     await ctx.db.patch(copy._id, { userId: `deleted:${copy.userId}` })
     await deleteCopy(ctx, copy._id)
@@ -225,6 +242,41 @@ export const continueInCloud = mutation({
   },
 })
 
+/**
+ * The thread on the person's computer continues in the cloud (internal/develop/private-threads.md, "Moving a thread"):
+ * one new cloud thread, whose start is this copy. With "Thread and folder", the folder's copy in Files becomes the
+ * cloud thread's folder. The copy then belongs to the cloud thread; the desktop app deletes the thread on the computer.
+ * Free has no cloud threads.
+ */
+export const moveToCloud = mutation({
+  args: { workspaceId: v.string(), copyId: v.id('localThreadCopies'), requireFolder: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const { viewer, copy } = await requireCopy(ctx, args.workspaceId, args.copyId)
+    if (copy.movedTo) {
+      const moved = await ctx.db.get(copy.movedTo)
+      if (moved && moved.deletedAt === undefined) return { conversationId: copy.movedTo, agentId: copy.agentId }
+    }
+    if (await workspacePlanTierFor(ctx, args.workspaceId) === 'free') throw new ConvexError(CLOUD_THREADS_NEED_PLAN)
+    if (args.requireFolder && !copy.filesFolderId) throw new ConvexError('THREAD_MOVE_FOLDER_UNSYNCED')
+    const { conversationId } = await createAgentThread(ctx, {
+      workspaceId: args.workspaceId, agentId: copy.agentId, userId: viewer.userId, title: copy.title,
+    })
+    const folderId = copy.filesFolderId ? ctx.db.normalizeId('files', copy.filesFolderId) : null
+    const folder = folderId ? await ctx.db.get(folderId) : null
+    await ctx.db.patch(conversationId, {
+      continuedFrom: copy._id,
+      // Saved on purpose, even without a folder, so the desktop app doesn't move the new thread back to the computer.
+      work: {
+        computer: { kind: 'cloud' },
+        folders: folder && folder.type === 'folder' && folder.deletedAt === undefined
+          ? [{ source: 'overlay', fileId: folder._id, name: folder.name }] : [],
+      },
+    })
+    await ctx.db.patch(copy._id, { movedTo: conversationId, updatedAt: Date.now() })
+    return { conversationId, agentId: copy.agentId }
+  },
+})
+
 /** For a cloud thread that continues a synced one: that thread's text, for the agent's instructions. */
 export const transcriptByServer = query({
   args: { serverSecret: v.string(), conversationId: v.string() },
@@ -236,8 +288,8 @@ export const transcriptByServer = query({
     const copy = await ctx.db.get(conversation.continuedFrom)
     // Only for the person whose thread it was, and never once they turned Sync off.
     if (!copy || copy.userId !== conversation.userId) return null
-    const rows = await ctx.db.query('localThreadCopyMessages')
-      .withIndex('by_copyId_position', q => q.eq('copyId', copy._id)).order('desc').take(400)
-    return { title: copy.title, computerName: await computerName(ctx, copy), text: localThreadCopyTranscript(rows.reverse().map(row => row.body)) }
+    // Everything said before, wherever it ran: a thread that moved more than once carries all of it.
+    const bodies = await chainBodies(ctx, await earlierPlaces(ctx, { kind: 'cloud', conversation }, copy.userId), 400)
+    return { title: copy.title, computerName: await computerName(ctx, copy), text: localThreadCopyTranscript(bodies) }
   },
 })

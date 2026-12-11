@@ -62,6 +62,17 @@ export class AgentEnvironmentsClient {
     )
   }
 
+  /**
+   * Moving a cloud thread to the person's own Mac: copies its Files folder into `~/Overlay Files/<name>` there. The
+   * manifest lets Sync update the same Overlay files.
+   */
+  copyFromFiles(workspaceId: string, environmentId: string, body: { folderId: string }, init?: RequestInit) {
+    return this.http.json<{ path: string; folderId: string; name: string; copied: number; skipped: string[]; manifest: Record<string, { sha256: string; fileId: string }> }>(
+      `/api/v1/agent-environments/${encodeURIComponent(environmentId)}/copy-from-files`,
+      this.http.jsonRequest(body, { ...workspaceInit(workspaceId, init), method: 'POST' }),
+    )
+  }
+
   revoke(workspaceId: string, environmentId: string, init?: RequestInit) {
     return this.http.json<{ revoked: true; environmentId: string }>(
       `/api/v1/agent-environments/${encodeURIComponent(environmentId)}/revoke`,

@@ -25,6 +25,8 @@ import type * as agents_localToolCalls from "../agents/localToolCalls.js";
 import type * as agents_machineLeases from "../agents/machineLeases.js";
 import type * as agents_providerInventory from "../agents/providerInventory.js";
 import type * as agents_settlementReconciliation from "../agents/settlementReconciliation.js";
+import type * as agents_threadChain from "../agents/threadChain.js";
+import type * as agents_threadMoves from "../agents/threadMoves.js";
 import type * as agents_threadPullRequestRefresh from "../agents/threadPullRequestRefresh.js";
 import type * as agents_threadTurns from "../agents/threadTurns.js";
 import type * as agents_threadWork from "../agents/threadWork.js";
@@ -263,6 +265,8 @@ declare const fullApi: ApiFromModules<{
   "agents/machineLeases": typeof agents_machineLeases;
   "agents/providerInventory": typeof agents_providerInventory;
   "agents/settlementReconciliation": typeof agents_settlementReconciliation;
+  "agents/threadChain": typeof agents_threadChain;
+  "agents/threadMoves": typeof agents_threadMoves;
   "agents/threadPullRequestRefresh": typeof agents_threadPullRequestRefresh;
   "agents/threadTurns": typeof agents_threadTurns;
   "agents/threadWork": typeof agents_threadWork;

@@ -17,8 +17,8 @@ import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { threadProjectInstructions } from './project-instructions'
 import { ConvexThreadWorkRepository, type FolderCopyRecord, type ThreadWorkRepository } from './ConvexThreadWorkRepository'
 import {
-  copyFolderIn, createOverlayFile, isCompleteListing, listingScript, parseListing, quote, saveFolderBack,
-  type FolderFiles, type FolderSaveSummary, type WorkMachine,
+  copyFolderIn, createOverlayFile, isCompleteListing, listingScript, parseListing, planFolderCopy, quote, readOverlayFile,
+  saveFolderBack, sha256Hex, type FolderFiles, type FolderSaveSummary, type WorkMachine,
 } from './folder-copy'
 
 /**
@@ -458,6 +458,50 @@ export async function mirrorMacFolderToFiles(args: {
       removed += 1
     }
     return { folderId: subtree.folder.id, copied, removed, skipped, manifest }
+  })
+}
+
+/**
+ * Moving a cloud thread to the person's computer (internal/develop/private-threads.md, "Moving a thread"): its folder
+ * in Overlay Files is copied into `~/Overlay Files/<name>` there, beside anything already in that folder (a name already
+ * used gets a number). Returns the folder's path and a mirror manifest, so Sync with "Thread and folder" updates the
+ * same Overlay files instead of making new ones. Only the person who connected the computer, while it is online.
+ */
+export async function copyFilesFolderToMac(args: {
+  userId: string
+  workspaceId: string
+  environmentId: string
+  folderId: string
+}, dependencies = defaults()): Promise<{ path: string; folderId: string; name: string; copied: number; skipped: string[]; manifest: FolderMirrorManifest }> {
+  const subtree = await dependencies.repository.subtree({ userId: args.userId, workspaceId: args.workspaceId, folderId: args.folderId })
+    .catch((_error: unknown) => null)
+  if (!subtree) throw new ThreadWorkError('folder_unavailable', 'That folder isn’t in Files anymore.')
+  if (subtree.truncated) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once.')
+  const access = await machineFor({ actorUserId: args.userId, workspaceId: args.workspaceId, agentId: '' }, { kind: 'mac', environmentId: args.environmentId })
+  if (!access.ok) throw new ThreadWorkError('mac_unavailable', 'That computer is offline. Open Overlay on it and try again.')
+  const run = { userId: args.userId, workspaceId: args.workspaceId, agentRunId: '', conversationId: '', agentId: '' }
+  return await access.operate(async (machine) => {
+    const plan = planFolderCopy(subtree.rows, subtree.folder.id, machine)
+    const wanted = `${machine.base}/${workDirectoryName(subtree.folder.name)}`
+    // Never write over a folder the person already has: pick the first free name.
+    const named = await machine.run(`d=${quote(wanted)}; n=1; while [ -e "$d" ]; do n=$((n+1)); d=${quote(wanted)}" $n"; done; mkdir -p -- "$d" && printf '%s' "$d"`)
+    const root = named.stdout.trim()
+    if (named.exitCode !== 0 || !root.startsWith(machine.base)) {
+      throw new ThreadWorkError('folder_unavailable', 'Couldn’t make the folder on the computer.')
+    }
+    if (plan.folders.length) {
+      const made = await machine.run(`mkdir -p -- ${plan.folders.map(folder => quote(`${root}/${folder.path}`)).join(' ')}`)
+      if (made.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'Couldn’t make the folder on the computer.')
+    }
+    const manifest: FolderMirrorManifest = {}
+    const skipped = [...plan.skipped]
+    for (const file of plan.files) {
+      const contents = await readOverlayFile(dependencies.files, run, file).catch((_error: unknown) => null)
+      if (!contents) { skipped.push(file.path); continue }
+      await machine.write([{ path: `${root}/${file.path}`, contents }])
+      manifest[file.path] = { sha256: sha256Hex(contents), fileId: file.fileId }
+    }
+    return { path: root, folderId: subtree.folder.id, name: subtree.folder.name, copied: Object.keys(manifest).length, skipped, manifest }
   })
 }
 

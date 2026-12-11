@@ -13,6 +13,8 @@ import { recordConversationEvent } from './events'
 import { resolveConversationActivityState } from '../../src/shared/chat/conversation-activity-state'
 import { assertNativeHarnessRun, assertSupportedAgentExecution, nativeRunRetiredError } from '../../src/shared/agents/native-run-retirement'
 import { assertNativeThreadWritable } from '../lib/nativeThreadCompatibility'
+import { cloudThreadsAllowed } from '../agents/threadMoves'
+import { THREAD_MOVED_TO_COMPUTER } from '../../src/shared/agents/thread-work'
 import { agentMemoryOwnerId, memoryOwnerForPlace } from '../../src/shared/agents/agent-memory'
 import { conversationIsWorkspaceContext } from '../harness/runs'
 import { stripTextualToolCalls, stripTextualToolCallsFromParts } from '../../src/shared/ai/textual-tool-calls'
@@ -946,6 +948,12 @@ export async function startAgentTurnInTransaction(
     throw new Error('MESSAGE_NOT_FOUND')
   }
   await assertNativeThreadWritable(ctx, access.conversation, trigger.threadRootMessageId ?? trigger._id)
+  // An agent thread runs in the cloud only on a paid plan, and not once it moved to the person's computer
+  // (convex/agents/threadMoves.ts). Free's refusal reads as "no paid plan", which offers Choose a plan.
+  if (access.conversation.agentId && !access.conversation.isAutomation) {
+    if (access.conversation.movedToComputer) throw new Error(THREAD_MOVED_TO_COMPUTER)
+    if (!(await cloudThreadsAllowed(ctx, args.workspaceId))) throw new Error('workspace_execution_required')
+  }
   if (args.threadRootMessageId) {
     await getMessageForThread(ctx, args.conversationId, args.threadRootMessageId)
     await assertNativeThreadWritable(ctx, access.conversation, args.threadRootMessageId)

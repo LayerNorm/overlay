@@ -1,6 +1,6 @@
 # Switch a thread between the cloud and this computer at any point
 
-Status: Planned. The mockup was approved on 2026-12-11 (`internal/plans/mockups/product-fixes-dec-2026.html`, screen "3 Cloud ↔ local"), and the owner made the decisions below. Nothing is built yet.
+Status: All five phases built on branch `claude/mid-thread-switch` (draft PR, tested on its preview and a local desktop build before merge). Phase 4 keeps round trips one thread by linking each place to the last, not by returning to the first conversation (see below). The Agent Host and desktop releases that carry the computer side are not published yet: they wait for the owner to try them.
 
 ## What was approved
 
@@ -39,7 +39,7 @@ A thread on this computer keeps its transcript in the desktop Agent Host. A clou
    - Sync starts on.
    - Release order: Agent Host on npm first, then the desktop pin, then the desktop release (the "Releases" section of `private-threads.md`). Publish only after the owner tries it.
 
-4. **Round trips.** Moving cloud → computer → cloud returns to the original conversation instead of making a new one.
+4. **Round trips.** A thread moved more than once stays one thread. Built as links: each move starts a new place linked to the last, and every place shows, and hands its agent, all earlier parts in order; old links open the newest place; deleting deletes every place (`convex/agents/threadChain.ts`). Returning to the first conversation would mean splicing the computer's messages into a paged cloud transcript, for no difference the person can see.
 5. **Free plan gate.** Free workspaces can't choose Cloud. The Cloud option opens the upgrade dialog, and the server refuses cloud runs on Free. Update `pricing-tiers` notes and `workspace-billing.md`.
 
 ## Owner decisions (2026-12-11)

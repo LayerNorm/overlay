@@ -1,8 +1,8 @@
 'use client'
 
-import { openSettings } from '@/shared/app/settings-location'
+import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Cloud, Folder, Github, Laptop, X } from 'lucide-react'
+import { Folder, Github, Laptop, X } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
 import { folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
 import type { ThreadWorkControls } from './useThreadWork'
@@ -87,11 +87,17 @@ function folderRowsFor(controls: ThreadWorkControls) {
   }
 }
 
-export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, switching = false }: {
+const NOOP = () => {}
+
+export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, onMoveToComputer, cloudNeedsPlan = false, switching = false }: {
   controls: ThreadWorkControls
   conversationId: string
   /** This computer: turns this new thread into one that runs on this computer (internal/develop/private-threads.md). */
   onMakePrivate?: () => void
+  /** This computer, after the first message: the thread moves there and continues ("Moving a thread"). */
+  onMoveToComputer?: () => void
+  /** Free: Cloud opens the plans. */
+  cloudNeedsPlan?: boolean
   switching?: boolean
 }) {
   const folderRows = folderRowsFor(controls)
@@ -109,12 +115,31 @@ export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, swit
   if (!controls.ready) return null
   const usesComputer = computer.kind === 'mac' ? controls.computerName ?? 'your computer' : null
 
+  const chooseCloud = () => {
+    if (cloudNeedsPlan) openSettings(UPGRADE_SETTINGS)
+    else controls.chooseCloud()
+  }
+
   if (started || controls.readOnly) {
-    // On the web a started thread shows only its folder and computer; the desktop app also shows where it runs.
+    // On the web a started thread shows only its folder and computer; the desktop app also shows where it runs, and
+    // can move it to this computer.
     if (!desktop && !folder && !usesComputer) return null
+    const canMove = Boolean(options?.localComputer && onMoveToComputer && !controls.readOnly)
     return (
       <>
-        {desktop ? <Fixed><Cloud size={12} strokeWidth={1.75} className="shrink-0" /><span className="truncate">Cloud</span></Fixed> : null}
+        {desktop ? (
+          <RunsOnMenu
+            label={switching ? 'Moving…' : 'Cloud'}
+            local={false}
+            disabled={switching || !canMove}
+            computerName={thisComputer.name}
+            canRunHere={canMove}
+            hasCloud
+            onThisComputer={() => onMoveToComputer?.()}
+            onCloud={NOOP}
+            onSettings={() => openSettings('/app/settings?section=computers')}
+          />
+        ) : null}
         {usesComputer ? <Fixed><Laptop size={12} strokeWidth={1.75} className="shrink-0" /><span className="truncate">Uses {usesComputer}</span></Fixed> : null}
         {folder || desktop ? <Fixed><FolderIcon folder={folder} size={12} /><span className="truncate">{folder ? folderLabel(folder) : 'No folder'}</span></Fixed> : null}
         <span className="flex-1" />
@@ -147,8 +172,9 @@ export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, swit
         computerName={thisComputer.name}
         canRunHere={canRunHere}
         hasCloud={Boolean(options?.cloud)}
+        cloudNeedsPlan={cloudNeedsPlan}
         onThisComputer={() => onMakePrivate?.()}
-        onCloud={controls.chooseCloud}
+        onCloud={chooseCloud}
         onSettings={() => openSettings('/app/settings?section=computers')}
       />
       <FolderMenu

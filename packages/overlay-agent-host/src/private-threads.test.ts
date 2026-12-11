@@ -721,3 +721,37 @@ test('the plan is sent word for word once older messages are summarized, however
     assert.equal(prompts.at(-1)!.match(/Ship the exact thing/g)?.length, 1)
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
+
+test('a thread moved here from the cloud starts with what was said there, and remembers where it came from', async () => {
+  let instructions = ''
+  const model = new MockLanguageModelV4({
+    doStream: async ({ prompt }) => {
+      instructions = prompt.filter(message => message.role === 'system').map(message => String(message.content)).join('\n')
+      const parts = reply('Continuing.')
+      return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
+    },
+  })
+  const f = await fixture(model)
+  try {
+    await f.service.handle({
+      method: 'create', owner, threadId: 'p2', agentId: 'agent-1', title: 'Launch plan', folder: f.base, model: null,
+      continues: { conversationId: 'conv-1', earlier: 'Person: Draft the launch plan\n\nAgent: Here is a draft.' },
+    })
+    const { threads } = await f.service.handle({ method: 'list', owner }) as { threads: Array<{ id: string; continues?: string | null; title: string }> }
+    assert.deepEqual(threads.find(thread => thread.id === 'p2'), { ...threads.find(thread => thread.id === 'p2'), continues: 'conv-1', title: 'Launch plan' })
+    assert.equal(threads.find(thread => thread.id === 'p1')?.continues, null)
+    assert.match(f.store.summary('p2')?.summary ?? '', /started in the cloud[\s\S]*Draft the launch plan/)
+    await f.service.handle({
+      method: 'send', owner, threadId: 'p2', turnId: 'turn-moved', input: { message: { id: 'u-moved', text: 'Keep going' } },
+      model: { provider: 'anthropic', modelId: 'claude-test', apiKey: 'sk-test' },
+      agent: { name: 'Atlas', instructions: 'Be brief.' }, roots: [f.base], approvalMode: 'ask',
+    })
+    await new Promise(resolve => setTimeout(resolve, 200))
+    assert.match(instructions, /Here is a draft\./)
+    // Too much text is refused rather than cut.
+    await assert.rejects(f.service.handle({
+      method: 'create', owner, threadId: 'p3', agentId: 'agent-1', title: 'x', folder: f.base, model: null,
+      continues: { conversationId: 'conv-2', earlier: 'x'.repeat(100_001) },
+    }))
+  } finally { await f.cleanup() }
+})

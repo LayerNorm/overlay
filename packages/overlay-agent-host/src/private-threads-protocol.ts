@@ -23,6 +23,12 @@ export const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
 /** Marks a host whose new messages can carry images. */
 export const THREAD_FILES_FEATURE = 'overlay-private-thread-files'
 
+/** Marks a host that can create a thread continuing a cloud thread (`create` with `continues`). */
+export const THREAD_MOVES_FEATURE = 'overlay-private-thread-moves'
+
+/** The most of a cloud thread's words a thread moved here starts with. Overlay sends at most 60,000. */
+export const MAX_EARLIER_CHARACTERS = 100_000
+
 export type PrivateUIMessage = UIMessage
 export type PrivateThreadOwner = { userId: string; workspaceId: string }
 export type PrivateThread = PrivateThreadOwner & {
@@ -32,6 +38,8 @@ export type PrivateThread = PrivateThreadOwner & {
   folder: string | null
   /** `provider/model`, for example `anthropic/claude-sonnet-4-5`. */
   model: string | null
+  /** The person's cloud thread this one continues, after they moved it to this computer. */
+  continues?: string | null
   createdAt: number
   updatedAt: number
 }
@@ -170,6 +178,14 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
     title: z.string().trim().min(1).max(200),
     folder: folder.nullable(),
     model: z.string().trim().min(1).max(200).nullable(),
+    /**
+     * The cloud thread this one continues, and what was said there, which the desktop app read from Overlay with its
+     * own session. Never from the page.
+     */
+    continues: z.object({
+      conversationId: id,
+      earlier: z.string().max(MAX_EARLIER_CHARACTERS),
+    }).strict().optional(),
   }).strict(),
   z.object({
     method: z.literal('send'),

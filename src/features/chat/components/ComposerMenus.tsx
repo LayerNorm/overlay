@@ -159,13 +159,15 @@ export function PlusMenu({ files, memory, tools, extra, onAttach, onMention, onT
   )
 }
 
-export function RunsOnMenu({ label, local, disabled, computerName, canRunHere, hasCloud, onThisComputer, onCloud, onSettings }: {
+export function RunsOnMenu({ label, local, disabled, computerName, canRunHere, hasCloud, cloudNeedsPlan = false, onThisComputer, onCloud, onSettings }: {
   label: string
   local: boolean
   disabled: boolean
   computerName: string | null
   canRunHere: boolean
   hasCloud: boolean
+  /** Free: choosing Cloud opens the plans instead. */
+  cloudNeedsPlan?: boolean
   onThisComputer(): void
   onCloud(): void
   onSettings(): void
@@ -173,9 +175,10 @@ export function RunsOnMenu({ label, local, disabled, computerName, canRunHere, h
   return (
     <ComposerMenu trigger={<ComposerMenuChip Icon={local ? Laptop : Cloud} label={label} name="Where this thread runs" disabled={disabled} />}>
       <ComposerMenuRow Icon={Laptop} label="This computer" selected={local} disabled={!canRunHere} onSelect={onThisComputer}
-        info={canRunHere ? `Runs on ${computerName ?? 'this computer'}. You can only continue the thread here.` : 'Turn on Local computer in the agent’s settings.'} />
-      <ComposerMenuRow Icon={Cloud} label="Cloud" selected={!local} onSelect={onCloud}
-        info={hasCloud ? 'Runs in the cloud. You can continue the thread on any device.' : 'Turn on Cloud computer in the agent’s settings.'} />
+        info={canRunHere ? `Continues on ${computerName ?? 'this computer'}. With Sync on, you can read it on any device.` : 'Turn on Local computer in the agent’s settings.'} />
+      <ComposerMenuRow Icon={Cloud} label="Cloud" note={cloudNeedsPlan ? 'Paid plan' : undefined} selected={!local} onSelect={onCloud}
+        info={cloudNeedsPlan ? 'Cloud threads need a paid plan. Choose one to run threads in the cloud.'
+          : hasCloud ? 'Continues in the cloud, on any device.' : 'Turn on Cloud computer in the agent’s settings.'} />
       <ComposerMenuRow Icon={Settings} label="Computers" onSelect={onSettings} />
     </ComposerMenu>
   )

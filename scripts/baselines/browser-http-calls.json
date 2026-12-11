@@ -2,6 +2,9 @@
   "account.desktopLinkResponse": [
     "src/app/app/account/account-handoffs.ts"
   ],
+  "agentEnvironments.copyFromFiles": [
+    "src/features/chat/components/private-threads/usePrivateThreadSwitch.ts"
+  ],
   "agentEnvironments.mirrorToFiles": [
     "src/features/chat/components/private-threads/useLocalThreadSync.ts"
   ],
@@ -184,6 +187,7 @@
     "src/features/integrations/components/IntegrationsView.tsx"
   ],
   "integrations.get": [
+    "src/app/_components/onboarding/OnboardingChecklist.tsx",
     "src/app/_components/onboarding/OnboardingTools.tsx",
     "src/features/chat/components/chat/useGeneratedUiConnectorActions.ts",
     "src/features/integrations/components/IntegrationsView.tsx"

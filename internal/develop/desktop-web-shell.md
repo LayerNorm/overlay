@@ -101,7 +101,9 @@ agent's provider connection or Overlay's metered models. The app starts the bund
 `overlay-agent-host private` over Node.js IPC, keeps keys in the keychain, hands the host only what one run needs, and
 relays the reply stream as `localThreads.chunk` events. With `localThreadPages`, threads are read in pages and a send
 carries only what is new; the app offers it only when the bundled host does, and still answers the older calls. Settings → Desktop has a Model keys section; subscriptions are
-connected once, in Settings → Providers. `internal/develop/private-threads.md` has the contract and rules.
+connected once, in Settings → Providers. With `threadMoves` (bundled host `overlay-private-thread-moves`), a started
+cloud thread can move to this computer: `localThreads.create` takes `continues`, and the app reads the earlier messages
+itself from `/api/v1/private-threads/earlier`. `internal/develop/private-threads.md` has the contract and rules.
 First-run setup (bridge capability `localSetup`, macOS only for now) runs before the onboarding conversation for a
 new account: the server sets `desktopSetup` on `GET /api/v1/onboarding/session` when setup has not started and the
 person's only workspace is their own personal one. `DesktopOnboarding` (`src/app/_components/onboarding/desktop/`)

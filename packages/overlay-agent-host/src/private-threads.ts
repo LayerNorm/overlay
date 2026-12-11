@@ -165,8 +165,9 @@ export class PrivateThreadService {
     const now = Date.now()
     const thread = store.create({
       ...request.owner, id: request.threadId, agentId: request.agentId, title: request.title,
-      folder: request.folder, model: request.model, createdAt: now, updatedAt: now,
-    })
+      folder: request.folder, model: request.model, continues: request.continues?.conversationId ?? null,
+      createdAt: now, updatedAt: now,
+    }, request.continues ? continuedSummary(request.continues.earlier) : undefined)
     this.options.emit({ kind: 'threads', owner: request.owner })
     return { thread }
   }
@@ -565,4 +566,10 @@ export class PrivateThreadService {
 
 export function privateThreadsDatabasePath(stateDirectory: string): string {
   return join(stateDirectory, 'private-threads.sqlite')
+}
+
+/** What the agent reads first in a thread moved here from the cloud. */
+function continuedSummary(earlier: string): string | undefined {
+  if (!earlier.trim()) return undefined
+  return `This thread started in the cloud and the person moved it to this computer. What was said there:\n\n${earlier.trim()}`
 }
