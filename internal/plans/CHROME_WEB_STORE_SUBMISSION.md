@@ -1,6 +1,6 @@
 # Chrome Web Store submission
 
-Status: In progress. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is merged to `main` (fb4ef7238). The 0.4.1 Store ZIP is built and passes `bun run check`; the owner uploads it. Nothing has been submitted for review. The owner approved the privacy policy text below on 2026-12-02, and it is published as version 2026-12-02 at /privacy.
+Status: In progress. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is merged to `main` (fb4ef7238). Production allows the Store ID to frame the app (checked 2026-12-11). On 2026-12-11 the 0.4.1 Store ZIP was rebuilt from `main` (df63fe291): it passes `bun run check` and the real-Chromium browser control test (83/83), and has no `key`. The owner signs in to the dashboard, uploads it, adds the screenshots and reviewer account, and submits. Nothing has been submitted for review. The owner approved the privacy policy text below on 2026-12-02, and it is published as version 2026-12-02 at /privacy.
 
 Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and submits it for review. Never put reviewer credentials in this repository.
 
@@ -14,9 +14,9 @@ Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and sub
 | Developer account: fee, 2-Step Verification, publisher name, verified email, and an address if required | Owner | Account created; organization verification was open when last checked |
 | Upload an unpublished draft; get its ID and public key | Owner (Chrome blocks extensions on the dashboard) | Done |
 | Use that ID and key, allow that origin to frame the app, and release the web app first | Agent | Merged to `main` |
-| Upload the 0.4.1 ZIP (`bun run package`) to the same item; it adds the license file | Owner | Open |
+| Upload the 0.4.1 ZIP (`bun run package`) to the same item; it adds the license file. If the item already has 0.4.1, raise the version first | Owner | ZIP rebuilt 2026-12-11; upload open |
 | Reviewer test account and steps | Owner creates the account | Open |
-| Two screenshots (1280x800, made-up data only) | Agent | Made and sent to the owner, not uploaded |
+| Two screenshots (1280x800, made-up data only) | Agent | Made (`apps/chrome/release/store-screenshots/`, not committed), not uploaded |
 | A 440x280 tile (optional) | Agent | Open |
 | Submit with publishing held, so the launch date is ours | Owner | Open |
 

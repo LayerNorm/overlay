@@ -1,6 +1,6 @@
 # Chrome extension: full parity, and a browser agents can use
 
-Status: Approved 2026-11-28 (web-in-panel). Phase 1 (PR 738), Phase 2 and the core of Phase 3 (PR 739) are merged, and live on web and Convex. The owner tried browser control in their own Chrome and reported that it works. Sharing the current tab's title and address (PR 740) is merged and live on web. The consent the Chrome Web Store requires (PR 741) is merged and live on web. Using the Store's extension ID is implemented on `codex/chrome-store-id`, not merged or deployed (`CHROME_WEB_STORE_SUBMISSION.md`). The rest of Phase 3, and Phases 4–5, are not finished.
+Status: Approved 2026-11-28 (web-in-panel). Phase 1 (PR 738), Phase 2 and the core of Phase 3 (PR 739) are merged, and live on web and Convex. The owner tried browser control in their own Chrome and reported that it works. Sharing the current tab's title and address (PR 740) is merged and live on web. The consent the Chrome Web Store requires (PR 741) is merged and live on web. Using the Store's extension ID is merged (PR 748) and live: production allows the Store ID to frame the app. Store submission is in progress (`CHROME_WEB_STORE_SUBMISSION.md`). The rest of Phase 3, and Phases 4–5, are not finished.
 
 Mockup: `internal/plans/mockups/chrome-extension.html` (Chrome window, page consent bar, controlled-tab
 pill, and the real app at side-panel width from `built/chrome-extension-app.html`, feature `chrome-extension`; built pages are not committed).
@@ -207,7 +207,7 @@ which no server setting can skip.
 | 2. Browser channel | `browser` environment kind and `browserTools` capability; `browser` request kind; `LocalComputerService` by kind; enrollment from Settings → Browser and first run; extension key, poller, heartbeat, revoke; Settings → Browser (switch, Sites, Remove) | Implemented, not merged. Connects from Settings → Browser; the first-run card is not built |
 | 3. Tool and consent | `chrome_browser` tool, group, approvals, tool rows, exposure; executor actions restored from the old content-script actions (deleted in Phase 1, see above); agent tab groups and window; site approval bar; control pill and Stop; credential and payment refusal; downloads confirmation; console and network | Core merged (PR 739). Not built: `screenshot`, `fill_form`, `download` and its confirmation, `console`, `network`, letting an agent use one of the person's tabs |
 | 4. End-to-end QA and docs | Preview QA with the unpacked extension in Chrome: an agent run started on web and on desktop drives a real tab (consent, Stop, refusal, download); Playwright extension e2e in CI; docs below | Local Chromium test written (`apps/chrome/e2e/browser-control.mjs`, 83 checks), not in CI. Preview QA from web and desktop not done |
-| 5. Distribution | Chrome Web Store listing and review, store id in `frame-ancestors`, update channel | Consent live. Private draft uploaded; using its ID is implemented, not merged. Not submitted for review (`CHROME_WEB_STORE_SUBMISSION.md`) |
+| 5. Distribution | Chrome Web Store listing and review, store id in `frame-ancestors`, update channel | Consent live. Private draft uploaded; its ID is merged and live. Not submitted for review (`CHROME_WEB_STORE_SUBMISSION.md`) |
 
 Phase 2 and the core of Phase 3 share one PR, because neither can be used without the other.
 
