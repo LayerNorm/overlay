@@ -1,8 +1,11 @@
 'use client'
 
-import { openSettings } from '@/shared/app/settings-location'
-import type { ReactNode } from 'react'
-import { Folder, Laptop } from 'lucide-react'
+import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
+import { useState, type ReactNode } from 'react'
+import { Folder } from 'lucide-react'
+import { useQuery } from 'convex/react'
+import { ConfirmDialog } from '@overlay/ui/overlays'
+import { api } from '../../../../../convex/_generated/api'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { folderName } from '@/components/desktop/this-computer'
@@ -15,19 +18,24 @@ import { usePrivateThreadSwitch } from './usePrivateThreadSwitch'
 const NOOP = () => {}
 
 /**
- * Where the thread runs, its folder and the Sync switch, under the message box. Where it runs and its folder are fixed
- * after the first message; Sync can be turned on or off at any time.
+ * Where the thread runs, its folder and the Sync switch, under the message box. Where it runs can change at any point
+ * (internal/develop/private-threads.md, "Moving a thread"); the folder is fixed after the first message, and Sync can
+ * be turned on or off at any time.
  */
-export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder }: {
+export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder, onMovedToCloud }: {
   bridge: DesktopBridge
   thread: LocalThread
   started: boolean
   busy: boolean
   sync: ReturnType<typeof useLocalThreadSync>
   onFolder(folder: string | null): void | Promise<void>
+  /** A started thread moved to the cloud: open the cloud thread. */
+  onMovedToCloud(conversationId: string): void
 }) {
   const thisComputer = useThisComputer(thread.workspaceId)
   const switcher = usePrivateThreadSwitch(thread.workspaceId)
+  const cloudAllowed = useQuery(api.agents.threadMoves.cloudAllowed, { workspaceId: thread.workspaceId })
+  const [confirming, setConfirming] = useState(false)
   const folderLabelText = thread.folder ? folderName(thread.folder) : 'No folder'
   const fixed = (icon: ReactNode, label: string) => (
     <span title="Set when the thread started" className="inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 px-1.5 text-[11px] text-(--muted-light)">
@@ -38,30 +46,58 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
     <SyncSwitch synced={sync.synced} folder={thread.folder} canUploadFolder={Boolean(thisComputer.environmentId)} disabled={sync.changing}
       onTurnOn={(choice) => void sync.turnOn(choice)} onTurnOff={() => void sync.turnOff()} />
   )
+  const moveStarted = async () => {
+    setConfirming(false)
+    const moved = await sync.moveToCloud()
+    if (moved) onMovedToCloud(moved.conversationId)
+  }
+  const chooseCloud = () => {
+    // Free runs threads on the person's computer only.
+    if (cloudAllowed === false) {
+      openSettings(UPGRADE_SETTINGS)
+      return
+    }
+    if (!started) {
+      void switcher.moveToCloud({ agentId: thread.agentId, threadId: thread.id })
+      return
+    }
+    // A folder on this computer goes to Files first, so the cloud thread can work in it: ask before uploading it.
+    if (thread.folder) setConfirming(true)
+    else void moveStarted()
+  }
+  const runsOn = (
+    <RunsOnMenu
+      label={sync.changing && started ? 'Moving…' : 'This computer'}
+      local
+      disabled={busy || switcher.switching || sync.changing}
+      computerName={thisComputer.name}
+      canRunHere
+      hasCloud
+      cloudNeedsPlan={cloudAllowed === false}
+      onThisComputer={NOOP}
+      onCloud={chooseCloud}
+      onSettings={() => openSettings('/app/settings?section=computers')}
+    />
+  )
+  const dialog = thread.folder ? (
+    <MoveFolderToCloudDialog open={confirming} folder={folderName(thread.folder)} synced={sync.synced === true}
+      onCancel={() => setConfirming(false)} onConfirm={() => void moveStarted()} />
+  ) : null
   if (started) {
     return (
       <>
-        {fixed(<Laptop size={12} strokeWidth={1.75} className="shrink-0" />, 'This computer')}
+        {runsOn}
         {fixed(<Folder size={12} strokeWidth={1.75} className="shrink-0" />, folderLabelText)}
         <span className="flex-1" />
         {syncSwitch}
+        {dialog}
       </>
     )
   }
   const folders = thisComputer.folders.filter((path) => path !== thread.folder)
   return (
     <>
-      <RunsOnMenu
-        label="This computer"
-        local
-        disabled={busy || switcher.switching}
-        computerName={thisComputer.name}
-        canRunHere
-        hasCloud
-        onThisComputer={NOOP}
-        onCloud={() => void switcher.moveToCloud({ agentId: thread.agentId, threadId: thread.id })}
-        onSettings={() => openSettings('/app/settings?section=computers')}
-      />
+      {runsOn}
       <FolderMenu
         label={folderLabelText}
         disabled={busy}
@@ -80,5 +116,25 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
       <span className="flex-1" />
       {syncSwitch}
     </>
+  )
+}
+
+/** Moving a thread with a folder on this computer to the cloud uploads the folder to Files first. */
+function MoveFolderToCloudDialog({ open, folder, synced, onCancel, onConfirm }: {
+  open: boolean
+  folder: string
+  synced: boolean
+  onCancel(): void
+  onConfirm(): void
+}) {
+  return (
+    <ConfirmDialog
+      isOpen={open}
+      title="Move this thread to the cloud?"
+      description={`The cloud can’t reach ${folder} on this computer, so it is synced to Files / ${folder} and the cloud thread works there.${synced ? '' : ' Sync turns on, so the thread’s messages come with it.'} The thread then continues in the cloud and is removed from this computer.`}
+      confirmLabel="Sync folder and move"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   )
 }

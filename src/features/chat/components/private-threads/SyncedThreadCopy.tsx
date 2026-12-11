@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
@@ -15,6 +15,8 @@ import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { privateTranscript } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
+import { EarlierCloudMessages, MoveStatus, movedToComputerText } from './MovedThreadParts'
+import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
 import type { PrivateThreadPanel } from './PrivateThreadExperience'
 
 const PAGE = 100
@@ -35,14 +37,25 @@ export function SyncedThreadCopy({ workspaceId, threadId, agent, headerActions, 
   fallback: ReactNode
 }) {
   const copy = useQuery(api.agents.localThreadCopies.forThread, { workspaceId, localThreadId: threadId })
-  if (copy === undefined) return null
+  const router = useRouter()
+  const pathname = usePathname()
+  const search = useSearchParams()
+  // The thread moved to the cloud: its link opens the cloud thread.
+  const movedTo = copy?.movedTo ?? null
+  useEffect(() => {
+    if (!movedTo) return
+    const params = new URLSearchParams(search?.toString() ?? '')
+    params.set('id', movedTo)
+    router.replace(`${pathname}?${params.toString()}`)
+  }, [movedTo, pathname, router, search])
+  if (copy === undefined || movedTo) return null
   if (!copy) return <>{fallback}</>
   return <CopyView workspaceId={workspaceId} copy={copy} agent={agent} headerActions={headerActions} panel={panel} />
 }
 
 function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
   workspaceId: string
-  copy: { copyId: string; title: string; computerName: string | null; agentId: string }
+  copy: { copyId: string; title: string; computerName: string | null; agentId: string; continuesConversationId?: string | null }
   agent: WorkspaceAgentLike
   headerActions?: ReactNode
   panel?: PrivateThreadPanel
@@ -64,7 +77,13 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
   const transcript = useMemo(() => ({ messages: privateTranscript(messages, false), room: null, privateThread: null }), [messages])
   const computer = copy.computerName ?? 'the computer it runs on'
 
+  const cloudAllowed = useQuery(api.agents.threadMoves.cloudAllowed, { workspaceId })
   const startCloudThread = async () => {
+    // Free runs threads on the person's computer only.
+    if (cloudAllowed === false) {
+      openSettings(UPGRADE_SETTINGS)
+      return
+    }
     setContinuing(true)
     try {
       const { conversationId } = await continueInCloud({ workspaceId, copyId: copy.copyId as Id<'localThreadCopies'> })
@@ -89,6 +108,12 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
           <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4">
               <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6">
+                {copy.continuesConversationId ? (
+                  <>
+                    <EarlierCloudMessages workspaceId={workspaceId} conversationId={copy.continuesConversationId} agent={agent} />
+                    <MoveStatus text={movedToComputerText({ computerName: copy.computerName, synced: true })} />
+                  </>
+                ) : null}
                 {messages.map((message, index) => (
                   <div key={`${message.id}:${index}`}>
                     {message.role === 'user' ? <PrivateUserMessage message={message} /> : (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AccessError, MAX_ACCESS_MS, requestAccess, TurnRenewals, type AccessServer } from './private-threads-access'
+import { AccessError, MAX_ACCESS_MS, requestAccess, requestEarlierThread, TurnRenewals, type AccessServer } from './private-threads-access'
 
 const turn = { userId: 'user-1', workspaceId: 'ws-1', agentId: 'agent-1' }
 const token = { model: 'ovmcu_m_secret', tools: 'ovmcu_t_secret' }
@@ -115,5 +115,26 @@ describe('renewing it during the turn', () => {
     const renewals = new TurnRenewals(late.server)
     renewals.start('t1', { ...turn, kinds: both })
     expect(await renewals.renew(8, 't1', 'model')).toBeNull()
+  })
+})
+
+describe('a cloud thread moved to this computer', () => {
+  const thread = { workspaceId: 'ws-1', conversationId: 'conv-1' }
+
+  it('reads what was said there from its own server, with its session', async () => {
+    const s = server(() => Response.json({ agentId: 'agent-1', title: 'Launch', text: 'Person: Hi' }))
+    await expect(requestEarlierThread(thread, s.server)).resolves.toEqual({ agentId: 'agent-1', title: 'Launch', text: 'Person: Hi' })
+    expect(s.asked[0]!.url).toBe('https://overlay.example/api/v1/private-threads/earlier')
+    expect(s.asked[0]!.body).toEqual(thread)
+    expect(s.asked[0]!.init.redirect).toBe('error')
+  })
+
+  it('says why it was refused, and refuses an answer it can’t read', async () => {
+    const missing = server(() => Response.json({ error: 'This thread isn’t available to you.' }, { status: 404 }))
+    await expect(requestEarlierThread(thread, missing.server)).rejects.toThrow('This thread isn’t available to you.')
+    const signedOut = server(() => Response.json({}, { status: 401 }))
+    await expect(requestEarlierThread(thread, signedOut.server)).rejects.toThrow(/Sign in/)
+    const odd = server(() => Response.json({ agentId: 'agent-1' }))
+    await expect(requestEarlierThread(thread, odd.server)).rejects.toThrow(AccessError)
   })
 })

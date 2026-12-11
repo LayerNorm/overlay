@@ -2,6 +2,8 @@ import { readWorkspaceRouteDescriptor } from '@/shared/workspaces/routing'
 
 /** Settings is a dialog over the current page. This event opens it at a settings href. */
 export const OPEN_SETTINGS_EVENT = 'overlay:open-settings'
+/** Settings › Workspace › Billing with the plans open. */
+export const UPGRADE_SETTINGS = '/app/settings?section=workspace&workspace_tab=billing&upgrade=1'
 
 export type OpenSettingsDetail = { href: string }
 

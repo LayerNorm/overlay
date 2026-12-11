@@ -57,8 +57,10 @@ workspace computers) is in `todos.md`.
 - **Local and Cloud.** A local thread works in a folder on the computer, an Overlay Files folder or none. A cloud
   thread works in an Overlay Files folder, a GitHub repository or none. Stored data keeps the first platform's name:
   the computer is `{ kind: 'mac', environmentId }` and its folders are `source: 'mac'`.
-- **Fixed after the first message.** `agents/threadWork:set` refuses any change once the thread has a message
-  (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. The UI shows plain labels instead of menus.
+- **The folder is fixed after the first message.** `agents/threadWork:set` refuses any change once the thread has a
+  message (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. Where the thread runs can still change: moving
+  it copies its Files folder down to the computer, or syncs the computer's folder up to Files
+  (`private-threads.md`, "Moving a thread").
 - **Refusals say why.** Production Convex shows every refusal as "Server Error" and sends the reason only as the
   error's `data`, so the UI reads it through `threadWorkErrorText`, which turns codes such as
   `THREAD_WORK_MAC_UNAVAILABLE` into plain sentences.

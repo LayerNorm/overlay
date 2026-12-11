@@ -543,6 +543,7 @@ export function RoomTranscript({
   footer,
   hideScrollbar,
   guided,
+  earlier,
 }: {
   transcript: ReturnType<typeof useRoomTranscript>
   readMarkers: ReturnType<typeof useReadMarkers>
@@ -556,6 +557,8 @@ export function RoomTranscript({
   hideScrollbar?: boolean
   /** Guided onboarding: plain messages without action toolbars. */
   guided?: boolean
+  /** What was said before this thread moved here, shown above its first message (private-threads.md). */
+  earlier?: ReactNode
 }) {
   recordRender('RoomTranscript')
   const {
@@ -591,14 +594,14 @@ export function RoomTranscript({
         className={`h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-4 sm:py-4 ${hideScrollbar ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''}`}
       >
         <NearbyRows scrollerRef={listRef}>
-        <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 ? 'justify-center' : 'justify-end'}`}>
+        <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 && !earlier ? 'justify-center' : 'justify-end'}`}>
           {hasMoreMessages ? (
             <TimelineLoader label="Load older messages" loadingLabel="Loading older messages…"
               loading={loadingOlderMessages} onLoad={loadOlderMessages} />
-          ) : null}
+          ) : earlier}
           {loading ? (
             <RoomMessageRowsSkeleton />
-          ) : mainMessages.length === 0 ? (
+          ) : mainMessages.length === 0 ? earlier ? null : (
             <RoomEmptyState conversationType={conversationType} title={title} channelTopic={channelTopic} vm={vm} />
           ) : (
             mainMessages.map((message, index) => {

@@ -42,6 +42,7 @@ import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
 import { ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
+import { MovedAwayOr, useMoveToComputer, useThreadMoves } from './thread-work/useThreadMoves'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { useForwardedHandlers } from './chat-composer-memo'
@@ -147,6 +148,10 @@ function resolveRoomRightPanel({
         ? closeRoomPanel
         : undefined
   return { rightPanel, rightPanelClose }
+}
+
+function roomReplyAgent(vm: ReturnType<typeof useDirectMessageRoom>['vm']) {
+  return vm.soloAgentParticipant && vm.headerAgent && 'id' in vm.headerAgent ? vm.headerAgent : null
 }
 
 function roomAgentId(vm: ReturnType<typeof useDirectMessageRoom>['vm']) {
@@ -299,9 +304,12 @@ export function DirectMessageExperience({
   const slackOrigin = useSlackThreadOrigin(conversationId)
   // Where an agent thread runs and its folder: chosen before the first message, fixed after it.
   const threadWorkEnabled = Boolean(agentId && activeWorkspaceId && !guided)
+  const moves = useThreadMoves({
+    enabled: threadWorkEnabled, workspaceId: activeWorkspaceId, conversationId, agent: roomReplyAgent(vm), messageCount: vm.mainMessages.length,
+  })
   const threadWork = useThreadWork({
     workspaceId: activeWorkspaceId ?? null, agentId: agentId ?? null, conversationId,
-    started: vm.mainMessages.length > 0, enabled: threadWorkEnabled,
+    started: moves.started, enabled: threadWorkEnabled,
   })
   // Stable while the thread's work settings are unchanged, so a streamed reply does not re-render the composer.
   const threadWorkControls = useForwardedHandlers(threadWork, NO_RENDER_FUNCTIONS)
@@ -313,11 +321,13 @@ export function DirectMessageExperience({
       : undefined,
     [agentId, conversationId, privateAvailable, switchToPrivate],
   )
+  const moveToComputer = useMoveToComputer({ agentId, conversationId, title: vm.title, threadWork, privateSwitch })
   const threadWorkFooter = useMemo(
     () => threadWorkEnabled
-      ? <ThreadWorkFooter controls={threadWorkControls} conversationId={conversationId} onMakePrivate={makePrivate} switching={privateSwitch.switching} />
+      ? <ThreadWorkFooter controls={threadWorkControls} conversationId={conversationId} onMakePrivate={makePrivate}
+          onMoveToComputer={moveToComputer} cloudNeedsPlan={moves.cloudNeedsPlan} switching={privateSwitch.switching} />
       : undefined,
-    [conversationId, makePrivate, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
+    [conversationId, makePrivate, moveToComputer, moves.cloudNeedsPlan, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
   )
   const threadFolderMenuItems = useMemo(
     () => threadWorkEnabled
@@ -446,8 +456,9 @@ export function DirectMessageExperience({
               </>}
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}
+              earlier={moves.earlier}
             />
-            <RoomComposerArea
+            <MovedAwayOr note={moves.movedAway}><RoomComposerArea
               safety={room.nativeThreadSafety}
               onNewThread={room.startNewNativeThread}
               isGuided={Boolean(guided)}
@@ -470,7 +481,7 @@ export function DirectMessageExperience({
                 queue: room.composerQueue,
                 currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),
               }}
-            />
+            /></MovedAwayOr>
           </AppScreenBody>
         </div>
       </AppScreenShell>

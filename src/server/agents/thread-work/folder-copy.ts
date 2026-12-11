@@ -49,7 +49,8 @@ export type CopyInResult =
   | { folderId: string; folderName: string; root: string; copied: number; skipped: string[]; alreadyCopied?: boolean }
   | { folderId: string; folderName: string; root: string; error: string }
 
-const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+export const sha256Hex = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+const sha256 = sha256Hex
 const encoder = new TextEncoder()
 export const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
@@ -121,7 +122,7 @@ export function planFolderCopy(
   return { folders, files, skipped }
 }
 
-async function readOverlayFile(files: FolderFiles, run: FolderRun, file: PlannedFile): Promise<Uint8Array | null> {
+export async function readOverlayFile(files: FolderFiles, run: FolderRun, file: PlannedFile): Promise<Uint8Array | null> {
   if (file.kind === 'binary') return await files.readFileBytes({ fileId: file.fileId, userId: run.userId })
   const row = await files.getOrListFiles({ fileId: file.fileId, fullText: true, userId: run.userId, workspaceId: run.workspaceId }) as
     { content?: unknown; textContent?: unknown }

@@ -2,7 +2,8 @@
  * Where an agent thread works: the computer that runs it and the folders chosen for it
  * (internal/develop/thread-folders.md). Chosen Overlay folders are copied onto the computer when a run
  * starts and changes are saved back when it ends; GitHub repositories are cloned; folders on the person's own computer
- * are used in place. Both choices are made before the thread's first message and are fixed after it.
+ * are used in place. Both choices are made before the thread's first message and are fixed after it; moving the whole
+ * thread between the cloud and the person's computer is separate (convex/agents/threadMoves.ts).
  */
 
 /**
@@ -40,6 +41,12 @@ export function localWorkBase(firstRoot: string | undefined, homeDirectory: stri
 }
 
 export const THREAD_WORK_LOCKED = 'A thread’s computer and folder can’t be changed after its first message.'
+
+/** A cloud thread that moved to the person's computer runs no more cloud turns; it continues there. */
+export const THREAD_MOVED_TO_COMPUTER = 'THREAD_MOVED_TO_COMPUTER'
+
+/** Free runs agent threads on the person's computer only. */
+export const CLOUD_THREADS_NEED_PLAN = 'CLOUD_THREADS_NEED_PLAN'
 
 /** Whether two choices are the same computer and the same folders, in order. */
 export function sameThreadWork(left: ThreadWork, right: ThreadWork): boolean {
@@ -133,6 +140,9 @@ const THREAD_WORK_ERRORS: Readonly<Record<string, string>> = {
   THREAD_WORK_FOLDER_UNAVAILABLE: 'That folder isn’t available anymore.',
   THREAD_WORK_MAC_UNAVAILABLE: 'That computer isn’t connected to your account anymore.',
   THREAD_WORK_REPOSITORY_UNAVAILABLE: 'That GitHub connection was removed. Connect GitHub again.',
+  THREAD_MOVED_TO_COMPUTER: 'This thread moved to your computer. Continue it there.',
+  CLOUD_THREADS_NEED_PLAN: 'Cloud threads need a paid plan. On Free, threads run on your computer.',
+  THREAD_MOVE_FOLDER_UNSYNCED: 'Sync this thread’s folder to Files first.',
 }
 
 /**

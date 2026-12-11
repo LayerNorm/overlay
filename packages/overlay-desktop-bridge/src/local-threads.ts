@@ -127,7 +127,16 @@ export const localThreadSchemas = {
   "localThreads.undo": z.object({ ...thread, turnId: id }).strict(),
   /** Choosing "This computer" before the first message creates the thread on this computer. */
   "localThreads.create": z
-    .object({ ...thread, agentId: id, folder: localFolder.nullable() })
+    .object({
+      ...thread,
+      agentId: id,
+      folder: localFolder.nullable(),
+      /**
+       * Needs `threadMoves`: the person's cloud thread this one continues. The desktop app reads its words from Overlay
+       * with its own session for the agent here; the page never sends them.
+       */
+      continues: z.string().trim().min(1).max(200).optional(),
+    })
     .strict(),
   "localThreads.send": z.union([
     /**
@@ -239,6 +248,8 @@ export type LocalThread = {
   folder: string | null;
   /** `provider/model` of the last run. */
   model: string | null;
+  /** The cloud thread this one continues, after the person moved it here. Needs `threadMoves`. */
+  continues?: string | null;
   createdAt: number;
   updatedAt: number;
 };

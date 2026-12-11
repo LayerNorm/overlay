@@ -404,7 +404,8 @@ export async function resolveMainAgentThread(ctx: MutationCtx, args: { workspace
 
 export async function listAgentThreads(ctx: Ctx, args: { workspaceId: string; agentId: string; userId: string }) {
   const actor = await requireActorMembership(ctx, args)
-  const threads = await listThreadDocs(ctx, args)
+  // A thread that moved to the person's computer is listed there, as its private thread or synced copy.
+  const threads = (await listThreadDocs(ctx, args)).filter((thread) => !thread.movedToComputer)
   const withArchive = await Promise.all(threads.map(async (thread) => ({
     thread,
     archivedAt: await callerArchivedAt(ctx, thread._id, actor.principalId),
@@ -576,5 +577,13 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
   await forgetThreadSummaries(ctx, args.conversationId)
   await ctx.db.patch(args.conversationId, { deletedAt: now, updatedAt: now })
   await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId: args.conversationId })
+  // A thread moved here from a computer owns that thread's copy, as its start: it goes with the thread.
+  if (conversation.continuedFrom) {
+    const copy = await ctx.db.get(conversation.continuedFrom)
+    if (copy?.movedTo === args.conversationId) {
+      await ctx.db.patch(copy._id, { userId: `deleted:${copy.userId}` })
+      await ctx.scheduler.runAfter(0, internal.agents.localThreadCopies.finishDeleting, { copyId: copy._id })
+    }
+  }
   return null
 }

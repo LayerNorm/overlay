@@ -137,6 +137,8 @@ export function openPrivateThreadsDatabase(path: string): DatabaseSync {
       }
       // The agent's plan. Outside the version check, so files already at version 2 get it too. Older hosts ignore it.
       addColumn(db, 'threads', 'plan', 'TEXT')
+      // The person's cloud thread this one continues, after they moved it to this computer. Older hosts ignore it.
+      addColumn(db, 'threads', 'continues', 'TEXT')
       db.exec(REPAIR_IDS)
       repairSearch(db)
     })

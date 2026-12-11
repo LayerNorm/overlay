@@ -1,6 +1,7 @@
 # Threads on this computer
 
-An agent thread runs in one of two places, chosen in the composer's **Runs on** menu before its first message: the
+An agent thread runs in one of two places, chosen in the composer's **Runs on** menu (and changeable later, see
+**Moving a thread**): the
 **cloud** (a Convex conversation, readable on any device) or **this computer** (the desktop app's own agent loop,
 described here). A thread on this computer has most of a cloud thread's tools, memory, attachments, @mentions and + menu
 (the gaps are listed under **Not yet like a cloud thread**), and its transcript is stored only on the computer until the person turns **Sync** on. It calls the agent's own model from
@@ -55,6 +56,34 @@ The desktop app bans AI SDKs in its own source (`check:no-provider-sdks`), so ev
 the Agent Host package. Overlay Desktop ships the host from npm (`agent-host-bundle/package.json` pins
 `@layernorm/overlay-agent-host`), so a host change reaches the app only after the package is published and the pin is
 bumped.
+
+## Moving a thread
+
+Where a thread runs can change at any point. To the person it stays one thread: the earlier part is shown read-only
+above the new part, and a centred status line with no rules marks the move (`MovedThreadParts.tsx`). Under the hood
+each move makes a new place for the thread and links the two.
+
+- **Cloud → this computer** (desktop app, `usePrivateThreadSwitch().moveStartedToComputer`, needs the bridge capability
+  `threadMoves` and Agent Host `overlay-private-thread-moves`):
+  1. A Files folder is copied into `~/Overlay Files/<name>` on the computer, beside anything there
+     (`POST /api/v1/agent-environments/{id}/copy-from-files`, `copyFilesFolderToMac`). It returns a mirror manifest.
+  2. `localThreads.create` with `continues: <conversationId>`. The desktop main process, not the page, reads what was
+     said from `POST /api/v1/private-threads/earlier` (`threadMoves.earlierTextByServer`, owner only) with its own
+     session, and the host saves it as the thread's opening summary and its `continues` column.
+  3. `threadMoves.moveToComputer` marks the conversation `movedToComputer`. From then on
+     `startAgentTurn` refuses it (`THREAD_MOVED_TO_COMPUTER`), the thread list hides it, and opening it goes to the
+     synced copy or says where it went.
+  4. Sync turns on (thread and folder when a folder came down, with the manifest so mirroring updates the same files).
+     The person can turn it off; the earlier cloud messages still show on the computer.
+- **This computer → cloud** (`useLocalThreadSync().moveToCloud`): a thread with a folder on the computer asks first,
+  then syncs everything, including the folder to Files. `localThreadCopies.moveToCloud` makes the cloud thread with that
+  Files folder and `continuedFrom` the copy, and marks the copy `movedTo`. The thread on the computer is deleted, the
+  copy is no longer listed, and its link opens the cloud thread. Deleting the cloud thread deletes the copy.
+- **Free has no cloud threads.** `startAgentTurn` refuses cloud agent turns on Free (`workspace_execution_required`,
+  shown as **Choose a plan**), `moveToCloud` refuses with `CLOUD_THREADS_NEED_PLAN`, and choosing Cloud anywhere opens
+  the plans (`threadMoves.cloudAllowed`).
+- **Not yet:** a round trip (cloud → computer → cloud) makes a third conversation instead of returning to the first;
+  folder version history isn't kept when a mirror replaces a changed file.
 
 ## Sync
 

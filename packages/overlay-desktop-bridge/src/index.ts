@@ -48,6 +48,11 @@ export const capabilities = [
    * agent's Memory switch (`memory`).
    */
   "threadComposer",
+  /**
+   * A thread can move between the cloud and this computer at any point: `localThreads.create` takes `continues`, and a
+   * thread says which cloud thread it `continues`.
+   */
+  "threadMoves",
   "updates",
   "diagnostics",
   /** `auth.signIn` takes `signUp`, which opens the browser on the sign-up page instead of sign-in. */

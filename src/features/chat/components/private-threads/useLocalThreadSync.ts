@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery } from 'convex/react'
+import { useConvex, useMutation, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
 import { toast } from '@overlay/ui/primitives'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
@@ -12,6 +12,7 @@ import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL, localThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import { approveThisComputerFolder, folderName } from '@/components/desktop/this-computer'
 import { FREE_PLAN_LIMIT_MESSAGES, freePlanLimitCode } from '@/shared/billing/free-plan-limit-errors'
+import { threadWorkErrorText } from '@/shared/agents/thread-work'
 import type { LocalThread } from './private-thread-types'
 
 /**
@@ -75,6 +76,7 @@ export function useLocalThreadSync(args: {
   const append = useMutation(api.agents.localThreadCopies.append)
   const stop = useMutation(api.agents.localThreadCopies.stop)
   const setFilesFolder = useMutation(api.agents.localThreadCopies.setFilesFolder)
+  const moveCopyToCloud = useMutation(api.agents.localThreadCopies.moveToCloud)
   const [changing, setChanging] = useState(false)
   // One upload at a time; a turn that ends during one starts another after it.
   const running = useRef(false)
@@ -82,44 +84,52 @@ export function useLocalThreadSync(args: {
   const latest = useRef({ copy, thread, environmentId })
   useEffect(() => { latest.current = { copy, thread, environmentId } })
 
+  const convex = useConvex()
+
+  /** Copies what is new since the last upload, and mirrors the folder with "Thread and folder". */
+  const uploadOnce = useCallback(async (current: NonNullable<typeof copy>) => {
+    const { thread: currentThread, environmentId: computer } = latest.current
+    const copyId = current.copyId as Id<'localThreadCopies'>
+    const { messages, restarted } = await readFrom(bridge, { owner, threadId: currentThread.id }, current.lastMessageId)
+    const first = restarted ? 0 : Math.max(0, current.messageCount - 1)
+    for (let index = 0; index < messages.length; index += LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL) {
+      const batch = messages.slice(index, index + LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL)
+      await append({
+        workspaceId, copyId, title: currentThread.title,
+        messages: batch.map((message, offset) => ({
+          position: first + index + offset, messageId: message.id, body: localThreadCopyBody(message as never),
+        })),
+      })
+    }
+    if (current.folderMode === 'folder' && currentThread.folder && computer) {
+      const mirrored = await overlayAppClient.agentEnvironments.mirrorToFiles(workspaceId, computer, {
+        path: currentThread.folder,
+        folderId: current.filesFolderId,
+        manifest: (current.filesManifest ?? {}) as Manifest,
+      })
+      await setFilesFolder({ workspaceId, copyId, filesFolderId: mirrored.folderId, manifest: JSON.stringify(mirrored.manifest) })
+      if (mirrored.skipped.length) {
+        toast(`${mirrored.skipped.length} ${mirrored.skipped.length === 1 ? 'file wasn’t' : 'files weren’t'} uploaded: they are too large, or the folder is over its limit.`)
+      }
+    }
+  }, [append, bridge, owner, setFilesFolder, workspaceId])
+
   const upload = useCallback(async () => {
     if (running.current) { again.current = true; return }
     running.current = true
     try {
       do {
         again.current = false
-        const { copy: current, thread: currentThread, environmentId: computer } = latest.current
+        const current = latest.current.copy
         if (!current) return
-        const copyId = current.copyId as Id<'localThreadCopies'>
-        const { messages, restarted } = await readFrom(bridge, { owner, threadId: currentThread.id }, current.lastMessageId)
-        const first = restarted ? 0 : Math.max(0, current.messageCount - 1)
-        for (let index = 0; index < messages.length; index += LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL) {
-          const batch = messages.slice(index, index + LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL)
-          await append({
-            workspaceId, copyId, title: currentThread.title,
-            messages: batch.map((message, offset) => ({
-              position: first + index + offset, messageId: message.id, body: localThreadCopyBody(message as never),
-            })),
-          })
-        }
-        if (current.folderMode === 'folder' && currentThread.folder && computer) {
-          const mirrored = await overlayAppClient.agentEnvironments.mirrorToFiles(workspaceId, computer, {
-            path: currentThread.folder,
-            folderId: current.filesFolderId,
-            manifest: (current.filesManifest ?? {}) as Manifest,
-          })
-          await setFilesFolder({ workspaceId, copyId, filesFolderId: mirrored.folderId, manifest: JSON.stringify(mirrored.manifest) })
-          if (mirrored.skipped.length) {
-            toast(`${mirrored.skipped.length} ${mirrored.skipped.length === 1 ? 'file wasn’t' : 'files weren’t'} uploaded: they are too large, or the folder is over its limit.`)
-          }
-        }
+        await uploadOnce(current)
       } while (again.current)
     } catch (error) {
       toast.error(errorText(error, 'Couldn’t sync this thread. It will try again after the next turn.'))
     } finally {
       running.current = false
     }
-  }, [append, bridge, owner, setFilesFolder, workspaceId])
+  }, [uploadOnce])
 
   // After each turn, and once when the page opens on a thread that is behind.
   useEffect(() => {
@@ -144,6 +154,7 @@ export function useLocalThreadSync(args: {
         ...(environmentId ? { environmentId } : {}),
         folderMode: withFolder ? 'folder' : 'thread',
         ...(thread.folder ? { folderName: folderName(thread.folder) } : {}),
+        ...(thread.continues ? { continuesConversationId: thread.continues as Id<'conversations'> } : {}),
       })
       toast('Syncing. You can read this thread on any device.')
     } catch (error) {
@@ -151,7 +162,7 @@ export function useLocalThreadSync(args: {
     } finally {
       setChanging(false)
     }
-  }, [environmentId, start, thread.agentId, thread.folder, thread.id, thread.title, workspaceId])
+  }, [environmentId, start, thread.agentId, thread.continues, thread.folder, thread.id, thread.title, workspaceId])
 
   const turnOff = useCallback(async () => {
     if (!copy) return
@@ -165,6 +176,39 @@ export function useLocalThreadSync(args: {
     }
   }, [copy, stop, workspaceId])
 
+  /**
+   * Moving the thread to the cloud: Sync turns on (with its folder, when it has one), everything is uploaded now, and
+   * the copy becomes the start of a new cloud thread. Returns that thread, or null when it couldn't move.
+   */
+  const moveToCloud = useCallback(async (): Promise<{ conversationId: string } | null> => {
+    setChanging(true)
+    running.current = true
+    try {
+      const withFolder = Boolean(thread.folder && environmentId)
+      if (withFolder) await approveThisComputerFolder(overlayAppClient.agentEnvironments, workspaceId, environmentId!, thread.folder!)
+      const existing = await convex.query(api.agents.localThreadCopies.forThread, { workspaceId, localThreadId: thread.id })
+      if (!existing || (withFolder && existing.folderMode !== 'folder')) {
+        await start({
+          workspaceId, agentId: thread.agentId, localThreadId: thread.id, title: thread.title,
+          ...(environmentId ? { environmentId } : {}),
+          folderMode: withFolder ? 'folder' : 'thread',
+          ...(thread.folder ? { folderName: folderName(thread.folder) } : {}),
+          ...(thread.continues ? { continuesConversationId: thread.continues as Id<'conversations'> } : {}),
+        })
+      }
+      const current = await convex.query(api.agents.localThreadCopies.forThread, { workspaceId, localThreadId: thread.id })
+      if (!current) throw new Error('Couldn’t sync this thread.')
+      await uploadOnce(current)
+      return await moveCopyToCloud({ workspaceId, copyId: current.copyId as Id<'localThreadCopies'>, requireFolder: withFolder })
+    } catch (error) {
+      toast.error(threadWorkErrorText(error, errorText(error, 'Couldn’t move this thread to the cloud.')))
+      return null
+    } finally {
+      running.current = false
+      setChanging(false)
+    }
+  }, [convex, environmentId, moveCopyToCloud, start, thread.agentId, thread.continues, thread.folder, thread.id, thread.title, uploadOnce, workspaceId])
+
   return useMemo(() => ({
     /** Null while it is loading. */
     synced: copy === undefined ? null : Boolean(copy),
@@ -172,5 +216,8 @@ export function useLocalThreadSync(args: {
     changing,
     turnOn,
     turnOff,
-  }), [changing, copy, turnOff, turnOn])
+    moveToCloud,
+    /** The cloud thread this one continues, after it moved here. */
+    continuesConversationId: copy?.continuesConversationId ?? null,
+  }), [changing, copy, moveToCloud, turnOff, turnOn])
 }

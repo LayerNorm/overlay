@@ -1,6 +1,6 @@
 # Switch a thread between the cloud and this computer at any point
 
-Status: Planned. The mockup was approved on 2026-12-11 (`internal/plans/mockups/product-fixes-dec-2026.html`, screen "3 Cloud ↔ local"), and the owner made the decisions below. Nothing is built yet.
+Status: Phases 1, 2, 3 and 5 built on branch `claude/mid-thread-switch` (draft PR, tested on its preview and a local desktop build before merge). Phase 4 (round trips return to the first conversation) is not built. The Agent Host and desktop releases that carry the computer side are not published yet: they wait for the owner to try them.
 
 ## What was approved
 

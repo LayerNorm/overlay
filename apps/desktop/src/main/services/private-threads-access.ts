@@ -92,6 +92,39 @@ export async function requestAccess(
   }
 }
 
+/**
+ * What was said in one of the person's cloud threads, when they move it to this computer: its words, for the agent
+ * here, read with this app's own session (`POST /api/v1/private-threads/earlier`). Only their own thread.
+ */
+export async function requestEarlierThread(
+  thread: { workspaceId: string; conversationId: string },
+  server: AccessServer
+): Promise<{ agentId: string; title: string; text: string }> {
+  const origin = server.origin()
+  let response: Response
+  let body: { agentId?: unknown; title?: unknown; text?: unknown; error?: unknown }
+  try {
+    response = await server.fetch(`${origin}/api/v1/private-threads/earlier`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `desktop:${randomUUID()}`, Referer: `${origin}/app` },
+      body: JSON.stringify(thread),
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    })
+    body = (await response.json().catch(() => null)) ?? {}
+  } catch {
+    throw new AccessError(UNREACHABLE, false)
+  }
+  if (!response.ok) {
+    const message = typeof body.error === 'string' && body.error ? body.error : 'Couldn’t read this thread from Overlay.'
+    throw new AccessError(response.status === 401 ? 'Sign in to Overlay first.' : message, REFUSED.has(response.status))
+  }
+  if (typeof body.agentId !== 'string' || typeof body.title !== 'string' || typeof body.text !== 'string') {
+    throw new AccessError('Couldn’t read this thread from Overlay.', false)
+  }
+  return { agentId: body.agentId, title: body.title, text: body.text.slice(0, 100_000) }
+}
+
 /** How long the token lasts, from the server's own clock, because this computer's can be wrong. Never over an hour. */
 function lifetime(expiresAt: unknown, date: string | null, asked: number): number {
   const server = date ? Date.parse(date) : Number.NaN

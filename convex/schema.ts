@@ -1458,6 +1458,11 @@ export default defineSchema({
     work: v.optional(threadWorkValidator),
     /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
     continuedFrom: v.optional(v.id('localThreadCopies')),
+    /**
+     * The person moved this cloud thread to their computer (internal/develop/private-threads.md). It continues there and
+     * runs no more cloud turns; its messages stay, as the start of the thread.
+     */
+    movedToComputer: v.optional(v.object({ at: v.number(), environmentId: v.optional(v.string()), computerName: v.optional(v.string()) })),
     /** One of the person's computers they let this cloud thread use, when the agent first asked. */
     allowedComputerId: v.optional(v.string()),
     dmIdentityKey: v.optional(v.string()),
@@ -3104,8 +3109,13 @@ export default defineSchema({
     /** JSON: each mirrored file's hash and its Overlay file, so the next mirror uploads only what changed. */
     filesManifest: v.optional(v.string()),
     messageCount: v.number(), createdAt: v.number(), updatedAt: v.number(),
+    /** The cloud thread this one continues, after the person moved it to their computer. */
+    continuesConversationId: v.optional(v.id('conversations')),
+    /** The cloud thread it moved to. The copy then belongs to that thread, as its start, and stays until it is deleted. */
+    movedTo: v.optional(v.id('conversations')),
   }).index('by_workspaceId_userId_updatedAt', ['workspaceId', 'userId', 'updatedAt'])
-    .index('by_userId_localThreadId', ['userId', 'localThreadId']),
+    .index('by_userId_localThreadId', ['userId', 'localThreadId'])
+    .index('by_continuesConversationId', ['continuesConversationId']),
 
   /** One message of a synced thread, as the desktop app stores it (an AI SDK UI message, serialized). */
   localThreadCopyMessages: defineTable({

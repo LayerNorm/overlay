@@ -17,7 +17,7 @@ import { createLocalHelperEnvironment } from './security/local-helper-process'
 import { safeStorageService } from './security/safe-storage-service'
 import { ensureLocalComputerWorkFolder } from './local-computer'
 import { LocalMcpStore, type LocalMcpInput, type LocalMcpLaunch } from './local-mcp-servers'
-import { requestAccess, TurnRenewals, type Access, type AccessKind, type AccessServer } from './private-threads-access'
+import { requestAccess, requestEarlierThread, TurnRenewals, type Access, type AccessKind, type AccessServer } from './private-threads-access'
 import { hasPages, legacyInput, wholeList, wholeThread } from './private-threads-legacy'
 import { loginShellPath } from './login-shell'
 import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
@@ -54,6 +54,8 @@ const THREAD_PAGES_FEATURE = 'overlay-private-thread-pages'
 const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
 /** The bundled host names this when a new message can carry images. */
 const THREAD_FILES_FEATURE = 'overlay-private-thread-files'
+/** The bundled host names this when a thread can continue one of the person's cloud threads. */
+const THREAD_MOVES_FEATURE = 'overlay-private-thread-moves'
 const MAX_PROTOCOL_VERSION = 2
 const START_TIMEOUT_MS = 15_000
 /** This app's own server, with its own signed-in session. */
@@ -115,6 +117,11 @@ class PrivateThreadsService {
   /** Images with a message, and the Memory switch. */
   supportsComposer(): boolean {
     return this.supportsPages() && this.hostHas(THREAD_FILES_FEATURE)
+  }
+
+  /** Moving a cloud thread to this computer: `create` with `continues`. */
+  supportsMoves(): boolean {
+    return this.supportsPages() && this.hostHas(THREAD_MOVES_FEATURE)
   }
 
   /** Read from the bundled file, because the page asks before the host starts. */
@@ -316,9 +323,19 @@ class PrivateThreadsService {
     if (folder && !folderAllowed(folder)) {
       throw new Error('Choose this folder on this computer first.')
     }
+    let continues: { conversationId: string; earlier: string } | undefined
+    let title = 'New thread'
+    if (input.continues) {
+      if (!this.supportsMoves()) throw new Error('Update Overlay to move a thread to this computer. Nothing was changed.')
+      // Read with this app's own session, so the words come from Overlay and the person's own thread, never the page.
+      const earlier = await requestEarlierThread({ workspaceId: input.owner.workspaceId, conversationId: input.continues }, accessServer)
+      if (earlier.agentId !== input.agentId) throw new Error('This thread belongs to another agent. Nothing was changed.')
+      continues = { conversationId: input.continues, earlier: earlier.text }
+      title = earlier.title.trim().slice(0, 200) || title
+    }
     return await this.request<Results['localThreads.create']>({
       method: 'create', owner: input.owner, threadId: input.threadId, agentId: input.agentId,
-      title: 'New thread', folder, model: null
+      title, folder, model: null, ...(continues ? { continues } : {})
     })
   }
 
