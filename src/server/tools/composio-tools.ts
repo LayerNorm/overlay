@@ -3,6 +3,7 @@ import 'server-only'
 import { logger } from '@/server/observability/logger'
 import type { ToolSet } from 'ai'
 import { getServerProviderKey } from '@/server/ai/provider-keys'
+import { composioBatchInputSchema } from './composio-batch-schema'
 
 type JsonRecord = Record<string, unknown>
 
@@ -148,6 +149,9 @@ async function buildBrowserUnifiedTools(args: {
 
     wrappedTools[toolName] = {
       ...toolDef,
+      inputSchema: toolName === 'COMPOSIO_MULTI_EXECUTE_TOOL'
+        ? await composioBatchInputSchema(toolDef.inputSchema)
+        : toolDef.inputSchema,
       execute: async (input: JsonRecord, extra: unknown) => {
         const normalizedInput = withConsistentComposioSession(toolName, input ?? {}, resolve)
         return (originalExecute as (input: JsonRecord, extra: unknown) => Promise<unknown>)(
