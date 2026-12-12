@@ -21,7 +21,7 @@ export type BridgeHost = {
   hasConsent(): Promise<boolean>
   /** Asks the person on the extension's own screen, unless they already agreed. */
   requestConsent(): Promise<boolean>
-  /** The tab next to this side panel. */
+  /** The tab this side panel was opened for. */
   activeTab(): Promise<{ id?: number; url?: string; title?: string } | undefined>
   /** Runs `readPageInTab` in the tab and returns its result. */
   readTab(tabId: number): Promise<ReturnType<typeof readPageInTab> | undefined>

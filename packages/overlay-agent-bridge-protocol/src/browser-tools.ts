@@ -139,6 +139,8 @@ function tabText(action: 'screenshot' | 'use_current_tab', result: Record<string
   return action === 'screenshot'
     ? `${untrusted}\nScreenshot of ${title} ${url} (tab ${tabId}), ${width} by ${height} pixels. For click, hover and drag, x and y are `
       + "positions in this picture, not a snapshot's bbox. Gray boxes cover password, code and payment fields."
+    : !url ? `You are now using the tab the person is on (tab ${tabId}), until this request ends. It is one of Chrome's own pages, such as a `
+      + 'new tab, with nothing to read. Use navigate to open a site in it.'
     : `You are now using the tab the person is on (tab ${tabId}), until this request ends. Check that it is the one they mean. `
       + `It is theirs: leave it on the page they need. ${untrusted}\nTitle: ${title}\nURL: ${url}`
 }

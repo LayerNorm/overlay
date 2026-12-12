@@ -11,13 +11,16 @@ export type ChromeBrowserDeps = {
   bridge: {
     status(): Promise<ChromeBrowserStatus>
     enable(code: string): Promise<ChromeBrowserStatus>
-    disable(): Promise<ChromeBrowserStatus>
+    /** `byPerson`: it stays off until they turn it on. */
+    disable(byPerson?: boolean): Promise<ChromeBrowserStatus>
   }
   workspaceId: string
   wait?: (ms: number) => Promise<void>
 }
 
 const ATTEMPTS = 60
+/** Held while connecting. Connecting replaces the browser's last connection, so two at once would undo each other. */
+export const CONNECT_LOCK = 'overlay:chrome-browser'
 
 export async function connectChromeBrowser(deps: ChromeBrowserDeps): Promise<ChromeBrowserStatus> {
   const wait = deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
@@ -71,12 +74,28 @@ async function undoConnecting(deps: ChromeBrowserDeps, attempt: { environmentId?
   if (environmentId && !attempt.notABrowser) await deps.api.revoke(deps.workspaceId, environmentId).catch(none)
 }
 
+/**
+ * Connects this browser to the workspace the person is in, without them turning it on: agreeing in the side panel said
+ * it would. `inUse` is whether this is the panel they are working in: only that one may take the connection from another
+ * workspace, or panels in two windows would keep taking it from each other. Leaves it alone when the extension does not offer that (they turned it off, did not agree, or have an older
+ * version) and while an agent is using it.
+ */
+export async function keepChromeBrowserConnected(deps: ChromeBrowserDeps, inUse: boolean): Promise<void> {
+  const { browser } = await deps.bridge.status()
+  if (inUse && browser.state === 'on' && browser.idle && browser.workspaceId !== deps.workspaceId) {
+    // Already off in the extension if removing it on the server fails, so connecting again still works.
+    await disconnectChromeBrowser(deps, browser, false).catch(() => undefined)
+  } else if (browser.state !== 'off' || !browser.autoConnect) return
+  await connectChromeBrowser(deps)
+}
+
 /** Stops the browser first, so it is off even when removing it on the server fails. */
 export async function disconnectChromeBrowser(
   deps: Omit<ChromeBrowserDeps, 'workspaceId' | 'wait'>,
   current: { workspaceId: string; environmentId: string },
+  byPerson = true,
 ): Promise<ChromeBrowserStatus> {
-  const status = await deps.bridge.disable()
+  const status = await deps.bridge.disable(byPerson)
   await deps.api.revoke(current.workspaceId, current.environmentId)
   return status
 }

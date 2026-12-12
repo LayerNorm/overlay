@@ -1,4 +1,5 @@
 import type { ExtensionPageMessage, ActiveControl, PendingAsk } from './messages'
+import { openPanel } from './background/panels'
 import type { SiteDecision } from './background/sites'
 
 const send = (message: ExtensionPageMessage) => { void chrome.runtime.sendMessage(message) }
@@ -10,7 +11,7 @@ const STYLE = `
   .overlay-control[hidden], .overlay-control [hidden] { display:none !important }
   .overlay-control .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px } .overlay-control .status { flex-wrap:nowrap }
   @media (prefers-color-scheme: dark) { .overlay-control { --ui:#262626; --text:#ededed; --muted:#a3a3a3; --line:#3a3a3a; --hover:#303030; --primary:#3a3a3a; --on:#f5f5f5; --accent:#81c995 } }
-  .overlay-control .message { flex:1 1 180px; min-width:0; overflow-wrap:anywhere }
+  .overlay-control .message { flex:1 1 100%; min-width:0; overflow-wrap:anywhere }
   .overlay-control .status .message { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .overlay-control b { font-weight:600 }
   .overlay-control small { display:block; color:var(--muted); font-size:12px }
   .overlay-control .dot { width:6px; height:6px; border-radius:50%; background:var(--accent); flex:none }
@@ -68,7 +69,10 @@ export function mountControlBar(
       const at = performance.now()
       asked = shown.id
       const answer = (decision: SiteDecision) => () => {
-        if (performance.now() - at >= ANSWER_DELAY_MS) send({ type: 'ask.answer', id: shown.id, decision })
+        if (performance.now() - at < ANSWER_DELAY_MS) return
+        // Chrome opens a side panel only during a click, so this one also brings the conversation to the agent's tab.
+        if (decision !== 'deny') openPanel(shown.tabId)
+        send({ type: 'ask.answer', id: shown.id, decision })
       }
       const message = element('div', 'message')
       message.append(`${shown.agentName} wants to use `, element('b', '', shown.site), element('small', '', 'It can see, read and act on this site with your sign-ins.'))

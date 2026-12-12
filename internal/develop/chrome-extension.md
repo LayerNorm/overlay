@@ -15,10 +15,11 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 | Service worker | `apps/chrome/src/background/index.ts` | Opens the panel, restarts the connection, and checks who sent each message |
 | Connection | `src/background/{device,service,store}.ts` in `apps/chrome` | Device key, signed requests, heartbeat and long-poll; what is stored |
 | Browser control | `src/background/{control,sites,panels,picture,upload}.ts` in `apps/chrome` | Agent tabs, the person's own tab, site permission, Stop, screenshots and uploads |
-| In the page | `src/page/{actions,ui}.ts` in `apps/chrome` | The action itself, and the edge, pill and approval bar |
+| In the page | `src/page/{actions,ui}.ts` in `apps/chrome` | The action itself, and the border, its label and the approval bar |
 | Approval page | `apps/chrome/agent-tab.html`, `src/control-bar.ts` | The extension's own place to ask about a site; the side panel shows the same bar |
 | Server | `src/server/computers/local/BrowserService.ts`, `src/server/tools/tools/browser-executes.ts`, `packages/overlay-agent-bridge-protocol/src/browser-tools.ts` | Finds the person's browser, runs `chrome_browser`, and defines the requests both sides check |
-| Settings → Browser | `ChromeBrowserSettings.tsx`, `src/components/chrome/chrome-browser-connection.ts` | Turns tab reading, tab sharing and browser control on and off, and lists sites; only in the side panel |
+| Connecting by itself | `src/components/chrome/{ChromeBrowserLink.tsx,chrome-browser-connection.ts}` | Keeps this browser connected to the workspace on screen, and tells the panel which page it shows |
+| Settings → Browser | `ChromeBrowserSettings.tsx` | Turns tab reading, tab sharing and browser control on and off, and lists sites; only in the side panel |
 | Bridge contract | `packages/overlay-chrome-bridge` (`@overlay/chrome-bridge`) | Extension id and origin, message types and parsers, page-text limit, the attached file's format |
 | Web side | `src/components/chrome/chrome-extension.ts` | `isChromeExtensionFrame`, bridge requests, `navigateToExternalFlow`, `CHROME_HOME_PATH` |
 | Signed-out home | `src/app/auth/chrome/` | Sign-in opens in a normal tab; the panel polls the session and opens the app. The website's sign-in pages redirect here inside the panel |
@@ -27,6 +28,13 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 
 ## Decisions
 
+- **One panel per tab.** The toolbar button opens Overlay beside the tab it was clicked on, and only there: on other tabs
+  it hides, and it is there again, with the same page, when the person comes back. So the manifest has no `side_panel.default_path` and
+  `openPanelOnActionClick` is off, because either gives one panel beside every tab. The panel's address names its tab
+  (`?tabId=`), since Chrome never says. Checked in Chromium 149: Chrome opens a panel only during a click, so an agent
+  cannot open one beside a tab it opens by itself. Allowing a site opens it there, and otherwise the label on the page
+  offers **Open chat**. Either way it starts in that agent's conversation (`app.location`, `chats`).
+
 - **Frame the web app instead of porting it.** A native side panel had to chase every web
   change (it stopped building when `MessageList` was removed). Framing gives parity for free.
 - **One extension id, the Store's.** The Chrome Web Store assigned `ifocbjfegpmkblekhpldamegcplaklln`
@@ -34,7 +42,8 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
   the same id as the Store version, and the web app needs to allow only one
   (`apps/chrome/tests/manifest.test.ts` checks they match). Google keeps the private key. The Store ZIP leaves
   out `key`, because the Store adds its own. Chrome stores data by id, so anyone with a build from before
-  0.4.1 loads it again, answers the consent screen, and turns browser control back on.
+  0.4.1 loads it again and answers the consent screen, which connects it. Until then the server still lists the old
+  id's connection, as offline.
 - **Framing.** `src/proxy.ts` sends `frame-ancestors 'self' chrome-extension://<id>`. When the
   full policy is report-only (development), a separate enforced policy carries just that
   directive, because CSP `frame-ancestors` is what makes browsers ignore the static
@@ -52,7 +61,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
   slow request outlasts the click) and navigates normally elsewhere. Use it for any new full-page redirect to another
   site.
 - **The app asks; the extension never pushes.** The bridge only answers `consent.*`, `page.*`, `browser.*` and
-  `tab.open` requests from the framed app's exact origin and window, and the app asks
+  `tab.open` requests from the framed app's exact origin and window. `app.location` has no answer. The app asks
   only while the panel is visible: once a second for the tab's title and address while the current-tab
   chip can show, and when the person opens the + menu. With **Share the tab I’m on** off, only the + menu
   asks. Page text is read only when they choose "Add this page". It is capped
@@ -74,8 +83,9 @@ opens the app.
   `chrome.storage.local`. The app can ask (`consent.request`) or take consent back (`consent.revoke`), never give it.
 - **Checked each time, from storage.** The bridge checks before it looks at a tab and again before it replies. The
   service worker checks before it connects, checks in or runs an agent's call.
+- **Agreeing turns browser control on,** as the screen says (version 3). Agents still ask about each site.
 - **Not now, or turning it off, stops everything.** Any agent call in progress ends, and the extension forgets its
-  connection, so agreeing later never turns browser control back on. Settings also removes the browser on the server.
+  connection. Agreeing later connects it again, unless the person turned off **Let agents use this browser** itself. Settings also removes the browser on the server.
   The screen can't do that, so after "Not now" a browser that was connected stays listed there, offline.
 - **Anything that needs it asks again:** turning on tab sharing or browser control, or choosing "Add this page". Agreeing
   then also turns on tab sharing, as the button says.
@@ -117,7 +127,12 @@ the agent calls `use_current_tab`, which asks about the site first (below).
 The agent calls `chrome_browser`; the server sends it over the This Mac channel (`local-computer.md`)
 and the extension runs it. The extension enforces these rules itself, whatever the server sends:
 
-- **Connecting.** Settings → Browser creates a single-use code and hands it to the extension, which makes
+- **It connects by itself.** Once the person agreed, the side panel connects this browser to the workspace on screen, and
+  moves it when they work in another workspace there, unless an agent is using it. Only the focused panel may move it. Before 0.6.0 it stayed off until they
+  found the switch, so agents reported a browser in use as offline. The extension decides whether the app may (`autoConnect`, `idle`): never
+  without consent, or after they turned it off or removed it in Settings → Computers (`turnedOff`). Only a visible panel connects, and one
+  at a time (`CONNECT_LOCK`), because connecting replaces the last connection.
+- **Connecting.** The app creates a single-use code and hands it to the extension, which makes
   a key that cannot be exported. The app approves only the pending browser whose id and phrase that
   extension reported. Turning it off stops the extension first, then removes the browser on the server.
   If connecting fails after the code is used, the app turns the extension off and removes that browser; the
@@ -139,18 +154,22 @@ and the extension runs it. The extension enforces these rules itself, whatever t
 - **Convex first, or nothing.** Web deploys before Convex, and Convex without these rules would let
   another admin approve a pending browser. Creating a code for a browser, using one and approving a browser all need
   `browserRulesReadyByServer` to answer; a missing function refuses them.
-- **One workspace at a time.** The browser connects to the workspace Settings is open in, and Settings names
-  it. Elsewhere it is not connected. When someone asks for "my browser" or Chrome in personal chat,
+- **One workspace at a time.** Settings names the workspace the browser is connected to. Elsewhere it is not connected. When someone asks for "my browser" or Chrome in personal chat,
   `chrome_browser` is offered anyway (never in automations), so its result can say what to turn on.
   `chromeBrowserNote` tells agents not to use a Computer, a connected app or a cloud browser instead:
   without it, a preview QA agent asked the person to connect a cloud browser.
-- **The person's own tab.** `use_current_tab` gives the agent the tab that is in front, in the window where the side
-  panel is open (the one used last, if several). With no panel open it is refused: the panel is how a person points
-  at a window. The panel tells the service worker which window it is in (`panels.ts`), because Chrome does not.
+- **The person's own tab.** `use_current_tab` gives the agent the tab the side panel was opened for, even if
+  another is in front by then. With several panels open, it is the one showing that conversation, then the one used last.
+  With none it is refused: opening the panel is how a person points at a tab (`panels.ts`).
+  - A new tab, or another of Chrome's own pages, is taken without a question, because nothing on it can be read. The
+    agent can open a site in it, which is asked about then.
   - The usual site question comes first, and the tab is the agent's only after it is allowed.
   - It lasts for that one request (`borrowed` holds the `runId`). The next message has to take it again, because the
     person may have moved on.
-  - Their tab is never closed, grouped, moved, brought to the front or replaced by `agent-tab.html`. Going to a new
+  - While an agent works in it, the tab is in a group with the agent's name and has the same border and label as an
+    agent's own tab. It leaves the group when control ends (`syncLent`). A pinned tab, or one already in the person's
+    group, is not grouped.
+  - Their tab is never closed, moved, brought to the front or replaced by `agent-tab.html`. Going to a new
     site from it is asked about only in the side panel.
 - **Otherwise, agent tabs only.** Apart from that, an agent can use only tabs the extension opened for it. When it clicks a link that
   opens a new tab, the page hears the click but the extension opens the tab, with the usual site question
@@ -193,8 +212,8 @@ and the extension runs it. The extension enforces these rules itself, whatever t
 - **Screenshots.** `screenshot` returns a JPEG in the page's own pixels, at most 1,568 on its longest side, so a model
   reads positions in the same picture it is given. Chrome captures whatever is in front in a window, so the tab must be
   in front before and after, with no switch between, or the picture is thrown away. An agent's tab is brought to the
-  front of its own window; the person's is not, and is refused while they look at another. The extension's own edge and
-  pill are hidden, and fields it treats as private are covered, as are frames named like a payment form.
+  front of its own window; the person's is not, and is refused while they look at another. The extension's own border and
+  label are hidden, and fields it treats as private are covered, as are frames named like a payment form.
 - **Positions.** `click`, `hover` and `drag` take `x` and `y` from the latest screenshot when there is no ref. If the
   page has scrolled or changed size since, they are refused (`stale_screenshot`), so a click never lands on something
   the agent has not seen. A position in a frame from another page is refused. A name that sounds like send, buy, post

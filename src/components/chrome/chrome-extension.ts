@@ -1,4 +1,5 @@
 import {
+  appLocation,
   CHROME_EXTENSION_ORIGIN,
   envelope,
   parseExtensionReply,
@@ -73,11 +74,16 @@ export async function readChromePageContext(): Promise<ChromePageContext> {
 
 const browserRequest = async (body: AppRequestBody) => (await ask('browser.status', body)).status
 
+/** Tells the side panel which page it shows, so the panel beside a tab an agent opens shows the same conversation. */
+export function tellChromePanelLocation(path: string): void {
+  if (isChromeExtensionFrame()) window.parent.postMessage(appLocation(path), CHROME_EXTENSION_ORIGIN)
+}
+
 /** Whether agents may use this browser. Sites can only be removed here: allowing one takes the extension's own UI. */
 export const chromeBrowser = {
   status: () => browserRequest({ type: 'browser.status' }),
   enable: (code: string) => browserRequest({ type: 'browser.enable', code }),
-  disable: () => browserRequest({ type: 'browser.disable' }),
+  disable: (byPerson = false) => browserRequest({ type: 'browser.disable', ...(byPerson ? { byPerson: true as const } : {}) }),
   removeSite: (site: string) => browserRequest({ type: 'browser.remove-site', site }),
 }
 
