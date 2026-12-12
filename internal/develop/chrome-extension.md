@@ -128,7 +128,7 @@ The agent calls `chrome_browser`; the server sends it over the This Mac channel 
 and the extension runs it. The extension enforces these rules itself, whatever the server sends:
 
 - **It connects by itself.** Once the person agreed, the side panel connects this browser to the workspace on screen, and
-  moves it when they open another workspace there, unless an agent is using it. Before 0.6.0 it stayed off until they
+  moves it when they work in another workspace there, unless an agent is using it. Only the focused panel may move it. Before 0.6.0 it stayed off until they
   found the switch, so agents reported a browser in use as offline. The extension decides whether the app may (`autoConnect`, `idle`): never
   without consent, or after they turned it off or removed it in Settings → Computers (`turnedOff`). Only a visible panel connects, and one
   at a time (`CONNECT_LOCK`), because connecting replaces the last connection.

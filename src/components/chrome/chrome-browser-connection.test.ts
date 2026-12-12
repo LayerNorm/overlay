@@ -84,12 +84,12 @@ test('turning it off stops the browser before removing it from the workspace it 
 })
 
 test('the side panel connects the browser by itself only when the extension says the person agreed to that', async () => {
-  const run = async (first: ChromeBrowserState) => {
+  const run = async (first: ChromeBrowserState, inUse = true) => {
     const { deps, log } = setup(pending)
     const later = deps.bridge.status
     let asked = 0
     deps.bridge.status = async () => asked++ ? later() : status(first)
-    await keepChromeBrowserConnected(deps)
+    await keepChromeBrowserConnected(deps, inUse)
     return log
   }
   const connects = ['code:browser', 'approve:env-1:none']
@@ -100,6 +100,9 @@ test('the side panel connects the browser by itself only when the extension says
   const elsewhere = { state: 'on', workspaceId: 'ws-2', environmentId: 'env-2', online: true } as const
   assert.deepEqual(await run({ ...elsewhere, idle: true }), ['disable', 'revoke:ws-2:env-2', ...connects])
   assert.deepEqual(await run(elsewhere), [])
+  // A panel in another window, on another workspace, never takes it back by itself.
+  assert.deepEqual(await run({ ...elsewhere, idle: true }, false), [])
+  assert.deepEqual(await run({ state: 'off', autoConnect: true }, false), connects)
   assert.deepEqual(await run({ ...elsewhere, workspaceId: 'ws-1', idle: true }), [])
 })
 

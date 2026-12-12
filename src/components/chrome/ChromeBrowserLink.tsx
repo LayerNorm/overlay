@@ -13,7 +13,7 @@ const RETRY_MS = 60_000
 
 /**
  * In the Chrome side panel: keeps this browser connected to the workspace on screen, and tells the panel which page it
- * shows. Only the panel the person is looking at connects, and only one at a time, since connecting replaces the last one.
+ * shows. Only a visible panel connects, and only one at a time, since connecting replaces the last one.
  */
 export function ChromeBrowserLink() {
   const inSidePanel = useChromeExtensionFrame()
@@ -32,7 +32,7 @@ export function ChromeBrowserLink() {
       if (path !== told) tellChromePanelLocation(told = path)
       if (!workspaceId || busy || Date.now() < retryAt || document.visibilityState !== 'visible') return
       busy = true
-      const connect = () => keepChromeBrowserConnected({ api: overlayAppClient.agentEnvironments, bridge: chromeBrowser, workspaceId })
+      const connect = () => keepChromeBrowserConnected({ api: overlayAppClient.agentEnvironments, bridge: chromeBrowser, workspaceId }, document.hasFocus())
       void navigator.locks.request(CONNECT_LOCK, { ifAvailable: true }, (lock) => lock ? connect() : undefined)
         .then(() => { failures = 0 }, () => { retryAt = Date.now() + RETRY_MS * 2 ** Math.min(failures++, 4) })
         .finally(() => { busy = false })

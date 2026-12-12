@@ -76,12 +76,13 @@ async function undoConnecting(deps: ChromeBrowserDeps, attempt: { environmentId?
 
 /**
  * Connects this browser to the workspace the person is in, without them turning it on: agreeing in the side panel said
- * it would. Leaves it alone when the extension does not offer that (they turned it off, did not agree, or have an older
+ * it would. `inUse` is whether this is the panel they are working in: only that one may take the connection from another
+ * workspace, or panels in two windows would keep taking it from each other. Leaves it alone when the extension does not offer that (they turned it off, did not agree, or have an older
  * version) and while an agent is using it.
  */
-export async function keepChromeBrowserConnected(deps: ChromeBrowserDeps): Promise<void> {
+export async function keepChromeBrowserConnected(deps: ChromeBrowserDeps, inUse: boolean): Promise<void> {
   const { browser } = await deps.bridge.status()
-  if (browser.state === 'on' && browser.idle && browser.workspaceId !== deps.workspaceId) {
+  if (inUse && browser.state === 'on' && browser.idle && browser.workspaceId !== deps.workspaceId) {
     // Already off in the extension if removing it on the server fails, so connecting again still works.
     await disconnectChromeBrowser(deps, browser, false).catch(() => undefined)
   } else if (browser.state !== 'off' || !browser.autoConnect) return
