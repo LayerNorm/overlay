@@ -53,7 +53,7 @@ const TURN_INTO: Array<{ kind: BlockKind; label: string; icon: LucideIcon }> = [
   { kind: 'codeBlock', label: 'Code', icon: SquareCode },
 ]
 
-const HANDLE_BUTTON_CLASS = unstyledButton('grid h-6 w-[22px] place-items-center rounded-[5px] text-(--muted-light) transition-colors hover:bg-(--surface-subtle) hover:text-(--muted)')
+const HANDLE_BUTTON_CLASS = unstyledButton('flex h-6 w-[22px] items-center justify-center rounded-[5px] text-(--muted-light) transition-colors hover:bg-(--surface-subtle) hover:text-(--muted)')
 const MENU_ITEM_CLASS = 'gap-2 rounded-md px-2 py-1.5 text-[13px] text-(--foreground) [&_svg]:text-(--muted)'
 
 /** The node and position of the top-level block (or list item) whose DOM element is `element`. */
@@ -155,11 +155,8 @@ export function NoteBlockHandle({ editor, containerRef }: { editor: Editor | nul
     const lineTop = lineSource.getBoundingClientRect().top + (Number.parseFloat(lineStyle.paddingTop) || 0)
     const isTable = element.classList.contains('tableWrapper') || element.tagName === 'TABLE'
     const top = (isTable ? elementRect.top + 4 : lineTop + (lineHeight - HANDLE_SIZE) / 2) - containerRect.top + container.scrollTop
-    const isTaskItem = found.node.type.name === 'taskItem'
-    const anchorLeft = LIST_ITEMS.has(found.node.type.name)
-      ? elementRect.left - (isTaskItem ? 0 : 20)
-      : rootRect.left
-    const left = anchorLeft - containerRect.left + container.scrollLeft - HANDLE_WIDTH
+    // Every block, list items included, keeps its handle on one vertical line in the note's left margin.
+    const left = rootRect.left - containerRect.left + container.scrollLeft - HANDLE_WIDTH
     setBlock((previous) => (
       previous && previous.pos === found.pos && previous.node === found.node && previous.top === top && previous.left === left
         ? previous

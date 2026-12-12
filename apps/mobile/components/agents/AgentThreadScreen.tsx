@@ -487,7 +487,6 @@ function ConnectedAgentThread({
         avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={26} />}
         onPressTitle={() => setDetails(true)}
       >
-        <Stack.Toolbar.Button icon="list.bullet" accessibilityLabel="Threads" onPress={() => setThreadsOpen(true)} />
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
           <Stack.Toolbar.MenuAction
             icon="square.and.pencil"

@@ -491,7 +491,7 @@ export function ChatModelPickerDropdown({
 
 export type ChatModelPickerProps = ModelReasoningProps & {
   modelAccessPending?: boolean
-  placement?: 'header' | 'composer' | 'field'
+  placement?: 'header' | 'composer' | 'field' | 'row'
   modelPickerRef?: RefObject<HTMLDivElement | null>
   modelPickerLabel: string
   showModelPicker?: boolean
@@ -525,13 +525,24 @@ export type ChatModelPickerProps = ModelReasoningProps & {
 }
 
 function modelPickerPlacement(placement: ChatModelPickerProps['placement'] = 'header') {
+  if (placement === 'row') {
+    return {
+      rootClass: 'relative min-w-0 shrink',
+      tooltipLabel: 'Choose agent model',
+      tooltipSide: 'bottom' as const,
+      triggerVariant: 'ghost' as const,
+      triggerClass: unstyledButton('flex h-7 min-w-0 max-w-48 items-center gap-1.5 rounded-md px-2 text-left text-xs leading-none text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)'),
+      popoverAlign: 'end' as const,
+    }
+  }
   if (placement === 'field') {
     return {
       rootClass: 'relative w-full min-w-0',
+      tooltipClass: 'flex w-full min-w-0',
       tooltipLabel: 'Choose agent model',
       tooltipSide: 'bottom' as const,
       triggerVariant: 'outline' as const,
-      triggerClass: 'flex h-9 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm',
+      triggerClass: 'flex h-9 w-full min-w-0 items-center justify-between gap-2 px-3 py-2 text-left text-sm',
       popoverAlign: 'start' as const,
     }
   }
@@ -681,6 +692,7 @@ export function ChatModelPicker({
         <DelayedTooltip
           label={placementConfig.tooltipLabel}
           side={placementConfig.tooltipSide}
+          className={'tooltipClass' in placementConfig ? placementConfig.tooltipClass : undefined}
         >
           <PopoverTrigger asChild>
             <Button variant={placementConfig.triggerVariant}

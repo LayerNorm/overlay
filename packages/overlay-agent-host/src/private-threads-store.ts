@@ -72,11 +72,15 @@ export class PrivateThreadStore {
     return row ? toThread(row) : null
   }
 
-  create(thread: PrivateThread): PrivateThread {
-    this.db.prepare(`INSERT INTO threads (id, user_id, workspace_id, agent_id, title, folder, model, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  /**
+   * `earlier` is what was said in the cloud thread this one continues. It is saved as the thread's summary, which the
+   * agent reads as notes before the messages here and which later summaries fold in.
+   */
+  create(thread: PrivateThread, earlier?: string): PrivateThread {
+    this.db.prepare(`INSERT INTO threads (id, user_id, workspace_id, agent_id, title, folder, model, continues, summary, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       thread.id, thread.userId, thread.workspaceId, thread.agentId, thread.title,
-      thread.folder, thread.model, thread.createdAt, thread.updatedAt,
+      thread.folder, thread.model, thread.continues ?? null, earlier?.trim() ? earlier.trim() : null, thread.createdAt, thread.updatedAt,
     )
     return thread
   }
@@ -97,7 +101,7 @@ export class PrivateThreadStore {
   startDelete(owner: PrivateThreadOwner, id: string): boolean {
     return inTransaction(this.db, () => {
       const found = Number(this.db.prepare(`
-        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL, plan = NULL
+        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL, plan = NULL, continues = NULL
         WHERE id = ? AND user_id = ? AND workspace_id = ?
       `).run(id, owner.userId, owner.workspaceId).changes) > 0
       if (found) dropSearch(this.db, id)
@@ -544,7 +548,7 @@ type ThreadRow = {
   agent_id: string
   title: string
   folder: string | null
-  model: string | null
+  model: string | null; continues: string | null
   created_at: number
   updated_at: number
 }
@@ -566,6 +570,7 @@ function toThread(row: ThreadRow): PrivateThread {
     title: row.title,
     folder: row.folder,
     model: row.model,
+    continues: row.continues ?? null,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }

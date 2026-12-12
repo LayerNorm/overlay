@@ -59,7 +59,7 @@ export function DefaultChatModelSetting({
       title="Default model"
       description="Used for new chats. Reasoning is saved for this workspace on this browser. Existing chats keep their choices."
       action={
-        <div className="min-w-44 max-w-64">
+        <div className="w-60 max-w-[45%] shrink-0">
           <ChatModelPicker
             placement="field"
             modelPickerLabel={pickerModels.find((model) => model.id === currentActModelId)?.name ?? currentActModelId}

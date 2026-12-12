@@ -42,10 +42,15 @@ function renderDetails() {
   )
 }
 
-test('agent details render collapsed Model, Instructions, Tools, and Advanced sections', () => {
+test('agent details render a Model row with one inline picker, plus collapsed Instructions, Tools, and Advanced sections', () => {
   const html = renderDetails()
-  assert.equal((html.match(/aria-expanded="false"/g) ?? []).length, 4)
+  // Instructions, Tools, Advanced are disclosures; Model is a plain row whose only control is the picker trigger.
+  assert.equal((html.match(/data-state="closed"[^>]*aria-expanded="false"|aria-expanded="false"/g) ?? []).length >= 3, true)
+  assert.match(html, /data-slot="agent-model-row"/)
   assert.match(html, />Model</)
+  const modelRow = html.slice(html.indexOf('data-slot="agent-model-row"'))
+  assert.match(modelRow.slice(0, 2000), /aria-haspopup="dialog"/)
+  assert.doesNotMatch(html, /Choose agent model[\s\S]*Choose agent model/)
   assert.match(html, />Instructions</)
   assert.match(html, />Tools</)
   assert.match(html, />Advanced</)

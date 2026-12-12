@@ -5,6 +5,7 @@ import {
   escapeCurrencyDollars,
   isLegacyNoteHtml,
   noteMarkdownToEditorHtml,
+  normalizeNoteTexDelimiters,
   toCanonicalNoteMarkdown,
 } from './note-markdown'
 import {
@@ -196,4 +197,34 @@ test('prices are text, not math, while real math still renders', () => {
   const saved = editorHtmlToNoteMarkdown(noteMarkdownToEditorHtml('reach $1M and $2M'))
   assert.equal(saved, 'reach \\$1M and \\$2M\n')
   assert.equal(escapeCurrencyDollars('`$1 $2`'), '`$1 $2`')
+})
+
+test('agent notes with \\( … \\) and \\[ … \\] math render as note math', () => {
+  const markdown = String.raw`The margin is \( m = \frac{p - c}{p} \), so at \(p = 49\) we keep 78%.
+
+\[
+LTV = \frac{ARPU \times m}{\text{churn}}
+\]
+
+Escaped \[not math\] and code ` + '`\\(x^2\\)`' + ` stay as written.`
+  const html = noteMarkdownToEditorHtml(markdown)
+  assert.match(html, /data-type="inline-math" data-latex="m = \\frac\{p - c\}\{p\}"/)
+  assert.match(html, /data-type="inline-math" data-latex="p = 49"/)
+  assert.match(html, /data-type="block-math" data-latex="LTV = \\frac\{ARPU \\times m\}\{\\text\{churn\}\}"/)
+  assert.doesNotMatch(html.replace(/<code>[\s\S]*?<\/code>/g, ''), /\\\(|\\\[/)
+  assert.match(html, /<code>\\\(x\^2\\\)<\/code>/)
+  assert.match(html, /\[not math\]/)
+})
+
+test('normalizeNoteTexDelimiters leaves notes without TeX delimiters untouched', () => {
+  const plain = 'A note with $x^2$ and $$\ny\n$$ already.'
+  assert.equal(normalizeNoteTexDelimiters(plain), plain)
+})
+
+test('TeX delimiter cleanup stays fast on adversarial input', () => {
+  const hostile = '\\[' + '\\[a'.repeat(50_000)
+  const started = performance.now()
+  normalizeNoteTexDelimiters(hostile)
+  normalizeNoteTexDelimiters('\\(' + '\\(a'.repeat(50_000))
+  assert.ok(performance.now() - started < 500)
 })

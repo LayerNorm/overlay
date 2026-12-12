@@ -9,6 +9,7 @@ import { threadPullRequestValidator } from '../lib/threadPullRequests'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { resolveThreadActivity } from '../../src/shared/agents/thread-activity'
+import { deleteEarlierPlaces } from './threadChain'
 
 type Ctx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>
 
@@ -404,7 +405,8 @@ export async function resolveMainAgentThread(ctx: MutationCtx, args: { workspace
 
 export async function listAgentThreads(ctx: Ctx, args: { workspaceId: string; agentId: string; userId: string }) {
   const actor = await requireActorMembership(ctx, args)
-  const threads = await listThreadDocs(ctx, args)
+  // A thread that moved to the person's computer is listed there, as its private thread or synced copy.
+  const threads = (await listThreadDocs(ctx, args)).filter((thread) => !thread.movedToComputer)
   const withArchive = await Promise.all(threads.map(async (thread) => ({
     thread,
     archivedAt: await callerArchivedAt(ctx, thread._id, actor.principalId),
@@ -576,5 +578,8 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
   await forgetThreadSummaries(ctx, args.conversationId)
   await ctx.db.patch(args.conversationId, { deletedAt: now, updatedAt: now })
   await ctx.scheduler.runAfter(0, internal.chat.conversations.stopDeletedThreadTurns, { conversationId: args.conversationId })
+  // A thread that moved here owns every place it ran before (its start on a computer, an earlier cloud part): they
+  // go with it.
+  await deleteEarlierPlaces(ctx, { kind: 'cloud', conversation }, args.userId)
   return null
 }
