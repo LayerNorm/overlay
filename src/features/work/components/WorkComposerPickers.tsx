@@ -4,6 +4,7 @@ import { forwardRef, useState, type ComponentProps, type ReactNode } from 'react
 import { CalendarDays, Check, GitFork, User } from 'lucide-react'
 import { Button, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, Input, Popover, PopoverContent, PopoverTrigger, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@overlay/ui/primitives'
 import type { WorkItem, WorkPerson } from '@overlay/app-core'
+import { isAgentInWorkScope } from '../lib/work-scope'
 import { addDays, toWorkDate } from '@/shared/work/dates'
 import { WORK_LIMITS } from '@/shared/work/status'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
@@ -38,7 +39,7 @@ export function ComposerAssignee({ people, scope, principalId, value, onChange, 
   const selected = people.find(person => person.principalId === value)
   const available = people.filter(person => person.type === 'human'
     ? scope !== 'personal' || person.principalId === principalId
-    : scope !== 'workspace' || person.agentVisibility !== 'creator')
+    : isAgentInWorkScope(person, scope))
   return <ComposerPicker label={selected?.displayName ?? 'Assignee'} icon={selected ? <Avatar person={selected} size={16} /> : <User size={14} />} disabled={disabled}>
     {close => <Command><CommandInput placeholder="Assign to..." /><CommandList><CommandEmpty>No one found.</CommandEmpty>
       <CommandItem value="Unassigned" onSelect={() => { onChange(''); close() }}>Unassigned{!value ? <Check size={14} className="ml-auto" /> : null}</CommandItem>

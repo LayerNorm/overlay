@@ -1168,7 +1168,7 @@ async function localComputerFor(options: OverlayToolsOptions, toolName: string) 
   }
   const service = getOverlayServerContext().localComputerService
   if (!service) return { ok: false as const, error: LOCAL_TARGET_UNAVAILABLE }
-  const found = await service.findForUser({
+  const found = await service.findForUserWithGrace({
     workspaceId: options.workspaceId, userId: options.userId,
     ...(options.localEnvironmentId ? { environmentId: options.localEnvironmentId } : {}),
   })

@@ -115,9 +115,10 @@ export function AgentSidebarDetails({
           </Button>
         </p>
       ) : null}
-      <DetailsDisclosure label="Model" summary={modelField.modelPickerLabel}>
+      <div data-slot="agent-model-row" className="flex h-8 items-center justify-between gap-3 px-1">
+        <span className="shrink-0 text-xs font-medium text-(--muted)">Model</span>
         <ChatModelPicker
-          placement="field"
+          placement="row"
           modelPickerLabel={modelField.modelPickerLabel}
           selectableTextModels={modelField.selectableTextModels}
           selectedActModel={form.modelId}
@@ -135,7 +136,7 @@ export function AgentSidebarDetails({
           generationMode="text"
           lockedGenerationMode="text"
         />
-      </DetailsDisclosure>
+      </div>
       <DetailsDisclosure
         label="Instructions"
         summary={form.instructions.trim() || 'None'}
