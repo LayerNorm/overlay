@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
+- Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
+- Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
 - The Chrome extension's Store package (0.4.1) is rebuilt from `main` and passes its checks, and the submission plan now says what is left before Google's review: the owner's dashboard upload, reviewer account and submit.
 - On iPhone, an agent thread's header no longer has its own Threads button; Threads and New thread are now the first options when you tap the agent's name, so the header is less crowded.
 - A thread can now move between the cloud and your computer at any point, not only before its first message: it stays one thread, with the earlier part shown above a short status line, a Files folder is copied down to the computer (and a computer folder synced up to Files first, after asking), and Sync turns on when it moves to the computer. A thread moved back and forth more than once keeps all of it, and old links open where it is now.

@@ -1,12 +1,7 @@
-/* Eyes follow the theme (white in light, dark in dark); agent-creature.ts CREATURE_EYE_COLORS. */
+/* Eyes are a mask cut-out, so the surface behind shows through in either theme. */
 .eyes {
-  fill: #ffffff;
   transform-box: fill-box;
   transform-origin: center;
-}
-:root[data-theme='dark'] .eyes,
-[data-landing-theme='dark'] .eyes {
-  fill: #1c1917;
 }
 
 .blink .eyes {
