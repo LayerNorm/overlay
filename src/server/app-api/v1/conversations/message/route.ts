@@ -105,6 +105,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           clientNonce: body.clientNonce?.trim() || undefined,
           threadRootMessageId: body.threadRootMessageId?.trim() || undefined,
           ...(includedItems.length ? { includedItems } : {}),
+          ...(currentTab ? { currentTab } : {}),
           ...(body.replyToTurnId?.trim()
             ? { replyToTurnId: body.replyToTurnId.trim(), replySnippet: body.replySnippet?.trim() }
             : {}),
