@@ -160,15 +160,37 @@ function localComputerStatus(): Results['localComputer.status'] {
     permissions: localComputerPermissions(localComputerSystem())
   }
 }
-/** "Keep this computer available": after the session is verified, restart the saved local-tools host. */
+/** Set when the person stops the host from Settings; cleared when they start it again or the app restarts. */
+let localComputerStoppedByUser = false
+const LOCAL_COMPUTER_WATCH_MS = 10_000
+let localComputerWatch: NodeJS.Timeout | null = null
+
+/**
+ * While Overlay is open and signed in, a Mac connected earlier always serves local tools:
+ * the saved host starts, and restarts if it exits, after sleep, or after a network change.
+ */
 export async function resumeLocalComputer(): Promise<void> {
-  if (process.platform !== 'darwin' || !localComputerPreference().keepAvailable) return
+  if (process.platform !== 'darwin' || localComputerStoppedByUser) return
+  if (!embeddedHostService.savedLocalToolsConfig()) return
+  const state = embeddedHostService.getStatus().state
+  if (state === 'running' || state === 'starting' || state === 'stopping') return
   try {
     await authenticated()
     await embeddedHostService.resumeLocalTools()
   } catch {
-    // Signed out or offline: the user can start it again from Settings → Desktop.
+    // Signed out or offline: the next check tries again.
   }
+}
+
+/** Starts the host now and keeps checking it while the app runs. */
+export function watchLocalComputer(): void {
+  if (process.platform !== 'darwin' || localComputerWatch) return
+  void resumeLocalComputer()
+  localComputerWatch = setInterval(() => void resumeLocalComputer(), LOCAL_COMPUTER_WATCH_MS)
+  localComputerWatch.unref()
+  const recheck = () => { lastSessionCheck = 0; void resumeLocalComputer() }
+  powerMonitor.on('resume', recheck)
+  powerMonitor.on('unlock-screen', recheck)
 }
 function registerShortcut(id: keyof typeof defaults, accelerator: string): void {
   const previous = keys[id]
@@ -554,6 +576,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
     if (process.platform !== 'darwin') throw new Error('Working on this computer is available on macOS only.')
     // The host needs somewhere to run before any folder is chosen.
     ensureLocalComputerWorkFolder()
+    localComputerStoppedByUser = false
     return embeddedHostService.start({ code: enrollmentCode, name: localComputerName() })
   },
   'localComputer.status': () => localComputerStatus(),
@@ -581,7 +604,10 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localComputer.setKeepAvailable': async ({ enabled }) => {
     await authenticated()
     localComputerPreference().keepAvailable = enabled
-    if (enabled) await embeddedHostService.resumeLocalTools()
+    if (enabled) {
+      localComputerStoppedByUser = false
+      await embeddedHostService.resumeLocalTools()
+    }
     return localComputerStatus()
   },
   'localThreads.list': async (input) => { await authenticated(); return privateThreadsService.list(input) },
@@ -612,7 +638,11 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   },
   'localMcp.remove': async (input) => { await authenticated(); return privateThreadsService.mcpRemove(input) },
   'localMcp.check': async (input) => { await authenticated(); return privateThreadsService.mcpCheck(input) },
-  'agentHost.stop': () => embeddedHostService.stop(),
+  'agentHost.stop': () => {
+    // Stopping from Settings holds until the person starts it again; the watch would otherwise restart it.
+    localComputerStoppedByUser = true
+    return embeddedHostService.stop()
+  },
   'agentHost.logs': () => embeddedHostService.getStatus().logTail,
   'diagnostics.status': () => ({ enabled: settingsService.analyticsConsentEnabled }),
   'diagnostics.configure': ({ enabled }) => {

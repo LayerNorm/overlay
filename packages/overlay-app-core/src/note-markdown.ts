@@ -335,8 +335,35 @@ export function escapeCurrencyDollars(markdown: string): string {
     .join('')
 }
 
+function texDelimitersInProse(text: string): string {
+  return text
+    .replace(/\\\[([\s\S]*?)\\\]/g, (match, inner: string) => {
+      const body = inner.trim()
+      return body && (TEX_HINT.test(body) || COMPACT_EQUATION.test(body)) ? `\n\n$$\n${body}\n$$\n\n` : match
+    })
+    .replace(/\\\(([^\n]*?)\\\)/g, (match, inner: string) => {
+      const body = inner.trim()
+      return body && (TEX_HINT.test(body) || COMPACT_EQUATION.test(body) || /^[A-Za-z]$/.test(body)) ? `$${body}$` : match
+    })
+}
+
+/**
+ * Agents often write LaTeX with `\( … \)` and `\[ … \]`. Notes store math as
+ * `$…$` / `$$…$$`, so those spans become the note form (chat does the same).
+ * Only spans that hold TeX change, so an escaped `\[` in prose stays text, and
+ * code stays literal.
+ */
+export function normalizeNoteTexDelimiters(markdown: string): string {
+  if (!/\\[[(]/.test(markdown)) return markdown
+  return markdown
+    .split(CODE_SPAN)
+    .map((part, index) => (index % 3 === 0 ? texDelimitersInProse(part) : index % 3 === 1 ? part : ''))
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+}
+
 export function parseNoteMarkdown(markdown: string): MdastRoot {
-  const tree = fromMarkdown(escapeCurrencyDollars(markdown), {
+  const tree = fromMarkdown(escapeCurrencyDollars(normalizeNoteTexDelimiters(markdown)), {
     extensions: [gfm(), math()],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   })

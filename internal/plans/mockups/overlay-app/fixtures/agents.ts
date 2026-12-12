@@ -46,7 +46,7 @@ export const PEOPLE: PersonFixture[] = [
   { principalId: 'p_sam', type: 'human', userId: 'user_sam', displayName: 'Sam Okafor', email: 'sam@northwind.example', role: 'admin' },
   { principalId: 'p_priya', type: 'human', userId: 'user_priya', displayName: 'Priya Nair', email: 'priya@northwind.example', role: 'member' },
   { principalId: 'p_jonah', type: 'human', userId: 'user_jonah', displayName: 'Jonah Kim', email: 'jonah@northwind.example', role: 'member' },
-  ...AGENTS.map((entry) => ({ principalId: entry.principalId, type: 'agent', userId: null, displayName: entry.name, agentId: entry.id, avatarColor: entry.avatarColor, avatarShape: entry.avatarShape, isDefault: entry.isDefault, role: 'member' })),
+  ...AGENTS.map((entry) => ({ principalId: entry.principalId, type: 'agent', userId: null, displayName: entry.name, agentId: entry.id, agentVisibility: (entry.visibility === 'workspace' ? 'workspace' : 'creator') as 'workspace' | 'creator', avatarColor: entry.avatarColor, avatarShape: entry.avatarShape, isDefault: entry.isDefault, role: 'member' })),
 ]
 
 const CATALOG = AVAILABLE_MODELS.map((model) => ({

@@ -354,3 +354,30 @@ test('an older Mac host is never sent a computer_ui action', async () => {
     assert.equal(mac.repository.calls.size, 0)
   } finally { await mac.close() }
 })
+
+test('a recently seen Mac gets a short grace period to reconnect before it counts as offline', async () => {
+  let now = Date.UTC(2026, 11, 12, 12)
+  let environments = [macEnvironment({ lastSeenAt: now - 60_000 })]
+  const service = new LocalComputerService({
+    repository: new MemoryRepository(),
+    listEnvironments: async () => environments,
+    now: () => now,
+    sleep: async (ms) => {
+      now += ms
+      // The desktop app restarts its host and checks in a few seconds later.
+      if (now >= Date.UTC(2026, 11, 12, 12) + 4_000) environments = [macEnvironment({ lastSeenAt: now })]
+    },
+  })
+  assert.equal((await service.findForUserWithGrace({ workspaceId: 'ws-1', userId: 'user-1' }))?.name, 'Dev MacBook')
+
+  const start = now
+  environments = [macEnvironment({ lastSeenAt: now - 60_000 })]
+  const silent = new LocalComputerService({ repository: new MemoryRepository(), listEnvironments: async () => environments, now: () => now, sleep: async (ms) => { now += ms } })
+  assert.equal(await silent.findForUserWithGrace({ workspaceId: 'ws-1', userId: 'user-1' }), null)
+  assert.ok(now - start <= 15_000 + 2_000, 'it gives up after the grace period')
+
+  const longGone = now
+  environments = [macEnvironment({ lastSeenAt: now - 2 * 24 * 60 * 60_000 })]
+  assert.equal(await silent.findForUserWithGrace({ workspaceId: 'ws-1', userId: 'user-1' }), null)
+  assert.equal(now, longGone, 'a Mac gone for days fails at once')
+})

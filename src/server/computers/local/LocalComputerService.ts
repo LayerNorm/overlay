@@ -78,6 +78,11 @@ export function localToolsCapabilityOf(environment: Pick<AgentEnvironment, 'capa
   return parsed.success ? parsed.data : null
 }
 
+/** How long a run waits for a recently seen Mac to come back before calling it offline. */
+export const LOCAL_COMPUTER_RECONNECT_GRACE_MS = 15_000
+/** A Mac seen within this window is likely just reconnecting. */
+export const LOCAL_COMPUTER_RECENT_MS = 10 * 60_000
+
 export class LocalComputerService {
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
@@ -115,6 +120,35 @@ export class LocalComputerService {
       ...(environment.filesystemGrant?.mode === 'selected_roots' ? { roots: [...environment.filesystemGrant.roots] } : {}),
       automationAgentIds: [...(environment.automationAgentIds ?? [])],
     }
+  }
+
+  /**
+   * Like `findForUser`, but a Mac that checked in recently gets a short grace period to
+   * reconnect (after sleep, a network change, or the desktop app restarting its host)
+   * before the run reports it offline.
+   */
+  async findForUserWithGrace(
+    input: { workspaceId: string; userId: string; environmentId?: string },
+    options: { graceMs?: number; recentMs?: number; pollMs?: number } = {},
+  ): Promise<LocalComputer | null> {
+    const found = await this.findForUser(input)
+    if (found) return found
+    const graceMs = options.graceMs ?? LOCAL_COMPUTER_RECONNECT_GRACE_MS
+    const recentMs = options.recentMs ?? LOCAL_COMPUTER_RECENT_MS
+    const pollMs = options.pollMs ?? 2_000
+    const recent = await this.findForUser({ ...input, includeOffline: true })
+      .catch((_error: unknown) => null)
+    if (!recent) return null
+    const environment = (await this.dependencies.listEnvironments({ workspaceId: input.workspaceId }))
+      .find((candidate) => candidate.id === recent.environmentId)
+    if (!environment?.lastSeenAt || environment.lastSeenAt < this.now() - recentMs) return null
+    const deadline = this.now() + graceMs
+    while (this.now() < deadline) {
+      await this.sleep(Math.min(pollMs, Math.max(0, deadline - this.now())))
+      const again = await this.findForUser(input)
+      if (again) return again
+    }
+    return null
   }
 
   /**
