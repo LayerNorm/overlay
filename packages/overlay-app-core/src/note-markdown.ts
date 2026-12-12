@@ -335,16 +335,50 @@ export function escapeCurrencyDollars(markdown: string): string {
     .join('')
 }
 
+function looksLikeTex(body: string): boolean {
+  return TEX_HINT.test(body) || COMPACT_EQUATION.test(body)
+}
+
+/** Longest TeX span converted; longer spans stay as written. Keeps the scan linear in the note length. */
+const MAX_TEX_SPAN = 2_000
+
+/**
+ * Linear scan (no backtracking regex): rewrites `\\[ … \\]` and single-line `\\( … \\)` that hold TeX.
+ * The next closer of each kind is cached, and spans are bounded, so hostile input stays linear.
+ */
 function texDelimitersInProse(text: string): string {
-  return text
-    .replace(/\\\[([\s\S]*?)\\\]/g, (match, inner: string) => {
+  const nextClose: Record<'[' | '(', number> = { '[': -2, '(': -2 }
+  const closerAt = (kind: '[' | '(', from: number): number => {
+    const cached = nextClose[kind]
+    if (cached === -1 || cached >= from) return cached
+    nextClose[kind] = text.indexOf(kind === '[' ? '\\]' : '\\)', from)
+    return nextClose[kind]
+  }
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const open = text.indexOf('\\', i)
+    if (open < 0 || open + 1 >= text.length) { out += text.slice(i); break }
+    const kind = text[open + 1]
+    if (kind !== '[' && kind !== '(') { out += text.slice(i, open + 2); i = open + 2; continue }
+    const close = closerAt(kind, open + 2)
+    let replacement: string | null = null
+    if (close >= 0 && close - open <= MAX_TEX_SPAN) {
+      const inner = text.slice(open + 2, close)
       const body = inner.trim()
-      return body && (TEX_HINT.test(body) || COMPACT_EQUATION.test(body)) ? `\n\n$$\n${body}\n$$\n\n` : match
-    })
-    .replace(/\\\(([^\n]*?)\\\)/g, (match, inner: string) => {
-      const body = inner.trim()
-      return body && (TEX_HINT.test(body) || COMPACT_EQUATION.test(body) || /^[A-Za-z]$/.test(body)) ? `$${body}$` : match
-    })
+      if (body && kind === '[' && looksLikeTex(body)) replacement = `\n\n$$\n${body}\n$$\n\n`
+      if (body && kind === '(' && !inner.includes('\n') && (looksLikeTex(body) || /^[A-Za-z]$/.test(body))) replacement = `$${body}$`
+    }
+    out += text.slice(i, open)
+    if (replacement !== null) {
+      out += replacement
+      i = close + 2
+    } else {
+      out += text.slice(open, open + 2)
+      i = open + 2
+    }
+  }
+  return out
 }
 
 /**

@@ -220,3 +220,11 @@ test('normalizeNoteTexDelimiters leaves notes without TeX delimiters untouched',
   const plain = 'A note with $x^2$ and $$\ny\n$$ already.'
   assert.equal(normalizeNoteTexDelimiters(plain), plain)
 })
+
+test('TeX delimiter cleanup stays fast on adversarial input', () => {
+  const hostile = '\\[' + '\\[a'.repeat(50_000)
+  const started = performance.now()
+  normalizeNoteTexDelimiters(hostile)
+  normalizeNoteTexDelimiters('\\(' + '\\(a'.repeat(50_000))
+  assert.ok(performance.now() - started < 500)
+})
