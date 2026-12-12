@@ -14,6 +14,7 @@ import {
   CreditCard,
   FileText,
   Flag,
+  Globe,
   Link2,
   MessageSquareReply,
   Pencil,
@@ -94,6 +95,8 @@ export type RoomMessageView = {
   /** An agent reply exactly as saved, to tell whether its work is all here. */
   parts?: readonly unknown[]
   images: RoomMessageAttachment[]
+  /** The Chrome tab shared with this message. */
+  currentTab?: { title: string; url: string }
   documentNames: string[]
   /** Room members named in the body, so `@name` renders as a chip. */
   mentions: ChatMessageMention[]
@@ -790,6 +793,19 @@ function GenerationErrorLine({ message, code }: { message: string; code: string 
   )
 }
 
+/** The tab that went with a sent message, styled like the one in the composer. `ph-no-capture` keeps it out of analytics. */
+function SentTabChip({ tab }: { tab: { title: string; url: string } }) {
+  let host = ''
+  try { host = new URL(tab.url).host.replace(/^www\./, '') } catch { /* shown without its host */ }
+  return (
+    <div className="ph-no-capture flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-(--foreground)/8 px-2.5 text-xs text-(--foreground)">
+      <Globe size={12} strokeWidth={1.75} className="shrink-0 text-(--muted)" aria-hidden />
+      <span className="min-w-0 truncate font-medium">{tab.title}</span>
+      {host ? <span className="max-w-[45%] shrink-0 truncate text-(--muted-light)">{host}</span> : null}
+    </div>
+  )
+}
+
 function SentRoomMessage({ rootProps, highlightClass, toolbar, content, onRetrySend, readOnly }: {
   readOnly: boolean
   rootProps: RoomMessageRootProps
@@ -808,6 +824,7 @@ function SentRoomMessage({ rootProps, highlightClass, toolbar, content, onRetryS
       <div className={`relative flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end gap-1 sm:max-w-[75%] ${content.editing ? 'w-full' : ''}`}>
         {!personalChatStyle && toolbar}
         <RoomMessageAttachments message={message} onOpenAttachmentPreview={content.onOpenAttachmentPreview} />
+        {message.currentTab ? <SentTabChip tab={message.currentTab} /> : null}
         {content.editing ? (
           <RoomMessageEditor
             editingContent={content.editingContent}

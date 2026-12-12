@@ -1214,6 +1214,7 @@ export function useSendMessage({
         clientNonce,
         delivery: 'sending',
         threadRootMessageId,
+        ...(options?.currentTab ? { currentTab: options.currentTab } : {}),
       } satisfies OptimisticMessage,
     ].sort(compareRoomMessageRecords))
     try {

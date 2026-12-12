@@ -58,7 +58,7 @@ export type ThreadHistoryRow = {
   authorPrincipalId?: string
   modelId?: string
   status?: 'generating' | 'completed' | 'error'
-  /** Personal chats only: the files a person attached. */
+  /** The files attached to the message, such as images. */
   files?: Array<{ url: string; mediaType: string; filename?: string }>
 }
 

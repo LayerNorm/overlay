@@ -104,8 +104,11 @@ A chip in the message box shows the tab beside the panel. Its title and address 
   blocked, the choice lasts until the app reloads.
 - **A website chooses its own title.** The tab is marked untrusted and kept out of the message: that text
   decides which tools are offered, who is mentioned, and the run's goal. `withCurrentTab` adds it as a
-  separate message just before. It is not saved with the message and needs no Convex change, but the run's
-  input holds it, and an agent's reply can repeat it. Retries do not send it again.
+  separate message just before. The run's input holds it, and an agent's reply can repeat it. Retries do not
+  send it again.
+- **The sent message keeps the tab** (`conversationMessages.currentTab`), so the person sees what went with it.
+  Convex saves it only where no one else can read the room (`conversationAudienceIsShared`). It is never part
+  of the message text.
 
 ## Browser control
 

@@ -23,6 +23,8 @@ export type AgentRoomMessage = {
   /** `mcp:external` marks a message an outside agent wrote. */
   modelId?: string
   status?: 'generating' | 'completed' | 'error'
+  /** Files attached to the message. Only other people's and agents' files are shown to the model. */
+  files?: Array<{ url: string; mediaType: string; filename?: string }>
 }
 
 export type AgentRoomParticipant = {
@@ -235,7 +237,19 @@ export function createAgentMessageConverter(args: {
     if (message.deletedAt) return null
     const said = Boolean(message.content.trim())
     if (message.authorKind !== 'agent' || message.authorPrincipalId !== args.agentPrincipalId) {
-      return said ? { role: 'user', content: authoredLine(message, content, names) } : null
+      const files = message.files ?? []
+      if (!said && files.length === 0) return null
+      const text = authoredLine(message, said ? content : '(attached files only)', names)
+      if (files.length === 0) return { role: 'user', content: text }
+      return {
+        role: 'user',
+        content: [
+          { type: 'text', text },
+          ...files.map(file => ({
+            type: 'file' as const, data: file.url, mediaType: file.mediaType, ...(file.filename ? { filename: file.filename } : {}),
+          })),
+        ],
+      }
     }
     if (message.status === 'generating') return said ? { role: 'assistant', content } : null
     const closed = message.status === 'error' || !said

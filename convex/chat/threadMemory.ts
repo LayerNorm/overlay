@@ -130,17 +130,21 @@ async function* oldestFirst(ctx: Db, thread: Thread, after?: ThreadPosition): As
  * in that message, in short, so a call and its result are always one unit.
  */
 async function readRow(ctx: Db, thread: Thread, message: Message): Promise<{ content: string; files?: ThreadHistoryRow['files'] }> {
-  if (!thread.personal || message.remoteTextStored || !message.parts?.length) {
-    return { content: await readMessageContent(ctx, message, THREAD_MESSAGE_MAX_CHARS) }
-  }
-  const [clean] = sanitizeUiMessagesForModelApi([{ id: message._id, role: message.role, parts: message.parts as never }])
-  const content = (clean?.parts ?? []).flatMap(part => part.type === 'text' ? [part.text] : []).join('\n\n')
+  const clean = message.parts?.length
+    ? sanitizeUiMessagesForModelApi([{ id: message._id, role: message.role, parts: message.parts as never }])[0]
+    : undefined
   const files = (clean?.parts ?? []).flatMap(part => {
     if (part.type !== 'file') return []
     const filename = part.filename ?? (part as { fileName?: string }).fileName
     return [{ url: part.url, mediaType: part.mediaType, ...(filename ? { filename } : {}) }]
   })
-  return { content: content || (files.length ? '' : message.content), ...(files.length ? { files } : {}) }
+  const withFiles = files.length ? { files } : {}
+  // Room agents see what a person wrote and attached, never a past turn's tool results.
+  if (!thread.personal || message.remoteTextStored || !clean) {
+    return { content: await readMessageContent(ctx, message, THREAD_MESSAGE_MAX_CHARS), ...withFiles }
+  }
+  const content = clean.parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n\n')
+  return { content: content || (files.length ? '' : message.content), ...withFiles }
 }
 
 async function historyRow(ctx: Db, thread: Thread, message: Message): Promise<ThreadHistoryRow> {

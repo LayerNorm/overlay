@@ -68,6 +68,8 @@ export type RoomMessageRecord = {
   delivery?: 'sending' | 'failed'
   deliveryError?: string
   status?: 'generating' | 'completed' | 'error'
+  /** The Chrome tab the person shared with this message. */
+  currentTab?: { title: string; url: string }
   publicStreamCheckpoint?: {
     runId: string
     executionGeneration: number
@@ -291,6 +293,7 @@ export function toRoomMessageView({
     blocks,
     ...(isAgent ? { parts: message.parts } : {}),
     images: imageAttachments(message.parts),
+    ...(message.currentTab ? { currentTab: message.currentTab } : {}),
     documentNames: docNames,
     mentions,
     askedBy: askedBy(message),

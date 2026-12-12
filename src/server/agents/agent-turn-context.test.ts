@@ -134,3 +134,21 @@ test('a large roster is truncated rather than dumped', () => {
   })
   assert.match(context, /\[20 more participants omitted\]/)
 })
+
+test('a person’s attached images reach the agent, but not the agent’s own', () => {
+  const image = { url: 'data:image/png;base64,AAAA', mediaType: 'image/png', filename: 'form.png' }
+  const messages = buildAgentMessages({
+    agentPrincipalId: 'agent-1',
+    history: [
+      { _id: 'm1', authorKind: 'human', authorPrincipalId: 'human-1', content: 'check this', files: [image] },
+      { _id: 'm2', authorKind: 'human', authorPrincipalId: 'human-1', content: '', files: [image] },
+      { _id: 'm3', authorKind: 'agent', authorPrincipalId: 'agent-1', content: 'done', files: [image] },
+    ],
+    participants,
+  })
+  assert.deepEqual(messages, [
+    { role: 'user', content: [{ type: 'text', text: 'Divyansh: check this' }, { type: 'file', data: image.url, mediaType: 'image/png', filename: 'form.png' }] },
+    { role: 'user', content: [{ type: 'text', text: 'Divyansh: (attached files only)' }, { type: 'file', data: image.url, mediaType: 'image/png', filename: 'form.png' }] },
+    { role: 'assistant', content: 'done' },
+  ])
+})

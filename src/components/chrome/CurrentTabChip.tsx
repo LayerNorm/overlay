@@ -58,7 +58,7 @@ export function CurrentTabChip({ scope }: { scope: string }) {
   if (!tab) return null
   return (
     <div className="ph-no-capture mb-2 flex min-w-0">
-      <div className="flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-(--surface-subtle) pl-2.5 pr-1 text-xs text-(--foreground)">
+      <div className="flex h-7 min-w-0 items-center gap-1.5 rounded-full bg-(--foreground)/8 pl-2.5 pr-1 text-xs text-(--foreground)">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
