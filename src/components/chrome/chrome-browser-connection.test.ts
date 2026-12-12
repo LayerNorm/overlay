@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ChromeBrowserState, ChromeBrowserStatus } from '@overlay/chrome-bridge'
-import { connectChromeBrowser, disconnectChromeBrowser, type ChromeBrowserDeps } from './chrome-browser-connection'
+import { connectChromeBrowser, disconnectChromeBrowser, keepChromeBrowserConnected, type ChromeBrowserDeps } from './chrome-browser-connection'
 
 const status = (browser: ChromeBrowserState): ChromeBrowserStatus => ({ browser, sites: [] })
 const pending = { id: 'env-1', kind: 'browser', status: 'pending', verificationPhrase: 'amber-birch-cedar' }
@@ -81,4 +81,33 @@ test('turning it off stops the browser before removing it from the workspace it 
   const { deps, log } = setup(pending)
   await disconnectChromeBrowser(deps, { workspaceId: 'ws-other', environmentId: 'env-1' })
   assert.deepEqual(log, ['disable', 'revoke:ws-other:env-1'])
+})
+
+test('the side panel connects the browser by itself only when the extension says the person agreed to that', async () => {
+  const run = async (first: ChromeBrowserState) => {
+    const { deps, log } = setup(pending)
+    const later = deps.bridge.status
+    let asked = 0
+    deps.bridge.status = async () => asked++ ? later() : status(first)
+    await keepChromeBrowserConnected(deps)
+    return log
+  }
+  const connects = ['code:browser', 'approve:env-1:none']
+  assert.deepEqual(await run({ state: 'off', autoConnect: true }), connects)
+  assert.deepEqual(await run({ state: 'off' }), [])
+  assert.deepEqual(await run({ state: 'connecting', phrase: 'x', environmentId: 'env-1' }), [])
+  // It follows the person to another workspace, but never while an agent is using it.
+  const elsewhere = { state: 'on', workspaceId: 'ws-2', environmentId: 'env-2', online: true } as const
+  assert.deepEqual(await run({ ...elsewhere, idle: true }), ['disable', 'revoke:ws-2:env-2', ...connects])
+  assert.deepEqual(await run(elsewhere), [])
+  assert.deepEqual(await run({ ...elsewhere, workspaceId: 'ws-1', idle: true }), [])
+})
+
+test('only the person turning it off keeps it off', async () => {
+  const { deps } = setup(pending)
+  const kept: unknown[] = []
+  deps.bridge.disable = async (byPerson) => { kept.push(byPerson); return status({ state: 'off' }) }
+  await disconnectChromeBrowser(deps, { workspaceId: 'ws-1', environmentId: 'env-1' })
+  await disconnectChromeBrowser(deps, { workspaceId: 'ws-1', environmentId: 'env-1' }, false)
+  assert.deepEqual(kept, [true, false])
 })

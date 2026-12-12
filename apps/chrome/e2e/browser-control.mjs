@@ -34,6 +34,7 @@ let beats = 0
 let approved = false
 let pdf = null
 let fileCookies = 'never fetched'
+const appPages = []
 const app = http.createServer(async (request, response) => {
   let body = ''
   for await (const chunk of request) body += chunk
@@ -59,6 +60,7 @@ const app = http.createServer(async (request, response) => {
     return json({ accepted: true })
   }
   if (url.pathname.endsWith('/capabilities')) return json({})
+  appPages.push(request.url)
   response.writeHead(200, { 'content-type': 'text/html' })
   response.end('<title>App</title><p>The Overlay app</p>')
 }).listen(APP_PORT)
@@ -163,6 +165,13 @@ try {
   await panel.goto(`chrome-extension://${id}/sidepanel.html`)
   const send = (message) => panel.evaluate((value) => chrome.runtime.sendMessage(value), message)
   const session = () => worker.evaluate(() => chrome.storage.session.get(null))
+  const tabAt = (url) => worker.evaluate(async (value) => (await chrome.tabs.query({ url: value }))[0].id, url)
+  /** Reopens the panel page as the one Chrome shows beside a tab. */
+  const besideTab = async (tab) => { await panel.goto(`chrome-extension://${id}/sidepanel.html?tabId=${tab}`); await until(appFrame); await sleep(500) }
+  const groupOf = (tab) => worker.evaluate(async (value) => {
+    const { groupId } = await chrome.tabs.get(value)
+    return groupId === -1 ? null : (await chrome.tabGroups.get(groupId)).title
+  }, tab)
 
   // Consent: nothing is read, and no agent can connect, before the person agrees on the extension's own screen.
   const agree = panel.getByRole('button', { name: 'Agree and share my tab' })
@@ -191,6 +200,7 @@ try {
   await sleep(500)
   const site = await context.newPage()
   await site.goto(`http://shop.test:${SITE_PORT}/`)
+  await besideTab(await tabAt('http://shop.test/*'))
   await site.bringToFront()
   const declined = [await ask('page.current'), await ask('page.context')]
   check('after Not now, the app gets nothing about the tab', declined[0].needsConsent === true && !/shop\.test|Shop/.test(JSON.stringify(declined)), JSON.stringify(declined))
@@ -217,6 +227,7 @@ try {
   await panel.bringToFront()
 
   // Connecting
+  check('once the person agreed, the app may connect this browser', (await send({ type: 'browser.status' })).browser.autoConnect === true)
   const connecting = await send({ type: 'browser.enable', code: 'x'.repeat(32) })
   check('connecting reports its phrase and is not on yet', connecting.browser.state === 'connecting' && connecting.browser.phrase === 'amber-birch-cedar')
   approved = true
@@ -224,6 +235,10 @@ try {
 
   // Asking about a new site
   const shopUrl = `http://shop.test:${SITE_PORT}/`
+  await besideTab(await panel.evaluate(async () => (await chrome.tabs.getCurrent()).id))
+  const chatPath = '/app/w/ws/agents?id=chat-1'
+  await appFrame().evaluate(({ path, origin }) => parent.postMessage({ channel: 'overlay-chrome', v: 1, type: 'app.location', path }, origin), { path: chatPath, origin: `chrome-extension://${id}` })
+  await sleep(200)
   const opening = call({ action: 'new_tab', url: shopUrl })
   const asking = await until(() => pageAt('agent-tab.html'))
   const allowOnce = asking?.getByRole('button', { name: 'Allow once' })
@@ -248,6 +263,17 @@ try {
     return { title: (await chrome.tabGroups.get(tab.groupId)).title, window: tab.windowId }
   }, tabId)
   const panelWindow = await panel.evaluate(async () => (await chrome.tabs.getCurrent()).windowId)
+  const realPanels = () => worker.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).map(({ documentUrl }) => new URL(documentUrl).searchParams.get('tabId')))
+  check('allowing it also opened the side panel beside that tab, and no other', JSON.stringify(await until(async () => (await realPanels()).length ? realPanels() : null, 5_000)) === JSON.stringify([String(tabId)]), JSON.stringify(await realPanels()))
+  check('in the same conversation', Boolean(await until(() => appPages.includes(chatPath), 3_000)), appPages.join(' '))
+  await worker.evaluate((value) => chrome.sidePanel.close({ tabId: value }), tabId)
+  await until(async () => (await realPanels()).length === 0)
+  await call({ action: 'read_text' })
+  await sleep(500)
+  await shot(shop, 'open-chat')
+  const middle = await shop.evaluate(() => innerWidth / 2)
+  for (let x = middle; x < middle + 80 && !(await realPanels()).length; x += 12) { await shop.mouse.click(x, 16); await sleep(250) }
+  check('with no panel there, the label’s Open chat opens it', JSON.stringify(await realPanels()) === JSON.stringify([String(tabId)]) && !(await session()).stopped?.length, JSON.stringify(await realPanels()))
   check('the tab is in the agent’s own group and window', grouped.title === 'Atlas' && grouped.window !== panelWindow, JSON.stringify(grouped))
 
   // Reading
@@ -343,7 +369,7 @@ try {
   const size = await other.evaluate(() => ({ width: innerWidth }))
   let denied = null
   for (let x = size.width / 2; x < size.width / 2 + 330 && !denied; x += 12) {
-    await other.mouse.click(x, 40)
+    await other.mouse.click(x, 74)
     await sleep(60)
     if (!(await session()).ask) denied = x
   }
@@ -458,6 +484,7 @@ try {
       return tab.id
     }, { windowId: beside, url })
     const theirTab = await toTheirWindow('http://studio.test/*')
+    await besideTab(theirTab)
     await studio.bringToFront()
     const before = await worker.evaluate((value) => chrome.tabs.get(value), theirTab)
     check('it cannot use the person’s tab without taking it', code(await mine({ action: 'snapshot', tabId: theirTab })) === 'no_tab')
@@ -469,8 +496,10 @@ try {
     await send({ type: 'ask.answer', id: asked.id, decision: 'once' })
     const taken = await taking
     const after = await worker.evaluate((value) => chrome.tabs.get(value), theirTab)
+    check('it is in Overlay’s group while the agent works in it', await groupOf(theirTab) === 'Atlas', JSON.stringify(await groupOf(theirTab)))
+    await shot(studio, 'working-in-current-tab')
     check('then it has that tab, left where it was', taken.ok && taken.result.tabId === theirTab && taken.result.url === studioUrl
-      && after.windowId === before.windowId && after.groupId === -1 && after.active, JSON.stringify(taken))
+      && after.windowId === before.windowId && after.index === before.index && after.active, JSON.stringify(taken))
     const own = (await mine({ action: 'tabs' })).result.tabs
     check('it is listed as the person’s', own.length === 1 && own[0].personal === true && own[0].current === true, JSON.stringify(own))
     check('it cannot close the person’s tab', code(await mine({ action: 'close_tab', tabId: theirTab })) === 'not_your_tab' && !studio.isClosed())
@@ -573,6 +602,50 @@ try {
     await sleep(800)
     check('Stop during a drag drops nothing', code(await dragging) === 'stopped_by_user' && !(await heard()).column, JSON.stringify([await dragging, await heard()]))
     check('and takes the tab away', code(await mine({ action: 'snapshot' })) === 'stopped_by_user')
+    check('and out of Overlay’s group', await until(async () => await groupOf(theirTab) === null, 3_000))
+
+    // Asked from another tab: the one the panel was opened for counts, not the one in front
+    const aside = await context.newPage()
+    await aside.goto(`http://w1.test:${SITE_PORT}/?aside`)
+    await toTheirWindow('http://w1.test/?aside')
+    await aside.bringToFront()
+    const asideRun = { run: 'run-aside', session: 'chat-aside' }
+    const fromPanel = call({ action: 'use_current_tab' }, asideRun)
+    const asideAsk = await until(async () => (await session()).ask)
+    check('it takes the tab the panel was opened for, even with another in front', asideAsk?.tabId === theirTab, JSON.stringify(asideAsk))
+    await send({ type: 'ask.answer', id: asideAsk.id, decision: 'once' })
+    check('and leaves the tab in front alone', (await fromPanel).result?.tabId === theirTab && await groupOf(await tabAt('http://w1.test/?aside')) === null)
+    await send({ type: 'control.stop' })
+    await aside.close()
+
+    // A new tab page, which has nothing to read, and "open this site here"
+    const blank = await context.newPage()
+    await blank.goto('chrome://newtab')
+    const blankTab = await worker.evaluate(async (windowId) => {
+      const tab = (await chrome.tabs.query({ active: true })).find((item) => !item.url && !item.pendingUrl)
+        ?? (await chrome.tabs.query({})).filter((item) => !item.url).at(-1)
+      await chrome.tabs.move(tab.id, { windowId, index: -1 })
+      await chrome.tabs.update(tab.id, { active: true })
+      return tab.id
+    }, beside)
+    await besideTab(blankTab)
+    await worker.evaluate((tab) => chrome.tabs.update(tab, { active: true }), blankTab)
+    const blankRun = { run: 'run-blank', session: 'chat-blank' }
+    const tookBlank = await call({ action: 'use_current_tab' }, blankRun)
+    check('a new tab page is taken without a question', tookBlank.ok && tookBlank.result.tabId === blankTab && tookBlank.result.url === '', JSON.stringify(tookBlank))
+    check('but nothing on it can be read', code(await call({ action: 'snapshot' }, blankRun)) === 'browser_page')
+    const opensHere = call({ action: 'navigate', url: `http://fifth.test:${SITE_PORT}/` }, blankRun)
+    const asksHere = await until(async () => (await session()).ask)
+    check('opening a site in it asks in the side panel', asksHere?.inPage === false && asksHere.tabId === blankTab, JSON.stringify(asksHere))
+    await send({ type: 'ask.answer', id: asksHere.id, decision: 'once' })
+    const openedHere = await opensHere
+    check('and then opens there', openedHere.ok && openedHere.result.tabId === blankTab && blank.url().includes('fifth.test'), JSON.stringify(openedHere))
+    check('in Overlay’s group', await groupOf(blankTab) === 'Atlas')
+    await shot(blank, 'opened-in-new-tab')
+    await send({ type: 'control.stop' })
+    await blank.close()
+    await besideTab(theirTab)
+    await studio.bringToFront()
 
     // The agent's own tab, in its own window, can be pictured too
     const pictured = await allow('run-picture', studioUrl, 'chat-picture').then(() => call({ action: 'screenshot' }, { run: 'run-picture', session: 'chat-picture' }))
@@ -602,9 +675,9 @@ try {
     await panel.goto(`chrome-extension://${id}/agent-tab.html`)
     await studio.bringToFront()
     await sleep(500)
-    check('without the side panel open, the person’s tab cannot be taken', code(await call({ action: 'use_current_tab' }, { run: 'run-mine-3', session: session_ })) === 'panel_closed')
-    await panel.goto(`chrome-extension://${id}/sidepanel.html`)
-    await until(appFrame)
+    const closed = await call({ action: 'use_current_tab' }, { run: 'run-mine-3', session: session_ })
+    check('without the side panel open, the person’s tab cannot be taken', code(closed) === 'panel_closed', JSON.stringify(closed))
+    await besideTab(theirTab)
     await studio.close()
     await panel.bringToFront()
   }
@@ -661,6 +734,11 @@ try {
   const idle = beats
   await sleep(3_000)
   check('and stops checking in', beats === idle)
+
+  // Staying off
+  check('after a failure or a move, the app may connect it again', off.browser.autoConnect === true, JSON.stringify(off))
+  const chosen = await send({ type: 'browser.disable', byPerson: true })
+  check('turned off by the person, it stays off', chosen.browser.state === 'off' && !chosen.browser.autoConnect, JSON.stringify(chosen))
 
   // Taking consent back
   await send({ type: 'browser.enable', code: 'x'.repeat(32) })

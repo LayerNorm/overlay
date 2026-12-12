@@ -9,6 +9,7 @@ import type { WorkspaceLifecycleStatus } from '@/shared/workspaces/types'
 import { workspaceClient } from '../lib/workspace-client'
 import { useAuth } from '@/contexts/AuthContext'
 import { WorkspaceProvider, useWorkspace } from '@/contexts/WorkspaceContext'
+import { ChromeBrowserLink } from '@/components/chrome/ChromeBrowserLink'
 import { AppBootLoader } from '@/components/layout/AppBootLoader'
 import { bootAppShown } from '@/components/layout/boot-loader-state'
 import { WorkspaceDirectory } from './WorkspaceDirectory'
@@ -94,6 +95,7 @@ export function WorkspaceAppBoundary({
 
   return (
     <WorkspaceProvider enabled={enabled} client={workspaceClient}>
+      <ChromeBrowserLink />
       <WorkspaceHydrationBoundary>{children}</WorkspaceHydrationBoundary>
     </WorkspaceProvider>
   )

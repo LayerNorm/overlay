@@ -7,7 +7,8 @@ import type { BrowserUnavailableReason } from '@/server/computers/local/BrowserS
 import { executeComputerActionWithApproval, timeAgo } from './overlay-executes'
 import type { OverlayToolsOptions } from './types'
 
-const TURN_ON = 'open Overlay from its button in Chrome\'s toolbar, then Settings → Browser, and turn on "Let agents use this browser".'
+const TURN_ON = 'open Overlay from its button in Chrome\'s toolbar and agree to what it asks, which connects this browser in a few seconds. '
+  + 'If they turned it off before, turn on "Let agents use this browser" in Settings → Browser there.'
 
 /** The agent-facing reason no browser can take this call, with the one thing the person should change. */
 export function browserUnavailableMessage(reason: BrowserUnavailableReason, now = Date.now()): string {
@@ -21,9 +22,9 @@ export function browserUnavailableMessage(reason: BrowserUnavailableReason, now 
   }
   if (reason.kind === 'offline') {
     return `The user's browser "${reason.name}" is offline: it last checked in ${reason.lastSeenAt ? timeAgo(reason.lastSeenAt, now) : 'never'}. `
-      + `Do not retry. Tell the user to open Chrome. If that does not help: ${TURN_ON}`
+      + `Do not retry. Tell the user to ${TURN_ON} Then ask them to send the request again.`
   }
-  return `The user has not let agents use their browser in this workspace. Do not retry. Tell the user to install the Overlay Chrome extension if they have not, ${TURN_ON}`
+  return `The user has not let agents use their browser in this workspace. Do not retry. Tell the user to install the Overlay Chrome extension if they have not, then ${TURN_ON} Then ask them to send the request again.`
 }
 
 /** Why this turn may never use a person's browser, whatever its tool list says. */

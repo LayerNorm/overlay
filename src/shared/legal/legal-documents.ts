@@ -9,8 +9,8 @@ export const LEGAL_DOCUMENTS = {
   privacy: {
     href: '/privacy',
     label: 'Privacy Policy',
-    version: '2026-12-02',
-    effectiveDate: 'December 2, 2026',
+    version: '2026-12-12',
+    effectiveDate: 'December 12, 2026',
   },
 } as const
 

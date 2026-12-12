@@ -4,7 +4,7 @@ import { runPageAction, type PageCommand, type PageResult, type PageTarget, type
 import { drawPageUi, type PageUi } from '../page/ui'
 import { refusedPage, siteAccess, siteOf, type SiteDecision } from './sites'
 import { ActionError } from './action-error'
-import { panelWindows } from './panels'
+import { openPanels } from './panels'
 import { takePicture } from './picture'
 import { readLocal, readSession, updateSession, updateSites, type SessionState } from './store'
 import { uploadContents } from './upload'
@@ -56,13 +56,46 @@ async function paint(previous?: number | null): Promise<void> {
   await chrome.action.setBadgeBackgroundColor({ color: '#188038' })
   await chrome.action.setBadgeText({ text: ask ? '!' : active ? '●' : '' })
   if (previous && previous !== active?.tabId) await draw(previous, null)
+  await syncLent()
   if (active?.tabId) await draw(active.tabId, await pageUi(active, ask, active.tabId))
+}
+
+/** Draws the current state again, after a side panel opened or closed. */
+export async function redraw(): Promise<void> {
+  if ((await readSession()).active?.tabId) await paint()
+}
+
+let lending: Promise<void> = Promise.resolve()
+
+/**
+ * Puts the person's own tab in an Overlay group while an agent works in it, and takes it out afterwards. Reads what is
+ * wanted each time and runs one at a time, so however calls and Stop overlap it ends up right.
+ */
+function syncLent(): Promise<void> {
+  lending = lending.then(async () => {
+    const { active, borrowed, lent } = await readSession()
+    const wanted = active?.tabId && borrowed[active.tabId] !== undefined ? active.tabId : null
+    if (lent && lent.tabId !== wanted) {
+      // Left alone if the person has moved it to another group meanwhile.
+      if ((await getTab(lent.tabId))?.groupId === lent.groupId) await chrome.tabs.ungroup(lent.tabId)
+      await updateSession(() => ({ lent: null }))
+    }
+    if (!active || wanted === null || lent?.tabId === wanted) return
+    const tab = await getTab(wanted)
+    // A tab in the person's own group stays there, and grouping a pinned tab would unpin it.
+    if (!tab || tab.pinned || tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return
+    const groupId = await chrome.tabs.group({ tabIds: [wanted], createProperties: { windowId: tab.windowId } })
+    await updateSession(() => ({ lent: { tabId: wanted, groupId } }))
+    await chrome.tabGroups.update(groupId, { title: active.agentName, color: 'green' })
+  }).catch(() => undefined)
+  return lending
 }
 
 /** A question is drawn only in its own tab while that tab still shows its site; the page checks again when drawing. */
 async function pageUi(active: ActiveControl, ask: PendingAsk | null, tabId: number): Promise<PageUi> {
   const asks = ask?.inPage && ask.tabId === tabId && siteOf((await getTab(tabId))?.url ?? '') === ask.site
-  return { agentName: active.agentName, ask: asks ? { id: ask.id, site: ask.site } : null }
+  const beside = (await openPanels()).some((panel) => panel.tabId === tabId)
+  return { agentName: active.agentName, ask: asks ? { id: ask.id, site: ask.site } : null, panelOpen: beside }
 }
 
 async function getTab(tabId: number): Promise<chrome.tabs.Tab | null> {
@@ -99,6 +132,9 @@ async function openTab(request: Call): Promise<number> {
     await updateSession(() => ({ windowId: created?.id ?? null }))
   }
   if (tabId === undefined) throw new ActionError('browser_failed', 'Chrome could not open a tab.')
+  const opened = tabId
+  const chat = (await openPanels()).find(({ path }) => path.includes(request.sessionId))?.path
+  if (chat) await updateSession((state) => ({ chats: { ...state.chats, [opened]: chat } }))
   await adopt(tabId, request)
   return tabId
 }
@@ -107,26 +143,27 @@ async function openTab(request: Call): Promise<number> {
 const holds = (state: SessionState, tabId: number, request: Call) => state.tabs[tabId] === request.sessionId
   && (state.borrowed[tabId] === undefined || state.borrowed[tabId] === request.runId)
 
-const PANEL_CLOSED = () => new ActionError('panel_closed', 'The Overlay side panel is not open beside a web page, so the person’s own tab cannot be used. '
+const PANEL_CLOSED = () => new ActionError('panel_closed', 'The Overlay side panel is not open, so the person’s own tab cannot be used. '
   + 'Ask them to open Overlay from its button in Chrome’s toolbar on the page they mean, or use new_tab.')
 
 /**
- * Takes the tab the person is on, beside the open side panel, for this request only. The panel must be open: opening it
- * there is how the person points at a window, and it always shows Stop.
+ * Takes the tab the person asked from, beside the side panel they opened there, for this request only. Opening it there
+ * is how they point at a tab, and it always shows Stop.
  */
 async function useCurrentTab(request: Call): Promise<Record<string, unknown>> {
-  const open = await panelWindows()
-  const last = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null)
-  const windowId = last?.id !== undefined && open.includes(last.id) ? last.id : open[0]
-  const [tab] = windowId === undefined ? [] : await chrome.tabs.query({ active: true, windowId })
+  const { tabs, borrowed } = await readSession()
+  // Beside another conversation's agent tab, a panel does not point at one of the person's own.
+  const panels = (await openPanels()).filter(({ tabId }) => tabs[tabId] === undefined || borrowed[tabId] !== undefined || tabs[tabId] === request.sessionId)
+  // Where this conversation is open, or else the panel they used last.
+  const panel = panels.find(({ path }) => path.includes(request.sessionId)) ?? panels[0]
+  const tab = panel && await getTab(panel.tabId)
   if (tab?.id === undefined) throw PANEL_CLOSED()
   const current = { ...tab, id: tab.id }
-  const { tabs, borrowed } = await readSession()
   const agents = tabs[current.id] !== undefined && borrowed[current.id] === undefined
-  if (agents && tabs[current.id] !== request.sessionId) throw new ActionError('tab_in_use', 'Another conversation’s agent opened that tab, so you cannot use it. Use new_tab.')
   const url = current.url ?? ''
-  // Asked about before it is taken, so a tab that was refused was never the agent's.
-  await requireSite(request, current, url, !agents)
+  // Asked about before it is taken, so a tab that was refused was never the agent's. Chrome's own pages, such as a new
+  // tab, have nothing an agent can read, so it may take one to open a site in, which is asked about then.
+  if (siteOf(url)) await requireSite(request, current, url, !agents)
   alive(request)
   await updateSession((state) => ({
     tabs: { ...state.tabs, [current.id]: request.sessionId },
@@ -160,6 +197,9 @@ async function loaded(tabId: number): Promise<chrome.tabs.Tab> {
 
 /** Requires the person's permission for a site, asking when they have not decided. Throws unless it is allowed. */
 async function requireSite(request: Call, tab: { id: number; url?: string }, url: string, personal?: boolean): Promise<void> {
+  if (!siteOf(url) && url === (tab.url ?? '')) {
+    throw new ActionError('browser_page', 'This is one of Chrome’s own pages, such as a new tab, and has nothing you can read or use. Use navigate to open a site in it.')
+  }
   const refused = refusedPage(url)
   if (refused) throw new ActionError('page_refused', refused)
   const site = siteOf(url)!
@@ -171,7 +211,7 @@ async function requireSite(request: Call, tab: { id: number; url?: string }, url
   const inPage = siteOf(tab.url ?? '') === site
   const theirs = personal ?? (await readSession()).borrowed[tab.id] !== undefined
   // Their page is never replaced to ask about another site, so only the side panel can.
-  if (theirs && !inPage && !(await panelWindows()).length) throw PANEL_CLOSED()
+  if (theirs && !inPage && !(await openPanels()).length) throw PANEL_CLOSED()
   const ask: PendingAsk = { id: crypto.randomUUID(), site, agentName: request.agentName, tabId: tab.id, inPage }
   alive(request)
   // Another site is never asked about on top of a page, which could disguise the question.
@@ -488,14 +528,14 @@ export async function stopActive(): Promise<void> {
 export async function endAll(): Promise<void> {
   interrupt?.(new ActionError('browser_off', 'The person turned off "Let agents use this browser". Do not retry. Tell them.'))
   await clearControl()
-  await updateSession(() => ({ tabs: {}, current: {}, groups: {}, windowId: null, once: {}, borrowed: {}, shots: {} }))
+  await updateSession(() => ({ tabs: {}, current: {}, groups: {}, windowId: null, once: {}, borrowed: {}, shots: {}, chats: {} }))
 }
 
 export function watchTabs(): void {
   chrome.tabs.onRemoved.addListener((tabId) => {
     void updateSession((state) => {
       const without = <T>({ [tabId]: _removed, ...rest }: Record<string, T>) => rest
-      return { tabs: without(state.tabs), borrowed: without(state.borrowed), shots: without(state.shots), current: Object.fromEntries(Object.entries(state.current).filter(([, id]) => id !== tabId)) }
+      return { tabs: without(state.tabs), borrowed: without(state.borrowed), shots: without(state.shots), chats: without(state.chats), current: Object.fromEntries(Object.entries(state.current).filter(([, id]) => id !== tabId)) }
     })
   })
   // A new page in the tab has none of the extension's UI yet.

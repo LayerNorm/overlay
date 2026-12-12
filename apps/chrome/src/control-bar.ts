@@ -1,4 +1,5 @@
 import type { ExtensionPageMessage, ActiveControl, PendingAsk } from './messages'
+import { openPanel } from './background/panels'
 import type { SiteDecision } from './background/sites'
 
 const send = (message: ExtensionPageMessage) => { void chrome.runtime.sendMessage(message) }
@@ -68,7 +69,10 @@ export function mountControlBar(
       const at = performance.now()
       asked = shown.id
       const answer = (decision: SiteDecision) => () => {
-        if (performance.now() - at >= ANSWER_DELAY_MS) send({ type: 'ask.answer', id: shown.id, decision })
+        if (performance.now() - at < ANSWER_DELAY_MS) return
+        // Chrome opens a side panel only during a click, so this one also brings the conversation to the agent's tab.
+        if (decision !== 'deny') openPanel(shown.tabId)
+        send({ type: 'ask.answer', id: shown.id, decision })
       }
       const message = element('div', 'message')
       message.append(`${shown.agentName} wants to use `, element('b', '', shown.site), element('small', '', 'It can see, read and act on this site with your sign-ins.'))

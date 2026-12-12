@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import {
   CHROME_EXTENSION_ORIGIN,
   PAGE_TEXT_LIMIT,
+  appLocation,
   clipPageText,
   envelope,
   pageContextFile,
+  parseAppLocation,
   parseAppRequest,
   parseExtensionReply,
 } from './index.ts'
@@ -76,4 +78,26 @@ test('the attached file names the page and includes the selection first', () => 
     '# Orders / November\n\nhttps://example.com/orders\n\n## Selected text\n\nLate: #1042\n\n## Page text\n\nAll orders\n\n_The page text was cut short._\n',
   )
   assert.equal(pageContextFile({ url: 'https://example.com/', title: '', selection: '', text: '', truncated: false }).name, 'example.com.md')
+})
+
+test('the app can say which of its own pages it shows, and nothing else', () => {
+  assert.equal(parseAppLocation(appLocation('/app/w/me/agents?id=1')), '/app/w/me/agents?id=1')
+  for (const path of ['//evil.example', '@evil.example', '/apple', 'https://evil.example/app', `/app/${'x'.repeat(2_048)}`]) {
+    assert.equal(parseAppLocation(appLocation(path)), null, path)
+  }
+  assert.equal(parseAppLocation({ type: 'app.location', path: '/app' }), null)
+})
+
+test('the app learns whether it may connect the browser, and says when the person turned it off', () => {
+  const state = (browser: unknown) => {
+    const reply = parseExtensionReply(envelope({ type: 'browser.status', id: 'a', status: { browser, sites: [] } } as never))
+    return reply?.type === 'browser.status' ? reply.status.browser : null
+  }
+  assert.deepEqual(state({ state: 'off', autoConnect: true }), { state: 'off', autoConnect: true })
+  assert.deepEqual(state({ state: 'off', autoConnect: 'yes' }), { state: 'off' })
+  const on = { state: 'on', workspaceId: 'w', environmentId: 'e', online: true }
+  assert.deepEqual(state({ ...on, idle: true }), { ...on, idle: true })
+  assert.deepEqual(state(on), on)
+  assert.deepEqual(parseAppRequest(envelope({ type: 'browser.disable', id: 'a', byPerson: true })), { type: 'browser.disable', id: 'a', byPerson: true })
+  assert.deepEqual(parseAppRequest(envelope({ type: 'browser.disable', id: 'a' })), { type: 'browser.disable', id: 'a' })
 })
