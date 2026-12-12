@@ -68,7 +68,7 @@ export function drawPageUi(ui: PageUi): void {
     const bar = make('div', 'box ask')
     bar.setAttribute('role', 'alertdialog')
     const message = make('div', 'message')
-    message.append(`${ui.agentName} wants to use `, make('b', '', site), make('small', '', 'It can read and act on this site in its own tabs.'))
+    message.append(`${ui.agentName} wants to use `, make('b', '', site), make('small', '', 'It can see, read and act on this site with your sign-ins.'))
     const answer = (decision: string) => ({ type: 'page.ask.answer', id, decision })
     bar.append(message, button('Don’t allow', '', true, answer('deny')), button('Allow once', '', true, answer('once')),
       button('Always allow', 'primary', true, answer('always')))

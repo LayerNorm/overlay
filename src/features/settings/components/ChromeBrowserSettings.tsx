@@ -134,7 +134,7 @@ export function ChromeBrowserSettings() {
       </DesktopSection>
       <DesktopSection
         title="This browser"
-        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, ask before each new site, and can’t type in fields Overlay recognizes as password, code or payment fields. Only you can use it."
+        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, or in the tab you’re on when you ask about it. They can see pages, ask before each new site, and can’t type in fields Overlay recognizes as password, code or payment fields. Only you can use it."
       >
         <SettingsGroup>
           <DesktopRow

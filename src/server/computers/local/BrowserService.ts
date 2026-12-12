@@ -3,6 +3,7 @@ import 'server-only'
 import {
   browserToolsCapabilitySchema,
   chromeBrowserText,
+  type BrowserUploadFile,
   type ChromeBrowserAction,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import type { AgentEnvironment } from '@overlay/workspace-contracts'
@@ -76,6 +77,8 @@ export class BrowserService {
 
   async execute(input: {
     browser: ConnectedBrowser; userId: string; agentId?: string; runId: string; sessionId: string; action: ChromeBrowserAction
+    /** The file `upload_file` gives the page. */
+    file?: BrowserUploadFile
   }): Promise<{ result: Record<string, unknown>; text: string }> {
     // The name the person sees when asked to allow a site, so it comes from the database, never from the model.
     const agentName = (input.agentId
@@ -86,7 +89,7 @@ export class BrowserService {
       userId: input.userId,
       ...(input.agentId ? { agentId: input.agentId } : {}),
       toolName: 'chrome_browser',
-      request: { kind: 'browser', input: input.action, agentName, runId: input.runId, sessionId: input.sessionId },
+      request: { kind: 'browser', input: input.action, agentName, runId: input.runId, sessionId: input.sessionId, ...(input.file ? { file: input.file } : {}) },
       actionTimeoutMs: BROWSER_ACTION_TIMEOUT_MS,
     })
     return { result, text: chromeBrowserText(input.action, result) }

@@ -71,7 +71,7 @@ export function mountControlBar(
         if (performance.now() - at >= ANSWER_DELAY_MS) send({ type: 'ask.answer', id: shown.id, decision })
       }
       const message = element('div', 'message')
-      message.append(`${shown.agentName} wants to use `, element('b', '', shown.site), element('small', '', 'It can read and act on this site in its own tabs.'))
+      message.append(`${shown.agentName} wants to use `, element('b', '', shown.site), element('small', '', 'It can see, read and act on this site with your sign-ins.'))
       question.replaceChildren(message, button('Don’t allow', '', answer('deny')), button('Allow once', '', answer('once')),
         button('Always allow', 'primary', answer('always')))
     }

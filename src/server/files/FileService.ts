@@ -690,6 +690,31 @@ export class FileService {
     return { kind: 'json', payload: { error: 'Not found' }, status: 404 }
   }
 
+  /**
+   * A file this person may read, for putting in a web page's file field (`chrome_browser`). An uploaded file comes as a
+   * short-lived address, and text kept in the file's row comes inline.
+   */
+  async getUploadSource(args: { fileId: string; userId: string; maximumBytes: number }): Promise<
+    { name: string; mimeType: string; url?: string; contentsBase64?: string } | { error: string }
+  > {
+    const file = await this.deps.repository.getFile({ fileId: args.fileId, userId: args.userId }).catch((_error) => null)
+    if (!file) return { error: 'File not found. Use list_files to find its id.' }
+    if (file.type === 'folder') return { error: 'That is a folder. Upload one file at a time.' }
+    if (file.kind === 'note') return { error: 'That is a note, not a file. Save it as a file with write_file first.' }
+    const base = { name: file.name, mimeType: typeof file.mimeType === 'string' ? file.mimeType : '' }
+    const tooLarge = { error: `That file is too large. The limit is ${formatBytes(args.maximumBytes)}.` }
+    if (typeof file.r2Key === 'string' && file.r2Key) {
+      if (!isOwnedStorageKey(file.userId, file.r2Key)) return { error: 'File not found. Use list_files to find its id.' }
+      if (typeof file.sizeBytes === 'number' && file.sizeBytes > args.maximumBytes) return tooLarge
+      return { ...base, url: await this.storage.generatePresignedDownloadUrl(file.r2Key) }
+    }
+    const content = file.content || file.textContent || ''
+    if (!content || isBinaryProxyContent(content)) return { error: 'That file has no stored contents to upload.' }
+    const bytes = Buffer.from(content, 'utf8')
+    // Inline text travels in the request itself, which has a smaller limit than an uploaded file.
+    return bytes.byteLength > 400 * 1024 ? tooLarge : { ...base, contentsBase64: bytes.toString('base64') }
+  }
+
   async searchText(args: {
     accessToken?: string
     body: Record<string, unknown>

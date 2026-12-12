@@ -1,6 +1,7 @@
 import type { BrowserStatus, ExtensionPageMessage, InPageMessage } from '../messages'
 import { answer, clearControl, stopActive, watchTabs } from './control'
 import { browserState, disableBrowser, enableBrowser, setConsent, startLoop } from './service'
+import { watchPanels } from './panels'
 import { siteOf } from './sites'
 import { readLocal, readSession, updateSites } from './store'
 
@@ -20,6 +21,7 @@ chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === WAKE) startLoo
 // Only the extension's own pages and worker may read what is stored here, never the code it runs inside web pages.
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 watchTabs()
+watchPanels()
 // A call that was running when Chrome stopped the worker is gone, so its controls must not stay on screen.
 const ready = clearControl()
 startLoop()

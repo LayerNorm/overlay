@@ -209,7 +209,7 @@ open in a new tab there.
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
-| Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes (Settings → Browser); no screenshots, downloads, tab sharing, console or network yet |
+| Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes (Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
 | This Mac (local computer), private threads, first-run setup | Desktop only | No | No |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |

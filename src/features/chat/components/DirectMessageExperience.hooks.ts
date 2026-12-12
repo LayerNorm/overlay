@@ -2,7 +2,7 @@
 import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { roomTabScope, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
 import type { CurrentTab } from '@/shared/chat/current-tab'
-import { parseIncludedItems, type IncludedItem } from '@/shared/agents/included-items'
+import { includedItemsForMessage, parseIncludedItems, type IncludedItem } from '@/shared/agents/included-items'
 
 import { useAgentDirectory as useLiveAgentDirectory } from '@/hooks/use-agent-directory'
 import { useTranscriptHasContentBelow } from './collaboration/useTranscriptHasContentBelow'
@@ -1187,6 +1187,7 @@ export function useSendMessage({
     const threadRootMessageId = options?.threadRootMessageId
     const text = content.trim()
     const parts = options?.parts ?? options?.existing?.parts
+    const includedItems = options?.includedItems ?? options?.existing?.includedItems
     const preflightResult = await preflightRoomMessage({ text, parts, threadRootMessageId })
     if (preflightResult) return { ...preflightResult, notSubmitted: true }
     if (
@@ -1215,6 +1216,7 @@ export function useSendMessage({
         delivery: 'sending',
         threadRootMessageId,
         ...(options?.currentTab ? { currentTab: options.currentTab } : {}),
+        ...(includedItems?.length ? { includedItems } : {}),
       } satisfies OptimisticMessage,
     ].sort(compareRoomMessageRecords))
     try {
@@ -1256,7 +1258,7 @@ export function useSendMessage({
         // Chosen in the main message box, so a reply in a side thread doesn't use them.
         ...(requestedToolIds.length && !threadRootMessageId ? { requestedToolIds } : {}),
         threadRootMessageId,
-        ...(options?.includedItems?.length ? { includedItems: options.includedItems } : {}),
+        ...(includedItems?.length ? { includedItems } : {}),
         ...(options?.currentTab ? { currentTab: options.currentTab } : {}),
         ...(parts?.length ? { parts: parts as Array<Record<string, unknown>> } : {}),
         ...(options?.attachmentNames?.length ? { attachmentNames: options.attachmentNames } : {}),
@@ -1510,7 +1512,7 @@ export function useRoomComposer({
       existing: { turnId, clientNonce: crypto.randomUUID(), createdAt: Date.now(), parts: payload.partsForModel },
       parts: payload.partsForModel,
       attachmentNames: payload.indexedFileNames,
-      includedItems: parseIncludedItems(mentions),
+      includedItems: includedItemsForMessage(payload.indexedAttachments, mentions),
       currentTab: shownTab(tabScope),
       onSubmitted: clearSubmittedDraft,
       ...(replyContext ? { reply: { replyToTurnId: replyContext.replyToTurnId, snippet: replySnippet ?? '' } } : {}),
@@ -2209,7 +2211,7 @@ export type RoomMessageContext = {
 }
 
 export type SendMessage = (content: string, options?: {
-  existing?: Pick<OptimisticMessage, 'clientNonce' | 'turnId' | 'createdAt' | 'parts'>
+  existing?: Pick<OptimisticMessage, 'clientNonce' | 'turnId' | 'createdAt' | 'parts' | 'includedItems'>
   threadRootMessageId?: string
   requireCurrentThread?: boolean
   /** Called with the optimistic bubble, after admission and before the save response. */
@@ -2217,7 +2219,7 @@ export type SendMessage = (content: string, options?: {
   parts?: RoomMessageRecord['parts']
   attachmentNames?: string[]
   reply?: { replyToTurnId?: string; snippet: string } | null
-  /** Notes, files and automations @-mentioned in the message, which the agent may open even in a shared room. */
+  /** Attached documents, and the notes, files and automations @-mentioned in the message, which the agent may open even in a shared room. */
   includedItems?: IncludedItem[]
   /** The tab whose chip was showing, in a thread with only this person and one agent. */
   currentTab?: CurrentTab | null

@@ -32,11 +32,14 @@ const queue = []
 const waiting = new Map()
 let beats = 0
 let approved = false
+let pdf = null
+let fileCookies = 'never fetched'
 const app = http.createServer(async (request, response) => {
   let body = ''
   for await (const chunk of request) body += chunk
   const url = new URL(request.url, `http://localhost:${APP_PORT}`)
   const json = (value, status = 200) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
+  if (url.pathname === '/file') { fileCookies = request.headers.cookie ?? ''; response.writeHead(200); return response.end('from a link') }
   if (url.pathname.endsWith('/enroll')) {
     return json({ protocolVersion: 1, workspaceId: 'ws', environmentId: 'env', verificationPhrase: 'amber-birch-cedar',
       proofChallenge: 'c'.repeat(43), proofChallengeExpiresAt: Date.now() + 60_000 }, 201)
@@ -92,10 +95,36 @@ const EDITOR = `<title>Editor</title><h1>Inbox</h1><main><p>Public text</p>
   <div role="textbox" tabindex="0">DRAFT-TWO</div><textarea>DRAFT-THREE</textarea>
   <span id="named" contenteditable>DRAFT-FOUR</span><button aria-labelledby="named" title="Send it">x</button>
   <p style="display:none">HIDDEN-TEXT</p><p>More public text</p></main>`
+// A page that only a picture can show, with things to drag and places for files. Everything heard is kept in `heard`.
+const STUDIO = `<title>Studio</title><style>body { margin: 0; height: 3000px } body > * { position: absolute }</style>
+  <canvas id="canvas" width="200" height="100" style="left:20px;top:20px"></canvas>
+  <label style="left:240px;top:20px">Card number <input id="card" value="4242424242424242" style="width:160px;height:30px"></label>
+  <div id="vague" style="left:20px;top:140px;width:80px;height:30px;background:#ddd">Send</div>
+  <div id="item" draggable="true" style="left:20px;top:200px;width:60px;height:30px;background:#bbf">Card A</div>
+  <div id="column" role="button" style="left:300px;top:200px;width:120px;height:60px;background:#dfd">Done</div>
+  <div id="closed" role="button" style="left:500px;top:200px;width:120px;height:60px;background:#fdd">Closed</div>
+  <div id="bin" role="button" style="left:650px;top:200px;width:80px;height:60px;background:#fcc">Trash</div>
+  <div id="knob" tabindex="0" style="left:20px;top:300px;width:30px;height:30px;background:#333"></div>
+  <div style="left:20px;top:380px"><button id="choose" onclick="file.click()">Choose a file</button><input id="file" type="file" style="display:none"></div>
+  <div id="area" role="button" style="left:300px;top:380px;width:120px;height:60px;background:#eef">Drop files</div>
+  <div id="plain" role="button" style="left:500px;top:380px;width:120px;height:60px;background:#eee">Nothing</div>
+  <script>
+    heard = {}
+    const g = canvas.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 200, 100)
+    canvas.onclick = (event) => { heard.canvas = [event.offsetX, event.offsetY] }
+    vague.onclick = () => { heard.sent = true }
+    item.ondragstart = (event) => event.dataTransfer.setData('text/plain', 'card-a')
+    for (const place of [column, bin]) { place.ondragover = (event) => event.preventDefault(); place.ondrop = (event) => { heard[place.id] = event.dataTransfer.getData('text/plain') } }
+    knob.onpointerdown = () => { document.onpointermove = (event) => { knob.style.left = event.clientX - 15 + 'px' }; document.onpointerup = () => { document.onpointermove = null; heard.knob = true } }
+    const read = async (files) => { heard.file = [files[0].name, files[0].type, await files[0].text()] }
+    file.onchange = () => read(file.files)
+    area.ondragover = (event) => event.preventDefault(); area.ondrop = (event) => { event.preventDefault(); heard.area = event.dataTransfer.files[0].name }
+  </script>`
 const sites = http.createServer((request, response) => {
-  response.writeHead(200, { 'content-type': 'text/html' })
   const host = request.headers.host.split('.')[0]
-  response.end(host === 'other' ? HOSTILE : host === 'editor' ? EDITOR
+  if (host === 'papers') { response.writeHead(200, { 'content-type': 'application/pdf' }); return response.end(pdf) }
+  response.writeHead(200, { 'content-type': 'text/html' })
+  response.end(host === 'studio' ? STUDIO : host === 'other' ? HOSTILE : host === 'editor' ? EDITOR
     : host === 'evil' ? (request.url.startsWith('/cover') ? COVER : request.url.startsWith('/child') ? CHILD : OPENER) : SHOP)
 }).listen(SITE_PORT)
 
@@ -107,11 +136,11 @@ const context = await chromium.launchPersistentContext('', {
 
 let counter = 0
 /** Sends one call, as an agent would; `run` is the turn and `session` the conversation. */
-function call(input, { run = 'run-1', session = 'chat-1', timeoutMs = 40_000 } = {}) {
+function call(input, { run = 'run-1', session = 'chat-1', timeoutMs = 40_000, file } = {}) {
   const callId = `call-${++counter}`
   const answered = new Promise((resolve) => { waiting.set(callId, resolve) })
   queue.push({ protocolVersion: 1, callId, environmentId: 'env', workspaceId: 'ws', issuedAt: Date.now(), deadlineAt: Date.now() + timeoutMs,
-    request: { kind: 'browser', input, agentName: 'Atlas', runId: run, sessionId: session } })
+    request: { kind: 'browser', input, agentName: 'Atlas', runId: run, sessionId: session, ...(file ? { file } : {}) } })
   return Promise.race([answered, sleep(timeoutMs + 5_000).then(() => ({ ok: false, error: { code: 'NO_ANSWER' } }))])
 }
 async function until(get, ms = 15_000) {
@@ -150,7 +179,7 @@ try {
   await agree.waitFor({ timeout: 10_000 })
   check('the first time, it asks before the app opens', !appFrame())
   check('the notice names what is read and who gets it', await panel.evaluate(() =>
-    ['title and address', 'uploaded as soon as you choose Add this page', 'only on sites you allow', 'AI and tool providers'].every((text) => document.body.innerText.includes(text))))
+    ['title and address', 'uploaded as soon as you choose Add this page', 'Only on sites you allow', 'AI and tool providers'].every((text) => document.body.innerText.includes(text))))
   check('the buttons come after the whole notice', await panel.evaluate(() =>
     document.querySelector('.overlay-consent ul').getBoundingClientRect().bottom <= document.querySelector('.overlay-consent button').getBoundingClientRect().top))
   await shot(panel, 'consent')
@@ -410,6 +439,174 @@ try {
     for (const page of context.pages().filter((item) => item.url().includes('/cover'))) await page.close()
     const left = (await call({ action: 'tabs' }, { run: 'run-linked-2', session: chat })).result.tabs
     check('Stop leaves no extra tab behind', left.length === 1, JSON.stringify(left))
+  }
+
+  // The person's own tab, beside the open side panel
+  {
+    const run = 'run-mine'
+    const session_ = 'chat-mine'
+    const mine = (input, rest = {}) => call(input, { run, session: session_, ...rest })
+    const studioUrl = `http://studio.test:${SITE_PORT}/`
+    const studio = await context.newPage()
+    await studio.goto(studioUrl)
+    // Playwright opens pages in whichever window was used last. The person's is the one with the side panel.
+    const beside = await panel.evaluate(async () => (await chrome.tabs.getCurrent()).windowId)
+    const toTheirWindow = (url) => worker.evaluate(async ({ windowId, url }) => {
+      const [tab] = await chrome.tabs.query({ url })
+      await chrome.tabs.move(tab.id, { windowId, index: -1 })
+      await chrome.windows.update(windowId, { focused: true })
+      return tab.id
+    }, { windowId: beside, url })
+    const theirTab = await toTheirWindow('http://studio.test/*')
+    await studio.bringToFront()
+    const before = await worker.evaluate((value) => chrome.tabs.get(value), theirTab)
+    check('it cannot use the person’s tab without taking it', code(await mine({ action: 'snapshot', tabId: theirTab })) === 'no_tab')
+    const taking = mine({ action: 'use_current_tab' })
+    const asked = await until(async () => (await session()).ask)
+    check('using the person’s tab asks about its site, on the page itself', asked?.inPage === true && asked.tabId === theirTab && asked.site === `http://studio.test:${SITE_PORT}`, JSON.stringify(asked))
+    await sleep(900)
+    await shot(studio, 'ask-current-tab')
+    await send({ type: 'ask.answer', id: asked.id, decision: 'once' })
+    const taken = await taking
+    const after = await worker.evaluate((value) => chrome.tabs.get(value), theirTab)
+    check('then it has that tab, left where it was', taken.ok && taken.result.tabId === theirTab && taken.result.url === studioUrl
+      && after.windowId === before.windowId && after.groupId === -1 && after.active, JSON.stringify(taken))
+    const own = (await mine({ action: 'tabs' })).result.tabs
+    check('it is listed as the person’s', own.length === 1 && own[0].personal === true && own[0].current === true, JSON.stringify(own))
+    check('it cannot close the person’s tab', code(await mine({ action: 'close_tab', tabId: theirTab })) === 'not_your_tab' && !studio.isClosed())
+    check('another conversation cannot use it', code(await call({ action: 'snapshot', tabId: theirTab }, { run: 'run-y', session: 'chat-y' })) === 'no_tab')
+
+    // Seeing
+    check('a position needs a screenshot first', code(await mine({ action: 'click', x: 100, y: 60 })) === 'no_screenshot')
+    const seen = await mine({ action: 'screenshot' })
+    const size = await studio.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    const pixels = seen.ok && await panel.evaluate(async (image) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${image}`)).blob())
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const g = canvas.getContext('2d')
+      g.drawImage(bitmap, 0, 0)
+      const at = (x, y) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3)
+      return { width: bitmap.width, height: bitmap.height, canvas: at(120, 70), edge: at(0, 400) }
+    }, seen.result.imageBase64)
+    check('a screenshot shows what a snapshot cannot, in the page’s own pixels', pixels && pixels.width === size.width && pixels.height === size.height
+      && pixels.canvas[0] > 200 && pixels.canvas[1] < 60, JSON.stringify({ pixels, size, seen: code(seen) }))
+    if (shots && seen.ok) fs.writeFileSync(path.join(shots, 'agent-screenshot.jpg'), Buffer.from(seen.result.imageBase64, 'base64'))
+    check('it leaves out the extension’s own edge', pixels && pixels.edge.every((value) => value > 240), JSON.stringify(pixels))
+    const card = await studio.evaluate(() => { const box = document.getElementById('card').getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height } })
+    const covered = seen.ok && await panel.evaluate(async ({ image, card }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${image}`)).blob())
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const g = canvas.getContext('2d')
+      g.drawImage(bitmap, 0, 0)
+      const { data } = g.getImageData(card.x + 4, card.y + 4, card.width - 8, card.height - 8)
+      let spread = 0
+      for (let i = 0; i < data.length; i += 4) spread = Math.max(spread, Math.abs(data[i] - 138))
+      return spread
+    }, { image: seen.result.imageBase64, card })
+    check('a card field is covered in it, and only in it', covered !== false && covered < 12
+      && await studio.evaluate(() => document.elementFromPoint(card.getBoundingClientRect().x + 5, card.getBoundingClientRect().y + 5) === card)
+      && await worker.evaluate(async (tab) => (await chrome.scripting.executeScript({ target: { tabId: tab }, func: () => globalThis.__overlayShot === undefined && globalThis.__overlayUi.style.visibility === 'visible' }))[0].result, theirTab), String(covered))
+
+    // Using positions
+    const heard = () => studio.evaluate(() => window.heard)
+    await mine({ action: 'click', x: 100, y: 60 })
+    check('a click by position reaches a canvas at that position', JSON.stringify((await heard()).canvas) === '[80,40]', JSON.stringify(await heard()))
+    const send_ = { action: 'click', x: 40, y: 155 }
+    check('a risky click by position needs confirm too', code(await mine(send_)) === 'approval_required' && !(await heard()).sent
+      && code(await mine({ ...send_, confirm: true })) === 'ok' && (await heard()).sent === true)
+    await studio.evaluate(() => scrollTo(0, 50))
+    check('a position is refused once the page has scrolled', code(await mine({ action: 'click', x: 100, y: 60 })) === 'stale_screenshot')
+    await studio.evaluate(() => scrollTo(0, 0))
+
+    // Dragging
+    const listed = (await mine({ action: 'snapshot' })).result.elements
+    const named = (name) => listed.find((element) => element.name === name)?.ref
+    const dropped = await mine({ action: 'drag', x: 40, y: 215, toRef: named('Done') })
+    check('it drags an item onto a drop area', dropped.ok && dropped.result.dropped !== false && (await heard()).column === 'card-a', JSON.stringify(dropped))
+    const refused = await mine({ action: 'drag', x: 40, y: 215, toRef: named('Closed') })
+    check('a place that takes no drops is reported', refused.ok && refused.result.dropped === false, JSON.stringify(refused))
+    check('dropping on something like Trash needs confirm', code(await mine({ action: 'drag', x: 40, y: 215, toRef: named('Trash') })) === 'approval_required' && !(await heard()).bin)
+    await mine({ action: 'drag', x: 35, y: 315, toX: 235, toY: 315 })
+    check('it drags things that follow the pointer', (await heard()).knob === true && await studio.evaluate(() => knob.style.left) === '220px', await studio.evaluate(() => knob.style.left))
+
+    // Files
+    const file = { name: 'notes.txt', mimeType: 'text/plain', contentsBase64: Buffer.from('héllo').toString('base64') }
+    const give = (ref, source = file) => mine({ action: 'upload_file', ref, fileId: 'f1', fileName: 'notes.txt' }, { file: source })
+    const field = listed.find((element) => element.role === 'input file')?.ref
+    check('a hidden file field is listed', Boolean(field))
+    await give(named('Choose a file'))
+    check('an upload button gives its hidden field the file', Boolean(await until(async () => JSON.stringify((await heard()).file) === '["notes.txt","text/plain","héllo"]', 3_000)), JSON.stringify(await heard()))
+    await give(field, { name: 'linked.txt', mimeType: 'text/plain', url: `http://localhost:${APP_PORT}/file` })
+    check('a larger file is fetched by its address, without cookies', Boolean(await until(async () => (await heard()).file?.[0] === 'linked.txt', 3_000)) && fileCookies === '', JSON.stringify(await heard()))
+    await give(named('Drop files'))
+    check('a drop area takes the file', (await heard()).area === 'notes.txt')
+    check('anything else is refused', code(await give(named('Nothing'))) === 'not_a_file_field')
+
+    // Leaving it alone
+    const elsewhere = mine({ action: 'navigate', url: `http://fourth.test:${SITE_PORT}/` })
+    const other = await until(async () => { const { ask } = await session(); return ask?.site.includes('fourth.test') ? ask : null })
+    await sleep(500)
+    check('asking about another site never replaces the person’s page', other?.inPage === false && studio.url() === studioUrl)
+    await send({ type: 'ask.answer', id: other.id, decision: 'deny' })
+    check('and refusing leaves it as it was', code(await elsewhere) === 'site_not_allowed' && studio.url() === studioUrl)
+    const second = await context.newPage()
+    await second.goto(`http://w1.test:${SITE_PORT}/?second`)
+    await toTheirWindow('http://w1.test/?second')
+    await second.bringToFront()
+    check('it never pictures a different tab', code(await mine({ action: 'screenshot' })) === 'tab_hidden')
+    await second.close()
+    await studio.bringToFront()
+    check('the next request must take the tab again', code(await call({ action: 'snapshot', tabId: theirTab }, { run: 'run-mine-2', session: session_ })) === 'no_tab')
+
+    // A ref far down the page scrolls it, and the start still has to be the item
+    await studio.evaluate(() => { heard = {}; scrollTo(0, 0); column.style.top = '1500px' })
+    await mine({ action: 'screenshot' })
+    await mine({ action: 'drag', x: 40, y: 215, toRef: named('Done') })
+    check('a drag keeps hold of its item when the page scrolls to the drop place', (await heard()).column === 'card-a', JSON.stringify(await heard()))
+
+    // Stop in the middle of a drag, then a closed panel
+    await studio.evaluate(() => { heard = {}; scrollTo(0, 0); column.style.top = '200px' })
+    await mine({ action: 'screenshot' })
+    const dragging = mine({ action: 'drag', x: 40, y: 215, toRef: named('Done') })
+    await studio.evaluate(() => new Promise((resolve) => { item.addEventListener('dragstart', () => resolve(), { once: true }); setTimeout(resolve, 5_000) }))
+    await send({ type: 'control.stop' })
+    await sleep(800)
+    check('Stop during a drag drops nothing', code(await dragging) === 'stopped_by_user' && !(await heard()).column, JSON.stringify([await dragging, await heard()]))
+    check('and takes the tab away', code(await mine({ action: 'snapshot' })) === 'stopped_by_user')
+
+    // The agent's own tab, in its own window, can be pictured too
+    const pictured = await allow('run-picture', studioUrl, 'chat-picture').then(() => call({ action: 'screenshot' }, { run: 'run-picture', session: 'chat-picture' }))
+    check('an agent’s own tab can be pictured in its background window', pictured.ok && pictured.result.width > 100, JSON.stringify(pictured).slice(0, 300))
+    await call({ action: 'close_tab', tabId: pictured.result?.tabId ?? (await call({ action: 'tabs' }, { run: 'run-picture', session: 'chat-picture' })).result.tabs[0].tabId }, { run: 'run-picture', session: 'chat-picture' })
+    // A PDF has no text to read, so each page is opened in the agent's own tab and pictured
+    await studio.evaluate(() => { document.body.innerHTML = '<h1>One</h1><div style="top:1200px;left:0;width:100%;height:500px;background:#00f;print-color-adjust:exact"></div>' })
+    pdf = await studio.pdf({ printBackground: true })
+    const papers = { run: 'run-pdf', session: 'chat-pdf' }
+    await allow('run-pdf', `http://papers.test:${SITE_PORT}/a.pdf#page=2&view=Fit`, 'chat-pdf')
+    check('a PDF says how to see it', code(await call({ action: 'read_text' }, papers)) === 'pdf_page')
+    await sleep(1_500)
+    const pageTwo = await call({ action: 'screenshot' }, papers)
+    const blue = pageTwo.ok && await panel.evaluate(async (image) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${image}`)).blob())
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const g = canvas.getContext('2d')
+      g.drawImage(bitmap, 0, 0)
+      const { data } = g.getImageData(0, 0, bitmap.width, bitmap.height)
+      let count = 0
+      for (let i = 0; i < data.length; i += 4) if (data[i] < 60 && data[i + 1] < 60 && data[i + 2] > 200) count++
+      return count / (data.length / 4)
+    }, pageTwo.result.imageBase64)
+    check('and a screenshot shows the page asked for', blue > 0.05, JSON.stringify([code(pageTwo), blue]))
+    if (shots && pageTwo.ok) fs.writeFileSync(path.join(shots, 'agent-pdf.jpg'), Buffer.from(pageTwo.result.imageBase64, 'base64'))
+
+    await panel.goto(`chrome-extension://${id}/agent-tab.html`)
+    await studio.bringToFront()
+    await sleep(500)
+    check('without the side panel open, the person’s tab cannot be taken', code(await call({ action: 'use_current_tab' }, { run: 'run-mine-3', session: session_ })) === 'panel_closed')
+    await panel.goto(`chrome-extension://${id}/sidepanel.html`)
+    await until(appFrame)
+    await studio.close()
+    await panel.bringToFront()
   }
 
   // Stop in the side panel, from a page that is always allowed

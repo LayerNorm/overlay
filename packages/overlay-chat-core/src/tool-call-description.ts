@@ -43,6 +43,8 @@ const VERBS = {
   generated: tense('Generating', 'Generated'),
   saved: tense('Saving', 'Saved'),
   clicked: tense('Clicking', 'Clicked'),
+  dragged: tense('Dragging', 'Dragged'),
+  uploaded: tense('Uploading', 'Uploaded'),
   typed: tense('Typing', 'Typed'),
   chose: tense('Choosing', 'Chose'),
   waited: tense('Waiting', 'Waited'),
@@ -281,6 +283,10 @@ function describeChromeBrowser(call: CallContext): ToolCallDescription | null {
   if (action === 'click') return call.make(VERBS.clicked, { target: label ?? 'on the page' })
   if (action === 'type') return call.make(VERBS.typed, { target: label ? `in ${label}` : 'on the page' })
   if (action === 'select') return call.make(VERBS.chose, { target: clip(inputString(call, 'value') ?? 'an option', 48), ...(label ? { detail: `in ${label}` } : {}) })
+  if (action === 'drag') return call.make(VERBS.dragged, { target: label ?? 'on the page' })
+  if (action === 'upload_file') return call.make(VERBS.uploaded, { target: clip(inputString(call, 'fileName') ?? 'a file', 48) })
+  if (action === 'screenshot') return call.make(VERBS.screenshot)
+  if (action === 'use_current_tab') return call.make(VERBS.opened, { target: 'your current tab' })
   if (action === 'snapshot' || action === 'read_text') {
     return call.make(VERBS.read, { target: typeof result?.title === 'string' && result.title ? clip(result.title, 60) : 'the page' })
   }

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { chromeBrowserErrorText, type ChromeBrowserAction } from '@layernorm/overlay-agent-bridge-protocol'
+import { MAX_BROWSER_UPLOAD_BYTES, chromeBrowserErrorText, type BrowserUploadFile, type ChromeBrowserAction } from '@layernorm/overlay-agent-bridge-protocol'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { LocalComputerError } from '@/server/computers/local/LocalComputerService'
 import type { BrowserUnavailableReason } from '@/server/computers/local/BrowserService'
@@ -41,6 +41,14 @@ export function browserRefusal(options: Pick<OverlayToolsOptions, 'workspaceId' 
   return null
 }
 
+/** The file for `upload_file`. Its name must be the one the person saw when they approved it, so a wrong name is refused. */
+async function uploadFile(userId: string, action: Extract<ChromeBrowserAction, { action: 'upload_file' }>): Promise<BrowserUploadFile | { error: string }> {
+  const { fileService } = await import('@/server/files/http')
+  const source = await fileService.getUploadSource({ fileId: action.fileId, userId, maximumBytes: MAX_BROWSER_UPLOAD_BYTES })
+  if ('error' in source) return source
+  return source.name === action.fileName ? source : { error: `That file is named ${JSON.stringify(source.name)}. Call upload_file again with that fileName.` }
+}
+
 export async function executeChromeBrowser(options: OverlayToolsOptions, action: ChromeBrowserAction) {
   const refusal = browserRefusal(options)
   if (refusal) return { success: false as const, error: refusal }
@@ -57,10 +65,13 @@ export async function executeChromeBrowser(options: OverlayToolsOptions, action:
         const reason = await service.unavailableReason(request)
         return { success: false as const, error: browserUnavailableMessage(reason) }
       }
-      const { result, text } = await service.execute({
-        browser, userId: options.userId, runId, sessionId: options.conversationId ?? runId, action, ...(options.agentId ? { agentId: options.agentId } : {}),
+      const file = action.action === 'upload_file' ? await uploadFile(options.userId, action) : undefined
+      if (file && 'error' in file) return { success: false as const, error: file.error }
+      const { result: { imageBase64, ...result }, text } = await service.execute({
+        ...(file ? { file } : {}), browser, userId: options.userId, runId, sessionId: options.conversationId ?? runId, action, ...(options.agentId ? { agentId: options.agentId } : {}),
       })
-      return { success: true as const, action: action.action, result, text }
+      return { success: true as const, action: action.action, result, text,
+        ...(typeof imageBase64 === 'string' ? { image: new Uint8Array(Buffer.from(imageBase64, 'base64')) } : {}) }
     } catch (error) {
       if (error instanceof LocalComputerError) return { success: false as const, error: chromeBrowserErrorText(error.code, error.message), code: error.code }
       return { success: false as const, error: error instanceof Error ? error.message : 'Browser action failed' }

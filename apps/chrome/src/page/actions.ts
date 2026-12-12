@@ -1,12 +1,22 @@
+/** The part of the page a screenshot showed, so a position in it is used only while the page still shows the same part. */
+export type ShotView = { width: number; height: number; scrollX: number; scrollY: number }
+/** Something to act on: a ref from a snapshot, or a position in the window. */
+export type PageTarget = { ref: string } | { x: number; y: number }
+
 /** What the page side of an action receives. Plain data: it crosses into the page's isolated world. */
 export type PageCommand =
   | { action: 'snapshot' }
   | { action: 'read_text' }
-  | { action: 'click'; ref: string; confirm?: boolean }
+  | { action: 'click'; at: PageTarget; view?: ShotView; confirm?: boolean }
+  | { action: 'drag'; at: PageTarget; to: PageTarget; view?: ShotView; confirm?: boolean }
+  | { action: 'upload'; ref: string; name: string; mimeType: string; contentsBase64: string }
+  /** Hides the extension's own controls and covers private fields; `shot_end` puts everything back. */
+  | { action: 'shot_start' }
+  | { action: 'shot_end' }
   | { action: 'type'; ref: string; text: string; submit?: boolean }
   | { action: 'select'; ref: string; value: string }
   | { action: 'press'; keys: string; ref?: string }
-  | { action: 'hover'; ref: string }
+  | { action: 'hover'; at: PageTarget; view?: ShotView }
   | { action: 'scroll'; direction: string; amount: number }
   | { action: 'has_text'; text: string }
 
@@ -20,8 +30,19 @@ export type PageResult = { ok: true; result: Record<string, unknown> } | { ok: f
  * - Refs live in this isolated world, never in attributes, so a page cannot point one at another element. They start
  *   with a value unique to this document, so a ref from an earlier page can never match.
  */
-export function runPageAction(expectedOrigin: string, command: PageCommand): PageResult {
+export function runPageAction(expectedOrigin: string, command: PageCommand): PageResult | Promise<PageResult> {
   const fail = (code: string, message: string): PageResult => ({ ok: false, code, message })
+  type Shot = { covers: HTMLElement; view: ShotView }
+  const own = globalThis as typeof globalThis & { __overlayUi?: HTMLElement; __overlayShot?: Shot }
+  /** Taken down first, whatever site the tab shows now, so nothing stays covered. */
+  const endShot = () => {
+    const shot = own.__overlayShot
+    own.__overlayShot = undefined
+    shot?.covers.remove()
+    own.__overlayUi?.style.setProperty('visibility', 'visible', 'important')
+    return shot
+  }
+  const finished = command.action === 'shot_end' ? endShot() : undefined
   if (location.origin !== expectedOrigin) return fail('page_changed', 'The page moved to another site, so nothing was done. Take a new snapshot.')
 
   type Refs = { prefix: string; next: number; byRef: Map<string, WeakRef<Element>>; byElement: WeakMap<Element, string> }
@@ -84,13 +105,16 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     if (field instanceof HTMLInputElement && field.type === 'password') return true
     const autocomplete = (field.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/)
     if (autocomplete.some((token) => token.startsWith('cc-') || ['current-password', 'new-password', 'one-time-code'].includes(token))) return true
-    const words = [field.getAttribute('name'), field.id, field.getAttribute('placeholder'), field.getAttribute('aria-label'), labelsOf(field), labelledBy(field)]
-      .join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').toLowerCase()
+    return sensitiveWords([field.getAttribute('name'), field.id, field.getAttribute('placeholder'), field.getAttribute('aria-label'), labelsOf(field), labelledBy(field)])
+  }
+  const sensitiveWords = (names: Array<string | null>) => {
+    const words = names.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_\-.]+/g, ' ').toLowerCase()
     return /pass ?(word|code|phrase)|\bpin\b|\botp\b|one ?time|verification code|security code|auth(entication)? code|2fa|card ?(number|no\b|num\b)|credit ?card|debit ?card|\bcc ?num|\bcv[cv]2?\b|\biban\b|routing|sort ?code|account ?(number|no\b|num\b)|bank ?account|social security|\bssn\b/.test(words)
   }
   const refuseSensitive = () => fail('sensitive_field',
     'This is a password, one-time code or payment field, which agents never fill in. Ask the person to do this step themselves.')
 
+  const isFileField = (element: Element | null): element is HTMLInputElement => element instanceof HTMLInputElement && element.type === 'file'
   const visible = (element: Element) => {
     const rect = element.getBoundingClientRect()
     const style = getComputedStyle(element)
@@ -111,14 +135,53 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   }
   const find = (ref: string): HTMLElement | null => {
     const element = refs.byRef.get(ref)?.deref()
-    return element instanceof HTMLElement && element.isConnected && visible(element) ? element : null
+    return element instanceof HTMLElement && element.isConnected && (visible(element) || isFileField(element)) ? element : null
   }
   const stale = () => fail('stale_browser_ref', 'That element is gone, so nothing was done. Take a new snapshot and use its refs.')
   const page = () => ({ url: location.href, title: clean(document.title) })
+  const view = (): ShotView => ({ width: innerWidth, height: innerHeight, scrollX: Math.round(scrollX), scrollY: Math.round(scrollY) })
+  // Value by value: Chrome reorders an object's keys on the way here.
+  const sameView = (shown: ShotView) => {
+    const now = view()
+    return shown.width === now.width && shown.height === now.height && shown.scrollX === now.scrollX && shown.scrollY === now.scrollY
+  }
+  const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
+
+  if (command.action === 'shot_end') {
+    if (!finished || !sameView(finished.view)) return fail('page_changed', 'The page moved while the picture was taken, so it was thrown away. Try again.')
+    return { ok: true, result: { ...page(), view: finished.view } }
+  }
+  if ((command.action === 'snapshot' || command.action === 'read_text') && document.contentType === 'application/pdf') {
+    return fail('pdf_page', 'This tab shows a PDF, whose text cannot be read here. Use screenshot to see the page on screen. '
+      + 'To see another page, call new_tab with the same address ending in #page=2&view=Fit (or any page number), then screenshot.')
+  }
+  if (command.action === 'shot_start') {
+    endShot()
+    const covers = document.createElement('div')
+    covers.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important'
+    const root = covers.attachShadow({ mode: 'closed' })
+    const hidden = [...document.querySelectorAll('input, textarea, select, [contenteditable]')].filter(sensitive)
+    // A payment form is often another site's frame, which only its own name describes.
+    const frames = [...document.querySelectorAll('iframe')]
+      .filter((frame) => sensitiveWords([frame.title, frame.name, frame.id, frame.getAttribute('aria-label')]))
+    for (const element of [...hidden, ...frames]) {
+      const rect = element.getBoundingClientRect()
+      const cover = document.createElement('div')
+      cover.style.cssText = `position:fixed;background:#8a8a8a;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`
+      root.append(cover)
+    }
+    document.documentElement.append(covers)
+    own.__overlayUi?.style.setProperty('visibility', 'hidden', 'important')
+    own.__overlayShot = { covers, view: view() }
+    // Until the covers are painted. A window behind others paints no frames, so this does not wait for them for long.
+    return Promise.race([new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)) }), pause(250)])
+      .then((): PageResult => ({ ok: true, result: page() }))
+  }
 
   if (command.action === 'snapshot') {
     const elements = [...document.querySelectorAll('a[href],button,input,textarea,select,summary,[role],[tabindex],[contenteditable="true"]')]
-      .filter((element) => visible(element) && inView(element)).slice(0, 200)
+      // A file field is usually hidden behind a button, and `upload_file` needs its ref.
+      .filter((element) => isFileField(element) || (visible(element) && inView(element))).slice(0, 200)
       .map((element) => {
         const rect = element.getBoundingClientRect()
         const kind = element.getAttribute('role') || (element instanceof HTMLInputElement ? `input ${element.type}` : element.tagName.toLowerCase())
@@ -143,7 +206,15 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   if (command.action === 'scroll') {
     const step = command.amount * 100
     const [x, y] = ({ up: [0, -step], down: [0, step], left: [-step, 0], right: [step, 0] } as Record<string, [number, number]>)[command.direction] ?? [0, 0]
+    const before = [scrollX, scrollY]
     window.scrollBy({ left: x, top: y, behavior: 'instant' })
+    // Many apps never scroll the page, only a panel inside it.
+    let panel = scrollX === before[0] && scrollY === before[1] ? document.elementFromPoint(innerWidth / 2, innerHeight / 2) : null
+    for (; panel; panel = panel.parentElement) {
+      const was = [panel.scrollLeft, panel.scrollTop]
+      panel.scrollBy({ left: x, top: y, behavior: 'instant' })
+      if (panel.scrollLeft !== was[0] || panel.scrollTop !== was[1]) break
+    }
     return { ok: true, result: page() }
   }
 
@@ -162,29 +233,154 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     return { ok: true, result: { ...page(), ...(proceed && !submits ? { keyOnly: true } : {}) } }
   }
 
-  const element = find(command.ref)
-  if (!element) return stale()
-  const label = nameOf(element)
-  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
-  const rect = element.getBoundingClientRect()
-  const point = { bubbles: true, cancelable: true, composed: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }
-
-  if (command.action === 'hover') {
-    for (const type of ['pointerover', 'mouseover', 'mousemove']) element.dispatchEvent(new MouseEvent(type, point))
-    return { ok: true, result: { ...page(), label } }
+  /** What is at a place in the window, inside open shadow roots too, and never the extension's own controls. */
+  const elementAt = (x: number, y: number): Element | null => {
+    let found: Element | null = null
+    for (let root: DocumentOrShadowRoot | null = document; root;) {
+      const hit: Element | undefined = root.elementsFromPoint(x, y).find((item) => item !== own.__overlayUi)
+      if (!hit || hit === found) break
+      found = hit
+      root = hit.shadowRoot
+    }
+    return found
   }
+  type Place = { element: Element; x: number; y: number; byPosition: boolean }
+  const locate = (target: PageTarget): Place | PageResult => {
+    if ('ref' in target) {
+      const element = find(target.ref)
+      if (!element) return stale()
+      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      const rect = element.getBoundingClientRect()
+      return { element, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, byPosition: false }
+    }
+    const element = elementAt(target.x, target.y)
+    if (!element) return fail('nothing_there', 'Nothing is at that position. Take a new screenshot.')
+    if (element instanceof HTMLIFrameElement) {
+      return fail('embedded_frame', 'That position is inside a frame from another page, which cannot be used. Ask the person to do this step, or open that page itself.')
+    }
+    return { element, ...target, byPosition: true }
+  }
+  const mouse = (place: { x: number; y: number }, buttons = 0) => ({
+    bubbles: true, cancelable: true, composed: true, view: window, clientX: place.x, clientY: place.y,
+    button: 0, buttons, detail: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+  })
+  /** The button that would be activated, so a risky button cannot be reached through an icon inside it. */
+  const controlOf = (element: Element) => element.closest<HTMLElement>('button, a[href], input, [role="button"]') ?? element
+  const nameAt = (place: Place) => {
+    const name = nameOf(controlOf(place.element))
+    // A position can land on a large part of the page, whose text says nothing about what is clicked.
+    const { element } = place
+    const broad = controlOf(element) === element && !isField(element) && (name.length > 80 || element.querySelector('button, a[href], input, [role="button"]') !== null)
+    return place.byPosition && broad ? '' : name
+  }
+  const risky = /\b(post|tweet|reply|repost|send|publish|share|buy|pay|purchase|order|checkout|delete|remove|trash|confirm|submit|subscribe|unsubscribe|follow|unfollow|transfer)\b/i
+  const needsConfirm = (name: string) => fail('approval_required',
+    `“${name.slice(0, 80)}” may send, buy, post or delete something. Call ${command.action} again with confirm: true so the person can approve it.`)
+
+  if ('view' in command && command.view && !sameView(command.view)) {
+    return fail('stale_screenshot', 'The page has scrolled or changed size since the last screenshot, so nothing was done. Take a new one.')
+  }
+
+  if (command.action === 'drag') {
+    // Finding a ref may scroll the page, so a position is looked up first and then both ends move with their elements.
+    const hold = (target: PageTarget) => {
+      const end = locate(target)
+      if ('ok' in end) return end
+      const was = end.element.getBoundingClientRect()
+      return () => {
+        const now = end.element.getBoundingClientRect()
+        return { ...end, x: end.x + now.left - was.left, y: end.y + now.top - was.top }
+      }
+    }
+    const toFirst = 'ref' in command.at && !('ref' in command.to)
+    const first = hold(toFirst ? command.to : command.at)
+    if ('ok' in first) return first
+    const second = hold(toFirst ? command.at : command.to)
+    if ('ok' in second) return second
+    const [from, to] = toFirst ? [second(), first()] : [first(), second()]
+    if (command.confirm !== true && risky.test(nameAt(to))) return needsConfirm(nameAt(to))
+    const label = nameAt(from)
+    const hadUi = own.__overlayUi !== undefined
+    // Stop takes the extension's controls off the page, which is how a drag in progress hears about it.
+    const stopped = () => hadUi && own.__overlayUi === undefined
+    return (async (): Promise<PageResult> => {
+      const steps = 12
+      const path = Array.from({ length: steps }, (_, index) => {
+        const part = (index + 1) / steps
+        return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
+      })
+      from.element.dispatchEvent(new PointerEvent('pointermove', mouse(from)))
+      from.element.dispatchEvent(new PointerEvent('pointerdown', mouse(from, 1)))
+      const pressed = from.element.dispatchEvent(new MouseEvent('mousedown', mouse(from, 1)))
+      const item = pressed ? from.element.closest('[draggable="true"], a[href]:not([draggable="false"]), img:not([draggable="false"])') : null
+      const dataTransfer = new DataTransfer()
+      const dragEvent = (type: string, place: { x: number; y: number }) => new DragEvent(type, { ...mouse(place, 1), dataTransfer })
+      if (item instanceof HTMLAnchorElement) dataTransfer.setData('text/uri-list', item.href)
+      const native = item !== null && item.dispatchEvent(dragEvent('dragstart', from))
+      const release = (place: { x: number; y: number }, target: Element) => {
+        target.dispatchEvent(new PointerEvent('pointerup', mouse(place)))
+        target.dispatchEvent(new MouseEvent('mouseup', mouse(place)))
+      }
+      let over: Element | null = null
+      let accepted = false
+      for (const [index, place] of path.entries()) {
+        await pause(20)
+        if (stopped()) {
+          if (native) item.dispatchEvent(dragEvent('dragend', from))
+          else from.element.dispatchEvent(new PointerEvent('pointercancel', mouse(place)))
+          return fail('stopped_by_user', 'The person pressed Stop, so it was not dropped.')
+        }
+        const last = index === steps - 1
+        const target = last && !to.byPosition ? to.element : elementAt(place.x, place.y) ?? document.documentElement
+        if (!native) {
+          target.dispatchEvent(new PointerEvent('pointermove', mouse(place, 1)))
+          target.dispatchEvent(new MouseEvent('mousemove', mouse(place, 1)))
+          if (last) { await pause(50); release(place, target) }
+          continue
+        }
+        if (target !== over) {
+          target.dispatchEvent(dragEvent('dragenter', place))
+          over?.dispatchEvent(dragEvent('dragleave', place))
+          over = target
+        }
+        // As in Chrome: a place takes a drop only if it cancels `dragover`.
+        accepted = !target.dispatchEvent(dragEvent('dragover', place))
+        if (last) {
+          await pause(50)
+          if (accepted) target.dispatchEvent(dragEvent('drop', place))
+          item.dispatchEvent(dragEvent('dragend', place))
+        }
+      }
+      return { ok: true, result: { ...page(), label, ...(native && !accepted ? { dropped: false } : {}) } }
+    })()
+  }
+
+  const place = locate('at' in command ? command.at : { ref: command.ref })
+  if ('ok' in place) return place
+  const point = mouse(place)
+  if (command.action === 'hover') {
+    for (const type of ['pointerover', 'pointermove']) place.element.dispatchEvent(new PointerEvent(type, point))
+    for (const type of ['mouseover', 'mousemove']) place.element.dispatchEvent(new MouseEvent(type, point))
+    return { ok: true, result: { ...page(), label: nameAt(place) } }
+  }
+
   if (command.action === 'click') {
-    // The button that would be activated, so a risky button cannot be reached through an icon inside it.
-    const control = element.closest<HTMLElement>('button, a[href], input, [role="button"]') ?? element
+    const { element } = place
+    const control = controlOf(element)
+    const label = nameAt(place)
     const submits = (control instanceof HTMLButtonElement || control instanceof HTMLInputElement)
       && (control.type === 'submit' || control.type === 'image') && control.form !== null
-    const risky = /\b(post|tweet|reply|repost|send|publish|share|buy|pay|purchase|order|checkout|delete|remove|confirm|submit|subscribe|unsubscribe|follow|unfollow|transfer)\b/i
-    if (command.confirm !== true && (submits || risky.test(nameOf(control)))) {
-      return fail('approval_required', `“${label.slice(0, 80)}” may send, buy, post or delete something. Call click again with confirm: true so the person can approve it.`)
+    if (command.confirm !== true && (submits || risky.test(label))) return needsConfirm(label)
+    const down = mouse(place, 1)
+    if (place.byPosition) {
+      element.dispatchEvent(new PointerEvent('pointermove', point))
+      element.dispatchEvent(new MouseEvent('mousemove', point))
     }
-    element.dispatchEvent(new PointerEvent('pointerdown', point))
-    element.dispatchEvent(new MouseEvent('mousedown', point))
-    element.focus()
+    element.dispatchEvent(new PointerEvent('pointerdown', down))
+    element.dispatchEvent(new MouseEvent('mousedown', down))
+    const focusable = place.byPosition
+      ? element.closest<HTMLElement | SVGElement>('a[href], button, input, select, textarea, [tabindex], [contenteditable]') : element as HTMLElement
+    focusable?.focus({ preventScroll: true })
     element.dispatchEvent(new PointerEvent('pointerup', point))
     element.dispatchEvent(new MouseEvent('mouseup', point))
     // A link to a new tab: let the page handle the click, then have the extension open the tab, so it is certain whose
@@ -199,11 +395,45 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     }
     const newTab = link !== null && !['', '_self', '_top', '_parent'].includes(target)
     if (newTab) window.addEventListener('click', onClick)
-    try { element.click() } finally { window.removeEventListener('click', onClick) }
+    try {
+      // `click()` reports no position, which a canvas or a map needs.
+      if (place.byPosition || !(element instanceof HTMLElement)) element.dispatchEvent(new MouseEvent('click', point))
+      else element.click()
+    } finally { window.removeEventListener('click', onClick) }
     return { ok: true, result: { ...page(), label, ...(opens ? { opens } : {}) } }
   }
 
+  // Everything below takes a ref, which `find` gives only for HTML elements.
+  const element = place.element as HTMLElement
+  const label = nameOf(element)
   if (sensitive(element)) return refuseSensitive()
+  if (command.action === 'upload') {
+    const bytes = Uint8Array.from(atob(command.contentsBase64), (character) => character.charCodeAt(0))
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([bytes], command.name, { type: command.mimeType }))
+    // The field itself, its label, or the only one inside or just around the button or drop area.
+    let field: HTMLInputElement | null = isFileField(element) ? element : element instanceof HTMLLabelElement && isFileField(element.control) ? element.control : null
+    for (let around: Element | null = element, depth = 0; !field && around && around !== document.body && depth < 4; around = around.parentElement, depth++) {
+      const fields = around.querySelectorAll<HTMLInputElement>('input[type="file"]')
+      if (fields.length > 1) break
+      field = fields[0] ?? null
+    }
+    if (field) {
+      if (field.disabled) return fail('not_a_file_field', 'That file field is turned off on the page.')
+      field.files = dataTransfer.files
+      field.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+      return { ok: true, result: { ...page(), label } }
+    }
+    const drag = (type: string) => new DragEvent(type, { ...point, dataTransfer })
+    element.dispatchEvent(drag('dragenter'))
+    if (element.dispatchEvent(drag('dragover'))) {
+      element.dispatchEvent(drag('dragleave'))
+      return fail('not_a_file_field', 'That is not a file field or a drop area, so nothing was uploaded. Take a snapshot and use the ref of an “input file”.')
+    }
+    element.dispatchEvent(drag('drop'))
+    return { ok: true, result: { ...page(), label } }
+  }
   const changed = () => {
     element.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
     element.dispatchEvent(new Event('change', { bubbles: true }))

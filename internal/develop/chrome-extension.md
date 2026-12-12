@@ -14,7 +14,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 | Bridge answers | `apps/chrome/src/sidepanel/bridge.ts` | Reads the tab next to the panel, only when the app asks |
 | Service worker | `apps/chrome/src/background/index.ts` | Opens the panel, restarts the connection, and checks who sent each message |
 | Connection | `src/background/{device,service,store}.ts` in `apps/chrome` | Device key, signed requests, heartbeat and long-poll; what is stored |
-| Browser control | `src/background/{control,sites}.ts` in `apps/chrome` | Agent tabs, site permission, Stop |
+| Browser control | `src/background/{control,sites,panels,picture,upload}.ts` in `apps/chrome` | Agent tabs, the person's own tab, site permission, Stop, screenshots and uploads |
 | In the page | `src/page/{actions,ui}.ts` in `apps/chrome` | The action itself, and the edge, pill and approval bar |
 | Approval page | `apps/chrome/agent-tab.html`, `src/control-bar.ts` | The extension's own place to ask about a site; the side panel shows the same bar |
 | Server | `src/server/computers/local/BrowserService.ts`, `src/server/tools/tools/browser-executes.ts`, `packages/overlay-agent-bridge-protocol/src/browser-tools.ts` | Finds the person's browser, runs `chrome_browser`, and defines the requests both sides check |
@@ -42,8 +42,9 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 - **Session.** The framed app uses the normal `overlay_session` cookie. Chrome treats a frame
   inside an extension page as first-party when the extension has host permission for that
   site: the `SameSite=Lax` cookie is sent and storage is not partitioned. Without host
-  permission the cookie is dropped, which is why the manifest keeps `https://*/*` and
-  `http://*/*` (verified in Chromium on 2026-11-28). Sign-in cannot run framed (WorkOS
+  permission the cookie is dropped (verified in Chromium on 2026-11-28), one reason the manifest has
+  `<all_urls>`. Screenshots are the other: `captureVisibleTab` does not accept `https://*/*` with `http://*/*`.
+  Chrome shows the same warning for both, and pages that are not http or https stay refused. Sign-in cannot run framed (WorkOS
   refuses framing), so `/auth/chrome` opens it in a tab.
 - **Leaving Overlay.** Stripe Checkout and the billing portal, the GitHub App and Slack install
   refuse framing. Call sites use `navigateToExternalFlow(url)`, which asks the extension for a
@@ -89,7 +90,8 @@ opens the app.
 ## Current tab
 
 A chip in the message box shows the tab beside the panel. Its title and address go with the message, so
-"what's on this page?" has an answer. It never lets an agent read, click or type in that tab.
+"what's on this page?" has an answer. The chip itself never lets an agent read, click or type in that tab: for that
+the agent calls `use_current_tab`, which asks about the site first (below).
 
 - **Only what is on screen is sent.** A message can take only the tab its own conversation's chip shows
   when it is sent. App and server clean it with the same `parseCurrentTab`, so both agree: http and https only, no
@@ -142,7 +144,15 @@ and the extension runs it. The extension enforces these rules itself, whatever t
   `chrome_browser` is offered anyway (never in automations), so its result can say what to turn on.
   `chromeBrowserNote` tells agents not to use a Computer, a connected app or a cloud browser instead:
   without it, a preview QA agent asked the person to connect a cloud browser.
-- **Agent tabs only.** An agent can use only tabs the extension opened for it. When it clicks a link that
+- **The person's own tab.** `use_current_tab` gives the agent the tab that is in front, in the window where the side
+  panel is open (the one used last, if several). With no panel open it is refused: the panel is how a person points
+  at a window. The panel tells the service worker which window it is in (`panels.ts`), because Chrome does not.
+  - The usual site question comes first, and the tab is the agent's only after it is allowed.
+  - It lasts for that one request (`borrowed` holds the `runId`). The next message has to take it again, because the
+    person may have moved on.
+  - Their tab is never closed, grouped, moved, brought to the front or replaced by `agent-tab.html`. Going to a new
+    site from it is asked about only in the side panel.
+- **Otherwise, agent tabs only.** Apart from that, an agent can use only tabs the extension opened for it. When it clicks a link that
   opens a new tab, the page hears the click but the extension opens the tab, with the usual site question
   and no opener. Chrome can't say whether the person or a page opened any other new tab, so agents never
   get one, including those a page's script opens. They sit in
@@ -180,13 +190,33 @@ and the extension runs it. The extension enforces these rules itself, whatever t
   clicked in. Without the `tabs` permission it also hides the address of the extension's own page.
 - **Works on plain http too.** Page code cannot use secure-context APIs such as `crypto.randomUUID`.
 
+- **Screenshots.** `screenshot` returns a JPEG in the page's own pixels, at most 1,568 on its longest side, so a model
+  reads positions in the same picture it is given. Chrome captures whatever is in front in a window, so the tab must be
+  in front before and after, with no switch between, or the picture is thrown away. An agent's tab is brought to the
+  front of its own window; the person's is not, and is refused while they look at another. The extension's own edge and
+  pill are hidden, and fields it treats as private are covered, as are frames named like a payment form.
+- **Positions.** `click`, `hover` and `drag` take `x` and `y` from the latest screenshot when there is no ref. If the
+  page has scrolled or changed size since, they are refused (`stale_screenshot`), so a click never lands on something
+  the agent has not seen. A position in a frame from another page is refused. A name that sounds like send, buy, post
+  or delete still needs `confirm: true`, also for the place something is dropped.
+- **Dragging.** Items that are `draggable` get Chrome's drag events with one `DataTransfer`, and a place that does not
+  cancel `dragover` takes no drop, which the agent is told. Everything else gets pointer and mouse moves. Stop ends a
+  drag before it drops.
+- **Uploads.** `upload_file` needs approval when permissions are Ask, and names the file the person is asked about. The
+  server checks that the person can read the file, that the name is its real one and that it is at most 20 MB, then
+  sends a short-lived address (text kept in the file's row comes inline). The extension fetches it without cookies and
+  puts it in the page's file field, or drops it on a drop area. Images pasted into chat are not saved files, so they
+  can't be uploaded this way.
+
 Known limits: events are synthetic, so some sites ignore them; a key only reaches the page's own code (except
 Enter, which submits a form from an input), and the agent is told so; tabs a page's script opens can't be used; sites in frames are not read; and Chrome
 can block sound that starts without the person's own click. On YouTube in a new Chromium profile, the
 video opened but stayed paused, even after a synthetic click on Play. Chrome may allow it on sites
 where the person often plays media (not tested). Snapshots report whether media is really playing, and
 the tool tells the agent to ask the person to press Play. When testing this, do not use Playwright's
-`evaluate`: it counts as a click and unlocks sound. Screenshots, downloads, sharing a tab, form fill, console and network are not built.
+`evaluate`: it counts as a click and unlocks sound. Downloads, form fill, console and network are not built. Chrome's
+PDF viewer gives the page no text, so `snapshot` and `read_text` on a PDF answer `pdf_page`: open each page with
+`new_tab` at `#page=2&view=Fit` and take a screenshot. Changing only the `#page` of a PDF that is already open does not move it.
 
 - **Approval rule.** `chromeBrowserRequiresApproval` is in `computer-tools.ts`, not `browser-tools.ts`. The admin
   app builds that source file through tools-core, and its build cannot follow another file's `./x.js` import.

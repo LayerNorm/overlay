@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents can now use the Chrome tab you're on, see pages through screenshots, click at a position, drag and drop, and upload an Overlay file, so charts, canvases and "do this on this page" work. This needs extension 0.5.0, which waits for an updated privacy text before it goes to the Chrome Web Store.
+- Documents and pages attached in agent threads and channels can now be opened by the agent. Before, it got only their names.
 - Agents in agent threads and channels now see the images people attach. Before, only the text of each message reached them, so they replied that no image had arrived. In the Chrome side panel, the tab chip has its own background so it stands out, and a sent message now keeps the tab that went with it.
 - The Chrome extension's Store package (0.4.1) is rebuilt from `main` and passes its checks, and the submission plan now says what is left before Google's review: the owner's dashboard upload, reviewer account and submit.
 - On iPhone, an agent thread's header no longer has its own Threads button; Threads and New thread are now the first options when you tap the agent's name, so the header is less crowded.

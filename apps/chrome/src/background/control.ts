@@ -1,13 +1,13 @@
 import type { BrowserToolRequest, ChromeBrowserAction, LocalToolOutcome } from '../protocol'
 import type { ActiveControl, PendingAsk } from '../messages'
-import { runPageAction, type PageCommand, type PageResult } from '../page/actions'
+import { runPageAction, type PageCommand, type PageResult, type PageTarget, type ShotView } from '../page/actions'
 import { drawPageUi, type PageUi } from '../page/ui'
 import { refusedPage, siteAccess, siteOf, type SiteDecision } from './sites'
-import { readLocal, readSession, updateSession, updateSites } from './store'
-
-export class ActionError extends Error {
-  constructor(readonly code: string, message: string) { super(message) }
-}
+import { ActionError } from './action-error'
+import { panelWindows } from './panels'
+import { takePicture } from './picture'
+import { readLocal, readSession, updateSession, updateSites, type SessionState } from './store'
+import { uploadContents } from './upload'
 
 const STOPPED = () => new ActionError('stopped_by_user', 'The person pressed Stop. Do not retry or continue in the browser. Tell them you stopped.')
 const AGENT_TAB = () => chrome.runtime.getURL('agent-tab.html')
@@ -103,12 +103,46 @@ async function openTab(request: Call): Promise<number> {
   return tabId
 }
 
+/** Whether this conversation may use a tab: one it opened, or the person's own tab that this very request took. */
+const holds = (state: SessionState, tabId: number, request: Call) => state.tabs[tabId] === request.sessionId
+  && (state.borrowed[tabId] === undefined || state.borrowed[tabId] === request.runId)
+
+const PANEL_CLOSED = () => new ActionError('panel_closed', 'The Overlay side panel is not open beside a web page, so the person’s own tab cannot be used. '
+  + 'Ask them to open Overlay from its button in Chrome’s toolbar on the page they mean, or use new_tab.')
+
+/**
+ * Takes the tab the person is on, beside the open side panel, for this request only. The panel must be open: opening it
+ * there is how the person points at a window, and it always shows Stop.
+ */
+async function useCurrentTab(request: Call): Promise<Record<string, unknown>> {
+  const open = await panelWindows()
+  const last = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null)
+  const windowId = last?.id !== undefined && open.includes(last.id) ? last.id : open[0]
+  const [tab] = windowId === undefined ? [] : await chrome.tabs.query({ active: true, windowId })
+  if (tab?.id === undefined) throw PANEL_CLOSED()
+  const current = { ...tab, id: tab.id }
+  const { tabs, borrowed } = await readSession()
+  const agents = tabs[current.id] !== undefined && borrowed[current.id] === undefined
+  if (agents && tabs[current.id] !== request.sessionId) throw new ActionError('tab_in_use', 'Another conversation’s agent opened that tab, so you cannot use it. Use new_tab.')
+  const url = current.url ?? ''
+  // Asked about before it is taken, so a tab that was refused was never the agent's.
+  await requireSite(request, current, url, !agents)
+  alive(request)
+  await updateSession((state) => ({
+    tabs: { ...state.tabs, [current.id]: request.sessionId },
+    current: { ...state.current, [request.sessionId]: current.id },
+    ...(agents ? {} : { borrowed: { ...state.borrowed, [current.id]: request.runId } }),
+  }))
+  await show({ runId: request.runId, agentName: request.agentName, tabId: current.id }, null, request)
+  return await place(request, await chrome.tabs.get(current.id).catch(() => { throw new ActionError('no_tab', 'The tab was closed.') }))
+}
+
 async function ownTab(request: Call, requested: number | undefined): Promise<chrome.tabs.Tab & { id: number }> {
   const state = await readSession()
   const tabId = requested ?? state.current[request.sessionId]
   // Checked on every call: an agent can never name one of the person's tabs, or another conversation's.
-  const tab = tabId !== undefined && state.tabs[tabId] === request.sessionId ? await getTab(tabId) : null
-  if (!tab || tab.id === undefined) throw new ActionError('no_tab', 'You have no such tab. Use tabs to list yours, or new_tab to open one.')
+  const tab = tabId !== undefined && holds(state, tabId, request) ? await getTab(tabId) : null
+  if (!tab || tab.id === undefined) throw new ActionError('no_tab', 'You have no such tab. Use tabs to list yours, use_current_tab for the tab the person is on, or new_tab to open one.')
   return tab as chrome.tabs.Tab & { id: number }
 }
 
@@ -125,7 +159,7 @@ async function loaded(tabId: number): Promise<chrome.tabs.Tab> {
 }
 
 /** Requires the person's permission for a site, asking when they have not decided. Throws unless it is allowed. */
-async function requireSite(request: Call, tab: { id: number; url?: string }, url: string): Promise<void> {
+async function requireSite(request: Call, tab: { id: number; url?: string }, url: string, personal?: boolean): Promise<void> {
   const refused = refusedPage(url)
   if (refused) throw new ActionError('page_refused', refused)
   const site = siteOf(url)!
@@ -135,10 +169,13 @@ async function requireSite(request: Call, tab: { id: number; url?: string }, url
   if (access === 'block') throw denied()
 
   const inPage = siteOf(tab.url ?? '') === site
+  const theirs = personal ?? (await readSession()).borrowed[tab.id] !== undefined
+  // Their page is never replaced to ask about another site, so only the side panel can.
+  if (theirs && !inPage && !(await panelWindows()).length) throw PANEL_CLOSED()
   const ask: PendingAsk = { id: crypto.randomUUID(), site, agentName: request.agentName, tabId: tab.id, inPage }
   alive(request)
   // Another site is never asked about on top of a page, which could disguise the question.
-  if (!inPage) await chrome.tabs.update(tab.id, { url: AGENT_TAB() })
+  if (!inPage && !theirs) await chrome.tabs.update(tab.id, { url: AGENT_TAB() })
   const decision = new Promise<SiteDecision | 'ended' | 'moved'>((resolve) => { answerAsk = { id: ask.id, resolve } })
   await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, ask, request)
   try {
@@ -157,7 +194,7 @@ async function requireSite(request: Call, tab: { id: number; url?: string }, url
     }
     if (answer === 'deny' || answer === 'ended') {
       // Not `goBack`: Chrome skips pages nobody has clicked in. A new tab has nothing to return to and is closed instead.
-      if (!inPage && siteOf(tab.url ?? '')) await chrome.tabs.update(tab.id, { url: tab.url }).catch(() => undefined)
+      if (!inPage && !theirs && siteOf(tab.url ?? '')) await chrome.tabs.update(tab.id, { url: tab.url }).catch(() => undefined)
       throw answer === 'deny' ? denied() : STOPPED()
     }
   } finally {
@@ -168,14 +205,22 @@ async function requireSite(request: Call, tab: { id: number; url?: string }, url
 
 /** Runs an action in the tab's page, which must be on a site the person allowed. */
 async function inPage(request: Call, tab: chrome.tabs.Tab & { id: number }, command: PageCommand): Promise<Record<string, unknown>> {
-  const url = tab.url ?? ''
-  await requireSite(request, tab, url)
+  await ready(request, tab)
+  return await run(tab, command)
+}
+
+/** The site is allowed, and the person can see who is in control. */
+async function ready(request: Call, tab: chrome.tabs.Tab & { id: number }): Promise<void> {
+  await requireSite(request, tab, tab.url ?? '')
   alive(request)
   await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
   alive(request)
+}
+
+async function run(tab: chrome.tabs.Tab & { id: number }, command: PageCommand): Promise<Record<string, unknown>> {
   let outcome: PageResult | undefined
   try {
-    const [injected] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: runPageAction, args: [new URL(url).origin, command] })
+    const [injected] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: runPageAction, args: [new URL(tab.url ?? '').origin, command] })
     outcome = injected?.result as PageResult | undefined
   } catch {
     throw new ActionError('page_unavailable', 'This page cannot be read, or it changed during the action. Take a new snapshot.')
@@ -183,6 +228,84 @@ async function inPage(request: Call, tab: chrome.tabs.Tab & { id: number }, comm
   if (!outcome) throw new ActionError('page_unavailable', 'The page changed during the action. Take a new snapshot.')
   if (!outcome.ok) throw new ActionError(outcome.code, outcome.message)
   return { tabId: tab.id, ...outcome.result }
+}
+
+/**
+ * A picture of the tab. Chrome captures whatever its window shows, so the tab must be in front before and after, and the
+ * page must be the same one with its private fields still covered. Anything else is thrown away.
+ */
+async function screenshot(request: Call, tab: chrome.tabs.Tab & { id: number }): Promise<Record<string, unknown>> {
+  await ready(request, tab)
+  if (!tab.active) {
+    // Their own window is never switched away from what they are looking at.
+    if ((await readSession()).borrowed[tab.id] !== undefined) {
+      throw new ActionError('tab_hidden', 'The person is looking at another tab now, so this one cannot be pictured. Use snapshot or read_text, or ask them to go back to it.')
+    }
+    await chrome.tabs.update(tab.id, { active: true })
+    await sleep(200)
+    alive(request)
+  }
+  let switched = false
+  const onActivated = (info: { tabId: number; windowId: number }) => { if (info.windowId === tab.windowId && info.tabId !== tab.id) switched = true }
+  chrome.tabs.onActivated.addListener(onActivated)
+  try {
+    await run(tab, { action: 'shot_start' })
+    let picture: string
+    let after: Record<string, unknown>
+    try {
+      if (!(await getTab(tab.id))?.active) switched = true
+      alive(request)
+      picture = switched ? '' : await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }).catch(async () => {
+        // Chrome takes at most two a second.
+        await sleep(700)
+        alive(request)
+        return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
+      }).catch((error: unknown) => {
+        if (error instanceof ActionError) throw error
+        throw new ActionError('no_picture', 'Chrome could not picture this tab. Its window may be minimized. Use snapshot or read_text instead.')
+      })
+    } finally {
+      after = await run(tab, { action: 'shot_end' })
+    }
+    if (switched || !picture || !(await getTab(tab.id))?.active) {
+      throw new ActionError('page_changed', 'The person switched tabs while the picture was taken, so it was thrown away. Try again.')
+    }
+    const { view, ...page } = after as { view: ShotView }
+    const { scale, ...image } = await takePicture(picture, view)
+    await updateSession((state) => ({ shots: { ...state.shots, [tab.id]: { scale, view } } }))
+    return { ...page, ...image }
+  } finally {
+    chrome.tabs.onActivated.removeListener(onActivated)
+  }
+}
+
+/** Where an action lands. A position is in the latest screenshot's pixels, so there must have been one. */
+async function targets(tabId: number, input: { ref?: string; x?: number; y?: number; toRef?: string; toX?: number; toY?: number }) {
+  const shot = (await readSession()).shots[tabId]
+  const target = (ref: string | undefined, x: number | undefined, y: number | undefined): PageTarget => {
+    if (ref !== undefined) return { ref }
+    if (!shot) throw new ActionError('no_screenshot', 'Take a screenshot of this tab first. x and y are positions in it.')
+    return { x: x! / shot.scale, y: y! / shot.scale }
+  }
+  return {
+    at: target(input.ref, input.x, input.y),
+    to: () => target(input.toRef, input.toX, input.toY),
+    ...(shot && (input.x !== undefined || input.toX !== undefined) ? { view: shot.view } : {}),
+  }
+}
+
+/** Turns an action into what the page runs. */
+async function pageCommand(
+  request: Call, tabId: number, input: Extract<ChromeBrowserAction, { action: 'click' | 'hover' | 'drag' | 'upload_file' }>,
+): Promise<PageCommand> {
+  if (input.action === 'upload_file') {
+    if (!request.file) throw new ActionError('no_file', 'The file did not arrive. Try again.')
+    return { action: 'upload', ref: input.ref, name: request.file.name, mimeType: request.file.mimeType, contentsBase64: await uploadContents(request.file) }
+  }
+  const { to, ...where } = await targets(tabId, input)
+  if (input.action === 'hover') return { action: 'hover', ...where }
+  const confirm = input.confirm === undefined ? {} : { confirm: input.confirm }
+  return input.action === 'click' ? { action: 'click', ...where, ...confirm } : { action: 'drag', ...where, to: to(), ...confirm }
 }
 
 /** Where a tab is. An address the person has not allowed is cut to its site, since the rest can hold private data. */
@@ -231,25 +354,29 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
   const input: ChromeBrowserAction = request.input
   if (input.action === 'tabs') {
     const state = await readSession()
-    const mine = await Promise.all(Object.entries(state.tabs).filter(([, owner]) => owner === request.sessionId).map(([id]) => getTab(Number(id))))
+    const mine = await Promise.all(Object.keys(state.tabs).map(Number).filter((id) => holds(state, id, request)).map(getTab))
     return { tabs: await Promise.all(mine.filter((tab) => tab !== null).map(async (tab) => ({
       ...await place(request, tab), current: tab.id === state.current[request.sessionId],
+      ...(state.borrowed[tab.id!] === undefined ? {} : { personal: true }),
     }))) }
   }
   if (input.action === 'new_tab') {
     return await openAt(request, input.url)
   }
+  if (input.action === 'use_current_tab') return await useCurrentTab(request)
 
   const tab = await ownTab(request, input.tabId)
   alive(request)
+  const theirs = (await readSession()).borrowed[tab.id] !== undefined
   if (input.action === 'close_tab') {
+    if (theirs) throw new ActionError('not_your_tab', 'That is the person’s own tab, so you cannot close it. Leave it open.')
     await chrome.tabs.remove(tab.id)
     return {}
   }
   await updateSession((state) => ({ current: { ...state.current, [request.sessionId]: tab.id } }))
   switch (input.action) {
     case 'switch_tab':
-      await chrome.tabs.update(tab.id, { active: true })
+      if (!theirs) await chrome.tabs.update(tab.id, { active: true })
       await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
       return await place(request, tab)
     case 'navigate': return await goTo(request, tab, input.url)
@@ -265,7 +392,7 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
         }
         await move()
         // Skip the page where the extension asked about a site. Chrome gives it no address here without the `tabs` permission.
-        if (!(await loaded(tab.id)).url) await move()
+        if (!(await loaded(tab.id)).url && !theirs) await move()
       }
       return await place(request, await loaded(tab.id))
     }
@@ -277,9 +404,14 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
         await sleep(500)
       }
     }
+    case 'screenshot': return await screenshot(request, tab)
     default: {
-      const { tabId: _tabId, ...command } = input
-      const { opens, ...result } = await inPage(request, tab, command)
+      await ready(request, tab)
+      const { tabId: _tabId, ...rest } = input
+      const command = rest.action === 'click' || rest.action === 'hover' || rest.action === 'drag' || rest.action === 'upload_file'
+        ? await pageCommand(request, tab.id, rest) : rest
+      alive(request)
+      const { opens, ...result } = await run(tab, command)
       // A link that opens a new tab: the page heard the click, and the extension opens the tab.
       if (typeof opens === 'string') return { ...result, ...await openAt(request, opens) }
       if (input.action === 'snapshot' || input.action === 'read_text') return result
@@ -356,14 +488,14 @@ export async function stopActive(): Promise<void> {
 export async function endAll(): Promise<void> {
   interrupt?.(new ActionError('browser_off', 'The person turned off "Let agents use this browser". Do not retry. Tell them.'))
   await clearControl()
-  await updateSession(() => ({ tabs: {}, current: {}, groups: {}, windowId: null, once: {} }))
+  await updateSession(() => ({ tabs: {}, current: {}, groups: {}, windowId: null, once: {}, borrowed: {}, shots: {} }))
 }
 
 export function watchTabs(): void {
   chrome.tabs.onRemoved.addListener((tabId) => {
     void updateSession((state) => {
-      const { [tabId]: _removed, ...tabs } = state.tabs
-      return { tabs, current: Object.fromEntries(Object.entries(state.current).filter(([, id]) => id !== tabId)) }
+      const without = <T>({ [tabId]: _removed, ...rest }: Record<string, T>) => rest
+      return { tabs: without(state.tabs), borrowed: without(state.borrowed), shots: without(state.shots), current: Object.fromEntries(Object.entries(state.current).filter(([, id]) => id !== tabId)) }
     })
   })
   // A new page in the tab has none of the extension's UI yet.

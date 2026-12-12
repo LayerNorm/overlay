@@ -1,5 +1,6 @@
 import { envelope, parseAppRequest } from '@overlay/chrome-bridge'
 import { APP_ORIGIN } from '../config'
+import { reportPanel } from '../background/panels'
 import { hasConsent, readAnswer } from '../consent'
 import { mountControlBar } from '../control-bar'
 import { answerAppRequest, readPageInTab, type BridgeHost } from './bridge'
@@ -11,6 +12,7 @@ frame.src = `${APP_ORIGIN}/app`
 frame.title = 'Overlay'
 frame.allow = 'clipboard-read; clipboard-write; microphone'
 mountControlBar(document.body)
+void reportPanel()
 
 const host: BridgeHost = {
   hasConsent,
