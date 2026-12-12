@@ -43,3 +43,10 @@ test('setup opens the first task thread, or its own thread when no task started'
   assert.deepEqual(onboardingThread({ ...session, taskAgentId: 'chief', taskConversationId: 'task' }), { agentId: 'chief', conversationId: 'task', scope: 'personal' })
   assert.deepEqual(onboardingThread({ ...session, taskAgentId: 'overlay', taskConversationId: 'task' }), { agentId: 'overlay', conversationId: 'task', scope: 'workspace' })
 })
+
+test('the attribution question offers Product Hunt and Hacker News, ahead of "Somewhere else"', () => {
+  const labels = onboardingChoices({ step: 'heard', suggestions: [], flowVersion: 4 }).map((choice) => choice.label)
+  assert.ok(labels.includes('Product Hunt'))
+  assert.ok(labels.includes('Hacker News'))
+  assert.equal(labels.at(-1), 'Somewhere else')
+})
