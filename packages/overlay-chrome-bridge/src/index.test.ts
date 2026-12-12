@@ -82,6 +82,7 @@ test('the attached file names the page and includes the selection first', () => 
 
 test('the app can say which of its own pages it shows, and nothing else', () => {
   assert.equal(parseAppLocation(appLocation('/app/w/me/agents?id=1')), '/app/w/me/agents?id=1')
+  assert.equal(parseAppLocation(appLocation('/w/me/personal/agents?id=1')), '/w/me/personal/agents?id=1')
   for (const path of ['//evil.example', '@evil.example', '/apple', 'https://evil.example/app', `/app/${'x'.repeat(2_048)}`]) {
     assert.equal(parseAppLocation(appLocation(path)), null, path)
   }

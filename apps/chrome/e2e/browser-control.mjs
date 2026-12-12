@@ -236,7 +236,7 @@ try {
   // Asking about a new site
   const shopUrl = `http://shop.test:${SITE_PORT}/`
   await besideTab(await panel.evaluate(async () => (await chrome.tabs.getCurrent()).id))
-  const chatPath = '/app/w/ws/agents?id=chat-1'
+  const chatPath = '/w/ws/personal/agents?id=chat-1'
   await appFrame().evaluate(({ path, origin }) => parent.postMessage({ channel: 'overlay-chrome', v: 1, type: 'app.location', path }, origin), { path: chatPath, origin: `chrome-extension://${id}` })
   await sleep(200)
   const opening = call({ action: 'new_tab', url: shopUrl })

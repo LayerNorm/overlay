@@ -146,7 +146,7 @@ export function appLocation(path: string) {
 
 export function parseAppLocation(data: unknown): string | null {
   const message = framed(data)
-  return message?.type === 'app.location' && str(message.path, 2_048) && /^\/app(?:[/?]|$)/.test(message.path) ? message.path : null
+  return message?.type === 'app.location' && str(message.path, 2_048) && /^\/(?:app(?:[/?]|$)|w\/)/.test(message.path) ? message.path : null
 }
 
 /** Parses a reply from the extension. Run only on messages whose origin is `CHROME_EXTENSION_ORIGIN`. */
