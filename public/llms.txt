@@ -27,6 +27,10 @@ card.
 - [Overlay vs OpenHands](https://overlay.works/compare/openhands): control plane for AI employees vs coding agent platform
 - [Overlay vs Lindy](https://overlay.works/compare/lindy): source-available AI employees vs hosted per-seat AI employees
 - [How to run AI employees](https://overlay.works/compare/ai-employee-platforms): what a control plane for AI agents does
+- [Overlay vs OpenComputer](https://overlay.works/compare/opencomputer): control plane for AI employees vs open-source cloud coding agent
+- [Overlay vs CrewAI and AutoGen](https://overlay.works/compare/crewai-autogen): multi-agent workspace vs multi-agent frameworks
+- [How to run Claude Code for a team in Slack](https://overlay.works/compare/claude-code-slack-team): Claude Tag, or Claude Code as an agent in an Overlay workspace
+- [Self-hosted AI agent workspace](https://overlay.works/compare/self-hosted-ai-agent-workspace): what it needs and how to run Overlay yourself
 
 ## Docs
 
