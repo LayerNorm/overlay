@@ -84,6 +84,19 @@ test('sanitizeSentryEvent removes identity and prompt fields before vendor deliv
   })
 })
 
+test('sanitizeSentryEvent redacts share tokens from request URLs and navigation breadcrumbs', () => {
+  const token = 'sentryprobeZ9y8X7w6V5u4T3s2R1q0PONML'
+  const sanitized = sanitizeSentryEvent({
+    request: { url: `https://overlay.works/share/c/${token}` },
+    breadcrumbs: [{ category: 'navigation', data: { from: `/share/c/${token}`, to: `/share/c/${token}` } }],
+    transaction: '/share/c/:token',
+  })
+
+  assert.doesNotMatch(JSON.stringify(sanitized), new RegExp(token))
+  assert.equal(sanitized.request.url, 'https://overlay.works/share/c/[redacted]')
+  assert.equal(sanitized.transaction, '/share/c/:token')
+})
+
 const THREAD = 'private_0123456789abcdef01234567'
 const PAGE = `https://overlay.works/app/w/acme/agents?scope=personal&id=${THREAD}`
 
@@ -115,4 +128,20 @@ test('performance data keeps useful names but no private thread ID or title', ()
   assert.equal(sanitized.spans[0]?.description, 'GET /app/agents?id=[private thread]')
   assert.equal(sanitized.spans[1]?.description, 'li > button.row')
   assert.doesNotMatch(JSON.stringify({ ...sanitized, sdkProcessingMetadata: null }), /private_|secret/)
+})
+
+test('performance data redacts share tokens from URLs, descriptions, spans, and breadcrumbs', () => {
+  const token = 'sentryprobeZ9y8X7w6V5u4T3s2R1q0PONML'
+  const trace = {
+    type: 'transaction',
+    request: { url: `https://overlay.works/share/c/${token}` },
+    data: { 'url.full': `https://overlay.works/share/c/${token}` },
+    description: `/share/c/${token}`,
+    spans: [{ data: { 'url.full': `/share/c/${token}` } }],
+    breadcrumbs: [{ data: { from: `/share/c/${token}`, to: `/share/c/${token}` } }],
+  }
+
+  const sanitized = sanitizeSentryTrace(trace)
+
+  assert.doesNotMatch(JSON.stringify(sanitized), new RegExp(token))
 })
