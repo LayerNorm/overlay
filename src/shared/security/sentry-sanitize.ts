@@ -1,4 +1,4 @@
-import { redactPrivateThreadIds } from './safe-url'
+import { redactPrivateThreadIds, redactShareTokens } from './safe-url'
 
 const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{10,}\b/g,
@@ -57,6 +57,10 @@ function redactSecrets(value: string): string {
   return result.replace(EMAIL_PATTERN, '[REDACTED]')
 }
 
+function redactPathIds(value: string): string {
+  return redactShareTokens(redactPrivateThreadIds(value))
+}
+
 function sanitizeUrl(value: string): string {
   try {
     const url = new URL(value)
@@ -65,9 +69,9 @@ function sanitizeUrl(value: string): string {
         url.searchParams.set(key, '[REDACTED]')
       }
     }
-    return redactSecrets(url.toString())
+    return redactPathIds(redactSecrets(url.toString()))
   } catch {
-    return redactSecrets(value)
+    return redactPathIds(redactSecrets(value))
   }
 }
 
@@ -78,7 +82,7 @@ function sanitizeUnknown(
 ): unknown {
   if (key && isSensitiveField(key)) return '[REDACTED]'
   if (typeof value === 'string') {
-    return redactPrivateThreadIds(redactSecrets(value))
+    return redactPathIds(redactSecrets(value))
   }
 
   if (Array.isArray(value)) {
@@ -153,7 +157,7 @@ function cleanTraceValue<T>(value: T, seen = new WeakMap<object, unknown>()): T 
   if (typeof value === 'string') {
     // Sentry names the element behind a slow interaction with its labels, and a thread's row is labeled with its
     // title. Cut at the first label: a label can hold any text, so nothing after it can be told apart.
-    return redactPrivateThreadIds(value.replace(/\[(?:aria-label|type|name|title|alt)="[\s\S]*$/, '')) as T
+    return redactPathIds(value.replace(/\[(?:aria-label|type|name|title|alt)="[\s\S]*$/, '')) as T
   }
   if (typeof value !== 'object' || value === null) return value
   if (seen.has(value)) return seen.get(value) as T
