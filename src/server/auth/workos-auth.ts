@@ -33,9 +33,17 @@ import {
   isTerminalRefreshTokenError,
   type RefreshSessionResult,
 } from './refresh-session-result'
+import {
+  AUTH_STATE_MAX_AGE_SECONDS,
+  normalizeCodeChallenge,
+  validateAndConsumeAuthorizationState,
+  type AuthorizationState,
+} from './authorization-state'
+import { consumeAuthorizationStateNonce } from './service-auth-replay'
 
 export type { AuthUser, AuthSession } from '@/shared/auth/session-types'
 export { WorkOSAuthProvider } from './providers/workos-auth-provider'
+export { normalizeCodeChallenge } from './authorization-state'
 
 const isDev = process.env.NODE_ENV === 'development'
 const workosApiKey = isDev 
@@ -48,15 +56,8 @@ const clientId = isDev
 const SESSION_COOKIE_NAME = 'overlay_session'
 const AUTH_STATE_COOKIE_NAME = 'overlay_auth_state'
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30
-const AUTH_STATE_MAX_AGE = 60 * 10
 const EMAIL_VERIFICATION_TICKET_MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const MOBILE_AUTH_REDIRECT_PATH = '/auth/mobile-complete'
-
-type AuthorizationState = {
-  codeChallenge?: string
-  nonce: string
-  redirectTo: string
-}
 
 type EmailVerificationTicket = {
   email: string
@@ -260,21 +261,12 @@ export function readEmailVerificationTicket(
   }
 }
 
-export function normalizeCodeChallenge(codeChallenge?: string | null): string | null {
-  if (codeChallenge == null) return null
-  const trimmed = codeChallenge.trim()
-  if (!trimmed) return null
-  if (!/^[A-Za-z0-9._~-]{43,128}$/.test(trimmed)) {
-    return null
-  }
-  return trimmed
-}
-
 async function createAuthorizationState(params: {
   redirectTo: string
   codeChallenge?: string | null
 }): Promise<string> {
   const state: AuthorizationState = {
+    issuedAt: Date.now(),
     nonce: crypto.randomUUID(),
     redirectTo: params.redirectTo,
     ...(params.codeChallenge ? { codeChallenge: params.codeChallenge } : {}),
@@ -285,7 +277,7 @@ async function createAuthorizationState(params: {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: AUTH_STATE_MAX_AGE,
+    maxAge: AUTH_STATE_MAX_AGE_SECONDS,
     path: '/',
   })
   return encoded
@@ -307,21 +299,7 @@ export async function consumeAuthorizationState(
   const decoded = decodeSignedValue(trimmed)
   if (!decoded) return null
 
-  try {
-    const parsed = JSON.parse(decoded) as Partial<AuthorizationState>
-    if (typeof parsed.nonce !== 'string' || !parsed.nonce.trim()) return null
-    if (typeof parsed.redirectTo !== 'string' || !parsed.redirectTo.trim()) return null
-    if (parsed.codeChallenge !== undefined && normalizeCodeChallenge(parsed.codeChallenge) === null) {
-      return null
-    }
-    return {
-      nonce: parsed.nonce,
-      redirectTo: parsed.redirectTo,
-      ...(parsed.codeChallenge ? { codeChallenge: parsed.codeChallenge } : {}),
-    }
-  } catch (_error) {
-    return null
-  }
+  return validateAndConsumeAuthorizationState(decoded, consumeAuthorizationStateNonce)
 }
 
 // Generate authorization URL for SSO providers

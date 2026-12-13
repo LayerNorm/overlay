@@ -7,15 +7,31 @@ import type { ServiceAuthReplayRepository } from './ServiceAuthReplayRepository'
 
 export class ConvexServiceAuthReplayRepository implements ServiceAuthReplayRepository {
   async consume(payload: ServiceAuthPayload): Promise<boolean> {
+    return this.consumeNonce({
+      jti: payload.jti,
+      subject: payload.sub,
+      method: payload.method,
+      path: payload.path,
+      expiresAt: payload.exp,
+    })
+  }
+
+  async consumeNonce(args: {
+    jti: string
+    subject: string
+    method: string
+    path: string
+    expiresAt: number
+  }): Promise<boolean> {
     const result = await convex.mutation<{ consumed: boolean }>(
       'auth/serviceAuth:consumeReplayNonceByServer',
       {
         serverSecret: getInternalApiSecret(),
-        expiresAt: payload.exp,
-        jti: payload.jti,
-        method: payload.method,
-        path: payload.path,
-        subject: payload.sub,
+        expiresAt: args.expiresAt,
+        jti: args.jti,
+        method: args.method,
+        path: args.path,
+        subject: args.subject,
       },
       { throwOnError: true, timeoutMs: 10_000 },
     )
