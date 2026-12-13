@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import type { AdministrativePrincipal } from '@/server/admin/AdministrativeRepository'
-import { adminConvexQuery, runWithOperatorAccessToken } from '@/server/convex-admin'
+import { adminConvexMutation, adminConvexQuery, runWithOperatorAccessToken } from '@/server/convex-admin'
 import { allowedUserIds } from '@/server/env'
 import {
   ADMIN_AUTH_STATE_COOKIE,
@@ -36,6 +37,22 @@ export async function GET(request: NextRequest) {
 
   if (!code || !stored?.codeVerifier || !returnedState || returnedState !== stored.nonce
     || Date.now() - stored.issuedAt > AUTH_STATE_TTL_MS) {
+    return redirectWithCookies('/sign-in?error=state', request, [clearAuthStateCookie()])
+  }
+
+  try {
+    const result = await adminConvexMutation<{ consumed: boolean }>('admin/authState:consume', {
+      stateHash: createHash('sha256').update(stored.nonce).digest('base64url'),
+      expiresAt: stored.issuedAt + AUTH_STATE_TTL_MS,
+    })
+    if (result.consumed !== true) {
+      return redirectWithCookies('/sign-in?error=state', request, [clearAuthStateCookie()])
+    }
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: 'admin_oauth_state_consume_failed',
+      name: error instanceof Error ? error.name : 'unknown',
+    }))
     return redirectWithCookies('/sign-in?error=state', request, [clearAuthStateCookie()])
   }
 
