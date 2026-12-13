@@ -10,6 +10,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - Local threads now show Approve and Deny when an agent asks to create another agent or use another dynamically loaded tool. Pending requests reappear when you reopen the thread.
 
+- Self-hosting docs now use neutral placeholders instead of a deployment-specific secrets prefix and integration names, and point to generic `check:security`, `test:integrations:contracts` and `check:release-gates` commands. The old script names still work as aliases.
+
 - Simplified how the agent page checks Personal and Workspace visibility to keep the thread switch fix within the project’s size limit.
 
 - On desktop, switching between This computer and Cloud keeps the current thread visible and carries over unsent text. The agent no longer briefly appears unavailable while the new thread loads.

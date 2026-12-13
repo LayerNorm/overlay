@@ -52,9 +52,8 @@ This checklist covers the required cloud-side controls for an enterprise or mana
 Run these commands before signing off on an enterprise launch:
 
 ```bash
-bun run check:phase6
-bun run check:p5c:remote
-bun run test:p5c:security
+bun run check:release-gates
+bun run check:security
 bun run docs:check
 ```
 

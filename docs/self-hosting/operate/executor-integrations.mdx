@@ -54,7 +54,7 @@ Run Executor in its own ECS service behind internal TLS. Only its browser consol
 
 Executor's self-hosted distribution stores its SQLite database and encryption material under `/data`. Mount durable EFS storage at `/data`. SQLite on EFS is acceptable for a single active Executor task during a pilot, but it is not a multi-writer high-availability design. Keep desired count at one unless Executor publishes a database/storage mode that supports coordinated replicas. Back up `/data`, test restore, and treat `EXECUTOR_SECRET_KEY` loss as credential loss.
 
-Keep private-network access disabled by default. If a JPIS/JPGS integration must call a private data lake, enable only the required network path, destination allowlist, and security-group egress. Record the data classification, scopes, retention, and audit expectation before enabling it.
+Keep private-network access disabled by default. If an integration must call a private data lake, enable only the required network path, destination allowlist, and security-group egress. Record the data classification, scopes, retention, and audit expectation before enabling it.
 
 ## Runtime behavior
 
@@ -65,14 +65,14 @@ Chat receives provider-neutral integration tools. Composio retains its generated
 
 Overlay sends code to Executor with `autoApprove=false`; policies are not bypassed. Connection begin/delete and tool execution produce Overlay audit events without recording credentials or arguments.
 
-Account deletion removes Overlay-owned Composio user connections. Executor tenant connections remain provider-managed because deleting one Overlay account must not delete a school's shared Gmail, Slack, Notion, or data-lake credential. Personal Executor identity deletion must be handled through Executor's account lifecycle and documented tenant identity mapping.
+Account deletion removes Overlay-owned Composio user connections. Executor tenant connections remain provider-managed because deleting one Overlay account must not delete an organization's shared Gmail, Slack, Notion, or data-lake credential. Personal Executor identity deletion must be handled through Executor's account lifecycle and documented tenant identity mapping.
 
 ## Certification
 
 Run:
 
 ```bash
-bun run test:p7j:contracts
+bun run test:integrations:contracts
 bun run check:config
 bun run check:providers
 npx tsc --noEmit --pretty false --incremental false
