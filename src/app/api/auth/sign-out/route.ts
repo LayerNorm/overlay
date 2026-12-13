@@ -1,9 +1,15 @@
 import { logger } from '@/server/observability/logger'
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { clearOverlaySession } from '@/server/auth/session'
+import { getOverlayRuntimeConfig } from '@/server/config'
+import { rejectNonSameOriginRequest } from '@/server/security/browser-mutation-origin'
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
+    const { app } = await getOverlayRuntimeConfig()
+    const originRejection = rejectNonSameOriginRequest(request, app.baseUrl)
+    if (originRejection) return originRejection
+
     const signOutResult = await clearOverlaySession(request)
     const response = NextResponse.json({ success: true })
     forwardSetCookieHeaders(signOutResult, response)

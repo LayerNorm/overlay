@@ -22,31 +22,10 @@ import { SsoProviderIcon } from "../../_components/useAuthUiOptions";
 import { CheckEmailScreen } from "../../_components/EmailVerification";
 import { useEmailPasswordSignIn } from "../../_components/useEmailPasswordSignIn";
 import type { ClientAuthUiOptions } from "../../_components/useAuthUiOptions";
-import { shouldReuseExistingWebSession } from "@/shared/auth/desktop-auth-handoff";
-
-function useClearExistingSession(isDesktopAuth: boolean, forceLogin: boolean) {
-  const [sessionCleared, setSessionCleared] = useState(false);
-  const [clearingSession, setClearingSession] = useState(false);
-
-  // One-shot session-clear on mount; guarded by clearingSession/sessionCleared.
-  // react-doctor-disable-next-line react-doctor/no-fetch-in-effect, react-doctor/no-set-state-after-await-in-effect
-  useEffect(() => {
-    if ((isDesktopAuth || forceLogin) && !sessionCleared && !clearingSession) {
-      setClearingSession(true);
-      const signOutExisting = async () => {
-        try {
-          await fetch("/api/auth/sign-out", { method: "POST" });
-        } catch (e) {
-          console.error("[SignIn] Failed to clear session:", e);
-        } finally {
-          setSessionCleared(true);
-          setClearingSession(false);
-        }
-      };
-      void signOutExisting();
-    }
-  }, [isDesktopAuth, forceLogin, sessionCleared, clearingSession]);
-}
+import {
+  shouldOfferAccountSwitch,
+  shouldReuseExistingWebSession,
+} from "@/shared/auth/desktop-auth-handoff";
 
 function useRedirectExistingSession({
   authLoading,
@@ -239,6 +218,51 @@ function SignUpPrompt({
   );
 }
 
+function AccountSwitchPrompt({
+  redirectUrl,
+  email,
+  switchingAccount,
+  switchError,
+  submitClass,
+  onSignOut,
+}: {
+  redirectUrl: string;
+  email: string | undefined;
+  switchingAccount: boolean;
+  switchError: string | null;
+  submitClass: string;
+  onSignOut: () => void;
+}) {
+  const labelText = "text-(--foreground)";
+  const muted = marketingAuthMuted();
+
+  return (
+    <LandingAuthPageChrome>
+      <div>
+        <ConnectingAppNotice redirectUrl={redirectUrl} />
+        <h1 className={`text-2xl font-serif mb-2 ${labelText}`}>
+          You&apos;re already signed in
+        </h1>
+        <p className={`text-sm mb-8 ${muted}`}>
+          {email
+            ? `Signed in as ${email}. Sign out to continue with a different account.`
+            : "Sign out to continue with a different account."}
+        </p>
+        <SignInErrorAlert error={switchError} />
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={onSignOut}
+          disabled={switchingAccount}
+          className={unstyledButton(submitClass)}
+        >
+          {switchingAccount ? "Signing out..." : "Sign out and continue"}
+        </Button>
+      </div>
+    </LandingAuthPageChrome>
+  );
+}
+
 export function SignInClient({
   authUiOptions,
   ssoEnabled,
@@ -246,11 +270,18 @@ export function SignInClient({
   authUiOptions: ClientAuthUiOptions;
   ssoEnabled: boolean;
 }) {
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    refreshSession,
+  } = useAuth();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [switchingAccount, setSwitchingAccount] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   const labelText = "text-(--foreground)";
   const linkMuted = "text-(--muted) hover:text-(--foreground)";
@@ -281,7 +312,6 @@ export function SignInClient({
     persistMobilePkceChallengeFromUrl(searchParams);
   }, [searchParams]);
 
-  useClearExistingSession(isDesktopAuth, forceLogin);
   useRedirectExistingSession({
     authLoading,
     isAuthenticated,
@@ -310,12 +340,48 @@ export function SignInClient({
   const ssoProviders = authUiOptions.ssoProviders;
   const showSso = Boolean(ssoEnabled && authUiOptions.supportsSso && ssoProviders.length > 0);
   const showPassword = authUiOptions.supportsPasswordSignIn === true;
+  const shouldOfferSwitch = shouldOfferAccountSwitch({
+    authLoading,
+    isAuthenticated,
+    forceLogin,
+    isDirectDesktopCallback: isDesktopAuth,
+  });
   const shouldReuseExistingSession = shouldReuseExistingWebSession({
     authLoading,
     isAuthenticated,
     forceLogin,
     isDirectDesktopCallback: isDesktopAuth,
   });
+
+  const handleAccountSwitch = async () => {
+    setSwitchingAccount(true);
+    setSwitchError(null);
+    try {
+      const response = await fetch("/api/auth/sign-out", { method: "POST" });
+      if (!response.ok) {
+        setSwitchError("Could not sign out. Please try again.");
+        return;
+      }
+      await refreshSession();
+    } catch {
+      setSwitchError("Could not sign out. Please try again.");
+    } finally {
+      setSwitchingAccount(false);
+    }
+  };
+
+  if (shouldOfferSwitch) {
+    return (
+      <AccountSwitchPrompt
+        redirectUrl={redirectUrl}
+        email={user?.email}
+        switchingAccount={switchingAccount}
+        switchError={switchError}
+        submitClass={submit}
+        onSignOut={handleAccountSwitch}
+      />
+    );
+  }
 
   if (shouldReuseExistingSession) {
     return (

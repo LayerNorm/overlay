@@ -1,5 +1,18 @@
 const PKCE_CHALLENGE_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 
+export function shouldOfferAccountSwitch(input: {
+  authLoading: boolean;
+  isAuthenticated: boolean;
+  forceLogin: boolean;
+  isDirectDesktopCallback: boolean;
+}): boolean {
+  return (
+    !input.authLoading &&
+    input.isAuthenticated &&
+    (input.forceLogin || input.isDirectDesktopCallback)
+  );
+}
+
 export function shouldReuseExistingWebSession(input: {
   authLoading: boolean;
   isAuthenticated: boolean;

@@ -36,6 +36,7 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   '/api/auth/reset-password': ['POST'],
   '/api/auth/session': ['GET'],
   '/api/auth/sign-in': ['POST'],
+  // Same-origin only (Origin + Sec-Fetch-Site); clears the caller's own session.
   '/api/auth/sign-out': ['POST'],
   '/api/auth/sign-up': ['POST'],
   '/api/auth/sso/[provider]': ['GET'],
