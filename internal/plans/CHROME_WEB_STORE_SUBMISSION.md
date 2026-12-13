@@ -1,6 +1,6 @@
 # Chrome Web Store submission
 
-Status: In progress. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is merged to `main` (fb4ef7238). Production allows the Store ID to frame the app (checked 2026-12-11). On 2026-12-11 the 0.4.1 Store ZIP was rebuilt from `main` (df63fe291): it passes `bun run check` and the real-Chromium browser control test (83/83), and has no `key`. The owner signs in to the dashboard, uploads it, adds the screenshots and reviewer account, and submits. Nothing has been submitted for review. On 2026-12-12 0.5.0 was built, which lets agents use the tab the person is on, take screenshots, drag and upload files. The owner approved new "Pages agents use" text for that on 2026-12-12, published as version 2026-12-12 at /privacy. 0.6.0 replaces 0.5.0 before upload: the panel belongs to one tab, and agreeing connects the browser. The owner tries it before uploading the ZIP.
+Status: In progress. Version 0.7.0 supersedes 0.6.0 for upload. It asks again for consent and adds Native Messaging for local threads on macOS. Store review and publication are pending. The consent screen (PR 741) is merged and live. The owner uploaded 0.4.0 as a private draft, and Google assigned its ID. Using that ID is merged to `main` (fb4ef7238). Production allows the Store ID to frame the app (checked 2026-12-11). On 2026-12-11 the 0.4.1 Store ZIP was rebuilt from `main` (df63fe291): it passes `bun run check` and the real-Chromium browser control test (83/83), and has no `key`. The owner signs in to the dashboard, uploads it, adds the screenshots and reviewer account, and submits. Nothing has been submitted for review. On 2026-12-12 0.5.0 was built, which lets agents use the tab the person is on, take screenshots, drag and upload files. The owner approved new "Pages agents use" text for that on 2026-12-12, published as version 2026-12-12 at /privacy. 0.6.0 replaces 0.5.0 before upload: the panel belongs to one tab, and agreeing connects the browser. The owner tries it before uploading the ZIP.
 
 Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and submits it for review. Never put reviewer credentials in this repository.
 
@@ -14,7 +14,7 @@ Phase 5 of `CHROME_EXTENSION_PARITY_PLAN.md`. The owner uploads each ZIP and sub
 | Developer account: fee, 2-Step Verification, publisher name, verified email, and an address if required | Owner | Account created; organization verification was open when last checked |
 | Upload an unpublished draft; get its ID and public key | Owner (Chrome blocks extensions on the dashboard) | Done |
 | Use that ID and key, allow that origin to frame the app, and release the web app first | Agent | Merged to `main` |
-| Upload the 0.6.0 ZIP (`bun run package`) to the same item | Owner | ZIP built 2026-12-12; upload open |
+| Upload the 0.7.0 ZIP (`bun run package`) to the same item | Owner | Upload open |
 | Reviewer test account and steps | Owner creates the account | Open |
 | Two screenshots (1280x800, made-up data only) | Agent | Made (`apps/chrome/release/store-screenshots/`, not committed), not uploaded |
 | A 440x280 tile (optional) | Agent | Open |
@@ -68,6 +68,7 @@ or let them use.
 | `storage` | Saves the consent answer, the browser connection, site choices, and which tabs belong to agents. |
 | `alarms` | Restarts the connection when Chrome stops the service worker. |
 | `tabGroups` | Puts tabs an agent is working in into a labeled group. |
+| `nativeMessaging` | Connects to Overlay Desktop on the same Mac so the person can start and resume local agent threads and let those agents operate Chrome on approved sites. |
 | Host access (`<all_urls>`) | The person chooses which page to share and which sites agents can use, so the sites are not known in advance. It also gives the current tab's title and address, and keeps the Overlay sign-in working in the side panel. Taking a picture of a page for an agent needs `<all_urls>` itself. The extension checks consent before any tab read or agent action. |
 
 **Remote code:** No. The Overlay web app runs in an iframe without extension APIs.

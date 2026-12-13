@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Desktop 0.13.0 and Overlay for Chrome 0.7.0 add a local connection between the Mac app and side panel. After updating both, review the new permission in Chrome to use it.
+
 - With updated versions of Overlay Desktop and the Chrome extension, you can start and resume Mac threads in Chrome. Local agents with browser access can use your signed-in Chrome profile after you agree in the side panel.
 
 - On iOS, slide to approve a proposed task and find agent threads in the More menu. Chat input now grows as you type, channel messages leave room for timestamps, and Files and the Agents header are easier to scan.

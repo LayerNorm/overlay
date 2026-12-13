@@ -7,7 +7,7 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 
 ## Local threads on macOS
 
-With Desktop running and browser access enabled, the extension connects to the native host
+With Desktop 0.13.0 or newer running, Overlay for Chrome 0.7.0 or newer installed and browser access enabled, the extension connects to the native host
 `works.overlay.desktop`. The worker checks the Chrome session and Desktop checks its own session and
 the online browser enrollment in that workspace. Consent version 4 explains local access. Disconnecting
 the browser ends the link. The cloud browser channel continues to work without Desktop.
