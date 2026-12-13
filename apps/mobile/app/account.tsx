@@ -1,6 +1,6 @@
 import { Toolbar } from '../lib/Toolbar'
 import React, { useState } from 'react'
-import { Alert } from 'react-native'
+import { Alert, Platform } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Button, Form, HStack, Host, Image, RNHostView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui'
 import { foregroundStyle, lineLimit, tint } from '@expo/ui/swift-ui/modifiers'
@@ -108,7 +108,9 @@ export default function AccountSheet(): React.ReactElement {
               <Button onPress={() => go('/tools')} systemImage="puzzlepiece.extension" label="Extensions" />
             ) : null}
             <Button onPress={() => go('/activity')} systemImage="bell" label="Activity" />
-            <Button onPress={() => go('/voice')} systemImage="waveform" label="Voice" />
+            {Platform.OS === 'ios' ? (
+              <Button onPress={() => go('/voice')} systemImage="waveform" label="Voice" />
+            ) : null}
           </Section>
           <Section>
             <Button onPress={() => go('/settings')} systemImage="gearshape" label="Settings" />

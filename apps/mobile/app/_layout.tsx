@@ -31,6 +31,7 @@ function useVoiceAuthSync(): void {
   // /api/v1/transcribe even after a token refresh.
   useEffect(() => {
     let cancelled = false
+    if (Platform.OS !== 'ios') return
     const sync = async () => {
       try {
         const { syncAuthSessionToAppGroup } = await import('../services/voiceService')

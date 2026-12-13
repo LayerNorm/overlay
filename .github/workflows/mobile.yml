@@ -112,3 +112,40 @@ jobs:
           cd android
           ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
           test -s app/build/outputs/apk/debug/app-debug.apk
+
+  android-launch:
+    name: Android cold launch and restart
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'product/android-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-dependencies
+        with:
+          node-version: 22
+      - name: Build a disposable emulator APK with embedded JS
+        env:
+          NODE_ENV: production
+          EXPO_NO_BUNDLE_SPLITTING: '1'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          (cd ../.. && bun run --filter '@layernorm/overlay-agent-*' build)
+          bun run build:shared-markdown-css
+          bunx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+      - name: Verify the signed-out screen on API 35
+        run: |
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-35;default;x86_64'
+          sdkmanager "$image" 'emulator'
+          echo no | avdmanager create avd -n overlay -k "$image"
+          emulator -avd overlay -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect &
+          trap 'adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install android/app/build/outputs/apk/release/app-release.apk
+          bash scripts/android-launch.sh

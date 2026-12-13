@@ -52,7 +52,8 @@ function SettingsScope() {
   // Each Settings screen shows one page, chosen by its route; sections open
   // as their own pushed screens so back and swipe-back are the system's.
   const page: SettingsPage =
-    section === 'push-permission' || SETTINGS_PAGES.some((row) => row[0] === section)
+    section === 'push-permission' ||
+    ((section !== 'voice' || Platform.OS === 'ios') && SETTINGS_PAGES.some((row) => row[0] === section))
       ? (section as SettingsPage)
       : 'settings'
   const { theme, appearanceMode, setAppearanceMode, isDark } = useTheme()
