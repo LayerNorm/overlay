@@ -1,7 +1,6 @@
 /**
  * Native room message row — the mobile counterpart of web `RoomMessageItem`:
- * yours renders as a right-aligned bubble; received messages render as a
- * Slack-style flat row (avatar · name · time · body); agents render through
+ * channels use flat rows with an avatar, name and time. Agents render through
  * the shared assistant block sequence so tool calls survive.
  */
 import React, { useMemo } from 'react'
@@ -19,7 +18,7 @@ import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
 import type { MarkdownStyle } from 'react-native-enriched-markdown'
 import { buildAssistantVisualSegments, type AssistantVisualSegment } from '@overlay/chat-core'
 import type { Theme } from '../../constants/theme'
-import { borderRadius, fontSize, spacing } from '../../constants/theme'
+import { borderRadius, spacing } from '../../constants/theme'
 import type { RoomMessageAttachment, RoomMessageView } from '../../lib/roomMessages'
 import { AgentCreature } from '../agents/AgentCreature'
 import { GeneratedUiCard } from './GeneratedUiCard'
@@ -206,6 +205,7 @@ function AgentBlocks({ view, theme, markdownStyles }: {
 export const RoomMessageItem = React.memo(function RoomMessageItem({
   view,
   theme,
+  channel = false,
   grouped = false,
   reactions = [],
   replyCount = 0,
@@ -218,6 +218,7 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
 }: {
   view: RoomMessageView
   theme: Theme
+  channel?: boolean
   grouped?: boolean
   reactions?: RoomReactionChip[]
   replyCount?: number
@@ -303,6 +304,12 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
     </View>
   ) : null
 
+  const delivery = view.delivery === 'sending' ? (
+    <Text style={[styles.deliveryText, { color: theme.textSecondary }]}>Sending…</Text>
+  ) : view.delivery === 'failed' ? (
+    <Text style={[styles.deliveryText, { color: '#EF4444' }]}>Failed — tap and hold to retry</Text>
+  ) : null
+
   if (isSystem) {
     return (
       <View style={styles.systemRow}>
@@ -312,7 +319,7 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
   }
 
   // Yours → right-aligned personal-chat-style bubble.
-  if (view.mine) {
+  if (view.mine && !channel) {
     return (
       <Pressable
         onLongPress={() => onLongPress?.(view)}
@@ -323,11 +330,7 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
           {body}
           {attachmentsRow}
           <View style={styles.mineMetaRow}>
-            {view.delivery === 'sending' ? (
-              <Text style={[styles.deliveryText, { color: theme.textSecondary }]}>Sending…</Text>
-            ) : view.delivery === 'failed' ? (
-              <Text style={[styles.deliveryText, { color: '#EF4444' }]}>Failed — tap and hold to retry</Text>
-            ) : null}
+            {delivery}
             {metaRow}
           </View>
         </View>
@@ -368,7 +371,11 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
             {metaRow}
           </View>
         ) : null}
-        <View style={{ backgroundColor: theme.surfaceSubtle, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 }}>{body}{attachmentsRow}</View>
+        <View style={channel ? undefined : { backgroundColor: theme.surfaceSubtle, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
+          {body}
+          {attachmentsRow}
+          {delivery}
+        </View>
         {grouped ? metaRow : null}
         {reactionsRow}
         {threadRow}
@@ -382,10 +389,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: 3,
+    paddingTop: 10,
+    paddingBottom: 4,
   },
   rowGrouped: {
-    paddingVertical: 1.5,
+    paddingTop: 1,
+    paddingBottom: 2,
   },
   avatarColumn: {
     width: 34,
@@ -422,16 +431,19 @@ const styles = StyleSheet.create({
   },
   authorRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    minHeight: 21,
     gap: 6,
   },
   authorName: {
-    fontSize: fontSize.sm,
+    fontSize: 15,
     fontWeight: '700',
     flexShrink: 1,
   },
   authorTime: {
-    fontSize: 10,
+    flexShrink: 0,
+    fontSize: 12,
   },
   metaRow: {
     flexDirection: 'row',

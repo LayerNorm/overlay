@@ -484,7 +484,7 @@ function ConnectedAgentThread({
       <ConversationHeader
         title={agent.name}
         subtitle={thread?.title && thread.title !== agent.name ? thread.title : undefined}
-        avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={26} />}
+        avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={30} />}
         onPressTitle={() => setDetails(true)}
       >
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
@@ -500,6 +500,9 @@ function ConnectedAgentThread({
             }
           >
             New thread
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="list.bullet" onPress={() => setThreadsOpen(true)}>
+            Threads
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearching(true)}>
             Search in thread

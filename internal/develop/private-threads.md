@@ -15,6 +15,13 @@ thread nobody has set up, before history may have loaded, so the cloud thread is
 `agents/threads:discardEmpty`, which refuses a thread with any message or a bound automation. A refusal leaves the
 thread where it is.
 
+## Starting and resuming in Chrome
+
+On a connected Mac, Chrome uses the same Desktop service, local storage, events and approvals as
+the desktop window. The panel can select this computer before sending, and list and resume existing
+threads in the same account and workspace. It does not enable Sync. Keep the web app's thread bridge
+separate from its general Desktop context. See `chrome-extension.md` for connection and QA details.
+
 ## Harness parity
 
 Apply harness improvements to both the cloud runner and the private Agent Host. Keep shared
@@ -58,6 +65,11 @@ the Agent Host package. Overlay Desktop ships the host from npm (`agent-host-bun
 bumped.
 
 ## Moving a thread
+
+In the desktop agent view, changing **Runs on** replaces only the thread ID in browser history.
+`ThreadSwitchBoundary` keeps the current view visible and inert until the destination passes the normal
+scope checks and loads. It hands unsent text to the new composer in memory. Navigating elsewhere
+cancels the visual handoff. The fallback after five seconds lets genuine access or loading failures surface.
 
 Where a thread runs can change at any point. To the person it stays one thread: the earlier part is shown read-only
 above the new part, and a centred status line with no rules marks the move (`MovedThreadParts.tsx`). Under the hood
@@ -130,12 +142,23 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
 - **The + menu** has attach, mention and Memory, and files can be dropped on the thread. It shows no tool requests (Web
   search, Browser), because `localThreads.send` has no field for them.
 
+## Activity and follow-ups
+
+Synced-copy subscriptions wait for authenticated access. A sidebar lookup failure leaves local and cloud rows available with a short notice until the subscription recovers. Show “Not synced” only after the list confirms it.
+
+The sidebar joins the desktop list's running IDs to this person's threads in the workspace. A running thread counts
+as working for its agent and appears in Activity, whether or not Sync is on. Synced copies alone provide no live status.
+
+Enter queues text and mentions. Cmd/Ctrl+Enter moves the draft ahead of other messages and stops the local turn.
+Dispatch waits for the host and the page to finish, including any transcript refresh after stopping. Pending questions
+and approvals hold the queue. Manual Stop pauses it. The queue stays in browser storage scoped to the workspace,
+person and thread, and drains when the thread is open.
+
 ## Not yet like a cloud thread
 
 Each is a feature to add, not a rule.
 
-- The sidebar doesn't show a thread on this computer as running or waiting for an answer, and nothing notifies.
-- A message sent while a turn runs is ignored: no queue or steer.
+- The sidebar doesn't show a thread waiting for an answer or send notifications.
 - Replies have no copy, retry, delete or branch actions.
 - Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
 - No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
@@ -237,7 +260,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 
 ## Rules
 
-- **Chosen before the first message, fixed after it.** In the desktop app a new thread starts on this computer
+- **Changing location before the first message.** In the desktop app a new thread starts on this computer
   (`ThreadWorkFooter` moves an untouched new cloud thread here once); choosing Cloud in Runs on creates an empty cloud
   thread with the same agent and deletes the empty local one (`usePrivateThreadSwitch.moveToCloud`), and This computer
   does the reverse. Convex refuses to delete an agent's last thread, which then simply stays. Threads that were
@@ -254,7 +277,10 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   once. An action denied before or after it never
   runs. Anyone who can edit a shared agent can set it to Auto, as for synced threads on this computer. In Ask,
   `computer_exec`, starting a `computer_terminal` session or typing into one, typing and keys, and clicks
-  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered. Tool names and inputs match the
+  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered.
+  Use the AI SDK’s `isToolUIPart` and `getToolName` for approvals. Both named parts (`tool-*`) and
+  `dynamic-tool` parts such as `create_agent` can pause a turn, including after reopening the thread.
+  Tool names and inputs match the
   cloud computer tools so tool rows look the same.
 - **The same panel as synced threads, without its cloud conversation.** `AgentRightSidebar` gets a null
   `conversationId`, so it shows Settings, Cloud computer, Progress and Changes, and leaves out Assignments and Files,

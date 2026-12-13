@@ -4,6 +4,12 @@ Agent threads use a flush sidebar layout. Each row reserves a 24px icon box
 aligned with the agent avatar, including rows without a current activity icon.
 Archive and delete remain separate actions; PR buttons do not navigate the thread.
 
+## Local tool status
+
+Only an active turn can show a running tool. A pending approval replaces the tool spinner with the
+decision row. Show a denial, a final tool error or a missing result outside collapsed work so the
+person can see why a reply ended. An interrupted action might already have had effects.
+
 ## Pull requests
 
 Only sidebar thread rows render `ThreadPullRequests`. Its popover lists
@@ -102,6 +108,9 @@ composer shows Stop and supports queue and steer (see "Queue and steer while a
 response runs" in `interface-design.md`). Steering stops each generating
 reply, including one that appears after the request, then sends the message.
 Side-thread replies do not count as running for the main composer.
+
+For This computer, the sidebar combines the desktop running list with cloud activity in the page. The local
+composer uses the same queue controls and stops through the desktop bridge (see `private-threads.md`).
 
 Opening a chat, agent room or private thread puts the cursor in its composer, and `/`
 outside another text field jumps there (`src/features/chat/components/chat/useComposerFocus.ts`).

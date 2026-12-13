@@ -1,4 +1,5 @@
 'use client'
+import { useSwitchDraft } from '@/components/desktop/ThreadSwitchBoundary'
 import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { roomTabScope, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
 import type { CurrentTab } from '@/shared/chat/current-tab'
@@ -1427,6 +1428,7 @@ export function useRoomComposer({
     }
   }, [activeWorkspaceId, attachedImages, conversationId, mentions, pendingChatDocuments, replyContext])
 
+  const switchedDraft = useSwitchDraft()
   // Restore a half-written message when the room reopens. Storage failures are
   // absorbed by the draft module, so private browsing simply starts empty.
   useEffect(() => {
@@ -1434,10 +1436,10 @@ export function useRoomComposer({
     // Text typed into the loading screen's box wins over a stored draft: it is the newest thing written here.
     const early = takeEarlyComposerDraft()
     queueMicrotask(() => {
-      setInput(early.text || readDraft({ workspaceId: activeWorkspaceId, conversationId }))
+      setInput(switchedDraft ?? (early.text || readDraft({ workspaceId: activeWorkspaceId, conversationId })))
       if (early.text && early.focused) requestAnimationFrame(() => composerRef.current?.focus())
     })
-  }, [activeWorkspaceId, conversationId, setInput, ])
+  }, [activeWorkspaceId, conversationId, setInput, switchedDraft])
 
   /**
    * Reads the agent's reply as it is written. The server persists the finished

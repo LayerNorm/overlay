@@ -38,6 +38,7 @@ const localTurn = {
       instructions: z.string().max(50_000).optional(),
       /** The agent's grant includes MCP servers: this computer's local MCP servers join the turn. */
       localMcp: z.boolean().optional(),
+      chromeBrowser: z.boolean().optional(),
     })
     .strict(),
   approvalMode: z.enum(["ask", "auto"]),

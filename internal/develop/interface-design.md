@@ -851,6 +851,10 @@ A native terminal detail shares its command's call key. Both live tool groups an
 While a turn continues, an attached terminal detail follows its command's resolved state even if the retained attachment still says running. Match by call key regardless of part order; unrelated running commands and standalone terminal details remain live.
 The liveness status uses only the first command line, capped at 96 Unicode code points. Full command bodies remain in collapsed tool details so a long script cannot crowd out the answer, deadline or recovery state.
 
+## Page recovery
+
+Full-page failures use the static Overlay mark, plain language and a Reload button. The global fallback must work without the root layout or its styles. Scoped failures keep the sidebar and offer both Try again and Reload. Keep error messages, request IDs and digests out of the UI.
+
 ## Queue and steer while a response runs
 
 Every chat, agent-thread and automation-thread composer passes `queue` controls

@@ -11,6 +11,7 @@ import {
   Plus,
   Pin,
 } from 'lucide-react'
+import type { FunctionReturnType } from 'convex/server'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, toast } from '@overlay/ui/primitives'
 import { announceArchived } from '@/shared/app/archive-toast'
@@ -50,7 +51,7 @@ import { AgentThreadActivityProvider, useAgentActivityMap, useAgentThreadActivit
 import { AgentActivitySummary } from './sidebar/ThreadActivityIndicator'
 import { hasThreadActivity } from '@/shared/agents/thread-activity'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
-import { useMutation, useQueries, useQuery } from 'convex/react'
+import { useConvexAuth, useMutation, useQueries } from 'convex/react'
 import { useLocalThreadList } from '@/components/desktop/useLocalThreads'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -82,9 +83,16 @@ function bundleThreadTitle(bundle: AgentBundleMap[string] | undefined, conversat
 /** Live thread lists for the agents whose rows are open. Each is its own Convex subscription. */
 function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]) {
   // Private threads come from the desktop app, never from Convex (internal/develop/private-threads.md).
-  const { threads: privateThreads } = useLocalThreadList(workspaceId)
+  const localThreads = useLocalThreadList(workspaceId)
+  const { threads: privateThreads } = localThreads
   // Synced threads from the person's other computers: readable here, and continued in the cloud.
-  const copies = useQuery(api.agents.localThreadCopies.list, workspaceId ? { workspaceId } : 'skip')
+  const { isAuthenticated, isLoading } = useConvexAuth()
+  const copyQueries = useMemo((): Parameters<typeof useQueries>[0] => workspaceId && isAuthenticated && !isLoading
+    ? { copies: { query: api.agents.localThreadCopies.list, args: { workspaceId } } }
+    : {}, [isAuthenticated, isLoading, workspaceId])
+  // A failed optional subscription must not take down the entire workspace.
+  const result = useQueries(copyQueries).copies as FunctionReturnType<typeof api.agents.localThreadCopies.list> | Error | undefined
+  const copies = result instanceof Error ? undefined : result
   const agentIdsKey = JSON.stringify(agentIds)
   const queries = useMemo(() => {
     const ids: string[] = JSON.parse(agentIdsKey)
@@ -122,7 +130,7 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
     const local = [
       ...here.map((thread) => ({
         conversationId: thread.id, title: thread.title, lastModified: thread.updatedAt, createdAt: thread.createdAt, isMain: false,
-        ...(copies?.some((copy) => copy.localThreadId === thread.id) ? { synced: true } : {}),
+        synced: copies?.some((copy) => copy.localThreadId === thread.id),
       })),
       ...(copies ?? []).filter((copy) => copy.agentId === agentId && !hereIds.has(copy.localThreadId)).map((copy) => ({
         conversationId: copy.localThreadId, title: copy.title, lastModified: copy.updatedAt, createdAt: copy.updatedAt, isMain: false,
@@ -134,7 +142,7 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
       threads: local.length ? [...synced, ...local].sort((a, b) => b.lastModified - a.lastModified) : synced,
     }]
   })), [copies, privateThreads, queries, results, titleOverrides])
-  return { bundles }
+  return { bundles, localThreads, copiesUnavailable: result instanceof Error }
 }
 
 function useSidebarAgentDirectory(workspaceId: string | null) {
@@ -583,7 +591,7 @@ export function AgentsInlinePanel({
   useFlipReorder(listRef, sortedAgents.map((agent) => agent.id).join('|'))
   const activityAgentIds = useMemo(() => sortedAgents.map(agent => agent.id), [sortedAgents])
   const expandedIds = useMemo(() => activityOnly ? activityAgentIds.filter((id) => !activityCollapsed.has(id)) : [...expanded], [activityOnly, activityAgentIds, activityCollapsed, expanded])
-  const { bundles } = useAgentBundles(workspaceId, expandedIds)
+  const { bundles, localThreads, copiesUnavailable } = useAgentBundles(workspaceId, expandedIds)
   function toggleAgent(agentId: string) {
     if (!activityOnly) { toggleExpanded(agentId, pinnedIds); return }
     setActivityCollapsed((current) => {
@@ -683,7 +691,7 @@ export function AgentsInlinePanel({
   if (loading) return <AgentsPanelSkeleton activityOnly={activityOnly} />
 
   return (
-    <AgentThreadActivityProvider workspaceId={workspaceId} agentIds={activityAgentIds}>
+    <AgentThreadActivityProvider workspaceId={workspaceId} agentIds={activityAgentIds} localThreads={localThreads}>
     <SidebarMenu ref={listRef}>
       {sortedAgents.length ? (
         [
@@ -703,6 +711,11 @@ export function AgentsInlinePanel({
         </SidebarMenuItem>
       )}
       {activityOnly && sortedAgents.length ? <AgentActivityEmptyState agentIds={activityAgentIds} /> : null}
+      {copiesUnavailable ? (
+        <SidebarMenuItem>
+          <p role="status" className="px-2.5 py-2 text-xs text-(--muted)">Synced threads are temporarily unavailable.</p>
+        </SidebarMenuItem>
+      ) : null}
       {openError ? (
         <SidebarMenuItem>
           <div className="px-2.5 py-2">

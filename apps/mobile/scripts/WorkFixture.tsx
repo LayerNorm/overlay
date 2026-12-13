@@ -134,8 +134,13 @@ export function WorkFixture({
   onAction?: (name: string) => void
 }) {
   const theme = getTheme(dark)
-  const [screen, setScreen] = useState(initialScreen)
-  const [items, setItems] = useState(fixtures)
+  const proposal = initialScreen === 'task-proposal'
+  const [screen, setScreen] = useState(proposal ? 'task-detail' : initialScreen)
+  const [items, setItems] = useState<WorkItem[]>(() => proposal ? [{
+    ...base,
+    status: 'proposed',
+    proposal: { reason: 'Customers asked about annual pricing.', agentPrincipalId: 'overlay' },
+  }] : fixtures)
   const [id, setId] = useState('pricing')
   const [activity, setActivity] = useState(events)
   const [failure, setFailure] = useState<string | null>(null)

@@ -14,7 +14,7 @@ describe('manifest', () => {
   })
 
   it('asks only for what the side panel and browser control use', () => {
-    expect(manifest.permissions).toEqual(['sidePanel', 'scripting', 'storage', 'alarms', 'tabGroups'])
+    expect(manifest.permissions).toEqual(['sidePanel', 'scripting', 'storage', 'alarms', 'tabGroups', 'nativeMessaging'])
     // A page that could load the approval page could trick the person into allowing a site.
     expect(manifest.web_accessible_resources).toBeUndefined()
     // Ed25519 in WebCrypto, for the device key.

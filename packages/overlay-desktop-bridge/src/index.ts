@@ -26,6 +26,7 @@ export const capabilities = [
   "agentHost",
   "localComputer",
   "localThreads",
+  "chromeLocal",
   "localSetup",
   "localMcp",
   /** Private threads can call Overlay's models and provider connections through Overlay's servers. */

@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+- Connect Overlay for Chrome 0.7.0 to start and resume local threads in the side panel and let local agents use signed-in Chrome with your permission.
+- Keep a previously connected Mac available while the app is open and support continuing a cloud thread on this computer.
+
 ## [0.12.2] - 2026-12-09
 
 - Bundles Agent Host 0.13.1. This Computer threads can batch plan updates, send smaller command excerpts, and check substantial tool work before replying.

@@ -1,6 +1,6 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
-import { agentToolCapabilities } from '@/shared/agents/tool-groups'
+import { useThreadDesktop } from '@/components/desktop/DesktopProvider'
+import { agentToolCapabilities, normalizeAgentToolGrant } from '@/shared/agents/tool-groups'
 import type { useChatAttachments } from '../useChatAttachments'
 import type { PrivateTurnSettings } from './desktop-chat-transport'
 import type { MentionItem } from '@/shared/knowledge/mention-types'
@@ -10,8 +10,9 @@ import type { WorkspaceAgentLike } from './private-thread-types'
 /** What the desktop app needs to run a turn of a thread on this computer, or null until a model is chosen. */
 export function privateTurnSettings(args: {
   model: PrivateTurnSettings['model'] | null | undefined
-  agent: Pick<WorkspaceAgentLike, 'name' | 'instructions' | 'allowedToolIds'>
+  agent: Pick<WorkspaceAgentLike, 'name' | 'instructions' | 'allowedToolIds' | 'isDefault'>
   approvalMode: PrivateTurnSettings['approvalMode']
+  chromeLocal?: boolean
   /** Only a desktop app that runs local MCP servers accepts the flag. */
   localMcp: boolean
   /** Only a desktop app that can ask questions accepts the flag. */
@@ -25,6 +26,8 @@ export function privateTurnSettings(args: {
     agent: {
       name: args.agent.name,
       ...(args.agent.instructions ? { instructions: args.agent.instructions } : {}),
+      ...(args.chromeLocal && ((args.agent.isDefault && !args.agent.allowedToolIds?.length) ||
+        normalizeAgentToolGrant(args.agent.allowedToolIds ?? []).includes('chrome_browser')) ? { chromeBrowser: true } : {}),
       ...(args.localMcp && agentToolCapabilities(args.agent.allowedToolIds ?? []).has('mcp') ? { localMcp: true } : {}),
     },
     approvalMode: args.approvalMode,
@@ -53,8 +56,9 @@ export function privateTurnMessage(input: string, images: readonly Image[], docu
 
 /** What the desktop app this page runs in can do for a thread on this computer. */
 export function usePrivateThreadFeatures(paged: boolean) {
-  const capabilities = useDesktopBridge()?.info.capabilities ?? []
+  const capabilities = useThreadDesktop()?.info.capabilities ?? []
   return {
+    chromeLocal: capabilities.includes('chromeLocal'),
     localMcp: capabilities.includes('localMcp'),
     questions: paged && capabilities.includes('threadQuestions'),
     canUndo: paged && capabilities.includes('threadUndo'),

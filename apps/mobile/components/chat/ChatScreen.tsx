@@ -54,7 +54,7 @@ import { mentionToRequestBody } from '../../lib/chatMentions'
 import { submitPersonalTurn, watchPersonalExecution, type PersonalRun, type PersonalTurn } from '../../services/personalChatService'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { useFavoriteModels } from '../../hooks/useFavoriteModels'
-import { useAndroidKeyboardVisible } from '../../hooks/useAndroidKeyboardVisible'
+import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
 import { resolveAutoModel, sortChatModels } from '../../lib/chatModels'
 import { getComposerBottomInset } from '../../lib/keyboardLayout'
 import { ModelPicker } from './ModelPicker'
@@ -353,7 +353,7 @@ function ChatScreenOwner({
   const { activeWorkspaceId } = useWorkspace()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
-  const keyboardVisible = useAndroidKeyboardVisible()
+  const keyboardVisible = useComposerKeyboardVisible()
 
   const [messages, setMessages] = useState<Message[]>([])
   const [paging, setPaging] = useState(NO_TRANSCRIPT_PAGING)
@@ -1571,7 +1571,6 @@ function ChatScreenOwner({
       const capturedReply = replyContext
 
       hapticImpact()
-      Keyboard.dismiss()
       setIsSending(true)
       setAttachmentError(null)
 
@@ -1846,8 +1845,6 @@ function ChatScreenOwner({
     sendLockOwnerRef.current = sendOwner
 
     hapticImpact()
-    textInputRef.current?.blur()
-    Keyboard.dismiss()
     abortRef.current = false
     setIsSending(true)
     setAttachmentError(null)

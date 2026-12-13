@@ -7,6 +7,34 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- A failed synced-thread lookup no longer takes over the workspace. If a page can’t load, web and desktop now offer a full reload without showing internal errors.
+
+- Local threads now keep draft recovery and queue controls in one composer hook so a refused follow-up can return to the queue without replacing a newer draft.
+
+- Threads running on This computer now show up as working in the sidebar and Activity. Press Enter to queue a follow-up or Cmd/Ctrl+Enter to interrupt the reply and send it next.
+
+- Error reports no longer include the access token from shared chat and file links, so people with access to error monitoring can't open shared conversations.
+
+- Local threads stop showing a spinner when a tool needs a decision or the reply has ended. Failed, denied and interrupted calls explain what happened below the reply.
+
+- Local threads now show Approve and Deny when an agent asks to create another agent or use another dynamically loaded tool. Pending requests reappear when you reopen the thread.
+
+- Self-hosting docs now use neutral placeholders instead of a deployment-specific secrets prefix and integration names, and point to generic `check:security`, `test:integrations:contracts` and `check:release-gates` commands. The old script names still work as aliases.
+
+- Simplified how the agent page checks Personal and Workspace visibility to keep the thread switch fix within the project’s size limit.
+
+- On desktop, switching between This computer and Cloud keeps the current thread visible and carries over unsent text. The agent no longer briefly appears unavailable while the new thread loads.
+
+- The admin console now signs out with a same-origin POST, so a link on another site can no longer sign an operator out.
+
+- Browser QA now directs Codex, Claude and Overlay to their own Chrome extensions so permission prompts come from the agent you are using.
+
+- Desktop 0.13.0 and Overlay for Chrome 0.7.0 add a local connection between the Mac app and side panel. After updating both, review the new permission in Chrome to use it.
+
+- With updated versions of Overlay Desktop and the Chrome extension, you can start and resume Mac threads in Chrome. Local agents with browser access can use your signed-in Chrome profile after you agree in the side panel.
+
+- On iOS, slide to approve a proposed task and find agent threads in the More menu. Chat input now grows as you type, channel messages leave room for timestamps, and Files and the Agents header are easier to scan.
+
 - Overlay for Chrome 0.6.0: the side panel now belongs to the tab you opened it on instead of showing beside every tab, and agreeing on its first screen connects Chrome for agents, so they no longer say it is offline while you are using it. Agents can open a site in the new tab you are on, and any tab they work in shows a labeled tab group and a border with Stop.
 - The privacy policy (version 2026-12-12) now says that agents can use the tab you are on, take pictures of pages with private fields covered, and upload a file when you ask.
 - Agents can now use the Chrome tab you're on, see pages through screenshots, click at a position, drag and drop, and upload an Overlay file, so charts, canvases and "do this on this page" work. This needs extension 0.5.0 or later.

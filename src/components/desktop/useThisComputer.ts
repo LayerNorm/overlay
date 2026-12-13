@@ -5,7 +5,7 @@ import type { LocalComputerStatus } from '@overlay/desktop-bridge'
 import type { AgentEnvironmentResource } from '@overlay/api-client'
 import { useLiveAgentEnvironments } from '@/hooks/use-connections'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { useDesktopBridge } from './DesktopProvider'
+import { useDesktopBridge, useThreadDesktop } from './DesktopProvider'
 import {
   approvedRoots, chooseThisComputerFolder, chosenFolders, ensureThisComputer, isUsableEnvironment,
   removeThisComputerFolder, type ThisComputerDeps,
@@ -19,6 +19,8 @@ const STATUS_POLL_MS = 5_000
  */
 export function useThisComputer(workspaceId: string | null | undefined) {
   const desktop = useDesktopBridge()
+  const threadDesktop = useThreadDesktop()
+  const panel = !desktop && Boolean(threadDesktop?.info.capabilities.includes('localThreads'))
   const bridge = desktop?.info.capabilities.includes('localComputer') && desktop.info.capabilities.includes('agentHost')
     ? desktop.bridge
     : null
@@ -82,7 +84,8 @@ export function useThisComputer(workspaceId: string | null | undefined) {
     const running = status?.localTools === true && (status.hostState === 'running' || status.hostState === 'starting')
     return {
       /** The desktop app is open and can run threads on this computer. */
-      available: bridge !== null,
+      available: bridge !== null || panel,
+      panel,
       bridge,
       status,
       /** Null until this computer connected, and after it was removed. */
@@ -98,7 +101,7 @@ export function useThisComputer(workspaceId: string | null | undefined) {
       chooseFolder,
       removeFolder,
     }
-  }, [bridge, busy, chooseFolder, connect, environment, refresh, removeFolder, status])
+  }, [bridge, panel, busy, chooseFolder, connect, environment, refresh, removeFolder, status])
 }
 
 export type ThisComputer = ReturnType<typeof useThisComputer>

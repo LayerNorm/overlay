@@ -1,3 +1,4 @@
+import { chromeLocal } from './chrome-local'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -204,6 +205,7 @@ class PrivateThreadsService {
       this.child = null
       this.ready = null
       this.renewals.endAll()
+      chromeLocal?.reset()
       for (const [id, pending] of this.pending) {
         pending.reject(new Error('Private threads stopped. Try again.'))
         this.pending.delete(id)
@@ -231,7 +233,10 @@ class PrivateThreadsService {
       this.renewals.cancel(message.id)
     } else if (message?.type === 'event') {
       const { event } = message
-      if (event.kind === 'turn' && event.state !== 'running') this.renewals.end(event.turnId)
+      if (event.kind === 'turn' && event.state !== 'running') {
+        this.renewals.end(event.turnId)
+        chromeLocal?.end(event.turnId)
+      }
       if (event.kind === 'chunk') emitDesktopEvent('localThreads.chunk', { threadId: event.threadId, turnId: event.turnId, chunk: event.chunk })
       else if (event.kind === 'turn') emitDesktopEvent('localThreads.turn', {
         threadId: event.threadId, turnId: event.turnId, state: event.state, ...(event.error ? { error: event.error } : {})
@@ -356,12 +361,20 @@ class PrivateThreadsService {
       requestAccess('tools', turn, accessServer, memory).catch(() => null)
     ])
     const overlay = tools ? { url: `${getWebShellOrigin()}/api/mcp`, ...this.tokenFor(tools) } : null
-    const { localMcp: mayUseLocalMcp, ...agent } = input.agent
+    const { localMcp: mayUseLocalMcp, chromeBrowser, ...agent } = input.agent
     // Only when the agent's grant includes MCP servers; their environment values leave the keychain for this turn only.
     const localMcp = mayUseLocalMcp && this.supportsLocalMcp() ? await withLoginPath(this.localMcpStore().launches()) : []
     if (stops !== this.stops) throw new Error('Sign in to Overlay first.')
     const kinds = new Set<AccessKind>([...(input.model.provider === 'overlay' ? ['model' as const] : []), ...(tools ? ['tools' as const] : [])])
     this.renewals.start(input.turnId, { ...turn, kinds, ...(tools?.tier ? { tier: tools.tier } : {}), ...memory })
+    const browser = chromeBrowser && localMcp.length < 20
+      ? chromeLocal?.launch(input.owner, input.threadId, input.turnId, agent.name) : null
+    if (browser) {
+      localMcp.unshift(browser)
+      const note = 'Use OverlayChrome__chrome_browser for the person’s signed-in Chrome. Never bypass a refusal with other tools.'
+      const instructions = [note, agent.instructions].filter(Boolean).join('\n')
+      if (instructions.length <= 50000) agent.instructions = instructions
+    }
     return await this.request<Results['localThreads.send']>({
       method: 'send', owner: input.owner, threadId: input.threadId, turnId: input.turnId,
       ...(hasPages(input) ? { input: input.input } : this.supportsPages() ? { input: legacyInput(input.messages) } : { messages: input.messages }),
@@ -370,6 +383,7 @@ class PrivateThreadsService {
       ...(localMcp.length ? { localMcp } : {}),
       ...(input.questions && this.supportsQuestions() ? { questions: true } : {})
     }).catch((error: unknown) => {
+      chromeLocal?.end(input.turnId)
       this.renewals.end(input.turnId)
       throw error
     })
@@ -481,6 +495,7 @@ class PrivateThreadsService {
 
   /** Signing out or quitting stops private runs; their transcripts are kept up to the last step. */
   stopAll(): void {
+    chromeLocal?.reset()
     this.stops++
     this.renewals.endAll()
     const child = this.child

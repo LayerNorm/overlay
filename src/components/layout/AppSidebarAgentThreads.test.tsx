@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { AgentThreadRows } from './AppSidebarAgentThreads'
 import { AgentActivitySummary } from './sidebar/ThreadActivityIndicator'
+import { withLocalActivity } from './sidebar/local-thread-activity'
 import type { ThreadActivity, ThreadActivityStatus } from '@/shared/agents/thread-activity'
 
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
@@ -161,4 +162,22 @@ test('an agent lists five threads, then Load more, and always keeps the open thr
   assert.equal(withOpen.match(/aria-label="Archive thread"/g)?.length, 6)
   assert.match(withOpen, /Thread 7/)
   assert.doesNotMatch(render(bundle), />Load more</)
+})
+
+test('running desktop threads appear in the sidebar and Activity until the host finishes', () => {
+  const id = 'private_abcdefgh'
+  const threads = [{ id, agentId: agent.id }, { id: 'other', agentId: 'agent_2' }]
+  const local = { ...bundle, threads: [...bundle.threads, { ...bundle.threads[0], conversationId: id, title: 'Local build', isMain: false }] }
+  const cloud = { [agent.id]: [status('c_plan', 'ready')] }
+  const activity = withLocalActivity(cloud, { threads, running: [id, 'other', 'deleted'] })[agent.id]
+  for (const activityOnly of [false, true]) {
+    const html = render(local, { activity, activityOnly })
+    assert.match(html, /Local build, Working/)
+    assert.match(html, /data-status="working"/)
+    assert.match(html, /Q4 launch plan, Ready to review/)
+  }
+  assert.match(renderToStaticMarkup(<AgentActivitySummary activity={activity} />), /1 working · 1 ready/)
+  const finished = withLocalActivity(cloud, { threads, running: [] })[agent.id]
+  assert.doesNotMatch(render(local, { activity: finished, activityOnly: true }), /Local build/)
+  assert.doesNotMatch(render(local, { activity: finished }), /data-status="working"/)
 })

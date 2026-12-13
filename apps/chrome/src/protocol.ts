@@ -13,3 +13,4 @@ export type {
   BrowserUploadFile,
   ChromeBrowserAction,
 } from '../../../packages/overlay-agent-bridge-protocol/src/browser-tools'
+export { browserToolRequestSchema, chromeBrowserText, chromeBrowserErrorText } from '../../../packages/overlay-agent-bridge-protocol/src/browser-tools'

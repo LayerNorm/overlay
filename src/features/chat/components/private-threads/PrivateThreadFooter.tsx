@@ -22,18 +22,17 @@ const NOOP = () => {}
  * (internal/develop/private-threads.md, "Moving a thread"); the folder is fixed after the first message, and Sync can
  * be turned on or off at any time.
  */
-export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder, onMovedToCloud }: {
+export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder, draft }: {
   bridge: DesktopBridge
   thread: LocalThread
   started: boolean
   busy: boolean
   sync: ReturnType<typeof useLocalThreadSync>
   onFolder(folder: string | null): void | Promise<void>
-  /** A started thread moved to the cloud: open the cloud thread. */
-  onMovedToCloud(conversationId: string): void
+  draft: string
 }) {
   const thisComputer = useThisComputer(thread.workspaceId)
-  const switcher = usePrivateThreadSwitch(thread.workspaceId)
+  const switcher = usePrivateThreadSwitch(thread.workspaceId, draft)
   const cloudAllowed = useQuery(api.agents.threadMoves.cloudAllowed, { workspaceId: thread.workspaceId })
   const [confirming, setConfirming] = useState(false)
   const folderLabelText = thread.folder ? folderName(thread.folder) : 'No folder'
@@ -48,8 +47,7 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
   )
   const moveStarted = async () => {
     setConfirming(false)
-    const moved = await sync.moveToCloud()
-    if (moved) onMovedToCloud(moved.conversationId)
+    await switcher.moveToCloud({ agentId: thread.agentId, threadId: thread.id }, sync.moveToCloud)
   }
   const chooseCloud = () => {
     // Free runs threads on the person's computer only.

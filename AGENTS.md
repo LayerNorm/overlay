@@ -64,7 +64,7 @@ marks, agent avatars, navigation, model menus and live replies.
 - Never show Projects or Knowledge as sidebar sections. Memories are in Settings.
 - Never put logos on tool rows or pulse a mark. Support reduced motion. Stream text in complete formatted chunks, without flicker.
 - Make prototypes as one standalone HTML file in `internal/plans/mockups/` before adding app code or routes, never a `feature.mjs` patch bundle. Copy the real app shell, tokens and spacing by looking at the built app (`internal/plans/mockups/README.md`). Use `artifacts/` only when asked, and never force-add it.
-- Use Claude in Chrome for every browser step (mockups, QA, previews), never the in-app browser pane. If `file://` is blocked, serve the folder with `python3 -m http.server`. Don't ask the owner to unblock browser access.
+- For every browser step (mockups, QA, previews), use the Chrome extension that matches the active agent. Codex uses Codex for Chrome, Claude uses Claude for Chrome, and Overlay uses Overlay for Chrome. Never use the in-app browser pane. If `file://` is blocked, serve the folder with `python3 -m http.server`. Don't ask the owner to unblock browser access.
 
 ## Documentation
 

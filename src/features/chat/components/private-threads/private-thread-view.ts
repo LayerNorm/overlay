@@ -1,4 +1,4 @@
-import type { UIMessage } from 'ai'
+import { getToolName, isToolUIPart, type UIMessage } from 'ai'
 import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-plan'
 import type { RunQuestion } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
 import type { ToolApprovalRequest } from '@overlay/chat-react'
@@ -20,12 +20,11 @@ export function withUnsavedAsk<Agent extends { permissionMode?: string }>(
   return draft.dirty && draft.permissionMode === 'ask' ? { ...agent, permissionMode: 'ask' } : agent
 }
 
-type ApprovalPart = { type: string; state?: string; input?: unknown; approval?: { id: string } }
-
+// Desktop tools encode their name in the type. Tools supplied at runtime carry it in toolName.
 export function pendingPrivateApprovals(message: Pick<UIMessage, 'parts'>): ToolApprovalRequest[] {
-  return (message.parts as unknown as ApprovalPart[]).flatMap((part) => (
-    part.type.startsWith('tool-') && part.state === 'approval-requested' && part.approval
-      ? [{ id: part.approval.id, toolName: part.type.slice('tool-'.length), input: part.input }]
+  return message.parts.flatMap((part) => (
+    isToolUIPart(part) && part.state === 'approval-requested' && part.approval?.id
+      ? [{ id: part.approval.id, toolName: getToolName(part), input: part.input }]
       : []
   ))
 }
@@ -46,8 +45,8 @@ export function pendingPrivateQuestions(message: Pick<UIMessage, 'parts'>): Arra
 export function privateReplyAnswered({ messages }: { messages: readonly UIMessage[] }): boolean {
   const last = messages.at(-1)
   if (last?.role !== 'assistant') return false
-  const step = last.parts.slice(last.parts.findLastIndex((part) => part.type === 'step-start') + 1) as unknown as CallPart[]
-  const calls = step.filter((part) => part.type.startsWith('tool-') || part.type === 'dynamic-tool')
+  const step = last.parts.slice(last.parts.findLastIndex((part) => part.type === 'step-start') + 1)
+  const calls = step.filter(isToolUIPart)
   return calls.some((part) => part.state === 'approval-responded' || (part.type === QUESTION_PART && part.state === 'output-available'))
     && calls.every((part) => ['output-available', 'output-error', 'output-denied', 'approval-responded'].includes(part.state ?? ''))
 }

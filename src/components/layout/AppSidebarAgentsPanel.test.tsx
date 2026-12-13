@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  directory: vi.fn(), mutate: vi.fn(), push: vi.fn(), replace: vi.fn(),
+  authenticated: true, copies: vi.fn(), directory: vi.fn(), mutate: vi.fn(), push: vi.fn(), replace: vi.fn(),
   pathname: '/app/agents', search: null as URLSearchParams | null,
   buildHref: (_id: string | null, path: string, _scope?: 'personal' | 'workspace'): string => path,
 }))
@@ -24,14 +24,14 @@ vi.mock('@overlay/ui/primitives', () => ({
   SidebarMenuSubItem: 'li', Button: 'button', toast: { error: vi.fn() },
 }))
 vi.mock('convex/react', () => ({
-  useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
+  useConvexAuth: () => ({ isAuthenticated: mocks.authenticated, isLoading: !mocks.authenticated }),
   useMutation: () => mocks.mutate,
   useQuery: () => undefined,
   useQueries(queries: Record<string, unknown>) {
     // Convex useSubscription schedules a render-phase update when its query object changes.
     const [previous, setPrevious] = React.useState(queries)
     if (previous !== queries) setPrevious(queries)
-    return {}
+    return queries.copies ? { copies: mocks.copies() } : {}
   },
 }))
 
@@ -185,5 +185,34 @@ test.each([
   } finally {
     if (renderer) await act(() => renderer.unmount())
     Object.assign(mocks, initial)
+  }
+})
+
+test('synced copies wait for authentication and recover without replacing the sidebar', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('window', new EventTarget())
+  mocks.directory.mockReturnValue({ status: 'ready', viewerPrincipalId: 'viewer', agents: [
+    { id: 'alpha', name: 'Alpha', principalId: 'alpha', createdByPrincipalId: 'viewer', visibility: 'workspace' },
+  ] })
+  mocks.authenticated = false
+  mocks.copies.mockClear().mockReturnValue(new Error('private server diagnostics'))
+  let renderer!: ReturnType<typeof create>
+  const panel = () => <AgentsInlinePanel workspaceId="workspace_1" />
+  try {
+    await act(() => { renderer = create(panel()) })
+    expect(mocks.copies).not.toHaveBeenCalled()
+    mocks.authenticated = true
+    await act(() => renderer.update(panel()))
+    const failed = JSON.stringify(renderer.toJSON())
+    expect(failed).toContain('Alpha')
+    expect(failed).toContain('Synced threads are temporarily unavailable')
+    expect(failed).not.toContain('private server diagnostics')
+    mocks.copies.mockReturnValue([])
+    await act(() => renderer.update(panel()))
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('temporarily unavailable')
+  } finally {
+    mocks.authenticated = true
+    mocks.copies.mockReset()
+    if (renderer) await act(() => renderer.unmount())
   }
 })

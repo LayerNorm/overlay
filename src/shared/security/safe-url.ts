@@ -75,6 +75,12 @@ export function redactPrivateThreadIds(value: string): string {
   return value.replace(/private_[a-z0-9]+/gi, '[private thread]')
 }
 
+/** Share links carry their access token in the path: `/share/c/<token>`, `/share/f/<token>`, `/api/share/file/<token>`. Route placeholders such as `:token` and `[token]` stay. */
+const SHARE_TOKEN_PATH = /((?:\/|%2F)(?:api(?:\/|%2F))?share(?:\/|%2F)(?:c|f|file)(?:\/|%2F))(?![:[])(?:(?!%2F)[^/?#\s"'<>\\])+/gi
+export function redactShareTokens(value: string): string {
+  return value.replace(SHARE_TOKEN_PATH, '$1[redacted]')
+}
+
 const CAMPAIGN_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
 const IN_APP_PATH = /^\/(?:app|w|account|share|oauth)(?:\/|$)/
 

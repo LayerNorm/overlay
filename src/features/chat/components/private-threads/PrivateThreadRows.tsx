@@ -6,14 +6,13 @@ import type { UIMessage } from 'ai'
 import { Button } from '@overlay/ui/primitives'
 import { MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
 import { AssistantVisualBlocks, ExchangeLoadingState, responseLoadingPresentation } from '@overlay/chat-react/transcript'
-import { buildAssistantVisualSequence } from '@overlay/chat-core'
+import { privateReplyStatus } from './private-reply-status'
 import { AgentCreature } from '@/components/orb/Creature'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { NearbyRow, ROW_LABEL_CHARS } from '../timeline/NearbyRow'
 import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-plan'
 import { RunQuestions } from '../chat/RunQuestions'
-import { pendingPrivateApprovals, pendingPrivateQuestions, waitsForPerson } from './private-thread-view'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { userMessageContent } from './private-message-files'
 
@@ -106,13 +105,10 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
   onApprove(id: string, approved: boolean): void
   onAnswer(toolCallId: string, answer: string): void
 }) {
-  const blocks = useMemo(() => buildAssistantVisualSequence(message.parts), [message.parts])
-  const pending = latest ? pendingPrivateApprovals(message) : []
-  const questions = latest ? pendingPrivateQuestions(message) : []
+  const { blocks, pending, questions, working, waiting, errors } = useMemo(
+    () => privateReplyStatus(message.parts, latest, streaming), [message.parts, latest, streaming],
+  )
   const plan = useMemo(() => runPlanFromParts(message.parts), [message.parts])
-  // While it waits for the person, the agent isn't working.
-  const waiting = latest && waitsForPerson(message)
-  const working = streaming && !waiting
   return (
     // A continuing reply reads as part of the one above it, so it takes back the list's 16px row gap (`gap-4`) and
     // sits as close as a tool row and text inside one reply.
@@ -126,8 +122,8 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
           blocks={blocks}
           blockKeyPrefix={message.id}
           markdownKeyPrefix={message.id}
-          isStreaming={streaming}
-          isTextStreaming={streaming}
+          isStreaming={working}
+          isTextStreaming={working}
           plan={plan ?? undefined}
           planPhase={waiting ? 'waiting' : streaming ? 'active' : 'ended'}
           suppressTypingIndicator
@@ -137,6 +133,9 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
         {working
           ? <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, true, blocks).loadingPresentation} blocks={blocks} />
           : null}
+        {errors.map(error => (
+          <p key={error} role="alert" className="mt-2 wrap-anywhere text-sm text-destructive">{error}</p>
+        ))}
         {pending.length ? (
           <ToolApproval
             className="mt-2"

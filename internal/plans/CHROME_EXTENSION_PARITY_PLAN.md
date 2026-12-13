@@ -1,6 +1,6 @@
 # Chrome extension: full parity, and a browser agents can use
 
-Status: Approved 2026-11-28 (web-in-panel). Phase 1 (PR 738), Phase 2 and the core of Phase 3 (PR 739) are merged, and live on web and Convex. The owner tried browser control in their own Chrome and reported that it works. Sharing the current tab's title and address (PR 740) is merged and live on web. The consent the Chrome Web Store requires (PR 741) is merged and live on web. Using the Store's extension ID is merged (PR 748) and live: production allows the Store ID to frame the app. Store submission is in progress (`CHROME_WEB_STORE_SUBMISSION.md`). The rest of Phase 3, and Phases 4–5, are not finished.
+Status: Local thread integration implemented and tested with an isolated Mac profile and scripted model. Updated Desktop and extension releases and signed-in production QA are pending. Approved 2026-11-28 (web-in-panel). Phase 1 (PR 738), Phase 2 and the core of Phase 3 (PR 739) are merged, and live on web and Convex. The owner tried browser control in their own Chrome and reported that it works. Sharing the current tab's title and address (PR 740) is merged and live on web. The consent the Chrome Web Store requires (PR 741) is merged and live on web. Using the Store's extension ID is merged (PR 748) and live: production allows the Store ID to frame the app. Store submission is in progress (`CHROME_WEB_STORE_SUBMISSION.md`). The rest of Phase 3, and Phases 4–5, are not finished.
 
 Mockup: `internal/plans/mockups/chrome-extension.html` (Chrome window, page consent bar, controlled-tab
 pill, and the real app at side-panel width from `built/chrome-extension-app.html`, feature `chrome-extension`; built pages are not committed).
@@ -162,7 +162,7 @@ matches `computer_browser`, keeps the model's tool list short, and reuses snapsh
 - **Who gets it.** Personal chat (when the request is about a website, per `exposure-policy.ts`), the
   person's agent threads and asks they start. Never: shared rooms and workspace automations (it is a personal
   device, like a Mac), any automation (nobody is there to consent), outside apps over MCP
-  (`MCP_EXTERNAL_WITHHELD_TOOL_IDS`), private threads. Not paid-gated: it runs on the person's own machine.
+  (`MCP_EXTERNAL_WITHHELD_TOOL_IDS`), private threads through the cloud tool. Local threads use a separate Native Messaging connection (see `chrome-extension.md`). Not paid-gated: it runs on the person's own machine.
 - **Unavailable.** When no browser is online the result says why (not set up, off, or offline since a time)
   and what to turn on, like the Mac's `unavailableReason`.
 - Retired ids `browser_run_task` and `interactive_browser_session` stay retired.

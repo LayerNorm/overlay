@@ -16,7 +16,7 @@ const ICONS = {
 const USES: Array<[keyof typeof ICONS, string, string]> = [
   ['globe', 'The tab you’re on', 'Its title and address, when you send a message in your own chats or one-to-one agent threads. You’ll see them first and can remove them.'],
   ['file', 'Pages you add', 'Their title, address, text and any selection, uploaded as soon as you choose Add this page.'],
-  ['pointer', 'Sites agents use', 'Pages agents open, and the tab you’re on when you ask for help with it, including pictures of them. Only on sites you allow. Agreeing turns this on.'],
+  ['pointer', 'Sites agents use', 'Pages agents open, and the tab you’re on when you ask for help with it, including pictures of them. Only on sites you allow. Agreeing turns this on and connects Overlay Desktop on this Mac so you can run and resume local threads here. Local agents can also use Chrome.'],
 ]
 
 const STYLE = `

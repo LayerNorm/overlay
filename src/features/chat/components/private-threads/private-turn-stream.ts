@@ -18,7 +18,8 @@ export class PrivateTurnStream {
     this.off = [
       bridge.on('localThreads.chunk', (event) => { if (mine(event)) this.add(event.chunk as UIMessageChunk) }),
       bridge.on('localThreads.turn', (event) => {
-        if (mine(event) && event.state !== 'running') this.end(event.state === 'error' ? event.error : undefined)
+        if (!mine(event) || event.state === 'running') return
+        this.end(event.state === 'error' ? event.error?.trim() || 'The local agent stopped without reporting a reason.' : undefined)
       }),
     ]
   }

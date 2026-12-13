@@ -14,7 +14,18 @@ import { Button } from '@overlay/ui/primitives'
 import { DESKTOP_HOME_PATH } from '@/shared/auth/desktop-home'
 import { loadDesktopBridgeContract } from './desktop-bridge-loader'
 
+import { watchChromeThreads, type ChromeThreads } from './chrome-threads'
+import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
+
 void loadDesktopBridgeContract()?.catch(() => {})
+
+const ChromeContext = createContext<ChromeThreads | null>(null)
+export function useThreadDesktop() {
+  const desktop = useDesktopBridge()
+  const chrome = useContext(ChromeContext)
+  const workspace = useOptionalWorkspace()
+  return desktop ?? (chrome && chrome.workspaceId === workspace?.activeWorkspace?.id ? chrome : null)
+}
 
 type Desktop = { bridge: DesktopBridge; info: Handshake }
 const DesktopContext = createContext<Desktop | null>(null)
@@ -23,7 +34,11 @@ export const useDesktopBridge = () => useContext(DesktopContext)
 export function DesktopProvider({ children }: { children: ReactNode }) {
   const [desktop, setDesktop] = useState<Desktop | null>(null)
   const [updateReady, setUpdateReady] = useState(false)
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, user } = useAuth()
+  const [chrome, setChrome] = useState<ChromeThreads | null>(null)
+  useEffect(() => {
+    if (user?.id && !desktop) return watchChromeThreads(user.id, setChrome)
+  }, [user?.id, desktop])
   const router = useRouter()
   useEffect(() => {
     const contract = loadDesktopBridgeContract()
@@ -102,7 +117,7 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
           </Button>
         </div>
       ) : null}
-      {children}
+      <ChromeContext.Provider value={chrome?.userId === user?.id ? chrome : null}>{children}</ChromeContext.Provider>
     </DesktopContext.Provider>
   )
 }

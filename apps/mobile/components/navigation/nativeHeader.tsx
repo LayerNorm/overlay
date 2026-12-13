@@ -105,7 +105,7 @@ export function ConversationHeader({
   const { theme } = useTheme()
   const { width } = useWindowDimensions()
   // Leave room for the back button and the trailing toolbar buttons.
-  const titleWidth = Math.max(140, width - (avatar ? 150 : 200))
+  const titleWidth = Math.max(140, width - (avatar ? 132 : 200))
   return (
     <>
       <Stack.Screen
@@ -131,15 +131,14 @@ export function ConversationHeader({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
-                // With an avatar the identity sits in a tappable capsule.
                 ...(avatar
                   ? {
-                      paddingLeft: 5,
+                      paddingLeft: 8,
                       paddingRight: 12,
-                      height: 40,
-                      borderRadius: 20,
-                      gap: 7,
-                      backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
+                      height: 44,
+                      borderRadius: 16,
+                      gap: 10,
+                      backgroundColor: pressed ? theme.surfaceMuted : 'transparent',
                     }
                   : {}),
               })}
@@ -148,18 +147,18 @@ export function ConversationHeader({
               <View style={{ flexShrink: 1, alignItems: avatar ? 'flex-start' : 'center' }}>
                 <Text
                   numberOfLines={1}
-                  style={{ fontFamily: 'GeistSemibold', fontSize: 15, letterSpacing: -0.2, color: theme.foreground }}
+                  style={{ fontFamily: 'GeistSemibold', fontSize: 16, letterSpacing: -0.2, color: theme.foreground }}
                 >
                   {title}
                 </Text>
                 {subtitle ? (
-                  <Text numberOfLines={1} style={{ fontFamily: 'Geist', fontSize: 11, color: theme.muted }}>
+                  <Text numberOfLines={1} style={{ fontFamily: 'Geist', fontSize: 12, color: theme.muted }}>
                     {subtitle}
                   </Text>
                 ) : null}
               </View>
               {avatar && onPressTitle ? (
-                <Image source="sf:chevron.right" style={{ width: 6, height: 10 }} contentFit="contain" tintColor={theme.mutedLight as string} />
+                <Image source="sf:chevron.down" style={{ width: 10, height: 6 }} contentFit="contain" tintColor={theme.mutedLight as string} />
               ) : null}
             </Pressable>
           ),

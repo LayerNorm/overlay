@@ -41,6 +41,7 @@ import {
 import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
 import { ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
+import { useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
 import { MovedAwayOr, useMoveToComputer, useThreadMoves } from './thread-work/useThreadMoves'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
@@ -313,7 +314,8 @@ export function DirectMessageExperience({
   })
   // Stable while the thread's work settings are unchanged, so a streamed reply does not re-render the composer.
   const threadWorkControls = useForwardedHandlers(threadWork, NO_RENDER_FUNCTIONS)
-  const privateSwitch = usePrivateThreadSwitch(activeWorkspaceId)
+  useThreadSwitchReady(!transcript.loading && threadWork.ready)
+  const privateSwitch = usePrivateThreadSwitch(activeWorkspaceId, composer.inputRef)
   const { available: privateAvailable, makePrivate: switchToPrivate } = privateSwitch
   const makePrivate = useMemo(
     () => privateAvailable && agentId

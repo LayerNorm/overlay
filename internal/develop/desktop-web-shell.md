@@ -4,6 +4,17 @@ The macOS desktop loads the current server's `/app` in an Electron window, which
 Web owns routes, chat/agent execution, uploads, billing and authentication. Native
 code owns only OS integrations. There is no desktop chat pipeline or provider SDK.
 
+The shared recovery screen reloads the current document in Electron or the browser. It preserves the address and leaves the desktop process running.
+
+## Chrome on the same Mac
+
+A packaged app with local MCP support registers a user-scoped Native Messaging host for the Overlay
+extension while running. Development builds opt in with `OVERLAY_CHROME_LOCAL_DEV=1`. The launcher
+uses bundled Node and a private Unix socket. Desktop validates thread inputs with the same schemas
+as Electron IPC and limits the panel to thread operations, model availability and the system folder
+picker. The panel gets no key writes, general desktop bridge, settings or session tokens.
+The web app checks `chromeLocal` before sending the browser grant to a new Desktop.
+
 ## Contract and trust boundary
 
 `packages/overlay-desktop-bridge` defines v1 schemas, result/event types,

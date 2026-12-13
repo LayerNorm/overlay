@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useBeginThreadSwitch } from '@/components/desktop/ThreadSwitchBoundary'
 import { useMutation } from 'convex/react'
 import { toast } from '@overlay/ui/primitives'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import { useLocalThreadOwner, useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
-import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { useThreadDesktop } from '@/components/desktop/DesktopProvider'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { newPrivateThreadId } from '@/shared/agents/private-threads'
 import { threadWorkErrorText } from '@/shared/agents/thread-work'
@@ -17,74 +17,96 @@ import { threadWorkErrorText } from '@/shared/agents/thread-work'
  * thread of the other kind with the same agent. After it, the thread moves and continues there
  * (`moveStartedToComputer` here, `useLocalThreadSync().moveToCloud` the other way).
  */
-export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
+export function usePrivateThreadSwitch(workspaceId: string | null | undefined, draft: string | { current: string }) {
   const bridge = useLocalThreadsBridge()
   const owner = useLocalThreadOwner(workspaceId)
-  const router = useRouter()
-  const pathname = usePathname()
-  const search = useSearchParams()
+  const begin = useBeginThreadSwitch()
   const createSynced = useMutation(api.agents.threads.create)
   const setWork = useMutation(api.agents.threadWork.set)
   const discardSynced = useMutation(api.agents.threads.discardEmpty)
   const markMoved = useMutation(api.agents.threadMoves.moveToComputer)
   const startCopy = useMutation(api.agents.localThreadCopies.start)
   const setFilesFolder = useMutation(api.agents.localThreadCopies.setFilesFolder)
-  const desktop = useDesktopBridge()
+  const desktop = useThreadDesktop()
   const canMove = Boolean(desktop?.info.capabilities.includes('threadMoves'))
   const [switching, setSwitching] = useState(false)
   // Read through a ref so the callbacks stay stable while a switch runs.
   const busy = useRef(false)
 
-  const open = useCallback((conversationId: string) => {
-    const params = new URLSearchParams(search?.toString() ?? '')
-    params.set('id', conversationId)
-    router.replace(`${pathname}?${params.toString()}`)
-  }, [pathname, router, search])
+  const start = useCallback((source: string) => {
+    const finish = begin(typeof draft === 'string' ? draft : draft.current)
+    const path = window.location.pathname
+    return (target?: string) => {
+      const url = new URL(window.location.href)
+      if (!target || url.pathname !== path || url.searchParams.get('id') !== source) {
+        finish()
+        return
+      }
+      // Next observes a query-only history change without reloading the app route.
+      url.searchParams.set('id', target)
+      finish(target)
+      window.history.replaceState(null, '', url.href)
+    }
+  }, [begin, draft])
 
   /** A new cloud thread runs on this computer instead. */
   const makePrivate = useCallback(async (args: { agentId: string; conversationId: string; folder: string | null }) => {
     if (!bridge || !owner || !workspaceId || busy.current) return
     busy.current = true
     setSwitching(true)
+    const open = start(args.conversationId)
     try {
       // The server discards the cloud thread only if nothing was said in it, so an existing thread whose messages
       // haven't loaded yet stays where it is instead of being deleted.
       const discarded = await discardSynced({ workspaceId, agentId: args.agentId, conversationId: args.conversationId as Id<'conversations'> })
-      if (!discarded) return
+      if (!discarded) return open()
       const threadId = newPrivateThreadId()
       await bridge.call('localThreads.create', { owner, threadId, agentId: args.agentId, folder: args.folder })
       open(threadId)
     } catch (error) {
+      open()
       toast.error(threadWorkErrorText(error, 'Couldn’t start a thread on this computer.'))
     } finally {
       busy.current = false
       setSwitching(false)
     }
-  }, [bridge, discardSynced, open, owner, workspaceId])
+  }, [bridge, discardSynced, start, owner, workspaceId])
 
-  /** A new thread on this computer runs in the cloud instead. */
-  const moveToCloud = useCallback(async (args: { agentId: string; threadId: string }) => {
+  const createCloud = useCallback(async (agentId: string) => {
+    if (!workspaceId) return null
+    const thread = await createSynced({ workspaceId, agentId })
+    const conversationId = thread.conversationId as Id<'conversations'>
+    // Saved on purpose, so the desktop app doesn't move it back to this computer. Without it, stay on this thread.
+    await setWork({ workspaceId, agentId, conversationId, work: { computer: { kind: 'cloud' }, folders: [] } })
+      .catch((error: unknown) => {
+        void discardSynced({ workspaceId, agentId, conversationId }).catch(() => undefined)
+        throw error
+      })
+    return thread
+  }, [createSynced, discardSynced, setWork, workspaceId])
+
+  /** Started threads sync their history first. Empty ones only need a saved cloud choice. */
+  const moveToCloud = useCallback(async (
+    args: { agentId: string; threadId: string },
+    moveStarted?: () => Promise<{ conversationId: string } | null>,
+  ) => {
     if (!bridge || !owner || !workspaceId || busy.current) return
     busy.current = true
     setSwitching(true)
+    const open = start(args.threadId)
     try {
-      const thread = await createSynced({ workspaceId, agentId: args.agentId })
-      const conversationId = thread.conversationId as Id<'conversations'>
-      // Saved on purpose, so the desktop app doesn't move it back to this computer. Without it, stay on this thread.
-      await setWork({ workspaceId, agentId: args.agentId, conversationId, work: { computer: { kind: 'cloud' }, folders: [] } })
-        .catch((error: unknown) => {
-          void discardSynced({ workspaceId, agentId: args.agentId, conversationId }).catch(() => undefined)
-          throw error
-        })
+      const thread = moveStarted ? await moveStarted() : await createCloud(args.agentId)
+      if (!thread) return open()
       open(thread.conversationId)
       void bridge.call('localThreads.delete', { owner, threadId: args.threadId }).catch(() => undefined)
     } catch (error) {
+      open()
       toast.error(threadWorkErrorText(error, 'Couldn’t start a cloud thread.'))
     } finally {
       busy.current = false
       setSwitching(false)
     }
-  }, [bridge, createSynced, discardSynced, open, owner, setWork, workspaceId])
+  }, [bridge, createCloud, start, owner, workspaceId])
 
   /**
    * A started cloud thread continues on this computer (internal/develop/private-threads.md, "Moving a thread"): its
@@ -107,6 +129,7 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
     busy.current = true
     setSwitching(true)
     const threadId = newPrivateThreadId()
+    const open = start(args.conversationId)
     let created = false
     try {
       let copied: Awaited<ReturnType<typeof overlayAppClient.agentEnvironments.copyFromFiles>> | null = null
@@ -138,13 +161,14 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
       }
       open(threadId)
     } catch (error) {
+      open()
       if (created) void bridge.call('localThreads.delete', { owner, threadId }).catch(() => undefined)
       toast.error(threadWorkErrorText(error, 'Couldn’t move this thread to this computer.'))
     } finally {
       busy.current = false
       setSwitching(false)
     }
-  }, [bridge, canMove, markMoved, open, owner, setFilesFolder, startCopy, workspaceId])
+  }, [bridge, canMove, markMoved, start, owner, setFilesFolder, startCopy, workspaceId])
 
   const available = Boolean(bridge && owner)
   return useMemo(() => ({ available, switching, makePrivate, moveToCloud, moveStartedToComputer }),

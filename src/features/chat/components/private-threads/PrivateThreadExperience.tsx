@@ -4,7 +4,6 @@ import { openSettings } from '@/shared/app/settings-location'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
-import type { UIMessage } from 'ai'
 import { CloudOff, KeyRound, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
 import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
@@ -18,24 +17,21 @@ import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalTh
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
+import { usePrivateComposer } from './usePrivateComposer'
 import { ChatComposer } from '../ChatComposer'
 import { useChatAttachments } from '../useChatAttachments'
-import { useChatMentions } from '../use-chat-mentions'
-import { privateComposer, privateTurnMessage, privateTurnSettings, usePrivateFileDrop, usePrivateThreadFeatures } from './private-turn'
+import { privateComposer, privateTurnSettings, usePrivateFileDrop, usePrivateThreadFeatures } from './private-turn'
 import { ChatDropOverlay } from '../ChatDropOverlay'
 import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
-import type { MentionInputHandle } from '../chat-interface/MentionInput'
-import { useFocusComposerOnOpen, useSlashFocusesComposer } from '../chat/useComposerFocus'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
-import { userMessageContent } from './private-message-files'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
@@ -116,7 +112,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const { localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
+  const { chromeLocal, localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
   const thisComputer = useThisComputer(owner.workspaceId)
@@ -126,8 +122,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
   const turnSettings = useMemo(
-    () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
-    [agent, approvalMode, fullComposer, localMcp, memoryEnabled, questions, resolvedModel],
+    () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, chromeLocal, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
+    [agent, approvalMode, fullComposer, chromeLocal, localMcp, memoryEnabled, questions, resolvedModel],
   )
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
@@ -141,13 +137,13 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     sendAutomaticallyWhen: continuation.shouldContinue,
     onError: (error) => {
       toast.error(error.message || 'The model call failed.')
-      if (paged && error instanceof TurnNotSentError) restoreUnsentRef.current(error.unsent)
+      if (error instanceof TurnNotSentError) restoreUnsentRef.current(error)
     },
     onFinish: () => transport.continueReply(() => resumeRef.current()),
   })
-  const { messages, status, sendMessage, stop, setMessages, addToolApprovalResponse, addToolOutput, resumeStream } = chat
+  const { messages, status, setMessages, addToolApprovalResponse, addToolOutput, resumeStream } = chat
   const resumeRef = useRef(resumeStream)
-  const restoreUnsentRef = useRef<(message: UIMessage | undefined) => void>(NOOP)
+  const restoreUnsentRef = useRef<(error: TurnNotSentError) => void>(NOOP)
   // The desktop app says when a turn runs, so this stays true between the messages of a long reply.
   const [hostRunning, setHostRunning] = useState(initial.running)
   const running = status === 'submitted' || status === 'streaming' || hostRunning
@@ -196,45 +192,9 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     return () => { offThreads(); offTurn() }
   }, [bridge, owner, paged, refresh, threadId, transport])
 
-  const [input, setInput] = useState('')
-  const [inputRevision, setInputRevision] = useState(0)
-  const textareaRef = useRef<MentionInputHandle | null>(null)
-  useSlashFocusesComposer(textareaRef)
-  useFocusComposerOnOpen(textareaRef, threadId)
-  const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
-  // The same @ picker as a cloud thread: people and agents, plus files, skills, apps and chats.
-  const { mentions, setMentions, handleMentionsChange, mentionCategories } = useChatMentions({ activeWorkspaceId: owner.workspaceId })
-  const send = useCallback(() => {
-    if (running || !turnSettings) return
-    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments, mentions)
-    if (turn === 'uploading') {
-      toast.message('Wait for the files to finish uploading.')
-      return
-    }
-    if (!turn) return
-    setInput('')
-    setMentions([])
-    setInputRevision((value) => value + 1)
-    clearAttachments()
-    showLatest()
-    void sendMessage(turn)
-  }, [attachedImages, clearAttachments, input, mentions, pendingChatDocuments, running, sendMessage, setMentions, showLatest, turnSettings])
-  // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
-  const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
-    const putBack = () => {
-      const text = unsent ? userMessageContent(unsent).text : ''
-      if (!text) return
-      setInput((current) => current || text)
-      setInputRevision((value) => value + 1)
-    }
-    refresh().then((latest) => {
-      if (!latest.messages.some((message) => message.id === unsent?.id)) putBack()
-    }, () => {
-      if (!unsent) return
-      setMessages((current) => current.filter((message) => message.id !== unsent.id))
-      putBack()
-    })
-  }, [refresh, setMessages])
+  const { input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, actions, restoreUnsent } = usePrivateComposer({
+    bridge, owner, threadId, paged, chat, running, hostRunning, turnSettings, attachments, refresh, showLatest,
+  })
   useEffect(() => {
     resumeRef.current = resumeStream
     restoreUnsentRef.current = restoreUnsent
@@ -265,6 +225,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
     <PrivateThreadFooter
+      draft={input}
       bridge={bridge}
       thread={thread}
       started={started}
@@ -276,13 +237,6 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
         } catch (error) {
           toast.error(error instanceof Error ? error.message : 'Couldn’t use that folder.')
         }
-      }}
-      onMovedToCloud={(conversationId) => {
-        // The cloud thread starts with this thread's copy; the thread on this computer goes.
-        const params = new URLSearchParams(window.location.search)
-        params.set('id', conversationId)
-        router.replace(`${window.location.pathname}?${params.toString()}`)
-        void bridge.call('localThreads.delete', { owner, threadId }).catch(NOOP)
       }}
     />
   )
@@ -418,14 +372,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
               generationChip: null, setGenerationChip: NOOP, showModeMenu: false,
               setShowModeMenu: NOOP, modeMenuRef: { current: null }, onNavigateMode: NOOP,
             }}
-            actions={{
-              onStop: () => {
-                void stop()
-                // Also when this page isn't reading the reply, or is between two messages of it.
-                if (hostRunning) void bridge.call('localThreads.stop', { owner, threadId }).catch(NOOP)
-              },
-              onSend: send,
-            }}
+            queue={controls}
+            actions={actions}
           />
         </AppScreenBody>
       </div>
