@@ -64,7 +64,7 @@
     "check:p4:remote": "bun run check:config && bun run test:p4:convex && bun run check:on-prem-convex-boundaries",
     "test:p4e:convex": "NODE_ENV=development KNOWLEDGE_CHARACTERIZATION_CONVEX=1 NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.development.local --test src/server/app-data/contracts/convex-knowledge-characterization.test.ts",
     "check:p4e:remote": "bun run test:p4e:convex && bun run check:on-prem-convex-boundaries",
-    "test:p5c:security": "NODE_OPTIONS=--conditions=react-server tsx --test src/server/auth/session-cookie-signature.test.ts src/server/auth/session-transfer-crypto.test.ts src/server/storage/providers/s3-compatible-object-store.test.ts src/server/files/FileService.test.ts",
+    "test:p5c:security": "NODE_OPTIONS=--conditions=react-server tsx --test src/server/auth/authorization-state.test.ts src/server/auth/session-cookie-signature.test.ts src/server/auth/session-transfer-crypto.test.ts src/server/storage/providers/s3-compatible-object-store.test.ts src/server/files/FileService.test.ts",
     "check:p5c:remote": "bun run test:p5c:security && bun run check:on-prem-convex-boundaries",
     "test:p6:unit": "NODE_OPTIONS=--conditions=react-server tsx --test src/server/automations/AutomationEntitlementPolicy.test.ts src/server/automations/AutomationSchedule.test.ts src/server/automations/AutomationService.test.ts src/server/security/ssrf.test.ts packages/overlay-app-core/src/capabilities.test.ts packages/overlay-api-client/src/index.test.ts",
     "test:p6:ui": "tsx scripts/qa/p6-automation-ui-qa.ts",
