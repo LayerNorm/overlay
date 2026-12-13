@@ -41,11 +41,13 @@ export function CheckEmailScreen({
   labelClass,
   mutedClass,
   submitClass,
+  description,
   onCodeChange,
   onVerify,
   onResend,
 }: {
   email: string
+  description?: React.ReactNode
   verificationCode: string
   error: string | null
   verifying: boolean
@@ -82,9 +84,13 @@ export function CheckEmailScreen({
         </div>
         <h1 className={`text-2xl font-serif mb-2 ${labelClass}`}>Check your email</h1>
         <p className={`mb-8 text-sm ${mutedClass}`}>
-          We&apos;ve sent a verification code to{' '}
-          <strong className={labelClass}>{email}</strong>.
-          Enter the code below to verify your account.
+          {description ?? (
+            <>
+              We&apos;ve sent a verification code to{' '}
+              <strong className={labelClass}>{email}</strong>.
+              Enter the code below to verify your account.
+            </>
+          )}
         </p>
 
         {error && (

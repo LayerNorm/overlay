@@ -13,9 +13,9 @@ export async function POST(request: NextRequest) {
 
     const rateLimitResponse = await enforceRateLimits(request, [
       { bucket: 'auth:verify-email:ip', key: getClientIp(request), limit: 10, windowMs: 10 * 60_000 },
-      { bucket: 'auth:verify-email:ticket', key: ticket?.userId ?? ticketValue, limit: 8, windowMs: 10 * 60_000 },
+      { bucket: 'auth:verify-email:ticket', key: ticket?.email ?? ticketValue, limit: 8, windowMs: 10 * 60_000 },
       ...(action === 'resend'
-        ? [{ bucket: 'auth:verify-email:resend', key: ticket?.userId ?? ticketValue, limit: 3, windowMs: 10 * 60_000 }]
+        ? [{ bucket: 'auth:verify-email:resend', key: ticket?.email ?? ticketValue, limit: 3, windowMs: 10 * 60_000 }]
         : []),
     ])
     if (rateLimitResponse) return rateLimitResponse
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
 
     // Handle resend verification email
     if (action === 'resend') {
-      const result = await resendVerificationEmail(ticket.userId)
+      const result = await resendVerificationEmail(ticket.email)
       
       if (!result.success) {
         return NextResponse.json(
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const result = await verifyEmail(ticket.userId, code)
+    const result = await verifyEmail(ticket.email, code)
 
     if (!result.success) {
       return NextResponse.json(

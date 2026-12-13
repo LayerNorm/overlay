@@ -8,7 +8,17 @@ import {
   requireCurrentLegalAcceptance,
 } from '@/server/legal/legal-acceptance'
 
+export const SIGN_UP_MIN_RESPONSE_MS = 1500
+
+async function waitForSignUpMinResponse(startedAt: number) {
+  const remainingMs = startedAt + SIGN_UP_MIN_RESPONSE_MS - Date.now()
+  if (remainingMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, remainingMs))
+  }
+}
+
 export async function POST(request: NextRequest) {
+  let createUserStartedAt: number | undefined
   try {
     const rateLimitResponse = await rateLimitByIp(request, 'auth:sign-up', 5, 10 * 60_000)
     if (rateLimitResponse) return rateLimitResponse
@@ -39,34 +49,38 @@ export async function POST(request: NextRequest) {
     ])
     if (emailLimitResponse) return emailLimitResponse
 
+    const startedAt = Date.now()
+    createUserStartedAt = startedAt
     const result = await createUser(email, password, firstName, lastName)
 
     if (!result.success) {
+      await waitForSignUpMinResponse(startedAt)
       return NextResponse.json(
         { error: 'If this email can be used, we will send the next step by email.' },
         { status: 400 }
       )
     }
 
-    if (!result.user?.id) {
-      throw new Error('Authentication provider did not return the created user ID')
+    if (result.user?.id) {
+      await recordLegalAcceptance({
+        acceptance: legalAcceptance,
+        context: 'password_signup',
+        request,
+        userId: result.user.id,
+      })
     }
 
-    await recordLegalAcceptance({
-      acceptance: legalAcceptance,
-      context: 'password_signup',
-      request,
-      userId: result.user.id,
-    })
-
+    await waitForSignUpMinResponse(startedAt)
     return NextResponse.json({
       success: true,
-      user: result.user,
       verificationTicket: result.verificationTicket,
-      pendingEmailVerification: result.pendingEmailVerification,
-      message: 'Account created! Please check your email to verify your account.',
+      pendingEmailVerification: true,
+      message: 'If this email can be used, we sent a verification code to it.',
     })
   } catch (error) {
+    if (createUserStartedAt !== undefined) {
+      await waitForSignUpMinResponse(createUserStartedAt)
+    }
     if (error instanceof LegalAcceptanceError) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode })
     }

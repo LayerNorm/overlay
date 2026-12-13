@@ -98,16 +98,16 @@ export function readEmailVerificationTicket(value: string) {
 }
 
 export async function verifyEmail(
-  userId: string,
+  email: string,
   code: string,
 ): Promise<{ success: boolean; error?: string }> {
-  return getWebAuthFlowProvider().verifyEmail(userId, code)
+  return getWebAuthFlowProvider().verifyEmail(email, code)
 }
 
 export async function resendVerificationEmail(
-  userId: string,
+  email: string,
 ): Promise<{ success: boolean; error?: string }> {
-  return getWebAuthFlowProvider().resendVerificationEmail(userId)
+  return getWebAuthFlowProvider().resendVerificationEmail(email)
 }
 
 export async function refreshSessionFromRefreshToken(
