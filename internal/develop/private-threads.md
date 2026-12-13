@@ -66,6 +66,11 @@ bumped.
 
 ## Moving a thread
 
+In the desktop agent view, changing **Runs on** replaces only the thread ID in browser history.
+`ThreadSwitchBoundary` keeps the current view visible and inert until the destination passes the normal
+scope checks and loads. It hands unsent text to the new composer in memory. Navigating elsewhere
+cancels the visual handoff. The fallback after five seconds lets genuine access or loading failures surface.
+
 Where a thread runs can change at any point. To the person it stays one thread: the earlier part is shown read-only
 above the new part, and a centred status line with no rules marks the move (`MovedThreadParts.tsx`). Under the hood
 each move makes a new place for the thread and links the two.
@@ -244,7 +249,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 
 ## Rules
 
-- **Chosen before the first message, fixed after it.** In the desktop app a new thread starts on this computer
+- **Changing location before the first message.** In the desktop app a new thread starts on this computer
   (`ThreadWorkFooter` moves an untouched new cloud thread here once); choosing Cloud in Runs on creates an empty cloud
   thread with the same agent and deletes the empty local one (`usePrivateThreadSwitch.moveToCloud`), and This computer
   does the reverse. Convex refuses to delete an agent's last thread, which then simply stays. Threads that were

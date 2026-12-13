@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
+import { ThreadSwitchBoundary } from '@/components/desktop/ThreadSwitchBoundary'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
@@ -450,7 +451,11 @@ function AgentConversationWorkspaceContent() {
       />
     )
   }
-  if (detailState === 'pending' || threadScope.pending) return <ConversationRouteSkeleton />
+  const threadView = (view: ReactNode, available = true) => requestedThreadId
+    ? <ThreadSwitchBoundary id={requestedThreadId} available={available}>{view}</ThreadSwitchBoundary>
+    : view
+  if (detailState === 'pending') return <ConversationRouteSkeleton />
+  if (threadScope.pending) return threadView(<ConversationRouteSkeleton />, false)
 
   const agentSidebar = agentId && panel.open ? (
     <AgentRightSidebar
@@ -502,10 +507,10 @@ function AgentConversationWorkspaceContent() {
       onRightPanelClose: closeRightSidebar,
     },
   })
-  if (privateThread) return <ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>
+  if (privateThread) return threadView(<ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>)
 
   if (conversationId && threadScope.allowed) {
-    return (
+    return threadView(
       <>
         <ChatFilesProvider value={filesHost}>
         <DirectMessageExperience
@@ -528,7 +533,7 @@ function AgentConversationWorkspaceContent() {
     )
   }
 
-  return (
+  return threadView(
     <>
       <AgentDirectoryScreen
         loadingView={<ConversationRouteSkeleton label="Opening your agent" />}
@@ -547,6 +552,6 @@ function AgentConversationWorkspaceContent() {
       />
       {dialogEditor}
       {createDialog}
-    </>
+    </>, false
   )
 }

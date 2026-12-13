@@ -23,6 +23,7 @@ import { useChatAttachments } from '../useChatAttachments'
 import { useChatMentions } from '../use-chat-mentions'
 import { privateComposer, privateTurnMessage, privateTurnSettings, usePrivateFileDrop, usePrivateThreadFeatures } from './private-turn'
 import { ChatDropOverlay } from '../ChatDropOverlay'
+import { useSwitchDraft, useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
@@ -196,7 +197,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     return () => { offThreads(); offTurn() }
   }, [bridge, owner, paged, refresh, threadId, transport])
 
-  const [input, setInput] = useState('')
+  useThreadSwitchReady(true)
+  const [input, setInput] = useState(useSwitchDraft() ?? '')
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
   useSlashFocusesComposer(textareaRef)
@@ -265,6 +267,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
     <PrivateThreadFooter
+      draft={input}
       bridge={bridge}
       thread={thread}
       started={started}
@@ -276,13 +279,6 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
         } catch (error) {
           toast.error(error instanceof Error ? error.message : 'Couldn’t use that folder.')
         }
-      }}
-      onMovedToCloud={(conversationId) => {
-        // The cloud thread starts with this thread's copy; the thread on this computer goes.
-        const params = new URLSearchParams(window.location.search)
-        params.set('id', conversationId)
-        router.replace(`${window.location.pathname}?${params.toString()}`)
-        void bridge.call('localThreads.delete', { owner, threadId }).catch(NOOP)
       }}
     />
   )
