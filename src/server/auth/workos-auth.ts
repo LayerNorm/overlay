@@ -15,11 +15,7 @@ import {
   summarizeOpaqueTokenForLog,
   summarizeSessionForLog,
 } from '@/server/auth/auth-debug'
-import {
-  DEFAULT_AUTH_REDIRECT,
-  DESKTOP_AUTH_REDIRECT_URI,
-  SESSION_TRANSFER_DEEP_LINK_PREFIX,
-} from '@/shared/auth/auth-constants'
+import { DEFAULT_AUTH_REDIRECT } from '@/shared/auth/auth-constants'
 import { getBaseUrl } from '@/server/web/app-url'
 import { ensureDefaultUserRole } from '@/server/authorization/ensure-default-user-role'
 import { logger } from '@/server/observability/logger'
@@ -33,9 +29,11 @@ import {
   isTerminalRefreshTokenError,
   type RefreshSessionResult,
 } from './refresh-session-result'
+import { MOBILE_AUTH_REDIRECT_PATH, normalizeAuthRedirectForBase } from './auth-redirect'
 
 export type { AuthUser, AuthSession } from '@/shared/auth/session-types'
 export { WorkOSAuthProvider } from './providers/workos-auth-provider'
+export { MOBILE_AUTH_REDIRECT_PATH } from './auth-redirect'
 
 const isDev = process.env.NODE_ENV === 'development'
 const workosApiKey = isDev 
@@ -50,7 +48,6 @@ const AUTH_STATE_COOKIE_NAME = 'overlay_auth_state'
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30
 const AUTH_STATE_MAX_AGE = 60 * 10
 const EMAIL_VERIFICATION_TICKET_MAX_AGE_MS = 24 * 60 * 60 * 1000
-export const MOBILE_AUTH_REDIRECT_PATH = '/auth/mobile-complete'
 
 type AuthorizationState = {
   codeChallenge?: string
@@ -194,33 +191,7 @@ function toAuthUser(user: {
 }
 
 export function normalizeAuthRedirect(redirectUri?: string | null): string | null {
-  if (redirectUri == null) {
-    return DEFAULT_AUTH_REDIRECT
-  }
-
-  const trimmed = redirectUri.trim()
-  if (!trimmed) {
-    return DEFAULT_AUTH_REDIRECT
-  }
-
-  if (trimmed === DESKTOP_AUTH_REDIRECT_URI || trimmed.startsWith(`${SESSION_TRANSFER_DEEP_LINK_PREFIX}?`)) {
-    return MOBILE_AUTH_REDIRECT_PATH
-  }
-
-  if (trimmed.startsWith('/')) {
-    return trimmed.startsWith('//') ? null : trimmed
-  }
-
-  try {
-    const baseUrl = new URL(getBaseUrl())
-    const candidate = new URL(trimmed)
-    if (candidate.origin !== baseUrl.origin) {
-      return null
-    }
-    return `${candidate.pathname}${candidate.search}${candidate.hash}` || DEFAULT_AUTH_REDIRECT
-  } catch (_error) {
-    return null
-  }
+  return normalizeAuthRedirectForBase(redirectUri, getBaseUrl())
 }
 
 export function createEmailVerificationTicket(args: {
