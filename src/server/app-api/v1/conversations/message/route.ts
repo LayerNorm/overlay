@@ -93,6 +93,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     }
     const isCollaborationConversation = (conversation.conversationType ?? 'personal') !== 'personal'
     const includedItems = parseIncludedItems(body.includedItems)
+    const currentTab = body.role === 'user' ? parseCurrentTab(body.currentTab) : null
     const messageId = isCollaborationConversation
       ? await server.appData.repositories.conversationCollaboration.addMessage({
           actorUserId: auth.userId,
@@ -104,6 +105,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           clientNonce: body.clientNonce?.trim() || undefined,
           threadRootMessageId: body.threadRootMessageId?.trim() || undefined,
           ...(includedItems.length ? { includedItems } : {}),
+          ...(currentTab ? { currentTab } : {}),
           ...(body.replyToTurnId?.trim()
             ? { replyToTurnId: body.replyToTurnId.trim(), replySnippet: body.replySnippet?.trim() }
             : {}),
@@ -195,7 +197,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         prompt: normalizedContent,
         memoryEnabled: body.memoryEnabled !== false,
         requestedToolIds: body.role === 'user' ? normalizeChatToolRequestIds(body.requestedToolIds) : [],
-        currentTab: body.role === 'user' ? parseCurrentTab(body.currentTab) : null,
+        currentTab,
         turnId,
         ...(body.threadRootMessageId?.trim() ? { threadRootMessageId: body.threadRootMessageId.trim() } : {}),
         workspaceId,

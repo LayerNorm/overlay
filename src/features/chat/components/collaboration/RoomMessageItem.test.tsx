@@ -397,3 +397,10 @@ test('messages sent at the same moment stay in the order they were saved, with u
   const rows = [at('z-unsaved'), at('a', 3), at('z', 1), at('b-unsaved'), at('m', 2)]
   assert.deepEqual(rows.sort(compareRoomMessageRecords).map((row) => row.id), ['z', 'm', 'a', 'b-unsaved', 'z-unsaved'])
 })
+
+test('a sent message keeps the Chrome tab that went with it', () => {
+  const html = render(record({ currentTab: { title: 'Review and sign', url: 'https://www.docusign.com/sign' } }))
+  assert.match(html, /Review and sign/)
+  assert.match(html, />docusign\.com</)
+  assert.doesNotMatch(render(record()), /docusign/)
+})

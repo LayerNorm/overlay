@@ -2,17 +2,32 @@ import type { ActiveControl, PendingAsk } from '../messages'
 import type { Connection } from './device'
 import type { Consent } from '../consent'
 import type { SiteAccess } from './sites'
+import type { ShotView } from '../page/actions'
 
 /** Kept until the person changes it. */
-export type LocalState = { connection: Connection | null; sites: Record<string, SiteAccess>; consent: Consent | null }
+export type LocalState = {
+  connection: Connection | null
+  sites: Record<string, SiteAccess>
+  consent: Consent | null
+  /** The person turned agents' use of this browser off, or removed it, so the app never connects it by itself. */
+  turnedOff: boolean
+}
 
 /** Kept while Chrome is open, so it survives Chrome stopping and restarting the service worker. */
 export type SessionState = {
   /** Agent tabs and the conversation each belongs to. An agent can only ever use these. */
   tabs: Record<string, string>
+  /** The person's own tabs among `tabs`, and the one run that may use each. Agents never close or move them. */
+  borrowed: Record<string, string>
+  /** What the last screenshot of each tab showed, and its size against the page, so a position in it can be found again. */
+  shots: Record<string, { scale: number; view: ShotView }>
   /** Each conversation's current tab. */
   current: Record<string, number>
   groups: Record<string, number>
+  /** The person's own tab that is in an Overlay group while an agent works in it. Taken out again afterwards. */
+  lent: { tabId: number; groupId: number } | null
+  /** Where in the app each agent tab's conversation is, for the side panel beside it. */
+  chats: Record<string, string>
   windowId: number | null
   /** Runs the person stopped. */
   stopped: string[]
@@ -22,8 +37,8 @@ export type SessionState = {
   active: ActiveControl | null
 }
 
-const LOCAL: LocalState = { connection: null, sites: {}, consent: null }
-const SESSION: SessionState = { tabs: {}, current: {}, groups: {}, windowId: null, stopped: [], once: {}, ask: null, active: null }
+const LOCAL: LocalState = { connection: null, sites: {}, consent: null, turnedOff: false }
+const SESSION: SessionState = { tabs: {}, borrowed: {}, shots: {}, current: {}, groups: {}, lent: null, chats: {}, windowId: null, stopped: [], once: {}, ask: null, active: null }
 
 export const readLocal = async () => await chrome.storage.local.get(LOCAL) as LocalState
 export const readSession = async () => await chrome.storage.session.get(SESSION) as SessionState

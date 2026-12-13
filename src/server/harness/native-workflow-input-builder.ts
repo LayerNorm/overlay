@@ -143,7 +143,7 @@ async function buildNativeWorkflowInput(
     humanParticipants: room.participants.filter(participant => participant.principalType === 'human').length,
   })
   const settings = nativeWorkflowSettingsForReasoning(prepared.agent.reasoning)
-  const included = includedItemsPrompt(includedItemsOfMessage(room.triggeringMessage))
+  const included = includedItemsPrompt(includedItemsOfMessage(room.triggeringMessage), sharedRoom)
   const requested = args.parentRunId ? '' : agentToolRequestsPrompt(args.requestedToolIds ?? [])
   const instructions = buildAgentSystemPrompt({
     agentName: prepared.agent.name,

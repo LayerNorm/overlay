@@ -63,7 +63,7 @@ older full-toolbox agents that still list the retired browser tool gain it throu
 it, and only for a request they sent themselves from a signed-in session. Rooms others can read, automations
 (agent-owned too), agents asked by other agents, Work tasks, Slack, API keys and outside apps cannot use it. Rooms,
 automations in chat, MCP and private threads are not offered the tool. Every call is checked again from the saved
-message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys and clicks with
+message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys, uploads, and clicks and drags with
 `confirm: true` need approval when permissions are Ask. Separately, Chrome asks before each new site, and no server
 setting skips that.
 
@@ -254,8 +254,8 @@ Every search hit (`search_knowledge`, `search_memory`, `search_messages`) and ev
 read carries `scope: personal | workspace`. Files and notes also carry `owner` (`you`, or the creator's name when they
 are a member; `ownerNamesFor`, one lookup per result list) and tasks `createdBy`, so the model can say "Maya's note".
 
-- **Including a Personal item on purpose**: a note, file or automation the person @-mentions in their room message is
-  stored on the message (`includedItems`, at most 10, human authors only) and named to the agent in an
+- **Including a Personal item on purpose**: a document the person attaches, or a note, file or automation they @-mention, in their
+  room message is stored on the message (`includedItems`, at most 10, human authors only) and named to the agent in an
   `<included_personal_items>` block. For the turn that message starts, by-id reads and edits may reach those items
   (`includedItemIds` on the tool options, checked in `refusesRoomItem`); lists and searches stay Workspace-only, and no
   other Personal item is reachable. The harness re-reads the message on every tool step (`loadRoomTurnContext`).

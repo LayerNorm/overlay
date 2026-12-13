@@ -52,6 +52,8 @@ export interface ConversationCollaborationRepository {
     content: string
     conversationId: string
     includedItems?: IncludedItem[]
+    /** The Chrome tab shared with the message; Convex saves it only where no one else can read the room. */
+    currentTab?: { title: string; url: string }
     parts?: Array<Record<string, unknown>>
     replySnippet?: string
     replyToTurnId?: string

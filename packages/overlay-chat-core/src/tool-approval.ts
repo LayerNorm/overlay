@@ -45,6 +45,7 @@ function valueText(key: string, value: unknown): string {
 const INPUT_TITLES: Record<string, string> = {
   type: 'Type', key: 'Press keys', press: 'Press keys', click: 'Click', double_click: 'Double-click',
   right_click: 'Right-click', select: 'Choose an option', set_value: 'Change a value', toggle: 'Switch',
+  drag: 'Drag and drop', upload_file: 'Upload a file',
 }
 
 const PLACES: Record<string, string> = {

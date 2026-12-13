@@ -1733,6 +1733,11 @@ export default defineSchema({
       id: v.string(),
       name: v.string(),
     }))),
+    /**
+     * The Chrome tab the person shared with this message (internal/develop/chrome-extension.md), shown on their sent
+     * message. Saved only where no one else can read the room.
+     */
+    currentTab: v.optional(v.object({ title: v.string(), url: v.string() })),
     userMetadata: v.optional(userMessageMetadata),
     // Kept apart from `parts`, which streaming and finalization replace.
     agentPlan: v.optional(v.array(runPlanStepValidator)),

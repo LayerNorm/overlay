@@ -32,6 +32,7 @@ export function chromeBrowserNote(availableTools: ReadonlySet<string>): string {
   if (!availableTools.has('chrome_browser')) return ''
   return '\n\nThe user\'s own browser: when they ask for something in "my browser" or Chrome, or on a site they are signed in to, call chrome_browser. ' +
     'It is their real browser, so never use a Computer, a connected app or a cloud browser service instead, and never ask them to connect one. ' +
+    'When they mean the page they are on ("this page", "this tab"), call use_current_tab first. ' +
     'If it is unavailable, tell them what its result says to turn on.'
 }
 

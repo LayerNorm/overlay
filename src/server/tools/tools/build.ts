@@ -1361,13 +1361,16 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       tools.chrome_browser = tool({
         description:
           "Use the person's own Chrome, with their sign-ins. Use it when they ask for something in their browser, or on a site they are signed in to. " +
-          'You work in your own tabs: start with new_tab, take a snapshot, then act using its refs. Take a fresh snapshot after every page change; if stale_browser_ref is returned, nothing happened. ' +
+          'When they mean the tab they are on ("this page", "this tab", "here"), start with use_current_tab: it lets you read and act in that tab while the Overlay side panel is open beside it. ' +
+          'For anything else work in your own tabs: start with new_tab. Then take a snapshot and act using its refs. Take a fresh snapshot after every page change; if stale_browser_ref is returned, nothing happened. ' +
+          'Use screenshot when you need to see the page: charts, canvases, PDFs, images and layout, or a control a snapshot does not list. Then click, hover or drag with x and y from that picture. Prefer refs when there are any. ' +
+          'drag moves one thing onto another. upload_file gives an Overlay file to a page: ref is its file field, upload button or drop area. ' +
           'Chrome asks the person before each new site, so a call can take up to two minutes. If they do not allow it or press Stop, do not retry or look for another way: tell them. ' +
           'Passwords, one-time codes and payment details are always refused: ask the person to enter those themselves. ' +
-          'For a click that may send, buy, post or delete something, pass confirm: true. ' +
+          'For a click or drag that may send, buy, post or delete something, pass confirm: true. ' +
           'Check the result before reporting it: the Media lines in a snapshot say whether video or audio is really playing. ' +
           'If it is still paused after one click on Play, Chrome is waiting for a real click: ask the person to press Play in your tab, and never say it is playing. ' +
-          'new_tab and navigate need url; click and hover need ref; type needs ref and text; select needs ref and value; press needs keys; scroll needs direction and amount; wait_for needs text; switch_tab and close_tab need tabId.',
+          'new_tab and navigate need url; click and hover need ref, or x and y; drag needs ref (or x and y) and toRef (or toX and toY); upload_file needs ref, fileId and fileName; type needs ref and text; select needs ref and value; press needs keys; scroll needs direction and amount; wait_for needs text; switch_tab and close_tab need tabId.',
         inputSchema: computerToolInputSchema(chromeBrowserFields, chromeBrowserVariants),
         ...(options.computerApprovalContext !== undefined
           ? { needsApproval: (input) => toolRequiresApproval('chrome_browser', input, { approvalMode: options.approvalMode }) }
@@ -1376,7 +1379,13 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
           assertToolAllowed('chrome_browser')
           return await executeChromeBrowser(options, chromeBrowserVariants.parse(input))
         },
-        toModelOutput: ({ output }) => ({
+        toModelOutput: ({ output }) => 'image' in output && output.image instanceof Uint8Array ? {
+          type: 'content',
+          value: [
+            { type: 'text', text: output.text },
+            { type: 'file', data: { type: 'data', data: output.image }, mediaType: 'image/jpeg' },
+          ],
+        } : ({
           type: 'text',
           value: 'text' in output && typeof output.text === 'string'
             ? output.text

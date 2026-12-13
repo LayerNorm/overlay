@@ -20,7 +20,8 @@ describe('manifest', () => {
     // Ed25519 in WebCrypto, for the device key.
     expect(Number(manifest.minimum_chrome_version)).toBeGreaterThanOrEqual(137)
     // Host access is what lets the framed app keep its overlay.works sign-in, and lets "Add this page" read the tab.
-    expect(manifest.host_permissions).toEqual(['https://*/*', 'http://*/*'])
+    // Chrome pictures a tab (`captureVisibleTab`) only with `<all_urls>`. Pages that are not http or https stay refused.
+    expect(manifest.host_permissions).toEqual(['<all_urls>'])
     expect(manifest.externally_connectable).toBeUndefined()
     expect(manifest.content_scripts).toBeUndefined()
   })

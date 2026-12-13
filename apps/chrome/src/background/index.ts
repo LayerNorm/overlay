@@ -1,15 +1,18 @@
 import type { BrowserStatus, ExtensionPageMessage, InPageMessage } from '../messages'
-import { answer, clearControl, stopActive, watchTabs } from './control'
+import { answer, clearControl, redraw, stopActive, watchTabs } from './control'
 import { browserState, disableBrowser, enableBrowser, setConsent, startLoop } from './service'
+import { openPanel, togglePanel, watchPanels } from './panels'
 import { siteOf } from './sites'
 import { readLocal, readSession, updateSites } from './store'
 
 const WAKE = 'overlay-wake'
 
-// The toolbar button opens Overlay in the side panel.
+// The toolbar button opens Overlay beside the tab it was clicked on, and only there. Chrome's own way of opening it
+// (which versions before 0.6.0 turned on) shows one panel beside every tab of the window.
 const setUp = () => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false })
 }
+chrome.action.onClicked.addListener((tab) => { if (tab.id !== undefined) togglePanel(tab.id) })
 chrome.runtime.onInstalled.addListener(setUp)
 chrome.runtime.onStartup.addListener(setUp)
 
@@ -20,6 +23,7 @@ chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === WAKE) startLoo
 // Only the extension's own pages and worker may read what is stored here, never the code it runs inside web pages.
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 watchTabs()
+watchPanels(() => { void redraw() })
 // A call that was running when Chrome stopped the worker is gone, so its controls must not stay on screen.
 const ready = clearControl()
 startLoop()
@@ -31,7 +35,7 @@ async function status(): Promise<BrowserStatus> {
 async function fromExtensionPage(message: ExtensionPageMessage): Promise<BrowserStatus> {
   if (message.type === 'consent.set') await setConsent(message.agreed === true)
   else if (message.type === 'browser.enable') await enableBrowser(message.code)
-  else if (message.type === 'browser.disable') await disableBrowser()
+  else if (message.type === 'browser.disable') await disableBrowser(message.byPerson === true)
   else if (message.type === 'browser.remove-site') {
     await updateSites(({ [message.site]: _removed, ...sites }) => sites)
   } else if (message.type === 'ask.answer') answer(message.id, message.decision)
@@ -59,5 +63,9 @@ chrome.runtime.onMessage.addListener((message: ExtensionPageMessage | InPageMess
     void ready.then(() => fromExtensionPage(message as ExtensionPageMessage)).then(respond)
     return true
   }
-  if (sender.tab?.id !== undefined && sender.frameId === 0) void fromPage(message as InPageMessage, sender.tab.id, sender.url ?? '')
+  if (sender.tab?.id === undefined || sender.frameId !== 0) return
+  // At once: Chrome opens a panel only during the click itself.
+  if (message.type === 'page.panel.open' || (message.type === 'page.ask.answer' && message.decision !== 'deny')) openPanel(sender.tab.id)
+  if (message.type === 'page.panel.open') return
+  void fromPage(message as InPageMessage, sender.tab.id, sender.url ?? '')
 })

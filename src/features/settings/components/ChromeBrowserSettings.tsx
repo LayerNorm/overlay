@@ -5,7 +5,7 @@ import { Button } from "@overlay/ui/primitives";
 import { SettingsGroup, SettingsToggle } from "@overlay/modules-react/settings";
 import type { ChromeBrowserStatus } from "@overlay/chrome-bridge";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { connectChromeBrowser, disconnectChromeBrowser } from "@/components/chrome/chrome-browser-connection";
+import { CONNECT_LOCK, connectChromeBrowser, disconnectChromeBrowser } from "@/components/chrome/chrome-browser-connection";
 import { useCurrentTabSharing } from "@/components/chrome/CurrentTabChip";
 import { ensureTabConsent, setCurrentTabSharing } from "@/components/chrome/current-tab-store";
 import { chromeBrowser, chromeConsent } from "@/components/chrome/chrome-extension";
@@ -94,7 +94,12 @@ export function ChromeBrowserSettings() {
     void run(async () => {
       const agreed = await ensureTabConsent(chromeConsent);
       setConsented(agreed);
-      return agreed ? await connectChromeBrowser({ ...deps, workspaceId: activeWorkspaceId }) : await chromeBrowser.status();
+      if (!agreed) return await chromeBrowser.status();
+      return await navigator.locks.request(CONNECT_LOCK, async () => {
+        // Agreeing may have connected it already.
+        const current = await chromeBrowser.status();
+        return current.browser.state === "on" ? current : await connectChromeBrowser({ ...deps, workspaceId: activeWorkspaceId });
+      });
     });
   };
   const toggleReading = () => void run(async () => {
@@ -104,7 +109,7 @@ export function ChromeBrowserSettings() {
     }
     // The extension stops at once, then the browser is removed on the server.
     setConsented(await chromeConsent.revoke());
-    return browser?.state === "on" ? await disconnectChromeBrowser(deps, browser) : await chromeBrowser.status();
+    return browser?.state === "on" ? await disconnectChromeBrowser(deps, browser, false) : await chromeBrowser.status();
   });
   const description = busy || browser?.state === "connecting" ? (enabled ? "Turning off…" : "Connecting…")
     : elsewhere ? `Connected to ${workspaceName ?? "another workspace"}, not this workspace. Turn it off, then on again, to use it here.`
@@ -134,7 +139,7 @@ export function ChromeBrowserSettings() {
       </DesktopSection>
       <DesktopSection
         title="This browser"
-        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, ask before each new site, and can’t type in fields Overlay recognizes as password, code or payment fields. Only you can use it."
+        description="Agents you start on any device can use this Chrome, with your sign-ins. They work in their own tabs, or in the tab you’re on when you ask about it. They can see pages, ask before each new site, and can’t type in fields Overlay recognizes as password, code or payment fields. Only you can use it."
       >
         <SettingsGroup>
           <DesktopRow

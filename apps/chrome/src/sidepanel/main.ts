@@ -1,13 +1,20 @@
-import { envelope, parseAppRequest } from '@overlay/chrome-bridge'
+import { envelope, parseAppLocation, parseAppRequest } from '@overlay/chrome-bridge'
 import { APP_ORIGIN } from '../config'
+import { panelTabId, reportPanel } from '../background/panels'
+import { readSession } from '../background/store'
 import { hasConsent, readAnswer } from '../consent'
 import { mountControlBar } from '../control-bar'
 import { answerAppRequest, readPageInTab, type BridgeHost } from './bridge'
 import { requestConsent } from './consent-screen'
 
+// Opened for one tab, which its address names. Beside a tab an agent opened, it starts in that agent's conversation.
+const tabId = panelTabId()
+const panel = tabId === null ? null : reportPanel(tabId)
+const chat = tabId === null ? undefined : (await readSession()).chats[tabId]
+
 // The side panel is the web app, framed full-bleed. Sign-in, chats, agents, files and settings are the app's own.
 const frame = document.createElement('iframe')
-frame.src = `${APP_ORIGIN}/app`
+frame.src = `${APP_ORIGIN}${chat ?? '/app'}`
 frame.title = 'Overlay'
 frame.allow = 'clipboard-read; clipboard-write; microphone'
 mountControlBar(document.body)
@@ -16,8 +23,7 @@ const host: BridgeHost = {
   hasConsent,
   requestConsent: () => requestConsent(frame),
   async activeTab() {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-    return tab
+    return tabId === null ? undefined : await chrome.tabs.get(tabId).catch(() => undefined)
   },
   async readTab(tabId) {
     const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: readPageInTab })
@@ -29,6 +35,8 @@ const host: BridgeHost = {
 
 window.addEventListener('message', (event) => {
   if (event.origin !== APP_ORIGIN || event.source !== frame.contentWindow) return
+  const path = parseAppLocation(event.data)
+  if (path) panel?.at(path)
   const request = parseAppRequest(event.data)
   if (!request) return
   void answerAppRequest(request, host).then((reply) => {

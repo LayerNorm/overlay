@@ -18,6 +18,7 @@ automation threads. Sub-agents still get only their task. Within a run,
 - **Stable start:** summarizing starts when the messages after the summary pass 85% of that space, and leaves 60%. In between, the start of the prompt doesn't change, so prompt caching keeps working. If those messages fill less than half the space because the summary was made for a smaller model, older ones are added too.
 - **Reply threads:** the main timeline and each reply thread are separate. A reply-thread turn includes its first message. If the whole thread fits, up to a quarter of the budget, and at most one page, shows the main timeline just before it as labeled background. A main-timeline turn never includes replies.
 - **Personal chats** still include only replies from the selected model, so each model has its own summary.
+- **Attached files reach the model in every thread.** Room agents get the files on other people's and agents' messages, but never past tool results. Each image counts as 2,000 tokens and any other file as 10,000.
 
 ## Summaries (`convex/chat/threadMemory.ts`)
 

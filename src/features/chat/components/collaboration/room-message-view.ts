@@ -1,3 +1,4 @@
+import type { IncludedItem } from '@/shared/agents/included-items'
 import type { AssistantVisualBlock } from '@overlay/chat-core'
 import { buildAssistantVisualSequence, splitUserDisplayText, errorLabel, persistedGenerationErrorMessage } from '@overlay/chat-core'
 import type { RoomMessageAttachment, RoomMessageView } from './RoomMessageItem'
@@ -68,6 +69,10 @@ export type RoomMessageRecord = {
   delivery?: 'sending' | 'failed'
   deliveryError?: string
   status?: 'generating' | 'completed' | 'error'
+  /** The Chrome tab the person shared with this message. */
+  currentTab?: { title: string; url: string }
+  /** What this person's own unsent message includes, so a retry sends it again. */
+  includedItems?: IncludedItem[]
   publicStreamCheckpoint?: {
     runId: string
     executionGeneration: number
@@ -291,6 +296,7 @@ export function toRoomMessageView({
     blocks,
     ...(isAgent ? { parts: message.parts } : {}),
     images: imageAttachments(message.parts),
+    ...(message.currentTab ? { currentTab: message.currentTab } : {}),
     documentNames: docNames,
     mentions,
     askedBy: askedBy(message),

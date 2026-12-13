@@ -395,3 +395,35 @@ for (const total of [100, 10_000, 100_000]) {
     expect(oldest.messages).toHaveLength(Math.min(total, THREAD_LOOKUP_PAGE_MESSAGES))
   }, 240_000)
 }
+
+test('room history keeps the images a person attached, with the text they wrote', async () => {
+  const { t, room, post, args } = await fixture()
+  const image = { type: 'file', url: 'data:image/png;base64,AAAA', mediaType: 'image/png', fileName: 'form.png' }
+  await post(room, 'check this', { parts: [{ type: 'text', text: 'check this' }, image] })
+  const page = await t.query(readHistory, args(room)) as ThreadHistoryPage
+  expect(page.rows[0]).toMatchObject({
+    content: 'check this',
+    files: [{ url: image.url, mediaType: 'image/png', filename: 'form.png' }],
+  })
+})
+
+test('the shared Chrome tab is saved on the message only where no one else reads the room', async () => {
+  const { t, room, args } = await fixture()
+  const addMessage = makeFunctionReference<'mutation'>('collaboration/directMessages:addMessage')
+  const solo = await t.run(async ctx => {
+    const id = await ctx.db.insert('conversations', {
+      userId: 'alice', workspaceId: 'ws', title: 'Agent thread', lastModified: 1, createdAt: 1, updatedAt: 1, lastMode: 'act',
+      askModelIds: ['m'], actModelId: 'm', conversationType: 'dm',
+    })
+    await ctx.db.insert('conversationParticipants', {
+      conversationId: id, workspaceId: 'ws', principalId: 'p-alice', principalType: 'human', role: 'member', status: 'active',
+      notificationLevel: 'all', joinedAt: 1, updatedAt: 1,
+    } as never)
+    return id
+  })
+  const currentTab = { title: 'Review and sign', url: 'https://apps.docusign.com/sign' }
+  const send = (conversationId: Id<'conversations'>) => t.mutation(addMessage, args(conversationId, { turnId: `t-${conversationId}`, content: 'summarize this', currentTab }))
+  const savedTab = async (id: unknown) => (await t.run(ctx => ctx.db.get(id as Id<'conversationMessages'>)))?.currentTab
+  expect(await savedTab(await send(solo))).toEqual(currentTab)
+  expect(await savedTab(await send(room))).toBeUndefined()
+})

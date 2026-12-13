@@ -30,9 +30,11 @@ export type ChromePageContext = ChromePage & { selection: string; text: string; 
 
 /** Whether agents may use this browser. `phrase` is what the app matches to the pending enrollment before approving it. */
 export type ChromeBrowserState =
-  | { state: 'off'; error?: string }
+  /** `autoConnect`: the person agreed to agents using this browser and never turned it off, so the app may connect it. */
+  | { state: 'off'; error?: string; autoConnect?: true }
   | { state: 'connecting'; phrase: string; environmentId: string }
-  | { state: 'on'; workspaceId: string; environmentId: string; online: boolean }
+  /** `idle`: no agent is using it, so the app may connect it to another workspace instead. */
+  | { state: 'on'; workspaceId: string; environmentId: string; online: boolean; idle?: true }
 
 /** A site the person always allows or blocked. "Allow once" is never listed. */
 export type ChromeSite = { site: string; access: 'allow' | 'block' }
@@ -49,7 +51,8 @@ export type ChromeAppRequest =
   | { type: 'tab.open'; id: string; url: string }
   | { type: 'browser.status'; id: string }
   | { type: 'browser.enable'; id: string; code: string }
-  | { type: 'browser.disable'; id: string }
+  /** `byPerson`: they turned it off, so it stays off until they turn it on. */
+  | { type: 'browser.disable'; id: string; byPerson?: true }
   | { type: 'browser.remove-site'; id: string; site: string }
 
 export type ChromeExtensionReply =
@@ -92,11 +95,11 @@ function pageContext(value: unknown): ChromePageContext | null {
 
 function browserState(value: unknown): ChromeBrowserState | null {
   const item = record(value)
-  if (item?.state === 'off') return { state: 'off', ...(str(item.error, 500) ? { error: item.error } : {}) }
+  if (item?.state === 'off') return { state: 'off', ...(str(item.error, 500) ? { error: item.error } : {}), ...(item.autoConnect === true ? { autoConnect: true } : {}) }
   if (!item || !str(item.environmentId, 200)) return null
   if (item.state === 'connecting' && str(item.phrase, 200)) return { state: 'connecting', phrase: item.phrase, environmentId: item.environmentId }
   if (item.state === 'on' && str(item.workspaceId, 200) && typeof item.online === 'boolean') {
-    return { state: 'on', workspaceId: item.workspaceId, environmentId: item.environmentId, online: item.online }
+    return { state: 'on', workspaceId: item.workspaceId, environmentId: item.environmentId, online: item.online, ...(item.idle === true ? { idle: true } : {}) }
   }
   return null
 }
@@ -126,10 +129,24 @@ export function parseAppRequest(data: unknown): ChromeAppRequest | null {
   if (message.type === 'consent.status' || message.type === 'consent.request' || message.type === 'consent.revoke') {
     return { type: message.type, id: message.id }
   }
-  if (message.type === 'browser.status' || message.type === 'browser.disable') return { type: message.type, id: message.id }
+  if (message.type === 'browser.status') return { type: message.type, id: message.id }
+  if (message.type === 'browser.disable') return { type: message.type, id: message.id, ...(message.byPerson === true ? { byPerson: true } : {}) }
   if (message.type === 'browser.enable' && str(message.code, 512)) return { type: message.type, id: message.id, code: message.code }
   if (message.type === 'browser.remove-site' && str(message.site, 300)) return { type: message.type, id: message.id, site: message.site }
   return null
+}
+
+/**
+ * Which page of the app the panel shows, told without an answer. It lets the panel beside a tab an agent opened show
+ * the same conversation.
+ */
+export function appLocation(path: string) {
+  return { channel: CHANNEL, v: VERSION, type: 'app.location' as const, path }
+}
+
+export function parseAppLocation(data: unknown): string | null {
+  const message = framed(data)
+  return message?.type === 'app.location' && str(message.path, 2_048) && /^\/(?:app(?:[/?]|$)|w\/)/.test(message.path) ? message.path : null
 }
 
 /** Parses a reply from the extension. Run only on messages whose origin is `CHROME_EXTENSION_ORIGIN`. */

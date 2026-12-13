@@ -3,7 +3,7 @@
  * use this browser, without it. Raise the version when what is read or who receives it changes, so everyone is asked
  * again before the change applies to them.
  */
-export const CONSENT_VERSION = 1
+export const CONSENT_VERSION = 3
 
 export type Consent = { version: number; agreed: boolean }
 

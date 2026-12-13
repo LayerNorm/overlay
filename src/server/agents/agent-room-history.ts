@@ -19,8 +19,20 @@ const BACKGROUND_SHARE = 0.25
 /** What the backend without thread memory can return at once. */
 const LEGACY_PAGE = 100
 
+/** The files a message carries, as thread memory reads them (`convex/chat/threadMemory.ts`). */
+function filesOf(message: ConversationMessageRow): ThreadHistoryRow['files'] {
+  const files = (message.parts ?? []).flatMap((part) => {
+    if (part.type !== 'file' || typeof part.url !== 'string' || typeof part.mediaType !== 'string') return []
+    const filename = typeof part.filename === 'string' ? part.filename : typeof part.fileName === 'string' ? part.fileName : undefined
+    return [{ url: part.url, mediaType: part.mediaType, ...(filename ? { filename } : {}) }]
+  })
+  return files.length ? files : undefined
+}
+
 function rowFromMessage(message: ConversationMessageRow): ThreadHistoryRow {
+  const files = filesOf(message)
   return {
+    ...(files ? { files } : {}),
     id: message._id,
     position: { createdAt: message.createdAt, creationTime: 0 },
     role: message.role,
@@ -31,6 +43,19 @@ function rowFromMessage(message: ConversationMessageRow): ThreadHistoryRow {
     ...(message.modelId ? { modelId: message.modelId } : {}),
     ...(message.status ? { status: message.status } : {}),
   }
+}
+
+/** Attached files cost more than their link; see `personal-history.ts`. */
+const IMAGE_TOKENS = 2_000
+const FILE_TOKENS = 10_000
+
+function messageTokens(message: ModelMessage): number {
+  if (typeof message.content === 'string') return estimateTextTokens(message.content) + MESSAGE_TOKENS
+  return message.content.reduce((total, part) => total + (
+    part.type === 'text' ? estimateTextTokens(part.text)
+      : part.type === 'file' ? (part.mediaType.startsWith('image/') ? IMAGE_TOKENS : FILE_TOKENS)
+        : estimateTextTokens(JSON.stringify(part))
+  ), MESSAGE_TOKENS)
 }
 
 /**
@@ -54,7 +79,7 @@ export async function loadAgentRoomHistory(args: {
   const toMessage = createAgentMessageConverter(args)
   const converter: HistoryConverter<ModelMessage> = {
     convert: row => toMessage(row),
-    tokens: message => estimateTextTokens(String(message.content)) + MESSAGE_TOKENS,
+    tokens: messageTokens,
     withText: (row, text) => toMessage(row, text),
   }
   const request = args.request.deletedAt ? undefined : rowFromMessage(args.request)

@@ -43,7 +43,10 @@ export type NativeTurnStartDependencies = {
 function admissionGoal(input: NativeHarnessWorkflowInput): string {
   const latestUserMessage = [...input.messages].reverse().find(message => message.role === 'user')
   const content = latestUserMessage?.content
-  const goal = (typeof content === 'string' ? content : JSON.stringify(content ?? '')).trim()
+  const text = typeof content === 'string' ? content
+    : Array.isArray(content) ? content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n\n')
+      : ''
+  const goal = text.trim()
     || 'Respond to the latest user message and its attachments.'
   return goal.length > 32_000
     ? `${goal.slice(0, 31_900)}\nRead the full request in the latest user message.`

@@ -4,12 +4,14 @@ import type { BrowserState } from '../messages'
 import { MAX_LOCAL_TOOL_RESULT_BYTES, type BrowserCapabilities, type LocalToolCall, type LocalToolOutcome } from '../protocol'
 import { endAll, runBrowserCall } from './control'
 import { DeviceClient, DeviceRequestError, createDeviceKey, enroll } from './device'
-import { deleteKey, readKey, readLocal, writeKey, writeLocal } from './store'
+import { deleteKey, readKey, readLocal, readSession, writeKey, writeLocal } from './store'
 
 const POLL_WAIT_MS = 20_000
 const HEARTBEAT_MS = 15_000
 const APPROVAL_WAIT_MS = 3 * 60_000
-const APPROVAL_POLL_MS = 2_000
+const APPROVAL_POLL_MS = 1_000
+/** The server renews a credential for this long after it ran out. */
+const RENEWABLE_MS = 30 * 24 * 60 * 60_000
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 const http = (url: string, init: RequestInit) => fetch(url, { ...init, cache: 'no-store', redirect: 'error' })
@@ -34,16 +36,18 @@ async function describeBrowser(): Promise<{ name: string; capabilities: BrowserC
 
 export async function browserState(): Promise<BrowserState> {
   if (connecting) return { state: 'connecting', ...connecting }
-  const { connection } = await readLocal()
+  const { connection, turnedOff } = await readLocal()
   if (connection?.origin === APP_ORIGIN) {
-    return { state: 'on', workspaceId: connection.workspaceId, environmentId: connection.environmentId, online }
+    const idle = (await readSession()).active === null
+    return { state: 'on', workspaceId: connection.workspaceId, environmentId: connection.environmentId, online, ...(idle ? { idle: true } : {}) }
   }
-  return { state: 'off', ...(lastError ? { error: lastError } : {}) }
+  return { state: 'off', ...(lastError ? { error: lastError } : {}), ...(!turnedOff && await hasConsent() ? { autoConnect: true } : {}) }
 }
 
 /** Starts connecting with a single-use code and returns once there is a phrase for the app to match and approve. */
 export async function enableBrowser(code: string): Promise<BrowserState> {
   await disableBrowser()
+  await writeLocal({ turnedOff: false })
   const mine = ++attempt
   // Checked after taking `attempt`: taking consent back changes it, which ends this.
   if (!(await hasConsent())) {
@@ -81,20 +85,23 @@ export async function enableBrowser(code: string): Promise<BrowserState> {
   return await browserState()
 }
 
-/** Stops everything at once and forgets the credential and key. The app also removes the browser on the server. */
-export async function disableBrowser(): Promise<void> {
+/**
+ * Stops everything at once and forgets the credential and key. The app also removes the browser on the server.
+ * `byPerson` also keeps it off until they turn it on themselves.
+ */
+export async function disableBrowser(byPerson = false): Promise<void> {
   attempt++
   connecting = null
   lastError = undefined
   online = false
   loop?.abort()
   loop = null
-  await writeLocal({ connection: null })
+  await writeLocal({ connection: null, ...(byPerson ? { turnedOff: true } : {}) })
   await deleteKey()
   await endAll()
 }
 
-/** Saves the person's answer. Anything but agreeing also turns browser control off, so it never comes back by itself. */
+/** Saves the person's answer. Anything but agreeing also turns browser control off at once. */
 export async function setConsent(agreed: boolean): Promise<void> {
   await writeLocal({ consent: { version: CONSENT_VERSION, agreed } })
   if (agreed) startLoop()
@@ -163,7 +170,9 @@ async function run(signal: AbortSignal): Promise<void> {
       if (signal.aborted) return
       online = false
       if (error instanceof DeviceRequestError && error.revoked) {
-        await disableBrowser()
+        // Unused for so long that it ran out is not a choice. Anything else means it was removed in Settings.
+        const saved = (await readLocal()).connection
+        await disableBrowser(!saved || error.code === 'environment_unavailable' || saved.expiresAt > Date.now() - RENEWABLE_MS)
         lastError = 'This browser was disconnected.'
         return
       }

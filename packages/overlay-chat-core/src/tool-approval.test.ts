@@ -21,6 +21,9 @@ test('titles say the action, and only what they say is left out', () => {
     { title: 'Type on the computer', details: [{ label: 'Text', value: 'hello' }] })
   assert.deepEqual(describeToolApproval('chrome_browser', { action: 'click', ref: 'e1', confirm: true }),
     { title: 'Click in your Chrome', details: [{ label: 'Ref', value: 'e1' }] })
+  const upload = describeToolApproval('chrome_browser', { action: 'upload_file', ref: 'e1', fileId: 'f1', fileName: 'Taxes.pdf' })
+  assert.equal(upload.title, 'Upload a file in your Chrome')
+  assert.ok(upload.details.some((detail) => detail.value === 'Taxes.pdf'))
   assert.equal(describeToolApproval('computer_terminal', { action: 'start', command: 'npm run dev' }).code, 'npm run dev')
   assert.equal(describeToolApproval('computer_recording', { action: 'stop', public: true }).title, 'Make the screen recording public')
   assert.deepEqual(describeToolApproval('computer_input', { action: 'unknown', x: 1 }),

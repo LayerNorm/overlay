@@ -1,6 +1,7 @@
 import { hydrateRemoteMessages, hydrateRemoteMessage, prepareRemoteMessageText } from '../lib/remoteMessageText'
 import { insertPushNotification } from '../lib/mobilePush'
 import { v } from 'convex/values'
+import { conversationAudienceIsShared } from '../lib/roomAudience'
 import type { ObjectType } from 'convex/values'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { mutation, query } from '../_generated/server'
@@ -523,6 +524,7 @@ export function roomMessageView(message: Awaited<ReturnType<typeof hydrateRemote
     threadRootMessageId: message.threadRootMessageId,
     status: message.status,
     publicStreamCheckpoint: message.publicStreamCheckpoint,
+    currentTab: message.currentTab,
   }
 }
 
@@ -546,6 +548,7 @@ export const addMessage = mutation({
       id: v.string(),
       name: v.string(),
     }))),
+    currentTab: v.optional(v.object({ title: v.string(), url: v.string() })),
   },
   handler: async (ctx, args) => {
     return await insertCollaborationMessage(ctx, args)
@@ -592,6 +595,7 @@ export async function insertCollaborationMessage(
     workspaceId: string
     serverSecret?: string
     includedItems?: Doc<'conversationMessages'>['includedItems']
+    currentTab?: Doc<'conversationMessages'>['currentTab']
   },
 ) {
   const access = await requireConversationAccess(ctx, args)
@@ -615,6 +619,10 @@ export async function insertCollaborationMessage(
       return match._id
     }
   }
+  // Someone else reading the room would learn what the person was browsing.
+  const currentTab = args.currentTab && !await conversationAudienceIsShared(ctx, args.conversationId)
+    ? { title: args.currentTab.title.slice(0, 200), url: args.currentTab.url.slice(0, 2_000) }
+    : undefined
   const now = Date.now()
   const messageId = await ctx.db.insert('conversationMessages', {
     conversationId: args.conversationId,
@@ -632,6 +640,7 @@ export async function insertCollaborationMessage(
     clientNonce: args.clientNonce,
     threadRootMessageId: args.threadRootMessageId,
     ...(args.includedItems?.length ? { includedItems: args.includedItems.slice(0, MAX_INCLUDED_ITEMS) } : {}),
+    ...(currentTab ? { currentTab } : {}),
     status: 'completed',
     createdAt: now,
     updatedAt: now,

@@ -6,8 +6,10 @@ export {
 } from '../../../packages/overlay-agent-bridge-protocol/src/index'
 export { localToolCallSchema, MAX_LOCAL_TOOL_RESULT_BYTES } from '../../../packages/overlay-agent-bridge-protocol/src/local-tools'
 export type { LocalToolCall, LocalToolOutcome } from '../../../packages/overlay-agent-bridge-protocol/src/local-tools'
+export { MAX_BROWSER_UPLOAD_BYTES } from '../../../packages/overlay-agent-bridge-protocol/src/browser-tools'
 export type {
   BrowserCapabilities,
   BrowserToolRequest,
+  BrowserUploadFile,
   ChromeBrowserAction,
 } from '../../../packages/overlay-agent-bridge-protocol/src/browser-tools'

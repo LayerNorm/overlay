@@ -557,3 +557,19 @@ test('FileService.getHtmlPage serves an HTML file from its row or its stored obj
   assert.equal(await service.getHtmlPage({ fileId: 'text', userId: 'user_1' }), null)
   assert.equal(await service.getHtmlPage({ fileId: 'missing', userId: 'user_1' }), null)
 })
+
+test('getUploadSource gives an address or inline text, and refuses what a web page should not get', async () => {
+  const source = (file: Record<string, unknown> | null) => createService(createRepository({
+    async getFile() { return file as never },
+  }), createStorage({ async generatePresignedDownloadUrl(key: string) { return `https://r2.example.com/${key}` } }))
+    .getUploadSource({ fileId: 'file_1', userId: 'user_1', maximumBytes: 1_000 })
+  const row = { userId: 'user_1', name: 'a.pdf', type: 'file', mimeType: 'application/pdf' }
+  const key = 'users/user_1/files/a.pdf'
+  assert.deepEqual(await source({ ...row, r2Key: key, sizeBytes: 10 }), { name: 'a.pdf', mimeType: 'application/pdf', url: `https://r2.example.com/${key}` })
+  assert.deepEqual(await source({ ...row, name: 'a.txt', mimeType: 'text/plain', content: 'h\u00e9' }),
+    { name: 'a.txt', mimeType: 'text/plain', contentsBase64: Buffer.from('h\u00e9').toString('base64') })
+  for (const refused of [
+    null, { ...row, type: 'folder' }, { ...row, kind: 'note', content: 'x' }, { ...row },
+    { ...row, r2Key: key, sizeBytes: 2_000 }, { ...row, r2Key: 'users/someone_else/files/a.pdf' },
+  ]) assert.ok('error' in await source(refused), JSON.stringify(refused))
+})
