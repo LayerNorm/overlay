@@ -186,7 +186,10 @@ test('stream blocks stay sequential, update tools in place and hold incomplete M
 })
 
 test('assistant shows exactly one bottom mark while active, none when settled or errored', () => {
-  const { MessageBubble } = load('components/chat/MessageBubble.tsx', ui)
+  const { MessageBubble } = load('components/chat/MessageBubble.tsx', {
+    ...ui,
+    './ToolCallViews': { ToolCallGroup: 'ToolCallGroup' },
+  })
   for (const blocks of [undefined, [], [{ kind: 'text', text: 'First.\n\nPartial' }]]) {
     const message = { id: 'a', role: 'assistant', content: 'First.\n\nPartial', blocks, responses: [{ content: 'First.\n\nPartial', isLoading: true }] }
     const active = nodes(MessageBubble({ message, theme: {} }))
