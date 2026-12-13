@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Sign-in redirects now only accept paths on Overlay's own origin, so crafted links with backslashes can no longer send users to other sites after sign-in.
+
 - Local threads stop showing a spinner when a tool needs a decision or the reply has ended. Failed, denied and interrupted calls explain what happened below the reply.
 
 - Local threads now show Approve and Deny when an agent asks to create another agent or use another dynamically loaded tool. Pending requests reappear when you reopen the thread.
