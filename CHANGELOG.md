@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Local threads now show Approve and Deny when an agent asks to create another agent or use another dynamically loaded tool. Pending requests reappear when you reopen the thread.
+
 - Simplified how the agent page checks Personal and Workspace visibility to keep the thread switch fix within the project’s size limit.
 
 - On desktop, switching between This computer and Cloud keeps the current thread visible and carries over unsent text. The agent no longer briefly appears unavailable while the new thread loads.

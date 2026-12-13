@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AbstractChat, type ChatState, type UIMessage, type UIMessageChunk } from 'ai'
 import type { DesktopBridge, Events, Input } from '@overlay/desktop-bridge'
+import { createAnswerContinuation, pendingPrivateApprovals, privateTranscript, waitsForPerson } from './private-thread-view'
 import { DesktopChatTransport, TurnNotSentError, turnInput } from './desktop-chat-transport'
 
 const user = (id: string, text = id): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text }] })
@@ -76,11 +77,11 @@ test('a turn the desktop app refuses gives its message back and stops listening'
 
 /** `useChat`'s own chat, with plain state. */
 class PlainChat extends AbstractChat<UIMessage> {
-  constructor(transport: DesktopChatTransport, onFinish: (chat: PlainChat) => void, readonly held: ChatState<UIMessage>) {
-    super({ id: thread.threadId, transport, state: held, onFinish: () => onFinish(this), onError: () => undefined })
+  constructor(transport: DesktopChatTransport, onFinish: (chat: PlainChat) => void, readonly held: ChatState<UIMessage>, sendAutomaticallyWhen?: ReturnType<typeof createAnswerContinuation>['shouldContinue']) {
+    super({ id: thread.threadId, transport, state: held, sendAutomaticallyWhen, onFinish: () => onFinish(this), onError: () => undefined })
   }
 }
-function chatFor(transport: DesktopChatTransport, messages: UIMessage[] = []) {
+function chatFor(transport: DesktopChatTransport, messages: UIMessage[] = [], continuation?: ReturnType<typeof createAnswerContinuation>) {
   const held: ChatState<UIMessage> = {
     status: 'ready', error: undefined, messages,
     pushMessage: (message) => { held.messages = [...held.messages, structuredClone(message)] },
@@ -88,7 +89,7 @@ function chatFor(transport: DesktopChatTransport, messages: UIMessage[] = []) {
     replaceMessage: (index, message) => { held.messages = held.messages.with(index, structuredClone(message)) },
     snapshot: value => structuredClone(value),
   }
-  return new PlainChat(transport, chat => transport.continueReply(chat.resumeStream), held)
+  return new PlainChat(transport, chat => transport.continueReply(chat.resumeStream), held, continuation?.shouldContinue)
 }
 const settled = () => new Promise(resolve => setTimeout(resolve, 10))
 const text = (value: string): UIMessageChunk[] => [
@@ -147,4 +148,30 @@ test('an error in a later part is shown, with the parts before it kept', async (
   await settled()
   assert.deepEqual([chat.status, chat.error?.message], ['error', 'Less than 2% of the workspace budget is left.'])
   assert.equal(chat.messages[1]!.id, 'a1')
+})
+
+test('a saved dynamic create_agent request waits for a decision and resumes once with only that decision', async () => {
+  for (const approved of [true, false]) {
+    const app = desktop()
+    const continuation = createAnswerContinuation()
+    const input = { name: 'Example agent' }
+    const reply: UIMessage = {
+      id: 'reply', role: 'assistant', parts: [{ type: 'step-start' }, {
+        type: 'dynamic-tool', toolName: 'create_agent', toolCallId: 'call', input,
+        state: 'approval-requested', approval: { id: 'decision' },
+      }],
+    }
+    const chat = chatFor(transportFor(app.bridge, true), [user('u'), reply], continuation)
+    assert.deepEqual(pendingPrivateApprovals(reply), [{ id: 'decision', toolName: 'create_agent', input }])
+    assert.equal(privateTranscript(chat.messages, false).at(-1)?.waiting, true)
+    assert.equal(app.calls.length, 0)
+    continuation.answered()
+    await chat.addToolApprovalResponse({ id: 'decision', approved })
+    await settled()
+    assert.equal(waitsForPerson(chat.messages.at(-1)!), false)
+    assert.deepEqual(app.calls.map(call => call.input.input), [{ approvals: [{ id: 'decision', approved }] }])
+    app.end('finished')
+    await settled()
+    assert.equal(app.calls.length, 1)
+  }
 })

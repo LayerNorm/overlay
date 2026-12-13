@@ -266,7 +266,10 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   once. An action denied before or after it never
   runs. Anyone who can edit a shared agent can set it to Auto, as for synced threads on this computer. In Ask,
   `computer_exec`, starting a `computer_terminal` session or typing into one, typing and keys, and clicks
-  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered. Tool names and inputs match the
+  marked `confirm` ask first (`computerToolRequiresApproval`, AI SDK tool approval); the page answers with `addToolApprovalResponse` and the turn continues once every action has an answer. Only the latest reply can be answered.
+  Use the AI SDK’s `isToolUIPart` and `getToolName` for approvals. Both named parts (`tool-*`) and
+  `dynamic-tool` parts such as `create_agent` can pause a turn, including after reopening the thread.
+  Tool names and inputs match the
   cloud computer tools so tool rows look the same.
 - **The same panel as synced threads, without its cloud conversation.** `AgentRightSidebar` gets a null
   `conversationId`, so it shows Settings, Cloud computer, Progress and Changes, and leaves out Assignments and Files,
