@@ -22,6 +22,7 @@ import { GrowthPanel } from '@/features/admin/growth/GrowthPanel'
 import { adminApi } from '@/shared/admin-api'
 import type { AdminUsageRow, AdministrativeRole } from '@/shared/admin-types'
 import { ADMIN_THEME_COOKIE, type AdminTheme } from './admin-theme'
+import { requestSignOut } from './sign-out'
 import { AdminScreen } from './AdminScreen'
 import { AuditPanel } from './audit/AuditPanel'
 import { PeoplePanel } from './people/PeoplePanel'
@@ -111,6 +112,17 @@ export function AdminConsolePage({
     return () => controller.abort()
   }, [canViewUsage])
 
+  const [signOutState, setSignOutState] = useState<'idle' | 'pending' | 'failed'>('idle')
+
+  async function signOut() {
+    setSignOutState('pending')
+    if (await requestSignOut()) {
+      window.location.replace('/sign-in')
+      return
+    }
+    setSignOutState('failed')
+  }
+
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
@@ -162,15 +174,27 @@ export function AdminConsolePage({
           >
             {theme === 'dark' ? <Sun size={16} strokeWidth={1.6} /> : <Moon size={16} strokeWidth={1.6} />}
           </IconButton>
-          <Button asChild variant="ghost" size="icon" className="admin-icon-btn">
-            <a href="/auth/sign-out" aria-label="Sign out" title="Sign out">
-              <LogOut size={16} strokeWidth={1.6} />
-            </a>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="admin-icon-btn"
+            aria-label="Sign out"
+            title="Sign out"
+            disabled={signOutState === 'pending'}
+            onClick={signOut}
+          >
+            <LogOut size={16} strokeWidth={1.6} />
           </Button>
         </div>
       </aside>
 
       <main className="admin-main">
+        {signOutState === 'failed' ? (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            Sign-out could not be confirmed. Try again before leaving this device.
+          </p>
+        ) : null}
         {section === 'growth' ? <GrowthPanel /> : null}
         {section === 'people' ? <PeoplePanel /> : null}
         {section === 'audit' ? <AuditPanel /> : null}
