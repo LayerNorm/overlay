@@ -2,13 +2,22 @@
 # Only run on a fresh, disposable signed-out emulator.
 set -euo pipefail
 package=com.layernorm.overlay_mobile
+# UIAutomator waits for idle. Use Android Reduce Motion so the sign-in
+# screen's continuous decorative animation does not prevent tree capture.
+for scale in transition_animation_scale window_animation_scale animator_duration_scale; do
+  adb shell settings put global "$scale" 0.0
+done
 failed=0
 for launch in first restart; do
   adb shell am force-stop "$package"
   adb logcat -c
-  adb shell am start -W -n "$package/.MainActivity"
+  if ! adb shell am start -W -n "$package/.MainActivity"; then
+    echo "$launch: activity start failed"
+    failed=1
+    continue
+  fi
   ready=false
-  for attempt in {1..15}; do
+  for attempt in {1..6}; do
     sleep 2
     adb shell pidof "$package" >/dev/null || break
     if adb shell uiautomator dump /sdcard/overlay.xml >/dev/null &&
