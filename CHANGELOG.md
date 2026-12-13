@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Threads running on This computer now show up as working in the sidebar and Activity. Press Enter to queue a follow-up or Cmd/Ctrl+Enter to interrupt the reply and send it next.
+
 - Error reports no longer include the access token from shared chat and file links, so people with access to error monitoring can't open shared conversations.
 
 - Local threads stop showing a spinner when a tool needs a decision or the reply has ended. Failed, denied and interrupted calls explain what happened below the reply.

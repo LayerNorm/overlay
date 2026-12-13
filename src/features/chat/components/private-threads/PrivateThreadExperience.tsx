@@ -18,6 +18,7 @@ import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalTh
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
+import { useComposerQueue, useComposerQueueControls } from '../chat/useComposerQueue'
 import { ChatComposer } from '../ChatComposer'
 import { useChatAttachments } from '../useChatAttachments'
 import { useChatMentions } from '../use-chat-mentions'
@@ -35,7 +36,7 @@ import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
-import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, waitsForPerson, withUnsavedAsk } from './private-thread-view'
 import { userMessageContent } from './private-message-files'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
@@ -134,6 +135,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))
   useEffect(() => { transport.applySettings(turnSettings) }, [transport, turnSettings])
   const [continuation] = useState(createAnswerContinuation)
+  // useChat reports transport rejection through onError and resolves sendMessage even on failure.
+  const queuedSend = useRef<{ rejection?: TurnNotSentError } | null>(null)
   const chat = useChat({
     id: threadId,
     messages: initial.messages,
@@ -142,7 +145,10 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     sendAutomaticallyWhen: continuation.shouldContinue,
     onError: (error) => {
       toast.error(error.message || 'The model call failed.')
-      if (paged && error instanceof TurnNotSentError) restoreUnsentRef.current(error.unsent)
+      if (error instanceof TurnNotSentError) {
+        if (queuedSend.current) queuedSend.current.rejection = error
+        else if (paged) restoreUnsentRef.current(error.unsent)
+      }
     },
     onFinish: () => transport.continueReply(() => resumeRef.current()),
   })
@@ -206,6 +212,60 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
   // The same @ picker as a cloud thread: people and agents, plus files, skills, apps and chats.
   const { mentions, setMentions, handleMentionsChange, mentionCategories } = useChatMentions({ activeWorkspaceId: owner.workspaceId })
+  const clearDraft = useCallback(() => {
+    setInput('')
+    setMentions([])
+    setInputRevision((value) => value + 1)
+  }, [setMentions])
+  const stopTurn = () => {
+    void stop()
+    // Also stop a turn reopened from disk or between streamed messages.
+    if (hostRunning) void bridge.call('localThreads.stop', { owner, threadId }).catch(NOOP)
+  }
+  const latest = messages.at(-1)
+  const waiting = latest?.role === 'assistant' && waitsForPerson(latest)
+  const queue = useComposerQueue({
+    scope: { workspaceId: owner.workspaceId, conversationId: `${owner.userId}:${threadId}` },
+    running,
+    ready: Boolean(turnSettings) && !waiting,
+    stop: stopTurn,
+    send: async ({ text, mentions }) => {
+      const turn = privateTurnMessage(text, [], [], mentions)
+      if (!turn || turn === 'uploading') return false
+      showLatest()
+      const attempt: { rejection?: TurnNotSentError } = {}
+      queuedSend.current = attempt
+      try {
+        await sendMessage(turn)
+      } finally {
+        queuedSend.current = null
+      }
+      if (!attempt.rejection) return true
+      // Remove the optimistic message, leaving any newer draft alone. Don't retry a saved turn.
+      const id = attempt.rejection.unsent?.id
+      try {
+        const saved = await refresh()
+        return saved.messages.some(message => message.id === id)
+      } catch {
+        setMessages(current => current.filter(message => message.id !== id))
+        return false
+      }
+    },
+  })
+  const controls = useComposerQueueControls({
+    queue, running, clearDraft,
+    readDraft: () => ({ text: input, mentions }),
+    loadDraft: draft => {
+      setInput(draft.text)
+      setMentions(draft.mentions)
+      setInputRevision(value => value + 1)
+      textareaRef.current?.focus()
+    },
+    blockedReason: () => attachedImages.length || pendingChatDocuments.length
+      ? 'Only text and mentions can wait in the queue. Send attachments when the response finishes.'
+      : null,
+    notify: message => toast.message(message),
+  })
   const send = useCallback(() => {
     if (running || !turnSettings) return
     const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments, mentions)
@@ -214,13 +274,11 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
       return
     }
     if (!turn) return
-    setInput('')
-    setMentions([])
-    setInputRevision((value) => value + 1)
+    clearDraft()
     clearAttachments()
     showLatest()
     void sendMessage(turn)
-  }, [attachedImages, clearAttachments, input, mentions, pendingChatDocuments, running, sendMessage, setMentions, showLatest, turnSettings])
+  }, [attachedImages, clearAttachments, clearDraft, input, mentions, pendingChatDocuments, running, sendMessage, showLatest, turnSettings])
   // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
   const restoreUnsent = useCallback((unsent: UIMessage | undefined) => {
     const putBack = () => {
@@ -414,12 +472,9 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
               generationChip: null, setGenerationChip: NOOP, showModeMenu: false,
               setShowModeMenu: NOOP, modeMenuRef: { current: null }, onNavigateMode: NOOP,
             }}
+            queue={controls}
             actions={{
-              onStop: () => {
-                void stop()
-                // Also when this page isn't reading the reply, or is between two messages of it.
-                if (hostRunning) void bridge.call('localThreads.stop', { owner, threadId }).catch(NOOP)
-              },
+              onStop: () => { queue.pause(); stopTurn() },
               onSend: send,
             }}
           />

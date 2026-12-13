@@ -82,7 +82,8 @@ function bundleThreadTitle(bundle: AgentBundleMap[string] | undefined, conversat
 /** Live thread lists for the agents whose rows are open. Each is its own Convex subscription. */
 function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]) {
   // Private threads come from the desktop app, never from Convex (internal/develop/private-threads.md).
-  const { threads: privateThreads } = useLocalThreadList(workspaceId)
+  const localThreads = useLocalThreadList(workspaceId)
+  const { threads: privateThreads } = localThreads
   // Synced threads from the person's other computers: readable here, and continued in the cloud.
   const copies = useQuery(api.agents.localThreadCopies.list, workspaceId ? { workspaceId } : 'skip')
   const agentIdsKey = JSON.stringify(agentIds)
@@ -134,7 +135,7 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
       threads: local.length ? [...synced, ...local].sort((a, b) => b.lastModified - a.lastModified) : synced,
     }]
   })), [copies, privateThreads, queries, results, titleOverrides])
-  return { bundles }
+  return { bundles, localThreads }
 }
 
 function useSidebarAgentDirectory(workspaceId: string | null) {
@@ -583,7 +584,7 @@ export function AgentsInlinePanel({
   useFlipReorder(listRef, sortedAgents.map((agent) => agent.id).join('|'))
   const activityAgentIds = useMemo(() => sortedAgents.map(agent => agent.id), [sortedAgents])
   const expandedIds = useMemo(() => activityOnly ? activityAgentIds.filter((id) => !activityCollapsed.has(id)) : [...expanded], [activityOnly, activityAgentIds, activityCollapsed, expanded])
-  const { bundles } = useAgentBundles(workspaceId, expandedIds)
+  const { bundles, localThreads } = useAgentBundles(workspaceId, expandedIds)
   function toggleAgent(agentId: string) {
     if (!activityOnly) { toggleExpanded(agentId, pinnedIds); return }
     setActivityCollapsed((current) => {
@@ -683,7 +684,7 @@ export function AgentsInlinePanel({
   if (loading) return <AgentsPanelSkeleton activityOnly={activityOnly} />
 
   return (
-    <AgentThreadActivityProvider workspaceId={workspaceId} agentIds={activityAgentIds}>
+    <AgentThreadActivityProvider workspaceId={workspaceId} agentIds={activityAgentIds} localThreads={localThreads}>
     <SidebarMenu ref={listRef}>
       {sortedAgents.length ? (
         [

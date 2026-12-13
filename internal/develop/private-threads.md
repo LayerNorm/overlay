@@ -142,12 +142,21 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
 - **The + menu** has attach, mention and Memory, and files can be dropped on the thread. It shows no tool requests (Web
   search, Browser), because `localThreads.send` has no field for them.
 
+## Activity and follow-ups
+
+The sidebar joins the desktop list's running IDs to this person's threads in the workspace. A running thread counts
+as working for its agent and appears in Activity, whether or not Sync is on. Synced copies alone provide no live status.
+
+Enter queues text and mentions. Cmd/Ctrl+Enter moves the draft ahead of other messages and stops the local turn.
+Dispatch waits for the host and the page to finish, including any transcript refresh after stopping. Pending questions
+and approvals hold the queue. Manual Stop pauses it. The queue stays in browser storage scoped to the workspace,
+person and thread, and drains when the thread is open.
+
 ## Not yet like a cloud thread
 
 Each is a feature to add, not a rule.
 
-- The sidebar doesn't show a thread on this computer as running or waiting for an answer, and nothing notifies.
-- A message sent while a turn runs is ignored: no queue or steer.
+- The sidebar doesn't show a thread waiting for an answer or send notifications.
 - Replies have no copy, retry, delete or branch actions.
 - Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
 - No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
