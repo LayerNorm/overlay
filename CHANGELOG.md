@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Opening a sign-in link with force=true no longer signs you out automatically. If you are already signed in, the page asks you to sign out first, and the sign-out endpoint now rejects requests from other sites.
+
 - Local threads stop showing a spinner when a tool needs a decision or the reply has ended. Failed, denied and interrupted calls explain what happened below the reply.
 
 - Local threads now show Approve and Deny when an agent asks to create another agent or use another dynamically loaded tool. Pending requests reappear when you reopen the thread.
