@@ -28,7 +28,8 @@ within the last 30 minutes; a stale session gets `recent_sign_in_required` and
 the client redirects back through WorkOS.
 Sign-out is a same-origin POST: the Origin must equal the admin origin, and
 Sec-Fetch-Site must be same-origin when sent, so cross-site links cannot sign
-operators out.
+operators out. The console sends it with fetch because the admin no-referrer
+policy makes browsers send Origin: null on form posts.
 
 ## Local development
 

@@ -85,6 +85,15 @@ function navGroups(permissions: ReturnType<typeof permissionsFor>): { label: str
   return groups.filter((group) => group.items.length > 0)
 }
 
+async function signOut() {
+  await fetch('/auth/sign-out', {
+    credentials: 'same-origin',
+    method: 'POST',
+    redirect: 'manual',
+  }).catch(() => undefined)
+  window.location.assign('/sign-in')
+}
+
 export function AdminConsolePage({
   capabilities,
   operator,
@@ -162,11 +171,17 @@ export function AdminConsolePage({
           >
             {theme === 'dark' ? <Sun size={16} strokeWidth={1.6} /> : <Moon size={16} strokeWidth={1.6} />}
           </IconButton>
-          <form method="post" action="/auth/sign-out" className="contents">
-            <Button type="submit" variant="ghost" size="icon" className="admin-icon-btn" aria-label="Sign out" title="Sign out">
-              <LogOut size={16} strokeWidth={1.6} />
-            </Button>
-          </form>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="admin-icon-btn"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={signOut}
+          >
+            <LogOut size={16} strokeWidth={1.6} />
+          </Button>
         </div>
       </aside>
 
