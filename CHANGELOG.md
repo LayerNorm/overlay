@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Browser QA now directs Codex, Claude and Overlay to their own Chrome extensions so permission prompts come from the agent you are using.
+
 - Desktop 0.13.0 and Overlay for Chrome 0.7.0 add a local connection between the Mac app and side panel. After updating both, review the new permission in Chrome to use it.
 
 - With updated versions of Overlay Desktop and the Chrome extension, you can start and resume Mac threads in Chrome. Local agents with browser access can use your signed-in Chrome profile after you agree in the side panel.

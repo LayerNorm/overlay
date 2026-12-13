@@ -50,7 +50,7 @@ never use real customer or workspace data.
 ## Making a feature mockup
 
 A new feature mockup is one standalone `.html` file in this folder. Open the
-canonical mockup in Claude in Chrome and copy its shell, navigation, framing,
+canonical mockup with your agent’s Chrome extension (see `AGENTS.md`) and copy its shell, navigation, framing,
 spacing, typography and light/dark tokens; change only the proposed feature.
 Compare desktop and narrow layouts in both themes before sharing. The
 `overlay-app/features/` patch bundles below are older mockups; don't start new

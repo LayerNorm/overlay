@@ -5,7 +5,9 @@ description: "How coding agents use agent-browser to test code changes in a real
 
 # Browser Testing with agent-browser
 
-This document explains how coding agents (Devin, Codex, Claude Code, Windsurf, etc.) use
+For local browser QA, use the extension matching the active agent. Codex uses Codex for Chrome, Claude uses Claude for Chrome, and Overlay uses Overlay for Chrome. Never switch agents to work around a permission prompt.
+
+The instructions below explain how other agents use
 [agent-browser](https://github.com/vercel-labs/agent-browser) to verify code changes in a
 real browser. It covers installation, authentication, workflow patterns, and gotchas.
 
