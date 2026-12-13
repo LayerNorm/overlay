@@ -7,7 +7,7 @@ import { toast } from '@overlay/ui/primitives'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import { useLocalThreadOwner, useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
-import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { useThreadDesktop } from '@/components/desktop/DesktopProvider'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { newPrivateThreadId } from '@/shared/agents/private-threads'
 import { threadWorkErrorText } from '@/shared/agents/thread-work'
@@ -29,7 +29,7 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined) {
   const markMoved = useMutation(api.agents.threadMoves.moveToComputer)
   const startCopy = useMutation(api.agents.localThreadCopies.start)
   const setFilesFolder = useMutation(api.agents.localThreadCopies.setFilesFolder)
-  const desktop = useDesktopBridge()
+  const desktop = useThreadDesktop()
   const canMove = Boolean(desktop?.info.capabilities.includes('threadMoves'))
   const [switching, setSwitching] = useState(false)
   // Read through a ref so the callbacks stay stable while a switch runs.

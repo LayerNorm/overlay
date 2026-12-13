@@ -1,3 +1,4 @@
+import { connectDesktop, disconnectDesktop } from './desktop'
 import { APP_ORIGIN } from '../config'
 import { CONSENT_VERSION, hasConsent } from '../consent'
 import type { BrowserState } from '../messages'
@@ -94,6 +95,7 @@ export async function disableBrowser(byPerson = false): Promise<void> {
   connecting = null
   lastError = undefined
   online = false
+  disconnectDesktop()
   loop?.abort()
   loop = null
   await writeLocal({ connection: null, ...(byPerson ? { turnedOff: true } : {}) })
@@ -162,6 +164,7 @@ async function run(signal: AbortSignal): Promise<void> {
         lastBeat = Date.now()
       }
       online = true
+      void connectDesktop(connection.environmentId, connection.workspaceId, signal, run => { queue = queue.then(run).catch(() => undefined) })
       failures = 0
       const calls = await client.poll(POLL_WAIT_MS, AbortSignal.any([signal, AbortSignal.timeout(POLL_WAIT_MS + 15_000)]))
       // Runs alongside the loop, which keeps this browser online while a call waits for the person.

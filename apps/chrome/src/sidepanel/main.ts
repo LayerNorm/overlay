@@ -48,3 +48,20 @@ window.addEventListener('message', (event) => {
 void readAnswer()
   .then((answer) => answer ?? requestConsent(null))
   .then(() => document.body.append(frame))
+
+// Only the exact app frame can reach the worker's local thread channel.
+let desktopPort: chrome.runtime.Port
+function connectDesktop() {
+  desktopPort = chrome.runtime.connect({ name: 'local-threads' })
+  desktopPort.onMessage.addListener(local => frame.contentWindow?.postMessage({ overlayLocal: local }, APP_ORIGIN))
+  desktopPort.onDisconnect.addListener(() => {
+    frame.contentWindow?.postMessage({ overlayLocal: { offline: true } }, APP_ORIGIN)
+    setTimeout(connectDesktop, 500)
+  })
+}
+connectDesktop()
+window.addEventListener('message', event => {
+  if (event.origin === APP_ORIGIN && event.source === frame.contentWindow && event.data?.overlayLocal) {
+    desktopPort.postMessage(event.data.overlayLocal)
+  }
+})

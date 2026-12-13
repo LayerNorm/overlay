@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys, LocalThread } from '@overlay/desktop-bridge'
 import { useOptionalAuth } from '@/contexts/AuthContext'
-import { useDesktopBridge } from './DesktopProvider'
+import { useThreadDesktop } from './DesktopProvider'
 import { mergeLocalThreads } from './local-thread-list'
 
 /**
@@ -11,13 +11,13 @@ import { mergeLocalThreads } from './local-thread-list'
  * and in a desktop app too old to run them.
  */
 export function useLocalThreadsBridge(): DesktopBridge | null {
-  const desktop = useDesktopBridge()
+  const desktop = useThreadDesktop()
   return desktop?.info.capabilities.includes('localThreads') ? desktop.bridge : null
 }
 
 /** The bridge when the desktop app reads threads in pages (`localThreadPages`), or null. */
 export function useLocalThreadPages(): DesktopBridge | null {
-  const desktop = useDesktopBridge()
+  const desktop = useThreadDesktop()
   const threads = useLocalThreadsBridge()
   return threads && desktop?.info.capabilities.includes('localThreadPages') ? threads : null
 }
@@ -41,6 +41,7 @@ export function useLocalThreadList(workspaceId: string | null | undefined): Loca
   const paged = useLocalThreadPages() !== null
   const owner = useLocalThreadOwner(workspaceId)
   const [state, setState] = useState<LocalThreadList>(NO_THREADS)
+  const [source, setSource] = useState<{ bridge: DesktopBridge; owner: LocalThreadOwner } | null>(null)
 
   useEffect(() => {
     if (!bridge || !owner) return
@@ -50,13 +51,17 @@ export function useLocalThreadList(workspaceId: string | null | undefined): Loca
     const read = async () => {
       if (!paged) {
         const all = await bridge.call('localThreads.list', { owner })
-        if (live) setState(all)
+        if (live) {
+          setSource({ bridge, owner })
+          setState(all)
+        }
         return
       }
       let after: string | undefined
       do {
         const page = await bridge.call('localThreads.list', { owner, page: after ? { after } : {} })
         if (!live) return
+        setSource({ bridge, owner })
         const start = after === undefined && !loadedAll
         setState(current => ({ threads: mergeLocalThreads(start ? [] : current.threads ?? [], page.threads), running: page.running }))
         after = page.next ?? undefined
@@ -65,7 +70,10 @@ export function useLocalThreadList(workspaceId: string | null | undefined): Loca
     }
     const refresh = () => {
       queue = queue.then(read).catch(() => {
-        if (live) setState((current) => current.threads ? current : { threads: [], running: [] })
+        if (live && !loadedAll) {
+          setSource({ bridge, owner })
+          setState({ threads: [], running: [] })
+        }
       })
     }
     refresh()
@@ -85,7 +93,7 @@ export function useLocalThreadList(workspaceId: string | null | undefined): Loca
     }
   }, [bridge, owner, paged])
 
-  return bridge && owner ? state : NO_THREADS
+  return source?.bridge === bridge && source?.owner === owner ? state : NO_THREADS
 }
 
 const NO_THREADS: LocalThreadList = { threads: null, running: [] }

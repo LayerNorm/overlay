@@ -116,7 +116,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const { localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
+  const { chromeLocal, localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
   const thisComputer = useThisComputer(owner.workspaceId)
@@ -126,8 +126,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const resolvedModel = model.resolved
   const approvalMode = privateApprovalMode(agent)
   const turnSettings = useMemo(
-    () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
-    [agent, approvalMode, fullComposer, localMcp, memoryEnabled, questions, resolvedModel],
+    () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, chromeLocal, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
+    [agent, approvalMode, fullComposer, chromeLocal, localMcp, memoryEnabled, questions, resolvedModel],
   )
   // One transport per thread; it sends with the model chosen at send time.
   const [transport] = useState(() => new DesktopChatTransport({ bridge, owner, threadId, paged }))

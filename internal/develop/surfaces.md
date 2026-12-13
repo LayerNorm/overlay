@@ -216,7 +216,7 @@ open in a new tab there.
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
-| This Mac (local computer), private threads, first-run setup | Desktop only | No | No |
+| This Mac (local computer), private threads, first-run setup | Desktop only | No | Start and resume private threads with Desktop connected on macOS. Setup stays in Desktop. |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
 | Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |

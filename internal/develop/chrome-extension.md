@@ -5,6 +5,23 @@ the desktop app loads it. Everything in the panel (sign-in, chats, agents, files
 models) is the web app; the extension adds only what a web page cannot do on its own, over a
 small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EXTENSION_PARITY_PLAN.md`.
 
+## Local threads on macOS
+
+With Desktop running and browser access enabled, the extension connects to the native host
+`works.overlay.desktop`. The worker checks the Chrome session and Desktop checks its own session and
+the online browser enrollment in that workspace. Consent version 4 explains local access. Disconnecting
+the browser ends the link. The cloud browser channel continues to work without Desktop.
+
+The panel uses the existing **Runs on** picker and sidebar. New threads default to Cloud in the panel.
+Choose this computer to run locally. Reloading reads the same thread from Desktop. Sync is optional.
+Only the app frame can reach the thread bridge. Page scripts cannot request local operations.
+The worker serializes cloud and local browser calls together so site approvals and Stop govern both.
+
+For the macOS integration test, build with `VITE_OVERLAY_APP_ORIGIN=http://localhost:4780` in
+`apps/chrome`, then run `node e2e/local-threads.mjs dist`. It uses Chrome for Testing, a temporary
+profile and database, Desktop's thread service and the installed Agent Host. Electron session, server
+and model responses are fixtures. Set `OVERLAY_QA_RESOURCES` to test another app bundle's Resources directory.
+
 ## Pieces
 
 | Piece | Where | What it does |

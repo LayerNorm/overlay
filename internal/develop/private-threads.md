@@ -15,6 +15,13 @@ thread nobody has set up, before history may have loaded, so the cloud thread is
 `agents/threads:discardEmpty`, which refuses a thread with any message or a bound automation. A refusal leaves the
 thread where it is.
 
+## Starting and resuming in Chrome
+
+On a connected Mac, Chrome uses the same Desktop service, local storage, events and approvals as
+the desktop window. The panel can select this computer before sending, and list and resume existing
+threads in the same account and workspace. It does not enable Sync. Keep the web app's thread bridge
+separate from its general Desktop context. See `chrome-extension.md` for connection and QA details.
+
 ## Harness parity
 
 Apply harness improvements to both the cloud runner and the private Agent Host. Keep shared

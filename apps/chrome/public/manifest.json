@@ -5,7 +5,7 @@
   "version": "0.6.0",
   "minimum_chrome_version": "137",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAku5JL1XaGTOrG9Ld6krsmfm4i/3u4tOAxoY3DwICZmwePba8cAv8OtjGQEbT4nJsNJit19CTLZ/casTKBjkTMfhxRCqivuRfJBwM0OIw0mUz+03hmY9AwiH/qXdnzEuLAQ3RTo4zWcPichtgar58PlLotAnQ6dOrRla9b/76lHIdCtxtPLCVLsoXpldzzdlScrph0UlXUHaUZBjMJ8Y7GK6zrW3/J1kpFGl+6kTHiU6bBc6/m3hIvOqjvML5HRPu42zfuVkN1nwqHkl5c5zhOGxR0JmV9JZTTvMhqT5yTwsLWWvnEo7SFc8DXY8EU2d90FPOBLBv0/Iredehl0U3SwIDAQAB",
-  "permissions": ["sidePanel", "scripting", "storage", "alarms", "tabGroups"],
+  "permissions": ["sidePanel", "scripting", "storage", "alarms", "tabGroups", "nativeMessaging"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js",

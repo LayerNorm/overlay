@@ -108,10 +108,10 @@ export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, onMo
   // Nothing chosen yet: a new thread in the desktop app runs on this computer.
   const untouched = Boolean(work && !work.computer && work.folders.length === 0)
   useEffect(() => {
-    if (!controls.ready || started || !desktop || !canRunHere || !untouched || movedToThisComputer.has(conversationId)) return
+    if (thisComputer.panel || !controls.ready || started || !desktop || !canRunHere || !untouched || movedToThisComputer.has(conversationId)) return
     movedToThisComputer.add(conversationId)
     onMakePrivate?.()
-  }, [canRunHere, controls.ready, conversationId, desktop, onMakePrivate, started, untouched])
+  }, [thisComputer.panel, canRunHere, controls.ready, conversationId, desktop, onMakePrivate, started, untouched])
   if (!controls.ready) return null
   const usesComputer = computer.kind === 'mac' ? controls.computerName ?? 'your computer' : null
 

@@ -62,10 +62,16 @@ personal chat while their browser is online or when they ask for "my browser" or
 older full-toolbox agents that still list the retired browser tool gain it through `LATER_GROUP_MEMBERS`; for others, turn the group on). Only the person who connected the browser can use
 it, and only for a request they sent themselves from a signed-in session. Rooms others can read, automations
 (agent-owned too), agents asked by other agents, Work tasks, Slack, API keys and outside apps cannot use it. Rooms,
-automations in chat, MCP and private threads are not offered the tool. Every call is checked again from the saved
+automations in chat, outside MCP clients and private threads are not offered the server tool. Every server call is checked again from the saved
 message or run (`browserRefusal`, `directRequestAt`); anything that cannot prove where it came from is refused. Typing, choosing, keys, uploads, and clicks and drags with
 `confirm: true` need approval when permissions are Ask. Separately, Chrome asks before each new site, and no server
 setting skips that.
+
+Local threads with the Your browser grant use `OverlayChrome__chrome_browser` over the Agent Host’s
+local MCP transport. Desktop binds the tool to one turn and one connected profile. It omits it on
+ambiguous connections or when all 20 server slots are used. Ask mode asks for every call. Tab and
+element actions use the extension's normal site permissions. Screenshots, drag and uploads are not
+offered locally.
 
 When `local` can't be used, the tool result says why so the agent can tell the
 user what to change: the Mac is offline (with when it last checked in; the

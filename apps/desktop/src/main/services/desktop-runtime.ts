@@ -13,6 +13,8 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import { startChromeLocal, chromeLocal } from './chrome-local'
+import { resolveEmbeddedHostRuntime } from './embedded-host-config'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { autoUpdater } from 'electron-updater'
@@ -417,6 +419,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'localComputer' || process.platform === 'darwin') &&
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'localSetup' || process.platform === 'darwin') &&
+        (capability !== 'chromeLocal' || Boolean(chromeLocal)) &&
         (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
         (capability !== 'localThreadPages' || (process.platform === 'darwin' && privateThreadsService.supportsPages())) &&
         (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
@@ -661,6 +664,17 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   }
 }
 export function registerDesktopRuntime(): void {
+  const runtime = resolveEmbeddedHostRuntime({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() })
+  if (process.platform === 'darwin' && runtime && privateThreadsService.supportsLocalMcp() && (app.isPackaged || process.env.OVERLAY_CHROME_LOCAL_DEV === '1')) {
+    const origin = getWebShellOrigin()
+    startChromeLocal({
+      node: runtime.nodePath, home: app.getPath('home'), origin,
+      info: async () => handlers.handshake(undefined),
+      dispatch: async (method, input) => handlers[method](input as never),
+      fetch: (url, init) => session.fromPartition(WEB_SHELL_PARTITION).fetch(url, init)
+    })
+    app.once('will-quit', () => chromeLocal?.close())
+  }
   try {
     if (existsSync(settingsPath())) {
       const saved = JSON.parse(readFileSync(settingsPath(), 'utf8'))

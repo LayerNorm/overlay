@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys } from '@overlay/desktop-bridge'
-import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { useThreadDesktop } from '@/components/desktop/DesktopProvider'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { isSoloWorkspace } from '@/shared/workspaces/solo-workspace'
@@ -88,7 +88,7 @@ export function usePrivateModel(
 ) {
   const keyModels = useKeyModels(bridge, keys)
   const billing = useLiveWorkspaceBilling(workspaceId)
-  const relay = useDesktopBridge()?.info.capabilities.includes('modelRelay') ?? false
+  const relay = useThreadDesktop()?.info.capabilities.includes('modelRelay') ?? false
   const catalog = getModel(agentModelId)
   const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
   // The catalog also holds the person's own connections, which Overlay's models can't run.
