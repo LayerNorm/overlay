@@ -4,6 +4,12 @@ Agent threads use a flush sidebar layout. Each row reserves a 24px icon box
 aligned with the agent avatar, including rows without a current activity icon.
 Archive and delete remain separate actions; PR buttons do not navigate the thread.
 
+## Local tool status
+
+Only an active turn can show a running tool. A pending approval replaces the tool spinner with the
+decision row. Show a denial, a final tool error or a missing result outside collapsed work so the
+person can see why a reply ended. An interrupted action might already have had effects.
+
 ## Pull requests
 
 Only sidebar thread rows render `ThreadPullRequests`. Its popover lists

@@ -175,3 +175,14 @@ test('a saved dynamic create_agent request waits for a decision and resumes once
     assert.equal(app.calls.length, 1)
   }
 })
+
+test('a failed turn without host error details still leaves the chat in an error state', async () => {
+  const app = desktop()
+  const chat = chatFor(transportFor(app.bridge, true))
+  const sent = chat.sendMessage({ text: 'Go' })
+  await settled()
+  app.end('error')
+  await sent
+  assert.equal(chat.status, 'error')
+  assert.match(chat.error?.message ?? '', /without reporting a reason/)
+})
