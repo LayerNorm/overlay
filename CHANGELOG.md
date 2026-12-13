@@ -4,8 +4,6 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- The admin console now signs out with a same-origin POST, so a link on another site can no longer sign an operator out.
-
 - Local threads stop showing a spinner when a tool needs a decision or the reply has ended. Failed, denied and interrupted calls explain what happened below the reply.
 
 - Local threads now show Approve and Deny when an agent asks to create another agent or use another dynamically loaded tool. Pending requests reappear when you reopen the thread.
@@ -13,6 +11,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Simplified how the agent page checks Personal and Workspace visibility to keep the thread switch fix within the project’s size limit.
 
 - On desktop, switching between This computer and Cloud keeps the current thread visible and carries over unsent text. The agent no longer briefly appears unavailable while the new thread loads.
+
+- The admin console now signs out with a same-origin POST, so a link on another site can no longer sign an operator out.
 
 - Browser QA now directs Codex, Claude and Overlay to their own Chrome extensions so permission prompts come from the agent you are using.
 

@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const response = NextResponse.redirect(new URL('/sign-in', request.nextUrl.origin), 303)
+  const response = new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   response.headers.append('Set-Cookie', clearSessionCookie())
   return response
 }

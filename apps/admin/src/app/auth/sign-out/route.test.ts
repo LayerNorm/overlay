@@ -29,15 +29,15 @@ test('POST without an Origin is forbidden without clearing the session cookie', 
   assert.equal(response.headers.get('set-cookie'), null)
 })
 
-test('same-origin POST redirects and clears the session cookie', async () => {
+test('same-origin POST confirms sign-out and clears the session cookie', async () => {
   const response = await POST(request({
     origin: 'https://admin.example.invalid',
     'sec-fetch-site': 'same-origin',
   }))
   const setCookie = response.headers.get('set-cookie') ?? ''
 
-  assert.equal(response.status, 303)
-  assert.match(response.headers.get('location') ?? '', /\/sign-in$/)
+  assert.equal(response.status, 204)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.match(setCookie, /__Host-overlay_admin_session=/)
   assert.match(setCookie, /Max-Age=0/)
 })
