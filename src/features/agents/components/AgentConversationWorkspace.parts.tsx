@@ -7,8 +7,12 @@ import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
 import { AgentEditorPage } from './AgentEditorPage'
-import { agentsForMode } from '@/shared/agents/last-agent-by-workspace'
+import { agentModeForViewer, agentsForMode } from '@/shared/agents/last-agent-by-workspace'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
+
+export function requestedAgentScope(agent: WorkspaceAgentDirectoryItem | null, viewerPrincipalId: string | null) {
+  return agent ? agentModeForViewer(agent, viewerPrincipalId) : null
+}
 
 export function AgentEditorPanel({
   mode,

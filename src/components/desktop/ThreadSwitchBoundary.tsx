@@ -70,3 +70,7 @@ export function ThreadSwitchBoundary({ id, children, available }: {
     </BeginSwitch.Provider>
   )
 }
+
+export function threadSwitchView(id: string | null, view: ReactNode, available = true) {
+  return id ? <ThreadSwitchBoundary id={id} available={available}>{view}</ThreadSwitchBoundary> : view
+}

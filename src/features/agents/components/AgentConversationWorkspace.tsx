@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
-import { ThreadSwitchBoundary } from '@/components/desktop/ThreadSwitchBoundary'
+import { threadSwitchView } from '@/components/desktop/ThreadSwitchBoundary'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
@@ -15,7 +15,6 @@ import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { ChatFilesProvider, useChatFilesHost, type ChatFilesHost } from '@overlay/chat-react'
 import {
-  agentModeForViewer,
   agentsForMode,
   clearAgentOpened,
   pickAgentToOpen,
@@ -36,7 +35,7 @@ import { useAgentThreadScope } from '../lib/use-agent-thread-scope'
 import { usePanelScope } from '@/hooks/use-panel-scope'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
-import { AgentDirectoryScreen, AgentEditorPanel, AgentSettingsButton } from './AgentConversationWorkspace.parts'
+import { requestedAgentScope, AgentDirectoryScreen, AgentEditorPanel, AgentSettingsButton } from './AgentConversationWorkspace.parts'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import type { PrivateThreadPanel } from '@/features/chat/components/private-threads/PrivateThreadExperience'
@@ -185,14 +184,6 @@ function useAgentAutoOpen(args: {
     })()
     return () => { cancelled = true; attemptedAgentRef.current = null; onResolvingChange(false) }
   }, [conversationId, activeWorkspaceId, agentId, directory, viewerPrincipalId, scope, buildHref, retryCount, resolveLatestActivity, router, onResolvingChange, onError])
-}
-
-function requestedAgentScope(
-  agent: WorkspaceAgentDirectoryItem | null,
-  viewerPrincipalId: string | null,
-): PanelScope | null {
-  if (!agent) return null
-  return agentModeForViewer(agent, viewerPrincipalId)
 }
 
 function useRequestedAgentScopeRedirect(args: {
@@ -451,11 +442,8 @@ function AgentConversationWorkspaceContent() {
       />
     )
   }
-  const threadView = (view: ReactNode, available = true) => requestedThreadId
-    ? <ThreadSwitchBoundary id={requestedThreadId} available={available}>{view}</ThreadSwitchBoundary>
-    : view
   if (detailState === 'pending') return <ConversationRouteSkeleton />
-  if (threadScope.pending) return threadView(<ConversationRouteSkeleton />, false)
+  if (threadScope.pending) return threadSwitchView(requestedThreadId, <ConversationRouteSkeleton />, false)
 
   const agentSidebar = agentId && panel.open ? (
     <AgentRightSidebar
@@ -507,10 +495,10 @@ function AgentConversationWorkspaceContent() {
       onRightPanelClose: closeRightSidebar,
     },
   })
-  if (privateThread) return threadView(<ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>)
+  if (privateThread) return threadSwitchView(requestedThreadId, <ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>)
 
   if (conversationId && threadScope.allowed) {
-    return threadView(
+    return threadSwitchView(requestedThreadId,
       <>
         <ChatFilesProvider value={filesHost}>
         <DirectMessageExperience
@@ -533,7 +521,7 @@ function AgentConversationWorkspaceContent() {
     )
   }
 
-  return threadView(
+  return threadSwitchView(requestedThreadId,
     <>
       <AgentDirectoryScreen
         loadingView={<ConversationRouteSkeleton label="Opening your agent" />}
