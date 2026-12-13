@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- A failed synced-thread lookup no longer takes over the workspace. If a page can’t load, web and desktop now offer a full reload without showing internal errors.
+
 - Local threads now keep draft recovery and queue controls in one composer hook so a refused follow-up can return to the queue without replacing a newer draft.
 
 - Threads running on This computer now show up as working in the sidebar and Activity. Press Enter to queue a follow-up or Cmd/Ctrl+Enter to interrupt the reply and send it next.

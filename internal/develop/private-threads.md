@@ -144,6 +144,8 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
 
 ## Activity and follow-ups
 
+Synced-copy subscriptions wait for authenticated access. A sidebar lookup failure leaves local and cloud rows available with a short notice until the subscription recovers. Show “Not synced” only after the list confirms it.
+
 The sidebar joins the desktop list's running IDs to this person's threads in the workspace. A running thread counts
 as working for its agent and appears in Activity, whether or not Sync is on. Synced copies alone provide no live status.
 

@@ -2,7 +2,8 @@
 import { Button } from '@overlay/ui/primitives'
 
 import { useEffect } from 'react'
-import { AlertCircle, RefreshCw } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
+import { ReloadButton } from '../../_components/ReloadOverlay'
 
 export function AppRouteErrorState({
   error,
@@ -28,18 +29,12 @@ export function AppRouteErrorState({
         </div>
         <h2 className="text-base font-medium text-(--foreground)">{title}</h2>
         <p className="mt-2 text-sm text-(--muted)">
-          The route failed while loading. Retry the segment without leaving the app.
+          Please try again. If the page still won’t open, reload Overlay.
         </p>
-        <p className="mt-2 break-words font-mono text-xs text-(--muted)">
-          {error.digest ? `Reference ${error.digest}` : error.message}
-        </p>
-        <Button variant="primary" size="md" className="mt-5"
-          type="button"
-          onClick={reset}
-        >
-          <RefreshCw size={14} strokeWidth={1.8} />
-          Retry
-        </Button>
+        <div className="mt-5 flex items-center gap-2">
+          <Button variant="outline" onClick={reset}>Try again</Button>
+          <ReloadButton />
+        </div>
       </div>
     </div>
   )

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useMutation, usePaginatedQuery, useQuery } from 'convex/react'
+import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
 import { Cloud, Laptop } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
@@ -36,7 +36,9 @@ export function SyncedThreadCopy({ workspaceId, threadId, agent, headerActions, 
   /** Shown when the thread isn't synced. */
   fallback: ReactNode
 }) {
-  const copy = useQuery(api.agents.localThreadCopies.forThread, { workspaceId, localThreadId: threadId })
+  const { isAuthenticated, isLoading } = useConvexAuth()
+  const copy = useQuery(api.agents.localThreadCopies.forThread,
+    isAuthenticated && !isLoading ? { workspaceId, localThreadId: threadId } : 'skip')
   const router = useRouter()
   const pathname = usePathname()
   const search = useSearchParams()

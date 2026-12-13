@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useConvex, useMutation, useQuery } from 'convex/react'
+import { useConvex, useConvexAuth, useMutation, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
 import { toast } from '@overlay/ui/primitives'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
@@ -71,7 +71,9 @@ export function useLocalThreadSync(args: {
 }) {
   const { bridge, owner, thread, environmentId, enabled } = args
   const workspaceId = owner.workspaceId
-  const copy = useQuery(api.agents.localThreadCopies.forThread, enabled ? { workspaceId, localThreadId: thread.id } : 'skip')
+  const { isAuthenticated, isLoading } = useConvexAuth()
+  const copy = useQuery(api.agents.localThreadCopies.forThread,
+    enabled && isAuthenticated && !isLoading ? { workspaceId, localThreadId: thread.id } : 'skip')
   const start = useMutation(api.agents.localThreadCopies.start)
   const append = useMutation(api.agents.localThreadCopies.append)
   const stop = useMutation(api.agents.localThreadCopies.stop)

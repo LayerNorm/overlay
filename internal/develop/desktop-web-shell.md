@@ -4,6 +4,8 @@ The macOS desktop loads the current server's `/app` in an Electron window, which
 Web owns routes, chat/agent execution, uploads, billing and authentication. Native
 code owns only OS integrations. There is no desktop chat pipeline or provider SDK.
 
+The shared recovery screen reloads the current document in Electron or the browser. It preserves the address and leaves the desktop process running.
+
 ## Chrome on the same Mac
 
 A packaged app with local MCP support registers a user-scoped Native Messaging host for the Overlay
