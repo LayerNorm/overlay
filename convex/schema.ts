@@ -716,6 +716,14 @@ export default defineSchema({
     .index('by_userId', ['userId'])
     .index('by_createdAt', ['createdAt']),
 
+  adminAuthStateConsumptions: defineTable({
+    stateHash: v.string(),
+    consumedAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index('by_stateHash', ['stateHash'])
+    .index('by_expiresAt', ['expiresAt']),
+
   auditEvents: defineTable({
     eventId: v.string(),
     actorType: v.union(
