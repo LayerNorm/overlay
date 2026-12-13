@@ -162,11 +162,11 @@ export function AdminConsolePage({
           >
             {theme === 'dark' ? <Sun size={16} strokeWidth={1.6} /> : <Moon size={16} strokeWidth={1.6} />}
           </IconButton>
-          <Button asChild variant="ghost" size="icon" className="admin-icon-btn">
-            <a href="/auth/sign-out" aria-label="Sign out" title="Sign out">
+          <form method="post" action="/auth/sign-out" className="contents">
+            <Button type="submit" variant="ghost" size="icon" className="admin-icon-btn" aria-label="Sign out" title="Sign out">
               <LogOut size={16} strokeWidth={1.6} />
-            </a>
-          </Button>
+            </Button>
+          </form>
         </div>
       </aside>
 

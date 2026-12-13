@@ -26,6 +26,9 @@ encrypted + HMAC signed with `ADMIN_SESSION_SECRET`, 8h absolute TTL and a 30m
 idle window (`src/server/session.ts`). Destructive mutations require a sign-in
 within the last 30 minutes; a stale session gets `recent_sign_in_required` and
 the client redirects back through WorkOS.
+Sign-out is a same-origin POST: the Origin must equal the admin origin, and
+Sec-Fetch-Site must be same-origin when sent, so cross-site links cannot sign
+operators out.
 
 ## Local development
 
