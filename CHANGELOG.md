@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Local threads now keep draft recovery and queue controls in one composer hook so a refused follow-up can return to the queue without replacing a newer draft.
+
 - Threads running on This computer now show up as working in the sidebar and Activity. Press Enter to queue a follow-up or Cmd/Ctrl+Enter to interrupt the reply and send it next.
 
 - Error reports no longer include the access token from shared chat and file links, so people with access to error monitoring can't open shared conversations.
