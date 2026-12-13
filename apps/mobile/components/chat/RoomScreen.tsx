@@ -23,7 +23,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
-import { useAndroidKeyboardVisible } from '../../hooks/useAndroidKeyboardVisible'
+import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
 import { Feather } from '@expo/vector-icons'
 import * as Clipboard from 'expo-clipboard'
 import * as ImagePicker from 'expo-image-picker'
@@ -169,7 +169,7 @@ function RoomScreenOwner({
   const { theme } = useTheme()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
-  const keyboardVisible = useAndroidKeyboardVisible()
+  const keyboardVisible = useComposerKeyboardVisible()
   const router = useRouter()
   const { openDrawer } = useDrawer()
   const { capabilities, isFeatureEnabled } = useAppSession()
@@ -846,6 +846,7 @@ function RoomScreenOwner({
           <RoomMessageItem
             view={view}
             theme={theme}
+            channel={conversationType === 'channel'}
             grouped={grouped}
             reactions={state.reactions[item.id]}
             replyCount={threadReplyCounts.get(item.id) ?? 0}
@@ -952,6 +953,7 @@ function RoomScreenOwner({
                   {withMenu(
                     rootMessage,
                     <RoomMessageItem
+                      channel={conversationType === 'channel'}
                       view={rootMessage}
                       theme={theme}
                       reactions={state.reactions[rootMessage.id]}
@@ -1111,6 +1113,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   daySeparator: {
+    minHeight: 44,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -1122,7 +1126,8 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
   },
   dayLabel: {
-    fontSize: 11,
+    fontSize: 13,
+    lineHeight: 19,
     fontWeight: '600',
   },
   rootMessageWrap: {

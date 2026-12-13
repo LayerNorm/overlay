@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- On iOS, slide to approve a proposed task and find agent threads in the More menu. Chat input now grows as you type, channel messages leave room for timestamps, and Files and the Agents header are easier to scan.
+
 - Overlay for Chrome 0.6.0: the side panel now belongs to the tab you opened it on instead of showing beside every tab, and agreeing on its first screen connects Chrome for agents, so they no longer say it is offline while you are using it. Agents can open a site in the new tab you are on, and any tab they work in shows a labeled tab group and a border with Stop.
 - The privacy policy (version 2026-12-12) now says that agents can use the tab you are on, take pictures of pages with private fields covered, and upload a file when you ask.
 - Agents can now use the Chrome tab you're on, see pages through screenshots, click at a position, drag and drop, and upload an Overlay file, so charts, canvases and "do this on this page" work. This needs extension 0.5.0 or later.

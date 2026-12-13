@@ -167,7 +167,13 @@ the hybrid. Signed desktop releases install without a restored cache.
   routes. Loading states use `components/ui/Skeleton.tsx` (React Native screens) or
   `components/ui/FormSkeleton.tsx` (SwiftUI forms), not spinners or "Loading…" text.
 - **Mobile agent threads** are one tap from the Agents tab: each agent row has a threads button, and touching and
-  holding any agent opens the same Threads sheet as inside a thread.
+  holding any agent opens the same sheet as **More → Threads** inside a thread.
+- **Mobile proposals** show the agent’s reason and a slide-to-approve control on editable, unarchived proposals.
+  Approval updates the task to Todo with the revision the person saw. The existing assignment flow starts the
+  agent and respects scheduled starts. A cancelled gesture leaves the proposal unchanged.
+- **Mobile channels** align both sides in a single column and keep timestamps separate from message text.
+  Personal chats keep keyboard focus after send. The composer grows to 150 points before scrolling.
+- **Mobile Files** uses a single list with folders first, then recent files. Long press opens the file menu.
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
   exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a

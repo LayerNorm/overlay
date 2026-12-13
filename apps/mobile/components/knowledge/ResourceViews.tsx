@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FileContextMenu, type FileActions } from './FileActions'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { Stack } from 'expo-router'
-import { ActivityIndicator, AppState, Image, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import {
   AtSign,
   Bell,
@@ -480,7 +480,10 @@ export function FilesBrowser({
 }) {
   const [inlineQuery, setQuery] = useState('')
   const { width } = useWindowDimensions()
-  const cardWidth = (width - 40 - 12) / 2
+  const counts = new Map<string, number>()
+  for (const file of files) {
+    if (file.parentId) counts.set(file.parentId, (counts.get(file.parentId) ?? 0) + 1)
+  }
   const withMenu = (file: KnowledgeFile, rowWidth: number, open: () => void, node: React.ReactElement) =>
     actions ? (
       <FileContextMenu key={file._id} file={file} files={files} actions={actions} width={rowWidth} onOpen={open}>
@@ -515,48 +518,55 @@ export function FilesBrowser({
           Back to parent
         </Button>
       ) : null}
-      {folders.length ? (
-        <>
-          <ResourceLabel theme={theme}>Folders</ResourceLabel>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-            {folders.map((folder) => withMenu(folder, cardWidth, () => { setQuery(''); onFolder(folder._id) },
+      {[
+        { label: 'Folders', rows: folders, folder: true },
+        { label: query.trim() ? 'Results' : 'Recent', rows: recent, folder: false },
+      ].map(({ label, rows, folder }) => rows.length ? (
+        <View key={label}>
+          <Text style={{ color: theme.foreground, fontWeight: '700', fontSize: 21, marginTop: 16, marginBottom: 6 }}>
+            {label}
+          </Text>
+          {rows.map((file, index) => {
+            const count = counts.get(file._id) ?? 0
+            const Icon = folder ? Folder : file.kind === 'note' ? FileText : File
+            const open = () => {
+              if (!folder) return onOpen(file)
+              setQuery('')
+              onFolder(file._id)
+            }
+            return withMenu(file, width - 40, open,
               <Pressable
-                key={folder._id}
+                key={file._id}
                 accessibilityRole="button"
-                accessibilityLabel={folder.name}
-                onPress={() => {
-                  setQuery('')
-                  onFolder(folder._id)
-                }}
-                style={{
-                  width: actions ? cardWidth : '48%',
-                  minHeight: 118,
-                  backgroundColor: theme.surfaceMuted,
-                  borderWidth: 1,
-                  borderColor: theme.surfaceMuted,
-                  borderRadius: 10,
-                  padding: 16,
-                  gap: 10,
-                }}
+                accessibilityLabel={file.name}
+                onPress={open}
+                style={({ pressed }) => ({
+                  flexDirection: 'row', alignItems: 'center', gap: 14,
+                  backgroundColor: pressed ? theme.surfaceMuted : theme.background,
+                })}
               >
-                <Folder size={23} color={theme.muted} />
-                <T style={{ color: theme.foreground, fontSize: 14, fontFamily: 'GeistMedium' }}>
-                  {folder.name}
-                </T>
-                <T style={{ color: theme.muted, fontSize: 11 }}>
-                  {(() => {
-                    const count = files.filter((file) => file.parentId === folder._id).length
-                    return `${count} ${count === 1 ? 'file' : 'files'}`
-                  })()}
-                </T>
+                <Icon size={30} strokeWidth={1.5} color={folder ? '#3287ea' : theme.muted} fill={folder ? '#3287ea' : 'none'} />
+                <View style={{
+                  flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10,
+                  minHeight: 60, paddingVertical: 10,
+                  borderBottomWidth: index === rows.length - 1 ? 0 : StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.border,
+                }}>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text numberOfLines={1} ellipsizeMode="middle" style={{ color: theme.foreground, fontSize: 17 }}>
+                      {file.name}
+                    </Text>
+                    <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>
+                      {folder ? `${count} ${count === 1 ? 'item' : 'items'}` : fileSubtitle(file)}
+                    </Text>
+                  </View>
+                  <ChevronRight size={16} color={theme.mutedLight} />
+                </View>
               </Pressable>,
-            ))}
-          </View>
-        </>
-      ) : null}
-      {recent.length ? (
-        <ResourceLabel theme={theme}>{query.trim() ? 'Results' : 'Recent'}</ResourceLabel>
-      ) : null}
+            )
+          })}
+        </View>
+      ) : null)}
       {!visible.length ? (
         query.trim() ? (
           <ResourceState theme={theme} empty="No matching files" />
@@ -569,16 +579,6 @@ export function FilesBrowser({
           />
         )
       ) : null}
-      {recent.map((file) => withMenu(file, width - 40, () => onOpen(file),
-        <ResourceRow
-          key={file._id}
-          theme={theme}
-          icon={file.kind === 'note' ? FileText : File}
-          title={file.name}
-          subtitle={fileSubtitle(file)}
-          onPress={() => onOpen(file)}
-        />,
-      ))}
     </>
   )
 }

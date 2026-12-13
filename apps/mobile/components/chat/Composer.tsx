@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Keyboard,
   StyleSheet,
   Text,
   TextInput,
@@ -159,8 +158,6 @@ export function Composer(props: ComposerProps): React.ReactElement {
     mentionInsertStyle = 'chip',
     showToolsButton = true,
   } = props
-
-  const [composerFocused, setComposerFocused] = useState(false)
 
   // ── Mention search (inline dropdown above composer) ─────────────────────────
   const mentionQuery = useMemo(() => trailingMentionQuery(inputValue), [inputValue])
@@ -409,8 +406,8 @@ export function Composer(props: ComposerProps): React.ReactElement {
           ref={inputRef}
           value={inputValue}
           onChangeText={onChangeInput}
-          onFocus={() => setComposerFocused(true)}
-          onBlur={() => setComposerFocused(false)}
+          textAlignVertical="top"
+          submitBehavior="newline"
           placeholder={
             placeholder ??
             (isTemporary ? 'Temporary chat — nothing is saved' : 'Ask anything')
@@ -430,9 +427,9 @@ export function Composer(props: ComposerProps): React.ReactElement {
                 accessibilityRole="button"
                 accessibilityLabel={`Model, ${modelLabel ?? 'Auto'}`}
                 onPress={onModel}
-                style={[styles.chip, { borderColor: theme.border }]}
+                style={[styles.chip, { flexShrink: 1, borderColor: theme.border }]}
               >
-                <Text numberOfLines={1} style={[styles.chipText, { color: theme.text, maxWidth: 120 }]}>
+                <Text numberOfLines={1} style={[styles.chipText, { color: theme.text, maxWidth: 120, flexShrink: 1 }]}>
                   {modelLabel ?? 'Auto'}
                 </Text>
                 <Image source="sf:chevron.down" style={{ width: 10, height: 10 }} contentFit="contain" tintColor={theme.muted as string} />
@@ -463,7 +460,6 @@ export function Composer(props: ComposerProps): React.ReactElement {
               if (isSending) {
                 onStop()
               } else {
-                Keyboard.dismiss()
                 onSend()
               }
             }}
@@ -658,14 +654,13 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   composerInput: {
-    fontFamily: 'Geist',
+    minHeight: 42,
+    maxHeight: 150,
     fontSize: 17,
     lineHeight: 22,
-    minHeight: 40,
-    maxHeight: 160,
-    paddingTop: 9,
-    paddingBottom: 6,
-    paddingHorizontal: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
+    paddingHorizontal: 10,
   },
   chip: {
     flexDirection: 'row',
@@ -685,9 +680,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: spacing.xs,
+    marginTop: 0,
   },
   composerLeftActions: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

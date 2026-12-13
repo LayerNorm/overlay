@@ -9,6 +9,7 @@ import {
   Host,
   Image as SwiftSymbol,
   LabeledContent,
+  RNHostView,
   Section,
   Spacer,
   Text as SwiftText,
@@ -26,6 +27,7 @@ import {
   submitLabel,
   tint,
 } from '@expo/ui/swift-ui/modifiers'
+import { ProposalSlider } from './ProposalSlider'
 import { FormSkeletonRow } from '../ui/FormSkeleton'
 import Svg, { Circle, Path } from 'react-native-svg'
 import {
@@ -626,6 +628,20 @@ export function WorkDetailView({
           <Section>
             {editableField('title')}
             {editableField('description')}
+            {editable && item.status === 'proposed' && !item.archivedAt ? (
+              <VStack spacing={12}>
+                {item.proposal?.reason ? <SwiftText modifiers={[secondary]}>{item.proposal.reason}</SwiftText> : null}
+                <HStack modifiers={[swiftFrame({ height: 52 })]}>
+                  <RNHostView>
+                    <ProposalSlider
+                      key={item.id}
+                      disabled={locked || editing !== null}
+                      onApprove={() => onPatch({ status: 'todo' })}
+                    />
+                  </RNHostView>
+                </HStack>
+              </VStack>
+            ) : null}
           </Section>
           <Section footer={message ? <SwiftText>{message}</SwiftText> : undefined}>
             {editable ? (
