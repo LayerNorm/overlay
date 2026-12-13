@@ -1,3 +1,4 @@
+import { Toolbar } from '../../../../lib/Toolbar'
 import React, { useCallback, useEffect, useState } from 'react'
 import {
   ActivityIndicator,
@@ -67,9 +68,9 @@ export default function OutputDetailScreen(): React.ReactElement {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['bottom']}>
       <Stack.Screen options={{ title: 'Output', headerLargeTitle: false }} />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Share" onPress={() => setShareOpen(true)} />
-      </Stack.Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Share" onPress={() => setShareOpen(true)} />
+      </Toolbar>
 
       <ScrollView contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.scrollContent}>

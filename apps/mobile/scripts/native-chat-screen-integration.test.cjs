@@ -134,6 +134,7 @@ Module._load = function (request, parent, isMain) {
   const filename = parent?.filename || ''
   if (request === 'react') return React
   if (request === 'react/jsx-runtime') return require('../../../node_modules/react/jsx-runtime')
+  if (filename.endsWith('/lib/promptText.tsx') && request === '../hooks/useTheme') return { useTheme }
   if (request === 'react-native') return rn
   if (request === 'expo-router') return { Stack: MockStack, useFocusEffect: focus, useRouter: () => router, useNavigation: () => navigation, useLocalSearchParams: () => React.useContext(RouteParamsContext), usePathname: () => state.pathname, useGlobalSearchParams: () => state.globalRouteParams ?? {} }
   if (filename.endsWith('/components/shell/AppShell.tsx')) {

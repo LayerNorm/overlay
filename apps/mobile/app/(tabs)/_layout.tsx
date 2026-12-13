@@ -39,7 +39,7 @@ export default function TabLayout(): React.ReactElement {
   const { width } = useWindowDimensions()
   const label = MODE_OPTIONS.find((option) => option.value === mode)?.label ?? 'Workspace'
   // iPad shows the tabs as a top bar or sidebar, where there is no circle to cover.
-  const compact = width < 700
+  const compact = Platform.OS === 'ios' && width < 700
   return (
     <View style={{ flex: 1 }}>
       {/* The bar never minimizes: minimized, it splits into the current tab and

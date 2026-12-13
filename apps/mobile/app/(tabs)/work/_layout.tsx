@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import React from 'react'
 import { Stack } from 'expo-router'
 import { useNativeHeaderOptions, useTabRootOptions } from '../../../components/navigation/nativeHeader'
@@ -7,7 +8,7 @@ export const unstable_settings = { initialRouteName: 'index' }
 // Task forms open as native sheets with their own bar (Cancel / ✓).
 const formSheet = {
   headerLargeTitle: false,
-  headerTransparent: true,
+  headerTransparent: Platform.OS === 'ios',
   contentStyle: undefined,
   presentation: 'formSheet',
   sheetGrabberVisible: true,

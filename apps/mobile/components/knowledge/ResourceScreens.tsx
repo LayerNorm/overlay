@@ -1,3 +1,5 @@
+import { promptText } from '../../lib/promptText'
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useEffect, useState } from 'react'
 import { Alert } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
@@ -74,7 +76,7 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
       ? [...files.data.filter((file) => file.parentId !== parentId), ...childRows]
       : files.data
   const newFolder = () =>
-    Alert.prompt('New folder', undefined, [
+    promptText('New folder', undefined, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Create', onPress: (value?: string) => { if (value?.trim()) void add('folder', value.trim()) } },
     ], 'plain-text')
@@ -138,20 +140,20 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
       />
       {(() => {
         const addMenu = (
-          <Stack.Toolbar.Menu icon="plus" accessibilityLabel="Add">
-            <Stack.Toolbar.MenuAction icon="doc.text" onPress={() => void add('note')}>
+          <Toolbar.Menu icon="plus" accessibilityLabel="Add">
+            <Toolbar.MenuAction icon="doc.text" onPress={() => void add('note')}>
               New note
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="folder.badge.plus" onPress={newFolder}>
+            </Toolbar.MenuAction>
+            <Toolbar.MenuAction icon="folder.badge.plus" onPress={newFolder}>
               New folder
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="square.and.arrow.up" onPress={() => void add('upload')}>
+            </Toolbar.MenuAction>
+            <Toolbar.MenuAction icon="square.and.arrow.up" onPress={() => void add('upload')}>
               Upload file
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>
+            </Toolbar.MenuAction>
+          </Toolbar.Menu>
         )
         return parentId ? (
-          <Stack.Toolbar placement="right">{addMenu}</Stack.Toolbar>
+          <Toolbar placement="right">{addMenu}</Toolbar>
         ) : (
           <TabToolbar>{addMenu}</TabToolbar>
         )

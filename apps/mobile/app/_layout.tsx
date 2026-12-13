@@ -1,3 +1,5 @@
+import { Platform } from 'react-native'
+import { PromptHost } from '../lib/promptText'
 import React, { useEffect } from 'react'
 import { View, ActivityIndicator, Alert } from 'react-native'
 import { Stack, useGlobalSearchParams } from 'expo-router'
@@ -84,7 +86,7 @@ function RootLayoutNav(): React.ReactElement {
         screenLayout={SessionScreenLayout}
         screenOptions={{
           headerShown: false,
-          headerTransparent: true,
+          headerTransparent: Platform.OS === 'ios',
           headerShadowVisible: false,
           headerLargeTitle: false,
           headerLargeStyle: { backgroundColor: 'transparent' },
@@ -187,7 +189,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'New Agent',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -201,7 +203,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'Skill',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -215,7 +217,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'MCP server',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -229,7 +231,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'Automation',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -243,7 +245,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'New message',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.7, 1],
@@ -257,7 +259,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'New channel',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.7, 1],
@@ -271,7 +273,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'Account',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.7, 1],
@@ -330,6 +332,7 @@ export default function RootLayout(): React.ReactElement {
                   <DrawerProvider>
                     <AppShell>
                       <RootLayoutNav />
+                      <PromptHost />
                     </AppShell>
                   </DrawerProvider>
                 </ModeProvider>

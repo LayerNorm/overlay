@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -53,11 +54,11 @@ function SheetForm({
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
+      <Toolbar placement="left">
+        <Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
+      </Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button
           icon="checkmark"
           variant="prominent"
           tintColor={theme.foreground as string}
@@ -65,7 +66,7 @@ function SheetForm({
           disabled={done.disabled}
           onPress={done.onPress}
         />
-      </Stack.Toolbar>
+      </Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
       </Host>

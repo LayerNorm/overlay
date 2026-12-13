@@ -170,7 +170,7 @@ test('iOS uses the canonical domain and Android keeps its configured intent filt
   const filter = config.android.intentFilters[0]
   assert.equal(filter.autoVerify, true)
   assert.ok(fs.readFileSync(path.join(root, 'ios/Overlay/Overlay.entitlements'), 'utf8').includes('applinks:overlay.works'))
-  for (const host of ['www.getoverlay.io'])
+  for (const host of ['overlay.works'])
     for (const prefix of [
       '/work',
       '/agent/',

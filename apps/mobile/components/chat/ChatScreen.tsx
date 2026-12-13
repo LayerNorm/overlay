@@ -1,3 +1,5 @@
+import { promptText } from '../../lib/promptText'
+import { Toolbar } from '../../lib/Toolbar'
 import { useHeaderHeight } from '@react-navigation/elements'
 import { TranscriptSkeleton } from '../ui/Skeleton'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -15,7 +17,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router'
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { Feather } from '@expo/vector-icons'
 import { hapticImpact } from '../../lib/haptics'
 import * as ImagePicker from 'expo-image-picker'
@@ -2213,7 +2215,7 @@ function ChatScreenOwner({
       })
   }
   const renameChat = () =>
-    Alert.prompt('Rename chat', undefined, [
+    promptText('Rename chat', undefined, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Save',
@@ -2235,7 +2237,7 @@ function ChatScreenOwner({
       if (url) await Share.share(Platform.OS === 'ios' ? { url } : { message: url })
     })
   const chatMenu = [
-    <Stack.Toolbar.MenuAction
+    <Toolbar.MenuAction
       key="temporary"
       icon={isTemporary ? 'shield.fill' : 'shield'}
       isOn={isTemporary}
@@ -2244,18 +2246,18 @@ function ChatScreenOwner({
       onPress={() => setIsTemporary((value) => !value)}
     >
       Temporary chat
-    </Stack.Toolbar.MenuAction>,
+    </Toolbar.MenuAction>,
     savedChat ? (
-      <Stack.Toolbar.Menu key="actions" inline title="">
-        <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearchOpenFor(activeChatId)}>Search in thread</Stack.Toolbar.MenuAction>
-        <Stack.Toolbar.MenuAction icon="pencil" onPress={renameChat}>Rename</Stack.Toolbar.MenuAction>
-        <Stack.Toolbar.MenuAction icon="square.and.arrow.up" subtitle="Anyone with the link can view it" onPress={shareChat}>Share link</Stack.Toolbar.MenuAction>
-        <Stack.Toolbar.MenuAction icon="archivebox" onPress={() => chatAction('Could not archive the chat', (id) => archiveConversation(id), () => void startFreshConversation())}>Archive</Stack.Toolbar.MenuAction>
-      </Stack.Toolbar.Menu>
+      <Toolbar.Menu key="actions" inline title="">
+        <Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearchOpenFor(activeChatId)}>Search in thread</Toolbar.MenuAction>
+        <Toolbar.MenuAction icon="pencil" onPress={renameChat}>Rename</Toolbar.MenuAction>
+        <Toolbar.MenuAction icon="square.and.arrow.up" subtitle="Anyone with the link can view it" onPress={shareChat}>Share link</Toolbar.MenuAction>
+        <Toolbar.MenuAction icon="archivebox" onPress={() => chatAction('Could not archive the chat', (id) => archiveConversation(id), () => void startFreshConversation())}>Archive</Toolbar.MenuAction>
+      </Toolbar.Menu>
     ) : null,
     savedChat ? (
-      <Stack.Toolbar.Menu key="danger" inline title="">
-        <Stack.Toolbar.MenuAction
+      <Toolbar.Menu key="danger" inline title="">
+        <Toolbar.MenuAction
           icon="trash"
           destructive
           onPress={() =>
@@ -2269,8 +2271,8 @@ function ChatScreenOwner({
           }
         >
           Delete
-        </Stack.Toolbar.MenuAction>
-      </Stack.Toolbar.Menu>
+        </Toolbar.MenuAction>
+      </Toolbar.Menu>
     ) : null,
   ]
 

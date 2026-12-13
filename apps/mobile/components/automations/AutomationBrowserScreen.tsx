@@ -1,6 +1,7 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useRef, useState } from 'react'
 import { createIdempotencyKey } from '@overlay/api-client'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import type { AutomationRunSummary } from '@overlay/app-core'
 import { api, type Id } from '../../services/convexClient'
 import { useLiveResource } from '../../hooks/useLiveResource'
@@ -183,13 +184,13 @@ export function AutomationBrowserScreen() {
         {error ? <ResourceState theme={theme} error={error} /> : null}
       </ResourcePage>
       {id && detail.data ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Automation options">
-            <Stack.Toolbar.MenuAction icon="pencil" onPress={() => router.push({ pathname: '/automation-edit', params: { id } })}>
+        <Toolbar placement="right">
+          <Toolbar.Menu icon="ellipsis" accessibilityLabel="Automation options">
+            <Toolbar.MenuAction icon="pencil" onPress={() => router.push({ pathname: '/automation-edit', params: { id } })}>
               Edit
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
             {detail.data.scope !== 'workspace' ? (
-              <Stack.Toolbar.MenuAction
+              <Toolbar.MenuAction
                 icon="building.2"
                 onPress={() => {
                   const automation = detail.data
@@ -205,10 +206,10 @@ export function AutomationBrowserScreen() {
                 }}
               >
                 Move to workspace
-              </Stack.Toolbar.MenuAction>
+              </Toolbar.MenuAction>
             ) : null}
-            <Stack.Toolbar.Menu inline title="">
-              <Stack.Toolbar.MenuAction
+            <Toolbar.Menu inline title="">
+              <Toolbar.MenuAction
                 icon="trash"
                 destructive
                 onPress={() =>
@@ -226,10 +227,10 @@ export function AutomationBrowserScreen() {
                 }
               >
                 Delete
-              </Stack.Toolbar.MenuAction>
-            </Stack.Toolbar.Menu>
-          </Stack.Toolbar.Menu>
-        </Stack.Toolbar>
+              </Toolbar.MenuAction>
+            </Toolbar.Menu>
+          </Toolbar.Menu>
+        </Toolbar>
       ) : null}
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
       <AutomationRunSheet

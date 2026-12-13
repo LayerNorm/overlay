@@ -1,9 +1,11 @@
+import { promptText } from '../../lib/promptText'
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useEffect, useMemo, useState } from 'react'
 import { SkeletonRows } from '../ui/Skeleton'
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
-import { Image } from 'expo-image'
-import { Stack, useRouter } from 'expo-router'
+import { Image } from '../../lib/PlatformImage'
+import { useRouter } from 'expo-router'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
@@ -112,7 +114,7 @@ export function ChatsScreen(): React.ReactElement {
     void archiveConversation(chat.id).catch(fail('Could not archive the chat', chat.id))
   }
   const rename = (chat: SidebarChat) =>
-    Alert.prompt('Rename chat', undefined, [
+    promptText('Rename chat', undefined, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Save',
@@ -160,21 +162,21 @@ export function ChatsScreen(): React.ReactElement {
   return (
     <>
       <TabToolbar>
-        <Stack.Toolbar.Menu icon="square.and.pencil" accessibilityLabel="New">
-          <Stack.Toolbar.MenuAction icon="sparkles" onPress={newChat}>
+        <Toolbar.Menu icon="square.and.pencil" accessibilityLabel="New">
+          <Toolbar.MenuAction icon="sparkles" onPress={newChat}>
             New chat
-          </Stack.Toolbar.MenuAction>
+          </Toolbar.MenuAction>
           {mode === 'workspace' ? (
-            <Stack.Toolbar.MenuAction icon="person" onPress={newMessage}>
+            <Toolbar.MenuAction icon="person" onPress={newMessage}>
               New message
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ) : null}
           {mode === 'workspace' ? (
-            <Stack.Toolbar.MenuAction icon="number" onPress={newChannel}>
+            <Toolbar.MenuAction icon="number" onPress={newChannel}>
               New channel
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ) : null}
-        </Stack.Toolbar.Menu>
+        </Toolbar.Menu>
       </TabToolbar>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"

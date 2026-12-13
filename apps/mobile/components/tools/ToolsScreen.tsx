@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as WebBrowser from 'expo-web-browser'
 import { Alert } from 'react-native'
@@ -320,13 +321,13 @@ function ScopedToolsScreen({ workspaceId, scope }: {
           },
         }}
       />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
+      <Toolbar placement="right">
+        <Toolbar.Button
           icon={tab === 'integrations' ? 'magnifyingglass' : 'plus'}
           accessibilityLabel={tab === 'skills' ? 'New skill' : tab === 'mcps' ? 'New MCP server' : 'Search all apps'}
           onPress={() => (tab === 'skills' ? router.push('/skill-edit') : tab === 'mcps' ? router.push('/mcp-edit') : void runIntegrationSearch())}
         />
-      </Stack.Toolbar>
+      </Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string)]}>
           <Section>

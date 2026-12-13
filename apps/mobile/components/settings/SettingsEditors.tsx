@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 /**
  * Settings editors: each one is its own pushed Settings screen (like the iOS
  * Settings app) with a native SwiftUI form, saved from the navigation bar.
@@ -119,8 +120,8 @@ function EditorPage({
     <>
       <Stack.Screen options={{ title }} />
       {save ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
+        <Toolbar placement="right">
+          <Toolbar.Button
             icon={save.icon ?? 'checkmark'}
             variant="prominent"
             tintColor={theme.foreground as string}
@@ -128,7 +129,7 @@ function EditorPage({
             disabled={save.disabled}
             onPress={save.onPress}
           />
-        </Stack.Toolbar>
+        </Toolbar>
       ) : null}
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>

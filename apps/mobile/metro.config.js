@@ -56,6 +56,10 @@ config.resolver.extraNodeModules = {
 
 const defaultResolveRequest = config.resolver.resolveRequest
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'android' && (moduleName === '@expo/ui/swift-ui' || moduleName === '@expo/ui/swift-ui/modifiers')) {
+    const file = moduleName.endsWith('/modifiers') ? 'modifiers.ts' : 'controls.tsx'
+    return { type: 'sourceFile', filePath: path.join(projectRoot, 'lib/android', file) }
+  }
   if (platform === 'web' && moduleName === 'katex/dist/katex.min.css') {
     const katexStylesheet = path.resolve(projectRoot, 'assets/shared-markdown-katex.generated.css')
     if (!fs.existsSync(katexStylesheet)) {

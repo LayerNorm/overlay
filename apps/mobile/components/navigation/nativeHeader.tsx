@@ -1,4 +1,6 @@
-import { Image } from 'expo-image'
+import { Toolbar } from '../../lib/Toolbar'
+import { Image } from '../../lib/PlatformImage'
+import { Platform } from 'react-native'
 import React from 'react'
 import { Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
@@ -17,7 +19,7 @@ export function useNativeHeaderOptions(): NativeStackNavigationOptions {
   const { theme } = useTheme()
   return {
     headerShown: true,
-    headerTransparent: true,
+    headerTransparent: Platform.OS === 'ios',
     headerShadowVisible: false,
     headerLargeTitleShadowVisible: false,
     headerBackButtonDisplayMode: 'minimal',
@@ -36,7 +38,7 @@ export function useNativeHeaderOptions(): NativeStackNavigationOptions {
 export function useTabRootOptions(title: string): NativeStackNavigationOptions {
   const { theme } = useTheme()
   return {
-    title: '',
+    title: Platform.OS === 'android' ? title : '',
     headerLargeTitle: false,
     unstable_headerLeftItems: () => [
       {
@@ -64,11 +66,11 @@ export function TabToolbar({ children }: { children?: React.ReactNode }) {
   const router = useRouter()
   const identity = useAccountIdentity()
   return (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={() => router.push('/search')} />
+    <Toolbar placement="right">
+      <Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={() => router.push('/search')} />
       {children}
       {/* The account button is the person's own photo (initials without one), as on web. */}
-      <Stack.Toolbar.View hidesSharedBackground>
+      <Toolbar.View hidesSharedBackground>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Account"
@@ -78,8 +80,8 @@ export function TabToolbar({ children }: { children?: React.ReactNode }) {
         >
           <UserAvatar name={identity.name} photo={identity.photo} size={32} />
         </Pressable>
-      </Stack.Toolbar.View>
-    </Stack.Toolbar>
+      </Toolbar.View>
+    </Toolbar>
   )
 }
 
@@ -87,7 +89,7 @@ export function TabToolbar({ children }: { children?: React.ReactNode }) {
  * Navigation bar for a conversation (agent thread, DM, channel, personal
  * chat): an opaque bar so the transcript and keyboard handling keep their
  * layout, with an avatar + title/subtitle in the center and actions in the
- * trailing toolbar (pass `Stack.Toolbar.*` items as children).
+ * trailing toolbar (pass `Toolbar.*` items as children).
  */
 export function ConversationHeader({
   title,
@@ -164,7 +166,7 @@ export function ConversationHeader({
           ),
         }}
       />
-      {children ? <Stack.Toolbar placement="right">{children}</Stack.Toolbar> : null}
+      {children ? <Toolbar placement="right">{children}</Toolbar> : null}
     </>
   )
 }

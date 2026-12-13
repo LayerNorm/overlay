@@ -90,3 +90,25 @@ jobs:
           name: mobile-export-diagnostics
           path: apps/mobile/dist
           if-no-files-found: ignore
+
+  android-native:
+    name: Android native debug APK
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'product/android-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-dependencies
+        with:
+          node-version: 22
+      - name: Generate Android project and compile arm64
+        env:
+          NODE_ENV: development
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          bunx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
+          test -s app/build/outputs/apk/debug/app-debug.apk

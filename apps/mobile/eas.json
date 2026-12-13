@@ -47,13 +47,28 @@
         "image": "macos-sequoia-15.6-xcode-26.2",
         "resourceClass": "m-medium"
       },
-      "bun": "1.4.5"
+      "bun": "1.4.5",
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "android-qa": {
+      "extends": "production",
+      "autoIncrement": false,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
     "production": {
       "ios": {
         "ascAppId": "6765998182"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
       }
     }
   }

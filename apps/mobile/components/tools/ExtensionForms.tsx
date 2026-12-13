@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
@@ -36,12 +37,12 @@ function SheetChrome({ title, save, children }: { title: string; save: { label: 
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="checkmark" variant="prominent" tintColor={theme.foreground as string} accessibilityLabel={save.label} disabled={save.disabled} onPress={save.onPress} />
-      </Stack.Toolbar>
+      <Toolbar placement="left">
+        <Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
+      </Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="checkmark" variant="prominent" tintColor={theme.foreground as string} accessibilityLabel={save.label} disabled={save.disabled} onPress={save.onPress} />
+      </Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
       </Host>

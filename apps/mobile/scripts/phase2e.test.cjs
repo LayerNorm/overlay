@@ -91,7 +91,8 @@ function views(h) {
     '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' },
     './FileActions': { FileContextMenu: 'FileContextMenu' },
     '../creatures/CreatureEmpty': { CreatureEmpty: 'CreatureEmpty' },
-    'expo-router': { Stack: { Toolbar: Object.assign(() => null, { Button: 'ToolbarButton' }) } },
+    'expo-router': { Stack: {} },
+    '../../lib/Toolbar': { Toolbar: Object.assign(() => null, { Button: 'ToolbarButton' }) },
   })
 }
 function backend() {

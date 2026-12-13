@@ -1,6 +1,6 @@
 import { useSwitchTint } from '../../lib/nativeControls'
 import React, { useState } from 'react'
-import { Image as RNImage, Text as RNText, ScrollView, View } from 'react-native'
+import { Image as RNImage, Platform, Text as RNText, ScrollView, View } from 'react-native'
 import { Stack } from 'expo-router'
 import {
   Button,
@@ -280,7 +280,7 @@ export function SettingsView({
           {page === 'settings' ? (
             <>
               <Section>
-                {SETTINGS_PAGES.filter(([id]) => id !== 'webhooks' || webhooks).map(([id, label, icon]) => (
+                {SETTINGS_PAGES.filter(([id]) => (id !== 'webhooks' || webhooks) && (id !== 'voice' || Platform.OS !== 'android')).map(([id, label, icon]) => (
                   <NavRow key={id} title={label} icon={icon} onPress={() => actions.navigate(id)} />
                 ))}
               </Section>

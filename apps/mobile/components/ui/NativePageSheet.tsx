@@ -1,6 +1,6 @@
 import React from 'react'
 import { Modal, Pressable, View } from 'react-native'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../hooks/useTheme'
 import { T } from '../shell/primitives'

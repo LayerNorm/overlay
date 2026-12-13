@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 /**
  * Shared room screen for DMs and channels — the mobile counterpart of web
  * `DirectMessageExperience`: persist-first sends (`addMessage` — the server
@@ -22,7 +23,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Stack, useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
 import { Feather } from '@expo/vector-icons'
 import * as Clipboard from 'expo-clipboard'
@@ -889,31 +890,31 @@ function RoomScreenOwner({
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <ChatHeader theme={theme} subtitle={headerSubtitle} title={isThread ? 'Thread' : conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : state.title || 'Direct message'} topInset={insets.top} onDrawer={openDrawer} onBack={isThread ? () => router.back() : undefined} menu={[
           isThread ? (
-            <Stack.Toolbar.MenuAction key="follow" icon={following ? 'bell.fill' : 'bell'} isOn={following} onPress={handleToggleFollow}>
+            <Toolbar.MenuAction key="follow" icon={following ? 'bell.fill' : 'bell'} isOn={following} onPress={handleToggleFollow}>
               Follow thread
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ) : null,
           isThread ? null : (
-            <Stack.Toolbar.MenuAction key="search" icon="magnifyingglass" onPress={() => setSearchOpen(true)}>
+            <Toolbar.MenuAction key="search" icon="magnifyingglass" onPress={() => setSearchOpen(true)}>
               Search in thread
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ),
-          <Stack.Toolbar.Menu key="panels" inline title="">
-            <Stack.Toolbar.MenuAction icon="person.2" subtitle={`${activeParticipants.length} member${activeParticipants.length === 1 ? '' : 's'}`} onPress={() => setParticipantsOpen(true)}>
+          <Toolbar.Menu key="panels" inline title="">
+            <Toolbar.MenuAction icon="person.2" subtitle={`${activeParticipants.length} member${activeParticipants.length === 1 ? '' : 's'}`} onPress={() => setParticipantsOpen(true)}>
               Members
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="pin" subtitle={state.pinnedIds.size > 0 ? `${state.pinnedIds.size} pinned` : undefined} onPress={() => setPinsOpen(true)}>
+            </Toolbar.MenuAction>
+            <Toolbar.MenuAction icon="pin" subtitle={state.pinnedIds.size > 0 ? `${state.pinnedIds.size} pinned` : undefined} onPress={() => setPinsOpen(true)}>
               Pinned messages
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="bookmark" subtitle={state.savedIds.size > 0 ? `${state.savedIds.size} saved` : undefined} onPress={() => setSavedOpen(true)}>
+            </Toolbar.MenuAction>
+            <Toolbar.MenuAction icon="bookmark" subtitle={state.savedIds.size > 0 ? `${state.savedIds.size} saved` : undefined} onPress={() => setSavedOpen(true)}>
               Saved messages
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>,
-          <Stack.Toolbar.Menu key="notify" inline title="">
-            <Stack.Toolbar.MenuAction icon={muted ? 'bell.slash.fill' : 'bell.slash'} isOn={muted} onPress={handleToggleMute}>
+            </Toolbar.MenuAction>
+          </Toolbar.Menu>,
+          <Toolbar.Menu key="notify" inline title="">
+            <Toolbar.MenuAction icon={muted ? 'bell.slash.fill' : 'bell.slash'} isOn={muted} onPress={handleToggleMute}>
               Mute notifications
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>,
+            </Toolbar.MenuAction>
+          </Toolbar.Menu>,
         ]} />
 
       <KeyboardAvoidingView

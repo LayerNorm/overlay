@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { List } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import type { AgentRecord } from '../../services/agentThreadService'

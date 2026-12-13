@@ -1,6 +1,7 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { Stack } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import * as WebBrowser from 'expo-web-browser'
@@ -115,16 +116,16 @@ function ActivityBody() {
   return (
     <>
       <Stack.Screen options={{ title: 'Activity' }} />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-          <Stack.Toolbar.MenuAction icon="envelope.open" disabled={!unread.length} onPress={() => void markRead(unread.map((item) => item.id))}>
+      <Toolbar placement="right">
+        <Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
+          <Toolbar.MenuAction icon="envelope.open" disabled={!unread.length} onPress={() => void markRead(unread.map((item) => item.id))}>
             Mark All as Read
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="ant" onPress={reportBug}>
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction icon="ant" onPress={reportBug}>
             Submit a Bug
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
-      </Stack.Toolbar>
+          </Toolbar.MenuAction>
+        </Toolbar.Menu>
+      </Toolbar>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}

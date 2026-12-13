@@ -1,6 +1,6 @@
 import React, { useRef } from 'react'
 import { Pressable, View, useWindowDimensions } from 'react-native'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
 import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated'

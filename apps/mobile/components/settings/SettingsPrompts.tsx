@@ -98,7 +98,7 @@ export function PushPrePrompt({
       </View>
       {denied ? (
         <T style={{ color: theme.muted, fontSize: 12, textAlign: 'center' }}>
-          Notifications are turned off for Overlay in iOS Settings.
+          Notifications are turned off for Overlay in device settings.
         </T>
       ) : null}
     </View>
