@@ -13,11 +13,11 @@ test('AWS BYOK credential store keeps identity out of secret names and rotates/d
   const store = new AwsSecretsManagerByokCredentialStore({
     send: async (command) => {
       commands.push(command)
-      if (command instanceof CreateSecretCommand) return { ARN: 'arn:aws:secretsmanager:ap-south-1:123456789012:secret:overlay/byok/opaque' }
+      if (command instanceof CreateSecretCommand) return { ARN: 'arn:aws:secretsmanager:us-east-1:123456789012:secret:overlay/byok/opaque' }
       if (command instanceof GetSecretValueCommand) return { SecretString: 'provider-test-key' }
       return {}
     },
-  }, { kmsKeyId: 'arn:aws:kms:ap-south-1:123456789012:key/customer-key', prefix: 'jpgs/overlay/byok' })
+  }, { kmsKeyId: 'arn:aws:kms:us-east-1:123456789012:key/customer-key', prefix: 'example/overlay/byok' })
 
   const credentialRef = await store.write({
     apiKey: 'provider-test-key',
@@ -30,9 +30,9 @@ test('AWS BYOK credential store keeps identity out of secret names and rotates/d
 
   const create = commands[0] as CreateSecretCommand
   const createInput = create.input
-  assert.match(createInput.Name ?? '', /^jpgs\/overlay\/byok\/[0-9a-f-]{36}$/)
+  assert.match(createInput.Name ?? '', /^example\/overlay\/byok\/[0-9a-f-]{36}$/)
   assert.equal(createInput.Name?.includes('student'), false)
-  assert.equal(createInput.KmsKeyId, 'arn:aws:kms:ap-south-1:123456789012:key/customer-key')
+  assert.equal(createInput.KmsKeyId, 'arn:aws:kms:us-east-1:123456789012:key/customer-key')
   assert.deepEqual(createInput.Tags, [
     { Key: 'managed-by', Value: 'overlay' },
     { Key: 'purpose', Value: 'byok-provider-key' },

@@ -7,7 +7,7 @@ const commands = [
   ['bun', ['run', 'check:shared-isomorphic']],
   ['bun', ['run', 'check:module-boundaries']],
   ['bun', ['run', 'check:providers']],
-  ['bun', ['run', 'test:phase6-routes']],
+  ['bun', ['run', 'test:release-gate-routes']],
   ['bun', ['run', 'typecheck']],
   ['bun', ['run', 'build']],
 ] as const
