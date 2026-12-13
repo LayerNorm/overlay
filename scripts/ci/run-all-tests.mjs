@@ -100,6 +100,11 @@ function classify(files) {
       continue
     }
 
+    if (source.includes('mock.module(')) {
+      add('tsx:module-mocks', { kind: 'tsx', cwd: '.' }, file)
+      continue
+    }
+
     // The session suite exercises React.cache inside the server-components renderer.
     if (file === 'src/server/auth/session.test.ts') {
       add('vitest:react-server', {
@@ -190,9 +195,15 @@ function commandFor(group) {
     }
   }
   env.NODE_OPTIONS = [process.env.NODE_OPTIONS, ...PRELOADS, group.reactServer ? '--conditions=react-server' : ''].filter(Boolean).join(' ')
+  const usesNodeTestModuleMocks = group.files.some(file =>
+    fs.readFileSync(path.join(root, file), 'utf8').includes('mock.module('),
+  )
   return {
     cmd: 'node',
-    argv: ['--import', 'tsx', '--test', '--test-reporter=dot', ...group.files],
+    argv: [
+      ...(usesNodeTestModuleMocks ? ['--experimental-test-module-mocks'] : []),
+      '--import', 'tsx', '--test', '--test-reporter=dot', ...group.files,
+    ],
     env,
   }
 }

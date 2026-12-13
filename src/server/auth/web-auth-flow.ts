@@ -51,8 +51,8 @@ interface WebAuthFlowProvider {
   sendPasswordResetEmail(email: string): Promise<{ success: boolean; error?: string }>
   resetPassword(token: string, newPassword: string): Promise<{ success: boolean; error?: string }>
   readEmailVerificationTicket(value: string): EmailVerificationTicket
-  verifyEmail(userId: string, code: string): Promise<{ success: boolean; error?: string }>
-  resendVerificationEmail(userId: string): Promise<{ success: boolean; error?: string }>
+  verifyEmail(email: string, code: string): Promise<{ success: boolean; error?: string }>
+  resendVerificationEmail(email: string): Promise<{ success: boolean; error?: string }>
   refreshSessionFromRefreshToken(refreshToken: string, expectedUserId?: string): Promise<AuthSession | null>
   refreshSessionFromRefreshTokenResult(
     refreshToken: string,
@@ -119,12 +119,12 @@ class WorkOsWebAuthFlowProvider implements WebAuthFlowProvider {
     return workosAuth.readEmailVerificationTicket(value)
   }
 
-  verifyEmail(userId: string, code: string): Promise<{ success: boolean; error?: string }> {
-    return workosAuth.verifyEmail(userId, code)
+  verifyEmail(email: string, code: string): Promise<{ success: boolean; error?: string }> {
+    return workosAuth.verifyEmail(email, code)
   }
 
-  resendVerificationEmail(userId: string): Promise<{ success: boolean; error?: string }> {
-    return workosAuth.resendVerificationEmail(userId)
+  resendVerificationEmail(email: string): Promise<{ success: boolean; error?: string }> {
+    return workosAuth.resendVerificationEmail(email)
   }
 
   refreshSessionFromRefreshToken(refreshToken: string, expectedUserId?: string): Promise<AuthSession | null> {

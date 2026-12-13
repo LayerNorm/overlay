@@ -61,7 +61,6 @@ type AuthorizationState = {
 type EmailVerificationTicket = {
   email: string
   expiresAt: number
-  userId: string
 }
 
 logAuthDebug('workos-auth initialized', {
@@ -225,12 +224,10 @@ export function normalizeAuthRedirect(redirectUri?: string | null): string | nul
 
 export function createEmailVerificationTicket(args: {
   email: string
-  userId: string
 }): string {
   const ticket: EmailVerificationTicket = {
-    email: args.email.trim(),
+    email: args.email.trim().toLowerCase(),
     expiresAt: Date.now() + EMAIL_VERIFICATION_TICKET_MAX_AGE_MS,
-    userId: args.userId.trim(),
   }
   return encodeSignedValue(JSON.stringify(ticket))
 }
@@ -246,14 +243,12 @@ export function readEmailVerificationTicket(
 
   try {
     const parsed = JSON.parse(decoded) as Partial<EmailVerificationTicket>
-    if (typeof parsed.userId !== 'string' || !parsed.userId.trim()) return null
     if (typeof parsed.email !== 'string' || !parsed.email.trim()) return null
-    if (typeof parsed.expiresAt !== 'number' || parsed.expiresAt < Date.now()) return null
+    if (typeof parsed.expiresAt !== 'number' || parsed.expiresAt <= Date.now()) return null
 
     return {
-      email: parsed.email.trim(),
+      email: parsed.email.trim().toLowerCase(),
       expiresAt: parsed.expiresAt,
-      userId: parsed.userId.trim(),
     }
   } catch (_error) {
     return null
@@ -464,7 +459,7 @@ export async function authenticateWithPassword(
   } catch (error: unknown) {
     const err = error as { code?: string; message?: string; rawData?: Record<string, unknown> }
     if ((err.code ?? err.rawData?.code) === 'email_verification_required') {
-      const verificationTicket = await createPendingSignInVerificationTicket(email, err.rawData)
+      const verificationTicket = createPendingSignInVerificationTicket(email)
       return {
         success: false,
         pendingEmailVerification: true,
@@ -478,23 +473,32 @@ export async function authenticateWithPassword(
 
 // The password was already accepted, so the caller may finish verifying this
 // account. WorkOS sends the code itself when it returns this error.
-async function createPendingSignInVerificationTicket(
-  email: string,
-  rawData: Record<string, unknown> | undefined,
-): Promise<string | undefined> {
+function createPendingSignInVerificationTicket(email: string): string | undefined {
   try {
-    const workos = getWorkOS(true)
-    const verificationId = typeof rawData?.email_verification_id === 'string' ? rawData.email_verification_id : ''
-    const userId = verificationId
-      ? (await workos.userManagement.getEmailVerification(verificationId)).userId
-      : (await workos.userManagement.listUsers({ email, limit: 1 })).data[0]?.id
-    if (!userId) return undefined
-    return createEmailVerificationTicket({ email, userId })
+    return createEmailVerificationTicket({ email })
   } catch (error) {
     logAuthDebug('createPendingSignInVerificationTicket failed', {
       message: error instanceof Error ? error.message : String(error),
     })
     return undefined
+  }
+}
+
+async function findUserByEmail(email: string) {
+  const normalizedEmail = email.trim().toLowerCase()
+  if (!normalizedEmail) return null
+
+  try {
+    const result = await getWorkOS(true).userManagement.listUsers({
+      email: normalizedEmail,
+      limit: 1,
+    })
+    return result.data[0] ?? null
+  } catch (error) {
+    logAuthDebug('findUserByEmail failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+    return null
   }
 }
 
@@ -524,8 +528,7 @@ export async function createUser(
       success: true,
       pendingEmailVerification: true,
       verificationTicket: createEmailVerificationTicket({
-        email: user.email,
-        userId: user.id,
+        email,
       }),
       user: {
         id: user.id,
@@ -539,7 +542,29 @@ export async function createUser(
   } catch (error: unknown) {
     const err = error as { code?: string; message?: string }
     if (err.code === 'user_already_exists') {
-      return { success: false, error: 'An account with this email already exists.' }
+      const existingUser = await findUserByEmail(email)
+      if (existingUser && !existingUser.emailVerified) {
+        try {
+          await getWorkOS(true).userManagement.sendVerificationEmail({
+            userId: existingUser.id,
+          })
+        } catch (sendError) {
+          logAuthDebug('duplicate signup verification email send failed', {
+            message: sendError instanceof Error ? sendError.message : String(sendError),
+          })
+        }
+      }
+
+      try {
+        return {
+          success: true,
+          pendingEmailVerification: true,
+          verificationTicket: createEmailVerificationTicket({ email }),
+        }
+      } catch (ticketError: unknown) {
+        const ticketErrorMessage = (ticketError as { message?: string }).message
+        return { success: false, error: ticketErrorMessage || 'Failed to create account' }
+      }
     }
     return { success: false, error: err.message || 'Failed to create account' }
   }
@@ -627,35 +652,41 @@ export async function resetPassword(
 
 // Verify email with code
 export async function verifyEmail(
-  userId: string,
+  email: string,
   code: string
 ): Promise<{ success: boolean; error?: string }> {
+  const user = await findUserByEmail(email)
+  if (!user || user.emailVerified) {
+    return { success: false, error: 'Invalid or expired verification code' }
+  }
+
   try {
     const workos = getWorkOS(true)
     await workos.userManagement.verifyEmail({
-      userId,
+      userId: user.id,
       code,
     })
     return { success: true }
-  } catch (error: unknown) {
-    const err = error as { message?: string }
-    return { success: false, error: err.message || 'Failed to verify email' }
+  } catch (_error) {
+    return { success: false, error: 'Invalid or expired verification code' }
   }
 }
 
 // Resend verification email
 export async function resendVerificationEmail(
-  userId: string
+  email: string
 ): Promise<{ success: boolean; error?: string }> {
+  const user = await findUserByEmail(email)
+  if (!user || user.emailVerified) return { success: true }
+
   try {
     const workos = getWorkOS(true)
     await workos.userManagement.sendVerificationEmail({
-      userId,
+      userId: user.id,
     })
     return { success: true }
-  } catch (error: unknown) {
-    const err = error as { message?: string }
-    return { success: false, error: err.message || 'Failed to send verification email' }
+  } catch (_error) {
+    return { success: false, error: 'Failed to send verification email' }
   }
 }
 

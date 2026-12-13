@@ -59,7 +59,6 @@ async function submitSignUpRequest({
       return { error: readAuthErrorMessage(data, 'Sign up failed') }
     }
 
-    // Store userId for verification and show verification UI
     if (typeof data.verificationTicket === 'string' && data.verificationTicket.trim()) {
       return { verificationTicket: data.verificationTicket }
     }
@@ -440,6 +439,12 @@ export function SignUpClient({
     return (
       <CheckEmailScreen
         email={email}
+        description={(
+          <>
+            If this email can be used for a new account, we sent a verification code to{' '}
+            <strong className={labelText}>{email}</strong>. Enter it below to finish signing up. If you already have an account, sign in or reset your password.
+          </>
+        )}
         verificationCode={verificationCode}
         error={error}
         verifying={verifying}
