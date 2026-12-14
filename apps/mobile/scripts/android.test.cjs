@@ -16,7 +16,7 @@ const mocks = {
   '../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
 }
 Module._load = function (name, ...args) { return mocks[name] ?? original.call(this, name, ...args) }
-const { Menu, Button, DatePicker, SecureField, Group } = require('../lib/android/controls.tsx')
+const { Menu, Button, DatePicker, SecureField, Group, Picker, Text } = require('../lib/android/controls.tsx')
 const { PromptHost, promptText } = require('../lib/promptText.tsx')
 Module._load = original
 function mount(t, element) {
@@ -38,6 +38,23 @@ test('Android nested menu: back closes one level, action closes both', t => {
   press(); press()
   assert.equal(calls, 1)
   assert.equal(dialogs().length, 0)
+})
+test('Android schedule segments expose the current choice and respect inherited disabled state', t => {
+  const { useState } = require('../../../node_modules/react')
+  function Schedule() {
+    const [selection, onSelectionChange] = useState('daily')
+    return h(Group, { disabled: selection === 'weekly' },
+      h(Picker, { selection, onSelectionChange, modifiers: [{ pickerStyle: 'segmented' }] },
+        ['interval', 'daily', 'weekly', 'monthly'].map(tag => h(Text, { key: tag, modifiers: [{ tag }] }, tag))))
+  }
+  const root = mount(t, h(Schedule))
+  const buttons = () => root.findAllByType('Pressable').map(node => node.props)
+  const selected = () => buttons().map(button => button.accessibilityState.selected)
+  assert.deepEqual(selected(), [false, true, false, false])
+  assert.ok(buttons().every(button => !button.disabled))
+  act(() => buttons()[2].onPress())
+  assert.deepEqual(selected(), [false, false, true, false])
+  assert.ok(buttons().every(button => button.disabled && button.accessibilityState.disabled))
 })
 test('Android prompt discards cancelled edits and submits only the new value', t => {
   const root = mount(t, h(PromptHost))

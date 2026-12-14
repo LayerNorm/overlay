@@ -190,7 +190,7 @@ export function ContentUnavailableView(p: Props & { description?: string }) {
     </VStack>
   )
 }
-export function Button(p: Props) {
+export function Button(p: Props & { selected?: boolean; centered?: boolean }) {
   const close = useContext(Close),
     disabled = useDisabled(p) || !p.onPress,
     m = config(p),
@@ -201,7 +201,7 @@ export function Button(p: Props) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={p.accessibilityLabel ?? m.accessibilityLabel}
-      accessibilityState={{ disabled, checked: p.isOn }}
+      accessibilityState={{ disabled, checked: p.isOn, selected: p.selected }}
       disabled={disabled}
       onPress={() => {
         if (m.menuActionDismissBehavior !== 'disabled') close?.()
@@ -211,7 +211,7 @@ export function Button(p: Props) {
         opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
         minHeight: 48,
         minWidth: 48,
-        justifyContent: content ? 'flex-start' : 'center',
+        justifyContent: content && !p.centered ? 'flex-start' : 'center',
         alignItems: 'center',
         flexDirection: 'row',
         gap: 10,
@@ -459,14 +459,18 @@ export function Picker(p: Props & { selection: unknown; onSelectionChange: (v: u
       <View
         key={i}
         style={{
-          flex: segmented ? 1 : undefined,
+          flexGrow: segmented ? 1 : undefined,
+          flexBasis: segmented ? 72 : undefined,
           backgroundColor: selected ? theme.surfaceMuted : 'transparent',
           borderRadius: 10,
-          alignItems: segmented ? 'center' : undefined,
+          borderWidth: segmented ? 1 : 0,
+          borderColor: selected ? theme.foreground : 'transparent',
         }}
       >
         <Button
           disabled={disabled}
+          centered={segmented}
+          selected={selected}
           icon={selected && !segmented ? 'checkmark' : undefined}
           onPress={() => p.onSelectionChange(value)}
         >
@@ -475,7 +479,7 @@ export function Picker(p: Props & { selection: unknown; onSelectionChange: (v: u
       </View>
     )
   })
-  if (segmented) return <View style={{ flexDirection: 'row' }}>{rows}</View>
+  if (segmented) return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>{rows}</View>
   if (m.pickerStyle === 'inline') return <VStack>{rows}</VStack>
   return (
     <Menu
