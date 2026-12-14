@@ -92,7 +92,7 @@ jobs:
           if-no-files-found: ignore
 
   android-native:
-    name: Android native debug APK
+    name: Android arm64 release bundle and split APK
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'product/android-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -103,15 +103,32 @@ jobs:
       - uses: ./.github/actions/ci-dependencies
         with:
           node-version: 22
-      - name: Generate Android project and compile arm64
+      - name: Build disposable arm64 AAB (no distribution credentials)
         env:
-          NODE_ENV: development
+          NODE_ENV: production
+          EXPO_NO_BUNDLE_SPLITTING: '1'
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
+          (cd ../.. && bun run --filter '@layernorm/overlay-agent-*' build)
+          bun run build:shared-markdown-css
           bunx expo prebuild --platform android --no-install
           cd android
-          ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
-          python3 ../scripts/android-elf.py app/build/outputs/apk/debug/app-debug.apk arm64-v8a
+          ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
+      - name: Verify bundle and generated arm64 split
+        run: |
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o bundletool.jar
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum -c -
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          python3 scripts/android-elf.py "$aab" arm64-v8a
+          java -jar bundletool.jar validate --bundle="$aab"
+          java -jar bundletool.jar dump config --bundle="$aab" > bundle-config.json
+          grep -F PAGE_ALIGNMENT_16K bundle-config.json
+          echo '{"supportedAbis":["arm64-v8a"],"supportedLocales":["en-US"],"screenDensity":420,"sdkVersion":35}' > device.json
+          java -jar bundletool.jar build-apks --bundle="$aab" --device-spec=device.json --output=device.apks
+          unzip -p device.apks 'splits/base-arm64_v8a*.apk' > arm64.apk
+          python3 scripts/android-elf.py arm64.apk arm64-v8a
+          tools="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          "$tools/zipalign" -c -P 16 4 arm64.apk
 
   android-launch:
     name: Android cold launch and restart
