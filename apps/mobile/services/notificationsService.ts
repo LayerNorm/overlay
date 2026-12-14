@@ -68,7 +68,8 @@ export async function preparePushRegistration(
   allowPrompt = true,
   shouldPersist: () => boolean = () => true,
 ): Promise<StoredPushToken | null> {
-  if (!Device.isDevice) return null
+  // Android emulators with Google Play services can register for FCM.
+  if (Platform.OS !== 'android' && !Device.isDevice) return null
   const granted = allowPrompt
     ? await requestNotificationPermission()
     : (await Notifications.getPermissionsAsync()).granted

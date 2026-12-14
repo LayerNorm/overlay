@@ -73,7 +73,7 @@ for (const [component, mode] of [['date', 'date'], ['hourAndMinute', 'time']]) {
     assert.deepEqual(values, [selection])
   })
 }
-test('Android production requires Firebase; QA and iOS do not', () => {
+test('Android production requires Firebase; QA and iOS do not', t => {
   const config = require('../app.config.js')
   const run = (platform, profile, services = '') => {
     const env = process.env
@@ -83,7 +83,27 @@ test('Android production requires Firebase; QA and iOS do not', () => {
     } finally { process.env = env }
   }
   assert.throws(() => run('android', 'production', ' '), /GOOGLE_SERVICES_JSON/)
-  assert.equal(run('android', 'production', '/firebase.json').android.googleServicesFile, '/firebase.json')
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'overlay-firebase-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'google-services.json')
+  const build = () => run('android', 'production', file)
+  assert.throws(build, /readable Firebase/)
+  fs.writeFileSync(file, 'sensitive-invalid-json')
+  assert.throws(build, error => /readable Firebase/.test(error.message) && !error.message.includes('sensitive'))
+  const write = (project, packages) => fs.writeFileSync(file, JSON.stringify({
+    project_info: { project_id: project },
+    client: packages.map(package_name => ({ client_info: { android_client_info: { package_name } } })),
+  }))
+  const pkg = 'com.layernorm.overlay_mobile'
+  write('other', [pkg])
+  assert.throws(build, /does not match/)
+  write('overlay-mobile', ['other'])
+  assert.throws(build, /does not match/)
+  write('overlay-mobile', ['other', pkg])
+  assert.equal(build().android.googleServicesFile, file)
+  assert.equal(run('ios', 'production', file).android.googleServicesFile, undefined)
   assert.equal(run('android', 'android-qa').android.googleServicesFile, undefined)
   assert.equal(run('ios', 'production').android.googleServicesFile, undefined)
 })

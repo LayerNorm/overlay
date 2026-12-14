@@ -80,6 +80,7 @@
       }
     },
     "android": {
+      "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize",
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",

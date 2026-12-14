@@ -111,7 +111,7 @@ jobs:
           bunx expo prebuild --platform android --no-install
           cd android
           ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
-          test -s app/build/outputs/apk/debug/app-debug.apk
+          python3 ../scripts/android-elf.py app/build/outputs/apk/debug/app-debug.apk arm64-v8a
 
   android-launch:
     name: Android cold launch and restart
@@ -141,6 +141,7 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
           "$tools/zipalign" -c -P 16 4 "$apk"
+          python3 scripts/android-elf.py "$apk" x86_64
           permissions=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest permissions "$apk")
           echo "$permissions"
           grep -Fx 'android.permission.CAMERA' <<< "$permissions"
