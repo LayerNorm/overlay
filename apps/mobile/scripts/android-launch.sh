@@ -26,8 +26,21 @@ for launch in first restart custom-link https-link; do
   for attempt in {1..6}; do
     sleep 2
     adb shell pidof "$package" >/dev/null || break
-    if adb shell uiautomator dump /sdcard/overlay.xml >/dev/null &&
-      adb exec-out cat /sdcard/overlay.xml | grep -F 'Continue to sign in' >/dev/null; then
+    adb shell rm -f /sdcard/overlay.xml
+    adb shell uiautomator dump /sdcard/overlay.xml >/dev/null || continue
+    tree=$(adb exec-out cat /sdcard/overlay.xml) || continue
+    # Only dismiss the stock launcher's boot-time ANR, never an Overlay error.
+    if [[ $tree == *'package="android"'* && $tree == *"text=\"Quickstep isn't responding\""* ]]; then
+      echo "$launch: dismissing Quickstep launcher ANR"
+      close='resource-id="android:id/aerr_close"[^>]*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]"'
+      if [[ $tree =~ $close ]]; then
+        adb shell input tap "$(( (BASH_REMATCH[1]+BASH_REMATCH[3])/2 ))" "$(( (BASH_REMATCH[2]+BASH_REMATCH[4])/2 ))"
+      else
+        adb shell input keyevent BACK
+      fi
+      continue
+    fi
+    if [[ $tree == *"package=\"$package\""* && $tree == *'Continue to sign in'* ]]; then
       ready=true
       break
     fi
