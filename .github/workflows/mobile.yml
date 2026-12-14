@@ -126,6 +126,7 @@ jobs:
         with:
           node-version: 22
       - name: Build a disposable emulator APK with embedded JS
+        id: build
         env:
           NODE_ENV: production
           EXPO_NO_BUNDLE_SPLITTING: '1'
@@ -146,10 +147,11 @@ jobs:
           echo "$permissions"
           grep -Fx 'android.permission.CAMERA' <<< "$permissions"
           grep -Fx 'android.permission.POST_NOTIFICATIONS' <<< "$permissions"
-          if grep -Eq 'android\.permission\.(RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW)$' <<< "$permissions"; then
+          if grep -Eq 'android\.permission\.(RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW)$' <<< "$permissions"; then
             exit 1
           fi
       - name: Verify the signed-out screen on API 35
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sudo chown "$USER" /dev/kvm

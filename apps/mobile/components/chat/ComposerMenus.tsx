@@ -1,5 +1,5 @@
 import React from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { Button, HStack, Host, Image as Symbol, Menu, Picker, Section, Text, Toggle } from '@expo/ui/swift-ui'
 import { font, foregroundStyle, frame, menuActionDismissBehavior, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers'
 import type { ImageModel, VideoModel } from '@overlay/app-core'
@@ -38,7 +38,10 @@ export function AttachMenu({ chipStyle, onPickImage, onPickCamera, onPickFile }:
   return (
     <MenuChip symbol="plus" label="Add attachment" chipStyle={chipStyle}>
       <Button label="Photo Library" systemImage="photo.on.rectangle" onPress={onPickImage} />
-      <Button label="Take Photo" systemImage="camera" onPress={onPickCamera} />
+      {/* Expo camera capture requests legacy storage access before Android 10. */}
+      {(Platform.OS !== 'android' || Platform.Version >= 29) && (
+        <Button label="Take Photo" systemImage="camera" onPress={onPickCamera} />
+      )}
       <Button label="Attach File" systemImage="doc" onPress={onPickFile} />
     </MenuChip>
   )
