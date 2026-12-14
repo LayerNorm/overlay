@@ -192,3 +192,12 @@ test('iOS uses the canonical domain and Android keeps its configured intent filt
   assert.ok(config.ios.infoPlist.NSMicrophoneUsageDescription)
   assert.equal(config.ios.privacyManifests.NSPrivacyTracking, false)
 })
+
+test('signed-out Android intents guard private root screens but keep browser returns and public shares available', () => {
+  for (const name of ['(tabs)', 'chat/[id]', 'settings', 'workspace', 'note/[id]', 'auth/unknown']) {
+    assert.equal(exportsObject.requiresSession(name), true, name)
+  }
+  for (const name of ['index', 'auth-flow', 'auth/callback', 'auth/native/callback', 'auth/transfer', 'share/c/[token]']) {
+    assert.equal(exportsObject.requiresSession(name), false, name)
+  }
+})

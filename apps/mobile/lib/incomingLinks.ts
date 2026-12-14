@@ -64,3 +64,12 @@ export function incomingRoute(value: string): string {
     return '/'
   }
 }
+
+// Root stack names, not untrusted URL strings. Keep the browser return paths
+// and the public share viewer reachable before a session exists.
+const PUBLIC_SCREENS = new Set([
+  'index', 'auth-flow', 'auth/callback', 'auth/native/callback', 'auth/transfer', 'share/c/[token]',
+])
+export function requiresSession(screen: string): boolean {
+  return !PUBLIC_SCREENS.has(screen)
+}

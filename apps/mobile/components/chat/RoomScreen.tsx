@@ -414,27 +414,32 @@ function RoomScreenOwner({
     [activeParticipants, state.currentPrincipalId],
   )
 
-  const handlePickImage = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      base64: true,
-      quality: 0.8,
-    })
-    const asset = result.assets?.[0]
-    if (result.canceled || !asset?.base64) return
-    const mime = asset.mimeType ?? 'image/jpeg'
-    setImageBase64(`data:${mime};base64,${asset.base64}`)
+  const pickPhoto = useCallback(async (camera: boolean) => {
+    const opened = transcript.current
+    const current = () => mountedRef.current && transcript.current === opened
+    setAttachmentError(null)
+    try {
+      if (camera) {
+        const permission = await ImagePicker.requestCameraPermissionsAsync()
+        if (!current()) return
+        if (!permission.granted) {
+          setAttachmentError('Allow camera access in Settings to take a photo.')
+          return
+        }
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], base64: true, quality: 0.8 }
+      const result = camera
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options)
+      const asset = result.assets?.[0]
+      if (!current() || result.canceled || !asset?.base64) return
+      setImageBase64(`data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`)
+    } catch {
+      if (current()) setAttachmentError('Could not attach the photo. Please try again.')
+    }
   }, [])
-
-  const handlePickCamera = useCallback(async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync()
-    if (!permission.granted) return
-    const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 })
-    const asset = result.assets?.[0]
-    if (result.canceled || !asset?.base64) return
-    const mime = asset.mimeType ?? 'image/jpeg'
-    setImageBase64(`data:${mime};base64,${asset.base64}`)
-  }, [])
+  const handlePickImage = useCallback(() => pickPhoto(false), [pickPhoto])
+  const handlePickCamera = useCallback(() => pickPhoto(true), [pickPhoto])
 
   const handlePickFile = useCallback(async () => {
     setAttachmentError(null)

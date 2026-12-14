@@ -136,6 +136,18 @@ jobs:
           bunx expo prebuild --platform android --no-install
           cd android
           ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+      - name: Check packaged release permissions and native library alignment
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          permissions=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest permissions "$apk")
+          echo "$permissions"
+          grep -Fx 'android.permission.CAMERA' <<< "$permissions"
+          grep -Fx 'android.permission.POST_NOTIFICATIONS' <<< "$permissions"
+          if grep -Eq 'android\.permission\.(RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW)$' <<< "$permissions"; then
+            exit 1
+          fi
       - name: Verify the signed-out screen on API 35
         run: |
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"

@@ -1427,11 +1427,14 @@ function ChatScreenOwner({
   const pickImage = useCallback(async () => {
     const operation = beginOperation('image-picker')
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
-      if (!operation.isCurrent()) return
-      if (status !== 'granted') {
-        Alert.alert('Photo Library Access Needed', 'Please allow photo access in Settings to attach images.')
-        return
+      // Android's system picker grants access to the selected item only.
+      if (Platform.OS !== 'android') {
+        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync()
+        if (!operation.isCurrent()) return
+        if (status !== 'granted') {
+          Alert.alert('Photo Library Access Needed', 'Please allow photo access in Settings to attach images.')
+          return
+        }
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -1444,6 +1447,8 @@ function ChatScreenOwner({
         composerRevisionRef.current += 1
         setImageBase64(`data:${mimeType};base64,${result.assets[0].base64}`)
       }
+    } catch {
+      if (operation.isCurrent()) Alert.alert('Attachment unavailable', 'Could not open the photo. Try another image.')
     } finally {
       operation.finish()
     }
@@ -1469,6 +1474,8 @@ function ChatScreenOwner({
         composerRevisionRef.current += 1
         setImageBase64(`data:${mimeType};base64,${result.assets[0].base64}`)
       }
+    } catch {
+      if (operation.isCurrent()) Alert.alert('Attachment unavailable', 'Could not take a photo. Check camera access and try again.')
     } finally {
       operation.finish()
     }

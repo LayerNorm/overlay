@@ -2,7 +2,7 @@ import { Platform } from 'react-native'
 import { PromptHost } from '../lib/promptText'
 import React, { useEffect } from 'react'
 import { View, ActivityIndicator, Alert } from 'react-native'
-import { Stack, useGlobalSearchParams } from 'expo-router'
+import { Redirect, Stack, useGlobalSearchParams } from 'expo-router'
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native'
 import { useNativeHeaderOptions } from '../components/navigation/nativeHeader'
 import { StatusBar } from 'expo-status-bar'
@@ -16,7 +16,7 @@ import { AuthProvider, useAuth } from '../contexts/AuthContext'
 import { AppSessionProvider, useAppSession } from '../contexts/AppSessionContext'
 import { WorkspaceProvider, useWorkspace } from '../contexts/WorkspaceContext'
 import { ModeProvider } from '../contexts/ModeContext'
-import { activateLinkWorkspace } from '../lib/incomingLinks'
+import { activateLinkWorkspace, requiresSession } from '../lib/incomingLinks'
 import { ConvexAuthProvider, useNativeDataReady } from '../contexts/ConvexAuthProvider'
 import { SettingsLiveBridge } from '../components/settings/SettingsLiveBridge'
 import { usePushNotifications } from '../hooks/usePushNotifications'
@@ -49,7 +49,17 @@ function useVoiceAuthSync(): void {
   }, [])
 }
 
-function SessionScreenLayout({ children }: { children: React.ReactNode }) {
+function SessionScreenLayout({ children, route }: { children: React.ReactNode; route: { name: string } }) {
+  return <SessionRoute name={route.name}>{children}</SessionRoute>
+}
+
+function SessionRoute({ name, children }: { name: string; children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth()
+  // A VIEW intent can skip index, which normally starts sign-in.
+  if (Platform.OS === 'android' && !isAuthenticated && requiresSession(name)) {
+    if (isLoading) return null
+    return <Redirect href="/auth-flow?mode=sign-in&force=true" />
+  }
   return <SessionGate>{children}</SessionGate>
 }
 

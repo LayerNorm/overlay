@@ -8,10 +8,16 @@ for scale in transition_animation_scale window_animation_scale animator_duration
   adb shell settings put global "$scale" 0.0
 done
 failed=0
-for launch in first restart; do
+for launch in first restart custom-link https-link; do
   adb shell am force-stop "$package"
   adb logcat -c
-  if ! adb shell am start -W -n "$package/.MainActivity"; then
+  # Package-scoped HTTPS checks manifest matching, not domain ownership.
+  case "$launch" in
+    custom-link) intent=(-a android.intent.action.VIEW -d overlay://settings -p "$package") ;;
+    https-link) intent=(-a android.intent.action.VIEW -d https://overlay.works/app/work -p "$package") ;;
+    *) intent=(-n "$package/.MainActivity") ;;
+  esac
+  if ! adb shell am start -W "${intent[@]}"; then
     echo "$launch: activity start failed"
     failed=1
     continue
