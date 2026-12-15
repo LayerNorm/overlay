@@ -1,5 +1,7 @@
 # Agent thread UI
 
+Thread status stays on the left. On hover or keyboard focus, Archive replaces the right-aligned computer and sync icons without moving the title. Local threads use a device-specific archive.
+
 Agent threads use a flush sidebar layout. Each row reserves a 24px icon box
 aligned with the agent avatar, including rows without a current activity icon.
 Archive and delete remain separate actions; PR buttons do not navigate the thread.

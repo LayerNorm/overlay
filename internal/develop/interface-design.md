@@ -252,10 +252,8 @@ its child. Container and Fragment children describe the actual focused control
 while open; existing `aria-describedby` tokens are preserved and the tooltip's
 ID is removed on blur, close or unmount. Wrappers add no Tab stop. Radix owns
 positioning, the portal and Escape dismissal. Fine-pointer hover opens after
-300 ms (`TOOLTIP_OPEN_DELAY_MS`); while any tooltip is open, or for 500 ms
-after one closes, the next opens at once with no entrance animation. That
-warm-up lives in `tooltip-warmth.ts` and is shared with the global `title`
-tooltips (`NativeTitleTooltips`), so moving along a toolbar never waits twice.
+one second on every target, including adjacent thread and tool rows. Global
+title tooltips and Radix share `TOOLTIP_OPEN_DELAY_MS`. Keyboard focus remains immediate.
 Tooltips scale from the Radix transform origin and close without an exit
 animation. Touch/coarse input suppresses tooltips, including capability changes
 while mounted. Run `node scripts/qa/tooltip-interactions.mjs` for rendered

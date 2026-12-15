@@ -188,6 +188,7 @@ export async function restoreArchivedItem(
   workspaceId: string | null,
   restoreNativePersonal?: NativePersonalRestore,
 ): Promise<void> {
+  if (item.restoreLocal) return item.restoreLocal()
   switch (item.kind) {
     case 'chat':
       if (restoreNativePersonal && isPersonalChatRestore(item)) {
@@ -243,6 +244,7 @@ export async function restoreArchivedItem(
 export type RemoveApp = (appId: string) => Promise<unknown>
 
 export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string | null, removeApp?: RemoveApp): Promise<void> {
+  if (item.restoreLocal) throw new Error('Delete local threads from their own menu')
   switch (item.kind) {
     case 'chat':
       await deleteArchivedChat(item)

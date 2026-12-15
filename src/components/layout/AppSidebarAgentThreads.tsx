@@ -90,8 +90,8 @@ export function AgentThreadRows({
     <SidebarMenu className="agent-thread-tree mb-2.5" aria-label={`${agent.name} threads`}>
       {shownThreads.map((thread) => {
         const active = activeConversationId === thread.conversationId
-        // A private thread lives only on this computer: no prefetch, and it is deleted from its own menu, not archived.
         const isPrivate = isPrivateThreadId(thread.conversationId)
+        const location = isPrivate ? (thread.synced === false ? 'This computer · Not synced' : 'Runs on a computer') : undefined
         // Idle and reviewed threads are plain rows: no icon, and no status in their label.
         const raw = statuses.get(thread.conversationId)
         const status = raw === 'idle' || raw === 'completed' ? undefined : raw
@@ -101,35 +101,39 @@ export function AgentThreadRows({
               isActive={active}
               aria-current={active ? 'page' : undefined}
               aria-label={status ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}` : thread.title}
-              title={status ? `${thread.title} · ${THREAD_ACTIVITY_LABELS[status]}` : thread.title}
+              title={[thread.title, status && THREAD_ACTIVITY_LABELS[status], location].filter(Boolean).join(' · ')}
               onClick={() => onOpenThread(agent, thread.conversationId)}
               onPointerEnter={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
               onPointerLeave={prefetch.cancel}
               onFocus={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
               onBlur={prefetch.cancel}
-              className={`agent-thread-button min-w-0 flex-1 gap-[7px] ${thread.pullRequests?.length ? 'pr-1' : 'pr-8'}`}
+              className={`agent-thread-button min-w-0 flex-1 gap-[7px] ${thread.pullRequests?.length ? 'pr-1' : isPrivate ? 'pr-2' : 'pr-8'}`}
             >
               <span className="agent-thread-icon"><ThreadActivityIndicator status={status} /></span>
               <span className="flex-1 truncate">{thread.title}</span>
               {thread.origin?.platform === 'slack' ? <SlackMark size={11} className="shrink-0 text-(--muted-light)" /> : null}
-              {isPrivate ? <Laptop size={12} strokeWidth={1.75} aria-label="Runs on a computer" className="shrink-0 text-(--muted-light)" /> : null}
-              {isPrivate && thread.synced === false ? <CloudOff size={12} strokeWidth={1.75} aria-label="Not synced" className="shrink-0 text-(--muted-light)" /> : null}
+              {isPrivate ? (
+                <span className="flex shrink-0 items-center gap-2 text-(--muted-light) group-hover/menu-sub-item:opacity-0 group-has-focus-visible/menu-sub-item:opacity-0">
+                  <Laptop size={14} strokeWidth={1.75} aria-label="Runs on a computer" />
+                  {thread.synced === false ? <CloudOff size={14} strokeWidth={1.75} aria-label="Not synced" /> : null}
+                </span>
+              ) : null}
             </ThreadButton>
             {thread.pullRequests?.length ? <div className="mr-8 shrink-0">
               <ThreadPullRequests pullRequests={thread.pullRequests} />
             </div> : null}
-            {isPrivate ? null : <SidebarMenuAction
+            <SidebarMenuAction
               aria-label="Archive thread"
               title="Archive thread"
               // Shown by hovering or focusing this thread only, not the agent that contains it.
-              className="right-1 top-1 md:opacity-0 group-hover/menu-sub-item:opacity-100 group-focus-within/menu-sub-item:opacity-100"
+              className="right-1 top-1 pointer-events-none opacity-0 group-hover/menu-sub-item:pointer-events-auto group-hover/menu-sub-item:opacity-100 group-has-focus-visible/menu-sub-item:pointer-events-auto group-has-focus-visible/menu-sub-item:opacity-100"
               onClick={(event) => {
                 event.stopPropagation()
                 onArchiveThread(agent, thread.conversationId, true)
               }}
             >
               <Archive aria-hidden />
-            </SidebarMenuAction>}
+            </SidebarMenuAction>
           </SidebarMenuSubItem>
         )
       })}

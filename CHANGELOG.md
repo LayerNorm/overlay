@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Archive now replaces the computer and sync icons on hover, and local threads can be restored on this device. Tooltips wait a second on each hover so they stay out of the way while scanning threads and tool calls.
+
 - A failed synced-thread lookup no longer takes over the workspace. If a page can’t load, web and desktop now offer a full reload without showing internal errors.
 
 - Local threads now keep draft recovery and queue controls in one composer hook so a refused follow-up can return to the queue without replacing a newer draft.

@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button, Input, ListboxSelect, toast } from '@overlay/ui/primitives'
+import { useLocalThreadDirectory } from '@/components/desktop/useLocalThreadArchive'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { usePersonalChatDirectory } from '@/components/providers/PersonalChatProvider'
 import { ScopeTag } from '@/components/layout/ScopeTag'
@@ -73,6 +74,7 @@ export function ArchivedSettings() {
   // Live: archives, restores and deletes made anywhere (another tab, another member) show without reloading.
   const live = useLiveArchivedItems(workspaceId)
   const legacyItems = live.items
+  const { threads, setArchived } = useLocalThreadDirectory(workspaceId)
   const failedSources = useMemo(
     () => live.failed.map((source) => ARCHIVED_CATEGORY_LABELS[source].toLowerCase()),
     [live.failed],
@@ -112,8 +114,18 @@ export function ArchivedSettings() {
     if (legacyItems === null) return null
     const byKey = new Map<string, ArchivedItem>()
     for (const item of [...legacyItems, ...nativeItems]) byKey.set(item.key, item)
+    for (const thread of threads) {
+      if (!thread.archivedAt) continue
+      const id = thread.conversationId
+      const key = 'agent-thread:' + id
+      byKey.set(key, {
+        key, id, kind: 'agent-thread', category: 'agents', name: thread.title, scope: null,
+        archivedAt: thread.archivedAt, detail: 'Archived on this device',
+        restoreLocal: () => setArchived(id, false),
+      })
+    }
     return [...byKey.values()]
-  }, [legacyItems, nativeItems])
+  }, [legacyItems, nativeItems, threads, setArchived])
   useEffect(() => {
     if (items) setSelected((current) => pruneSelection(current, items))
   }, [items])
@@ -293,7 +305,7 @@ export function ArchivedSettings() {
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => void restore(selectedItems)}>
                     <RotateCcw size={13} aria-hidden /> Restore
                   </Button>
-                  <Button size="sm" variant="danger" disabled={busy} onClick={() => void deleteItems(selectedItems)}>
+                  <Button size="sm" variant="danger" disabled={busy || selectedItems.some(item => item.restoreLocal)} onClick={() => void deleteItems(selectedItems)}>
                     <Trash2 size={13} aria-hidden /> Delete forever
                   </Button>
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => setSelected(new Set())}>
@@ -349,7 +361,7 @@ export function ArchivedSettings() {
                   >
                     <RotateCcw size={14} />
                   </Button>
-                  <Button variant="ghost"
+                  {!item.restoreLocal && <Button variant="ghost"
                     type="button"
                     title="Delete forever"
                     aria-label={`Delete ${item.name} forever`}
@@ -358,7 +370,7 @@ export function ArchivedSettings() {
                     className={unstyledButton(`shrink-0 rounded-md p-1.5 text-(--muted) transition-colors hover:bg-(--border) hover:text-red-400 disabled:opacity-50`)}
                   >
                     <Trash2 size={14} />
-                  </Button>
+                  </Button>}
                 </li>
               )
             })}

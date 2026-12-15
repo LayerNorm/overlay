@@ -1,5 +1,7 @@
 # Threads on this computer
 
+Archiving a local thread hides its ID on this device for the current user and workspace, including any matching synced copy. Undo and Settings → Archived restore it. No messages or titles go into the archive preference. Other devices and running turns are unaffected.
+
 An agent thread runs in one of two places, chosen in the composer's **Runs on** menu (and changeable later, see
 **Moving a thread**): the
 **cloud** (a Convex conversation, readable on any device) or **this computer** (the desktop app's own agent loop,

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Fragment, isValidElement, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from '../../utils/cn'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
-import { isTooltipWarm, markTooltipClosed, markTooltipOpened, TOOLTIP_OPEN_DELAY_MS } from './tooltip-warmth'
+import { TOOLTIP_OPEN_DELAY_MS } from './tooltip-delay'
 
 const HOVER_QUERY = '(hover: hover) and (pointer: fine)'
 
@@ -45,23 +45,14 @@ export function DelayedTooltip({
 }) {
   const [descriptionId, setDescriptionId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
-  const [instant, setInstant] = useState(false)
   const [focusedElement, setFocusedElement] = useState<HTMLElement | null>(null)
   const focusedElementRef = useRef<HTMLElement | null>(null)
   const pointerInsideRef = useRef(false)
   const openTimerRef = useRef<number | undefined>(undefined)
-  const openRef = useRef(false)
-  const commitOpen = useCallback((nextOpen: boolean, skipAnimation = false) => {
+  const commitOpen = useCallback((nextOpen: boolean) => {
     window.clearTimeout(openTimerRef.current)
-    if (openRef.current === nextOpen) return
-    openRef.current = nextOpen
-    if (nextOpen) markTooltipOpened()
-    else markTooltipClosed()
-    setInstant(skipAnimation)
     setOpen(nextOpen)
   }, [])
-  // Radix runs with no delay; the shared warm-up decides when to show, so only the
-  // first tooltip in a toolbar waits and its neighbours appear instantly.
   const handleOpenChange = useCallback((nextOpen: boolean) => {
     if (!nextOpen) {
       commitOpen(false)
@@ -73,18 +64,17 @@ export function DelayedTooltip({
       && focusedElementRef.current
       && !focusedElementRef.current.matches(':focus-visible')
     ) return
-    if (!fromPointer || isTooltipWarm()) {
-      commitOpen(true, isTooltipWarm())
+    if (!fromPointer) {
+      commitOpen(true)
       return
     }
     window.clearTimeout(openTimerRef.current)
     openTimerRef.current = window.setTimeout(() => {
-      if (pointerInsideRef.current) commitOpen(true, isTooltipWarm())
+      if (pointerInsideRef.current) commitOpen(true)
     }, TOOLTIP_OPEN_DELAY_MS)
   }, [commitOpen])
   useEffect(() => () => {
     window.clearTimeout(openTimerRef.current)
-    if (openRef.current) markTooltipClosed()
   }, [])
   const captureTooltipContent = useCallback((element: HTMLDivElement | null) => {
     setDescriptionId(element?.id ?? null)
@@ -148,7 +138,7 @@ export function DelayedTooltip({
             {isValidElement(children) && children.type !== Fragment ? children : <span>{children}</span>}
           </TooltipTrigger>
         </span>
-        <TooltipContent ref={captureTooltipContent} side={side} sideOffset={sideOffset} className={cn('pointer-events-none', instant && 'animate-none!', contentClassName)}>
+        <TooltipContent ref={captureTooltipContent} side={side} sideOffset={sideOffset} className={cn('pointer-events-none', contentClassName)}>
           {label}
         </TooltipContent>
       </Tooltip>

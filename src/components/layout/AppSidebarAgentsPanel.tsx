@@ -11,7 +11,7 @@ import {
   Plus,
   Pin,
 } from 'lucide-react'
-import type { FunctionReturnType } from 'convex/server'
+import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, toast } from '@overlay/ui/primitives'
 import { announceArchived } from '@/shared/app/archive-toast'
@@ -51,8 +51,8 @@ import { AgentThreadActivityProvider, useAgentActivityMap, useAgentThreadActivit
 import { AgentActivitySummary } from './sidebar/ThreadActivityIndicator'
 import { hasThreadActivity } from '@/shared/agents/thread-activity'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
-import { useConvexAuth, useMutation, useQueries } from 'convex/react'
-import { useLocalThreadList } from '@/components/desktop/useLocalThreads'
+import { useMutation, useQueries } from 'convex/react'
+import { useLocalThreadArchive, useLocalThreadDirectory } from '@/components/desktop/useLocalThreadArchive'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 
@@ -83,16 +83,7 @@ function bundleThreadTitle(bundle: AgentBundleMap[string] | undefined, conversat
 /** Live thread lists for the agents whose rows are open. Each is its own Convex subscription. */
 function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]) {
   // Private threads come from the desktop app, never from Convex (internal/develop/private-threads.md).
-  const localThreads = useLocalThreadList(workspaceId)
-  const { threads: privateThreads } = localThreads
-  // Synced threads from the person's other computers: readable here, and continued in the cloud.
-  const { isAuthenticated, isLoading } = useConvexAuth()
-  const copyQueries = useMemo((): Parameters<typeof useQueries>[0] => workspaceId && isAuthenticated && !isLoading
-    ? { copies: { query: api.agents.localThreadCopies.list, args: { workspaceId } } }
-    : {}, [isAuthenticated, isLoading, workspaceId])
-  // A failed optional subscription must not take down the entire workspace.
-  const result = useQueries(copyQueries).copies as FunctionReturnType<typeof api.agents.localThreadCopies.list> | Error | undefined
-  const copies = result instanceof Error ? undefined : result
+  const { threads, active: localThreads, copiesUnavailable } = useLocalThreadDirectory(workspaceId)
   const agentIdsKey = JSON.stringify(agentIds)
   const queries = useMemo(() => {
     const ids: string[] = JSON.parse(agentIdsKey)
@@ -125,24 +116,13 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
       ...thread,
       title: mergeChatTitle(titleOverrides[thread.conversationId] ?? thread.title, thread.title),
     }))
-    const here = (privateThreads ?? []).filter((thread) => thread.agentId === agentId)
-    const hereIds = new Set(here.map((thread) => thread.id))
-    const local = [
-      ...here.map((thread) => ({
-        conversationId: thread.id, title: thread.title, lastModified: thread.updatedAt, createdAt: thread.createdAt, isMain: false,
-        synced: copies?.some((copy) => copy.localThreadId === thread.id),
-      })),
-      ...(copies ?? []).filter((copy) => copy.agentId === agentId && !hereIds.has(copy.localThreadId)).map((copy) => ({
-        conversationId: copy.localThreadId, title: copy.title, lastModified: copy.updatedAt, createdAt: copy.updatedAt, isMain: false,
-        synced: true,
-      })),
-    ]
+    const local = threads.filter(thread => thread.agentId === agentId && !thread.archivedAt)
     return [agentId, {
       ...result,
       threads: local.length ? [...synced, ...local].sort((a, b) => b.lastModified - a.lastModified) : synced,
     }]
-  })), [copies, privateThreads, queries, results, titleOverrides])
-  return { bundles, localThreads, copiesUnavailable: result instanceof Error }
+  })), [threads, queries, results, titleOverrides])
+  return { bundles, localThreads, copiesUnavailable }
 }
 
 function useSidebarAgentDirectory(workspaceId: string | null) {
@@ -200,6 +180,7 @@ function useAgentActions({
 }) {
   const router = useRouter()
   const createAgentThread = useMutation(api.agents.threads.create)
+  const { setArchived: setLocalArchived } = useLocalThreadArchive(workspaceId)
   const setAgentThreadArchived = useMutation(api.agents.threads.setArchived)
   const [openError, setOpenError] = useState<string | null>(null)
   const [creatingThreadFor, setCreatingThreadFor] = useState<string | null>(null)
@@ -282,14 +263,13 @@ function useAgentActions({
     try {
       // Only this thread is archived: the agent stays where it is, and the thread lands in Settings → Archived.
       const archivedTitle = bundleThreadTitle(bundles[agent.id], conversationId)
-      await setAgentThreadArchived({ workspaceId, agentId: agent.id, conversationId: conversationId as Id<'conversations'>, archived })
+      const update = async (value: boolean) => {
+        if (isPrivateThreadId(conversationId)) return setLocalArchived(conversationId, value)
+        await setAgentThreadArchived({ workspaceId, agentId: agent.id, conversationId: conversationId as Id<'conversations'>, archived: value })
+      }
+      await update(archived)
       if (archived) {
-        announceArchived({
-          name: archivedTitle,
-          undo: async () => {
-            await setAgentThreadArchived({ workspaceId, agentId: agent.id, conversationId: conversationId as Id<'conversations'>, archived: false })
-          },
-        })
+        announceArchived({ name: archivedTitle, undo: () => update(false) })
         // Archiving the thread being viewed moves on to the agent's next active thread (a fresh one if none is left).
         if (activeConversationId === conversationId) {
           try {
@@ -302,7 +282,7 @@ function useAgentActions({
     } catch {
       toast.error('Could not update this thread.')
     }
-  }, [activeConversationId, bundles, openAgent, setAgentThreadArchived, workspaceId])
+  }, [activeConversationId, bundles, openAgent, setAgentThreadArchived, setLocalArchived, workspaceId])
 
   const openAgentById = useCallback(async (
     agent: WorkspaceAgentDirectoryItem,

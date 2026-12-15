@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     { key: 'agent-thread:t2', kind: 'agent-thread', id: 't2', agentId: 'a1', name: 'Second thread', category: 'agents', scope: null },
   ],
 }))
+vi.mock('@/components/desktop/useLocalThreadArchive', () => ({ useLocalThreadDirectory: () => ({ threads: mocks.rows }) }))
 vi.mock('@/contexts/WorkspaceContext', () => ({ useOptionalWorkspace: () => ({ activeWorkspaceId: 'ws' }) }))
 vi.mock('@/hooks/use-workspace-href', () => ({ useWorkspaceHref: () => (_id: string, path: string) => path }))
 vi.mock('@/hooks/use-apps', () => ({ useAppCommands: () => ({ remove: vi.fn() }) }))
