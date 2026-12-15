@@ -31,6 +31,7 @@ import {
   persistedGenerationErrorMessage,
   resolveActAssistant,
   splitUserDisplayText,
+  isStorageOmissionMarker,
   normalizeTranscriptAssistantParts,
 } from '@overlay/chat-core'
 import { assistantSnapshotKey } from './chat/chat-runtime-helpers'
@@ -303,7 +304,7 @@ function buildNormalizedAssistant({
             : undefined
   const normalized = normalizeTranscriptAssistantParts(responseParts, terminalState ? { terminalState } : undefined)
   const blocks = normalized.blocks
-  if (blocks.length === 0 && responseText.trim()) {
+  if (blocks.length === 0 && responseText.trim() && !responseParts?.some(isStorageOmissionMarker)) {
     return {
       blocks: [{ kind: 'text' as const, text: normalizeAgentAssistantText(responseText) }],
       sources: normalized.sources,
@@ -427,6 +428,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       responseModelId={selection.selectedModelId}
       assistantVisualBlocks={trace.blocks}
       responseSources={[...normalizedAssistant.sources, ...(trace.sources?.filter(source => !normalizedAssistant.sources.some(saved => saved.id === source.id)) ?? [])]}
+      hasEarlierTrace={trace.hasEarlierTrace}
       onWorkExpandedChange={trace.onWorkExpandedChange}
       workDetails={trace.workDetails}
       replyDetails={trace.replyDetails}

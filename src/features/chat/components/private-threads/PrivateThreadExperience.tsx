@@ -18,6 +18,7 @@ import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { STREAM_RENDER_THROTTLE_MS } from '@/shared/chat/transcript-limits'
 import { usePrivateComposer } from './usePrivateComposer'
+import { completedReply } from '../chat/reply-suggestions'
 import { ChatComposer } from '../ChatComposer'
 import { useChatAttachments } from '../useChatAttachments'
 import { privateComposer, privateTurnSettings, usePrivateFileDrop, usePrivateThreadFeatures } from './private-turn'
@@ -355,6 +356,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
             emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
             attachments={composer.attachments}
             runtime={{
+              followUp: !running && status === 'ready' ? completedReply(messages.at(-1)) : undefined,
               composerNotice: null, isSendBlocked: !turnSettings, isActiveLoading: running, isTemporaryChat: false,
               blockedComposerContent: null, afterComposerContent: footer,
             }}

@@ -5,6 +5,7 @@ import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
+import { completedReply } from './chat/reply-suggestions'
 import { useFocusComposerOnOpen, useSlashFocusesComposer } from './chat/useComposerFocus'
 import { usePathname, useRouter } from 'next/navigation'
 import { agentConversationRedirect } from '@/shared/chat/chat-view-navigation'
@@ -481,6 +482,8 @@ export function DirectMessageExperience({
                 footer: threadWorkFooter,
                 attachMenuExtra: threadFolderMenuItems,
                 queue: room.composerQueue,
+                followUp: !guided && vm.soloAgentParticipant && !room.agentResponding
+                  ? completedReply(vm.mainMessages.at(-1)) : undefined,
                 currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),
               }}
             /></MovedAwayOr>

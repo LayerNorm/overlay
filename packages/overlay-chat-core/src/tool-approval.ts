@@ -48,6 +48,12 @@ const INPUT_TITLES: Record<string, string> = {
   drag: 'Drag and drop', upload_file: 'Upload a file',
 }
 
+const MAC_ACTIONS: Record<string, string> = {
+  apps: 'List open apps', windows: 'List app windows', snapshot: 'Inspect an app window',
+  find: 'Find a control in an app', expand: 'Expand a control', collapse: 'Collapse a control',
+  scroll: 'Scroll in an app',
+}
+
 const PLACES: Record<string, string> = {
   computer_input: 'on the computer',
   computer_ui: 'in an app on your Mac',
@@ -71,6 +77,15 @@ function titleFor(toolName: string, input: Record<string, unknown>): { title: st
   }
   if (Object.hasOwn(PLACES, toolName) && Object.hasOwn(INPUT_TITLES, action)) {
     return { title: `${INPUT_TITLES[action]} ${PLACES[toolName]}`, said: ['action', 'confirm'] }
+  }
+  if (toolName === 'computer_ui') {
+    if (action === 'launch' || action === 'focus') {
+      const app = typeof input.app === 'string' && input.app.trim() && input.app.length <= 80 && !/[\r\n\t]/.test(input.app)
+        ? visibleText(input.app) : 'an app'
+      return { title: `${action === 'launch' ? 'Open' : 'Switch to'} ${app} on your Mac`, said: ['action'] }
+    }
+    if (Object.hasOwn(MAC_ACTIONS, action)) return { title: `${MAC_ACTIONS[action]} on your Mac`, said: ['action'] }
+    return { title: 'Interact with an app on your Mac', said: [] }
   }
   if (toolName === 'call_mcp_tool') return { title: 'Use an MCP tool', said: [] }
   if (toolName === 'EXECUTOR_EXECUTE_TOOL') return { title: 'Use a connected app', said: [] }

@@ -1,3 +1,5 @@
+import { Button } from '@overlay/ui/primitives'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AssistantVisualBlock, DraftModalState } from '@overlay/chat-core'
 import {
@@ -26,6 +28,7 @@ import {
 type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }>
 
 export interface AssistantVisualBlocksProps {
+  hasEarlierTrace?: boolean
   onWorkExpandedChange?: (expanded: boolean) => void
   workDetails?: import('react').ReactNode
   /** Shown above the reply whether or not its work is open. */
@@ -94,6 +97,7 @@ export function AssistantVisualBlocks({
   generatedUiConnectorActions,
   generatedUiReadOnly,
   onGeneratedUiChange,
+  hasEarlierTrace,
   onWorkExpandedChange,
   workDetails,
   replyDetails,
@@ -168,7 +172,7 @@ export function AssistantVisualBlocks({
 
   return (
     <>
-      {(collapsePlan.collapsedIndexes.length > 0 || planSettled) && (
+      {(collapsePlan.collapsedIndexes.length > 0 || planSettled) ? (
         <WorkedForGroup
           durationMs={workedMs}
           toolCallCount={collapsePlan.collapsedToolCallCount}
@@ -176,7 +180,14 @@ export function AssistantVisualBlocks({
           onToggle={() => setWorkExpanded((v) => !v)}
           diff={diff}
         />
-      )}
+      ) : hasEarlierTrace ? (
+        <Button variant="ghost" size="sm" aria-expanded={workExpanded}
+          className="h-auto self-start px-0 py-1 text-xs font-normal text-(--muted)"
+          onClick={() => setWorkExpanded(value => !value)}>
+          {workExpanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          {workExpanded ? 'Hide earlier trace' : 'Show earlier trace'}
+        </Button>
+      ) : null}
       {plan && planSettled && workExpanded ? <RunPlan steps={plan} phase={planPhase} /> : null}
       {workExpanded ? workDetails : null}
       {replyDetails}

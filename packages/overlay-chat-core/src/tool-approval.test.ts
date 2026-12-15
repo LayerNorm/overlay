@@ -67,3 +67,12 @@ test('an approval for an app on the Mac says what it does', () => {
   assert.equal(describeToolApproval('computer_ui', { action: 'click', ref: '@s1:e2', confirm: true }).title, 'Click in an app on your Mac')
   assert.equal(describeToolApproval('computer_ui', { action: 'set_value', ref: '@s1:e2', value: 'x' }).title, 'Change a value in an app on your Mac')
 })
+
+test('Mac approvals describe the action and keep the app inspectable', () => {
+  const open = describeToolApproval('computer_ui', { action: 'launch', app: 'Calendar' })
+  assert.equal(open.title, 'Open Calendar on your Mac')
+  assert.ok(open.details.some(detail => detail.value === 'Calendar'))
+  assert.equal(describeToolApproval('computer_ui', { action: 'focus', app: 'Notes' }).title, 'Switch to Notes on your Mac')
+  assert.equal(describeToolApproval('computer_ui', { action: 'launch', app: 'A\u202e' }).title, 'Open A\\u{202e} on your Mac')
+  assert.equal(describeToolApproval('computer_ui', { action: 'unknown' }).title, 'Interact with an app on your Mac')
+})

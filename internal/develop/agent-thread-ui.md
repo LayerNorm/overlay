@@ -203,3 +203,5 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
 - The row subtitle shows only in-progress counts (working, ready, needs you,
   failed). Agents with nothing in progress show just their name; there is no
   "No active tasks" placeholder.
+
+Mac approval prompts name the action and app when available. Expand the prompt to inspect its parameters before deciding.
