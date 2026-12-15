@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Self-hosted build checks now account for the shared synced-thread lookup used by the sidebar and archive.
+
 - Archive now replaces the computer and sync icons on hover, and local threads can be restored on this device. Tooltips wait a second on each hover so they stay out of the way while scanning threads and tool calls.
 
 - A failed synced-thread lookup no longer takes over the workspace. If a page can’t load, web and desktop now offer a full reload without showing internal errors.

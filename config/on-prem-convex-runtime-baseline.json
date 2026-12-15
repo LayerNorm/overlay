@@ -210,6 +210,7 @@
     "src/app/api/v1/workspaces/route.ts"
   ],
   "browserRuntimeFiles": [
+    "src/components/desktop/useLocalThreadArchive.ts",
     "src/components/layout/AppSidebarAgentsPanel.tsx",
     "src/components/layout/GlobalSearchDialog.tsx",
     "src/components/layout/sidebar/AgentThreadActivityProvider.tsx",
@@ -399,6 +400,7 @@
     "src/app/auth/desktop/complete/route.ts",
     "src/app/share/f/[token]/opengraph-image.tsx",
     "src/app/share/f/[token]/page.tsx",
+    "src/components/desktop/useLocalThreadArchive.ts",
     "src/components/layout/AppSidebarAgentsPanel.tsx",
     "src/components/layout/GlobalSearchDialog.tsx",
     "src/components/layout/sidebar/AgentThreadActivityProvider.tsx",
