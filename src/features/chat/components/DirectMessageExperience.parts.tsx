@@ -952,7 +952,7 @@ export function RoomComposer({
       }}
       runtime={{
         composerNotice: null,
-        followUp: guided ? undefined : followUp,
+        followUp,
         isSendBlocked: guided?.disabled ?? false,
         isActiveLoading: activeQueue?.running ?? false,
         isTemporaryChat: false,

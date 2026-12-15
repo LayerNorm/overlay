@@ -70,37 +70,8 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
     setState(null)
     setWholeReply(false)
   }
-  const current = state?.key === key ? state : null
-  const trace = current?.trace ?? null
-  const merged = useMemo(() => !trace ? { parts: saved, reachedSaved: false, stale: false }
-    : live ? mergeLiveTrace(saved, trace.parts, trace.earlier === null)
-      : { ...mergeTrace(saved, trace.parts, trace.earlier === null), stale: false }, [live, saved, trace])
-  // Refresh only when a previously overlapping live window moves past the loaded steps.
-  // A snapshot with no shared calls from the outset must not refetch indefinitely.
-  const [matched, setMatched] = useState(false)
-  const overlaps = live && merged.parts !== saved && !merged.stale
-  if (matched !== overlaps) {
-    setMatched(overlaps)
-    if (matched && merged.stale && current?.status === 'ready') setState(null)
-  }
-  const loading = showing && incomplete && needsPage(current)
-  const before = trace?.earlier ?? null
-
-  useEffect(() => {
-    if (!loading) return
-    const controller = new AbortController()
-    const query = `messageId=${encodeURIComponent(messageId ?? '')}${before === null ? '' : `&before=${before}`}`
-    void overlayAppClient.request(`/api/v1/conversations/trace?${query}`, { signal: controller.signal })
-      .then(readPublicTrace).then((page) => {
-        if (controller.signal.aborted) return
-        setState((previous) => ({ key, status: 'ready', trace: withPage(loadedTrace(previous, key), page) }))
-      }).catch(() => {
-        if (!controller.signal.aborted) {
-          setState((previous) => ({ key, status: 'error', trace: loadedTrace(previous, key) }))
-        }
-      })
-    return () => controller.abort()
-  }, [before, key, loading, messageId])
+  const { current, trace, merged, loading } = useMergedTrace({ state, key, live, saved,
+    open: showing && incomplete, messageId, setState })
 
   const normalized = useMemo(() => trace && merged.parts !== saved
     ? normalizeTranscriptAssistantParts(merged.parts, { terminalState }) : null, [merged.parts, saved, terminalState, trace])
@@ -124,6 +95,60 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
     sources: full ? normalized.sources : undefined,
     onWorkExpandedChange: setExpanded,
     workDetails,
+  }
+}
+
+type SetTrace = React.Dispatch<React.SetStateAction<TraceState | null>>
+
+function useMergedTrace({ state, key, live, saved, open, messageId, setState }: {
+  state: TraceState | null
+  key: string
+  live: boolean
+  saved: readonly unknown[]
+  open: boolean
+  messageId?: string | null
+  setState: SetTrace
+}) {
+  const current = state?.key === key ? state : null
+  const trace = current?.trace ?? null
+  const merged = useMemo(() => !trace ? { parts: saved, reachedSaved: false, stale: false }
+    : live ? mergeLiveTrace(saved, trace.parts, trace.earlier === null)
+      : { ...mergeTrace(saved, trace.parts, trace.earlier === null), stale: false }, [live, saved, trace])
+  useRefreshMovedWindow(live && merged.parts !== saved && !merged.stale,
+    merged.stale && current?.status === 'ready', () => setState(null))
+  const loading = open && needsPage(current)
+  const before = trace?.earlier ?? null
+
+  useTracePage(loading, messageId, before, key, setState)
+  return { current, trace, merged, loading }
+}
+
+function useTracePage(loading: boolean, messageId: string | null | undefined, before: number | null,
+  key: string, setState: SetTrace) {
+  useEffect(() => {
+    if (!loading) return
+    const controller = new AbortController()
+    const query = `messageId=${encodeURIComponent(messageId ?? '')}${before === null ? '' : `&before=${before}`}`
+    void overlayAppClient.request(`/api/v1/conversations/trace?${query}`, { signal: controller.signal })
+      .then(readPublicTrace).then((page) => {
+        if (controller.signal.aborted) return
+        setState((previous) => ({ key, status: 'ready', trace: withPage(loadedTrace(previous, key), page) }))
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setState((previous) => ({ key, status: 'error', trace: loadedTrace(previous, key) }))
+        }
+      })
+    return () => controller.abort()
+  }, [before, key, loading, messageId, setState])
+}
+
+function useRefreshMovedWindow(overlaps: boolean, stale: boolean, reset: () => void) {
+  // Refresh only when a previously overlapping live window moves past the loaded steps.
+  // A snapshot with no shared calls from the outset must not refetch indefinitely.
+  const [matched, setMatched] = useState(false)
+  if (matched !== overlaps) {
+    setMatched(overlaps)
+    if (matched && stale) reset()
   }
 }
 

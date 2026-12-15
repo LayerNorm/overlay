@@ -2,8 +2,49 @@
 
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
+import { useMemo, useState, type KeyboardEvent } from 'react'
+import { replySuggestions } from './chat/reply-suggestions'
+import type { ComposerViewProps } from './ChatComposerTypes'
 
-export function InlineFollowUp({ suggestions, index, onIndex, onAccept, onDismiss }: {
+function canSuggest(props: ComposerViewProps) {
+  return props.mode === 'chat' && !props.showCenteredEmptyChat
+    && !props.isActiveLoading && !props.isSendBlocked && !props.beforeComposerContent && !props.composerNotice
+    && !props.input && !props.hasComposerText && !props.replyContext && !props.generationChip
+    && !props.attachedImages.length && !props.pendingChatDocuments.length && !props.selectedToolIds.length
+    && !props.queue?.running && !props.queue?.items.length
+}
+
+export function useInlineFollowUp(props: ComposerViewProps) {
+  const [choice, setChoice] = useState<{ id: string; index: number } | null>(null)
+  const reply = props.followUp
+  const index = reply && choice?.id === reply.id ? choice.index : 0
+  const answer = reply?.text
+  const suggestions = useMemo(() => answer ? replySuggestions(answer) : [], [answer])
+  const visible = reply && suggestions[index] && canSuggest(props)
+  const dismiss = () => { if (reply) setChoice({ id: reply.id, index: -1 }) }
+  const accept = () => {
+    const editor = props.textareaRef.current
+    const text = suggestions[index]
+    if (!visible || !editor || !text || editor.getPlainText() || editor.getMentions().length) return
+    editor.setPlainText(text)
+    editor.focus()
+  }
+
+  function handleKey(event: KeyboardEvent) {
+    if (!visible || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
+    if (event.key === 'Escape') dismiss()
+    if (event.key !== 'Tab') return false
+    event.preventDefault()
+    accept()
+    return true
+  }
+
+  const node = visible && reply && <InlineFollowUp suggestions={suggestions} index={index}
+    onIndex={next => setChoice({ id: reply.id, index: next })} onAccept={accept} onDismiss={dismiss} />
+  return { node, handleKey }
+}
+
+function InlineFollowUp({ suggestions, index, onIndex, onAccept, onDismiss }: {
   suggestions: string[]
   index: number
   onIndex(index: number): void

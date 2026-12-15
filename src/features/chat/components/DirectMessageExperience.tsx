@@ -245,6 +245,10 @@ function GuidedPendingMessage({
   )
 }
 
+function agentFollowUp(vm: ReturnType<typeof useDirectMessageRoom>['vm'], guided: boolean, responding: boolean) {
+  return !guided && vm.soloAgentParticipant && !responding ? completedReply(vm.mainMessages.at(-1)) : undefined
+}
+
 export function DirectMessageExperience({
   conversationId,
 
@@ -482,8 +486,7 @@ export function DirectMessageExperience({
                 footer: threadWorkFooter,
                 attachMenuExtra: threadFolderMenuItems,
                 queue: room.composerQueue,
-                followUp: !guided && vm.soloAgentParticipant && !room.agentResponding
-                  ? completedReply(vm.mainMessages.at(-1)) : undefined,
+                followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),
                 currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),
               }}
             /></MovedAwayOr>

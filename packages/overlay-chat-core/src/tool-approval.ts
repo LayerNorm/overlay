@@ -62,6 +62,16 @@ const PLACES: Record<string, string> = {
 }
 
 /** The title, and the inputs it already says, which are left out of the details. */
+function macActionTitle(action: string, input: Record<string, unknown>) {
+  if (action === 'launch' || action === 'focus') {
+    const app = typeof input.app === 'string' && input.app.trim() && input.app.length <= 80 && !/[\r\n\t]/.test(input.app)
+      ? visibleText(input.app) : 'an app'
+    return { title: `${action === 'launch' ? 'Open' : 'Switch to'} ${app} on your Mac`, said: ['action'] }
+  }
+  if (Object.hasOwn(MAC_ACTIONS, action)) return { title: `${MAC_ACTIONS[action]} on your Mac`, said: ['action'] }
+  return { title: 'Interact with an app on your Mac', said: [] }
+}
+
 function titleFor(toolName: string, input: Record<string, unknown>): { title: string; said: string[] } {
   const action = typeof input.action === 'string' ? input.action : ''
   if (toolName === 'computer_exec') return { title: 'Run a command', said: [] }
@@ -78,15 +88,7 @@ function titleFor(toolName: string, input: Record<string, unknown>): { title: st
   if (Object.hasOwn(PLACES, toolName) && Object.hasOwn(INPUT_TITLES, action)) {
     return { title: `${INPUT_TITLES[action]} ${PLACES[toolName]}`, said: ['action', 'confirm'] }
   }
-  if (toolName === 'computer_ui') {
-    if (action === 'launch' || action === 'focus') {
-      const app = typeof input.app === 'string' && input.app.trim() && input.app.length <= 80 && !/[\r\n\t]/.test(input.app)
-        ? visibleText(input.app) : 'an app'
-      return { title: `${action === 'launch' ? 'Open' : 'Switch to'} ${app} on your Mac`, said: ['action'] }
-    }
-    if (Object.hasOwn(MAC_ACTIONS, action)) return { title: `${MAC_ACTIONS[action]} on your Mac`, said: ['action'] }
-    return { title: 'Interact with an app on your Mac', said: [] }
-  }
+  if (toolName === 'computer_ui') return macActionTitle(action, input)
   if (toolName === 'call_mcp_tool') return { title: 'Use an MCP tool', said: [] }
   if (toolName === 'EXECUTOR_EXECUTE_TOOL') return { title: 'Use a connected app', said: [] }
   // A local MCP server's tool is named `server__tool`.

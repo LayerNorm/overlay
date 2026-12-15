@@ -20,9 +20,8 @@ import { CurrentTabChip } from '@/components/chrome/CurrentTabChip'
 import { ComposerBelow } from './ComposerBelow'
 import { PlusMenu } from './ComposerMenus'
 import { ChromePageAttachItem } from './ChatComposerAttachMenuItems'
-import { InlineFollowUp } from './InlineFollowUp'
-import { replySuggestions } from './chat/reply-suggestions'
-import { memo, useEffect, useMemo, useState, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
+import { useInlineFollowUp } from './InlineFollowUp'
+import { memo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import { DelayedTooltip } from './DelayedTooltip'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { markComposerReady } from '../lib/realtime-baseline'
@@ -172,35 +171,10 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
   const mixedFileInputRef = useRef<HTMLInputElement | null>(null)
   const mixedFileAccept = `${IMAGE_FILE_ACCEPT},${DOCUMENT_FILE_ACCEPT}`
 
-  const [choice, setChoice] = useState<{ id: string; index: number } | null>(null)
-  const reply = props.followUp
-  const index = reply && choice?.id === reply.id ? choice.index : 0
-  const answer = reply?.text
-  const suggestions = useMemo(() => answer ? replySuggestions(answer) : [], [answer])
-  const visible = reply && suggestions[index] && props.mode === 'chat' && !props.showCenteredEmptyChat
-    && !props.isActiveLoading && !props.isSendBlocked && !props.beforeComposerContent && !props.composerNotice
-    && !props.input && !props.hasComposerText && !props.replyContext && !props.generationChip
-    && !props.attachedImages.length && !props.pendingChatDocuments.length && !props.selectedToolIds.length
-    && !props.queue?.running && !props.queue?.items.length
-  const dismiss = () => { if (reply) setChoice({ id: reply.id, index: -1 }) }
-  const accept = () => {
-    const editor = props.textareaRef.current
-    const text = suggestions[index]
-    if (!visible || !editor || !text || editor.getPlainText() || editor.getMentions().length) return
-    editor.setPlainText(text)
-    editor.focus()
-  }
-
+  const followUp = useInlineFollowUp(props)
   const handleComposerKeyDown = (event: ReactKeyboardEvent) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (visible && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
-      if (event.key === 'Escape') dismiss()
-      if (event.key === 'Tab') {
-        event.preventDefault()
-        accept()
-        return
-      }
-    }
+    if (followUp.handleKey(event)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       if (props.queue?.running) {
@@ -215,8 +189,7 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
 
   return (
     <PromptInput>
-      {visible && reply && <InlineFollowUp suggestions={suggestions} index={index}
-        onIndex={next => setChoice({ id: reply.id, index: next })} onAccept={accept} onDismiss={dismiss} />}
+      {followUp.node}
       {props.replyContext && <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} />}
       {/* + and send stay in the bottom corners, and the text grows between them. */}
       <PromptInputBody className="flex items-end gap-1 p-1.5!">
@@ -264,7 +237,7 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
             onPaste={props.onPaste}
             onUploadFile={() => props.docInputRef.current?.click()}
             mentionCategories={props.mentionCategories}
-            placeholder={visible ? undefined : composerPlaceholder(props)}
+            placeholder={followUp.node ? undefined : composerPlaceholder(props)}
             className={undefined}
             onKeyDown={handleComposerKeyDown}
           />
