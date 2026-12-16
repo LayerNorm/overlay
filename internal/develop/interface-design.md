@@ -522,6 +522,8 @@ following the same link preference as external links (`internalFileIdFromHref`,
 header carries Download and an open-in-Files icon (`ExternalLink`), never an expand icon. Videos
 play on the theme's surface, not a black box.
 
+A sidebar choice overrides the saved dialog mode for that file. Direct MP4, M4V, MOV and WebM links use the video player in both chat and agent panels. Other websites retain the sandboxed preview and external fallback.
+
 ## Avatars are edited in place
 
 The default Overlay agent has a fixed, read-only brand mark; do not expose shape/color

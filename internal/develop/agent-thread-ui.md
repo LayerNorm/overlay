@@ -51,6 +51,8 @@ before a later schema contraction.
 
 ## Response actions
 
+Use the shared Copy action beneath sent text, including private messages and media prompts. Keep the generated result actions separate so the user can open a completed image or video in the side panel independently of the prompt.
+
 Agent threads are chats with one agent, not channels. Each agent reply shows the
 same action row as a personal chat reply (`ExchangeActions`): copy, retry,
 delete, reply and branch. Like a chat reply, the row shows only while the

@@ -59,12 +59,15 @@ function takeBlock(raw: string, open: string, close: string): { rest: string; li
 }
 
 /** The person's words, the names of the documents they attached, and their images. */
-export function userMessageContent(message: UIMessage): { text: string; documents: string[]; images: Array<{ url: string; name: string }> } {
+export function userMessageContent(message: UIMessage): { text: string; documents: Array<{ name: string; fileId?: string }>; images: Array<{ url: string; name: string }> } {
   const raw = message.parts.map((part) => part.type === 'text' ? part.text : '').join('\n')
   const files = takeBlock(takeBlock(raw, MENTIONS_OPEN, MENTIONS_CLOSE).rest, OPEN, CLOSE)
   const documents = files.lines
     .filter((line) => line.startsWith('- '))
-    .map((line) => line.slice(2).replace(/ \(Overlay Files id: [^)]*\)$/, ''))
+    .map((line) => {
+      const match = /^- (.*) \(Overlay Files id: ([^,)]+)(?:,[^)]*)?\)$/.exec(line)
+      return match ? { name: match[1]!, fileId: match[2]!.trim() } : { name: line.slice(2) }
+    })
   const text = files.rest.trim()
   const images = message.parts.flatMap((part) => part.type === 'file' && part.mediaType.startsWith('image/') && part.url
     ? [{ url: part.url, name: part.filename ?? 'Image' }]

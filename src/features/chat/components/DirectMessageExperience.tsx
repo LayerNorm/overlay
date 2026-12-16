@@ -10,7 +10,8 @@ import { useFocusComposerOnOpen, useSlashFocusesComposer } from './chat/useCompo
 import { usePathname, useRouter } from 'next/navigation'
 import { agentConversationRedirect } from '@/shared/chat/chat-view-navigation'
 import { useAppSettings } from '@/components/providers/AppSettingsProvider'
-import { LinkOpenInterceptor } from './LinkOpenInterceptor'
+import { UserMessageActions } from '@overlay/chat-react/transcript'
+import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { ChatDropOverlay } from './ChatDropOverlay'
@@ -235,11 +236,12 @@ function GuidedPendingMessage({
 }) {
   if (!pending || messages.some((message) => message.clientNonce === pending.clientNonce)) return null
   return (
-    <div className="relative -mx-1 flex justify-end px-1 py-1" data-testid="guided-pending-message">
+    <div data-overlay-link-scope="" className="group/exchange relative -mx-1 flex justify-end px-1 py-1" data-testid="guided-pending-message">
       <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end sm:max-w-[75%]">
         <UserMessageBubble className="ml-auto max-w-full" contentClassName="whitespace-normal">
           <MarkdownMessage text={pending.text} isStreaming={false} />
         </UserMessageBubble>
+        <UserMessageActions markdown={pending.text} />
       </div>
     </div>
   )
@@ -393,7 +395,7 @@ export function DirectMessageExperience({
       <LinkOpenInterceptor
         preference={appSettings.linkOpenPreference}
         onOpenInOverlay={onOpenLink ?? panels.openLinkPreview}
-        onOpenFile={onOpenFile ?? ((fileId, name) => { void panels.openFilePreview(name, [fileId]) })}
+        onOpenFile={onOpenFile ?? ((fileId, name) => { void panels.openFilePreview(name, [fileId], { mode: 'panel' }) })}
       />
       <RoomRealtimeSubscriptions
         conversationId={conversationId}

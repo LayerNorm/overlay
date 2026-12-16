@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
+import { useNewThreadShortcut } from '@/hooks/use-agent-shortcuts'
+import { toast } from '@overlay/ui/primitives'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { threadSwitchView } from '@/components/desktop/ThreadSwitchBoundary'
+import { useAppSettings } from '@/components/providers/AppSettingsProvider'
+import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
@@ -275,6 +279,7 @@ function AgentConversationWorkspaceContent() {
   const { activeWorkspaceId } = useWorkspace()
   const agentId = searchParams?.get('agent') ?? searchParams?.get('agentId') ?? null
   const { requestedThreadId, privateThreadId, conversationId, panels } = threadIdsFrom(searchParams?.get('id') ?? null)
+  const { settings } = useAppSettings()
   const panel = useThreadPanel({ threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), panels })
   const [editorMode, setEditorMode] = useState<EditorMode>(null)
   const [panelMode, setPanelModeState] = useState<'dialog' | 'side'>(() => getAgentEditorPanelMode())
@@ -318,7 +323,8 @@ function AgentConversationWorkspaceContent() {
     })
   }
 
-  const [createOpen, setCreateOpen] = useState(false)
+  const createRequested = searchParams?.get('createAgent') === '1'
+  const [createOpen, setCreateOpen] = useState(createRequested)
 
   // "New agent" opens the creation dialog; nothing is created until the
   // person confirms.
@@ -329,9 +335,20 @@ function AgentConversationWorkspaceContent() {
   }, [])
 
   useEffect(() => {
-    window.addEventListener(NEW_AGENT_EVENT, openCreate)
-    return () => window.removeEventListener(NEW_AGENT_EVENT, openCreate)
+    const onNewAgent = (event: Event) => {
+      event.preventDefault()
+      openCreate()
+    }
+    window.addEventListener(NEW_AGENT_EVENT, onNewAgent)
+    return () => window.removeEventListener(NEW_AGENT_EVENT, onNewAgent)
   }, [openCreate])
+
+  useEffect(() => {
+    if (!createRequested) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('createAgent')
+    replaceThreadAddress(router, url.href)
+  }, [createRequested, router])
 
   const closeEditor = useCallback(() => setEditorMode(null), [])
   const scope = usePanelScope()
@@ -359,10 +376,20 @@ function AgentConversationWorkspaceContent() {
   })
   const requestedAgent = directory?.find((agent) => agent.id === agentId) ?? null
   const requestedScope = requestedAgentScope(requestedAgent, viewerPrincipalId)
+  const createThread = useMutation(api.agents.threads.create)
+  useNewThreadShortcut({
+    agentId: requestedAgent?.id ?? null,
+    scope,
+    create: async () => {
+      if (!activeWorkspaceId || !requestedAgent) throw new Error('Missing active agent')
+      return createThread({ workspaceId: activeWorkspaceId, agentId: requestedAgent.id })
+    },
+    onError: () => toast.error('Could not start a thread. Check your connection and try again.'),
+  })
 
   useAgentAutoOpen({
     conversationId: requestedThreadId,
-    activeWorkspaceId,
+    activeWorkspaceId: createOpen || createRequested ? null : activeWorkspaceId,
     agentId,
     directory,
     viewerPrincipalId,
@@ -495,7 +522,15 @@ function AgentConversationWorkspaceContent() {
       onRightPanelClose: closeRightSidebar,
     },
   })
-  if (privateThread) return threadSwitchView(requestedThreadId, <ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>)
+  if (privateThread) return threadSwitchView(requestedThreadId,
+    <>
+      <ChatFilesProvider value={filesHost}>
+        <LinkOpenInterceptor preference={settings.linkOpenPreference} onOpenInOverlay={panel.openLink} onOpenFile={panel.openFile} />
+        {privateThread}
+      </ChatFilesProvider>
+      {createDialog}
+    </>
+  )
 
   if (conversationId && threadScope.allowed) {
     return threadSwitchView(requestedThreadId,

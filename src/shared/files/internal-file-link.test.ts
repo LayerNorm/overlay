@@ -7,6 +7,8 @@ const origin = 'https://overlay.works'
 test('Overlay file, Files and Notes links resolve to their file id', () => {
   assert.equal(internalFileIdFromHref('/api/v1/files/abc%3A1/content', origin), 'abc:1')
   assert.equal(internalFileIdFromHref(`${origin}/api/v1/files/vid1/content`, origin), 'vid1')
+  assert.equal(internalFileIdFromHref('/api/v1/outputs/vid2/content/?download=1', origin), 'vid2')
+  assert.equal(internalFileIdFromHref('https://example.com/api/v1/outputs/vid2/content', origin), null)
   assert.equal(internalFileIdFromHref('/app/files?file=f1', origin), 'f1')
   assert.equal(internalFileIdFromHref('/app/w/northwind/files?file=f2', origin), 'f2')
   assert.equal(internalFileIdFromHref('/app/notes?id=n1&scope=personal', origin), 'n1')

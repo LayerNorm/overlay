@@ -26,6 +26,8 @@ separate from its general Desktop context. See `chrome-extension.md` for connect
 
 ## Harness parity
 
+Private transcript rows use the shared link chooser and keep the file ID on document chips. Copy includes visible message text and excludes tool arguments and attachment metadata.
+
 Apply harness improvements to both the cloud runner and the private Agent Host. Keep shared
 plan inputs, prompt caching and verification guidance in the bridge package, and verify both
 execution paths before rollout. Roll out the Agent Host and the desktop bundle for local changes.

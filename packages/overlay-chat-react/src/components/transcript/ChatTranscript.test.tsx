@@ -166,6 +166,9 @@ test('MediaExchange keeps platform-neutral image/video loading behavior', () => 
     />,
   )
 
+  assert.match(markup, /aria-label="Copy sent message as Markdown"/)
+  assert.ok(markup.indexOf('Copy sent message as Markdown') < markup.indexOf('<video'))
+  assert.match(markup, /aria-label="Open in sidebar"/)
   assert.match(markup, /preload="metadata"/)
   assert.match(markup, /playsInline=""/)
   assert.doesNotMatch(markup, /autoplay/)

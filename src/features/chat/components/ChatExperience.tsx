@@ -12,7 +12,7 @@ import { buildSharePageUrl } from '@/features/share/lib/share-url'
 import { ShareDialog } from '@/features/share/components/ShareDialog'
 import { ChatExperienceView, type ChatExperienceViewProps } from './ChatExperienceView'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
-import { LinkOpenInterceptor } from './LinkOpenInterceptor'
+import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { DirectMessageExperience } from './DirectMessageExperience'
 import { useNewAutomationComposer } from '@/features/automations/components/AutomationComposerPickers'
@@ -228,7 +228,7 @@ export default function ChatExperience(props: ChatExperienceProps) {
       <LinkOpenInterceptor
         preference={c.settings.linkOpenPreference}
         onOpenInOverlay={c.openLinkPreview}
-        onOpenFile={(fileId, name) => { void c.openFilePreview(name, [fileId]) }}
+        onOpenFile={(fileId, name) => { void c.openFilePreview(name, [fileId], { mode: 'panel' }) }}
       />
       <QuestionnaireComposerProvider value={c.input} readDraft={() => c.inputRef.current} subscribe={c.subscribeToInput} onChange={c.setQuestionnaireDraft} disabled={c.isActiveLoading || c.nativeThreadSafety.readOnly}>
       <RunPlanContext.Provider value={c.agentRunLifecycle.run}>

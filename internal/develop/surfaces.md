@@ -186,6 +186,8 @@ the hybrid. Signed desktop releases install without a restored cache.
 
 ## Feature parity
 
+In the desktop workspace, Command+T starts a thread with the active agent and Command+N opens the new agent dialog. Use Ctrl on Windows. These shortcuts work in the composer and ignore held keys and open dialogs. Browsers may reserve both combinations.
+
 Update the availability table in the root `README.md` when a surface is released or withdrawn.
 
 Mobile is a companion for workspaces that already exist (owner decision, 2026-11-27). It

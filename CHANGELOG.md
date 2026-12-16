@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Copy media prompts and private messages under their bubbles, and open videos and links beside the conversation. On desktop, Command+T starts another thread with the same agent and Command+N opens agent creation.
+
 - Chat and agents now show image and video failures, keep the selected model, and use provider receipts to track delivered media. The picker shows catalog prices and explains when a model is unavailable.
 
 - Older replies with progress updates during verification now show the saved result even when several checks followed it.

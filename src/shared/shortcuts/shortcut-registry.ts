@@ -59,6 +59,22 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     keys: [['Alt', '1'], ['Alt', '…'], ['Alt', '6']],
   },
   {
+    id: 'navigation.newThread',
+    label: 'New thread',
+    description: 'Start a thread with the current agent in the desktop app.',
+    group: 'navigation',
+    hotkey: 'mod+t',
+    keys: [['Mod', 'T']],
+  },
+  {
+    id: 'navigation.newAgent',
+    label: 'New agent',
+    description: 'Open the new agent dialog in the desktop app.',
+    group: 'navigation',
+    hotkey: 'mod+n',
+    keys: [['Mod', 'N']],
+  },
+  {
     id: 'navigation.settings',
     label: 'Go to settings',
     description: 'Open the settings surface.',

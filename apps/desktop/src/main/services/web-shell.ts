@@ -75,7 +75,8 @@ export function loadWebShell(window: BrowserWindow, route = '/app'): void {
       return
     }
     // SSO uses the system browser. No remote auth host receives a privileged window.
-    if (sameOrigin(url)) return
+    // A missed transcript click must never replace the app with a raw file or a media player.
+    if (sameOrigin(url) && !/^\/api\/v1\/(?:files|outputs)\/[^/]+\/content\/?$/.test(new URL(url).pathname)) return
     event.preventDefault()
     void openExternally(url).catch(() => {})
   }

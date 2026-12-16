@@ -1,5 +1,6 @@
 'use client'
 
+import { requestNewAgent, useNewAgentShortcut } from '@/hooks/use-agent-shortcuts'
 import { openSettings } from '@/shared/app/settings-location'
 import { useLiveWorkspaceEntitlements } from '@/hooks/use-billing'
 import { useEffect, useMemo, useState } from 'react'
@@ -137,6 +138,13 @@ export function useSidebarNavHotkeys({
 
   // Bound through react-hotkeys-hook from the shared registry so Settings →
   // Shortcuts always documents the chord that is actually listening.
+  useNewAgentShortcut(() => {
+    if (isGuestConfirmed) { requireAuth('nav'); return }
+    if (!activeWorkspaceId) return
+    closeMobileDrawer()
+    requestNewAgent(href => router.push(buildWorkspaceHref(activeWorkspaceId, href)))
+  })
+
   useHotkeys(
     requireShortcutHotkey('navigation.settings'),
     () => {
