@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The video tool test now checks that a failed save returns both the failure code and the explanation.
+
 - Added a proposed Code Mode rollout with a read-only pilot, permission checks and safeguards for paid actions.
 
 - Chats and agents can animate previously generated workspace images. Failures now explain whether the image was inaccessible, the provider rejected it or the response was incomplete.
