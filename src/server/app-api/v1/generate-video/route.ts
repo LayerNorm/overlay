@@ -13,11 +13,9 @@ import { calculateVideoModelCostOrNull } from '@/server/ai/gateway/live-model-pr
 import { uploadBuffer, keyForOutput, deleteObject } from '@/server/storage/object-store'
 import { checkGlobalR2Budget, R2GlobalBudgetError } from '@/server/storage/r2-budget'
 import { GenerateVideoRequest } from '@/shared/schemas/chat'
-import {
-  billableBudgetCentsFromProviderUsd,
-  getBudgetTotals,
-  isPaidPlan,
-} from '@/server/billing/billing-runtime'
+import { isPaidPlan } from '@/server/billing/billing-runtime'
+import { mediaFailure, recordMediaUsage } from '@/server/outputs/media-generation'
+import { DEFAULT_VIDEO_MODEL_ID } from '@/shared/ai/gateway/model-types'
 
 export const maxDuration = 300
 
@@ -28,7 +26,7 @@ function sseChunk(data: Record<string, unknown>): string {
 export async function POST(request: NextRequest, context: AppApiRouteContext) {
   const bodyResult = await readValidatedJson(request, context, GenerateVideoRequest)
   if (!bodyResult.ok) return bodyResult.response
-  const { prompt, modelId, aspectRatio, duration, conversationId, turnId, videoSubMode, imageUrl, temporaryChat, scope } = bodyResult.data
+  const { prompt, modelId, aspectRatio, duration, conversationId, turnId, videoSubMode, imageUrl, referenceVideoUrl, temporaryChat, scope } = bodyResult.data
 
   const { auth } = context
   const workspaceId = context.workspace.workspace.id
@@ -39,16 +37,25 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     return new Response('Prompt is required', { status: 400 })
   }
   const effectiveSubMode: VideoSubMode = videoSubMode ?? 'text-to-video'
-  const allowedModels = getVideoModelsBySubMode(effectiveSubMode).map((m) => m.id)
-  const selectedModelId = modelId ?? allowedModels[0]
-  if (!selectedModelId || !allowedModels.includes(selectedModelId)) {
-    return new Response('Unsupported video model for this mode', { status: 400 })
+  const videoUrl = referenceVideoUrl ?? (effectiveSubMode === 'video-editing' ? imageUrl : undefined)
+  if (['image-to-video', 'reference-to-video', 'motion-control'].includes(effectiveSubMode) && !imageUrl) {
+    return Response.json({ message: 'Attach a reference image for this mode.' }, { status: 400 })
+  }
+  if (['motion-control', 'video-editing'].includes(effectiveSubMode) && !videoUrl) {
+    return Response.json({ message: 'Include a reference video URL for this mode.' }, { status: 400 })
   }
 
   const { generationUsagePolicy } = getOverlayServerContext()
 
+  let disconnected = false
   const stream = new ReadableStream({
-    async start(controller) {
+    cancel() { disconnected = true },
+    async start(sink) {
+      // A closed reader must never turn a saved and metered video into a failed output.
+      const controller = {
+        enqueue(chunk: Uint8Array) { if (!disconnected) sink.enqueue(chunk) },
+        close() { if (!disconnected) sink.close() },
+      }
       const encode = (s: string) => new TextEncoder().encode(s)
       let outputId: string | null = null
       let uploadedR2Key: string | null = null
@@ -95,64 +102,33 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           }
           return Math.min(10, Math.max(3, d))
         }
-        const effectiveDuration = clampDurationForModel(selectedModelId, rawDuration)
         let currentEntitlements = entitlements
-        const budget = getBudgetTotals(currentEntitlements)
-        const usedPct = budget.totalCents > 0 ? ((budget.usedCents / budget.totalCents) * 100).toFixed(2) : '0.00'
-        logger.info(`[GenerateVideo] 📊 Entitlements: tier=${currentEntitlements.tier} | used=${budget.usedCents}¢ / ${budget.totalCents}¢ (${usedPct}% used, $${(budget.remainingCents / 100).toFixed(4)} remaining) | userId=${auth.userId}`)
         if (!isPaidPlan(currentEntitlements)) {
           controller.enqueue(encode(sseChunk({ type: 'error', error: 'generation_not_allowed', message: 'Video generation requires a paid plan.' })))
           controller.close()
           return
         }
         const authorizedModelIds = await resolveAuthorizedModelIds({ entitlements: currentEntitlements })
-        if (!authorizedModelIds.video.has(selectedModelId)) {
-          controller.enqueue(encode(sseChunk({
-            type: 'error',
-            error: 'model_not_allowed',
-            message: `Video model ${selectedModelId} is not allowed by the server model policy.`,
-          })))
+        const allowed = getVideoModelsBySubMode(effectiveSubMode).filter(m => authorizedModelIds.video.has(m.id)
+          && (generationUsagePolicy.mode === 'unlimited' || m.priceRows?.length))
+        const selectedModelId = modelId ?? allowed.find(m => m.id === DEFAULT_VIDEO_MODEL_ID)?.id ?? allowed[0]?.id
+        if (!selectedModelId || !allowed.some(m => m.id === selectedModelId)) {
+          controller.enqueue(encode(sseChunk({ type: 'error', error: 'model_not_allowed', message: 'Choose an available video model for this mode.' })))
           controller.close()
           return
         }
+        const effectiveDuration = clampDurationForModel(selectedModelId, rawDuration)
         if ((currentEntitlements.overlayStorageBytesUsed ?? 0) >= (currentEntitlements.overlayStorageBytesLimit ?? 0)) {
           controller.enqueue(encode(sseChunk({ type: 'error', error: 'storage_limit_exceeded', message: 'Overlay storage limit reached. Delete files or outputs, or upgrade your plan.' })))
           controller.close()
           return
         }
 
-        const subModeModels = allowedModels.filter((candidateId) => authorizedModelIds.video.has(candidateId))
-        const priorityList = [selectedModelId, ...subModeModels.filter((id) => id !== selectedModelId)]
-        const priceEntries = await Promise.all(
-          priorityList.map(async (candidateId) => [
-            candidateId,
-            await calculateVideoModelCostOrNull(
-              candidateId,
-              clampDurationForModel(candidateId, rawDuration),
-            ),
-          ] as const),
-        )
-        const priceByModelId = new Map(priceEntries)
-        const pricedPriorityList = generationUsagePolicy.mode === 'unlimited'
-          ? priorityList
-          : priorityList.filter((candidateId) => priceByModelId.get(candidateId) !== null)
-        if (pricedPriorityList.length === 0) {
-          controller.enqueue(encode(sseChunk({ type: 'error', error: 'pricing_missing', message: 'No priced video models are available for this mode.' })))
-          controller.close()
-          return
-        }
-        if (modelId && pricedPriorityList[0] !== selectedModelId) {
-          controller.enqueue(encode(sseChunk({ type: 'error', error: 'pricing_missing', message: 'This video model is not configured for billing.' })))
-          controller.close()
-          return
-        }
-        // Before the call: refuse only when the workspace has under 2% left. The known price for the
-        // model and duration is charged once the video is delivered.
         const check = await generationUsagePolicy.ensureBudgetNotLow({
           userId: auth.userId,
           entitlements: currentEntitlements,
           kind: 'generation',
-          modelId: modelId ?? 'video-fallback',
+          modelId: selectedModelId,
           operationId: 'media.generate-video',
           programmaticSubjectId,
           workspaceId,
@@ -199,80 +175,32 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           controller.enqueue(encode(sseChunk({ type: 'started', outputId })))
         }
 
-        let lastError: Error | null = null
-        let usedModelId: string | null = null
-        let usedDuration = effectiveDuration
-        let videoBase64: string | null = null
-        for (const tryModelId of pricedPriorityList) {
-          try {
-            const videoModel = await getGatewayVideoModel(
-              tryModelId,
-              auth.accessToken || undefined,
-            )
-
-            const modelDuration = clampDurationForModel(tryModelId, rawDuration)
-            let result: Awaited<ReturnType<typeof generateVideo>>
-            if (effectiveSubMode === 'image-to-video') {
-              result = await generateVideo({
-                model: videoModel,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                prompt: { text: prompt.trim(), image: imageUrl } as any,
-                duration: modelDuration,
-                aspectRatio: (aspectRatio as `${number}:${number}` | undefined) ?? '16:9',
-              })
-            } else if (effectiveSubMode === 'reference-to-video') {
-              result = await generateVideo({
-                model: videoModel,
-                prompt: prompt.trim(),
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                providerOptions: { alibaba: { referenceUrls: imageUrl ? [imageUrl] : [] } } as any,
-              })
-            } else if (effectiveSubMode === 'motion-control') {
-              result = await generateVideo({
-                model: videoModel,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                prompt: { image: imageUrl, text: prompt.trim() } as any,
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                providerOptions: { klingai: { videoUrl: imageUrl, characterOrientation: 'video', mode: 'std' } } as any,
-              })
-            } else if (effectiveSubMode === 'video-editing') {
-              result = await generateVideo({
-                model: videoModel,
-                prompt: prompt.trim(),
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                providerOptions: { xai: { videoUrl: imageUrl, pollTimeoutMs: 600000 } } as any,
-              })
-            } else {
-              // text-to-video (default)
-              result = await generateVideo({
-                model: videoModel,
-                prompt: prompt.trim(),
-                duration: modelDuration,
-                aspectRatio: (aspectRatio as `${number}:${number}` | undefined) ?? '16:9',
-              })
-            }
-
-            videoBase64 = result.videos[0]?.base64 ?? null
-            usedModelId = tryModelId
-            usedDuration = modelDuration
-            break
-          } catch (err) {
-            lastError = err instanceof Error ? err : new Error(String(err))
-            logger.error(`[GenerateVideo] Model ${tryModelId} failed:`, lastError.message)
-            continue
-          }
-        }
-
-        if (!videoBase64 || !usedModelId) {
-          // Update Convex record to failed
-          await markOutputFailed(lastError?.message ?? 'All models failed')
-          controller.enqueue(encode(sseChunk({ type: 'failed', outputId, error: 'All video models failed. Please try again.' })))
+        let result
+        try {
+          const model = await getGatewayVideoModel(selectedModelId, auth.accessToken || undefined)
+          const text = prompt.trim()
+          const withImage = effectiveSubMode === 'image-to-video' || effectiveSubMode === 'motion-control'
+          const timed = effectiveSubMode === 'image-to-video' || effectiveSubMode === 'text-to-video'
+          result = await generateVideo({
+            model, maxRetries: 0, abortSignal: AbortSignal.timeout(270_000),
+            prompt: withImage && imageUrl ? { text, image: imageUrl } : text,
+            ...(timed ? { duration: effectiveDuration, aspectRatio: (aspectRatio as `${number}:${number}` | undefined) ?? '16:9' } : {}),
+            ...(effectiveSubMode === 'reference-to-video' && imageUrl ? { providerOptions: { alibaba: { referenceUrls: [imageUrl] } } } : {}),
+            ...(effectiveSubMode === 'motion-control' && videoUrl ? { providerOptions: { klingai: { videoUrl, characterOrientation: 'video', mode: 'std' } } } : {}),
+            ...(effectiveSubMode === 'video-editing' && videoUrl ? { providerOptions: { xai: { videoUrl } } } : {}),
+          })
+          if (!result.videos[0]?.base64) throw new Error('Empty response')
+        } catch (error) {
+          const failure = mediaFailure(error)
+          logger.warn('[media] Video provider failed', { modelId: selectedModelId, outputId, ...failure })
+          await markOutputFailed(failure.message)
+          controller.enqueue(encode(sseChunk({ type: 'failed', outputId, error: failure.message })))
           controller.close()
           return
         }
-
-        const dataUrl = `data:video/mp4;base64,${videoBase64}`
-        const videoBuffer = Buffer.from(videoBase64!, 'base64')
+        const videoBase64 = result.videos[0].base64
+        const dataUrl = outputId ? `/api/v1/files/${encodeURIComponent(outputId)}/content` : `data:video/mp4;base64,${videoBase64}`
+        const videoBuffer = Buffer.from(videoBase64, 'base64')
 
         if (temporaryChat !== true) {
           const persistedOutputId = outputId
@@ -294,10 +222,9 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
             await uploadBuffer(key, videoBuffer, 'video/mp4')
             r2Key = key
             uploadedR2Key = key
-            logger.info(`[GenerateVideo] ✅ Uploaded ${videoBuffer.length}B to R2 key=${key}`)
           } catch (err) {
             logger.error('[GenerateVideo] Failed to upload to R2:', err)
-            await markOutputFailed(err instanceof Error ? err.message : 'Failed to upload video')
+            await markOutputFailed('Failed to upload video')
             if (err instanceof R2GlobalBudgetError) {
               controller.enqueue(encode(sseChunk({ type: 'error', error: 'storage_limit_exceeded', message: 'Global R2 storage cap reached. Contact support.' })))
               controller.close()
@@ -314,7 +241,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
                 outputId: persistedOutputId!,
                 userId: auth.userId,
                 status: 'completed',
-                modelId: usedModelId,
+                modelId: selectedModelId,
                 sizeBytes: videoBuffer.length,
                 ...(r2Key ? { r2Key } : {}),
             })
@@ -323,7 +250,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
             if (uploadedR2Key) {
               await deleteObject(uploadedR2Key).catch((_error) => undefined)
             }
-            await markOutputFailed(err instanceof Error ? err.message : 'Failed to finalize output record')
+            await markOutputFailed('Failed to finalize output record')
             if (err instanceof Error && err.message.includes('storage_limit_exceeded')) {
               controller.enqueue(encode(sseChunk({ type: 'error', error: 'storage_limit_exceeded', message: 'Not enough Overlay storage remaining for this video.' })))
               controller.close()
@@ -335,29 +262,19 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           }
         }
 
-        // ── Usage tracking: the delivered video is charged its known price ─────
-        const costDollars = generationUsagePolicy.mode === 'unlimited'
-          ? priceByModelId.get(usedModelId) ?? 0
-          : priceByModelId.get(usedModelId) ?? null
-        if (costDollars == null) {
-          logger.error(`[GenerateVideo] No price for the delivered video from ${usedModelId}; nothing was charged`)
-        } else {
-          await generationUsagePolicy.charge({
-            userId: auth.userId,
-            workspaceId,
-            programmaticSubjectId,
-            operationId: `media.generate-video:${globalThis.crypto.randomUUID()}`,
-            providerCostUsd: costDollars,
-            usage: { kind: 'generation', modelId: usedModelId, inputTokens: 0, outputTokens: 0, cachedTokens: 0 },
-          }).catch((err) => logger.error('[GenerateVideo] Failed to record usage:', err))
-          logger.info(`[GenerateVideo] Cost: model=${usedModelId} | duration=${usedDuration}s | provider=$${costDollars.toFixed(4)} billed=${billableBudgetCentsFromProviderUsd(costDollars)}c`)
-        }
+        const timed = effectiveSubMode === 'image-to-video' || effectiveSubMode === 'text-to-video'
+        await recordMediaUsage(generationUsagePolicy, {
+          userId: auth.userId, workspaceId, programmaticSubjectId, outputId, kind: 'video',
+          accessToken: auth.accessToken || undefined, modelId: selectedModelId, result,
+          durationSeconds: timed ? effectiveDuration : undefined,
+          fallback: async () => timed ? calculateVideoModelCostOrNull(selectedModelId, effectiveDuration) : null,
+        })
 
-        controller.enqueue(encode(sseChunk({ type: 'completed', outputId, url: dataUrl, modelUsed: usedModelId, temporary: temporaryChat === true })))
+        controller.enqueue(encode(sseChunk({ type: 'completed', outputId, url: dataUrl, modelUsed: selectedModelId, temporary: temporaryChat === true })))
         controller.close()
       } catch (error) {
         logger.error('[GenerateVideo] Unexpected error:', error)
-        await markOutputFailed(error instanceof Error ? error.message : 'Unexpected error during video generation.')
+        await markOutputFailed('Unexpected error during video generation.')
         controller.enqueue(encode(sseChunk({ type: 'failed', error: 'Unexpected error during video generation.' })))
         controller.close()
       }

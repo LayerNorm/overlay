@@ -14,7 +14,7 @@ import type { GatewayCatalogModel } from '@/shared/ai/gateway/gateway-catalog'
 import { useGatewayModelCatalog } from '@/components/providers/useGatewayModelCatalog'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
-import { gatewayCatalogModelHasSupportedPricing } from '@/shared/ai/gateway/gateway-catalog'
+import { gatewayCatalogModelHasSupportedPricing, gatewayPriceRows } from '@/shared/ai/gateway/gateway-catalog'
 
 function formatPrice(value?: number) {
   if (value === undefined) return 'Unpriced'
@@ -23,22 +23,7 @@ function formatPrice(value?: number) {
 }
 
 function formatMediaPrice(model: GatewayCatalogModel): string {
-  if (model.type === 'image') {
-    const flat = Number(model.pricing.image)
-    if (Number.isFinite(flat)) return `$${flat.toFixed(flat < 0.01 ? 3 : 2)}/image`
-    if (model.inputPricePerMillion !== undefined && model.outputPricePerMillion !== undefined) {
-      return `${formatPrice(model.inputPricePerMillion)} in · ${formatPrice(model.outputPricePerMillion)} out`
-    }
-  }
-  if (model.type === 'video' && Array.isArray(model.pricing.video_duration_pricing)) {
-    const prices = model.pricing.video_duration_pricing.flatMap((row) => {
-      if (!row || typeof row !== 'object') return []
-      const value = Number((row as Record<string, unknown>).cost_per_second)
-      return Number.isFinite(value) ? [value] : []
-    })
-    if (prices.length > 0) return `from $${Math.min(...prices).toFixed(3)}/second`
-  }
-  return 'Pricing unavailable'
+  return gatewayPriceRows(model).map(row => row.label + ' ' + row.value).join(' · ') || 'Pricing unavailable'
 }
 
 type ModelSettingsPatch = {
@@ -129,7 +114,7 @@ function ModelCatalogTags({
           <Sparkles size={11} strokeWidth={1.6} />
         </span>
       ) : null}
-      {!language ? <span>{formatMediaPrice(model)}</span> : byok ? (
+      {language && byok ? (
         <span className="inline-flex items-center gap-1 rounded-sm bg-(--surface-subtle) px-1.5 py-0.5 text-[10px] font-medium text-(--muted)">
           <KeyRound size={10} /> BYOK
         </span>
@@ -156,7 +141,7 @@ function ModelCatalogPricingLine({
       <span className="capitalize">{model.provider}</span><span>·</span>
       {byok ? <span>Billed directly by provider</span> : hasUsagePricing && language ? (
         <><span>{formatPrice(model.inputPricePerMillion)} in</span><span>·</span><span>{formatPrice(model.outputPricePerMillion)} out</span></>
-      ) : !hasUsagePricing ? <span>Pricing unavailable</span> : null}
+      ) : <span>{formatMediaPrice(model)}</span>}
       {curated ? <><span>·</span><span>Default</span></> : null}
     </div>
   )

@@ -171,6 +171,7 @@ export const GenerateImageRequest = z.object({
 }).passthrough()
 
 export const GenerateVideoRequest = GenerateImageRequest.extend({
+  referenceVideoUrl: z.string().min(1).optional(),
   duration: z.number().finite().positive().optional(),
   videoSubMode: z.enum([
     'text-to-video',

@@ -14,16 +14,11 @@ import { uploadBuffer, keyForOutput } from '@/server/storage/object-store'
 import { checkGlobalR2Budget, R2GlobalBudgetError } from '@/server/storage/r2-budget'
 import { deleteObject } from '@/server/storage/object-store'
 import { GenerateImageRequest } from '@/shared/schemas/chat'
-import {
-  billableBudgetCentsFromProviderUsd,
-  getBudgetTotals,
-  isPaidPlan,
-} from '@/server/billing/billing-runtime'
+import { isPaidPlan } from '@/server/billing/billing-runtime'
+import { mediaFailure, recordMediaUsage } from '@/server/outputs/media-generation'
+import { DEFAULT_IMAGE_MODEL_ID } from '@/shared/ai/gateway/model-types'
 
-// Whether a model can be charged at all. It is not an estimate of what a call will cost.
-const PRICED_PROBE_USAGE = { inputTokens: 0, outputTokens: 0 }
-
-export const maxDuration = 120
+export const maxDuration = 300
 
 export async function POST(request: NextRequest, context: AppApiRouteContext) {
   try {
@@ -53,9 +48,6 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     }
 
     let currentEntitlements = entitlements
-    const budget = getBudgetTotals(currentEntitlements)
-    const usedPct = budget.totalCents > 0 ? ((budget.usedCents / budget.totalCents) * 100).toFixed(2) : '0.00'
-    logger.info(`[GenerateImage] 📊 Entitlements: tier=${currentEntitlements.tier} | used=${budget.usedCents}¢ / ${budget.totalCents}¢ (${usedPct}% used, $${(budget.remainingCents / 100).toFixed(4)} remaining) | userId=${auth.userId}`)
     if (!isPaidPlan(currentEntitlements)) {
       return NextResponse.json(
         { error: 'generation_not_allowed', message: 'Image generation requires a paid plan.' },
@@ -74,8 +66,6 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     // Accept data URLs (base64) or plain https URLs
     const referenceImage: string | undefined = imageUrl || undefined
 
-    // ── Model selection: when user picks a model, use only that model ─────────
-    // Fall back through all models only when no model is specified
     if (modelId && !authorizedModelIds.image.has(modelId)) {
       return NextResponse.json(
         {
@@ -85,36 +75,18 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         { status: 403 },
       )
     }
-    const priorityList = modelId
-      ? [modelId]
-      : IMAGE_MODELS.map((m) => m.id).filter((candidateId) =>
-          authorizedModelIds.image.has(candidateId),
-        )
-    const pricedEntries = await Promise.all(
-      priorityList.map(async (candidateId) =>
-        [candidateId, await calculateImageModelCostOrNull(candidateId, PRICED_PROBE_USAGE) !== null] as const),
-    )
-    const pricedPriorityList = generationUsagePolicy.mode === 'unlimited'
-      ? priorityList
-      : pricedEntries.filter(([, priced]) => priced).map(([candidateId]) => candidateId)
-    if (pricedPriorityList.length === 0) {
-      return NextResponse.json(
-        { error: 'pricing_missing', message: 'Image generation is temporarily unavailable because model pricing is missing.' },
-        { status: 400 },
-      )
-    }
-    if (modelId && pricedPriorityList[0] !== modelId) {
-      return NextResponse.json(
-        { error: 'pricing_missing', message: `Image model ${modelId} is not priced for production use.` },
-        { status: 400 },
-      )
+    const eligible = IMAGE_MODELS.filter(m => !m.unavailableReason && authorizedModelIds.image.has(m.id)
+      && (generationUsagePolicy.mode === 'unlimited' || m.priceRows?.length))
+    const finalModelId = modelId ?? eligible.find(m => m.id === DEFAULT_IMAGE_MODEL_ID)?.id ?? eligible[0]?.id
+    if (!finalModelId || !eligible.some(m => m.id === finalModelId)) {
+      return NextResponse.json({ error: 'pricing_missing', message: 'Choose an available image model with published pricing.' }, { status: 400 })
     }
 
     const check = await generationUsagePolicy.ensureBudgetNotLow({
       userId: auth.userId,
       entitlements: currentEntitlements,
       kind: 'generation',
-      modelId: modelId ?? 'image-fallback',
+      modelId: finalModelId,
       operationId: 'media.generate-image',
       programmaticSubjectId,
       workspaceId,
@@ -124,114 +96,55 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     }
     currentEntitlements = check.entitlements
 
-    let lastError: Error | null = null
-    let usedModelId: string | null = null
-    let imageBase64: string | null = null
-    let imageUsage: { inputTokens: number | undefined; outputTokens: number | undefined } | null = null
-
-    for (const tryModelId of pricedPriorityList) {
-      try {
-        const imageModel = await getGatewayImageModel(tryModelId, auth.accessToken || undefined)
-
-        // Use the AI SDK prompt-with-images format for image editing
-        // When no reference image is provided, pass a plain string prompt
-        const finalPrompt = referenceImage
-          ? { text: prompt.trim(), images: [referenceImage] }
-          : prompt.trim()
-        const result = await generateImage({
-          model: imageModel,
-          prompt: finalPrompt,
-          aspectRatio: (aspectRatio as `${number}:${number}` | undefined) ?? '1:1',
-        })
-        imageBase64 = result.image.base64
-        imageUsage = result.usage
-        usedModelId = tryModelId
-        break
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err))
-        logger.error(`[GenerateImage] Model ${tryModelId} failed:`, lastError.message)
-        continue
-      }
+    const userId = auth.userId
+    const outputId = temporaryChat ? null : await outputService.create({
+      userId, workspaceId, type: 'image', source: 'image_generation', status: 'pending',
+      prompt: prompt.trim(), modelId: finalModelId, fileName: 'overlay-image-' + Date.now() + '.png',
+      mimeType: 'image/png', ...(conversationId ? { conversationId } : {}),
+      ...(turnId ? { turnId } : {}), ...(scope ? { scope } : {}),
+    })
+    if (!temporaryChat && !outputId) throw new Error('Output record was not created.')
+    let result
+    try {
+      result = await generateImage({
+        model: await getGatewayImageModel(finalModelId, auth.accessToken || undefined),
+        maxRetries: 0, abortSignal: AbortSignal.timeout(260_000),
+        prompt: referenceImage ? { text: prompt.trim(), images: [referenceImage] } : prompt.trim(),
+        aspectRatio: (aspectRatio as `${number}:${number}` | undefined) ?? '1:1',
+      })
+      if (!result.image?.base64) throw new Error('Empty response')
+    } catch (error) {
+      const failure = mediaFailure(error)
+      logger.warn('[media] Image provider failed', { modelId: finalModelId, outputId, ...failure })
+      if (outputId) await outputService.update({ userId, outputId, status: 'failed', errorMessage: failure.message })
+        .catch((_error) => logger.error('[media] Could not mark failed image', { outputId }))
+      return NextResponse.json({ error: 'generation_failed', message: failure.message }, { status: failure.status })
     }
-
-    // A failed generation charges nothing.
-    if (!imageBase64 || !usedModelId) {
-      const errMsg = lastError?.message ?? 'Unknown error'
-      logger.error('[GenerateImage] Generation failed. Last error:', errMsg)
-      return NextResponse.json(
-        { error: 'generation_failed', message: `Image generation failed: ${errMsg}` },
-        { status: 500 }
-      )
-    }
-
-    // Charged its actual cost once the image is delivered; an image that cannot be delivered charges nothing.
-    const finalModelId = usedModelId
-    const chargeDeliveredImage = async () => {
-      const costDollars = await calculateImageModelCostOrNull(finalModelId, imageUsage ?? undefined)
-      if (costDollars === null) {
-        logger.error(`[GenerateImage] No price for the finished image from ${finalModelId}; nothing was charged`)
-        return
-      }
-      logger.info(`[GenerateImage] Cost: model=${finalModelId} | provider=$${costDollars.toFixed(4)} billed=${billableBudgetCentsFromProviderUsd(costDollars)}c`)
-      await generationUsagePolicy.charge({
-        userId: auth.userId,
-        workspaceId,
-        programmaticSubjectId,
-        operationId: `media.generate-image:${globalThis.crypto.randomUUID()}`,
-        providerCostUsd: costDollars,
-        usage: {
-          kind: 'generation',
-          modelId: finalModelId,
-          inputTokens: imageUsage?.inputTokens ?? 0,
-          outputTokens: imageUsage?.outputTokens ?? 0,
-          cachedTokens: 0,
-        },
-      }).catch((recordError) => logger.error('[GenerateImage] Failed to record usage:', recordError))
-    }
-
-    const dataUrl = `data:image/png;base64,${imageBase64}`
-    if (temporaryChat === true) {
+    const imageBase64 = result.image.base64
+    const mimeType = /^image\/(png|jpeg|webp|avif|gif)$/.test(result.image.mediaType) ? result.image.mediaType : 'image/png'
+    const chargeDeliveredImage = () => recordMediaUsage(generationUsagePolicy, {
+      userId, workspaceId, programmaticSubjectId, accessToken: auth.accessToken || undefined,
+      outputId, kind: 'image', modelId: finalModelId, result,
+      inputTokens: result.usage?.inputTokens, outputTokens: result.usage?.outputTokens,
+      fallback: () => calculateImageModelCostOrNull(finalModelId, result.usage),
+    })
+    const dataUrl = `data:${mimeType};base64,${imageBase64}`
+    if (!outputId) {
       await chargeDeliveredImage()
       return NextResponse.json({ outputId: null, url: dataUrl, modelUsed: finalModelId, temporary: true })
     }
-
-    // ── Upload to R2 & save output record ────────────────────────────────────
-    let outputId: string | null = null
     let uploadedR2Key: string | null = null
     try {
-      const imageBuffer = Buffer.from(imageBase64!, 'base64')
+      const imageBuffer = Buffer.from(imageBase64, 'base64')
       if ((currentEntitlements.overlayStorageBytesUsed ?? 0) + imageBuffer.length > (currentEntitlements.overlayStorageBytesLimit ?? 0)) {
-        return NextResponse.json(
-          { error: 'storage_limit_exceeded', message: 'Not enough Overlay storage remaining for this image.' },
-          { status: 403 },
-        )
+        throw new Error('storage_limit_exceeded')
       }
-      const fileName = `overlay-image-${Date.now()}.png`
-      outputId = await outputService.create({
-          userId: auth.userId,
-          workspaceId: context.workspace.workspace.id,
-          type: 'image',
-          source: 'image_generation',
-          status: 'pending',
-          prompt: prompt.trim(),
-          modelId: finalModelId,
-          fileName,
-          mimeType: 'image/png',
-          ...(conversationId ? { conversationId } : {}),
-          ...(turnId ? { turnId } : {}),
-          ...(scope ? { scope } : {}),
-      })
-
-      if (!outputId) {
-        throw new Error('Output record was not created.')
-      }
+      const fileName = `overlay-image-${Date.now()}.${mimeType.slice(6)}`
       const persistedOutputId = outputId
       const r2Key = keyForOutput(auth.userId, persistedOutputId, fileName)
       await checkGlobalR2Budget(imageBuffer.length)
-      await uploadBuffer(r2Key, imageBuffer, 'image/png')
+      await uploadBuffer(r2Key, imageBuffer, mimeType)
       uploadedR2Key = r2Key
-      logger.info(`[GenerateImage] ✅ Uploaded ${imageBuffer.length}B to R2 key=${r2Key}`)
-
       await outputService.update({
           outputId: persistedOutputId,
           userId: auth.userId,
@@ -239,7 +152,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           modelId: finalModelId,
           r2Key,
           fileName,
-          mimeType: 'image/png',
+          mimeType,
           sizeBytes: imageBuffer.length,
       })
     } catch (err) {
@@ -248,7 +161,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         await deleteObject(uploadedR2Key).catch((_error) => undefined)
       }
       if (outputId) {
-        const errorMessage = err instanceof Error ? err.message : 'Failed to save generated image'
+        const errorMessage = 'Failed to save generated image'
         await outputService.update({
             outputId,
             userId: auth.userId,
@@ -269,13 +182,15 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         )
       }
       return NextResponse.json(
-        { error: 'save_failed', message: err instanceof Error ? err.message : 'Failed to save generated image.' },
+        { error: 'save_failed', message: 'Failed to save generated image.' },
         { status: 500 },
       )
     }
 
     await chargeDeliveredImage()
-    return NextResponse.json({ outputId, url: dataUrl, modelUsed: finalModelId })
+    // Avoid exceeding the response size limit for large images.
+    const url = dataUrl.length > 4_000_000 ? `/api/v1/files/${encodeURIComponent(outputId)}/content` : dataUrl
+    return NextResponse.json({ outputId, url, modelUsed: finalModelId })
   } catch (error) {
     return handleRouteError(error, {
       route: 'generate-image',

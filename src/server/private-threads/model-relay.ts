@@ -1,3 +1,4 @@
+import { mediaToolResolver } from '@/server/ai/media-tool-call'
 import 'server-only'
 
 import { randomUUID } from 'node:crypto'
@@ -231,6 +232,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
     request.signal.removeEventListener('abort', onDisconnect)
   }
   const call = { ...options, abortSignal: abort.signal }
+  const resolveTool = mediaToolResolver(options)
   const settle = async (usage: LanguageModelV4Usage | undefined, providerMetadata: unknown) => {
     // The person's own provider bills its calls.
     if (connection) return
@@ -257,7 +259,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
         // The provider's raw request and response bodies are not sent back: the computer already has the conversation.
         const { request: _request, response, ...rest } = result
         void _request
-        const generated = { ...rest, ...(response ? { response: { id: response.id, modelId: response.modelId, timestamp: response.timestamp } } : {}) }
+        const generated = { ...rest, content: rest.content.map(resolveTool), ...(response ? { response: { id: response.id, modelId: response.modelId, timestamp: response.timestamp } } : {}) }
         return new Response(encodeRelayJson(generated), { headers: { ...NO_STORE, 'Content-Type': 'application/json' } })
       } finally {
         release()
@@ -292,7 +294,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
         const { done, value } = await reader.read()
         if (done) break
         if (value.type === 'finish') finish = value
-        send(value)
+        send(resolveTool(value))
       }
     } catch (error) {
       dependencies.log?.('[private-thread-model] stream failed', { error: error instanceof Error ? error.name : 'unknown' })

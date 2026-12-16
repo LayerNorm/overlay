@@ -11,6 +11,7 @@ test('mayNeedMediaGenerationTools returns false for empty or non-media prompts',
 
 test('mayNeedMediaGenerationTools returns true when action and media noun appear together', () => {
   assert.equal(mayNeedMediaGenerationTools('Generate an image of a sunset'), true)
+  assert.equal(mayNeedMediaGenerationTools("Let's make the visual development board."), true)
   assert.equal(mayNeedMediaGenerationTools('Create a logo for my startup'), true)
   assert.equal(mayNeedMediaGenerationTools('Make a short video of waves'), true)
 })

@@ -355,3 +355,7 @@ Convex. Growth rollups count their output without human activity credit.
 - `save_skill` always saves as Personal with `origin: agent`, plus optional `domain`, `kind` (`skill` or `domain_map`), `triggers` and `provenance`. Sharing to the workspace is a human action.
 - `list_apps` and `get_app` are offered on every chat turn. `save_app` and `update_app` appear when the person's message asks for an app, dashboard, tracker, game, infographic or other interactive view. All four must be in `OVERLAY_TOOL_IDS`, or every call is refused before it runs. Agents saved before Apps existed get them through `LATER_GROUP_MEMBERS`.
 - Saved agents whose grant has `list_skills` and `draft_skill_from_chat` are migrated to include the four new tools (`LATER_GROUP_MEMBERS` in `src/shared/agents/tool-groups.ts`).
+
+## Media tool names
+
+Load the gateway catalog before building media schemas. The language model adapter translates image_generation and video_generation to generate_image and generate_video only for offered functions compatible with tool choice. Schema validation and permission checks still apply.

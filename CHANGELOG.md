@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Chat and agents now show image and video failures, keep the selected model, and use provider receipts to track delivered media. The picker shows catalog prices and explains when a model is unavailable.
+
 - Older replies with progress updates during verification now show the saved result even when several checks followed it.
 
 - Agents now keep their answer visible after checking their work. Older replies also show the answer instead of the internal check message.

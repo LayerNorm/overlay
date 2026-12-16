@@ -278,6 +278,8 @@ export interface ChatModel {
 }
 
 export interface ImageModel {
+  priceRows?: Array<{ label: string; value: string }>
+  unavailableReason?: string
   id: string
   name: string
   provider?: string
@@ -286,6 +288,8 @@ export interface ImageModel {
 }
 
 export interface VideoModel {
+  priceRows?: Array<{ label: string; value: string }>
+  unavailableReason?: string
   id: string
   name: string
   provider?: string

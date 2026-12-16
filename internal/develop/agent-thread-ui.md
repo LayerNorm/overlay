@@ -209,3 +209,7 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
 Mac approval prompts name the action and app when available. Expand the prompt to inspect its parameters before deciding.
 
 For personal chats and one-on-one agent replies, ask for up to three prompts on the final line of the existing model response. Split the reserved follow-up block before streaming visible text and keep validated prompts in a separate message part. Missing or invalid metadata leaves the composer empty. This adds tokens but no new request or tool turn.
+
+## Media completion
+
+Treat failed and error events, missing results and interrupted streams as terminal. A started event alone cannot confirm delivery. Saved media can use authenticated file content URLs.

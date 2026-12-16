@@ -26,7 +26,7 @@ export function normalizeStructuredMediaToolIntent(value: unknown): MediaToolInt
 const MEDIA_ACTION_PATTERN =
   /\b(generate|create|make|draw|render|design|produce|animate|edit|turn|convert)\b/i
 const MEDIA_NOUN_PATTERN =
-  /\b(image|picture|photo|logo|icon|illustration|artwork|portrait|poster|thumbnail|video|animation|gif|reel|clip|motion|meme|avatar|wallpaper)\b/i
+  /\b(image|picture|photo|logo|icon|illustration|artwork|portrait|poster|thumbnail|video|animation|gif|reel|clip|motion|meme|avatar|wallpaper|visual development board|storyboard|mood ?board|concept art|keyframe|mockup|graphic|banner|infographic|film|trailer|footage)\b/i
 
 /** Cheap pre-filter: skip the LLM media-intent classifier when the user message is clearly not a media request. */
 export function mayNeedMediaGenerationTools(userText: string | null | undefined): boolean {
@@ -54,7 +54,7 @@ export async function classifyMediaToolIntentForTurn(params: {
     'Classify whether the latest USER-authored chat message is directly asking the assistant to create or edit visual media.',
     '',
     'Return:',
-    '- image: the user wants an image, picture, portrait, painting, illustration, logo, icon, poster, thumbnail, artwork, photo edit, or other still visual created/edited.',
+    '- image: the user wants an image, picture, portrait, painting, illustration, logo, icon, poster, thumbnail, artwork, photo edit, visual development board, storyboard, or other still visual created/edited.',
     '- video: the user wants a video, animation, motion clip, reel, trailer, gif, video edit, image animation, or other moving visual created/edited.',
     '- none: explanations, brainstorming, analysis, summaries, coding, search, or ambiguous requests that do not ask to create/edit a visual artifact now.',
     '',

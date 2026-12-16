@@ -1,6 +1,8 @@
 import { BrainCircuit, ImageIcon } from 'lucide-react'
 
 export interface ChatModelIndicatorModel {
+  priceRows?: Array<{ label: string; value: string }>
+  unavailableReason?: string
   id?: string
   name?: string
   description?: string

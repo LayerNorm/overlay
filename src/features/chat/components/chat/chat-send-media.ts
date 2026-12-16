@@ -375,6 +375,8 @@ export async function sendMediaTurn({
       targetRuntime,
       videoSubMode,
       imageUrl: snapshot.attachedImagesSnapshot[0]?.dataUrl ?? null,
+      referenceVideoUrl: videoSubMode === 'motion-control' || videoSubMode === 'video-editing'
+        ? snapshot.text.match(/https:\/\/[^\s<>"']+/i)?.[0] : undefined,
       isChatActive: mediaIsChatActive,
       updateRuntimeUiState: updateMediaRuntimeUiState,
       completeSession: nativePersonalTurn && chatId === PENDING_FIRST_CHAT_ID

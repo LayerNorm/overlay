@@ -538,3 +538,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   and start Electron with `OVERLAY_DESKTOP_DEV_HOST_CLI=<dir>/cli.mjs`.
 
 The local host separates inline follow-up prompts from the visible response before streaming. It saves them in the final text part’s provider metadata and removes them from the next model input. Existing hosts without this support show no suggestions.
+
+## Media calls
+
+The private model relay corrects media function names in both streamed and complete model replies before the computer dispatches them. It never adds a grant or rewrites provider-executed calls.
