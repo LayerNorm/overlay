@@ -82,7 +82,7 @@ Both mutations accept only the caller's own, non-automation agent thread.
 
 ## Response and composer behavior
 
-The harness checks completed work privately. Only a correction replaces the answer. Keep real tool calls in the trace and omit verification commentary and the unchanged acknowledgement from streaming and saved replies. Strip the exact legacy acknowledgement before grouping work so a later tool call cannot bury the answer in saved threads.
+The harness checks completed work privately. Only a correction replaces the answer. Keep real tool calls in the trace and omit verification commentary and the unchanged acknowledgement from streaming and saved replies. For older replies with that acknowledgement, request the authorized trace before sequence zero to get the saved answer without loading the tool history. This keeps later progress updates from displacing the answer. Strip the exact legacy acknowledgement before grouping work so a later tool call cannot bury the answer in saved threads.
 
 Agent replies use the chat response renderer and indicator: `AssistantVisualBlocks`
 for the body (shared with `ChatExchange`) and `ExchangeLoadingState` driven by
