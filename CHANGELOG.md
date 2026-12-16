@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The self-hosting inventory now tracks the browser module that starts threads from the keyboard.
+
 - Thread and agent creation shortcuts now share a dedicated module to keep the conversation screen easier to maintain.
 
 - Agent follow-ups can continue after an unsupported image or video call. Desktop shows a short retry suggestion instead of the full tool list.
