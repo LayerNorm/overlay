@@ -87,7 +87,7 @@ function stableOpenAIToolOptions(
 }
 
 function responseOptions(reference: HarnessModelReference, options: LanguageModelV4CallOptions) {
-  if (reference.purpose !== 'response') return options
+  if (reference.purpose !== 'response' || reference.completionCheckActive) return options
   const chat = reference.personal && !reference.personal.automationContext
   const agent = reference.native?.streamToDelivery && !reference.native.sharedRoom
   return chat || agent ? withFollowUpInstructions(options) : options
@@ -128,6 +128,8 @@ export async function secureModelDoStream(reference: HarnessModelReference, opti
   const callableTools = withStableTools === options ? undefined
     : withStableTools.toolChoice?.type === 'none' ? new Set<string>() : toolNames
   const stream = captureModelFailure(response === withStableTools ? result.stream : splitFollowUpStream(result.stream), callableTools)
+  // The runner still consumes the check. Publish only its settled correction, never speculative check text.
+  if (reference.completionCheckActive) return { ...result, stream }
   if (reference.publicStreamVersion === 1 && reference.purpose === 'response') {
     const { publishUnifiedHarnessStream } = await import('./public-stream-publisher')
     return { ...result, stream: publishUnifiedHarnessStream(reference, stream, toolNames, dispatchStartedAt) }

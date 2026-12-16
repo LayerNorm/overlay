@@ -9,6 +9,7 @@ export type HarnessModelReference = {
   credentialOwnerId: string
   sessionId?: string
   purpose?: 'response' | 'summary'
+  completionCheckActive?: boolean
   publicStreamVersion?: 1
   openAIStableTools?: { catalog: LanguageModelV4FunctionTool[] }
   personal?: PersonalHarnessModelDispatch
@@ -37,6 +38,7 @@ export class HarnessLanguageModel implements LanguageModelV4 {
       credentialOwnerId: model.reference.credentialOwnerId,
       ...(model.reference.sessionId ? { sessionId: model.reference.sessionId } : {}),
       ...(model.reference.purpose ? { purpose: model.reference.purpose } : {}),
+      ...(model.reference.completionCheckActive ? { completionCheckActive: true } : {}),
       ...(model.reference.publicStreamVersion === 1 ? { publicStreamVersion: 1 as const } : {}),
       ...(model.reference.openAIStableTools ? { openAIStableTools: model.reference.openAIStableTools } : {}),
       ...(personal ? { personal: {

@@ -1,3 +1,4 @@
+import { buildAssistantVisualSegments, planAssistantWorkCollapse } from '@overlay/chat-core'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -409,4 +410,28 @@ test('the responding mark hides while an agent waits for an approval or an answe
   assert.equal(showsResponseMark({ nativeApproval: { token: 't' } as never }), false)
   assert.equal(showsResponseMark({ nativeInput: { token: 't' } as never }), false)
   assert.equal(showsResponseMark({ generationError: 'The model failed.' }), false)
+})
+
+test('saved checks leave the actual answer outside collapsed work', () => {
+  const marker = 'Checked against the request: no changes needed.'
+  const answer = 'Added 20 records. [Open tracker](https://example.org)'
+  const content = answer + '\n\n' + marker
+  const view = (message: RoomMessageRecord) => toRoomMessageView({ message, currentPrincipalId: 'me', authorName: 'Agent' })
+  const tool = { type: 'tool-invocation', toolInvocation: { toolName: 'read', toolCallId: 'check', state: 'output-available' } }
+  for (const parts of [
+    undefined,
+    [{ type: 'text', text: content }],
+    [{ type: 'text', text: answer }, tool, { type: 'text', text: marker }],
+  ]) {
+    const reply = view(record({ parts, content, status: 'completed' }))
+    const segments = buildAssistantVisualSegments(reply.blocks)
+    const plan = planAssistantWorkCollapse(segments, { foldTextBeforeLastWork: true })
+    assert.equal(plan.collapsedToolCallCount, parts?.includes(tool) ? 1 : 0)
+    assert.deepEqual(segments.filter((_, i) => !plan.collapsedIndexes.includes(i))
+      .map(segment => segment.kind === 'text' && segment.block.text), [answer])
+    assert.equal(reply.text, answer)
+    assert.ok(!JSON.stringify(reply.blocks).includes(marker))
+  }
+  assert.equal(view(record({ authorKind: 'human', content })).text, content)
+  assert.equal(view(record({ content: 'Quoted: ' + marker })).text, 'Quoted: ' + marker)
 })

@@ -165,3 +165,18 @@ test('one response call streams the answer and separates the follow-ups before p
   expect(parts.filter(p => p.type === 'text-delta').map(p => p.delta).join('').trim()).toBe('Answer.')
   expect(parts.at(-1)).toMatchObject({ type: 'text-end', providerMetadata: { overlay: { followUps: ['Explain the estimate.'] } } })
 })
+
+test('private checks reach the runner without publishing deltas or requesting follow-ups', async () => {
+  const provider = new MockLanguageModelV4({ doStream: async () => ({
+    stream: new ReadableStream<LanguageModelV4StreamPart>({ start(controller) {
+      controller.enqueue({ type: 'text-delta', id: 'a', delta: 'Private check' })
+      controller.close()
+    } }),
+  }) })
+  mocks.model.mockResolvedValue(provider)
+  const result = await secureModelDoStream({
+    ...reference, purpose: 'response', publicStreamVersion: 1, completionCheckActive: true,
+  }, { prompt: [] })
+  expect(provider.doStreamCalls[0].prompt).toEqual([])
+  expect((await result.stream.getReader().read()).value).toMatchObject({ delta: 'Private check' })
+})

@@ -513,7 +513,8 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       continue
     }
     const segment = invocation++
-    const commentaryInvocation = publicProgressDue
+    const checking = Boolean(preCheckAnswer)
+    const commentaryInvocation = publicProgressDue && !checking
     if (commentaryInvocation) {
       publicProgressDue = false
       publicProgressActive = true
@@ -534,13 +535,23 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
     const receiptByStepNumber = new Map<number, string>()
     // Steps the SDK reported whose usage is not saved yet. It hides callback errors, so the runner saves them itself.
     const unsavedSteps = new Map<number, Parameters<HarnessExecutionPorts['recordModelStep']>[0]>()
+    // Keep the original SDK steps for the model and completion decision. The journal
+    // and final delivery retain real tool activity, but only the corrected answer is public.
+    const forDelivery = <T extends StepResult<ToolSet>>(step: T): T => {
+      if (!checking || (step.text?.trim() !== HARNESS_COMPLETION_CHECK_UNCHANGED
+        && !step.toolCalls.some(call => call.toolName !== 'harness_update_step'))) return step
+      return {
+        ...step, text: '', reasoning: [], reasoningText: undefined,
+        content: step.content.filter(part => part.type !== 'text' && part.type !== 'reasoning'),
+      }
+    }
     const recordModelStep = async (step: Parameters<HarnessExecutionPorts['recordModelStep']>[0]) => {
       const receiptId = receiptByStepNumber.get(step.stepNumber) ?? `model:${modelCall++}`
       receiptByStepNumber.set(step.stepNumber, receiptId)
       receiptIdsByStep.set(step as StepResult<ToolSet>, receiptId)
       if (recordedSteps.has(step.stepNumber)) return
       unsavedSteps.set(step.stepNumber, step)
-      await ports.recordModelStep(step, receiptId)
+      await ports.recordModelStep(forDelivery(step), receiptId)
       unsavedSteps.delete(step.stepNumber)
       recordedSteps.add(step.stepNumber)
       settledSteps.push(step)
@@ -566,7 +577,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       stopWhen: [isLoopFinished(), ({ steps: currentSteps }) => {
         // The SDK checks stop conditions before onStepEnd updates our counters.
         const currentStep = currentSteps.at(-1)
-        if (publicProgressEnabled && !commentaryInvocation && currentStep?.toolCalls.length
+        if (!checking && publicProgressEnabled && !commentaryInvocation && currentStep?.toolCalls.length
           && !stripTextualToolCalls(currentStep.text ?? '', toolNames).trim()
           && (unexplainedToolFailure || silentToolBatches + 1 >= HARNESS_SILENT_TOOL_BATCHES)) publicProgressDue = true
         const progress = harnessProgressFingerprint(observedState)
@@ -626,14 +637,14 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           activeTools: stepTools,
           ...(pendingAnswerControls ? { toolChoice: 'auto' as const } : {}),
           ...(!commentaryInvocation && activeTools.length ? {} : { toolChoice: 'none' as const }),
-          ...(dispatchModel ? { model: new HarnessLanguageModel(dispatchModel) } : {}),
+          ...(dispatchModel ? { model: new HarnessLanguageModel(checking ? { ...dispatchModel, completionCheckActive: true } : dispatchModel) } : {}),
         }
       },
       onStepEnd: async step => {
         if (commentaryInvocation) {
           commentaryText = stripTextualToolCalls(step.text ?? '', toolNames).trim()
           if (step.toolCalls.length) commentaryAttemptedTool = true
-        } else if (publicProgressEnabled) {
+        } else if (publicProgressEnabled && !checking) {
           const publicText = stripTextualToolCalls(step.text ?? '', toolNames).trim()
           if (step.toolCalls.length) {
             silentToolBatches = publicText ? 0 : silentToolBatches + 1
@@ -719,14 +730,14 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       messages = withRecoveryNotes(recoveryMessages, interruptionNote, (await ports.read()).modelRecovery?.attempt ?? 0)
       interruptionNote = undefined
       stepReceiptIds.push(...recoverySteps.map(step => receiptIdsByStep.get(step)))
-      deliverySteps.push(...recoverySteps)
+      deliverySteps.push(...recoverySteps.map(forDelivery))
       continue
     }
     // WorkflowAgent returns its system prompt in history. Rebuild it exclusively
     // from trusted instructions and current durable state on every invocation.
     messages = withCutOffResponse(withoutHarnessStateMessages(invocationMessages.filter(message => message.role !== 'system')), invocationSteps.at(-1))
     stepReceiptIds.push(...invocationSteps.map(step => receiptByStepNumber.get(step.stepNumber)))
-    deliverySteps.push(...invocationSteps)
+    deliverySteps.push(...invocationSteps.map(forDelivery))
     const updatedState = await ports.read()
     const finishReason = invocationSteps.at(-1)?.finishReason
     if (await terminateOnProviderFailure(updatedState, finishReason, ports, segment)) {
@@ -764,6 +775,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       preCheckAnswer,
     )
     if (continuation.kind === 'completion_check') {
+      publicProgressDue = false
       completionCheckDone = true
       preCheckAnswer = continuation.answer
       messages = [...messages, { role: 'user', content: HARNESS_COMPLETION_CHECK_MESSAGE }]
