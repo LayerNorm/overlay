@@ -43,6 +43,7 @@ export type AttachmentPreviewRequest = AttachmentPreview
 type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }>
 
 export interface ChatExchangeProps {
+  hasEarlierTrace?: boolean
   onWorkExpandedChange?: (expanded: boolean) => void
   workDetails?: import('react').ReactNode
   replyDetails?: import('react').ReactNode
@@ -107,7 +108,7 @@ export function ChatExchange({
   responseInProgress, status, sourceCitations,
   turnIdForActions, modelLabel, onDeleteTurn, onReply, onBranch, interrupted = false, actionsLocked, isExiting = false, replyThreadMeta, onJumpToReply,
   onOpenDraft, onCreateAutomationDraft, onOpenSources, isSourcesOpenForThis, onRetry, retryDisabled = true, onOpenFilePreview, onOpenAttachmentPreview, userMentions, onContinue,
-  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, onWorkExpandedChange, workDetails, replyDetails,
+  generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, hasEarlierTrace, onWorkExpandedChange, workDetails, replyDetails,
 }: ChatExchangeProps) {
     recordRender(isStreaming ? 'ChatExchange(streaming)' : 'ChatExchange')
     const assistantPlainText = assistantBlocksToPlainText(assistantVisualBlocks)
@@ -172,6 +173,7 @@ export function ChatExchange({
               generatedUiConnectorActions={generatedUiConnectorActions}
               generatedUiReadOnly={generatedUiReadOnly}
               onGeneratedUiChange={onGeneratedUiChange}
+              hasEarlierTrace={hasEarlierTrace}
               onWorkExpandedChange={onWorkExpandedChange}
               workDetails={workDetails}
               replyDetails={replyDetails}

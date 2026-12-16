@@ -6,7 +6,7 @@ import { webSourceDisplayKey } from '../lib/web-sources'
 import { faviconUrl, hostFromUrl } from '@overlay/chat-core'
 import { plainTextSnippet } from '@overlay/chat-core'
 
-const SHOW_DELAY_MS = 200
+import { TOOLTIP_OPEN_DELAY_MS } from '@overlay/ui/overlays'
 const HIDE_GRACE_MS = 120
 const GAP_PX = 6
 
@@ -53,7 +53,7 @@ export function WebSourceTooltip({
 
   function scheduleShow() {
     clearTimers()
-    showTimerRef.current = window.setTimeout(() => setOpen(true), SHOW_DELAY_MS)
+    showTimerRef.current = window.setTimeout(() => setOpen(true), TOOLTIP_OPEN_DELAY_MS)
   }
 
   function scheduleHide() {
@@ -126,7 +126,7 @@ export function WebSourceTooltip({
               {sources.length === 1 ? '1 source' : `${sources.length} sources`}
             </div>
             <ul className="flex flex-col gap-0.5">
-              {sources.map((source, i) => {
+              {sources.map((source) => {
                 const internal = source.origin === 'knowledge'
                 const host = internal ? '' : hostOf(source.url)
                 const shortHost = internal
@@ -188,7 +188,7 @@ export function WebSourceTooltip({
       className={className ? `relative ${className}` : 'relative inline'}
       onMouseEnter={scheduleShow}
       onMouseLeave={scheduleHide}
-      onFocus={scheduleShow}
+      onFocus={(event) => { if (event.target.matches(':focus-visible')) { clearTimers(); setOpen(true) } }}
       onBlur={scheduleHide}
     >
       {children}

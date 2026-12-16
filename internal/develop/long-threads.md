@@ -51,3 +51,5 @@ in full ([Convex workflow](./convex-workflow.md)), so nothing is lost.
 - **Worked for:** opening a complete reply makes no request. `assistantPartsIncomplete` finds one that is missing steps, text or row details. Its stored steps then load newest first, 25 at a time, and replace their short copies. Opening the work keeps loading pages until the first step. The saved copy's "parts omitted for storage" marker is never shown, and a reply with no stored steps says its earliest steps weren't kept. The server sends all of their text, but not whole tool values, because rows don't show them.
 - **Add new cut markers** to `TRUNCATED_TEXT`, or a cut reply will look complete.
 - **Cut answers** have a Show the full reply button, even when there is no work to open.
+
+Live checkpoints can omit older steps. Show earlier trace loads the stored pages on demand and preserves newer live steps. The finished work summary loads the same history when expanded. Never render a storage marker as assistant text.

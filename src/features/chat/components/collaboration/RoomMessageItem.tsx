@@ -749,6 +749,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
       ) : null}
       <AssistantVisualBlocks
         blocks={trace.blocks}
+        hasEarlierTrace={trace.hasEarlierTrace}
         onWorkExpandedChange={trace.onWorkExpandedChange}
         workDetails={trace.workDetails}
         replyDetails={trace.replyDetails}

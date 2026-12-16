@@ -32,6 +32,11 @@
       "import": "./dist/command-output-text.js",
       "default": "./dist/command-output-text.js"
     },
+    "./reply-suggestions": {
+      "types": "./dist/reply-suggestions.d.ts",
+      "import": "./dist/reply-suggestions.js",
+      "default": "./dist/reply-suggestions.js"
+    },
     "./run-plan": {
       "types": "./dist/run-plan.d.ts",
       "import": "./dist/run-plan.js",

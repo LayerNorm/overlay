@@ -43,6 +43,7 @@ export interface ArchivedItem {
   detail?: string
   /** Where it was archived from; null for things that are not scoped (chats, agent threads). */
   scope: ResourceScope | null
+  restoreLocal?: () => void
   archivedAt?: number
   /** Threads only: the agent they belong to, and whether that agent is itself archived. */
   agentId?: string

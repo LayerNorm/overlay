@@ -1,6 +1,7 @@
 'use client'
 
 
+import { completedReply } from './reply-suggestions'
 import { openSettings } from '@/shared/app/settings-location'
 import { composerTabScope } from './composer-tab-scope'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
@@ -18,6 +19,13 @@ import type { useChatShellPanels } from './useChatShellPanels'
 import type { AttachmentPreview } from './useChatPanels'
 
 type Controller = ReturnType<typeof useChatExperienceController>
+
+function personalFollowUp(c: Controller) {
+  return c.latestExchIdx >= 0 && !c.isActiveLoading && !c.isOptimisticLoading
+    && c.interruptedExchangeIdx !== c.latestExchIdx && !c.showChatLoadingState
+    ? completedReply(c.getResponseForExchange(c.latestExchIdx)) : undefined
+}
+
 type ShellPanels = ReturnType<typeof useChatShellPanels>
 
 export function buildChatExperienceViewProps(
@@ -226,6 +234,7 @@ export function buildChatExperienceViewProps(
               onOpenFilePreview: c.openFilePreview,
             },
             runtime: {
+              followUp: personalFollowUp(c),
               composerNotice: c.billingAccessNotice ?? c.composerNotice,
               beforeComposerContent: c.personalMentionConfirmationOpen && c.activeWorkspaceId ? (
                 <PersonalMentionConversionPrompt

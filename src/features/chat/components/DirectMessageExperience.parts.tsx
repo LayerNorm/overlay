@@ -878,6 +878,7 @@ export type GuidedRoomComposer = {
 }
 
 export function RoomComposer({
+  followUp,
   composer,
   mentionCategories,
   capabilities,
@@ -895,6 +896,7 @@ export function RoomComposer({
   queue,
   currentTabScope,
 }: {
+  followUp?: import('./chat/reply-suggestions').FollowUp
   composer: ReturnType<typeof useRoomComposer>
   mentionCategories: MentionCategory[]
   capabilities: CapabilityCheck
@@ -950,6 +952,7 @@ export function RoomComposer({
       }}
       runtime={{
         composerNotice: null,
+        followUp,
         isSendBlocked: guided?.disabled ?? false,
         isActiveLoading: activeQueue?.running ?? false,
         isTemporaryChat: false,

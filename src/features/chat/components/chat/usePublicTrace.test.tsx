@@ -190,3 +190,24 @@ test('a cut answer with no work to open can still be shown in full', async t => 
   assert.deepEqual(mounted.result.blocks.map(block => block.kind === 'text' && block.text), ['The whole answer.'])
   assert.equal(button(mounted, 'Show the full reply'), undefined)
 })
+
+const checkpoint = { type: 'text', text: '[Earlier progress is available in the full trace]' }
+
+test('a running checkpoint loads earlier steps only when opened and keeps live work', async t => {
+  const request = t.mock.method(overlayAppClient, 'request', async () => page([tool('a'), tool('b')], null))
+  const mounted = await mount(t, { messageId: 'm', enabled: false, live: true, parts: [checkpoint, tool('b'), tool('c')], blocks: [] })
+  assert.equal(mounted.result.hasEarlierTrace, true)
+  assert.equal(request.mock.callCount(), 0)
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  await settle()
+  assert.deepEqual(calls(mounted.result), ['a', 'b', 'c'])
+  assert.equal(request.mock.callCount(), 1)
+})
+
+test('a non-overlapping checkpoint does not cause an endless fetch', async t => {
+  const request = t.mock.method(overlayAppClient, 'request', async () => page([tool('a')], null))
+  const mounted = await mount(t, { messageId: 'm', enabled: false, live: true, parts: [checkpoint, tool('d')], blocks: [] })
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  await settle()
+  assert.equal(request.mock.callCount(), 1)
+})

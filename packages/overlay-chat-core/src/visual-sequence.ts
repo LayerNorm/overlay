@@ -21,6 +21,13 @@ function isHarnessControlTool(toolName: string | undefined): boolean {
   return Boolean(toolName?.startsWith('harness_')) && toolName !== 'harness_wait'
 }
 
+export function isStorageOmissionMarker(part: unknown): boolean {
+  if (!part || typeof part !== 'object') return false
+  const { type, text, storageOmittedParts } = part as { type?: unknown; text?: unknown; storageOmittedParts?: unknown }
+  return type === 'text' && (text === '[Earlier progress is available in the full trace]'
+    || (typeof storageOmittedParts === 'number' && storageOmittedParts > 0))
+}
+
 export function buildAssistantVisualSequence(
   parts: unknown[] | undefined,
   options: { terminalState?: TerminalAssistantState } = {},
@@ -29,6 +36,7 @@ export function buildAssistantVisualSequence(
   const remoteRunOutcome = getRemoteRunOutcome(parts)
   const out: AssistantVisualBlock[] = []
   for (const p of parts) {
+    if (isStorageOmissionMarker(p)) continue
     const remote = p as { type?: string; data?: Record<string, unknown> }
     const remoteToolName = remote.type === 'data-remote-agent-plan' ? 'remote_plan'
       : remote.type === 'data-remote-agent-diff' ? 'remote_diff'

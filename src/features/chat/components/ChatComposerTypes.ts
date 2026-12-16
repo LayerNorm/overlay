@@ -22,6 +22,7 @@ export type ChatComposerAttachmentState = {
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
 }
 export type ChatComposerRuntime = {
+  followUp?: import('./chat/reply-suggestions').FollowUp
   composerNotice: string | null
   /** Contextual confirmation or warning rendered immediately above the composer. */
   beforeComposerContent?: ReactNode

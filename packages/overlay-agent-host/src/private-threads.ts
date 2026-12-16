@@ -27,7 +27,7 @@ import {
 } from './private-threads-context.js'
 import { PrivatePlan, privateControlTools } from './private-threads-control.js'
 import { SEARCH_WAIT_MS } from './private-threads-limits.js'
-import { answerReply, closeOpenCalls, waitsForPerson } from './private-threads-messages.js'
+import { answerReply, closeOpenCalls, waitsForPerson, withoutDraftSuggestions } from './private-threads-messages.js'
 import { ProgressCheck, stuckMessage } from './private-threads-progress.js'
 import { recallTools } from './private-threads-recall.js'
 import { instructionsFor, publicError } from './private-threads-instructions.js'
@@ -397,7 +397,7 @@ export class PrivateThreadService {
     const progress = new ProgressCheck()
     let stuck: number | null = null
     let carried = await convertToModelMessages(
-      await validateUIMessages({ messages, tools: tools as never }), { tools },
+      await validateUIMessages({ messages: messages.map(withoutDraftSuggestions), tools: tools as never }), { tools },
     )
     for (;;) {
       const original = continuing

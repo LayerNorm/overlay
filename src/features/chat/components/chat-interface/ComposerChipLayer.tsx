@@ -9,7 +9,7 @@ import type { MentionItem, MentionType } from '@/shared/knowledge/mention-types'
 import { composerLinkLabel } from './composer-chips'
 import { LINK_CHIP_ATTR, MENTION_ATTR, MENTION_AVATAR_ATTR } from './mention-input-dom'
 
-const OPEN_DELAY_MS = 220
+import { TOOLTIP_OPEN_DELAY_MS as OPEN_DELAY_MS } from '@overlay/ui/overlays'
 const CLOSE_DELAY_MS = 120
 
 const MENTION_KINDS: Record<Exclude<MentionType, 'person'>, [string, LucideIcon]> = {

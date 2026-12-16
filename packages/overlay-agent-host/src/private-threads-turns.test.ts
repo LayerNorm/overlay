@@ -418,3 +418,23 @@ test('private tool work gets the shared completion review without storing its in
     assert.ok(!JSON.stringify(f.saved()).includes('[Overlay completion check]'))
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
+
+test('a private reply keeps its editable prompts in metadata without another model call', async () => {
+  const prompts: string[] = []
+  const model = new MockLanguageModelV4({ doStream: async ({ prompt }) => {
+    prompts.push(JSON.stringify(prompt))
+    return stream(reply('The estimate is ready.\n<overlay-follow-ups>["Break down the estimate."]</overlay-follow-ups>'))
+  } })
+  const f = await fixture(model)
+  try {
+    await f.send('Estimate it.')
+    assert.equal(prompts.length, 1)
+    assert.match(prompts[0]!, /overlay-follow-ups/)
+    const text = f.saved()[1]?.parts.find(part => part.type === 'text')
+    assert.equal(text?.text.trim(), 'The estimate is ready.')
+    assert.deepEqual(text?.providerMetadata?.overlay?.followUps, ['Break down the estimate.'])
+    await f.send('What is included?')
+    assert.equal(prompts.length, 2)
+    assert.doesNotMatch(prompts[1]!, /Break down the estimate/)
+  } finally { await f.service.shutdown(); await f.cleanup() }
+})

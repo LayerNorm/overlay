@@ -1,5 +1,7 @@
 # Agent thread UI
 
+Thread status stays on the left. On hover or keyboard focus, Archive replaces the right-aligned computer and sync icons without moving the title. Local threads use a device-specific archive.
+
 Agent threads use a flush sidebar layout. Each row reserves a 24px icon box
 aligned with the agent avatar, including rows without a current activity icon.
 Archive and delete remain separate actions; PR buttons do not navigate the thread.
@@ -201,3 +203,7 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
 - The row subtitle shows only in-progress counts (working, ready, needs you,
   failed). Agents with nothing in progress show just their name; there is no
   "No active tasks" placeholder.
+
+Mac approval prompts name the action and app when available. Expand the prompt to inspect its parameters before deciding.
+
+For personal chats and one-on-one agent replies, ask for up to three prompts on the final line of the existing model response. Split the reserved follow-up block before streaming visible text and keep validated prompts in a separate message part. Missing or invalid metadata leaves the composer empty. This adds tokens but no new request or tool turn.

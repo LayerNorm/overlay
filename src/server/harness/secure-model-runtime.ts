@@ -5,6 +5,7 @@ import type { HarnessModelReference } from './secure-model'
 import { preserveHarnessSDKFailure } from './execution-failure'
 import { recordPublicStreamMetric } from './public-stream-metrics'
 import { applyHarnessPromptCache } from './prompt-cache'
+import { splitFollowUpStream, splitFollowUpText, withFollowUpInstructions } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import { retryWithoutToolImages } from '@layernorm/overlay-agent-bridge-protocol'
 import { logger } from '@/server/observability/logger'
 
@@ -85,6 +86,13 @@ function stableOpenAIToolOptions(
   }
 }
 
+function responseOptions(reference: HarnessModelReference, options: LanguageModelV4CallOptions) {
+  if (reference.purpose !== 'response') return options
+  const chat = reference.personal && !reference.personal.automationContext
+  const agent = reference.native?.streamToDelivery && !reference.native.sharedRoom
+  return chat || agent ? withFollowUpInstructions(options) : options
+}
+
 export async function secureModelDoStream(reference: HarnessModelReference, options: LanguageModelV4CallOptions) {
   let selectedModel: Awaited<ReturnType<typeof model>>
   try {
@@ -105,7 +113,8 @@ export async function secureModelDoStream(reference: HarnessModelReference, opti
   const withStableTools = stableOpenAIToolOptions(reference, options, selectedModel.provider)
   const explicitCache = reference.purpose === 'response' && (selectedModel.provider === 'openai.responses'
     || (selectedModel.provider === 'gateway' && process.env.OVERLAY_HARNESS_OPENAI_EXPLICIT_CACHE === '1'))
-  const providerCall = applyHarnessPromptCache(reference.modelId, withStableTools, explicitCache)
+  const response = responseOptions(reference, withStableTools)
+  const providerCall = applyHarnessPromptCache(reference.modelId, response, explicitCache)
   let result: Awaited<ReturnType<Awaited<ReturnType<typeof model>>['doStream']>>
   try {
     result = await retryWithoutToolImages(providerCall, next => selectedModel.doStream(next), logImageRetry(reference))
@@ -118,7 +127,7 @@ export async function secureModelDoStream(reference: HarnessModelReference, opti
   )))
   const callableTools = withStableTools === options ? undefined
     : withStableTools.toolChoice?.type === 'none' ? new Set<string>() : toolNames
-  const stream = captureModelFailure(result.stream, callableTools)
+  const stream = captureModelFailure(response === withStableTools ? result.stream : splitFollowUpStream(result.stream), callableTools)
   if (reference.publicStreamVersion === 1 && reference.purpose === 'response') {
     const { publishUnifiedHarnessStream } = await import('./public-stream-publisher')
     return { ...result, stream: publishUnifiedHarnessStream(reference, stream, toolNames, dispatchStartedAt) }
@@ -131,7 +140,10 @@ export async function secureModelDoStream(reference: HarnessModelReference, opti
 export async function secureModelDoGenerate(reference: HarnessModelReference, options: LanguageModelV4CallOptions) {
   try {
     const selectedModel = await model(reference)
-    return await retryWithoutToolImages(options, next => selectedModel.doGenerate(next), logImageRetry(reference))
+    const response = responseOptions(reference, options)
+    const result = await retryWithoutToolImages(response, next => selectedModel.doGenerate(next), logImageRetry(reference))
+    if (response === options) return result
+    return { ...result, content: result.content.map(part => part.type === 'text' ? splitFollowUpText(part) : part) }
   } catch (error) {
     await recordConfirmedRejection(reference, error)
     throw preserveHarnessSDKFailure(error)

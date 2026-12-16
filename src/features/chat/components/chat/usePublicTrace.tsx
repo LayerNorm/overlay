@@ -59,8 +59,9 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
   const showing = expanded || wholeReply
   const [state, setState] = useState<TraceState | null>(null)
   const saved = useMemo(() => parts ?? [], [parts])
-  const incomplete = useMemo(() => Boolean((enabled || live) && messageId && assistantPartsIncomplete(saved)),
-    [enabled, live, messageId, saved])
+  const omitted = useMemo(() => saved.some(isOmission), [saved])
+  const incomplete = useMemo(() => Boolean((enabled || live) && messageId && (omitted || assistantPartsIncomplete(saved))),
+    [enabled, live, messageId, omitted, saved])
   // A reply that runs again keeps its id, and one that finishes has steps a live load didn't, so its steps load again.
   const key = incomplete ? `${live ? 'live' : 'saved'}:${messageId}` : ''
   const [shownKey, setShownKey] = useState(key)
@@ -69,15 +70,61 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
     setState(null)
     setWholeReply(false)
   }
+  const { current, trace, merged, loading } = useMergedTrace({ state, key, live, saved,
+    open: showing && incomplete, messageId, setState })
+
+  const normalized = useMemo(() => trace && merged.parts !== saved
+    ? normalizeTranscriptAssistantParts(merged.parts, { terminalState }) : null, [merged.parts, saved, terminalState, trace])
+  const full = showing && incomplete && normalized !== null && normalized.blocks.length > 0
+  const shown = useMemo(() => full ? withSavedExtras(normalized.blocks, blocks) : blocks, [blocks, full, normalized])
+
+  const workDetails = showing && incomplete ? traceDetails({
+    failed: current?.status === 'error', loading, full, trace,
+    missing: current?.status === 'ready' && (!trace?.parts.length || !full) && omitted,
+    onRetry: () => setState(trace ? { key, status: 'ready', trace } : null),
+  }) : null
+  const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
+  return {
+    /** Shown with the reply whether or not its work is open. */
+    replyDetails: wholeReply && !expanded ? workDetails : cut && !showing ? (
+      <Button variant="link" className="h-auto justify-start p-0 text-xs"
+        onClick={() => setWholeReply(true)}>Show the full reply</Button>
+    ) : null,
+    hasEarlierTrace: incomplete && omitted,
+    blocks: shown,
+    sources: full ? normalized.sources : undefined,
+    onWorkExpandedChange: setExpanded,
+    workDetails,
+  }
+}
+
+type SetTrace = React.Dispatch<React.SetStateAction<TraceState | null>>
+
+function useMergedTrace({ state, key, live, saved, open, messageId, setState }: {
+  state: TraceState | null
+  key: string
+  live: boolean
+  saved: readonly unknown[]
+  open: boolean
+  messageId?: string | null
+  setState: SetTrace
+}) {
   const current = state?.key === key ? state : null
   const trace = current?.trace ?? null
   const merged = useMemo(() => !trace ? { parts: saved, reachedSaved: false, stale: false }
     : live ? mergeLiveTrace(saved, trace.parts, trace.earlier === null)
       : { ...mergeTrace(saved, trace.parts, trace.earlier === null), stale: false }, [live, saved, trace])
-  if (merged.stale && current?.status === 'ready') setState(null)
-  const loading = showing && incomplete && needsPage(current)
+  useRefreshMovedWindow(live && merged.parts !== saved && !merged.stale,
+    merged.stale && current?.status === 'ready', () => setState(null))
+  const loading = open && needsPage(current)
   const before = trace?.earlier ?? null
 
+  useTracePage(loading, messageId, before, key, setState)
+  return { current, trace, merged, loading }
+}
+
+function useTracePage(loading: boolean, messageId: string | null | undefined, before: number | null,
+  key: string, setState: SetTrace) {
   useEffect(() => {
     if (!loading) return
     const controller = new AbortController()
@@ -92,29 +139,16 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
         }
       })
     return () => controller.abort()
-  }, [before, key, loading, messageId])
+  }, [before, key, loading, messageId, setState])
+}
 
-  const normalized = useMemo(() => trace && merged.parts !== saved
-    ? normalizeTranscriptAssistantParts(merged.parts, { terminalState }) : null, [merged.parts, saved, terminalState, trace])
-  const full = showing && incomplete && normalized !== null && normalized.blocks.length > 0
-  const shown = useMemo(() => full ? withSavedExtras(normalized.blocks, blocks) : blocks, [blocks, full, normalized])
-
-  const workDetails = showing && incomplete ? traceDetails({
-    failed: current?.status === 'error', loading, full, trace,
-    missing: current?.status === 'ready' && !trace && saved.some(isOmission),
-    onRetry: () => setState(trace ? { key, status: 'ready', trace } : null),
-  }) : null
-  const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
-  return {
-    /** Shown with the reply whether or not its work is open. */
-    replyDetails: wholeReply && !expanded ? workDetails : cut && !showing ? (
-      <Button variant="link" className="h-auto justify-start p-0 text-xs"
-        onClick={() => setWholeReply(true)}>Show the full reply</Button>
-    ) : null,
-    blocks: shown,
-    sources: full ? normalized.sources : undefined,
-    onWorkExpandedChange: setExpanded,
-    workDetails,
+function useRefreshMovedWindow(overlaps: boolean, stale: boolean, reset: () => void) {
+  // Refresh only when a previously overlapping live window moves past the loaded steps.
+  // A snapshot with no shared calls from the outset must not refetch indefinitely.
+  const [matched, setMatched] = useState(false)
+  if (matched !== overlaps) {
+    setMatched(overlaps)
+    if (matched && stale) reset()
   }
 }
 

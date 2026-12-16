@@ -144,3 +144,24 @@ test('non-SDK BYOK stream interruptions preserve the error without rejection rec
   await expect(result.stream.getReader().read()).rejects.toBe(interruption)
   expect(mocks.record).not.toHaveBeenCalled()
 })
+
+test('one response call streams the answer and separates the follow-ups before public delivery', async () => {
+  const provider = new MockLanguageModelV4({ doStream: async () => ({
+    stream: new ReadableStream<LanguageModelV4StreamPart>({ start(controller) {
+      controller.enqueue({ type: 'text-start', id: 'a' })
+      for (const delta of ['Answer.', '\n<over', 'lay-follow-ups>["Explain the estimate."]</overlay-follow-ups>']) {
+        controller.enqueue({ type: 'text-delta', id: 'a', delta })
+      }
+      controller.enqueue({ type: 'text-end', id: 'a' })
+      controller.close()
+    } }),
+  }) })
+  mocks.model.mockResolvedValue(provider)
+  const result = await secureModelDoStream({ ...reference, purpose: 'response' }, { prompt: [] })
+  const parts = []
+  for await (const part of result.stream) parts.push(part)
+  expect(provider.doStreamCalls).toHaveLength(1)
+  expect(provider.doStreamCalls[0].prompt[0].content).toContain('<overlay-follow-ups>')
+  expect(parts.filter(p => p.type === 'text-delta').map(p => p.delta).join('').trim()).toBe('Answer.')
+  expect(parts.at(-1)).toMatchObject({ type: 'text-end', providerMetadata: { overlay: { followUps: ['Explain the estimate.'] } } })
+})

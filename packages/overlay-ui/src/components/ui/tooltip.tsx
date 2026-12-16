@@ -5,14 +5,17 @@ import { Tooltip as TooltipPrimitive } from 'radix-ui'
 
 import { cn } from '../../utils/cn'
 
+import { TOOLTIP_OPEN_DELAY_MS } from '../overlays/tooltip-delay'
+
 function TooltipProvider({
-  delayDuration = 300,
+  delayDuration = TOOLTIP_OPEN_DELAY_MS,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
     <TooltipPrimitive.Provider
       data-slot="tooltip-provider"
       delayDuration={delayDuration}
+      skipDelayDuration={0}
       {...props}
     />
   )

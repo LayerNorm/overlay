@@ -1,4 +1,4 @@
-import { buildAssistantVisualSequence } from './visual-sequence'
+import { buildAssistantVisualSequence, isStorageOmissionMarker } from './visual-sequence'
 import type {
   ActiveRunState,
   AssistantVisualBlock,
@@ -238,12 +238,6 @@ function normalizedTranscriptSource(
     ...(typeof source.filename === 'string' && source.filename ? { filename: source.filename } : {}),
     originIndex,
   }
-}
-
-function isStorageOmissionMarker(part: unknown): boolean {
-  if (!part || typeof part !== 'object') return false
-  const { type, storageOmittedParts } = part as { type?: unknown; storageOmittedParts?: unknown }
-  return type === 'text' && typeof storageOmittedParts === 'number' && storageOmittedParts > 0
 }
 
 export function normalizeTranscriptAssistantParts(

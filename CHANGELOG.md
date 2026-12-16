@@ -7,6 +7,14 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- Inline follow-ups now come from the model that wrote the reply, in the same request. Replies without suggestions leave the composer empty.
+
+- Mac approval prompts describe the action, and long replies let you open earlier steps. After a reply, click an inline suggestion or press Tab to start an editable follow-up.
+
+- Self-hosted build checks now account for the shared synced-thread lookup used by the sidebar and archive.
+
+- Archive now replaces the computer and sync icons on hover, and local threads can be restored on this device. Tooltips wait a second on each hover so they stay out of the way while scanning threads and tool calls.
+
 - A failed synced-thread lookup no longer takes over the workspace. If a page can’t load, web and desktop now offer a full reload without showing internal errors.
 
 - Local threads now keep draft recovery and queue controls in one composer hook so a refused follow-up can return to the queue without replacing a newer draft.

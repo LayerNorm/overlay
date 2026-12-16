@@ -252,10 +252,8 @@ its child. Container and Fragment children describe the actual focused control
 while open; existing `aria-describedby` tokens are preserved and the tooltip's
 ID is removed on blur, close or unmount. Wrappers add no Tab stop. Radix owns
 positioning, the portal and Escape dismissal. Fine-pointer hover opens after
-300 ms (`TOOLTIP_OPEN_DELAY_MS`); while any tooltip is open, or for 500 ms
-after one closes, the next opens at once with no entrance animation. That
-warm-up lives in `tooltip-warmth.ts` and is shared with the global `title`
-tooltips (`NativeTitleTooltips`), so moving along a toolbar never waits twice.
+one second on every target, including adjacent thread and tool rows. Global
+title tooltips and Radix share `TOOLTIP_OPEN_DELAY_MS`. Keyboard focus remains immediate.
 Tooltips scale from the Radix transform origin and close without an exit
 animation. Touch/coarse input suppresses tooltips, including capability changes
 while mounted. Run `node scripts/qa/tooltip-interactions.mjs` for rendered
@@ -942,3 +940,5 @@ the newer draft. Late acknowledgements never clear edits made after submission.
 ## Moving to Workspace
 
 Moves are one-way (Personal → Workspace), so `ScopeItemActions` and `ScopeBulkActions` offer only Move to Workspace, and only on personal items, and always confirm with `MoveToWorkspaceDialog` (`src/components/layout/`): "Move to workspace?", one sentence on what changes, "You can't move it back to Personal.", then requirement rows (bordered, icon, title, detail, optional action, check when resolved). An automation with a creator-only agent shows the agent's creature and a checked "Move {agent} to the workspace too"; unticking it disables the move. An MCP server with credentials says it moves without your sign-in. Saved agents show Access read-only; a creator-only agent offers Move to workspace with the same confirmation, and saves at once rather than through the form.
+
+After a completed reply, an empty chat composer can show one inline follow-up at a time. Click or Tab inserts an editable draft. Escape dismisses it for this reply. Only display prompts the model supplied with the latest answer. Never fill a draft automatically or send on acceptance.

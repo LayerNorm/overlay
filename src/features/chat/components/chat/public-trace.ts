@@ -1,4 +1,4 @@
-import { isAssistantStorageOmission } from '@/shared/chat/persist-assistant-turn'
+import { isStorageOmissionMarker } from '@overlay/chat-core'
 
 /** One page of a reply's steps, oldest first. `earlier` is the `before` of the page above it, or null at the start. */
 export type PublicTracePage = { parts: unknown[]; legacy: boolean; earlier: number | null }
@@ -59,7 +59,7 @@ function textOf(part: unknown): string | undefined {
 
 /** A saved reply's marker for steps left out when it was saved. */
 export function isOmission(part: unknown): boolean {
-  return Boolean(part && typeof part === 'object' && isAssistantStorageOmission(part as Record<string, unknown>))
+  return isStorageOmissionMarker(part)
 }
 
 /**
@@ -99,7 +99,15 @@ export function mergeLiveTrace(saved: readonly unknown[], loaded: readonly unkno
 { parts: readonly unknown[]; reachedSaved: boolean; stale: boolean } {
   const loadedCalls = new Set(loaded.flatMap(part => callId(part) ?? []))
   const lastShared = saved.findLastIndex((part) => { const id = callId(part); return id !== undefined && loadedCalls.has(id) })
-  if (lastShared < 0) return { parts: saved, reachedSaved: false, stale: loadedCalls.size > 0 && saved.some(isOmission) }
+  if (lastShared < 0) {
+    const tail = saved.filter(part => !isOmission(part))
+    const firstText = textOf(tail[0])
+    if (complete && firstText && !tail.some(callId)) {
+      const match = loaded.findLastIndex(part => textOf(part) === firstText)
+      if (match >= 0) return { parts: [...loaded.slice(0, match), ...tail], reachedSaved: true, stale: false }
+    }
+    return { parts: saved, reachedSaved: false, stale: loadedCalls.size > 0 && saved.some(isOmission) }
+  }
   const base = mergeTrace(saved.slice(0, lastShared + 1), loaded, complete)
   // Text after the last loaded call is in both copies; keep the loaded one.
   const lastLoadedCall = loaded.findLastIndex(part => callId(part) !== undefined)

@@ -20,6 +20,7 @@ import { CurrentTabChip } from '@/components/chrome/CurrentTabChip'
 import { ComposerBelow } from './ComposerBelow'
 import { PlusMenu } from './ComposerMenus'
 import { ChromePageAttachItem } from './ChatComposerAttachMenuItems'
+import { useInlineFollowUp } from './InlineFollowUp'
 import { memo, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
 import { DelayedTooltip } from './DelayedTooltip'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
@@ -170,8 +171,10 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
   const mixedFileInputRef = useRef<HTMLInputElement | null>(null)
   const mixedFileAccept = `${IMAGE_FILE_ACCEPT},${DOCUMENT_FILE_ACCEPT}`
 
+  const followUp = useInlineFollowUp(props)
   const handleComposerKeyDown = (event: ReactKeyboardEvent) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (followUp.handleKey(event)) return
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
       if (props.queue?.running) {
@@ -186,6 +189,7 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
 
   return (
     <PromptInput>
+      {followUp.node}
       {props.replyContext && <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} />}
       {/* + and send stay in the bottom corners, and the text grows between them. */}
       <PromptInputBody className="flex items-end gap-1 p-1.5!">
@@ -233,7 +237,7 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
             onPaste={props.onPaste}
             onUploadFile={() => props.docInputRef.current?.click()}
             mentionCategories={props.mentionCategories}
-            placeholder={composerPlaceholder(props)}
+            placeholder={followUp.node ? undefined : composerPlaceholder(props)}
             className={undefined}
             onKeyDown={handleComposerKeyDown}
           />

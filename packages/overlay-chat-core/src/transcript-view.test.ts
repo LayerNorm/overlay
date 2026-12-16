@@ -173,6 +173,7 @@ test('restores image and video output groups without sharing mutable result obje
 
 test('a saved reply’s storage notice is not shown as text', () => {
   const normalized = normalizeTranscriptAssistantParts([
+    { type: 'text', text: '[Earlier progress is available in the full trace]' },
     { type: 'text', text: '[12 additional assistant parts omitted for storage]', storageOmittedParts: 12 },
     { type: 'text', text: 'Done.' },
   ], { terminalState: 'completed' })
