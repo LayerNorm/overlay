@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import { useNewThreadShortcut } from '@/hooks/use-agent-shortcuts'
-import { toast } from '@overlay/ui/primitives'
+import { useAgentCreation, useAgentThreadCreation } from './use-agent-creation'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { threadSwitchView } from '@/components/desktop/ThreadSwitchBoundary'
@@ -31,7 +30,6 @@ import {
 import { openLauncher } from '../lib/thread-panel-tabs'
 import { nextLauncherId, PRIVATE_THREAD_PANELS, THREAD_PANELS } from './ThreadPanel'
 import { useThreadPanel } from './use-thread-panel'
-import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 import { AgentRightSidebar } from './AgentRightSidebar'
 import { sendAgentGreeting, startAgentChat } from '../lib/agent-chat'
 import { useAgentConversationComputer } from './use-agent-conversation-computer'
@@ -323,33 +321,7 @@ function AgentConversationWorkspaceContent() {
     })
   }
 
-  const createRequested = searchParams?.get('createAgent') === '1'
-  const [createOpen, setCreateOpen] = useState(createRequested)
-
-  // "New agent" opens the creation dialog; nothing is created until the
-  // person confirms.
-  const openCreate = useCallback(() => {
-    setError(null)
-    setEditorMode(null)
-    setCreateOpen(true)
-  }, [])
-
-  useEffect(() => {
-    const onNewAgent = (event: Event) => {
-      event.preventDefault()
-      openCreate()
-    }
-    window.addEventListener(NEW_AGENT_EVENT, onNewAgent)
-    return () => window.removeEventListener(NEW_AGENT_EVENT, onNewAgent)
-  }, [openCreate])
-
-  useEffect(() => {
-    if (!createRequested) return
-    const url = new URL(window.location.href)
-    url.searchParams.delete('createAgent')
-    replaceThreadAddress(router, url.href)
-  }, [createRequested, router])
-
+  const { createOpen, setCreateOpen, openCreate, autoOpenWorkspaceId } = useAgentCreation(activeWorkspaceId, setError, setEditorMode)
   const closeEditor = useCallback(() => setEditorMode(null), [])
   const scope = usePanelScope()
   useEnsurePersonalChief(scope === 'personal')
@@ -376,20 +348,11 @@ function AgentConversationWorkspaceContent() {
   })
   const requestedAgent = directory?.find((agent) => agent.id === agentId) ?? null
   const requestedScope = requestedAgentScope(requestedAgent, viewerPrincipalId)
-  const createThread = useMutation(api.agents.threads.create)
-  useNewThreadShortcut({
-    agentId: requestedAgent?.id ?? null,
-    scope,
-    create: async () => {
-      if (!activeWorkspaceId || !requestedAgent) throw new Error('Missing active agent')
-      return createThread({ workspaceId: activeWorkspaceId, agentId: requestedAgent.id })
-    },
-    onError: () => toast.error('Could not start a thread. Check your connection and try again.'),
-  })
+  useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope)
 
   useAgentAutoOpen({
     conversationId: requestedThreadId,
-    activeWorkspaceId: createOpen || createRequested ? null : activeWorkspaceId,
+    activeWorkspaceId: autoOpenWorkspaceId,
     agentId,
     directory,
     viewerPrincipalId,
