@@ -359,3 +359,7 @@ Convex. Growth rollups count their output without human activity credit.
 ## Media tool names
 
 Load the gateway catalog before building media schemas. The language model adapter translates image_generation and video_generation to generate_image and generate_video only for offered functions compatible with tool choice. Schema validation and permission checks still apply.
+
+## Media follow-ups
+
+For Codex subscriptions, media requests constrain tool choice to the current functions while respecting narrower choices. Follow-ups use the same Overlay tools. A provider-executed request cannot be replayed as a function.

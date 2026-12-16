@@ -1,4 +1,4 @@
-import { mediaToolResolver } from '@/server/ai/media-tool-call'
+import { mediaToolResolver, withMediaInstructions } from '@/server/ai/media-tool-call'
 import 'server-only'
 
 import { randomUUID } from 'node:crypto'
@@ -231,7 +231,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
     clearTimeout(timer)
     request.signal.removeEventListener('abort', onDisconnect)
   }
-  const call = { ...options, abortSignal: abort.signal }
+  const call = { ...withMediaInstructions(options), abortSignal: abort.signal }
   const resolveTool = mediaToolResolver(options)
   const settle = async (usage: LanguageModelV4Usage | undefined, providerMetadata: unknown) => {
     // The person's own provider bills its calls.
@@ -289,12 +289,20 @@ async function runCall({ request, claims, body, connection, model, options, depe
   const work = (async () => {
     let finish: Extract<LanguageModelV4StreamPart, { type: 'finish' }> | undefined
     try {
+      let rejected = false
       const reader = (await started).stream.getReader()
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         if (value.type === 'finish') finish = value
-        send(resolveTool(value))
+        if (rejected) continue
+        try {
+          send(resolveTool(value))
+        } catch (error) {
+          // Drain for usage accounting without exposing the native result or later parser errors.
+          rejected = true
+          send({ type: 'error', error })
+        }
       }
     } catch (error) {
       dependencies.log?.('[private-thread-model] stream failed', { error: error instanceof Error ? error.name : 'unknown' })

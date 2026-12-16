@@ -429,12 +429,19 @@ export function createSubscriptionLanguageModel(args: {
         if (openaiOptions.conversation != null || openaiOptions.previousResponseId != null) {
           throw new Error('Subscriptions do not support server-side conversation state')
         }
+        // Codex may offer its own image tool even when only functions were sent.
+        // Constrain Responses to this step's grants, respecting narrower policy.
+        const toolNames = params.tools?.flatMap(tool => tool.type === 'function' ? [tool.name] : []) ?? []
+        const mode = params.toolChoice?.type ?? 'auto'
+        const constrain = args.providerId === 'codex' && openaiOptions.allowedTools == null
+          && (mode === 'auto' || mode === 'required')
+          && toolNames.some(name => name === 'generate_image' || name === 'generate_video')
         return {
           ...params,
           prompt: withoutUnsupportedSubscriptionFiles(params.prompt),
           providerOptions: {
             ...params.providerOptions,
-            openai: { ...openaiOptions, store: false },
+            openai: { ...openaiOptions, ...(constrain ? { allowedTools: { toolNames, mode } } : {}), store: false },
           },
         }
       },

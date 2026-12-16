@@ -544,3 +544,7 @@ The local host separates inline follow-up prompts from the visible response befo
 ## Media calls
 
 The private model relay corrects media function names in both streamed and complete model replies before the computer dispatches them. It never adds a grant or rewrites provider-executed calls.
+
+## Media follow-ups
+
+The model relay replaces paired failed native image and video calls with a failure note in the model prompt only. The local transcript stays intact. Unmatched provider calls remain invalid. A new unsupported native call ends with a retry message and never starts a second paid job.

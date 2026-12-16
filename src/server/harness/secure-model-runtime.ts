@@ -1,4 +1,4 @@
-import { mediaToolResolver } from '@/server/ai/media-tool-call'
+import { mediaToolResolver, withMediaInstructions } from '@/server/ai/media-tool-call'
 import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { extractReasoningMiddleware, wrapLanguageModel } from 'ai'
 import { getLanguageModel } from '@/server/ai/model-runtime'
@@ -117,7 +117,7 @@ export async function secureModelDoStream(reference: HarnessModelReference, opti
   const explicitCache = reference.purpose === 'response' && (selectedModel.provider === 'openai.responses'
     || (selectedModel.provider === 'gateway' && process.env.OVERLAY_HARNESS_OPENAI_EXPLICIT_CACHE === '1'))
   const response = responseOptions(reference, withStableTools)
-  const providerCall = applyHarnessPromptCache(reference.modelId, response, explicitCache)
+  const providerCall = applyHarnessPromptCache(reference.modelId, withMediaInstructions(response), explicitCache)
   let result: Awaited<ReturnType<Awaited<ReturnType<typeof model>>['doStream']>>
   try {
     result = await retryWithoutToolImages(providerCall, next => selectedModel.doStream(next), logImageRetry(reference))
@@ -146,7 +146,7 @@ export async function secureModelDoGenerate(reference: HarnessModelReference, op
   try {
     const selectedModel = await model(reference)
     const response = responseOptions(reference, options)
-    const result = await retryWithoutToolImages(response, next => selectedModel.doGenerate(next), logImageRetry(reference))
+    const result = await retryWithoutToolImages(withMediaInstructions(response), next => selectedModel.doGenerate(next), logImageRetry(reference))
     const resolveTool = mediaToolResolver(options)
     return { ...result, content: result.content.map(part => response !== options && part.type === 'text' ? splitFollowUpText(part) : resolveTool(part)) }
   } catch (error) {

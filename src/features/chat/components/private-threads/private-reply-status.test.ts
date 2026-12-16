@@ -48,3 +48,10 @@ test('denials and tool errors remain visible outside collapsed work without mark
   assert.deepEqual(success.errors, [])
   assert.equal(success.blocks[0]?.kind, 'tool')
 })
+
+test('old unavailable tool errors offer a retry without listing private tools', () => {
+  const view = status([{ ...call, state: 'output-error', toolName: 'image_generation', providerExecuted: true,
+    errorText: "Model tried to call unavailable tool 'image_generation'. Available tools: private_tools" }])
+  assert.match(view.errors[0]!, /generate_image/)
+  assert.doesNotMatch(JSON.stringify(view), /private_tools/)
+})
