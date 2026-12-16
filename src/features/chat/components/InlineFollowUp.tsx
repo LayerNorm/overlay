@@ -2,8 +2,7 @@
 
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
-import { useMemo, useState, type KeyboardEvent } from 'react'
-import { replySuggestions } from './chat/reply-suggestions'
+import { useState, type KeyboardEvent } from 'react'
 import type { ComposerViewProps } from './ChatComposerTypes'
 
 function canSuggest(props: ComposerViewProps) {
@@ -18,8 +17,7 @@ export function useInlineFollowUp(props: ComposerViewProps) {
   const [choice, setChoice] = useState<{ id: string; index: number } | null>(null)
   const reply = props.followUp
   const index = reply && choice?.id === reply.id ? choice.index : 0
-  const answer = reply?.text
-  const suggestions = useMemo(() => answer ? replySuggestions(answer) : [], [answer])
+  const suggestions = reply?.suggestions ?? []
   const visible = reply && suggestions[index] && canSuggest(props)
   const dismiss = () => { if (reply) setChoice({ id: reply.id, index: -1 }) }
   const accept = () => {

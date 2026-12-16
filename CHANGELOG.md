@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Inline follow-ups now come from the model that wrote the reply, in the same request. Replies without suggestions leave the composer empty.
+
 - Mac approval prompts describe the action, and long replies let you open earlier steps. After a reply, click an inline suggestion or press Tab to start an editable follow-up.
 
 - Self-hosted build checks now account for the shared synced-thread lookup used by the sidebar and archive.

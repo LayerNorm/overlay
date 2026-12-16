@@ -132,3 +132,5 @@ export function canonicalHostRequestProof(input: {
 
 export * from './harness-completion.js'
 export * from './harness-prompt-cache.js'
+
+export * from './reply-suggestions.js'

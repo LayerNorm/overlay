@@ -1,3 +1,4 @@
+import { FOLLOW_UP_PART, textFollowUps } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import type { StepResult, ToolSet } from 'ai'
 import { normalizeAgentAssistantText } from '@/shared/chat/agent-assistant-text'
 import { keepCutOffTrailingWhitespace } from '@/shared/chat/step-text-join'
@@ -520,6 +521,13 @@ export function buildAssistantPersistenceFromSteps<TOOLS extends ToolSet>(
     }
     const publicOutput = stepContent.some(part => part.type !== 'reasoning')
     if (publicOutput) partsContinue = cutOff && lastTextIndex >= 0 && !toolCallsForStep(step).length
+  }
+  // Only persist composer metadata from the final answer, never a progress update or tool step.
+  const finalStep = list.at(-1)
+  if (finalStep && !toolCallsForStep(finalStep).length && finalStep.finishReason !== 'length') {
+    const answer = orderedContentForStep(finalStep).findLast(part => part.type === 'text')
+    const suggestions = textFollowUps(answer)
+    if (answer?.text && suggestions.length) parts.push({ type: FOLLOW_UP_PART, text: JSON.stringify(suggestions) })
   }
   if (!parts.some((part) => part.type === 'text') && content) {
     parts.push({ type: 'text', text: content })

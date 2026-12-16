@@ -218,3 +218,15 @@ function mapToolParts(message: PrivateUIMessage, change: (call: ToolPart) => Too
   })
   return changed ? { ...message, parts } : message
 }
+
+/** Draft suggestions stay in the composer. Keep them out of future requests. */
+export function withoutDraftSuggestions(message: PrivateUIMessage): PrivateUIMessage {
+  if (message.role !== 'assistant') return message
+  const parts = message.parts.map(part => {
+    if (part.type !== 'text' || !part.providerMetadata?.overlay?.followUps) return part
+    const providerMetadata = { ...part.providerMetadata, overlay: { ...part.providerMetadata.overlay } }
+    delete providerMetadata.overlay.followUps
+    return { ...part, providerMetadata }
+  })
+  return { ...message, parts }
+}

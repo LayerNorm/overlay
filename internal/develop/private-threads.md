@@ -536,3 +536,5 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   importing again updates) and `local-setup.test.ts`. For a dev build with an unpublished host, bundle the host
   (`esbuild packages/overlay-agent-host/dist/cli.js --bundle --platform=node --format=esm --outfile=<dir>/cli.mjs`)
   and start Electron with `OVERLAY_DESKTOP_DEV_HOST_CLI=<dir>/cli.mjs`.
+
+The local host separates inline follow-up prompts from the visible response before streaming. It saves them in the final text part’s provider metadata and removes them from the next model input. Existing hosts without this support show no suggestions.
