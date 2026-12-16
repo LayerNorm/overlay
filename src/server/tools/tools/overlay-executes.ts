@@ -918,6 +918,7 @@ export async function executeGenerateImage(
       }
     }
     const data = (await res.json()) as { outputId?: string; url?: string; modelUsed?: string }
+    if (!data.outputId) return { success: false, error: 'No image was saved.' }
     return {
       success: true,
       outputId: data.outputId,
@@ -956,7 +957,8 @@ export async function executeGenerateVideo(
         aspectRatio,
         duration,
         videoSubMode,
-        imageUrl: imageUrl ?? referenceVideoUrl,
+        imageUrl,
+        referenceVideoUrl,
         conversationId: options.conversationId,
         turnId: options.turnId,
         scope: roomCreateScope(options, input.scope),
@@ -1021,7 +1023,7 @@ export async function executeGenerateVideo(
       }
     }
 
-    if (finalResult) {
+    if (finalResult?.outputId) {
       return {
         success: true,
         status: 'completed',
@@ -1033,10 +1035,10 @@ export async function executeGenerateVideo(
     }
 
     return {
-      success: true,
-      status: 'pending',
+      success: false,
+      status: 'failed',
       outputId,
-      message: `Video generation started (outputId: ${outputId}). It will appear in the Outputs tab when complete.`,
+      error: 'The stream ended before video delivery was confirmed. Check Outputs before retrying.',
     }
   } catch (err) {
     return {

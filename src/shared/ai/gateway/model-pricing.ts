@@ -101,6 +101,10 @@ export function calculateGatewayImageCostOrNull(
   usage?: GatewayImageTokenUsage,
 ): number | null {
   const flatImagePrice = parsePrice(pricing.image)
+  // A default price is not a receipt for an unknown output size.
+  if (Array.isArray(pricing.image_dimension_quality_pricing) && pricing.image_dimension_quality_pricing.some(
+    row => row && !row.operation && parsePrice(row.cost) !== flatImagePrice,
+  )) return null
   if (flatImagePrice !== null) return flatImagePrice
   if (usage?.inputTokens === undefined || usage.outputTokens === undefined) return null
 
@@ -118,23 +122,15 @@ export function calculateGatewayImageCostOrNull(
   return input + output
 }
 
-function highestVideoDurationRate(pricing: Record<string, unknown>): number | null {
-  if (!Array.isArray(pricing.video_duration_pricing)) return null
-  let highest: number | null = null
-  for (const row of pricing.video_duration_pricing) {
-    if (!row || typeof row !== 'object') continue
-    const cost = parsePrice((row as GatewayVideoDurationPrice).cost_per_second)
-    if (cost !== null) highest = highest === null ? cost : Math.max(highest, cost)
-  }
-  return highest
-}
-
 export function calculateGatewayVideoCostOrNull(
   pricing: Record<string, unknown>,
   durationSeconds: number,
 ): number | null {
   const safeDuration = Math.max(1, Math.ceil(durationSeconds))
-  const durationRate = highestVideoDurationRate(pricing)
-  if (durationRate !== null) return durationRate * safeDuration
+  if (Array.isArray(pricing.video_duration_pricing) && pricing.video_duration_pricing.length) {
+    const rates = pricing.video_duration_pricing.map(row => parsePrice((row as GatewayVideoDurationPrice | null)?.cost_per_second))
+    if (rates[0] === null || !rates.every(rate => rate === rates[0])) return null
+    return rates[0] * safeDuration
+  }
   return parsePrice(pricing.video)
 }

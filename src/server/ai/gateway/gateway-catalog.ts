@@ -39,7 +39,7 @@ const GATEWAY_TO_APP_MODEL_ID: Record<string, string> = {
 function pricePerMillion(value: unknown): number | undefined {
   if (typeof value !== 'string' && typeof value !== 'number') return undefined
   const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed * 1_000_000 : undefined
+  return String(value).trim() && Number.isFinite(parsed) && parsed >= 0 ? parsed * 1_000_000 : undefined
 }
 
 function normalizeModels(values: unknown[]): GatewayCatalogModel[] {

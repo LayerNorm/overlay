@@ -41,10 +41,6 @@ function resolveReasoningLevels(
   }))
 }
 
-function costLabel(model: ChatModelIndicatorModel): string {
-  return model.cost === 0 ? 'Free' : `$${(model.pricePer1mTokens ?? model.cost ?? 0).toFixed(2)}/M`
-}
-
 function speedLabel(model: ChatModelIndicatorModel): string {
   return model.medianOutputTokensPerSecond
     ? `${Math.round(model.medianOutputTokensPerSecond)} t/s`
@@ -133,7 +129,16 @@ export function ModelQualitiesPanel({
       />
       {model.supportsVision ? <MetricRow icon={ImageIcon} label="Vision" value="Supported" /> : null}
       {model.supportsReasoning ? <MetricRow icon={BrainCircuit} label="Reasoning" value="Supported" /> : null}
-      {model.cost !== undefined ? <MetricRow icon={DollarSign} label="Cost" value={costLabel(model)} /> : null}
+      {model.priceRows?.length ? (
+        <div className="mt-1 border-t border-(--border) pt-1">
+          <p className="text-[11px] text-(--muted)">Provider prices (USD)</p>
+          {model.priceRows.map(row => <MetricRow key={row.label} icon={DollarSign} label={row.label} value={row.value} />)}
+        </div>
+      ) : model.cost !== undefined && !model.unavailableReason ? (
+        <MetricRow icon={DollarSign} label="Price" value={model.pricePer1mTokens != null
+          ? '$' + model.pricePer1mTokens + '/1M blended' : 'Unavailable'} />
+      ) : null}
+      {model.unavailableReason ? <p className="text-xs text-(--muted)">{model.unavailableReason}</p> : null}
       {model.medianOutputTokensPerSecond !== undefined ? <MetricRow icon={Zap} label="Speed" value={speedLabel(model)} /> : null}
       {model.supportsZeroDataRetention !== undefined ? <MetricRow
         icon={ShieldCheck}

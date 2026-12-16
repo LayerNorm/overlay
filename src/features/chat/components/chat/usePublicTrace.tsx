@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@overlay/chat-core'
+import { withoutLegacyCompletionCheck, normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@overlay/chat-core'
 import { Button } from '@overlay/ui/primitives'
 import { assistantAnswerCut, assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
@@ -37,6 +37,31 @@ function needsPage(state: TraceState | null): boolean {
   return status !== 'error' && trace !== null && trace.earlier !== null
 }
 
+/** The old checker could write several updates after a complete answer. The trace
+ * before sequence zero returns just the authoritative result without downloading tools. */
+function useCheckedAnswer(messageId: string | null | undefined, saved: readonly unknown[], blocks: AssistantVisualBlock[]) {
+  const legacy = useMemo(() => saved.some(part => {
+    const item = part as { type?: string; text?: string } | null
+    return (item?.type === 'text' || item?.type === 'output-text') && typeof item.text === 'string'
+      && withoutLegacyCompletionCheck(item.text) !== item.text
+  }), [saved])
+  const key = legacy && messageId ? messageId : ''
+  const [state, setState] = useState<TraceState | null>(null)
+  useTracePage(Boolean(key) && state?.key !== key, messageId, 0, key, setState)
+  const page = key ? loadedTrace(state, key) : null
+  return useMemo(() => {
+    if (!page) return null
+    const answer = normalizeTranscriptAssistantParts(page.parts).blocks.find(block => block.kind === 'text')
+    if (!answer) return null
+    // Prefer the saved block for longer answers (the run summary stops at 8,000 characters).
+    const index = blocks.findLastIndex(block => block.kind === 'text' && block.text.includes(answer.text))
+    if (index < 0) return [...blocks, answer]
+    const original = blocks[index]!
+    const result = answer.text.length >= 8000 ? original : answer
+    return [...blocks.slice(0, index), result, ...blocks.slice(index + 1).filter(block => block.kind !== 'text')]
+  }, [blocks, page])
+}
+
 /**
  * What a reply shows when its work is opened. A reply saved in full shows at once and asks the server for nothing.
  * One that was shortened loads its stored steps newest first, a page at a time, until every step is there: they replace
@@ -59,6 +84,7 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
   const showing = expanded || wholeReply
   const [state, setState] = useState<TraceState | null>(null)
   const saved = useMemo(() => parts ?? [], [parts])
+  const checked = useCheckedAnswer(enabled && !live && terminalState === 'completed' ? messageId : null, saved, blocks)
   const omitted = useMemo(() => saved.some(isOmission), [saved])
   const incomplete = useMemo(() => Boolean((enabled || live) && messageId && (omitted || assistantPartsIncomplete(saved))),
     [enabled, live, messageId, omitted, saved])
@@ -91,7 +117,7 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
         onClick={() => setWholeReply(true)}>Show the full reply</Button>
     ) : null,
     hasEarlierTrace: incomplete && omitted,
-    blocks: shown,
+    blocks: !showing && checked ? checked : shown,
     sources: full ? normalized.sources : undefined,
     onWorkExpandedChange: setExpanded,
     workDetails,

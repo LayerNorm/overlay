@@ -1,4 +1,4 @@
-const CONTENT_PATH = /^\/api\/v1\/files\/([^/?#]+)\/content$/
+const CONTENT_PATH = /^\/api\/v1\/(?:files|outputs)\/([^/?#]+)\/content\/?$/
 const FILES_PATH = /^\/app\/(?:w\/[^/]+\/)?files$/
 const NOTES_PATH = /^\/app\/(?:w\/[^/]+\/)?notes$/
 

@@ -34,6 +34,7 @@ export interface RunImageGenerationBatchParams extends MediaGenerationBaseParams
 
 export interface RunVideoGenerationBatchParams extends MediaGenerationBaseParams {
   videoSubMode: VideoSubMode
+  referenceVideoUrl?: string
   imageUrl?: string | null
 }
 
@@ -148,7 +149,22 @@ export function scheduleMediaGenerationUpgradeFailure({
 }
 
 export function runImageGenerationBatch(params: RunImageGenerationBatchParams) {
-  void overlayAppClient.chat.generateImageResponse(buildImageGenerationRequestBody(params))
+  const request = async () => {
+    if (params.imageUrl?.startsWith('/api/v1/files/')) {
+      const response = await fetch(params.imageUrl)
+      if (!response.ok) throw new Error('Unable to load the previous image.')
+      const blob = await response.blob()
+      const imageUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(new Error('Unable to read the previous image.'))
+        reader.readAsDataURL(blob)
+      })
+      return overlayAppClient.chat.generateImageResponse(buildImageGenerationRequestBody({ ...params, imageUrl }))
+    }
+    return overlayAppClient.chat.generateImageResponse(buildImageGenerationRequestBody(params))
+  }
+  void request()
     .then(async (res) => {
         if (!res.ok) {
           const err = await res.json().catch(() => ({ message: 'Generation failed' }))
@@ -164,6 +180,7 @@ export function runImageGenerationBatch(params: RunImageGenerationBatchParams) {
           return { ok: false as const, modelId: params.modelId }
         }
         const data = await res.json() as { url?: string; modelUsed?: string; outputId?: string }
+        if (!data.url) throw new Error('The provider returned no image.')
         updateMediaSlot({
           ...params,
           kind: 'image',
@@ -199,6 +216,7 @@ export function runVideoGenerationBatch(params: RunVideoGenerationBatchParams) {
     ...(params.temporaryChat ? { temporaryChat: true } : { conversationId: params.chatId }),
     turnId: params.turnId,
     videoSubMode: params.videoSubMode,
+    referenceVideoUrl: params.referenceVideoUrl,
     imageUrl: params.imageUrl,
   })
     .then(async (res) => {
@@ -206,12 +224,12 @@ export function runVideoGenerationBatch(params: RunVideoGenerationBatchParams) {
           updateMediaSlot({
             ...params,
             kind: 'video',
-            result: { type: 'video', status: 'failed', error: 'Request failed' },
+            result: { type: 'video', status: 'failed', error: (await res.json().catch(() => null))?.message ?? 'Video request failed' },
           })
           return { ok: false as const, modelId: params.modelId }
         }
         const reader = res.body?.getReader()
-        if (!reader) return { ok: false as const, modelId: params.modelId }
+        if (!reader) throw new Error('No video response received.')
         const decoder = new TextDecoder()
         let buf = ''
         while (true) {
@@ -228,9 +246,10 @@ export function runVideoGenerationBatch(params: RunVideoGenerationBatchParams) {
                 url?: string
                 modelUsed?: string
                 outputId?: string
+                message?: string
                 error?: string
               }
-              if (evt.type === 'completed') {
+              if (evt.type === 'completed' && evt.url) {
                 updateMediaSlot({
                   ...params,
                   kind: 'video',
@@ -244,11 +263,11 @@ export function runVideoGenerationBatch(params: RunVideoGenerationBatchParams) {
                 })
                 return { ok: true as const, modelId: evt.modelUsed ?? params.modelId }
               }
-              if (evt.type === 'failed') {
+              if (evt.type === 'failed' || evt.type === 'error' || evt.type === 'completed') {
                 updateMediaSlot({
                   ...params,
                   kind: 'video',
-                  result: { type: 'video', status: 'failed', error: evt.error },
+                  result: { type: 'video', status: 'failed', error: evt.message ?? evt.error ?? 'No video was returned.' },
                 })
                 return { ok: false as const, modelId: params.modelId }
               }
@@ -257,7 +276,7 @@ export function runVideoGenerationBatch(params: RunVideoGenerationBatchParams) {
             }
           }
         }
-        return { ok: false as const, modelId: params.modelId }
+        throw new Error('The video stream ended before completion. Check Outputs before retrying.')
     })
     .catch((error) => {
         updateMediaSlot({

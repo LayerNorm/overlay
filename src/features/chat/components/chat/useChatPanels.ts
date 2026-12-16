@@ -87,9 +87,10 @@ export function useChatPanels() {
     setAttachmentPreview(preview)
   }, [setAttachmentPreviewMode])
 
-  const openFilePreview = useCallback(async (name: string, fileIds: string[]) => {
+  const openFilePreview = useCallback(async (name: string, fileIds: string[], options?: AttachmentPreviewOpenOptions) => {
     const fileId = fileIds[0]
     if (!fileId) return
+    if (options?.mode) setAttachmentPreviewMode(options.mode)
     setSourcesPanel(null)
     setLinkPreview(null)
     const url = `/api/v1/files/${fileId}/content`
@@ -113,7 +114,7 @@ export function useChatPanels() {
     } catch {
       // URL-only preview remains for binary assets stored in R2.
     }
-  }, [])
+  }, [setAttachmentPreviewMode])
 
   const closeAttachmentPreview = useCallback(() => {
     setAttachmentPreview(null)

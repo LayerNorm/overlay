@@ -17,6 +17,8 @@ The web app checks `chromeLocal` before sending the browser grant to a new Deskt
 
 ## Contract and trust boundary
 
+The transcript handles link choices first. If a file or output content URL reaches top-level navigation or a redirect, the shell opens it externally to preserve the workspace. Normal workspace routes still navigate in place.
+
 `packages/overlay-desktop-bridge` defines v1 schemas, result/event types,
 `getDesktopBridge()` and `openExternal()`. It is the one copy: `apps/desktop` links
 it as `@overlay/desktop-bridge` (`file:../../packages/overlay-desktop-bridge`), bundles

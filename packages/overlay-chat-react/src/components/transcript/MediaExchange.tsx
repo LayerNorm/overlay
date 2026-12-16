@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- shared renderer must stay platform-neutral */
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
-import { Reply, RotateCw, Trash2 } from 'lucide-react'
+import { PanelRight, Reply, RotateCw, Trash2 } from 'lucide-react'
 import { useMessageEntrance } from './message-entrance'
 import type { GenerationResult } from '@overlay/chat-core'
 import type {
@@ -10,6 +10,7 @@ import type {
 } from '../AttachmentPreviewShell'
 import { FlashCopyIconButton } from '../DraftReviewModal'
 import { MediaSlotOutput } from '../MediaSlotOutput'
+import { UserMessageActions } from './UserMessageActions'
 import { UserMessageBubble } from '../UserMessageBubble'
 
 const TRANSPARENT_IMAGE_STYLE = { color: 'transparent' } as const
@@ -78,6 +79,7 @@ export function MediaExchange({
       <MediaUserPrompt
         images={userImages}
         text={promptText}
+        disabled={isExiting}
         onOpenAttachmentPreview={onOpenAttachmentPreview}
       />
       <div
@@ -114,6 +116,20 @@ export function MediaExchange({
           >
             <Reply size={14} strokeWidth={1.75} />
           </TranscriptIconAction>
+          {result?.status === 'completed' && result.url ? (
+            <TranscriptIconAction
+              label="Open in sidebar"
+              disabled={isExiting}
+              onClick={() => onOpenAttachmentPreview({
+                name: kind === 'video' ? 'Generated video.mp4' : 'Generated image.png',
+                fileId: result.outputId,
+                url: result.url,
+                content: '',
+              }, { mode: 'panel' })}
+            >
+              <PanelRight size={14} strokeWidth={1.75} />
+            </TranscriptIconAction>
+          ) : null}
           {result?.status === 'failed' && onRetry ? (
             <TranscriptIconAction label="Retry generation" disabled={isExiting} onClick={onRetry}>
               <RotateCw size={14} strokeWidth={1.75} />
@@ -150,14 +166,16 @@ function MediaReplyAnchor({ snippet, onClick }: { snippet: string; onClick: () =
 function MediaUserPrompt({
   images,
   text,
+  disabled,
   onOpenAttachmentPreview,
 }: {
   images: readonly { url: string; name: string }[]
   text: string
+  disabled: boolean
   onOpenAttachmentPreview: MediaExchangeProps['onOpenAttachmentPreview']
 }) {
   return (
-    <div className="flex justify-end">
+    <div className="flex flex-col items-end gap-2">
       <UserMessageBubble className="max-w-[min(92%,36rem)] sm:max-w-[75%]">
         {images.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
@@ -189,6 +207,7 @@ function MediaUserPrompt({
         )}
         {text}
       </UserMessageBubble>
+      <UserMessageActions markdown={text} disabled={disabled} />
     </div>
   )
 }

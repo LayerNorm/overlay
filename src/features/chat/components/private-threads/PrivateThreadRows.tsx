@@ -4,8 +4,8 @@ import { useMemo, type ReactNode } from 'react'
 import { FileText } from 'lucide-react'
 import type { UIMessage } from 'ai'
 import { Button } from '@overlay/ui/primitives'
-import { MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
-import { AssistantVisualBlocks, ExchangeLoadingState, responseLoadingPresentation } from '@overlay/chat-react/transcript'
+import { fileContentUrl, MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
+import { UserMessageActions, AssistantVisualBlocks, ExchangeLoadingState, responseLoadingPresentation } from '@overlay/chat-react/transcript'
 import { privateReplyStatus } from './private-reply-status'
 import { AgentCreature } from '@/components/orb/Creature'
 import { formatBytes } from '@/shared/storage/storage-limits'
@@ -60,7 +60,7 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
   const { text, documents, images } = userMessageContent(message)
   if (!text && documents.length === 0 && images.length === 0) return null
   return (
-    <div className="flex justify-end">
+    <div data-overlay-link-scope="" className="group/exchange flex justify-end">
       <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end gap-1.5 sm:max-w-[75%]">
         {images.length > 0 ? (
           <div className="flex w-full flex-wrap justify-end gap-1.5">
@@ -73,12 +73,13 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
         ) : null}
         {documents.length > 0 ? (
           <div className="flex w-full flex-wrap justify-end gap-1.5">
-            {documents.map((name, index) => (
-              <div key={index} className="flex max-w-[220px] items-center gap-1.5 rounded-xl bg-(--surface-elevated) px-2.5 py-1.5 text-xs text-(--muted)">
-                <FileText size={13} className="shrink-0" />
-                <span className="truncate font-medium text-(--foreground)">{name}</span>
-              </div>
-            ))}
+            {documents.map(({ name, fileId }, index) => {
+              const chip = <><FileText size={13} className="shrink-0" /><span className="truncate font-medium text-(--foreground)">{name}</span></>
+              const className = 'flex max-w-[220px] items-center gap-1.5 rounded-xl bg-(--surface-elevated) px-2.5 py-1.5 text-xs text-(--muted)'
+              return fileId
+                ? <a key={index} href={fileContentUrl(fileId)} className={className}>{chip}</a>
+                : <span key={index} className={className}>{chip}</span>
+            })}
           </div>
         ) : null}
         {text ? (
@@ -86,6 +87,7 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
             <MarkdownMessage text={text} isStreaming={false} />
           </UserMessageBubble>
         ) : null}
+        <UserMessageActions markdown={text} />
       </div>
     </div>
   )
@@ -112,7 +114,7 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
   return (
     // A continuing reply reads as part of the one above it, so it takes back the list's 16px row gap (`gap-4`) and
     // sits as close as a tool row and text inside one reply.
-    <div className={`flex gap-2.5 ${continues ? '-mt-4' : ''}`}>
+    <div data-overlay-link-scope="" className={`group/exchange flex gap-2.5 ${continues ? '-mt-4' : ''}`}>
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
         {continues ? null : <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />}
       </span>
@@ -143,6 +145,9 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
             onDecide={onApprove}
             onDecideAll={(approved) => { for (const request of pending) onApprove(request.id, approved) }}
           />
+        ) : null}
+        {!streaming && !waiting ? (
+          <UserMessageActions ariaLabel="Copy reply" markdown={blocks.flatMap(block => block.kind === 'text' ? [block.text] : []).join('\n\n')} />
         ) : null}
         {streaming ? null : questions.map(({ toolCallId, questions: asked }) => (
           <div key={toolCallId} className="mt-2">

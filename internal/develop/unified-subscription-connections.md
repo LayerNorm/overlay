@@ -309,3 +309,7 @@ failures. The owner explicitly authorized enabling all six in Production and
 shared Preview after these checks. Live account completion/inference for every
 provider is not implied by availability or catalog membership. Existing paid
 access, exact-connection routing and no paid fallback remain enforced.
+
+## Media follow-ups
+
+Codex requests with media functions use the Responses allowed tools list for automatic or required tool choice. Existing restrictions and explicit tool choices take precedence.

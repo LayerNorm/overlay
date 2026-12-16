@@ -2,7 +2,6 @@ import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubM
 import { DEFAULT_MODEL_ID, isRetiredHostedModelId } from '@/shared/ai/gateway/model-types'
 import {
   gatewayCatalogModelToChatModel,
-  gatewayCatalogModelHasSupportedPricing,
   gatewayCatalogModelToImageModel,
   gatewayCatalogModelToVideoModel,
   type GatewayCatalogModel,
@@ -206,11 +205,13 @@ export function registerGatewayCatalogModels(models: readonly GatewayCatalogMode
   }
   rebuildAvailableModels(registered, registeredIds)
   const liveImageModels = models
-    .filter((model) => model.type === 'image' && gatewayCatalogModelHasSupportedPricing(model))
+    .filter((model) => model.type === 'image')
     .map(gatewayCatalogModelToImageModel)
+    .sort((a, b) => Number(Boolean(a.unavailableReason)) - Number(Boolean(b.unavailableReason)))
   const liveVideoModels = models
-    .filter((model) => model.type === 'video' && gatewayCatalogModelHasSupportedPricing(model))
+    .filter((model) => model.type === 'video')
     .map(gatewayCatalogModelToVideoModel)
+    .sort((a, b) => Number(Boolean(a.unavailableReason)) - Number(Boolean(b.unavailableReason)))
   if (liveImageModels.length > 0) IMAGE_MODELS.splice(0, IMAGE_MODELS.length, ...liveImageModels)
   if (liveVideoModels.length > 0) VIDEO_MODELS.splice(0, VIDEO_MODELS.length, ...liveVideoModels)
   gatewayCatalogRegistered = true
@@ -482,7 +483,7 @@ export function getEnabledChatModels(
 // ─── Image Models (priority order — top = highest priority fallback) ──────────
 
 export const IMAGE_MODELS: ImageModel[] = [
-  { id: 'openai/gpt-image-1.5', name: 'GPT Image 1.5', provider: 'openai', description: 'High quality, detailed', defaultAspectRatio: '1:1' },
+  { id: 'openai/gpt-image-2', name: 'GPT Image 2', provider: 'openai', description: 'High quality, detailed', defaultAspectRatio: '1:1' },
   { id: 'spacexai/grok-imagine-image-2.0', name: 'Grok Imagine Image 2.0', provider: 'spacexai', description: 'Photorealistic', defaultAspectRatio: '1:1' },
   { id: 'spacexai/grok-imagine-image', name: 'Grok Imagine Image', provider: 'spacexai', description: 'Fast & creative', defaultAspectRatio: '1:1' },
   { id: 'bytedance/seedream-5.0-lite', name: 'Seedream 5.0 Lite', provider: 'bytedance', description: 'Fast generation', defaultAspectRatio: '1:1' },
@@ -525,5 +526,5 @@ export function getVideoModel(id: string): VideoModel | undefined {
 }
 
 export function getVideoModelsBySubMode(subMode: VideoSubMode): VideoModel[] {
-  return VIDEO_MODELS.filter((m) => m.subModes.includes(subMode))
+  return VIDEO_MODELS.filter((m) => !m.unavailableReason && m.subModes.includes(subMode))
 }

@@ -249,6 +249,11 @@ export async function prepareActTooling(params: {
     ? withoutSharedRoomWithheldTools(policyToolIds)
     : policyToolIds
 
+  if (MEDIA_TOOL_IDS.some(id => allowedOverlayToolIds.includes(id))) {
+    // The tool schemas must see the same catalog as the picker, including on cold starts.
+    const { getGatewayCatalog } = await import('@/server/ai/gateway/gateway-catalog')
+    await getGatewayCatalog().catch((_error) => undefined)
+  }
   const mcpCatalogStartedAt = performance.now()
   const mcpToolsTask: Promise<{ tools: ToolSet; toolApproval?: McpToolApprovalFn; toolsContext?: Record<string, unknown> }> =
     !capabilities.mcpServers

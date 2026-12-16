@@ -262,3 +262,7 @@ nothing and logs the gap.
 ## Data and APIs runs
 
 `run_api` follows the same direct-charge path as web search: the 2% check before, then a charge of Monid's `reportedCost` with the usage markup after, under the operation id `monid.run:<runId>`. Its Monid `maxCost` is the remaining budget without the markup, so a run cannot overspend the workspace. See `monid.md`.
+
+## Media receipts
+
+Use the gateway cost or a matching generation lookup first. Use catalog pricing only with sufficient usage data. Never assume the highest video tier. Reuse the output operation ID on a ledger retry. A saved delivery with recorded=false needs reconciliation. Temporary chats keep no output record.

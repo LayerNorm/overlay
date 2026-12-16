@@ -51,6 +51,8 @@ before a later schema contraction.
 
 ## Response actions
 
+Use the shared Copy action beneath sent text, including private messages and media prompts. Keep the generated result actions separate so the user can open a completed image or video in the side panel independently of the prompt.
+
 Agent threads are chats with one agent, not channels. Each agent reply shows the
 same action row as a personal chat reply (`ExchangeActions`): copy, retry,
 delete, reply and branch. Like a chat reply, the row shows only while the
@@ -81,6 +83,8 @@ participant with a directory id.
 Both mutations accept only the caller's own, non-automation agent thread.
 
 ## Response and composer behavior
+
+The harness checks completed work privately. Only a correction replaces the answer. Keep real tool calls in the trace and omit verification commentary and the unchanged acknowledgement from streaming and saved replies. For older replies with that acknowledgement, request the authorized trace before sequence zero to get the saved answer without loading the tool history. This keeps later progress updates from displacing the answer. Strip the exact legacy acknowledgement before grouping work so a later tool call cannot bury the answer in saved threads.
 
 Agent replies use the chat response renderer and indicator: `AssistantVisualBlocks`
 for the body (shared with `ChatExchange`) and `ExchangeLoadingState` driven by
@@ -207,3 +211,9 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
 Mac approval prompts name the action and app when available. Expand the prompt to inspect its parameters before deciding.
 
 For personal chats and one-on-one agent replies, ask for up to three prompts on the final line of the existing model response. Split the reserved follow-up block before streaming visible text and keep validated prompts in a separate message part. Missing or invalid metadata leaves the composer empty. This adds tokens but no new request or tool turn.
+
+## Media completion
+
+Treat failed and error events, missing results and interrupted streams as terminal. A started event alone cannot confirm delivery. Saved media can use authenticated file content URLs.
+
+The agent workspace delegates new agent and new thread commands to `use-agent-creation.ts`. While creation is open, automatic navigation to the last agent pauses.

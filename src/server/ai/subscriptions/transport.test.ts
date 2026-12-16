@@ -349,3 +349,18 @@ test('user and tool images reach a subscription as images; other files become te
   assert.match(sent, /Fetched the screenshot\./)
   assert.match(sent, /A file \(application\/pdf\) was omitted: this model connection accepts only text and images/)
 })
+
+test('Codex media turns restrict tool choice to the offered functions', async () => {
+  for (const name of ['generate_image', 'generate_video']) {
+    let choice: unknown
+    const model = modelWithFetch(async (_input, init) => {
+      choice = JSON.parse(String(init?.body)).request.tool_choice
+      return new Response(`data: ${JSON.stringify({ type: 'response.completed', response: responseBody })}\n\n`)
+    })
+    await generateText({
+      model, prompt: 'Change the background', maxRetries: 0,
+      tools: { [name]: { inputSchema: jsonSchema({ type: 'object', properties: {} }) } },
+    })
+    assert.deepEqual(choice, { type: 'allowed_tools', mode: 'auto', tools: [{ type: 'function', name }] })
+  }
+})

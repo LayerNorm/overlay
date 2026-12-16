@@ -12,6 +12,8 @@ import {
 } from 'react'
 import type { ReasoningLevel } from '@overlay/chat-core'
 import {
+  DEFAULT_IMAGE_MODEL_ID,
+  DEFAULT_VIDEO_MODEL_ID,
   type GenerationMode,
   type VideoSubMode,
   type ChatModel,
@@ -399,10 +401,22 @@ export function useChatModelSelectionController({
     selectedVideoModels,
   })
 
+  // The catalog arrives after the stored preferences and may retire a previously selected model.
+  useEffect(() => {
+    if (gatewayModelsLoading || !gatewayCatalogModels.length || isActiveLoading) return
+    const available = IMAGE_MODELS.filter(model => !model.unavailableReason)
+    if (available.length && !available.some(model => model.id === selectedImageModels[0])) {
+      setSelectedImageModels([(available.find(model => model.id === DEFAULT_IMAGE_MODEL_ID) ?? available[0]!).id])
+    }
+    const videos = getVideoModelsBySubMode(videoSubMode)
+    if (videos.length && !videos.some(model => model.id === selectedVideoModels[0])) setSelectedVideoModels([(videos.find(model => model.id === DEFAULT_VIDEO_MODEL_ID) ?? videos[0]!).id])
+  }, [gatewayCatalogModels, gatewayModelsLoading, isActiveLoading, selectedImageModels, selectedVideoModels,
+    setSelectedImageModels, setSelectedVideoModels, videoSubMode])
+
   const headerModelProps = useMemo(() => ({
     getChatModelDisplayName,
     hoveredModelId,
-    imageModels: IMAGE_MODELS,
+    imageModels: IMAGE_MODELS.filter(m => gatewayCatalogModels.some(entry => entry.id === m.id)),
     modelPickerLabel,
     modelPickerListScrollRef,
     modelPickerRef,
@@ -429,11 +443,14 @@ export function useChatModelSelectionController({
     showModelPicker,
     showVideoSubModePicker,
     textModelsLoading: gatewayModelsLoading,
-    videoModels: getVideoModelsBySubMode(videoSubMode),
+    videoModels: VIDEO_MODELS.filter(m => gatewayCatalogModels.some(entry => entry.id === m.id)).map(model => model.subModes.includes(videoSubMode) ? model : {
+      ...model, unavailableReason: model.unavailableReason ?? 'Available for ' + model.subModes.join(', '),
+    }),
     videoSubMode,
     videoSubModePickerRef,
   }), [
     gatewayModelsLoading,
+    gatewayCatalogModels,
     handleVideoSubModeChange,
     hoveredModelId,
     modelPickerLabel,

@@ -316,6 +316,13 @@ export function redactNimLeakedNarrationToUser(text: string): string {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+/** Older runs saved the internal check as a final part or a separate trailing paragraph. */
+export function withoutLegacyCompletionCheck(text: string): string {
+  if (!text.includes('Checked against the request:')) return text
+  const cleaned = text.replace(/(?:^|\r?\n)[ \t]*Checked against the request: no changes needed\.[ \t\r\n]*$/, '')
+  return cleaned === text ? text : cleaned.trimEnd()
+}
+
 /**
  * Models often concatenate segments without a space after a period ("setup.Perfect!").
  * Insert a space when a lowercase letter is followed by `.` and an uppercase letter.

@@ -26,6 +26,8 @@ separate from its general Desktop context. See `chrome-extension.md` for connect
 
 ## Harness parity
 
+Private transcript rows use the shared link chooser and keep the file ID on document chips. Copy includes visible message text and excludes tool arguments and attachment metadata.
+
 Apply harness improvements to both the cloud runner and the private Agent Host. Keep shared
 plan inputs, prompt caching and verification guidance in the bridge package, and verify both
 execution paths before rollout. Roll out the Agent Host and the desktop bundle for local changes.
@@ -538,3 +540,11 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   and start Electron with `OVERLAY_DESKTOP_DEV_HOST_CLI=<dir>/cli.mjs`.
 
 The local host separates inline follow-up prompts from the visible response before streaming. It saves them in the final text part’s provider metadata and removes them from the next model input. Existing hosts without this support show no suggestions.
+
+## Media calls
+
+The private model relay corrects media function names in both streamed and complete model replies before the computer dispatches them. It never adds a grant or rewrites provider-executed calls.
+
+## Media follow-ups
+
+The model relay replaces paired failed native image and video calls with a failure note in the model prompt only. The local transcript stays intact. Unmatched provider calls remain invalid. A new unsupported native call ends with a retry message and never starts a second paid job.

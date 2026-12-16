@@ -27,7 +27,15 @@ export function privateReplyStatus(parts: UIMessage['parts'], latest: boolean, s
       return false
     }
     if (part.state === 'output-error' && index > lastStep) {
-      errors.add(`${name} failed. ${part.errorText?.trim() || 'The tool returned no error details.'}`)
+      const detail = part.errorText?.trim()
+      if (detail?.includes('Model tried to call unavailable tool')) {
+        const tool = getToolName(part)
+        const retry = tool === 'image_generation' ? 'generate_image' : tool === 'video_generation' ? 'generate_video' : null
+        errors.add(retry ? `The model used an unsupported media tool. Ask it to retry with ${retry}.`
+          : `${name} is unavailable. Check the agent’s tools and try again.`)
+      } else {
+        errors.add(`${name} failed. ${detail || 'The tool returned no error details.'}`)
+      }
       return false
     }
     if (!TOOL_UI_DONE_STATES.has(part.state)) {

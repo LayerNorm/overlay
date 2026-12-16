@@ -1,0 +1,57 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useMutation } from 'convex/react'
+import { toast } from '@overlay/ui/primitives'
+import { useNewThreadShortcut } from '@/hooks/use-agent-shortcuts'
+import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
+import type { PanelScope } from '@/shared/workspaces/panel-scope'
+import { api } from '../../../../convex/_generated/api'
+import { replaceThreadAddress } from './AgentConversationWorkspace.lazy'
+
+export function useAgentCreation(workspaceId: string | null, setError: (value: null) => void, setEditorMode: (value: null) => void) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const createRequested = searchParams?.get('createAgent') === '1'
+  const [createOpen, setCreateOpen] = useState(createRequested)
+
+  // "New agent" opens the creation dialog; nothing is created until the
+  // person confirms.
+  const openCreate = useCallback(() => {
+    setError(null)
+    setEditorMode(null)
+    setCreateOpen(true)
+  }, [setError, setEditorMode])
+
+  useEffect(() => {
+    const onNewAgent = (event: Event) => {
+      event.preventDefault()
+      openCreate()
+    }
+    window.addEventListener(NEW_AGENT_EVENT, onNewAgent)
+    return () => window.removeEventListener(NEW_AGENT_EVENT, onNewAgent)
+  }, [openCreate])
+
+  useEffect(() => {
+    if (!createRequested) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('createAgent')
+    replaceThreadAddress(router, url.href)
+  }, [createRequested, router])
+
+  return { createOpen, setCreateOpen, openCreate, autoOpenWorkspaceId: createOpen || createRequested ? null : workspaceId }
+}
+
+export function useAgentThreadCreation(activeWorkspaceId: string | null, agent: { id: string } | null, scope: PanelScope) {
+  const createThread = useMutation(api.agents.threads.create)
+  useNewThreadShortcut({
+    agentId: agent?.id ?? null,
+    scope,
+    create: async () => {
+      if (!activeWorkspaceId || !agent) throw new Error('Missing active agent')
+      return createThread({ workspaceId: activeWorkspaceId, agentId: agent.id })
+    },
+    onError: () => toast.error('Could not start a thread. Check your connection and try again.'),
+  })
+}

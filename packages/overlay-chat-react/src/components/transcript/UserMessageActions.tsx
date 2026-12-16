@@ -5,9 +5,11 @@ import { messageActionVisibilityClass } from './message-action-visibility'
 export function UserMessageActions({
   markdown,
   disabled = false,
+  ariaLabel = 'Copy sent message as Markdown',
 }: {
   markdown: string
   disabled?: boolean
+  ariaLabel?: string
 }) {
   if (!markdown.trim()) return null
 
@@ -16,7 +18,7 @@ export function UserMessageActions({
       <FlashCopyIconButton
         copyText={markdown}
         disabled={disabled}
-        ariaLabel="Copy sent message as Markdown"
+        ariaLabel={ariaLabel}
       />
     </MessageFooter>
   )

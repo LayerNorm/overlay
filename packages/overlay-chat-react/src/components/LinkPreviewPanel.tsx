@@ -204,14 +204,15 @@ export function LinkPreviewPanel({
 }) {
   const safeUrl = safeHttpUrl(url)
   const [reloadKey, setReloadKey] = useState(0)
-  const { blocked, loadedRef } = useEmbedBlocked(safeUrl, checkEmbeddable, reloadKey)
+  const video = safeUrl && /\.(mp4|m4v|mov|webm)$/i.test(new URL(safeUrl).pathname)
+  const { blocked, loadedRef } = useEmbedBlocked(video ? null : safeUrl, checkEmbeddable, reloadKey)
   useEscapeToClose(onClose)
 
   const openInNewTab = () => {
     if (safeUrl) window.open(safeUrl, '_blank', 'noopener,noreferrer')
   }
 
-  const showFrame = safeUrl !== null && !blocked
+  const showFrame = safeUrl !== null && (video || !blocked)
 
   return (
     <AppScreenSidePanel
@@ -230,7 +231,9 @@ export function LinkPreviewPanel({
         />
       }
     >
-      {showFrame ? (
+      {video && safeUrl ? (
+        <video key={reloadKey} src={safeUrl} aria-label={title || hostOf(url)} controls playsInline preload="metadata" className="min-h-0 w-full flex-1 object-contain" />
+      ) : showFrame ? (
         <iframe
           key={reloadKey}
           src={safeUrl}
@@ -272,18 +275,21 @@ export function LinkPreviewTab({
 }) {
   const safeUrl = safeHttpUrl(url)
   const [reloadKey, setReloadKey] = useState(0)
-  const { blocked, loadedRef } = useEmbedBlocked(safeUrl, checkEmbeddable, reloadKey)
+  const video = safeUrl && /\.(mp4|m4v|mov|webm)$/i.test(new URL(safeUrl).pathname)
+  const { blocked, loadedRef } = useEmbedBlocked(video ? null : safeUrl, checkEmbeddable, reloadKey)
   const openInNewTab = () => {
     if (safeUrl) window.open(safeUrl, '_blank', 'noopener,noreferrer')
   }
-  const showFrame = safeUrl !== null && !blocked
+  const showFrame = safeUrl !== null && (video || !blocked)
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-link-tab>
       <div className="flex h-9 shrink-0 items-center gap-1 pl-4 pr-2">
         <span className="min-w-0 flex-1 truncate text-[12px] text-(--muted)" title={safeUrl ?? url}>{hostOf(url)}</span>
         <LinkPreviewActions showFrame={showFrame} onReload={() => setReloadKey((value) => value + 1)} onOpenInNewTab={openInNewTab} />
       </div>
-      {showFrame ? (
+      {video && safeUrl ? (
+        <video key={reloadKey} src={safeUrl} aria-label={title || hostOf(url)} controls playsInline preload="metadata" className="min-h-0 w-full flex-1 object-contain" />
+      ) : showFrame ? (
         <iframe
           key={reloadKey}
           src={safeUrl}

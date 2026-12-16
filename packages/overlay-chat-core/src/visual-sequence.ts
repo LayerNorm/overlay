@@ -1,5 +1,6 @@
 import {
   normalizeAgentAssistantText,
+  withoutLegacyCompletionCheck,
   redactOpaqueNotebookFileIdsInVisibleText,
   splitRedactedThinkingSegments,
 } from './agent-assistant-text'
@@ -172,7 +173,7 @@ export function buildAssistantVisualSequence(
       continue
     }
     if ((pt.type === 'text' || pt.type === 'output-text') && typeof pt.text === 'string') {
-      const segList = splitRedactedThinkingSegments(pt.text)
+      const segList = splitRedactedThinkingSegments(withoutLegacyCompletionCheck(pt.text))
       for (const seg of segList) {
         if (seg.kind === 'text') {
           const merged = normalizeAgentAssistantText(seg.text)

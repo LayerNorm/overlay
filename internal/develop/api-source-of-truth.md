@@ -653,3 +653,11 @@ queries and mutations in the browser, with no readiness probe or HTTP fallback. 
 execution, stop, approval and input response stay on the server path. The server writes
 live reply text to Convex, and the browser reads it from there for versioned native
 turns; other callers still receive the HTTP stream.
+
+## Generation responses
+
+Chat and agent tools share the image JSON and video event-stream handlers. The catalog supplies deployment pricing markup for billed usage. The server selects an authorized model after catalog loading and never accepts a client price.
+
+## Media follow-ups
+
+Desktop recovery belongs in the private model relay so installed clients can resume affected threads without rewriting their databases. The wire format and token requirements stay unchanged.

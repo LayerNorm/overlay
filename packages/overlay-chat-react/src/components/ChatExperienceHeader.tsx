@@ -471,6 +471,7 @@ export function ChatModelPickerDropdown({
         <ModelSelector
           key={generationMode}
           models={mediaModels}
+          isDisabled={model => Boolean(model.unavailableReason)}
           recommendedIds={modelRecommendations?.[generationMode]}
           favoriteIds={favoriteIds}
           onToggleFavorite={toggleFavorite}
@@ -573,10 +574,10 @@ function resolvePickerModel(
   imageModels: ImageModel[],
   videoModels: VideoModel[],
 ) {
-  return resolveModel?.(modelId)
-    ?? textModels.find((model) => model.id === modelId)
-    ?? imageModels.find((model) => model.id === modelId)
+  return imageModels.find((model) => model.id === modelId)
     ?? videoModels.find((model) => model.id === modelId)
+    ?? resolveModel?.(modelId)
+    ?? textModels.find((model) => model.id === modelId)
 }
 
 const EMPTY_IMAGE_MODELS: ImageModel[] = []

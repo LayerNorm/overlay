@@ -1,6 +1,6 @@
 import type { IncludedItem } from '@/shared/agents/included-items'
 import type { AssistantVisualBlock } from '@overlay/chat-core'
-import { isStorageOmissionMarker, buildAssistantVisualSequence, splitUserDisplayText, errorLabel, persistedGenerationErrorMessage } from '@overlay/chat-core'
+import { withoutLegacyCompletionCheck, isStorageOmissionMarker, buildAssistantVisualSequence, splitUserDisplayText, errorLabel, persistedGenerationErrorMessage } from '@overlay/chat-core'
 import type { RoomMessageAttachment, RoomMessageView } from './RoomMessageItem'
 import { NATIVE_AGENT_APPROVAL_PART, readNativeAgentApproval } from '@/shared/agents/native-agent-approval'
 import { NATIVE_AGENT_INPUT_PART, readNativeAgentInput } from '@/shared/agents/native-agent-input'
@@ -264,7 +264,8 @@ export function toRoomMessageView({
 }): RoomMessageView {
   const mine = isOwnRoomMessage(message, currentPrincipalId)
   const isAgent = message.authorKind === 'agent' || message.authorKind === 'model'
-  const { bodyText, docNames } = splitUserDisplayText(stripAttachmentSummary(message.content ?? ''))
+  const content = stripAttachmentSummary(message.content ?? '')
+  const { bodyText, docNames } = splitUserDisplayText(isAgent ? withoutLegacyCompletionCheck(content) : content)
   const blocks: AssistantVisualBlock[] = (() => {
     if (!isAgent) return []
     const sequence = buildAssistantVisualSequence(displayParts(message.parts))

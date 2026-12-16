@@ -56,7 +56,7 @@ test('new gateway models appear and retired hosted models are filtered', () => {
   assert.deepEqual(models.map((model) => model.id), [DYNAMIC_MODEL_ID])
 })
 
-test('registers only priced live image and video models', () => {
+test('shows unpriced models without making them selectable', () => {
   registerGatewayCatalogModels([
     {
       id: 'vendor/priced-image',
@@ -87,7 +87,8 @@ test('registers only priced live image and video models', () => {
     },
   ])
 
-  assert.deepEqual(IMAGE_MODELS.map((model) => model.id), ['vendor/priced-image'])
+  assert.deepEqual(IMAGE_MODELS.map((model) => model.id), ['vendor/priced-image', 'vendor/unpriced-image'])
+  assert.equal(IMAGE_MODELS[1]?.unavailableReason, 'No published price')
   assert.deepEqual(VIDEO_MODELS.map((model) => model.id), ['vendor/priced-video-i2v'])
   assert.deepEqual(VIDEO_MODELS[0]?.subModes, ['image-to-video'])
 })

@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
+import { useAgentCreation, useAgentThreadCreation } from './use-agent-creation'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { threadSwitchView } from '@/components/desktop/ThreadSwitchBoundary'
+import { useAppSettings } from '@/components/providers/AppSettingsProvider'
+import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
@@ -27,7 +30,6 @@ import {
 import { openLauncher } from '../lib/thread-panel-tabs'
 import { nextLauncherId, PRIVATE_THREAD_PANELS, THREAD_PANELS } from './ThreadPanel'
 import { useThreadPanel } from './use-thread-panel'
-import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 import { AgentRightSidebar } from './AgentRightSidebar'
 import { sendAgentGreeting, startAgentChat } from '../lib/agent-chat'
 import { useAgentConversationComputer } from './use-agent-conversation-computer'
@@ -275,6 +277,7 @@ function AgentConversationWorkspaceContent() {
   const { activeWorkspaceId } = useWorkspace()
   const agentId = searchParams?.get('agent') ?? searchParams?.get('agentId') ?? null
   const { requestedThreadId, privateThreadId, conversationId, panels } = threadIdsFrom(searchParams?.get('id') ?? null)
+  const { settings } = useAppSettings()
   const panel = useThreadPanel({ threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), panels })
   const [editorMode, setEditorMode] = useState<EditorMode>(null)
   const [panelMode, setPanelModeState] = useState<'dialog' | 'side'>(() => getAgentEditorPanelMode())
@@ -318,21 +321,7 @@ function AgentConversationWorkspaceContent() {
     })
   }
 
-  const [createOpen, setCreateOpen] = useState(false)
-
-  // "New agent" opens the creation dialog; nothing is created until the
-  // person confirms.
-  const openCreate = useCallback(() => {
-    setError(null)
-    setEditorMode(null)
-    setCreateOpen(true)
-  }, [])
-
-  useEffect(() => {
-    window.addEventListener(NEW_AGENT_EVENT, openCreate)
-    return () => window.removeEventListener(NEW_AGENT_EVENT, openCreate)
-  }, [openCreate])
-
+  const { createOpen, setCreateOpen, openCreate, autoOpenWorkspaceId } = useAgentCreation(activeWorkspaceId, setError, setEditorMode)
   const closeEditor = useCallback(() => setEditorMode(null), [])
   const scope = usePanelScope()
   useEnsurePersonalChief(scope === 'personal')
@@ -359,10 +348,11 @@ function AgentConversationWorkspaceContent() {
   })
   const requestedAgent = directory?.find((agent) => agent.id === agentId) ?? null
   const requestedScope = requestedAgentScope(requestedAgent, viewerPrincipalId)
+  useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope)
 
   useAgentAutoOpen({
     conversationId: requestedThreadId,
-    activeWorkspaceId,
+    activeWorkspaceId: autoOpenWorkspaceId,
     agentId,
     directory,
     viewerPrincipalId,
@@ -495,7 +485,15 @@ function AgentConversationWorkspaceContent() {
       onRightPanelClose: closeRightSidebar,
     },
   })
-  if (privateThread) return threadSwitchView(requestedThreadId, <ChatFilesProvider value={filesHost}>{privateThread}</ChatFilesProvider>)
+  if (privateThread) return threadSwitchView(requestedThreadId,
+    <>
+      <ChatFilesProvider value={filesHost}>
+        <LinkOpenInterceptor preference={settings.linkOpenPreference} onOpenInOverlay={panel.openLink} onOpenFile={panel.openFile} />
+        {privateThread}
+      </ChatFilesProvider>
+      {createDialog}
+    </>
+  )
 
   if (conversationId && threadScope.allowed) {
     return threadSwitchView(requestedThreadId,

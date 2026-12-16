@@ -158,6 +158,37 @@ function part(value: unknown, role: string) {
   }
 }
 
+// Old desktop hosts persisted a native media call and its error together in the
+// assistant message. Drop only that failed pair before validating the remaining history.
+function recoverMediaHistory(content: unknown[]) {
+  const failed = new Map<string, string>()
+  for (const item of content) {
+    const call = item as Fields | null
+    if (call?.type === 'tool-call' && call.providerExecuted === true && typeof call.toolCallId === 'string'
+      && (call.toolName === 'image_generation' || call.toolName === 'video_generation')) {
+      failed.set(call.toolCallId, call.toolName)
+    }
+  }
+  if (!failed.size) return content
+  const pairs = new Set<string>()
+  for (const item of content) {
+    const result = item as Fields | null
+    if (result?.type !== 'tool-result' || typeof result.toolCallId !== 'string'
+      || !failed.has(result.toolCallId) || failed.get(result.toolCallId) !== result.toolName) continue
+    const output = result.output as Fields | null
+    if (output?.type === 'error-text' || output?.type === 'error-json') pairs.add(result.toolCallId)
+  }
+  return content.flatMap(item => {
+    const part = item as Fields | null
+    if (typeof part?.toolCallId !== 'string' || !pairs.has(part.toolCallId) || failed.get(part.toolCallId) !== part.toolName) return [item]
+    if (part.type === 'tool-result') return []
+    if (part.type === 'tool-call' && part.providerExecuted === true) {
+      return [{ type: 'text', text: 'The previous media request failed. No usable result was returned.' }]
+    }
+    return [item]
+  })
+}
+
 function prompt(value: unknown): LanguageModelV4Prompt {
   return list(value, 'there are no messages').map((entry) => {
     const message = fields(entry, 'a message is not valid')
@@ -167,7 +198,7 @@ function prompt(value: unknown): LanguageModelV4Prompt {
     const content = list(message.content, 'a message has no content')
       // The computer has already acted on its own approvals; a provider never needs them.
       .filter((item) => !(role === 'tool' && (item as Fields | null)?.type === 'tool-approval-response'))
-    return { role, content: content.map((item) => part(item, role)) }
+    return { role, content: (role === 'assistant' ? recoverMediaHistory(content) : content).map((item) => part(item, role)) }
   }) as LanguageModelV4Prompt
 }
 

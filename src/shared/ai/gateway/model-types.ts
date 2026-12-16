@@ -15,6 +15,8 @@ export type VideoSubMode =
   | 'video-editing'
 
 export interface ChatModel {
+  priceRows?: Array<{ label: string; value: string }>
+  unavailableReason?: string
   id: string
   name: string
   provider: string
@@ -47,6 +49,8 @@ export interface ChatModel {
 }
 
 export interface ImageModel {
+  priceRows?: Array<{ label: string; value: string }>
+  unavailableReason?: string
   id: string
   name: string
   provider: string
@@ -55,6 +59,8 @@ export interface ImageModel {
 }
 
 export interface VideoModel {
+  priceRows?: Array<{ label: string; value: string }>
+  unavailableReason?: string
   id: string
   name: string
   provider: string
@@ -88,5 +94,5 @@ export function isKimiK3ModelId(modelId: string | undefined): boolean {
 
 /** New agents start on GLM 5.3 Flash (gateway id `zai/glm-5.3-flash`). */
 export const NEW_AGENT_DEFAULT_MODEL_ID = 'z-ai/glm-5.3-flash' as const
-export const DEFAULT_IMAGE_MODEL_ID = 'openai/gpt-image-1.5'
+export const DEFAULT_IMAGE_MODEL_ID = 'openai/gpt-image-2'
 export const DEFAULT_VIDEO_MODEL_ID = 'google/veo-3.1-generate-001'

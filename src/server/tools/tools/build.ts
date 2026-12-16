@@ -1638,6 +1638,8 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
 
   // ── Image & Video generation tools ─────────────────────────────────────────
 
+  // Empty enums are invalid in some providers. The route still enforces current availability.
+  const mediaModel = (ids: string[]) => ids.length ? z.enum(ids as [string, ...string[]]) : z.string()
   if (shouldExposeTool('generate_image')) {
     tools.generate_image = tool({
       description:
@@ -1647,10 +1649,9 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         'Use this whenever the user asks to create, draw, generate, or edit an image or picture.',
       inputSchema: z.object({
         prompt: z.string().describe('Detailed description of the image to generate or edit'),
-        modelId: z
-          .enum(IMAGE_MODELS.map((m) => m.id) as [string, ...string[]])
+        modelId: mediaModel(IMAGE_MODELS.filter(m => !m.unavailableReason).map((m) => m.id))
           .optional()
-          .describe('Specific image model to use (optional — uses priority fallback by default)'),
+          .describe('Specific image model to use (optional, defaults to the configured image model)'),
         aspectRatio: z
           .enum(['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'])
           .optional()
@@ -1674,11 +1675,10 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       description:
         'Generate a video from a text prompt (text-to-video). ' +
         'Video generation takes 1–5 minutes; saves the result to Outputs. ' +
-        'Supported models: Veo 3.1, Veo 3.1 Fast, Seedance v1.5 Pro, Grok Video, Wan v2.6, Kling v2.6. ' +
         'Use this when the user asks to create or generate a video clip from a description.',
       inputSchema: z.object({
         prompt: z.string().describe('Detailed description of the video to generate'),
-        modelId: z.enum(t2vModelIds).optional().describe('Specific model to use (optional)'),
+        modelId: mediaModel(t2vModelIds).optional().describe('Specific model to use (optional)'),
         aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:3']).optional().describe('Aspect ratio (default: 16:9)'),
         duration: z.number().min(3).max(12).optional().describe('Duration in seconds (default: 8, max 12)'),
         scope: outputScopeSchema,
@@ -1696,12 +1696,11 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       description:
         'Animate a static image into a video (image-to-video). ' +
         'The source image becomes the video — you are adding motion to that exact scene. ' +
-        'Supported models: Veo 3.1, Grok Video, Seedance v1.5 Pro, Kling v2.6 I2V, Wan v2.6 I2V. ' +
         'Use this when the user wants to animate, bring to life, or add motion to an existing image.',
       inputSchema: z.object({
         prompt: z.string().describe('Description of the motion or animation to apply'),
         imageUrl: z.string().describe('URL or data URL of the source image to animate'),
-        modelId: z.enum(i2vModelIds).optional().describe('Specific model to use (optional)'),
+        modelId: mediaModel(i2vModelIds).optional().describe('Specific model to use (optional)'),
         aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:3']).optional().describe('Aspect ratio (default: matches input image)'),
         duration: z.number().min(3).max(15).optional().describe('Duration in seconds (default: 5)'),
         scope: outputScopeSchema,
@@ -1725,7 +1724,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       inputSchema: z.object({
         prompt: z.string().describe('Scene description using character1, character2, etc. to reference each character'),
         referenceUrl: z.string().describe('URL of a reference image or video showing the character'),
-        modelId: z.enum(r2vModelIds).optional().describe('Specific model to use (optional)'),
+        modelId: mediaModel(r2vModelIds).optional().describe('Specific model to use (optional)'),
         duration: z.number().min(2).max(10).optional().describe('Duration in seconds (default: 5)'),
         scope: outputScopeSchema,
       }),
@@ -1748,7 +1747,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         prompt: z.string().describe('Optional description of scene elements or camera movement'),
         characterImageUrl: z.string().describe('URL of the character image to apply motion to'),
         referenceVideoUrl: z.string().describe('URL of the reference video whose motion to transfer'),
-        modelId: z.enum(motionModelIds).optional().describe('Specific model to use (optional)'),
+        modelId: mediaModel(motionModelIds).optional().describe('Specific model to use (optional)'),
         scope: outputScopeSchema,
       }),
       execute: async (input) => {
@@ -1769,7 +1768,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       inputSchema: z.object({
         prompt: z.string().describe('Description of the edits to apply to the video'),
         videoUrl: z.string().describe('URL of the source video to edit'),
-        modelId: z.enum(editVideoModelIds).optional().describe('Specific model to use (optional)'),
+        modelId: mediaModel(editVideoModelIds).optional().describe('Specific model to use (optional)'),
         scope: outputScopeSchema,
       }),
       execute: async (input) => {

@@ -26,8 +26,9 @@ export { HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS } from '@layernorm/overlay-agen
 export const HARNESS_COMPLETION_CHECK_UNCHANGED = 'Checked against the request: no changes needed.'
 export const HARNESS_COMPLETION_CHECK_MESSAGE = `[Overlay harness completion check. This comes from the harness, not from the person.]
 ${HARNESS_COMPLETION_VERIFICATION}
+Verify silently. Do not send progress updates or describe the check.
 If nothing needed changing, reply with exactly this line and nothing else: ${HARNESS_COMPLETION_CHECK_UNCHANGED}
-If you changed anything, say briefly what you fixed, then give the complete corrected result.`
+If you changed anything, give the complete corrected result, including any unresolved limitations.`
 
 export function buildHarnessInstructions(surfaceInstructions: string): string {
   return `${surfaceInstructions}\n\n${HARNESS_INSTRUCTIONS}\n\n${HARNESS_EVIDENCE_POLICY}`

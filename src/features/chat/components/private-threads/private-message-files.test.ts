@@ -11,7 +11,7 @@ test('documents ride along as a note the transcript shows as chips, and images a
   } as UIMessage
   assert.match(text, /Overlay Files id: f1, f2/)
   assert.deepEqual(userMessageContent(message), {
-    text: 'Summarize these', documents: ['Q3 plan.pdf'], images: [{ url: 'data:image/png;base64,AAAA', name: 'shot.png' }],
+    text: 'Summarize these', documents: [{ name: 'Q3 plan.pdf', fileId: 'f1' }], images: [{ url: 'data:image/png;base64,AAAA', name: 'shot.png' }],
   })
   assert.deepEqual(messageFiles(message), [{ name: 'shot.png', mediaType: 'image/png', url: 'data:image/png;base64,AAAA' }])
   assert.equal(filesNote([]), '')
@@ -30,7 +30,7 @@ test('mentions keep @Name in the text and tell the agent what each one is in a b
   assert.equal(note.match(/id: f1/g)?.length, 1)
   const text = ['Use @Q3 plan and ask @Scout', filesNote([{ name: 'a.pdf', fileIds: ['d1'] }]), note].join('\n\n')
   assert.deepEqual(userMessageContent({ id: 'm', role: 'user', parts: [{ type: 'text', text }] } as UIMessage), {
-    text: 'Use @Q3 plan and ask @Scout', documents: ['a.pdf'], images: [],
+    text: 'Use @Q3 plan and ask @Scout', documents: [{ name: 'a.pdf', fileId: 'd1' }], images: [],
   })
   assert.equal(mentionsNote([]), '')
 })

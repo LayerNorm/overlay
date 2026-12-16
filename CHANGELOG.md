@@ -7,6 +7,20 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- The self-hosting inventory now tracks the browser module that starts threads from the keyboard.
+
+- Thread and agent creation shortcuts now share a dedicated module to keep the conversation screen easier to maintain.
+
+- Agent follow-ups can continue after an unsupported image or video call. Desktop shows a short retry suggestion instead of the full tool list.
+
+- Copy media prompts and private messages under their bubbles, and open videos and links beside the conversation. On desktop, Command+T starts another thread with the same agent and Command+N opens agent creation.
+
+- Chat and agents now show image and video failures, keep the selected model, and use provider receipts to track delivered media. The picker shows catalog prices and explains when a model is unavailable.
+
+- Older replies with progress updates during verification now show the saved result even when several checks followed it.
+
+- Agents now keep their answer visible after checking their work. Older replies also show the answer instead of the internal check message.
+
 - Inline follow-ups now come from the model that wrote the reply, in the same request. Replies without suggestions leave the composer empty.
 
 - Mac approval prompts describe the action, and long replies let you open earlier steps. After a reply, click an inline suggestion or press Tab to start an editable follow-up.

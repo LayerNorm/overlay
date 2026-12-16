@@ -25,10 +25,10 @@ const tool = (id: string) => ({ type: 'tool-invocation', toolInvocation: { toolC
 const omitted = { type: 'text', text: '[2 additional assistant parts omitted for storage]', storageOmittedParts: 2 }
 const shortened = [omitted, tool('c'), { type: 'text', text: 'Answer.' }]
 
-function page(parts: unknown[], earlier: number | null) {
+function page(parts: unknown[], earlier: number | null, resultSummary = '') {
   return new Response([
     JSON.stringify({ type: 'step', sequence: (earlier ?? -1) + 1, persistence: { content: '', parts } }),
-    JSON.stringify({ type: 'done', legacy: false, earlier, resultSummary: '' }),
+    JSON.stringify({ type: 'done', legacy: false, earlier, resultSummary }),
     '',
   ].join('\n'), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } })
 }
@@ -209,5 +209,25 @@ test('a non-overlapping checkpoint does not cause an endless fetch', async t => 
   const mounted = await mount(t, { messageId: 'm', enabled: false, live: true, parts: [checkpoint, tool('d')], blocks: [] })
   await act(async () => mounted.result.onWorkExpandedChange(true))
   await settle()
+  assert.equal(request.mock.callCount(), 1)
+})
+
+test('a legacy verification update after the answer stays behind the work disclosure', async t => {
+  const answer = 'Added 20 records.'
+  const updates = 'Checking for duplicates.'
+  const request = t.mock.method(overlayAppClient, 'request', async (url: string) => {
+    assert.equal(url, '/api/v1/conversations/trace?messageId=message-1&before=0')
+    return page([], null, answer)
+  })
+  const mounted = await mount(t, {
+    messageId: 'message-1', enabled: true,
+    parts: [{ type: 'text', text: answer }, tool('a'), { type: 'text', text: updates }, tool('b'),
+      { type: 'text', text: 'Checked against the request: no changes needed.' }],
+    blocks: [{ kind: 'text', text: answer + '\n\nVerifying.' }, { kind: 'text', text: updates }],
+  })
+  await settle()
+  assert.deepEqual(mounted.result.blocks, [{ kind: 'text', text: answer }])
+  await act(async () => mounted.result.onWorkExpandedChange(true))
+  assert.equal(mounted.result.blocks.length, 2)
   assert.equal(request.mock.callCount(), 1)
 })

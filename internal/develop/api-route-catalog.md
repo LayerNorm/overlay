@@ -303,3 +303,11 @@ Growth attribution on file and note POSTs mirrors PATCH: agent tools set
 `byAgent`, and the BFF forces it for API-key/service authentication. Binary
 Harness publication sets `createdByAgent` atomically with file registration.
 These markers suppress human activity credit only; authorization is unchanged.
+
+## Media request details
+
+GET /api/v1/model-catalog includes usageMarkupBps on billed models. POST /api/v1/generate-video accepts referenceVideoUrl separately from imageUrl for motion transfer. Saved videos and large images return authenticated file content paths. Generation failures return safe messages. The media-generation helper in src/server/outputs handles receipts for both routes.
+
+## Media follow-ups
+
+POST `/api/private-threads/model` accepts historical native media calls paired with an error in the same assistant message. It omits these failed pairs before forwarding history and rejects unsupported native tools.

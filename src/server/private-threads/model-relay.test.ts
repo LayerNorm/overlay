@@ -486,3 +486,46 @@ test('the real provider SDKs send the saved key, the saved model and no stored o
     if (name === 'messages') assert.match(JSON.stringify(body.messages), /"signature":"sig"/)
   }
 })
+
+test('failed native media history recovers through desktop message conversion on the next turn', async () => {
+  const { convertToModelMessages } = await import('ai')
+  for (const toolName of ['image_generation', 'video_generation']) {
+    const prompt = await convertToModelMessages([{
+      id: 'previous', role: 'assistant', parts: [
+        { type: 'text', text: 'Keep this' },
+        { type: 'dynamic-tool', toolName, toolCallId: 'ig_test', providerExecuted: true, state: 'output-error',
+          errorText: 'Model tried to call unavailable tool. Available tools: secret', input: {} },
+      ],
+    }, { id: 'next', role: 'user', parts: [{ type: 'text', text: 'Change the background' }] }])
+    const { deps, seen } = dependencies()
+    const response = await handlePrivateModelRelay(relayRequest({ options: { prompt } }), deps)
+    assert.equal(response.status, 200)
+    await response.text()
+    const sent = JSON.stringify(seen[0]?.prompt)
+    assert.match(sent, /Keep this/)
+    assert.match(sent, /Change the background/)
+    assert.doesNotMatch(sent, /secret|providerExecuted|ig_test/)
+    assert.throws(() => relayCallOptions({ prompt: [{ role: 'assistant', content: [
+      { type: 'tool-call', toolName, toolCallId: 'ig_test', providerExecuted: true, input: {} },
+    ] }] }, limits), /not supported/)
+  }
+})
+
+test('an unexpected hosted image call never reaches desktop as a paid function or a tool dump', async () => {
+  const model = fakeModel([])
+  model.doStream = async () => ({ stream: new ReadableStream({ start(controller) {
+    controller.enqueue({ type: 'tool-call', toolName: 'image_generation', providerExecuted: true, toolCallId: 'ig_test', input: '{}' })
+    controller.enqueue({ type: 'error', error: new Error('Failed to process successful response') })
+    controller.enqueue(parts.at(-1)!)
+    controller.close()
+  } }) })
+  const { deps, charges } = dependencies({ resolveModel: async () => ({ model, limits }) })
+  const result = await handlePrivateModelRelay(relayRequest({ options: {
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Make it blue' }] }],
+    tools: [{ type: 'function', name: 'generate_image', inputSchema: { type: 'object' } }],
+  } }), deps)
+  const reply = await result.text()
+  assert.match(reply, /unsupported media tool/)
+  assert.doesNotMatch(reply, /tool-call|ig_test|Failed to process/)
+  assert.equal(charges.length, 1)
+})

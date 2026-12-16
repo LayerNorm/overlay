@@ -1,3 +1,4 @@
+import { configuredUsageMarkupBasisPoints } from '@/server/env/usage-markup'
 import { NextRequest, NextResponse } from 'next/server'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { getGatewayCatalog } from '@/server/ai/gateway/gateway-catalog'
@@ -34,5 +35,9 @@ export async function GET(request: NextRequest, context: AppApiRouteContext, dep
     || (model.type === 'image' && catalog.image.has(model.id))
     || (model.type === 'video' && catalog.video.has(model.id))
   ))
+  if (usagePolicy?.mode === 'billing' && process.env.OVERLAY_USAGE_MARKUP_BPS?.trim()) {
+    const usageMarkupBps = configuredUsageMarkupBasisPoints()
+    return NextResponse.json({ models: models.map(model => ({ ...model, usageMarkupBps })) })
+  }
   return NextResponse.json({ models })
 }
