@@ -266,3 +266,7 @@ nothing and logs the gap.
 ## Media receipts
 
 Use the gateway cost or a matching generation lookup first. Use catalog pricing only with sufficient usage data. Never assume the highest video tier. Reuse the output operation ID on a ledger retry. A saved delivery with recorded=false needs reconciliation. Temporary chats keep no output record.
+
+## Media inputs
+
+Validate local image access before starting a provider job. A failed reference check or staging operation must never create a generation charge. Staged inputs count against the global storage guard and are removed after the provider call.

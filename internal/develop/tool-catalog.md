@@ -363,3 +363,7 @@ Load the gateway catalog before building media schemas. The language model adapt
 ## Media follow-ups
 
 For Codex subscriptions, media requests constrain tool choice to the current functions while respecting narrower choices. Follow-ups use the same Overlay tools. A provider-executed request cannot be replayed as a function.
+
+## Media follow-ups
+
+Use the saved image link as imageUrl for animate_image. Preserve the returned error code and explanation. Distinguish missing_media, response_invalid, provider_url_rejected and reference_unavailable. Check Outputs before repeating any paid call with uncertain delivery.

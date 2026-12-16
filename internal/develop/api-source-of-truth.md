@@ -661,3 +661,7 @@ Chat and agent tools share the image JSON and video event-stream handlers. The c
 ## Media follow-ups
 
 Desktop recovery belongs in the private model relay so installed clients can resume affected threads without rewriting their databases. The wire format and token requirements stay unchanged.
+
+## Image references for generation
+
+The routes own reference resolution. Send the existing file link or an inline image. For video, the server stages a private copy under media-inputs/ and passes a short-lived signed GET URL as a string to the SDK. Delete the copy in finally and configure bucket expiration on that prefix as a backstop for interrupted processes. Never log the signed URL.

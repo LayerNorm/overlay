@@ -311,3 +311,9 @@ GET /api/v1/model-catalog includes usageMarkupBps on billed models. POST /api/v1
 ## Media follow-ups
 
 POST `/api/private-threads/model` accepts historical native media calls paired with an error in the same assistant message. It omits these failed pairs before forwarding history and rejects unsupported native tools.
+
+## Reference images
+
+POST /api/v1/generate-image and /api/v1/generate-video resolve same-origin file references under the authenticated user and active workspace. Local and inline raster inputs are limited to 20 MiB and 40 megapixels. External HTTPS inputs are passed through without Overlay credentials.
+
+Allow 720 seconds for a video provider inside the 800-second route limit. A timeout leaves delivery uncertain, so report it separately and avoid automatic retries.

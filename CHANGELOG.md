@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Chats and agents can animate previously generated workspace images. Failures now explain whether the image was inaccessible, the provider rejected it or the response was incomplete.
+- The local thread notice keeps side margins and moves its button below the text in narrow panels.
+
 - The self-hosting inventory now tracks the browser module that starts threads from the keyboard.
 
 - Thread and agent creation shortcuts now share a dedicated module to keep the conversation screen easier to maintain.

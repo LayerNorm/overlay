@@ -9,9 +9,11 @@ import { mediaToolResolver } from '@/server/ai/media-tool-call'
 import { calculateGatewayVideoCostOrNull } from '@/shared/ai/gateway/model-pricing'
 
 const mocks = vi.hoisted(() => ({
-  image: vi.fn(), video: vi.fn(), charge: vi.fn(), update: vi.fn(), upload: vi.fn(),
+  sign: vi.fn(), remove: vi.fn(), read: vi.fn(), image: vi.fn(), video: vi.fn(), charge: vi.fn(), update: vi.fn(), upload: vi.fn(),
   create: vi.fn(), dispatch: vi.fn(), budget: vi.fn(), price: vi.fn(),
 }))
+vi.mock('@/server/files/http', () => ({ fileService: { readFileBytes: mocks.read } }))
+vi.mock('@/server/web/app-url', () => ({ getBaseUrl: () => 'https://canonical.test' }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/server/observability/logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 vi.mock('@/server/app-api/bff-context', () => ({ getBillingProgrammaticSubjectId: () => 'subject', getTrustedAutomationBillingSubjectId: vi.fn() }))
@@ -25,7 +27,7 @@ vi.mock('@/server/ai/model-policy-authority', () => ({
 vi.mock('@/server/ai/gateway/live-model-pricing', () => ({ calculateImageModelCostOrNull: mocks.price, calculateVideoModelCostOrNull: mocks.price }))
 vi.mock('@/server/outputs/http', () => ({ outputService: { create: mocks.create, update: mocks.update } }))
 vi.mock('@/server/storage/r2-budget', () => ({ checkGlobalR2Budget: vi.fn(), R2GlobalBudgetError: class extends Error {} }))
-vi.mock('@/server/storage/object-store', () => ({ keyForOutput: () => 'key', uploadBuffer: mocks.upload, deleteObject: vi.fn() }))
+vi.mock('@/server/storage/object-store', () => ({ keyForOutput: () => 'key', uploadBuffer: mocks.upload, deleteObject: mocks.remove, generatePresignedDownloadUrl: mocks.sign }))
 vi.mock('@/server/billing/billing-runtime', () => ({ isPaidPlan: () => true }))
 vi.mock('@/server/bootstrap', () => ({ getOverlayServerContext: () => ({ generationUsagePolicy: {
   getEntitlements: () => ({ overlayStorageBytesLimit: 10000 }), ensureBudgetNotLow: mocks.budget, charge: mocks.charge,
@@ -38,8 +40,9 @@ vi.mock('@/shared/app/overlay-app-client', () => ({ overlayAppClient: { chat: {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.sign.mockResolvedValue('https://storage.test/frame.png')
   registerGatewayCatalogModels(['image', 'video', 'motion-control', 'unpriced'].map(name => ({
-    id: 'example/' + name, gatewayId: name, name, provider: 'example', tags: [],
+    id: 'example/' + name, gatewayId: name, name, provider: 'example', tags: name === 'video' ? ['vision'] : [],
     type: name === 'video' || name === 'motion-control' ? 'video' : 'image',
     pricing: name === 'image' ? { image: '0.04' } : name === 'unpriced' ? {} :
       { video_duration_pricing: [{ cost_per_second: '0.2' }, { cost_per_second: '0.4' }] },
@@ -58,13 +61,13 @@ beforeEach(() => {
   mocks.video.mockResolvedValue({ videos: [{ base64: 'YQ==' }], providerMetadata: { gateway: { cost: '1.7' } } })
 })
 
-function chat(kind: 'image' | 'video') {
+function chat(kind: 'image' | 'video', imageUrl?: string) {
   return new Promise<{ status: string; error?: string; url?: string }>(resolve => {
     let state = { generationResults: new Map() }
     const run = kind === 'image' ? runImageGenerationBatch : runVideoGenerationBatch
     run({
       chatId: 'chat', turnId: 'turn', exchIdx: 0, modelId: 'example/' + kind,
-      promptForModel: 'blue cube', userPromptText: 'blue cube', videoSubMode: 'text-to-video',
+      promptForModel: 'blue cube', userPromptText: 'blue cube', videoSubMode: imageUrl ? 'image-to-video' : 'text-to-video', imageUrl,
       targetRuntime: { askChats: [{ messages: [] }] }, isChatActive: () => true,
       updateRuntimeUiState: (_id: string, update: (prev: typeof state) => typeof state) => { state = update(state) },
       completeSession: () => resolve(state.generationResults.get(0)[0]), loadSubscription: vi.fn(),
@@ -109,8 +112,8 @@ test('early budget and interrupted streams clear the placeholder', async () => {
   expect(mocks.charge).not.toHaveBeenCalled()
 })
 test('motion control separates the image and motion source', async () => {
-  await executeGenerateVideo({} as never, { prompt: 'cube', videoSubMode: 'motion-control', imageUrl: 'still', referenceVideoUrl: 'clip' })
-  expect(mocks.video.mock.calls[0][0]).toMatchObject({ prompt: { image: 'still' }, providerOptions: { klingai: { videoUrl: 'clip' } } })
+  await executeGenerateVideo({} as never, { prompt: 'cube', videoSubMode: 'motion-control', imageUrl: 'https://example.org/still.png', referenceVideoUrl: 'clip' })
+  expect(mocks.video.mock.calls[0][0]).toMatchObject({ prompt: { image: 'https://example.org/still.png' }, providerOptions: { klingai: { videoUrl: 'clip' } } })
 })
 test('price ranges do not imply the most expensive tier and missing prices stay visible', () => {
   expect(VIDEO_MODELS[0].priceRows).toContainEqual({ label: '8 seconds', value: '$1.6–$3.2' })
@@ -167,4 +170,79 @@ test('a temporary delivery charges once and never creates a file', async () => {
   expect(await response.json()).toMatchObject({ temporary: true, outputId: null, url: 'data:image/webp;base64,YQ==' })
   expect(mocks.create).not.toHaveBeenCalled()
   expect(mocks.charge).toHaveBeenCalledTimes(1)
+})
+
+test('private chat and agent references use scoped video URLs and inline image bytes, including absolute links', async () => {
+  const { default: sharp } = await import('sharp')
+  const png = await sharp({ create: { width: 12, height: 10, channels: 3, background: 'green' } }).png().toBuffer()
+  mocks.read.mockResolvedValue(png)
+  const { experimental_generateVideo } = await import('ai')
+  const received: unknown[] = []
+  mocks.video.mockImplementation(options => experimental_generateVideo({
+    ...options, model: {
+      specificationVersion: 'v4', provider: 'test', modelId: 'example/video', maxVideosPerCall: 1,
+      doGenerate: async ({ image }: { image: unknown }) => {
+        received.push(image)
+        return { videos: [{ type: 'base64', data: 'YQ==', mediaType: 'video/mp4' }], warnings: [], response: { timestamp: new Date(), modelId: 'example/video' } }
+      },
+    },
+  }))
+  expect(await chat('video', '/api/v1/files/a/content')).toMatchObject({ status: 'completed' })
+  const response = await executeGenerateVideo({} as never, {
+    prompt: 'turn', videoSubMode: 'image-to-video', imageUrl: 'https://canonical.test/api/v1/files/a/content?download=1',
+  })
+  expect(response).toMatchObject({ success: true })
+  expect(mocks.read).toHaveBeenCalledWith({ fileId: 'a', userId: 'user', workspaceId: 'space', maximumBytes: 20 * 1024 * 1024 })
+  expect(received).toHaveLength(2)
+  for (const input of received) expect(input).toMatchObject({ type: 'url', url: 'https://storage.test/frame.png' })
+  expect(mocks.upload).toHaveBeenCalledWith(expect.stringMatching(/^media-inputs\//), png, 'image/png')
+  expect(mocks.remove.mock.calls).toEqual(mocks.sign.mock.calls)
+  expect(mocks.remove).toHaveBeenCalledTimes(2)
+  expect(mocks.charge).toHaveBeenCalledTimes(2)
+  await executeGenerateImage({} as never, { prompt: 'edit', referenceImageUrl: '/api/v1/outputs/a/content' })
+  expect(mocks.image.mock.calls[0][0].prompt.images).toEqual(['data:image/png;base64,' + png.toString('base64')])
+})
+
+test('unreadable and corrupt references stop before output creation, provider dispatch or billing', async () => {
+  const run = () => executeGenerateVideo({} as never, {
+    prompt: 'turn', videoSubMode: 'image-to-video', imageUrl: '/api/v1/files/a/content',
+  })
+  mocks.read.mockRejectedValueOnce(new Error('secret storage path'))
+  expect(await run()).toMatchObject({ success: false, code: 'reference_unavailable', error: expect.stringMatching(/workspace/) })
+  mocks.read.mockResolvedValue(Buffer.from('not an image'))
+  expect(await run()).toMatchObject({ success: false, code: 'reference_invalid' })
+  expect(await chat('video', 'data:image/png;base64,YQ==')).toMatchObject({ status: 'failed', error: expect.stringMatching(/valid PNG/) })
+  expect(mocks.create).not.toHaveBeenCalled()
+  expect(mocks.video).not.toHaveBeenCalled()
+  expect(mocks.charge).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['No video generated.', 'missing_media'],
+  ['Failed to process successful response', 'response_invalid'],
+  ['unrecognized failure with secret', 'provider_error'],
+  ['invalid image', 'provider_image_rejected'],
+  ['The operation was aborted due to timeout', 'timeout'],
+])('provider errors stay distinct for %s', async (message, code) => {
+  mocks.video.mockRejectedValue(new Error(message))
+  const result = await executeGenerateVideo({} as never, { prompt: 'turn' })
+  expect(result).toMatchObject({ success: false, status: 'failed', code })
+  expect(JSON.stringify(result)).not.toContain('secret')
+  expect(mocks.charge).not.toHaveBeenCalled()
+})
+
+test('temporary images are removed on signing and provider failures without billing', async () => {
+  const { default: sharp } = await import('sharp')
+  mocks.read.mockResolvedValue(await sharp({ create: { width: 20, height: 20, channels: 3, background: 'blue' } }).png().toBuffer())
+  const run = () => executeGenerateVideo({} as never, {
+    prompt: 'turn', videoSubMode: 'image-to-video', imageUrl: '/api/v1/files/a/content',
+  })
+  mocks.sign.mockRejectedValueOnce(new Error('secret'))
+  expect(await run()).toMatchObject({ success: false, code: 'reference_staging_failed' })
+  expect(mocks.video).not.toHaveBeenCalled()
+  mocks.video.mockRejectedValueOnce(new Error('Video generation failed. Invalid URL secret'))
+  expect(await run()).toMatchObject({ success: false, code: 'provider_url_rejected' })
+  expect(mocks.remove.mock.calls).toEqual(mocks.sign.mock.calls)
+  expect(mocks.remove).toHaveBeenCalledTimes(2)
+  expect(mocks.charge).not.toHaveBeenCalled()
 })

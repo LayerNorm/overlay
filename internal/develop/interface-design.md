@@ -946,3 +946,7 @@ After a completed reply, an empty chat composer can show one inline follow-up at
 ## Media prices
 
 The picker and Settings use shared catalog price rows. Show provider USD per image, second, clip or million tokens, with ranges for tiers and a separate configured usage markup. Keep unavailable models visible and explain missing prices or incompatible video modes on hover.
+
+## Local thread notice
+
+SyncedThreadCopy keeps the notice within the 896px reading column with 12–16px minimum gutters. Use the container width for the stacked action.

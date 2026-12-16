@@ -14,10 +14,11 @@ import { uploadBuffer, keyForOutput, deleteObject } from '@/server/storage/objec
 import { checkGlobalR2Budget, R2GlobalBudgetError } from '@/server/storage/r2-budget'
 import { GenerateVideoRequest } from '@/shared/schemas/chat'
 import { isPaidPlan } from '@/server/billing/billing-runtime'
+import { resolveMediaImage, stageVideoImage } from '@/server/app-api/v1/media-reference'
 import { mediaFailure, recordMediaUsage } from '@/server/outputs/media-generation'
 import { DEFAULT_VIDEO_MODEL_ID } from '@/shared/ai/gateway/model-types'
 
-export const maxDuration = 300
+export const maxDuration = 800
 
 function sseChunk(data: Record<string, unknown>): string {
   return `data: ${JSON.stringify(data)}\n\n`
@@ -139,6 +140,13 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
           return
         }
         currentEntitlements = check.entitlements
+        const reference = imageUrl && ['image-to-video', 'reference-to-video', 'motion-control'].includes(effectiveSubMode)
+          ? await resolveMediaImage(imageUrl, request.nextUrl.origin, auth.userId, workspaceId) : null
+        if (reference && 'error' in reference) {
+          controller.enqueue(encode(sseChunk({ type: 'error', ...reference })))
+          controller.close()
+          return
+        }
 
         if (temporaryChat === true) {
           controller.enqueue(encode(sseChunk({ type: 'started', outputId: null, temporary: true })))
@@ -176,31 +184,38 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         }
 
         let result
+        let cleanup: (() => Promise<void>) | undefined
+        let videoBuffer: Buffer
         try {
+          const staged = await stageVideoImage(reference?.image)
+          cleanup = staged.cleanup
+          const referenceImage = staged.url
           const model = await getGatewayVideoModel(selectedModelId, auth.accessToken || undefined)
           const text = prompt.trim()
           const withImage = effectiveSubMode === 'image-to-video' || effectiveSubMode === 'motion-control'
           const timed = effectiveSubMode === 'image-to-video' || effectiveSubMode === 'text-to-video'
           result = await generateVideo({
-            model, maxRetries: 0, abortSignal: AbortSignal.timeout(270_000),
-            prompt: withImage && imageUrl ? { text, image: imageUrl } : text,
+            model, maxRetries: 0, abortSignal: AbortSignal.timeout(720_000),
+            prompt: withImage && referenceImage ? { text, image: referenceImage } : text,
             ...(timed ? { duration: effectiveDuration, aspectRatio: (aspectRatio as `${number}:${number}` | undefined) ?? '16:9' } : {}),
-            ...(effectiveSubMode === 'reference-to-video' && imageUrl ? { providerOptions: { alibaba: { referenceUrls: [imageUrl] } } } : {}),
+            ...(effectiveSubMode === 'reference-to-video' && referenceImage ? { providerOptions: { alibaba: { referenceUrls: [referenceImage] } } } : {}),
             ...(effectiveSubMode === 'motion-control' && videoUrl ? { providerOptions: { klingai: { videoUrl, characterOrientation: 'video', mode: 'std' } } } : {}),
             ...(effectiveSubMode === 'video-editing' && videoUrl ? { providerOptions: { xai: { videoUrl } } } : {}),
           })
-          if (!result.videos[0]?.base64) throw new Error('Empty response')
+          videoBuffer = Buffer.from(result.videos[0]?.base64 ?? '', 'base64')
+          if (!videoBuffer.length) throw new Error('Empty response')
         } catch (error) {
           const failure = mediaFailure(error)
           logger.warn('[media] Video provider failed', { modelId: selectedModelId, outputId, ...failure })
           await markOutputFailed(failure.message)
-          controller.enqueue(encode(sseChunk({ type: 'failed', outputId, error: failure.message })))
+          controller.enqueue(encode(sseChunk({ type: 'failed', outputId, code: failure.code, error: failure.message })))
           controller.close()
           return
+        } finally {
+          await cleanup?.()
         }
         const videoBase64 = result.videos[0].base64
         const dataUrl = outputId ? `/api/v1/files/${encodeURIComponent(outputId)}/content` : `data:video/mp4;base64,${videoBase64}`
-        const videoBuffer = Buffer.from(videoBase64, 'base64')
 
         if (temporaryChat !== true) {
           const persistedOutputId = outputId

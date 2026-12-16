@@ -374,7 +374,8 @@ export async function sendMediaTurn({
       modelId,
       targetRuntime,
       videoSubMode,
-      imageUrl: snapshot.attachedImagesSnapshot[0]?.dataUrl ?? null,
+      imageUrl: snapshot.attachedImagesSnapshot[0]?.dataUrl
+        ?? (videoSubMode === 'image-to-video' ? targetRuntime.ui.lastGeneratedImageUrl : null),
       referenceVideoUrl: videoSubMode === 'motion-control' || videoSubMode === 'video-editing'
         ? snapshot.text.match(/https:\/\/[^\s<>"']+/i)?.[0] : undefined,
       isChatActive: mediaIsChatActive,

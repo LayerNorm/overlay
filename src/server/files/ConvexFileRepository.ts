@@ -30,12 +30,14 @@ export class ConvexFileRepository implements FileRepository {
   }
 
   async getFile(args: {
+    workspaceId?: string
     accessToken?: string
     fileId: string
     userId: string
   }): Promise<FileRecord | null> {
     return await convex.query<FileRecord | null>('files/files:get', {
       fileId: args.fileId,
+      ...(args.workspaceId !== undefined ? { workspaceId: args.workspaceId } : {}),
       userId: args.userId,
       serverSecret: this.serverSecret,
       ...(args.accessToken ? { accessToken: args.accessToken } : {}),
