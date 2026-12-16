@@ -74,6 +74,7 @@ function macActionTitle(action: string, input: Record<string, unknown>) {
 
 function titleFor(toolName: string, input: Record<string, unknown>): { title: string; said: string[] } {
   const action = typeof input.action === 'string' ? input.action : ''
+  if (toolName === 'run_public_code') return { title: 'Run public code with internet access', said: [] }
   if (toolName === 'computer_exec') return { title: 'Run a command', said: [] }
   if (toolName === 'computer_terminal' && action === 'start') return { title: 'Start a command in the terminal', said: ['action'] }
   if (toolName === 'computer_terminal' && action === 'write' && typeof input.text === 'string') {

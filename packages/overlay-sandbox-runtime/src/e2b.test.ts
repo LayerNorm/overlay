@@ -302,3 +302,16 @@ test('execution events are paginated and sandbox identity is verified', async ()
   assert.deepEqual(offsets, ['0', '100'])
   await assert.rejects(runtime.executionUsage('other-sandbox'), /does not belong/)
 })
+
+test('disposable runs have internet access, no public inbound traffic and die on timeout', async () => {
+  const { sdk, calls } = fakeE2b()
+  const runtime = new E2BSandboxRuntime({ apiKey: 'secret-key', sandbox: sdk })
+  const instance = await runtime.create(request('public', { persistent: false, hardTimeoutMs: 90_000, ports: [] }))
+  const options = calls[0]!.args[1] as Record<string, unknown>
+  assert.deepEqual(options.lifecycle, { onTimeout: 'kill' })
+  assert.deepEqual(options.network, { allowPublicTraffic: false })
+  assert.equal(options.allowInternetAccess, true)
+  assert.equal(options.timeoutMs, 90_000)
+  assert.deepEqual(options.envs, {})
+  await instance.delete()
+})

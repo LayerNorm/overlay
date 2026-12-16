@@ -362,3 +362,23 @@ test('native failure evidence preserves returned guidance and classifies thrown 
   }, 1)
   expect(thrown).toMatchObject({ verdict: 'failed', summary: expect.stringContaining('Tool execution failed.') })
 })
+
+test('public code requires a fresh approval even for an automatic agent', async () => {
+  const { publicTurnTools } = await import('@/server/agents/public-code')
+  vi.stubEnv('OVERLAY_PUBLIC_CODE_GRANTS', 'workspace:human:agent')
+  try {
+    mocks.refresh.mockResolvedValue({ ...authority, sharedRoom: false, directRequestAt: 123, latestUserText: '/public-code read public data',
+      agent: { ...authority.agent, permissionMode: 'auto' } })
+    mocks.build.mockImplementation(async args => ({ tools: publicTurnTools(args, { web_fetch: {} } as never, false, false) }))
+    const definition = createNativeHarnessTools({ ...input, definitions: [
+      { name: 'run_public_code', inputSchema: { type: 'object' }, needsApproval: true },
+    ] }).run_public_code!
+    const program = { language: 'javascript', source: 'console.log(42)' }
+    expect(await definition.needsApproval!(program, options)).toBe(true)
+    await expect(definition.execute!(program, options)).rejects.toThrow(/fresh approval/)
+    vi.stubEnv('OVERLAY_PUBLIC_CODE_GRANTS', '')
+    await expect(definition.execute!(program, { ...options, harnessApproved: true } as never)).rejects.toThrow(/no longer authorized/)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

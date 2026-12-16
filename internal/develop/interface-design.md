@@ -950,3 +950,7 @@ The picker and Settings use shared catalog price rows. Show provider USD per ima
 ## Local thread notice
 
 SyncedThreadCopy keeps the notice within the 896px reading column with 12–16px minimum gutters. Use the container width for the stacked action.
+
+## Public program approvals
+
+Name internet access in the approval title. Keep the complete language and source visible in the existing expandable details, including escaped invisible characters. Never substitute a model summary for the exact program.

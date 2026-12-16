@@ -76,3 +76,10 @@ test('Mac approvals describe the action and keep the app inspectable', () => {
   assert.equal(describeToolApproval('computer_ui', { action: 'launch', app: 'A\u202e' }).title, 'Open A\\u{202e} on your Mac')
   assert.equal(describeToolApproval('computer_ui', { action: 'unknown' }).title, 'Interact with an app on your Mac')
 })
+
+test('public program approval discloses internet access and the whole program', () => {
+  const source = 'print(1)\n'.repeat(200)
+  const review = describeToolApproval('run_public_code', { language: 'python', source })
+  assert.match(review.title, /internet access/)
+  assert.equal(review.details[1]?.value, source)
+})

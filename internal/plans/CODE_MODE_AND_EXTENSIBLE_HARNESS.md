@@ -1,8 +1,23 @@
 # Code Mode and an extensible Overlay harness
 
-Status: Proposed for design review. No runtime, grants, schema changes or rollout are enabled by this plan. Estimates and thresholds below are starting points. Isolation, provider fit, cost and task improvements remain unverified.
+Status: Public V1 implemented as an operator-enrolled pilot, off by default. Live Boat verified with synthetic harness identity and approval. E2B tested against a stand-in. Deployment, tenant activation and acceptance are separate. The restricted runtime and connector roadmap below remain proposed.
 
-## Decision
+## V1 decision and scope
+
+Reuse the existing Boat (box) and E2B adapters. Public programs get ordinary outbound internet, including direct calls to unfamiliar public APIs. There is no custom proxy. Start a clean environment for each approved run and discard it after execution. Do not reconnect to a persistent agent computer for this work.
+
+For example, ask an enrolled workspace agent in a cloud thread to `/public-code Compare the latest public npm metadata for two packages and print a short table`. Inspect the complete program and its destinations before approving. The agent chooses Python, JavaScript or TypeScript and prints a short result. The user can reject a proposed program or request a revision. A changed program requires its own approval.
+
+- An operator enrolls a specific workspace, person and agent. Keep the default empty. A direct signed-in request, paid access, web permission and per-program approval are required. V1 excludes shared rooms, assignments, local Macs and attached workspace items. See [activation](../develop/tool-catalog.md#public-code-mode).
+- For an eligible turn expose the program runner separately from workspace tools. The host uploads only the approved source to a fresh sandbox. It supplies no conversation transcript, workspace files, account tokens, mounted directories or provider credentials. No privileged tool bridge is exposed to public code.
+- The authoring model can still see conversation context. A generated program can embed data or send arbitrary requests. Source review is essential. Use a fresh public-only thread. The public designation is a human decision, not a technical guarantee of read-only execution or data loss prevention. Keep the pilot limited to trusted people and use dedicated provider accounts with spend limits.
+- Enforce input and output bounds, a command timeout, provider lifetime and workspace rate limit. Request deletion on success, failure and cancellation. Monitor inventory for interrupted allocations. Validate the chosen provider's network boundaries before enrollment. No automatic failover or repeat dispatch after ambiguous results.
+- Release gates include HTTP access to a public endpoint, confirmation that platform secrets are absent, denied and mutated approvals, cancellation, deletion and normal tool behavior outside the pilot. Require a real provider test before enabling that provider for users. Test synthetic data only.
+- Next steps for public V1 are a production enrollment smoke test, monitoring of cleanup and usage, and measuring whether an explicit public task improves completion and latency. Keep broad rollout disabled pending these checks.
+
+## Future restricted mode for sensitive work
+
+The remaining design applies to programs handling private data or connected services. Its isolation requirements and estimates do not apply to public internet runs. Never downgrade a restricted run to the public profile.
 
 Let an agent write a short program that combines capabilities it already has. Keep every decision about authority in Overlay. A workspace can add a missing API operation through a reviewed connector definition. A new privileged primitive still requires trusted implementation and review.
 
@@ -14,9 +29,7 @@ Use direct tools for simple calls. Choose Code Mode for loops, joins, branching,
 
 [Executor](https://github.com/UsefulSoftwareCo/executor) shows how to present several integration protocols through a common programming interface. Prototype its schema discovery on synthetic specifications and compare it with generating small typed wrappers from our existing catalog. Review its [credential design](https://executor.sh/docs/security/credentials), license, dependency surface and self-hosting implications before importing any package. Keep identity, authorization, approval, billing, retention and audit inside Overlay. Avoid a second store of customer connections.
 
-For execution, evaluate [Cloudflare DynamicWorkerExecutor](https://developers.cloudflare.com/agents/tools/codemode/api-reference/) against a disposable microVM behind the same contract. Measure startup, cancellation, resource enforcement, region, host callbacks, egress controls, data retention and cost. Pick one pilot implementation after running the isolation suite below. No in-process fallback. [Node documents that vm is unsuitable for untrusted code](https://nodejs.org/api/vm.html).
-
-In packages/overlay-sandbox-runtime/src, contracts.ts already models deny_all. box.ts rejects it. e2b.ts sets allowInternetAccess but declares networkPolicy false. Require an independently verified deny-by-default runtime before enabling a tenant. Never silently run generated code on a connected computer, in Electron, a Next handler, Convex, a standing user sandbox or a server holding credentials.
+For restricted work, first test whether the existing providers can enforce isolation. In packages/overlay-sandbox-runtime/src, contracts.ts models deny_all. box.ts rejects it. e2b.ts sets allowInternetAccess but declares networkPolicy false. Require independent verification before enabling restricted execution. If unavailable, keep sensitive tasks on existing authorized tools. No in-process fallback. [Node documents that vm is unsuitable for untrusted code](https://nodejs.org/api/vm.html).
 
 ## Request path and trust boundaries
 
@@ -87,7 +100,7 @@ Estimates are engineering days for one experienced engineer, excluding vendor on
 | --- | --- | --- | --- |
 | 0. Baseline | Add paired tasks under benchmarks/harness. Capture current direct-tool success, model calls, input tokens, time, user interruptions and spend under fixed models, grants and fixtures. Write a data-flow diagram and threat model. | Reproducible baseline and explicit list of forbidden effects | 2–3 |
 | 1. Catalog and broker | Define portable contracts in packages/overlay-tools-core. Add src/server/harness/code-mode for filtering, schema validation, resource handles and policy. Use a fake guest with no network. | Parity with normal denials for personal chat, native agents, delegations and workspace controls. No hidden catalog leakage | 4–6 |
-| 2. Runtime spike | Add a distinct isolated execution interface to packages/overlay-sandbox-runtime. Test two providers with synthetic data. Document residency, termination guarantees, service dependencies, licensing, audit and self-host options. | Isolation tests pass for the selected provider. Unsupported runtimes fail closed. Otherwise stop here | 4–7 |
+| 2. Runtime spike | Add a distinct isolated execution interface to packages/overlay-sandbox-runtime. Test Boat and E2B with synthetic data under restricted policy. Document residency, termination guarantees, service dependencies, licensing, audit and self-host options. | Isolation tests pass for the selected provider. Unsupported runtimes fail closed. Otherwise stop here | 4–7 |
 | 3. Read pilot | Add scoped thread media metadata and a second fixture for paginated issue history. Wire search and run through conversation tooling. Render summaries and citations in chat and agent threads. | Real read-only pilot passes paired evaluation and cancellation. No external sends, writes or paid calls | 4–6 |
 | 4. Durable effects | Add separate Convex modules for runs, calls and approvals. Reuse current authorization, scheduler, usage holds and tool approval components. Implement one reversible draft operation with optimistic concurrency. | Duplicate, stale, crash and resume cases produce at most one committed draft. Independent security review before writes | 5–8 |
 | 5. Paid media | Add the bounded media adapter, quote and settlement, output reconciliation and private handle resolution. | Neutral approved frame produces a playable clip with one usage entry. Uncertain jobs cannot auto-repeat | 3–5 |
@@ -122,7 +135,7 @@ Release in shadow mode on synthetic reads, then opt-in internal read-only, selec
 
 ## First review decisions
 
-1. Confirm eligible regions and whether the intended pilot allows a managed isolate. If neither candidate meets the policy, ship catalog improvements alone.
+1. Confirm eligible regions and which existing providers can enforce the restricted profile. If neither candidate meets the policy, ship catalog improvements alone.
 2. Choose the two read-only workflows and a ground-truth dataset. Assign a security reviewer independent of implementation.
 3. Agree on data classification, retention and who can approve external transfers. Until then, use only synthetic data and block writes.
 4. Before introducing paid actions, verify vendor idempotency and status lookup per model. Where unavailable, surface an unresolved result and require explicit review before a fresh attempt.

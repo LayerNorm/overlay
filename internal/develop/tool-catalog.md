@@ -367,3 +367,11 @@ For Codex subscriptions, media requests constrain tool choice to the current fun
 ## Media follow-ups
 
 Use the saved image link as imageUrl for animate_image. Preserve the returned error code and explanation. Distinguish missing_media, response_invalid, provider_url_rejected and reference_unavailable. Check Outputs before repeating any paid call with uncertain delivery.
+
+## Public Code Mode
+
+Set server-only `OVERLAY_PUBLIC_CODE_GRANTS` to a comma-separated list of exact `workspaceId:userId:agentId` triples to enroll trusted testers. No wildcard or default grants. Remove the entry and roll out the updated server configuration to revoke future dispatch. Configure a sandbox provider before enrollment. See [sandbox setup](./e2b-sandbox.md#disposable-public-runs).
+
+In a fresh, unshared cloud workspace agent thread start the message with `/public-code ` followed by a public task. Use a paid account and an agent with web access. The eligible tool set replaces ordinary workspace tools for that request. The native harness rechecks the direct human request and consumes an approval for the exact input even in Auto mode. The pilot adds no implicit group membership. Excluded contexts retain normal tools.
+
+Read the whole program before approving. A program can make arbitrary internet requests, including writes. Never approve secrets, private context, authenticated calls or sensitive data. The model may include earlier context in source. The sandbox receives only source, has no Overlay tool channel and returns untrusted text. A useful smoke test is a public HTTP status check followed by a second request to confirm that temporary files disappeared.

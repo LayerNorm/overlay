@@ -27,6 +27,7 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
   onDecide?(id: string, approved: boolean): void
   className?: string
 }) {
+  const reviewCode = requests.some(request => request.toolName === 'run_public_code')
   const several = requests.length > 1
   const described = requests.map((request) => ({ id: request.id, ...describeToolApproval(request.toolName, request.input) }))
   const label = several ? `Approve ${requests.length} actions?` : `${described[0]?.title ?? 'Continue'}?`
@@ -48,12 +49,14 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
         key={several ? 'several' : described[0]?.id}
         label={label}
         emphasized
+        defaultOpen={reviewCode}
         actions={decision}
         content={several ? (
           <Trace className="gap-1">
             {described.map((request) => (
               <ApprovalRow
                 key={request.id}
+                defaultOpen={reviewCode}
                 label={request.title}
                 content={approvalContent(request)}
                 actions={onDecide && !status
@@ -84,8 +87,9 @@ function DecideOne({ request, disabled, onDecide }: {
 }
 
 /** A tool row with its decision beside it. The buttons stay outside the trigger, so they never open the row. */
-function ApprovalRow({ label, emphasized = false, actions, content }: {
+function ApprovalRow({ label, defaultOpen = false, emphasized = false, actions, content }: {
   label: string
+  defaultOpen?: boolean
   emphasized?: boolean
   actions: ReactNode
   content: ReactNode
@@ -96,7 +100,7 @@ function ApprovalRow({ label, emphasized = false, actions, content }: {
     </TraceLine>
   )
   return (
-    <TraceCollapsible>
+    <TraceCollapsible defaultOpen={defaultOpen}>
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
         {content ? <TraceCollapsibleTrigger>{title}</TraceCollapsibleTrigger> : title}
         {actions}

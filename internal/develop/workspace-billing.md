@@ -270,3 +270,7 @@ Use the gateway cost or a matching generation lookup first. Use catalog pricing 
 ## Media inputs
 
 Validate local image access before starting a provider job. A failed reference check or staging operation must never create a generation charge. Staged inputs count against the global storage guard and are removed after the provider call.
+
+## Public code pilot
+
+The operator pays the configured sandbox provider. Public runs do not allocate persistent computer leases or debit workspace compute credits. Keep provider spending limits in place. The server requests a limit of ten starts per workspace per hour and one start per call ID per day from the deployment rate limiter. In-memory limits are process-local. These controls are not a durable billing ledger.

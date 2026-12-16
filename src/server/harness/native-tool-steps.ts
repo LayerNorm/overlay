@@ -210,6 +210,7 @@ export async function executeNativeHarnessTool(call: NativeToolCall, approved: b
     result = await executeWithNativeHarnessToolProgress(call, () => executePersonalChatWorkToolResult({
       execute: () => definition.execute!(currentValidation.value as never, {
         toolCallId: call.toolCallId, messages: call.messages, context: current.toolsContext?.[call.toolName],
+        ...(call.toolName === 'run_public_code' ? { harnessApproved: approved } : {}),
         agentRunId: call.access.agentRunId, logicalStepId: call.toolCallId, idempotencyKey: idempotencyKey(call),
       } as never),
       input: currentValidation.value, toolCallId: call.toolCallId,

@@ -40,3 +40,13 @@ test('an action without inputs has nothing to open, and a status replaces the bu
   assert.match(decided, /Decision sent/)
   assert.doesNotMatch(decided, />(Approve|Deny)( all)?</)
 })
+
+test('public code opens for inspection before approval even in a batch', () => {
+  const program = { id: 'code', toolName: 'run_public_code', input: { language: 'python', source: 'print(42)' } }
+  for (const requests of [[program], [exec, program]]) {
+    const html = render({ requests })
+    assert.match(html, /Run public code with internet access/)
+    assert.match(html, /aria-expanded="true"/)
+    assert.match(html, /print\(42\)/)
+  }
+})

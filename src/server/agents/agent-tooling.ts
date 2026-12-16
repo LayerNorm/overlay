@@ -6,6 +6,7 @@ import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { getInternalApiBaseUrl } from '@/server/web/app-url'
 import { logger } from '@/server/observability/logger'
 import { COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
+import { publicTurnTools } from './public-code'
 import { askBeforeFirstComputerUse } from '@/server/agents/ask-before-computer'
 import type { McpToolApprovalFn } from '@/server/tools/mcp-tools'
 import { resolveSharedRoom } from '@/server/agents/shared-room'
@@ -269,13 +270,15 @@ export async function buildWorkspaceAgentTooling(args: {
     ? scopeAssignedTaskTools(filtered, { taskId: assignedTaskId, addedToolIds: assignmentToolIds })
     : filtered
   // A thread that doesn't use one of the person's computers yet asks before a call first reaches it.
-  const tools = !sharedRoom && args.computerApprovalContext === 'work' && args.work?.computer?.kind !== 'mac'
+  const standardTools = !sharedRoom && args.computerApprovalContext === 'work' && args.work?.computer?.kind !== 'mac'
     && capabilities.has('local_computer')
     ? askBeforeFirstComputerUse(scoped, {
       cloudByDefault: COMPUTER_TOOL_IDS.some(id => overlayToolIds.includes(id)) || args.work?.computer?.kind === 'cloud',
       conversationId: args.conversationId, userId: args.actorUserId, workspaceId: args.workspaceId,
     })
     : scoped
+
+  const tools = publicTurnTools(args, standardTools, sharedRoom, Boolean(assignedTaskId))
 
   logger.info('[workspace-agent] tools', {
     agentId: args.grant.agentId,
