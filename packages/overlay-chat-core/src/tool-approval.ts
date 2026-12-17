@@ -1,11 +1,12 @@
 /**
  * What a person can open before approving a tool call. Unlike a tool row (`describeToolCall`), nothing is shortened or hidden:
- * apart from what the title already says, every input is in `code` or `details`, exactly as the tool will receive it.
+ * apart from what the title already says, every input is in `program`, `code` or `details`, exactly as the tool will receive it.
  */
 export type ToolApprovalDescription = {
   title: string
   /** A shell command. */
   code?: string
+  program?: { language: string; source: string }
   details: ReadonlyArray<{ label: string; value: string }>
 }
 
@@ -107,12 +108,17 @@ export function describeToolApproval(toolName: string, toolInput: unknown): Tool
   }
   const input = toolInput as Record<string, unknown>
   const { title, said } = titleFor(toolName, input)
+  const program = toolName === 'run_public_code' && typeof input.source === 'string' && typeof input.language === 'string'
+    ? { source: visibleText(input.source), language: visibleText(input.language) }
+    : undefined
   const runsCommand = toolName === 'computer_exec' || toolName === 'computer_terminal'
   const code = runsCommand && typeof input.command === 'string' ? visibleText(input.command) : undefined
   return {
     title,
+    ...(program ? { program } : {}),
     ...(code === undefined ? {} : { code }),
     details: Object.entries(input)
+      .filter(([key]) => !program || (key !== 'source' && key !== 'language'))
       .filter(([key, value]) => value !== undefined && !said.includes(key) && !(key === 'command' && code !== undefined))
       .map(([key, value]) => ({
         label: labelFor(key),

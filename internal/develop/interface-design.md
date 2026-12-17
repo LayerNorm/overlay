@@ -957,4 +957,4 @@ Name internet access in the approval title. Keep the complete language and sourc
 
 ## Code Mode in agent Tools
 
-Show Code Mode alongside Web search in the agent tool list. The toggle lets the agent propose public programs. Each run still shows the complete source for approval, including in Auto mode.
+Show Code Mode alongside Web search in the agent tool list. The toggle lets the agent propose public programs. Each approval opens a scrollable monospace preview with the language and line count, including in Auto mode. Keep the internet warning and decisions outside the scroll area. Expand wraps long lines and uses up to 60% of the viewport height.

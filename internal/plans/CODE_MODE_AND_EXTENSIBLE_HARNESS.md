@@ -6,7 +6,7 @@ Status: Native public Code Mode V1 implemented. Boat verified with synthetic har
 
 Reuse the existing Boat (box) and E2B adapters. Public programs get ordinary outbound internet, including direct calls to unfamiliar public APIs. There is no custom proxy. Start a clean environment for each approved run and discard it after execution. Do not reconnect to a persistent agent computer for this work.
 
-For example, ask a workspace agent in a cloud thread to `Compare the latest public npm metadata for two packages and print a short table`. Inspect the complete program and its destinations before approving. The agent chooses Python, JavaScript or TypeScript and prints a short result. The user can reject a proposed program or request a revision. A changed program requires its own approval.
+For example, ask a workspace agent in a cloud thread to `Compare the latest public npm metadata for two packages and print a short table`. Review the entire program and its destinations before approving. Scroll inside the code preview or select Expand to wrap long lines. The agent chooses Python, JavaScript or TypeScript and prints a short result. The user can reject a proposed program or request a revision. A changed program requires its own approval.
 
 - Code Mode defaults on in agent Tools. Preserve narrow grants and explicit opt-outs. A direct signed-in request, paid access, workspace web permission and per-program approval are required. V1 excludes shared rooms, assignments, local Macs and attached workspace items. See [tool settings](../develop/tool-catalog.md#public-code-mode).
 - Expose the runner alongside ordinary agent tools. The host uploads only approved source to a fresh sandbox without workspace mounts, tokens, transcript or privileged tool bridge.

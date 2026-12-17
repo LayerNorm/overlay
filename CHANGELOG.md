@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Code Mode approvals now show a compact, scrollable preview with the language and line count. Expand it to review long lines without losing your place in the conversation.
+
 - MCP access levels exclude Code Mode so every sandbox run goes through the agent thread’s program review.
 
 - Workspace agents can choose Code Mode automatically for public tasks. It defaults on in Tools, and you review each program before it runs in a fresh internet-connected Boat or E2B sandbox.

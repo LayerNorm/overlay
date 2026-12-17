@@ -217,3 +217,7 @@ For personal chats and one-on-one agent replies, ask for up to three prompts on 
 Treat failed and error events, missing results and interrupted streams as terminal. A started event alone cannot confirm delivery. Saved media can use authenticated file content URLs.
 
 The agent workspace delegates new agent and new thread commands to `use-agent-creation.ts`. While creation is open, automatic navigation to the last agent pauses.
+
+## Code Mode review
+
+Render the entire program in a keyboard-scrollable preview. Preserve indentation and show invisible control characters as escapes. In batches open the program previews by default and leave unrelated tool inputs collapsed. Expanding or collapsing a preview never decides a request.
