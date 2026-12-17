@@ -2,7 +2,8 @@ name: Desktop preview installers
 on:
   workflow_dispatch:
   push:
-    branches: [codex/desktop-win-linux]
+    branches: ['codex/desktop-win-linux']
+    paths: ['apps/desktop/**', '.github/workflows/desktop-preview.yml']
 
 permissions:
   contents: read
@@ -15,6 +16,8 @@ jobs:
         os: [windows-2022, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    env:
+      APP_SERVER_URL: https://overlay.works
     permissions:
       contents: read
       id-token: write
