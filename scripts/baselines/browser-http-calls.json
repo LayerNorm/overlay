@@ -34,6 +34,9 @@
     "src/features/agents/components/use-agent-editor-actions.ts",
     "src/features/work/components/OrganizationAgentDetails.tsx"
   ],
+  "automations.changeEvent": [
+    "src/features/automations/lib/event-rule.ts"
+  ],
   "automations.create": [
     "src/features/automations/components/AutomationComposerPickers.tsx"
   ],

@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Manage Gmail reply triggers alongside scheduled automations. Each run posts the draft or explains why it stopped in the private agent thread where you set it up.
+- Manage Gmail reply triggers alongside scheduled automations while keeping provider credentials on the server. Each run posts the draft or explains why it stopped in the private agent thread where you set it up.
 
 - Agents keep their existing recurring-work guidance and use event discovery for inbox requests when available.
 

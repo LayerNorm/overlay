@@ -672,4 +672,4 @@ The Convex HTTP router receives signed Composio deliveries at `/events/composio`
 
 ## Event rule management
 
-The Automations client posts EventRuleChange to `/api/v1/automations/events`. Convex checks ownership, workspace and edit version. Only the server can change provider state. The live list reads `automations/browse:eventRules` without provider IDs or message bodies.
+The Automations client posts EventRuleChange to `/api/v1/automations/events`. Convex checks ownership, workspace and edit version. The browser HTTP inventory includes `automations.changeEvent` because pause, resume and deletion must coordinate with Composio using server credentials. Edits share the same ownership and version checks. The live list reads `automations/browse:eventRules` without provider IDs or message bodies.
