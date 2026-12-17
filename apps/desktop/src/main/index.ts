@@ -25,8 +25,9 @@ function createMain(): BrowserWindow {
     minWidth: 760,
     minHeight: 500,
     title: 'Overlay',
-    titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 14, y: 9 },
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 9 } }
+      : { autoHideMenuBar: true }),
     backgroundColor: '#202020',
     webPreferences: remotePreferences(),
     show: false
@@ -77,6 +78,7 @@ else {
       app.quit()
       return
     }
+    if (process.platform === 'win32') app.setAppUserModelId('com.layernorm.overlay')
     if (app.isPackaged) app.setAsDefaultProtocolClient('overlay')
     configureWebSession()
     restorePanelLayout()

@@ -17,6 +17,7 @@ import { startChromeLocal, chromeLocal } from './chrome-local'
 import { resolveEmbeddedHostRuntime } from './embedded-host-config'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import { supportsCapability, supportsMethod } from './platform-support'
 import { autoUpdater } from 'electron-updater'
 import {
   BRIDGE_CHANNEL,
@@ -377,7 +378,7 @@ function updateStatus(value: UpdateStatus): void {
   emitDesktopEvent('updates.status', value)
 }
 export function initializeUpdates(): void {
-  if (!app.isPackaged) return
+  if (!app.isPackaged || !supportsCapability(process.platform, 'updates')) return
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
   autoUpdater.allowDowngrade = false
@@ -415,6 +416,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
     platform: process.platform,
     capabilities: capabilities.filter(
       (capability) =>
+        supportsCapability(process.platform, capability) &&
         (capability !== 'diagnostics' || Boolean(process.env.SENTRY_DSN)) &&
         (capability !== 'localComputer' || process.platform === 'darwin') &&
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
@@ -716,6 +718,7 @@ export function registerDesktopRuntime(): void {
       throw new Error('Untrusted desktop caller.')
     if (typeof method !== 'string' || !Object.hasOwn(methodSchemas, method))
       throw new Error('Unknown desktop method.')
+    if (!supportsMethod(process.platform, method as Method)) throw new Error('Unsupported desktop capability.')
     if (activeCalls >= 8) throw new Error('Too many desktop operations.')
     const parsed = methodSchemas[method as Method].safeParse(value)
     if (!parsed.success) throw new Error('Invalid desktop arguments.')
@@ -739,6 +742,10 @@ export function registerDesktopRuntime(): void {
       if (exclusive) exclusiveCalls.delete(method)
     }
   })
+  if (!supportsCapability(process.platform, 'hotkeys')) {
+    app.on('before-quit', clearNotifications)
+    return
+  }
   hotkeyManager.initialize(
     {
       onRecordingStart: () => {

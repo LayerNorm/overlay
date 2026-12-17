@@ -66,7 +66,7 @@ test.afterAll(async () => {
 
 test('signed-out window shows web sign-in and the restricted desktop bridge', async () => {
   const page = await webShellWindow(app)
-  await expect(page).toHaveURL(/\/app/)
+  await expect(page).toHaveURL(/\/auth\/desktop(?:[?#]|$)/)
   // The desktop sign-in screen: one button that signs in through the browser.
   await expect(page.getByRole('button', { name: /^sign in$/i })).toBeVisible({ timeout: 30_000 })
   expect(await page.evaluate(() => 'overlay' in window || 'electron' in window)).toBe(false)
@@ -97,7 +97,8 @@ test('Sign in opens the browser handoff, then the transfer link is redeemed in t
   // Stand in for the browser: deliver the one-time transfer link.
   const link = `overlay://auth/transfer?token=${DEEP_LINK_TOKEN}&server=${encodeURIComponent(origin)}`
   await app.evaluate(({ app: electronApp }, url) => {
-    electronApp.emit('open-url', { preventDefault: () => undefined }, url)
+    if (process.platform === 'darwin') electronApp.emit('open-url', { preventDefault: () => undefined }, url)
+    else electronApp.emit('second-instance', {}, [process.execPath, url], process.cwd(), {})
   }, link)
 
   // The window asks the server to redeem it, carrying the matching verifier.

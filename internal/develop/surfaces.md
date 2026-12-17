@@ -9,7 +9,7 @@ backend.
 | --- | --- | --- | --- |
 | Web + backend | repository root (`src/`, `convex/`) | Next.js, Convex | The product, the `/api/v1` surface every client uses, and all durable state |
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
-| Desktop | `apps/desktop` | Electron | Mac app that loads the web app and adds OS integrations; see `desktop-web-shell.md` |
+| Desktop | `apps/desktop` | Electron | Mac app and Windows/Linux cloud previews that load the web app and add OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |
 | Chrome extension | `apps/chrome` | Vite, MV3 side panel | Side panel that frames the web app, as desktop loads it, and adds "Add this page", current-tab sharing and browser control for agents; see `chrome-extension.md` |
 

@@ -1,11 +1,13 @@
-# Overlay for Mac
+# Overlay Desktop
 
 The Overlay web app in a secure Electron shell, plus the parts a browser can't do:
 system-wide dictation, floating chat and notes panels, screenshots, notifications,
 a local Agent Host and automatic updates. Every web feature ships to desktop
 through the same app routes; the desktop itself contains no chat or model code.
 
-macOS on Apple Silicon only.
+The stable release supports Apple Silicon Macs. Windows x64 and Debian/Ubuntu amd64 previews support cloud workspaces and notifications. They require manual updates. Windows previews are unsigned and may trigger SmartScreen. Linux sign-in requires an unlocked desktop keyring. Local tools, private threads, setup import, global shortcuts and dictation remain Mac-only.
+
+Build a preview on the target OS with `bun run build`, then `bun run package:windows` or `bun run package:linux`. The Desktop preview installers workflow installs and tests each package, then attests the binaries.
 
 ## Develop
 
