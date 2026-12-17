@@ -6,6 +6,7 @@ import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { ComposioEvents } from '@/server/integrations/composio-events'
 
 type Context = {
+  conversationId: string
   actorUserId: string
   workspaceId: string
   grant: { agentId: string }
@@ -36,7 +37,7 @@ export function eventTools(args: Context, provider = new ComposioEvents()): Tool
       },
     }),
     gmail_draft_automation: tool({
-      description: 'After discover_triggers for gmail, enable, replace or pause automatic unsent reply drafts on new inbox mail. Use the exact discovered email and connectionId. Ask which if ambiguous. Instructions describe writing style only. The user approves here once. Never send.',
+      description: 'After discover_triggers for gmail, enable, replace or pause automatic unsent reply drafts on new inbox mail. Use the exact discovered email and connectionId. Ask which if ambiguous. Instructions describe writing style only. The user approves here once. Every result and draft is posted in the original private agent thread. Never send.',
       needsApproval: true,
       inputSchema: z.object({
         operation: z.enum(['enable', 'pause']), connectionId: z.string().min(1).max(256),
@@ -62,7 +63,7 @@ export function eventTools(args: Context, provider = new ComposioEvents()): Tool
           if (!(await provider.gmailAccounts(ownerId)).includes(connectionId)
             || (await provider.address(connectionId)).toLowerCase() !== email.toLowerCase())
             return { error: 'Check the selected Gmail connection.' }
-          const { revision } = await configure({ operation: 'begin', instructions: instructions ?? 'Write a concise professional reply.' })
+          const { revision } = await configure({ operation: 'begin', conversationId: args.conversationId, instructions: instructions ?? 'Write a concise professional reply.' })
           pending = revision
           const result = await provider.activate(ownerId, connectionId)
           const delivery = result.polling_interval ? 'Polling interval in seconds ' + result.polling_interval : result.type

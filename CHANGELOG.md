@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Manage Gmail reply triggers alongside scheduled automations. Each run posts the draft or explains why it stopped in the private agent thread where you set it up.
+
 - Agents keep their existing recurring-work guidance and use event discovery for inbox requests when available.
 
 - Agents can discover events across connected apps through Composio. Once webhook delivery is configured, paid personal agents can save unsent replies to new Gmail inbox messages after one approval.

@@ -1,3 +1,4 @@
+import { EventRuleChange } from './automations'
 import { z, type ZodTypeAny } from 'zod/v3'
 import {
   enrollmentRequestSchema,
@@ -485,6 +486,13 @@ export const webApiBoundaryDefinitions = [
     path: '/api/v1/automations',
     schema: { query: DeleteAutomationRequest, json: DeleteAutomationRequest },
     summary: 'Delete an automation',
+    tag: 'Automations',
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/automations/events',
+    schema: { json: EventRuleChange },
+    summary: 'Manage a personal event automation',
     tag: 'Automations',
   },
   {

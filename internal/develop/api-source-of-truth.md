@@ -669,3 +669,7 @@ The routes own reference resolution. Send the existing file link or an inline im
 ## Event-triggered drafts
 
 The Convex HTTP router receives signed Composio deliveries at `/events/composio`. The rules and receipts in `automations/events` use separate tables from timed runs so the minute scheduler cannot accidentally run an event. The same service-authenticated automation callback accepts `event:<deliveryId>` and claims the receipt as its owner. It never accepts provider payloads, email content or target addresses. Agent tools handle setup and status in the private thread.
+
+## Event rule management
+
+The Automations client posts EventRuleChange to `/api/v1/automations/events`. Convex checks ownership, workspace and edit version. Only the server can change provider state. The live list reads `automations/browse:eventRules` without provider IDs or message bodies.

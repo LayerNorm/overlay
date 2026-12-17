@@ -958,3 +958,7 @@ Name internet access in the approval title. Keep the complete language and sourc
 ## Code Mode in agent Tools
 
 Show Code Mode alongside Web search in the agent tool list. The toggle lets the agent propose public programs. Each approval opens a scrollable monospace preview with the language and line count, including in Auto mode. Keep the internet warning and decisions outside the scroll area. Expand wraps long lines and uses up to 60% of the viewport height.
+
+## Personal event automations
+
+Show Gmail rules with a mail icon alongside schedules in Personal Automations. Selecting a rule opens its mailbox, active switch, editable instructions, latest five results and Open thread action. Preserve the agent conversation and Gmail drafts on deletion.

@@ -516,6 +516,7 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
       DELETE: resource('automation', 'delete', {}, 'automations.use'),
     },
   },
+  { path: '/api/v1/automations/events', methods: { POST: capability('automations.use') } },
   { path: '/api/v1/automations/run', methods: { POST: capability('automations.use') } },
   { path: '/api/v1/automations/test', methods: {
     POST: resource('automation', 'execute', {}, 'automations.use'),

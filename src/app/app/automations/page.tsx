@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { ChatRouteClient } from '../_components/ClientSessionRoutes'
+import { AutomationRouteClient } from './AutomationRouteClient'
 import { getOverlayCapabilitiesSync } from '@/server/capabilities'
 import { ChatRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
 import { AppScreenBody, AppScreenShell } from '@overlay/modules-react/shell'
@@ -25,7 +25,7 @@ export default function AutomationsPage() {
 
   return (
     <Suspense fallback={<ChatRouteSkeleton mode="automate" />}>
-      <ChatRouteClient mode="automate" />
+      <AutomationRouteClient />
     </Suspense>
   )
 }

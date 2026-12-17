@@ -68,6 +68,18 @@ export class AutomationsClient {
     return this.http.parseJson<DeleteAutomationResponse>(response)
   }
 
+  changeEvent(body: {
+    id: string
+    operation: 'edit' | 'pause' | 'resume' | 'delete'
+    expectedUpdatedAt: number
+    name?: string
+    instructions?: string
+  }) {
+    return this.http.json<{ success: boolean; warning?: string }>(
+      '/api/v1/automations/events', this.http.jsonRequest(body, { method: 'POST' }),
+    )
+  }
+
   run(body: AutomationRunRequest, init?: MutationRequestInit) {
     return this.http.json<AutomationRunResponse>(
       '/api/v1/automations/run',

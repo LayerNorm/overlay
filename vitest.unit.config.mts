@@ -21,6 +21,7 @@ export default defineConfig({
       'scripts/**/*.test.ts',
       'src/server/harness/**/*.test.ts',
       'src/features/chat/components/collaboration/read-marker-stability.test.tsx',
+      'src/features/automations/components/EventAutomation.test.tsx',
       'src/server/automations/automation-agent-instructions.test.ts',
       'src/server/files/computer-publication.test.ts',
       'src/server/files/computer-publication-service.test.ts',

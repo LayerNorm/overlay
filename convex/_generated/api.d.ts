@@ -47,6 +47,7 @@ import type * as automations_automationRunner from "../automations/automationRun
 import type * as automations_automations from "../automations/automations.js";
 import type * as automations_browse from "../automations/browse.js";
 import type * as automations_eventReceiver from "../automations/eventReceiver.js";
+import type * as automations_eventThread from "../automations/eventThread.js";
 import type * as automations_events from "../automations/events.js";
 import type * as automations_terminalWebhook from "../automations/terminalWebhook.js";
 import type * as automations_workflowAccess from "../automations/workflowAccess.js";
@@ -289,6 +290,7 @@ declare const fullApi: ApiFromModules<{
   "automations/automations": typeof automations_automations;
   "automations/browse": typeof automations_browse;
   "automations/eventReceiver": typeof automations_eventReceiver;
+  "automations/eventThread": typeof automations_eventThread;
   "automations/events": typeof automations_events;
   "automations/terminalWebhook": typeof automations_terminalWebhook;
   "automations/workflowAccess": typeof automations_workflowAccess;

@@ -74,3 +74,27 @@ export const runs = query({
     )))
   },
 })
+
+/** Personal Gmail rules never expose provider identifiers or email content to the sidebar. */
+export const eventRules = query({
+  args: { workspaceId: v.string() },
+  handler: async (ctx, { workspaceId }) => {
+    const viewer = await automationViewerOrNull(ctx, workspaceId)
+    if (!viewer) return []
+    const workspace = await ctx.db.query('workspaces').withIndex('by_workspaceId', q => q.eq('workspaceId', workspaceId)).unique()
+    if (workspace?.kind !== 'personal' || workspace.personalOwnerUserId !== viewer.userId) return []
+    const rules = await ctx.db.query('automationEventRules').withIndex('by_agent',
+      q => q.eq('ownerId', viewer.userId).eq('workspaceId', workspaceId)).take(100)
+    return Promise.all(rules.map(async rule => {
+      const recent = await ctx.db.query('automationEventDeliveries').withIndex('by_rule',
+        q => q.eq('ruleId', rule._id)).order('desc').take(5)
+      return {
+        _id: 'event:' + rule._id, agentId: rule.agentId, conversationId: rule.conversationId,
+        name: rule.name || 'Gmail reply drafts', email: rule.email, instructions: rule.instructions,
+        state: rule.state, enabled: rule.state === 'active', scope: 'personal' as const,
+        createdAt: rule._creationTime, updatedAt: rule.updatedAt ?? rule.enabledAt,
+        recent: recent.map(d => ({ id: d._id, at: d._creationTime, state: d.state })),
+      }
+    }))
+  },
+})

@@ -67,7 +67,7 @@ export function AutomationsInlineList({
         const status = automationStatus(automation)
         const conversationId = getAutomationConversationId(automation)
         const automationLabel = getAutomationDisplayName(automation)
-        const isActive = activeAutomationId === automation._id || activeId === automation._id || activeId === conversationId
+        const isActive = activeAutomationId === automation._id || activeId === automation._id || (activeId != null && activeId === conversationId)
         const isEditing = editingAutomationId === automation._id
         const isDeleting = deletingAutomationIdSet.has(automation._id)
         const isConfirmingDelete = pendingDeleteAutomationId === automation._id
