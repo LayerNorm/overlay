@@ -954,3 +954,7 @@ SyncedThreadCopy keeps the notice within the 896px reading column with 12–16px
 ## Public program approvals
 
 Name internet access in the approval title. Keep the complete language and source visible in the existing expandable details, including escaped invisible characters. Never substitute a model summary for the exact program.
+
+## Code Mode in agent Tools
+
+Show Code Mode alongside Web search in the agent tool list. The toggle lets the agent propose public programs. Each run still shows the complete source for approval, including in Auto mode.

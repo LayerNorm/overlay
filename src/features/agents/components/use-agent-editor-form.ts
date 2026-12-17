@@ -83,7 +83,7 @@ export function useAgentEditorForm({
       setAvatarShape(agent.avatarShape ?? 'circle')
       setVisibility(agent.visibility)
       setPermissionMode(agent.permissionMode === 'auto' ? 'auto' : 'ask')
-      setEnabledToolGroups(enabledAgentToolGroupIds(agent.allowedToolIds))
+      setEnabledToolGroups(enabledAgentToolGroupIds(agent.allowedToolIds, agent.isDefault))
       setDirty(false)
       setVersion(0)
     }

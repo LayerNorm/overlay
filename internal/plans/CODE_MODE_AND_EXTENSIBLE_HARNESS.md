@@ -1,19 +1,19 @@
 # Code Mode and an extensible Overlay harness
 
-Status: Public V1 implemented as an operator-enrolled pilot, off by default. Live Boat verified with synthetic harness identity and approval. E2B tested against a stand-in. Deployment, tenant activation and acceptance are separate. The restricted runtime and connector roadmap below remain proposed.
+Status: Native public Code Mode V1 implemented. Boat verified with synthetic harness identity and approval. E2B tested against a stand-in. Production acceptance and the restricted runtime roadmap remain open.
 
 ## V1 decision and scope
 
 Reuse the existing Boat (box) and E2B adapters. Public programs get ordinary outbound internet, including direct calls to unfamiliar public APIs. There is no custom proxy. Start a clean environment for each approved run and discard it after execution. Do not reconnect to a persistent agent computer for this work.
 
-For example, ask an enrolled workspace agent in a cloud thread to `/public-code Compare the latest public npm metadata for two packages and print a short table`. Inspect the complete program and its destinations before approving. The agent chooses Python, JavaScript or TypeScript and prints a short result. The user can reject a proposed program or request a revision. A changed program requires its own approval.
+For example, ask a workspace agent in a cloud thread to `Compare the latest public npm metadata for two packages and print a short table`. Inspect the complete program and its destinations before approving. The agent chooses Python, JavaScript or TypeScript and prints a short result. The user can reject a proposed program or request a revision. A changed program requires its own approval.
 
-- An operator enrolls a specific workspace, person and agent. Keep the default empty. A direct signed-in request, paid access, web permission and per-program approval are required. V1 excludes shared rooms, assignments, local Macs and attached workspace items. See [activation](../develop/tool-catalog.md#public-code-mode).
-- For an eligible turn expose the program runner separately from workspace tools. The host uploads only the approved source to a fresh sandbox. It supplies no conversation transcript, workspace files, account tokens, mounted directories or provider credentials. No privileged tool bridge is exposed to public code.
-- The authoring model can still see conversation context. A generated program can embed data or send arbitrary requests. Source review is essential. Use a fresh public-only thread. The public designation is a human decision, not a technical guarantee of read-only execution or data loss prevention. Keep the pilot limited to trusted people and use dedicated provider accounts with spend limits.
-- Enforce input and output bounds, a command timeout, provider lifetime and workspace rate limit. Request deletion on success, failure and cancellation. Monitor inventory for interrupted allocations. Validate the chosen provider's network boundaries before enrollment. No automatic failover or repeat dispatch after ambiguous results.
-- Release gates include HTTP access to a public endpoint, confirmation that platform secrets are absent, denied and mutated approvals, cancellation, deletion and normal tool behavior outside the pilot. Require a real provider test before enabling that provider for users. Test synthetic data only.
-- Next steps for public V1 are a production enrollment smoke test, monitoring of cleanup and usage, and measuring whether an explicit public task improves completion and latency. Keep broad rollout disabled pending these checks.
+- Code Mode defaults on in agent Tools. Preserve narrow grants and explicit opt-outs. A direct signed-in request, paid access, workspace web permission and per-program approval are required. V1 excludes shared rooms, assignments, local Macs and attached workspace items. See [tool settings](../develop/tool-catalog.md#public-code-mode).
+- Expose the runner alongside ordinary agent tools. The host uploads only approved source to a fresh sandbox without workspace mounts, tokens, transcript or privileged tool bridge.
+- The authoring model can still see conversation context. A generated program can embed data or send arbitrary requests. Source review is essential. Use a fresh public-only thread. The public designation is a human decision, not a technical guarantee of read-only execution or data loss prevention. Use dedicated provider accounts with spend limits.
+- Enforce input and output bounds, a command timeout, provider lifetime and workspace rate limit. Request deletion on success, failure and cancellation. Monitor inventory for interrupted allocations. Validate the chosen provider's network boundaries before use. No automatic failover or repeat dispatch after ambiguous results.
+- Release gates include HTTP access to a public endpoint, confirmation that platform secrets are absent, denied and mutated approvals, cancellation, deletion and normal tool behavior with Code Mode disabled. Require a real provider test before enabling that provider for users. Test synthetic data only.
+- Next steps include production smoke tests, monitoring cleanup and usage, and measuring automatic tool selection, completion and latency.
 
 ## Future restricted mode for sensitive work
 

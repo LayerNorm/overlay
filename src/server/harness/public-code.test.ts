@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import type { SandboxRuntime } from '@overlay/sandbox-runtime'
 import { publicTurnTools, runPublicProgram } from '@/server/agents/public-code'
 import { createHarnessToolApprovals } from './tool-approvals'
@@ -11,7 +11,7 @@ vi.mock('@/server/agents/managed-sandbox-runtime', () => ({ managedSandboxRuntim
 
 const context = {
   paid: true, actorUserId: 'person', workspaceId: 'space', grant: { agentId: 'agent' },
-  latestUserText: '/public-code Find public data', computerApprovalContext: 'work', directRequestAt: 123,
+  latestUserText: 'Find public data', computerApprovalContext: 'work', directRequestAt: 123,
 }
 const input = { language: 'python' as const, source: 'print(42)' }
 const tools = { web_fetch: {}, read_file: {} } as never
@@ -20,29 +20,25 @@ const writeFiles = vi.fn()
 const wait = vi.fn()
 const create = vi.fn()
 const runtime = { provider: 'box', create } as unknown as SandboxRuntime
-const definition = () => publicTurnTools(context, tools, false, false).run_public_code!
+const definition = () => publicTurnTools(context, tools, false, false, true).run_public_code!
 beforeEach(() => {
   vi.resetAllMocks()
-  vi.stubEnv('OVERLAY_PUBLIC_CODE_GRANTS', 'space:person:agent')
   mocks.check.mockResolvedValue({ allowed: true })
   mocks.runtime.mockReturnValue(runtime)
   create.mockResolvedValue({ delete: remove, writeFiles, runCommand: async () => ({ wait }) })
   wait.mockResolvedValue({ stdout: '42', exitCode: 0 })
 })
-afterEach(() => { vi.unstubAllEnvs() })
 
-test('only explicitly enrolled direct public tasks have the tool, separate from workspace tools', () => {
-  expect(Object.keys(publicTurnTools(context, tools, false, false))).toEqual(['run_public_code'])
+test('native Code Mode accompanies ordinary tools on eligible requests', () => {
+  expect(Object.keys(publicTurnTools(context, tools, false, false, true))).toEqual(['web_fetch', 'read_file', 'run_public_code'])
   for (const change of [
-    { paid: false }, { latestUserText: 'read a file' }, { workspaceId: 'other' }, { actorUserId: 'other' },
-    { grant: { agentId: 'other' } }, { computerApprovalContext: 'automation' },
+    { paid: false }, { computerApprovalContext: 'automation' },
     { includedItemIds: ['file'] }, { work: { computer: { kind: 'mac' } } },
-  ]) expect(publicTurnTools({ ...context, ...change }, tools, false, false)).toBe(tools)
-  expect(publicTurnTools(context, {}, false, false)).toEqual({})
-  expect(publicTurnTools(context, tools, true, false)).toBe(tools)
-  expect(publicTurnTools(context, tools, false, true)).toBe(tools)
-  vi.stubEnv('OVERLAY_PUBLIC_CODE_GRANTS', '')
-  expect(publicTurnTools(context, tools, false, false)).toBe(tools)
+  ]) expect(publicTurnTools({ ...context, ...change }, tools, false, false, true)).toBe(tools)
+  expect(publicTurnTools(context, {}, false, false, true)).toHaveProperty('run_public_code')
+  expect(publicTurnTools(context, tools, true, false, true)).toBe(tools)
+  expect(publicTurnTools(context, tools, false, true, true)).toBe(tools)
+  expect(publicTurnTools(context, tools, false, false, false)).toBe(tools)
 })
 
 test('approval binds the exact program and cannot be reused', async () => {
@@ -71,14 +67,12 @@ test('approval binds the exact program and cannot be reused', async () => {
   expect(remove).toHaveBeenCalledTimes(1)
 })
 
-test('a revoked grant, indirect request or exhausted quota prevents allocation', async () => {
+test('an indirect request or exhausted quota prevents allocation', async () => {
   const active = definition()
   const options = { toolCallId: 'call', harnessApproved: true } as never
-  const indirect = publicTurnTools({ ...context, directRequestAt: undefined }, tools, false, false)
+  const indirect = publicTurnTools({ ...context, directRequestAt: undefined }, tools, false, false, true)
   expect(await indirect.run_public_code!.execute!(input as never, options)).toMatchObject({ success: false })
   mocks.check.mockResolvedValue({ allowed: false })
-  expect(await active.execute!(input as never, options)).toMatchObject({ success: false })
-  vi.stubEnv('OVERLAY_PUBLIC_CODE_GRANTS', '')
   expect(await active.execute!(input as never, options)).toMatchObject({ success: false })
   expect(mocks.check).toHaveBeenCalledTimes(1)
   expect(create).not.toHaveBeenCalled()

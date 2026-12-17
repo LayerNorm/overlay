@@ -31,6 +31,7 @@ test('new agents default to every tool, with a computer', () => {
   // The computer tool group is added when the agent is created with its computer.
   assert.equal(draft.toolGroups.has('computer'), false)
   assert.equal(draft.toolGroups.has('web_search'), true)
+  assert.equal(draft.toolGroups.has('code_mode'), true)
 })
 
 test('a new agent is visible to whoever its mode is for', () => {

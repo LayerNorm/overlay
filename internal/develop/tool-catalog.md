@@ -370,8 +370,8 @@ Use the saved image link as imageUrl for animate_image. Preserve the returned er
 
 ## Public Code Mode
 
-Set server-only `OVERLAY_PUBLIC_CODE_GRANTS` to a comma-separated list of exact `workspaceId:userId:agentId` triples to enroll trusted testers. No wildcard or default grants. Remove the entry and roll out the updated server configuration to revoke future dispatch. Configure a sandbox provider before enrollment. See [sandbox setup](./e2b-sandbox.md#disposable-public-runs).
+Agents can choose `run_public_code` alongside their normal tools for public API reads and computation. Configure a [sandbox provider](./e2b-sandbox.md#disposable-public-runs). Code Mode defaults on for new agents and existing agents with the full previous defaults. Narrow grants stay narrow. Toggle Code Mode in the agent’s Tools settings. An explicit opt-out survives saving and reloading.
 
-In a fresh, unshared cloud workspace agent thread start the message with `/public-code ` followed by a public task. Use a paid account and an agent with web access. The eligible tool set replaces ordinary workspace tools for that request. The native harness rechecks the direct human request and consumes an approval for the exact input even in Auto mode. The pilot adds no implicit group membership. Excluded contexts retain normal tools.
+Use a direct request in an unshared paid cloud agent thread without attached items or task assignments. The workspace must permit web access. The agent’s Web search toggle is separate. The native harness rechecks current grants and requires a fresh approval for each exact program even in Auto mode.
 
 Read the whole program before approving. A program can make arbitrary internet requests, including writes. Never approve secrets, private context, authenticated calls or sensitive data. The model may include earlier context in source. The sandbox receives only source, has no Overlay tool channel and returns untrusted text. A useful smoke test is a public HTTP status check followed by a second request to confirm that temporary files disappeared.

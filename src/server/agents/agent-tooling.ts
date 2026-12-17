@@ -278,7 +278,7 @@ export async function buildWorkspaceAgentTooling(args: {
     })
     : scoped
 
-  const tools = publicTurnTools(args, standardTools, sharedRoom, Boolean(assignedTaskId))
+  const tools = publicTurnTools(args, standardTools, sharedRoom, Boolean(assignedTaskId), capabilities.has('code_mode'))
 
   logger.info('[workspace-agent] tools', {
     agentId: args.grant.agentId,

@@ -164,7 +164,7 @@ export function useAgentEditorActions({
     setAvatarColor(agent.avatarColor ?? AVATAR_FALLBACK_COLOR)
     setAvatarShape(agent.avatarShape ?? 'circle')
     setVisibility(agent.visibility)
-    setEnabledToolGroups(enabledAgentToolGroupIds(agent.allowedToolIds))
+    setEnabledToolGroups(enabledAgentToolGroupIds(agent.allowedToolIds, agent.isDefault))
     setDirty(false)
     closeEditor()
   }
