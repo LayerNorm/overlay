@@ -35,7 +35,7 @@ jobs:
           bun-version-file: package.json
       - name: Install dependencies
         working-directory: .
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --filter overlay-desktop --filter '@overlay/desktop-bridge'
       - run: bun run build
       - run: bunx vitest run src/main/services/platform-support.test.ts src/main/services/security/native-auth-service.test.ts
       - name: Build and install Linux package
