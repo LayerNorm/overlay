@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- New desktop users can connect a subscription or API key in one step and open their workspace after choosing a plan. Setup no longer asks for a first task.
+
 - Manage Gmail reply triggers alongside scheduled automations while keeping provider credentials on the server. Each run posts the draft or explains why it stopped in the private agent thread where you set it up.
 
 - Agents keep their existing recurring-work guidance and use event discovery for inbox requests when available.

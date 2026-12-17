@@ -1,5 +1,9 @@
 # Unified subscription connections
 
+## Desktop setup
+
+New desktop accounts use the same availability endpoint and connection dialogs as Settings. Wait for availability before showing provider rows so OpenCode does not appear to be the sole option during loading. OpenCode uses an API key and remains available for personal use when subscription sign-in is offline. The desktop workspace opens after plan selection, with no second provider prompt.
+
 ## Current scope
 
 Production and shared Preview enable ChatGPT/Codex, Claude, Grok Build, Meta Muse,

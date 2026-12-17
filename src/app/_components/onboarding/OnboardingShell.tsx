@@ -21,6 +21,7 @@ import { OnboardingHandoff } from "@/components/providers/OnboardingHandoff";
 import { agentThreadHref } from "@/components/layout/sidebar-nav";
 import { OnboardingDots } from "./OnboardingDots";
 import { OnboardingIntro } from "./OnboardingIntro";
+import { resumesDesktopTeam } from "./desktop/desktop-setup-state";
 import { DesktopOnboarding } from "./desktop/DesktopOnboarding";
 import { requestOnboarding, skipOnboarding } from "./onboarding-client";
 import styles from "./onboarding.module.css";
@@ -82,7 +83,8 @@ function AuthenticatedOnboardingShell({
 }: ShellProps & { workspaceId: string }) {
   const router = useRouter();
   const billingSummary = useLiveWorkspaceBilling(workspaceId);
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces } = useWorkspace();
+  const personalId = workspaces.find((item) => item.kind === "personal")?.id ?? workspaceId;
   const buildWorkspaceHref = useWorkspaceHref();
   const pathname = usePathname();
   const [result, setResult] = useState<OnboardingSessionResponse | null>(null);
@@ -92,10 +94,11 @@ function AuthenticatedOnboardingShell({
   const [intro, setIntro] = useState(false);
   const [active, setActive] = useState(false);
   const [handoff, setHandoff] = useState<{ view: OnboardingSession; finished: OnboardingSession } | null>(null);
-  // A new account on Overlay Desktop sets up the app first; the conversation starts with its answers. The app's
+  // New desktop accounts finish in setup without starting the web conversation. The app's
   // preload exposes its bridge before the page runs, so this is known before the bridge's handshake finishes.
   const [desktopApp] = useState(() => typeof window !== "undefined" && "overlayDesktop" in window);
   const { user } = useAuth();
+  const userId = user?.id;
   const [desktopSetup, setDesktopSetup] = useState(false);
   const conversation = useRef<HTMLDivElement>(null);
   const dismissIntro = useCallback(() => setIntro(false), []);
@@ -117,7 +120,8 @@ function AuthenticatedOnboardingShell({
     const abort = new AbortController();
     void (async () => {
       let next = await requestOnboarding(workspaceId, undefined, abort.signal);
-      if (!next.completed && next.desktopSetup && desktopApp) {
+      if (desktopApp && !next.completed && !next.session && (next.desktopSetup ||
+          (userId && resumesDesktopTeam(userId, workspaceId)))) {
         if (!abort.signal.aborted) { setDesktopSetup(true); setResult(next); }
         return;
       }
@@ -143,7 +147,7 @@ function AuthenticatedOnboardingShell({
         );
     });
     return () => abort.abort();
-  }, [workspaceId, retry, desktopApp]);
+  }, [workspaceId, retry, desktopApp, userId]);
   const openChat = useCallback((session: OnboardingSession, replace = false) => {
     const thread = onboardingThread(session);
     const href = agentThreadHref(buildWorkspaceHref(workspaceId, "/app/agents", thread.scope), thread.agentId, thread.conversationId, thread.scope);
@@ -187,12 +191,7 @@ function AuthenticatedOnboardingShell({
           <DesktopOnboarding
             userId={user.id}
             userName={[user.firstName, user.lastName].filter(Boolean).join(" ")}
-            personalWorkspaceId={workspaceId}
-            onStarted={(started) => {
-              setDesktopSetup(false);
-              setActive(true);
-              setResult(started);
-            }}
+            personalWorkspaceId={personalId}
           />
         ) : !bypass && (!result || (active && !result.completed && !billingSummary)) ? (
           <div className="flex h-full items-center justify-center px-6">

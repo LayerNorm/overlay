@@ -1,5 +1,6 @@
 'use client'
 
+import { ACTIVE_WORKSPACE_HEADER } from '@/shared/workspaces/constants'
 import { unstyledButton, unstyledInput } from '@overlay/ui/control-reset'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -151,8 +152,10 @@ async function saveProviderConnection({
   testResult,
   providerId,
   scope,
+  workspaceId,
   onSaved,
 }: {
+  workspaceId?: string
   scope?: 'personal' | 'workspace'
   isEdit: boolean
   existing: ByokConnectionRow | null
@@ -190,6 +193,7 @@ async function saveProviderConnection({
     headers: {
       'Content-Type': 'application/json',
       'Idempotency-Key': crypto.randomUUID(),
+      ...(workspaceId ? { [ACTIVE_WORKSPACE_HEADER]: workspaceId } : {}),
     },
     body: JSON.stringify({
       providerId,
@@ -206,7 +210,7 @@ async function saveProviderConnection({
   if (testResult?.ok && data.id) {
     await fetch('/api/v1/providers/connections', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(workspaceId ? { [ACTIVE_WORKSPACE_HEADER]: workspaceId } : {}) },
       body: JSON.stringify({
         connectionId: data.id,
         status: 'active',
@@ -569,6 +573,7 @@ function useProviderForm({ state, isEdit, onBusyChange, onSaved }: {
         apiKey,
         testResult,
         providerId,
+        workspaceId: state.mode === 'add' ? state.workspaceId : undefined,
         scope: state.mode === 'add' ? state.scope : undefined,
         onSaved,
       })
@@ -578,7 +583,7 @@ function useProviderForm({ state, isEdit, onBusyChange, onSaved }: {
     } finally {
       onBusyChange(false)
     }
-  }, [isEdit, existing, displayName, enabledModelIds, apiKey, providerId, endpoint, preset, testResult, onSaved, onBusyChange])
+  }, [state, isEdit, existing, displayName, enabledModelIds, apiKey, providerId, endpoint, preset, testResult, onSaved, onBusyChange])
 
   const hasRequiredEndpoint = !preset?.allowsCustomEndpoint || endpoint.trim().length > 0
   const hasRequiredApiKey = !preset?.requiresApiKey || Boolean(apiKey) || isEdit
