@@ -48,6 +48,7 @@ export async function assertHarnessCapabilities(input: {
   const { authorization, subject, toolName } = input
   const required: Capability[] = ['conversations.edit']
   if (toolName) required.push('tools.use')
+  if (toolName && ['discover_triggers', 'gmail_draft_automation'].includes(toolName)) required.push('automations.use', 'integrations.use')
   if (input.memoryEnabled) required.push('memory.use')
   if (toolName && ['web_search', 'web_fetch', 'deep_search', 'run_public_code'].includes(toolName)) required.push('web_search.use')
   if (toolName && ['search_mcp_tools', 'call_mcp_tool'].includes(toolName)) required.push('mcp.use')

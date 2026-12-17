@@ -6,6 +6,7 @@ import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { getInternalApiBaseUrl } from '@/server/web/app-url'
 import { logger } from '@/server/observability/logger'
 import { COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
+import { eventTools } from './event-tools'
 import { publicTurnTools } from './public-code'
 import { askBeforeFirstComputerUse } from '@/server/agents/ask-before-computer'
 import type { McpToolApprovalFn } from '@/server/tools/mcp-tools'
@@ -278,7 +279,9 @@ export async function buildWorkspaceAgentTooling(args: {
     })
     : scoped
 
-  const tools = publicTurnTools(args, standardTools, sharedRoom, Boolean(assignedTaskId), capabilities.has('code_mode'))
+  const extras = !sharedRoom && !assignedTaskId && capabilities.has('integrations')
+    && tooling.allowedOverlayToolIds.includes('create_automation') ? eventTools(args) : {}
+  const tools = { ...extras, ...publicTurnTools(args, standardTools, sharedRoom, Boolean(assignedTaskId), capabilities.has('code_mode')) }
 
   logger.info('[workspace-agent] tools', {
     agentId: args.grant.agentId,

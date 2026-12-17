@@ -1116,6 +1116,20 @@ export default defineSchema({
     createdAt: v.number(),
   }).index('by_workItemId_createdAt', ['workItemId', 'createdAt']),
 
+  automationEventRules: defineTable({
+    ownerId: v.string(), workspaceId: v.string(), agentId: v.string(),
+    connectionId: v.string(), email: v.string(), triggerId: v.optional(v.string()), delivery: v.optional(v.string()),
+    instructions: v.string(), enabledAt: v.number(), revision: v.number(),
+    state: v.union(v.literal('pending'), v.literal('active'), v.literal('paused')),
+  }).index('by_connection', ['connectionId']).index('by_agent', ['ownerId', 'workspaceId', 'agentId'])
+    .index('by_trigger', ['triggerId']),
+
+  automationEventDeliveries: defineTable({
+    ruleId: v.id('automationEventRules'), revision: v.number(), threadId: v.string(), messageId: v.string(),
+    state: v.string(), attempts: v.number(), lease: v.optional(v.string()), draftId: v.optional(v.string()),
+  }).index('by_message', ['ruleId', 'messageId']).index('by_thread', ['ruleId', 'threadId', 'state'])
+    .index('by_rule', ['ruleId']),
+
   automations: defineTable({
     // Personal / Workspace / Archived. Absent `scope` means personal.
     /** Made by an agent, API key or service rather than the person: counted, but not their activity. */

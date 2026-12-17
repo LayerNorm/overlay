@@ -87,3 +87,11 @@ test('public program approval discloses internet access and the whole program', 
   assert.equal(unusual.program?.source, 'a\\u{202e}b')
   assert.equal(unusual.details[0]?.value, 'visible')
 })
+
+test('Gmail automation approval names the inbox, draft-only effect and owner preferences', () => {
+  const input = { operation: 'enable', email: 'owner@example.org', instructions: 'Be concise' }
+  const approval = describeToolApproval('gmail_draft_automation', input)
+  assert.match(approval.title, /draft replies.*owner@example.org without sending/)
+  assert.ok(approval.details.some(detail => detail.value === 'Be concise'))
+  assert.match(describeToolApproval('gmail_draft_automation', { ...input, operation: 'pause' }).title, /Pause.*owner@example.org/)
+})

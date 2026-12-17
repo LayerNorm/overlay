@@ -665,3 +665,7 @@ Desktop recovery belongs in the private model relay so installed clients can res
 ## Image references for generation
 
 The routes own reference resolution. Send the existing file link or an inline image. For video, the server stages a private copy under media-inputs/ and passes a short-lived signed GET URL as a string to the SDK. Delete the copy in finally and configure bucket expiration on that prefix as a backstop for interrupted processes. Never log the signed URL.
+
+## Event-triggered drafts
+
+The Convex HTTP router receives signed Composio deliveries at `/events/composio`. The rules and receipts in `automations/events` use separate tables from timed runs so the minute scheduler cannot accidentally run an event. The same service-authenticated automation callback accepts `event:<deliveryId>` and claims the receipt as its owner. It never accepts provider payloads, email content or target addresses. Agent tools handle setup and status in the private thread.
