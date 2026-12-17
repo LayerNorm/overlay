@@ -1,9 +1,9 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { desktopSetupSteps, readDesktopSetup, writeDesktopSetup } from './desktop-setup-state'
+import { desktopSetupSteps, readDesktopSetup, resumesDesktopTeam, writeDesktopSetup } from './desktop-setup-state'
 
 test('desktop setup shows only the screens this app can support', () => {
-  assert.deepEqual(desktopSetupSteps(['auth']), ['who', 'about', 'plan'])
+  assert.deepEqual(desktopSetupSteps(['auth']), ['who', 'about', 'models', 'plan'])
   assert.deepEqual(desktopSetupSteps(['auth', 'localSetup', 'localThreads', 'localComputer', 'agentHost']),
     ['who', 'about', 'setup', 'models', 'computer', 'plan'])
 })
@@ -22,6 +22,12 @@ test('desktop setup resumes where it was left, and starts fresh when storage is 
     writeDesktopSetup('user-1', { ...fresh, step: 'models', about: 'Operations' })
     assert.equal(readDesktopSetup('user-1', 'Sam', 'personal-1').step, 'models')
     assert.equal(readDesktopSetup('user-2', 'Ada', 'personal-2').step, 'who')
+    assert.equal(resumesDesktopTeam('user-1', 'personal-1'), false)
+    writeDesktopSetup('user-1', { ...fresh, step: 'plan', originId: 'personal-1', forTeam: true, workspaceId: 'team-1' })
+    assert.equal(resumesDesktopTeam('user-1', 'team-1'), true)
+    assert.equal(resumesDesktopTeam('user-1', 'personal-1'), true)
+    assert.equal(resumesDesktopTeam('user-1', 'team-2'), false)
+    assert.equal(resumesDesktopTeam('user-2', 'team-1'), false)
     writeDesktopSetup('user-1', null)
     assert.equal(readDesktopSetup('user-1', 'Sam', 'personal-1').step, 'who')
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { localStorage: { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } } } })

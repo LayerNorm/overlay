@@ -1,6 +1,6 @@
 import type { GatewayCatalogModel } from '@/shared/ai/gateway/gateway-catalog'
 import { DEFAULT_CURATED_CHAT_MODEL_IDS } from '@/shared/ai/gateway/model-data'
-import { isRetiredHostedModelId, type ChatModel } from '@/shared/ai/gateway/model-types'
+import { isRetiredHostedModelId } from '@/shared/ai/gateway/model-types'
 import type { ByokConnectionRow } from '@/shared/ai/gateway/byok-model-conversion'
 import {
   byokModelId,
@@ -15,7 +15,7 @@ export interface DiscoveredModel {
   name?: string
 }
 export type DialogState =
-  | { mode: 'add'; scope?: 'personal' | 'workspace' }
+  | { mode: 'add'; workspaceId?: string; scope?: 'personal' | 'workspace' }
   | { mode: 'edit'; connection: ByokConnectionRow }
   | null
 

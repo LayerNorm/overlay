@@ -1117,6 +1117,7 @@ export default defineSchema({
   }).index('by_workItemId_createdAt', ['workItemId', 'createdAt']),
 
   automationEventRules: defineTable({
+    conversationId: v.optional(v.id('conversations')), name: v.optional(v.string()), updatedAt: v.optional(v.number()),
     ownerId: v.string(), workspaceId: v.string(), agentId: v.string(),
     connectionId: v.string(), email: v.string(), triggerId: v.optional(v.string()), delivery: v.optional(v.string()),
     instructions: v.string(), enabledAt: v.number(), revision: v.number(),

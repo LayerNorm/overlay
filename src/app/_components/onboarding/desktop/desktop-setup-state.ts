@@ -9,6 +9,8 @@ export type DesktopSetupState = {
   step: DesktopSetupStep
   forTeam: boolean
   workspaceName: string
+  /** The starting workspace can still be active while the new team propagates. */
+  originId?: string
   /** The personal workspace, or the team workspace made on the first screen. */
   workspaceId: string
   name: string
@@ -20,7 +22,7 @@ export function desktopSetupSteps(capabilities: readonly Capability[]): DesktopS
   return [
     'who', 'about',
     ...(capabilities.includes('localSetup') ? ['setup' as const] : []),
-    ...(capabilities.includes('localThreads') ? ['models' as const] : []),
+    'models',
     ...(capabilities.includes('localComputer') && capabilities.includes('agentHost') ? ['computer' as const] : []),
     'plan',
   ]
@@ -37,6 +39,7 @@ export function readDesktopSetup(userId: string, userName: string, personalWorks
     return {
       step: typeof saved.step === 'string' ? saved.step as DesktopSetupStep : fresh.step,
       forTeam: saved.forTeam === true,
+      originId: typeof saved.originId === 'string' ? saved.originId : undefined,
       workspaceName: typeof saved.workspaceName === 'string' ? saved.workspaceName : '',
       workspaceId: typeof saved.workspaceId === 'string' && saved.workspaceId ? saved.workspaceId : personalWorkspaceId,
       name: typeof saved.name === 'string' ? saved.name : userName,
@@ -54,4 +57,10 @@ export function writeDesktopSetup(userId: string, state: DesktopSetupState | nul
   } catch {
     // Blocked storage only loses resuming; setup still works.
   }
+}
+
+/** Creating a team changes the active workspace and removes the single-workspace flag. */
+export function resumesDesktopTeam(userId: string, workspaceId: string): boolean {
+  const saved = readDesktopSetup(userId, '', '')
+  return Boolean(saved.originId && (saved.originId === workspaceId || saved.workspaceId === workspaceId))
 }

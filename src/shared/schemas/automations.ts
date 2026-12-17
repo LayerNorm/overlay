@@ -39,3 +39,11 @@ export const TestAutomationRequest = z.object({
 }).passthrough()
 
 export const AutomationResponse = UnknownResponse
+
+export const EventRuleChange = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  operation: z.enum(['edit', 'pause', 'resume', 'delete']),
+  expectedUpdatedAt: z.number().finite(),
+  name: z.string().trim().min(1).max(200).optional(),
+  instructions: z.string().trim().min(1).max(4000).optional(),
+}).strict()

@@ -1076,3 +1076,7 @@ on that Preview. It does not establish the original timeout's cause or resolutio
 After deploying the matching app and Convex functions, create one project-level [Composio V3 subscription](https://docs.composio.dev/docs/setting-up-triggers/subscribing-to-events) for `composio.trigger.message` targeting the deployment's Convex HTTP site at `/events/composio`. Save its signing secret as `COMPOSIO_WEBHOOK_SECRET` on that Convex deployment only. The app uses the existing Composio project key. Gmail needs permission to read the thread and create drafts. Use separate projects and isolated mailboxes for testing. Never forward production mail to a preview.
 
 Without the signing secret activation fails closed. A configured secret alone cannot prove delivery. Test a signed receipt, the owner-authenticated callback, an editable draft in the original thread and a pause before announcing availability. Inspect states via the agent. Queued work retries on callback failure, expired running leases recover and ambiguous writes stop for review. Pause active rules before removing the subscription.
+
+## Gmail rule history
+
+A new rule binds to its private agent conversation at approval. A legacy rule missing a source ID allocates one private thread on first delivery. Recheck privacy before writing. The delivery state and final message commit together. Replay the simulated Gmail harness after changing the callback or schema. The existing webhook subscription serves both versions.

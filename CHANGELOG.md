@@ -7,6 +7,10 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- New desktop users can connect a subscription or API key in one step and open their workspace after choosing a plan. Setup no longer asks for a first task.
+
+- Manage Gmail reply triggers alongside scheduled automations while keeping provider credentials on the server. Each run posts the draft or explains why it stopped in the private agent thread where you set it up.
+
 - Agents keep their existing recurring-work guidance and use event discovery for inbox requests when available.
 
 - Agents can discover events across connected apps through Composio. Once webhook delivery is configured, paid personal agents can save unsent replies to new Gmail inbox messages after one approval.

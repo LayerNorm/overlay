@@ -63,7 +63,7 @@ export function gmailMessage(data: unknown, messageId: string, threadId: string,
   const destination = safe && Boolean(sender && text.trim() && subject.length <= 1000) && !automated && /^<[^<>\s@]+@[^<>\s@]+>$/.test(ref)
     && ref.length < 950 && !/[^!-~]/.test(ref) && (!reply || address(reply).toLowerCase() === sender.toLowerCase())
   return {
-    id: current.id, threadId, labels: current.labelIds, receivedAt: Number(current.internalDate),
+    id: current.id, threadId, sender, subject, labels: current.labelIds, receivedAt: Number(current.internalDate),
     fromSelf: sender.toLowerCase() === self.toLowerCase(), safeReplyDestination: destination,
     latestMessageId: messages.at(-1)?.id ?? '', hasDraft: messages.some(m => m.labelIds.includes('DRAFT')),
     body: JSON.stringify({ subject: subject.slice(0, 1000), text: text.slice(0, 20_000) }),

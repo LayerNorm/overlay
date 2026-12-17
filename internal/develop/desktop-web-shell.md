@@ -70,8 +70,7 @@ account** above **Sign in**, both calling `auth.signIn`, which opens the browser
 (older apps reject unknown options); the app adds `sign_up=1` to the `/account` handoff and
 the proxy sends a signed-out browser to `/auth/sign-up` with the same return path. Once the
 browser hands the session back, the tab shows "You're signed in" instead of the Account
-page. A conversation started with desktop setup answers skips "How did you hear about
-Overlay?" and opens on the first task. The home shows a waiting state with "Open browser again" until the transfer
+page. The home shows a waiting state with "Open browser again" until the transfer
 link replaces the page. Opened in a plain browser, or by an app without the `auth`
 capability, it goes to `/auth/sign-in`; with a live session it opens `/app`.
 The app shell publishes its background as `<meta name="theme-color">` (normalized
@@ -117,11 +116,17 @@ carries only what is new; the app offers it only when the bundled host does, and
 connected once, in Settings → Providers. With `threadMoves` (bundled host `overlay-private-thread-moves`), a started
 cloud thread can move to this computer: `localThreads.create` takes `continues`, and the app reads the earlier messages
 itself from `/api/v1/private-threads/earlier`. `internal/develop/private-threads.md` has the contract and rules.
-First-run setup (bridge capability `localSetup`, macOS only for now) runs before the onboarding conversation for a
-new account: the server sets `desktopSetup` on `GET /api/v1/onboarding/session` when setup has not started and the
-person's only workspace is their own personal one. `DesktopOnboarding` (`src/app/_components/onboarding/desktop/`)
-shows who the workspace is for, about you, what other AI tools bring, model keys, this computer and a plan, keeps its
-progress in this computer's local storage, and starts the conversation with `{ action: 'start', prefill }`.
+
+Desktop first-run setup uses the existing `desktopSetup` flag from `GET /api/v1/onboarding/session` for a new account
+with only its own personal workspace. An unfinished team setup can resume on the same Mac in that team while the
+account still has no session and has not completed onboarding. Existing sessions keep their original route.
+
+The Connect your AI step offers the same subscriptions and online provider keys as Settings. Local model keys
+stay in Keychain. Provider requests target the chosen workspace, since creating a team can change the active
+workspace before the page reloads. Sharing requires workspace scope and explicit selection.
+Plan selection uses `POST /api/v1/onboarding/complete` and returns to `/app` without creating a conversation or task.
+Paid plans open checkout in the browser. Only billing confirmation grants paid access.
+
 `localSetup.scan` lists Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI instructions, skills, subagents and
 MCP servers by name, plus model keys in the login shell (variable and last four characters).
 `localSetup.import` reads the ticked items again in the main process and adds them through Overlay's own API with the

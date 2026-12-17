@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Building2, Check, CircleCheck, Folder, FolderPlus, KeyRound, Laptop, Loader2, Lock, Monitor, MousePointerClick, User } from 'lucide-react'
+import { ArrowLeft, Building2, Check, CircleCheck, Folder, FolderPlus, ChevronDown, ChevronUp, Link2, KeyRound, Laptop, Loader2, Lock, Monitor, MousePointerClick, User } from 'lucide-react'
 import { Button, Checkbox, Input, Switch } from '@overlay/ui/primitives'
 import { ProviderLogo } from '@overlay/ui/ai'
 import type { LocalModelProvider, LocalSetupScan } from '@overlay/desktop-bridge'
@@ -16,21 +16,22 @@ import { workspaceClient } from '@/features/workspaces/lib/workspace-client'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { FREE_PLAN_LIMIT_LABELS, PLAN_TIER_MIN_AMOUNT_CENTS, type PaidPlanTier } from '@/shared/billing/billing-pricing'
 import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
-import type { OnboardingPrefill, OnboardingSessionResponse } from '@/shared/onboarding/session'
-import { requestOnboarding } from '../onboarding-client'
-import { navigateToOnboardingCheckout } from '../checkout-navigation'
+import { identityRequest } from '@/hooks/useIdentityProfile'
+import { useWorkspacePlanTier } from '@/hooks/use-workspace-scope'
+import { normalizeByokConnectionsPayload } from '@/components/providers/useByokModels'
+import { ACTIVE_WORKSPACE_HEADER } from '@/shared/workspaces/constants'
+import type { ByokConnectionRow } from '@/shared/ai/gateway/byok-model-conversion'
+import { ConnectProviderDialog } from '@/features/settings/components/ConnectProviderDialog'
+import { subscriptionLogo, subscriptionRequest, type SubscriptionAvailability, type SubscriptionScope } from '@/features/settings/components/subscription-connection-client'
+import { OPENCODE_SUBSCRIPTION_OPTION } from '@/features/settings/components/OpenCodeSubscriptionPanel'
+import { skipOnboarding } from '../onboarding-client'
+import { loadDesktopBridgeContract } from '@/components/desktop/desktop-bridge-loader'
 import { DESKTOP_ROLES, desktopSetupSteps, readDesktopSetup, writeDesktopSetup, type DesktopSetupState, type DesktopSetupStep } from './desktop-setup-state'
 
-/**
- * A new account's first setup on Overlay Desktop (internal/plans/DESKTOP_ONBOARDING_PLAN.md): who the workspace is
- * for, about you, what other AI tools on this computer bring, model keys, this computer and a plan. It then starts
- * the Overlay conversation with those answers, which carries on with agents, apps, teammates and a first task.
- */
-export function DesktopOnboarding({ userId, userName, personalWorkspaceId, onStarted }: {
+export function DesktopOnboarding({ userId, userName, personalWorkspaceId }: {
   userId: string
   userName: string
   personalWorkspaceId: string
-  onStarted(result: OnboardingSessionResponse): void
 }) {
   const desktop = useDesktopBridge()
   const capabilities = desktop?.info.capabilities
@@ -48,25 +49,32 @@ export function DesktopOnboarding({ userId, userName, personalWorkspaceId, onSta
   if (!capabilities) return <div className="grid h-full place-items-center bg-background"><Loader2 size={18} className="animate-spin text-(--muted)" /></div>
 
   const finish = async (planTier: PaidPlanTier | null, billingInitialized: boolean) => {
-    const prefill: OnboardingPrefill = {
-      name: state.name.trim(), about: state.about.trim(),
-      team: state.forTeam ? `A team: ${state.workspaceName.trim()}` : 'Just me',
+    if (state.name.trim() !== userName.trim()) {
+      await identityRequest('/api/v1/account/profile', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: state.name.trim() }),
+      })
     }
-    const result = await requestOnboarding(state.workspaceId, { action: 'start', prefill })
-    writeDesktopSetup(userId, null)
+    // Use the normal billing return page. The web onboarding payment component won't be mounted.
+    let checkout: string | undefined
     if (planTier) {
       if (!billingInitialized) await overlayAppClient.workspaces.initializeBilling(state.workspaceId)
       const { url } = await overlayAppClient.workspaces.createBillingCheckout(state.workspaceId, {
-        planTier, planAmountCents: PLAN_TIER_MIN_AMOUNT_CENTS[planTier], topUpAmountCents: 800, autoTopUpEnabled: false, returnTo: 'onboarding',
+        planTier, planAmountCents: PLAN_TIER_MIN_AMOUNT_CENTS[planTier], topUpAmountCents: 800, autoTopUpEnabled: false,
         ...currentLegalAcceptancePayload(),
       })
       if (!url) throw new Error('Checkout could not be opened. You can subscribe from Settings.')
-      navigateToOnboardingCheckout(url)
-      return
+      checkout = url
     }
-    // A new team workspace is already the active one; reload into it so the conversation continues there.
-    if (state.workspaceId !== personalWorkspaceId) window.location.assign(new URL('/app', window.location.origin).href)
-    else onStarted(result)
+    // Checkout opens in the system browser. Neither surface should start a task conversation.
+    if (state.originId) await workspaceClient.activate(state.workspaceId)
+    await skipOnboarding(state.workspaceId)
+    writeDesktopSetup(userId, null)
+    if (checkout) {
+      const contract = await loadDesktopBridgeContract()
+      if (!contract) throw new Error('Could not open payment. Please try again.')
+      await contract.openExternal(checkout)
+    }
+    window.location.replace('/app')
   }
 
   return (
@@ -77,7 +85,7 @@ export function DesktopOnboarding({ userId, userName, personalWorkspaceId, onSta
           {step === 'who' ? <WhoStep state={state} update={update} personalWorkspaceId={personalWorkspaceId} onNext={() => go(1)} /> : null}
           {step === 'about' ? <AboutStep state={state} update={update} onBack={() => go(-1)} onNext={() => go(1)} /> : null}
           {step === 'setup' ? <SetupStep workspaceId={state.workspaceId} onBack={() => go(-1)} onNext={() => go(1)} /> : null}
-          {step === 'models' ? <ModelsStep onBack={() => go(-1)} onNext={() => go(1)} /> : null}
+          {step === 'models' ? <ModelsStep state={state} onBack={() => go(-1)} onNext={() => go(1)} /> : null}
           {step === 'computer' ? <ComputerStep workspaceId={state.workspaceId} onBack={() => go(-1)} onNext={() => go(1)} /> : null}
           {step === 'plan' ? <PlanStep state={state} onBack={() => go(-1)} onFinish={finish} /> : null}
         </div>
@@ -153,8 +161,7 @@ function WhoStep({ state, update, personalWorkspaceId, onNext }: {
     setBusy(true); setError(null)
     try {
       const created = await workspaceClient.create({ name: state.workspaceName.trim() }, { idempotencyKey: `desktop-setup:${personalWorkspaceId}:team` })
-      update({ workspaceId: created.workspace.id })
-      onNext()
+      update({ workspaceId: created.workspace.id, originId: personalWorkspaceId, step: 'about' })
     } catch (failure) {
       setError(errorText(failure, 'Could not create the workspace. Try again.'))
     } finally { setBusy(false) }
@@ -180,11 +187,11 @@ function AboutStep({ state, update, onBack, onNext }: { state: DesktopSetupState
   const custom = !DESKTOP_ROLES.includes(state.about as typeof DESKTOP_ROLES[number])
   const initials = state.name.trim().split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase() || '?'
   return <>
-    <Heading title="About you" detail="Overlay uses this to suggest agents and a first task" />
+    <Heading title="About you" detail="Choose how you’d like to be addressed and what you do" />
     <div className="mt-6 flex items-end gap-3">
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-(--surface-subtle) font-medium text-(--muted)">{initials}</span>
       <label className="flex-1"><span className="mb-2 block text-[13px] font-medium">Your name</span>
-        <Input value={state.name} maxLength={200} onChange={(event) => update({ name: event.target.value })} /></label>
+        <Input value={state.name} maxLength={80} onChange={(event) => update({ name: event.target.value })} /></label>
     </div>
     <Label>What kind of work do you do?</Label>
     <div className="flex flex-wrap gap-1.5">
@@ -225,14 +232,97 @@ function SetupStep({ workspaceId, onBack, onNext }: { workspaceId: string; onBac
   </>
 }
 
+function ModelsStep({ state, onBack, onNext }: { state: DesktopSetupState; onBack(): void; onNext(): void }) {
+  const desktop = useDesktopBridge()
+  const tier = useWorkspacePlanTier(state.workspaceId)
+  const canShare = state.forTeam && (tier === 'teams' || tier === 'unlimited')
+  const [connections, setConnections] = useState<ByokConnectionRow[]>([])
+  const [loadError, setLoadError] = useState(false)
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch('/api/v1/providers/connections', {
+        headers: { [ACTIVE_WORKSPACE_HEADER]: state.workspaceId }, cache: 'no-store', signal,
+      })
+      if (!response.ok) throw new Error()
+      setConnections(normalizeByokConnectionsPayload(await response.json()))
+      setLoadError(false)
+    } catch {
+      if (!signal?.aborted) setLoadError(true)
+    }
+  }, [state.workspaceId])
+  const [kind, setKind] = useState<'subscription' | 'api-key'>('subscription')
+  const [requestedScope, setScope] = useState<SubscriptionScope>('personal')
+  const scope = canShare ? requestedScope : 'personal'
+  const [selected, setSelected] = useState<string | null>(null)
+  const [availability, setAvailability] = useState<SubscriptionAvailability>()
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [more, setMore] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const connected = connections.filter(item => item.status === 'active' && !item.isDefault &&
+    (item.scope !== 'workspace' || item.workspaceId === state.workspaceId))
+  const subscription = kind === 'subscription'
+  useEffect(() => {
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    void subscriptionRequest<SubscriptionAvailability>(undefined, { workspaceId: state.workspaceId, signal: controller.signal })
+      .then(setAvailability)
+      .catch(() => { if (!controller.signal.aborted) setError(true) })
+    return () => controller.abort()
+  }, [state.workspaceId, refresh, attempt])
+  const providers = (availability?.available ? availability.providers.filter(provider => provider.enabled) : [])
+    .concat(scope === 'personal' ? [OPENCODE_SUBSCRIPTION_OPTION] : [])
+    .filter(provider => !connected.some(item => (item.scope ?? 'personal') === scope && item.providerId === 'subscription:' + provider.id))
+  return <>
+    <Heading title="Connect your AI" detail="Use a subscription you already pay for or bring an API key. You can also use Overlay’s models on a paid plan." />
+    {connected.length > 0 && <List className="mt-5">{connected.map(item =>
+      <Row key={item._id} title={item.displayName} detail={item.scope === 'workspace' ? state.workspaceName : 'Personal'}
+        icon={<ProviderLogo provider={subscriptionLogo(item.providerId)} size={18} />} end={<Done>Connected</Done>} />
+    )}</List>}
+    <div className="mb-3 mt-5 flex gap-1 rounded-lg bg-(--surface-muted) p-1">
+      <Button size="sm" disabled={Boolean(busy)} className="flex-1" aria-pressed={subscription} variant={subscription ? 'secondary' : 'ghost'} onClick={() => setKind('subscription')}><Link2 size={14} />Subscription</Button>
+      <Button size="sm" disabled={Boolean(busy)} className="flex-1" aria-pressed={!subscription} variant={subscription ? 'ghost' : 'secondary'} onClick={() => setKind('api-key')}><KeyRound size={14} />API key</Button>
+    </div>
+    {loadError && <p role="alert" className="mb-3 text-xs text-destructive">Couldn’t load existing connections. <Button variant="link" onClick={() => void refresh()}>Retry</Button></p>}
+    {state.forTeam && !canShare && <p className="mb-3 text-xs text-muted-foreground">These connections are personal. After activating Teams, add shared providers in Settings.</p>}
+    {canShare && <label className="mb-3 flex items-center gap-2 text-xs text-muted-foreground">
+      <Checkbox checked={scope === 'workspace'} onCheckedChange={checked => setScope(checked ? 'workspace' : 'personal')} />
+      Share new online connections with everyone in {state.workspaceName}
+    </label>}
+    {subscription ? <>
+      {!availability && !error && <p role="status" className="text-sm text-muted-foreground">Loading subscriptions…</p>}
+      {error || availability?.available === false ? <p role="status" className="mb-3 text-sm text-muted-foreground">Subscription sign-in is unavailable. You can add an API key or connect later in Settings. <Button variant="link" onClick={() => { setError(false); setAvailability(undefined); setAttempt(value => value + 1) }}>Retry</Button></p> : null}
+      {(availability || error) && providers.length > 0 && <List>{providers.slice(0, more ? providers.length : 3).map(provider =>
+        <Row key={provider.id} title={provider.label} detail={provider.description}
+          icon={<ProviderLogo provider={subscriptionLogo(provider.id)} size={18} />}
+          end={<Button variant="outline" size="sm" aria-label={`Connect ${provider.label}`} onClick={() => setSelected(provider.id)}>Connect</Button>} />
+      )}
+      {providers.length > 3 && <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setMore(!more)}>
+        {more ? 'Show fewer' : 'More subscriptions'}{more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+      </Button>}</List>}
+    </> : <>
+      <List><Row icon={<KeyRound size={16} />} title="Connect through Overlay" detail={scope === 'workspace' ? state.workspaceName : 'Use across your devices'}
+        end={<Button variant="outline" disabled={Boolean(busy)} size="sm" onClick={() => setSelected('api-key')}>Add provider</Button>} /></List>
+      {desktop?.info.capabilities.includes('localThreads') && <>
+        <p className="mt-5 text-sm font-medium">Only on this Mac</p>
+        <p className="mt-1 text-xs text-muted-foreground">Keys below stay in Keychain for private threads. They aren’t shared with your workspace.</p>
+        <LocalKeys busy={busy} setBusy={setBusy} />
+      </>}
+    </>}
+    <p className="mt-3 text-xs text-muted-foreground">Manage online connections later in Settings → Providers.</p>
+    <Actions onBack={onBack} next={onNext} busy={Boolean(busy)} nextLabel={connected.length || !subscription ? 'Continue' : 'Skip for now'} />
+    {selected && <ConnectProviderDialog scope={scope} setup={{ provider: selected, workspaceId: state.workspaceId, workspaceName: state.workspaceName }}
+      onClose={() => setSelected(null)} onConnected={() => refresh()} />}
+  </>
+}
+
 const PROVIDER_LABEL: Record<LocalModelProvider, string> = { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', openrouter: 'OpenRouter' }
 
-function ModelsStep({ onBack, onNext }: { onBack(): void; onNext(): void }) {
+function LocalKeys({ busy, setBusy }: { busy: string | null; setBusy(value: string | null): void }) {
   const desktop = useDesktopBridge()
   const setupBridge = desktop?.info.capabilities.includes('localSetup') ? desktop.bridge : null
   const { keys, setKey } = useLocalModelKeys()
   const [scan, setScan] = useState<LocalSetupScan | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
   const [adding, setAdding] = useState<LocalModelProvider | null>(null)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -253,7 +343,6 @@ function ModelsStep({ onBack, onNext }: { onBack(): void; onNext(): void }) {
   const found = scan?.shellKeys ?? []
   const others = (Object.keys(PROVIDER_LABEL) as LocalModelProvider[]).filter((provider) => !found.some((key) => key.provider === provider))
   return <>
-    <Heading title="How private threads think" detail="Private threads can use a model key saved on this computer, or your own connected ChatGPT, Claude or API key through Overlay’s servers, which don’t store the messages. Paid plans can also use Overlay’s models." />
     {found.length ? <>
       <Label>Found on this computer</Label>
       <List>{found.map((key) => <Row key={key.provider} icon={<ProviderLogo provider={key.provider} size={16} />} title={PROVIDER_LABEL[key.provider]}
@@ -276,7 +365,6 @@ function ModelsStep({ onBack, onNext }: { onBack(): void; onNext(): void }) {
           end={has(provider) ? <Done>Added</Done> : <Button size="sm" variant="ghost" onClick={() => setAdding(provider)}><KeyRound size={14} />Add key</Button>} />)}
     </List>
     <ErrorLine error={error} />
-    <Actions onBack={onBack} onSkip={onNext} next={onNext} />
   </>
 }
 
@@ -371,6 +459,6 @@ function PlanStep({ state, onBack, onFinish }: { state: DesktopSetupState; onBac
       <span>I agree to the <a className="underline" href={LEGAL_DOCUMENTS.terms.href} target="_blank" rel="noreferrer">Terms of Service</a> and <a className="underline" href={LEGAL_DOCUMENTS.privacy.href} target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
     </label> : null}
     <ErrorLine error={error} />
-    <Actions onBack={onBack} next={() => void go()} busy={busy} nextDisabled={paid && !accepted} nextLabel={paid ? 'Continue to payment' : plan === 'free' ? 'Continue free' : 'Continue'} />
+    <Actions onBack={onBack} next={() => void go()} busy={busy} nextDisabled={paid && !accepted} nextLabel={paid ? 'Continue to payment' : plan === 'free' ? 'Open Overlay for free' : 'Continue'} />
   </>
 }

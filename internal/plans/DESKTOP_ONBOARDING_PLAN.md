@@ -1,6 +1,8 @@
 # Desktop onboarding: setting Overlay up on this computer
 
-Status: Phases 1–3 merged (PR 638) and live on overlay.works since 2026-11-27 (`434a46f`); the desktop side shipped in
+Status: Unified AI setup and direct workspace entry implemented locally. Local Electron QA covered new and returning Free accounts, provider dialogs and the Teams payment gate. Live provider authorization, paid checkout and release acceptance remain unverified.
+
+Earlier releases: Phases 1–3 merged (PR 638) and live on overlay.works since 2026-11-27 (`434a46f`); the desktop side shipped in
 Overlay Desktop 0.6.0. Phase 4 and Settings → Import (local MCP servers, Overlay's models, and plan sign-in on the computer, which was removed on 2026-11-29)
 merged in PR 705 and their web side is live on overlay.works (2026-11-28). Agent Host
 0.8.0 is on npm and the desktop pins it (2026-11-28). Both shipped in Overlay Desktop 0.7.1 (2026-11-29), but local MCP servers and Import weren't tested in the released app. Not yet accepted in the released app by a real new account.
@@ -48,41 +50,21 @@ invitation from the email link, which already gives them a second workspace, so 
 
 ## The flow
 
-Six short screens, then the existing Overlay conversation takes over. Every screen after the
-first can be skipped. Progress is kept in this computer's local storage, so quitting resumes on the
-same screen (the onboarding session only exists once the conversation starts).
+Progress stays on this Mac until setup finishes. A completed account skips setup on subsequent sign-ins.
 
-1. **Who is this workspace for?** *Just me* or *My team* (with a workspace name). It sets the
-   workspace's name and kind and answers the conversation's `team` question. My team leads to
-   the paid plan in step 6, because team workspaces are paid-only.
-2. **About you.** Name and photo, filled in from the account, plus what kind of work they do,
-   picked from chips with a free-text option. This answers the conversation's `name` and
-   `about` questions.
-3. **Bring your setup (desktop only).** Overlay lists what it found on this computer, grouped
-   by app, and imports only what the person ticks. Details are below.
-4. **How private threads think.** For threads that stay on this computer:
-   - Overlay offers model keys it finds in the login shell's environment (`ANTHROPIC_API_KEY`,
-     `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`) with *Use this key*. The key is
-     checked with the provider, then kept in the system keychain, the same way as in Settings →
-     Model keys.
-   - Otherwise the person can add a key, or use Overlay's models with a plan.
+1. **Who is this workspace for?** Choose Just me or name a team workspace.
+2. **About you.** Confirm your name and role. An edited display name is saved to the account.
+3. **Bring your setup.** Review and choose what to import from other AI tools.
+4. **Connect your AI.** Connect an available subscription, add an online API key, or keep a key
+   in Keychain for private threads. This is optional. New connections are personal by default.
 5. **This computer.**
    - Connect it (the existing enrollment; the free tier allows one computer).
    - Choose folders: `~/Overlay Files` is always included, and more can be added with the system
      folder dialog.
    - Optionally turn on Screen Recording and Accessibility for the screen tools.
    - Keep the computer available while the app is closed.
-6. **Pick a plan.** Free (private threads on this computer with your own keys, 100 MB of
-   storage, 50 web searches a month) or Overlay ($8 a month, including $8 of usage credit). A
-   team workspace shows only the paid plan. Paying uses the existing checkout.
-
-After step 6 the window opens the workspace, and the existing Overlay conversation continues
-from `daily`:
-
-- The name, about and team answers are already in place.
-- Instructions imported in step 3 show up in the conversation's `memories` step to review.
-- Apps (Gmail, Calendar, Slack, Notion, GitHub) stay in the conversation's `connections` step.
-  They are paid tools, so the step shows them after the plan is chosen.
+6. **Pick a plan.** Personal workspaces can start free. Team workspaces require Teams.
+   The desktop opens the app directly and sends paid checkout to the browser. No task is created.
 
 ## Bring your setup
 
@@ -93,7 +75,7 @@ own session. Contents never pass through the page.
 
 | Found on this computer | Paths (macOS; Windows and Linux equivalents in the scanner) | Becomes in Overlay |
 | --- | --- | --- |
-| Instructions | `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | Memories, extracted into facts and reviewed in the conversation's memories step |
+| Instructions | `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | Memories, reviewed in Settings |
 | Skills | `~/.claude/skills/*/SKILL.md`, `~/.codex/skills/*/SKILL.md` | Personal skills (name and description from the front matter) |
 | Subagents | `~/.claude/agents/*.md` | Creator-only agents with creature avatars; the model maps to the closest Overlay model, and tools start from the default groups |
 | Remote MCP servers | `mcpServers` with a `url` in `~/.claude.json`, Claude Desktop's `claude_desktop_config.json`, `~/.cursor/mcp.json`, `~/.gemini/settings.json`; `[mcp_servers]` in `~/.codex/config.toml` | Personal MCP servers. A header token is copied only if ticked; OAuth servers ask the person to sign in again |
@@ -116,12 +98,11 @@ person did not tick. Settings → Import (desktop only) runs the same scan again
   desktop bridge package.
 - **Web:**
   - `DesktopOnboarding` renders inside `OnboardingShell` when the desktop bridge is present
-    and `desktopSetup` is `show`.
+    and `desktopSetup` is true, or the current user is resuming a team they just created on this Mac.
   - It uses `@overlay/ui` primitives and production tokens, and reuses `useThisComputer`, the
-    model-keys bridge calls and `OnboardingPayment`'s checkout.
+    model-keys bridge calls and standard workspace billing checkout.
 - **Server:**
-  - `GET /api/v1/onboarding/session` returns `desktopSetup`, and `start` accepts a `prefill` with the `name`,
-    `about` and `team` answers from the desktop flow, so the conversation starts at `daily`.
+  - `GET /api/v1/onboarding/session` returns `desktopSetup`. Desktop finishes via `POST /api/v1/onboarding/complete`.
   - Import uses the existing create endpoints for skills, agents, MCP servers and memories,
     called by the desktop main process with idempotency keys so a retry never duplicates.
 - **Analytics:** each screen's views and completions, and import counts by kind. No names or
@@ -145,14 +126,13 @@ person did not tick. Settings → Import (desktop only) runs the same scan again
 - The scan never sends file contents or secret values to the page (checked by a bridge test
   and by recording the renderer's traffic during QA, as in private threads QA).
 - Import creates exactly the ticked items once, even when retried.
-- Free and paid paths both end in the conversation at `daily`, with the earlier answers in
-  place.
+- Free and paid paths open the workspace without starting a task or prompting for AI again.
 - Rendered in light and dark, at desktop size and the minimum window size.
 
 ## Open questions
 
 1. Should imported instructions become memories (searchable facts), or one agent instruction
-   block for the person's Chief? The plan says memories, reviewed in the conversation.
+   block for the person's Chief? The plan says memories, reviewed in Settings.
 2. Do subagents become agents, or skills? They read like agents, but most are narrow coding
    helpers.
 3. Should *My team* on the free tier be blocked, or allowed as a team of one until a second

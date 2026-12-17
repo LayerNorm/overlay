@@ -1,6 +1,8 @@
 'use client'
 
-import { useConvexAuth, useQuery } from 'convex/react'
+import { useMemo } from 'react'
+import type { FunctionReturnType } from 'convex/server'
+import { useConvexAuth, useQueries, useQuery } from 'convex/react'
 import type { AutomationDetail, AutomationRunSummary as AutomationRun, AutomationSummary } from '@overlay/app-core'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
@@ -38,4 +40,19 @@ export function useLiveAutomationRuns(automationId: string | null): AutomationRu
   return useQuery(api.automations.browse.runs, workspaceId && automationId
     ? { workspaceId, automationId: automationId as Id<'automations'> }
     : 'skip') as AutomationRun[] | undefined
+}
+
+export type EventRule = FunctionReturnType<typeof api.automations.browse.eventRules>[number]
+
+/** Keep scheduled automations usable during the web-first release while the backend catches up. */
+export function useEventRules(personal = true) {
+  const workspaceId = useAutomationWorkspace()
+  type Requests = Record<string, { query: typeof api.automations.browse.eventRules; args: { workspaceId: string } }>
+  const query = useMemo(() => {
+    const requests: Requests = {}
+    if (workspaceId && personal) requests.rules = { query: api.automations.browse.eventRules, args: { workspaceId } }
+    return requests
+  }, [workspaceId, personal])
+  const rules = useQueries(query).rules as EventRule[] | Error | undefined
+  return rules instanceof Error ? null : rules
 }
