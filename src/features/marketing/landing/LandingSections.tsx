@@ -2,11 +2,10 @@ import type { CSSProperties, ReactNode } from 'react'
 import Link from 'next/link'
 import {
   ArrowRight, CircleCheck, Clock, Cloud, FileText, Gauge, Globe, History, Lock, Plus, ShieldCheck, Smartphone, Sunrise,
-  Terminal, Users, Zap,
+  Monitor, Terminal, Users, Zap,
 } from 'lucide-react'
 import { OverlayMark } from '@/components/brand/OverlayMark'
 import { MARKETING_MCP_DOCS_URL, MARKETING_SLACK_INSTALL_PATH } from '@/shared/marketing/marketing'
-import { AppleMark } from './AppleMark'
 import { GithubMark } from './GithubMark'
 import { LandingAgent, LandingPerson, LANDING_PEOPLE, type LandingAgentId, type LandingPersonId } from './LandingAgent'
 import { LandingAppPreview } from './LandingAppPreview'
@@ -249,7 +248,7 @@ export function CloudSection() {
           <div className="art">
             <div className="plats">
               <span className="tool"><Globe className="i sm" />Web</span>
-              <span className="tool"><AppleMark />Mac</span>
+              <span className="tool"><Monitor className="i" />Desktop</span>
               <span className="tool"><LandingLogo name="slack" className="logo" />Slack</span>
               <span className="tool"><Smartphone className="i sm" />Mobile</span>
               <span className="tool"><LandingLogo name="openai" className="logo" />ChatGPT</span>
@@ -258,7 +257,7 @@ export function CloudSection() {
             </div>
           </div>
           <h3 className="h3">Every surface, one team</h3>
-          <p className="body">The web, your Mac, your phone, Slack and the AI apps you already use. <a href={MARKETING_MCP_DOCS_URL} target="_blank" rel="noopener noreferrer">Same agents, same memory.</a></p>
+          <p className="body">The web, your desktop, your phone, Slack and the AI apps you already use. <a href={MARKETING_MCP_DOCS_URL} target="_blank" rel="noopener noreferrer">Same agents, same memory.</a></p>
         </div>
         <div className="cell">
           <div className="art">

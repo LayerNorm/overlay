@@ -2,7 +2,7 @@
 import { Button } from '@overlay/ui/primitives'
 import { unstyledButton } from '@overlay/ui/control-reset'
 import Link from 'next/link'
-import { Bot, ChevronDown, Globe, Smartphone, Users, Zap, MoonStar, SunMedium, type LucideIcon } from 'lucide-react'
+import { Bot, Monitor, ChevronDown, Globe, Smartphone, Users, Zap, MoonStar, SunMedium, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { GithubMark } from './GithubMark'
 import { useLandingTheme } from '@/contexts/LandingThemeContext'
@@ -10,8 +10,7 @@ import {
   MARKETING_DISCORD_URL, MARKETING_DOCS_URL, MARKETING_GITHUB_URL, MARKETING_MCP_DOCS_URL, MARKETING_SLACK_INSTALL_PATH,
 } from '@/shared/marketing/marketing'
 import { BrandLockup } from '@/components/brand/BrandLockup'
-import { DESKTOP_DOWNLOAD_START_PATH } from '@/shared/web/latest-release'
-import { AppleMark } from './AppleMark'
+import { DESKTOP_DOWNLOAD_PATH } from '@/shared/web/latest-release'
 import { LandingAgent } from './LandingAgent'
 import { LandingLogo } from './LandingLogo'
 
@@ -45,7 +44,7 @@ function ProductMenu({ appHref }: { appHref: string }) {
   ]
   const platforms: MenuRow[] = [
     { href: appHref, icon: icon(Globe), title: 'Web', detail: 'Use Overlay in any browser' },
-    { href: DESKTOP_DOWNLOAD_START_PATH, icon: <AppleMark />, title: 'Desktop', detail: 'Overlay for Mac' },
+    { href: DESKTOP_DOWNLOAD_PATH, icon: icon(Monitor), title: 'Desktop', detail: 'Mac, Windows and Linux' },
     { href: appHref, icon: icon(Smartphone), title: 'Mobile', detail: 'Works in your phone’s browser' },
     { href: MARKETING_SLACK_INSTALL_PATH, icon: <LandingLogo name="slack" className="logo" />, title: 'Slack', detail: 'Mention @Overlay anywhere' },
     { href: MARKETING_MCP_DOCS_URL, icon: <LandingLogo name="mcp" className="logo" />, title: 'MCP', detail: 'ChatGPT, Claude and any MCP app', external: true },

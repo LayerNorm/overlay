@@ -1,9 +1,6 @@
 name: Desktop preview installers
 on:
   workflow_dispatch:
-  push:
-    branches: ['codex/desktop-win-linux']
-    paths: ['apps/desktop/**', '.github/workflows/desktop-preview.yml']
 
 permissions:
   contents: read

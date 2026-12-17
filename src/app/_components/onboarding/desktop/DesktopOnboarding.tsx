@@ -423,6 +423,7 @@ function ComputerStep({ workspaceId, onBack, onNext }: { workspaceId: string; on
 type PlanChoice = 'free' | PaidPlanTier
 
 function PlanStep({ state, onBack, onFinish }: { state: DesktopSetupState; onBack(): void; onFinish(planTier: PaidPlanTier | null, billingInitialized: boolean): Promise<void> }) {
+  const local = useDesktopBridge()?.info.capabilities.includes('localThreads')
   const team = state.forTeam
   const billing = useLiveWorkspaceBilling(state.workspaceId)
   const [plan, setPlan] = useState<PlanChoice>(team ? 'teams' : 'free')
@@ -447,7 +448,7 @@ function PlanStep({ state, onBack, onFinish }: { state: DesktopSetupState; onBac
     </Button>
   )
   return <>
-    <Heading title="Pick a plan" detail={alreadyPaid ? 'This workspace already has a plan.' : team ? `${state.workspaceName.trim() || 'Your workspace'} is a team workspace, so it needs Teams.` : 'Start free on this computer. Upgrade any time in Settings.'} />
+    <Heading title="Pick a plan" detail={alreadyPaid ? 'This workspace already has a plan.' : team ? `${state.workspaceName.trim() || 'Your workspace'} is a team workspace, so it needs Teams.` : local ? 'Start free on this computer. Upgrade any time in Settings.' : 'Start free with your own models. Cloud computers require a paid plan.'} />
     <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
       {card('free', 'Free', '$0', 'forever', ['Overlay Desktop with your own models', 'Your own ChatGPT, Claude or API key', `${FREE_PLAN_LIMIT_LABELS.storage} of storage`, `${FREE_PLAN_LIMIT_LABELS.memories} memories`, `${FREE_PLAN_LIMIT_LABELS.syncedThreads} synced threads`])}
       {card('personal', 'Personal', '$8', '/ month', ['Everything in Free', 'Your monthly amount as usage credit', 'Overlay’s models and Cloud computers', 'Gmail, Calendar, Slack, Notion and more'])}

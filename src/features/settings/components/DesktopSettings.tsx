@@ -184,7 +184,7 @@ export function DesktopSettings() {
       <DesktopSection title="About">
         <SettingsGroup>
           <DesktopRow
-            title={`Overlay for ${mac ? "Mac" : info.platform} ${info.appVersion}`}
+            title={`Overlay for ${mac ? "Mac" : info.platform === "win32" ? "Windows" : "Linux"} ${info.appVersion}`}
             description={can("updates") ? updateLabel(update) : undefined}
             control={
               can("updates") ? (

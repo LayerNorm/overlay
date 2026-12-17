@@ -161,6 +161,7 @@
 /* Hairline grid (anywhere / together / sovereignty) */
 .sl .grid3 { margin-top: 56px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--sl-line); border-left: 1px solid var(--sl-line); }
 .sl .cell { min-width: 0; border-right: 1px solid var(--sl-line); border-bottom: 1px solid var(--sl-line); padding: 28px; display: flex; flex-direction: column; }
+.sl .downloads .cell .body { flex: 1; }
 .sl .cell .art { height: 190px; border-radius: 12px; background: var(--sl-panel); display: grid; place-items: center; margin-bottom: 22px; padding: 18px; }
 .sl .plats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 320px; }
 .sl .plats .tool { white-space: nowrap; }

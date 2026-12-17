@@ -75,7 +75,7 @@ function CopyLinkButton() {
   }
   return (
     <Button variant="ghost" className={unstyledButton('btn ghost')} type="button" onClick={copy}>
-      {copied ? <Check className="i" /> : <Copy className="i" />} {copied ? 'Link copied' : 'Copy link for your Mac'}
+      {copied ? <Check className="i" /> : <Copy className="i" />} {copied ? 'Link copied' : 'Copy download page'}
     </Button>
   )
 }
@@ -95,18 +95,35 @@ function ReleaseHead({ release }: { release: LatestReleaseInfo }) {
     window.location.assign(LATEST_RELEASE_DOWNLOAD_PATH)
   }, [platform])
 
-  if (platform === 'other') {
+  if (platform === 'windows' || platform === 'linux') {
+    const windows = platform === 'windows'
+    return (
+      <MarketingPageHead
+        label="Desktop preview"
+        title={windows ? 'Overlay for Windows' : 'Overlay for Linux'}
+        lead={windows
+          ? 'Use your cloud workspace on Windows x64. This preview is unsigned, so Windows SmartScreen may show a warning.'
+          : 'Use your cloud workspace on Debian or Ubuntu x64. Sign-in requires an unlocked desktop keyring.'}
+      >
+        <div className="actions">
+          <a className="btn primary" href={windows ? windowsDownload : linuxDownload}>{windows ? 'Download EXE' : 'Download DEB'}</a>
+          <ExternalButton href={previewNotes}>Verify download <FileCheck className="i" /></ExternalButton>
+        </div>
+        <p className="meta-line">Version {previewVersion} · Manual updates · Local agents and dictation require a Mac</p>
+      </MarketingPageHead>
+    )
+  }
+  if (platform !== 'mac') {
     return (
       <MarketingPageHead
         label="Desktop"
-        title="Overlay for Mac"
-        lead="The desktop app is for Mac with Apple silicon today. Everything else in Overlay works in your browser, on any computer."
+        title="Overlay Desktop"
+        lead="Open your workspace in a dedicated app. Choose your platform below or keep working in your browser."
       >
         <div className="actions">
-          <Link className="btn primary" href={getMarketingAppHref(isAuthenticated)}>Open Overlay in your browser <ArrowRight className="i go" /></Link>
+          <Link className="btn ghost" href={getMarketingAppHref(isAuthenticated)}>Open in browser <ArrowRight className="i go" /></Link>
           <CopyLinkButton />
         </div>
-        <p className="meta-line">{releaseLine(release, false)}</p>
       </MarketingPageHead>
     )
   }
@@ -163,6 +180,50 @@ function UnavailableHead({ downloadsEnabled, releaseError, loading }: { download
   )
 }
 
+const previewVersion = '0.13.1-preview.1'
+const previewTag = `desktop-v${previewVersion}`
+const previewRoot = `${RELEASES_URL}/download/${previewTag}/Overlay-${previewVersion}`
+
+const windowsDownload = `${previewRoot}-windows-x64.exe`
+const linuxDownload = `${previewRoot}-linux-amd64.deb`
+const previewNotes = `${RELEASES_URL}/tag/${previewTag}`
+
+function PlatformDownloads({ release }: { release: LatestReleaseInfo | null }) {
+  const platform = useVisitorPlatform()
+  return (
+    <section className="sec">
+      <div className="head">
+        <h2 className="h2">Choose your download</h2>
+        <p className="lead">Windows and Linux previews support cloud workspaces. Install updates manually. Local agents, private threads and dictation are available on Mac.</p>
+      </div>
+      <div className="grid3 downloads">
+        <div className="cell">
+          <h3 className="h3">macOS</h3>
+          <p className="body">Apple silicon · M1 or later</p>
+          <div className="actions left">
+            <a className="btn ghost" href={release ? LATEST_RELEASE_DOWNLOAD_PATH : `${RELEASES_URL}/latest`}><AppleMark /> {release ? 'Download DMG' : 'Mac releases'}</a>
+          </div>
+        </div>
+        <div className="cell">
+          <h3 className="h3">Windows · Preview</h3>
+          <p className="body">Windows x64. This installer is unsigned and may trigger a SmartScreen warning.</p>
+          <div className="actions left">
+            <a className={platform === 'windows' ? 'btn primary' : 'btn ghost'} href={windowsDownload}>Download EXE</a>
+          </div>
+        </div>
+        <div className="cell">
+          <h3 className="h3">Linux · Preview</h3>
+          <p className="body">Debian or Ubuntu x64. Sign-in requires an unlocked desktop keyring.</p>
+          <div className="actions left">
+            <a className={platform === 'linux' ? 'btn primary' : 'btn ghost'} href={linuxDownload}>Download DEB</a>
+          </div>
+        </div>
+      </div>
+      <p className="meta-line"><a href={previewNotes}>Preview {previewVersion} · Installation, checksums and build provenance <ArrowUpRight className="i" /></a></p>
+    </section>
+  )
+}
+
 function InstallSteps({ fileName }: { fileName: string }) {
   return (
     <section className="sec">
@@ -208,7 +269,8 @@ export function DesktopDownloadPage({ downloadsEnabled, release, releaseError, l
           ? <ReleaseHead release={offered} />
           : <UnavailableHead downloadsEnabled={downloadsEnabled} releaseError={releaseError} loading={loading} />}
 
-        {offered && platform !== 'other' ? <InstallSteps fileName={offered.fileName} /> : null}
+        {downloadsEnabled && !loading && <PlatformDownloads release={offered} />}
+        {offered && platform === 'mac' ? <InstallSteps fileName={offered.fileName} /> : null}
 
         <section className="sec">
           <div className="split">
@@ -221,7 +283,7 @@ export function DesktopDownloadPage({ downloadsEnabled, release, releaseError, l
               <DetailRow href="/privacy" icon={<Shield className="i" />} label="Privacy policy" />
               <DetailRow href={DESKTOP_SOURCE_URL} icon={<GithubMark />} label="Source repository" />
               {offered ? (
-                <DetailRow href={`${RELEASES_URL}/latest`} icon={<FileCheck className="i" />} label="Checksums and provenance" />
+                <DetailRow href={`${RELEASES_URL}/latest`} icon={<FileCheck className="i" />} label="Mac checksums and provenance" />
               ) : null}
             </div>
           </div>

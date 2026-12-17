@@ -6,7 +6,7 @@
 
 Give agents real jobs, see what they're doing, and step in when they need you.
 
-[**Open Overlay**](https://overlay.works) &nbsp;·&nbsp; [**Download for Mac**](https://overlay.works/download) &nbsp;·&nbsp; [Docs](https://overlay.works/docs) &nbsp;·&nbsp; [Self-host](#self-host) &nbsp;·&nbsp; [Discord](https://discord.gg/cag4HPkU6Z)
+[**Open Overlay**](https://overlay.works) &nbsp;·&nbsp; [**Download for desktop**](https://overlay.works/download) &nbsp;·&nbsp; [Docs](https://overlay.works/docs) &nbsp;·&nbsp; [Self-host](#self-host) &nbsp;·&nbsp; [Discord](https://discord.gg/cag4HPkU6Z)
 
 <sub>Source-available · Free for personal use and small teams ([limits](#license)) · Mac app needs Apple silicon</sub>
 
