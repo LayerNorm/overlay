@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents keep their existing recurring-work guidance and use event discovery for inbox requests when available.
+
 - Agents can discover events across connected apps through Composio. Once webhook delivery is configured, paid personal agents can save unsent replies to new Gmail inbox messages after one approval.
 
 - Code Mode approvals now show a compact, scrollable preview with the language and line count. Expand it to review long lines without losing your place in the conversation.
