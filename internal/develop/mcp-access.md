@@ -131,3 +131,5 @@ The person's enabled Overlay skills are offered as MCP prompts (`prompts/list`, 
 ## Verifying
 
 `mcpGrants` Convex tests, `McpAccessService`, token, and access-level unit tests cover the rules above. Live checks against a dev backend: the full flow with the official `@modelcontextprotocol/sdk` client (discovery, registration, PKCE, refresh after a 401, tool calls), read/write/everything tool lists, real note/file/memory tool calls, revocation, and Claude Code on a Boat machine reporting the server connected over a public tunnel.
+
+Code Mode stays in native Overlay agent threads because each program requires approval in the thread. Outside apps and connected agents receive no Code Mode grant at any MCP access level.

@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- MCP access levels exclude Code Mode so every sandbox run goes through the agent thread’s program review.
+
 - Workspace agents can choose Code Mode automatically for public tasks. It defaults on in Tools, and you review each program before it runs in a fresh internet-connected Boat or E2B sandbox.
 
 - The video tool test now checks that a failed save returns both the failure code and the explanation.

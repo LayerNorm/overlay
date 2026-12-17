@@ -39,7 +39,7 @@ test('outside apps: every exposed group reaches the client at Everything, and no
   }
 })
 
-test('connected agents: the only tools withheld are the computer group, the UI tool that needs Overlay\'s chat, and the Chief-only assignment resolution', () => {
+test('connected agents withhold native-only groups and conversation-bound tools', () => {
   const computer = AGENT_TOOL_GROUPS.find((group) => group.id === 'computer')!
   for (const id of computer.toolIds) assert.ok(HARNESS_WITHHELD_TOOL_IDS.has(id), `${id} should be withheld from connected agents`)
   assert.ok(HARNESS_WITHHELD_TOOL_IDS.has('present_generated_ui'))
@@ -49,8 +49,8 @@ test('connected agents: the only tools withheld are the computer group, the UI t
     && id !== 'present_generated_ui' && id !== 'resolve_assignment' && id !== 'chrome_browser')
   assert.deepEqual(otherWithheld, [], 'a new withheld tool needs a reason in MCP_GROUP_COVERAGE')
   for (const [group, entry] of Object.entries(MCP_GROUP_COVERAGE.connectedAgents)) {
-    // These stay with Overlay's own threads: the cloud machine, and the person's own computer and browser.
-    if (group !== 'computer' && group !== 'local_computer' && group !== 'browser') assert.equal(entry.exposed, true, `${group} should reach connected agents`)
+    const nativeOnly = ['computer', 'local_computer', 'browser', 'code_mode']
+    assert.equal(entry.exposed, !nativeOnly.includes(group), group)
   }
 })
 
