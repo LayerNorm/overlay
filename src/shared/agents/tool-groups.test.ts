@@ -230,3 +230,19 @@ test('Data and APIs is its own group, granted to new agents and offered at the E
     assert.ok(!mcpToolGrantFor('read').includes(id), id)
   }
 })
+
+test('Code Mode defaults on for new and legacy default agents and respects explicit settings', () => {
+  const defaults = new Set(DEFAULT_AGENT_TOOL_GROUP_IDS)
+  const ids = toolIdsForEnabledGroups(defaults)
+  const legacy = ids.filter(id => id !== 'capability:code_mode')
+  assert.ok(agentToolCapabilities(ids).has('code_mode'))
+  assert.ok(enabledAgentToolGroupIds(legacy).has('code_mode'))
+  assert.ok(enabledAgentToolGroupIds([], true).has('code_mode'))
+  assert.equal(enabledAgentToolGroupIds(toolIdsForEnabledGroups(new Set()), true).size, 0)
+  assert.ok(!enabledAgentToolGroupIds(['capability:web_search']).has('code_mode'))
+  defaults.delete('code_mode')
+  const saved = normalizeAgentToolGrant(toolIdsForEnabledGroups(defaults))
+  assert.deepEqual(enabledAgentToolGroupIds(saved), defaults)
+  assert.ok(!agentToolCapabilities(saved).has('code_mode'))
+  assert.deepEqual(overlayToolIdsFromGrant(saved), overlayToolIdsFromGrant(ids))
+})

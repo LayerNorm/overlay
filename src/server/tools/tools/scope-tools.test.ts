@@ -135,7 +135,7 @@ test('a video the route refuses to start is reported as failed, not pending', as
   const { executeGenerateVideo } = await import('./overlay-executes')
   const reply = () => new Response('data: {"type":"error","error":"save_failed","message":"Could not create the output record."}\n\n')
   const { result } = await recording(() => executeGenerateVideo(alone, { prompt: 'a cat' }), reply)
-  assert.deepEqual(result, { success: false, status: 'failed', error: 'Could not create the output record.' })
+  assert.deepEqual(result, { success: false, status: 'failed', code: 'save_failed', error: 'Could not create the output record.' })
 })
 
 test('archived skills and automations can be listed to restore, and a room sees only archived Workspace ones', async () => {

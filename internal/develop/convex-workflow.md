@@ -1070,3 +1070,9 @@ fails closed outside a PR Preview and emits 16 fixed Unicode chunks only; it
 does not call users, models, Convex, billing or harness code. An exact-deployment
 SDK start/readback verifies only healthy synthetic stream delivery and completion
 on that Preview. It does not establish the original timeout's cause or resolution.
+
+## Composio inbox events
+
+After deploying the matching app and Convex functions, create one project-level [Composio V3 subscription](https://docs.composio.dev/docs/setting-up-triggers/subscribing-to-events) for `composio.trigger.message` targeting the deployment's Convex HTTP site at `/events/composio`. Save its signing secret as `COMPOSIO_WEBHOOK_SECRET` on that Convex deployment only. The app uses the existing Composio project key. Gmail needs permission to read the thread and create drafts. Use separate projects and isolated mailboxes for testing. Never forward production mail to a preview.
+
+Without the signing secret activation fails closed. A configured secret alone cannot prove delivery. Test a signed receipt, the owner-authenticated callback, an editable draft in the original thread and a pause before announcing availability. Inspect states via the agent. Queued work retries on callback failure, expired running leases recover and ambiguous writes stop for review. Pause active rules before removing the subscription.

@@ -948,3 +948,15 @@ After a completed reply, an empty chat composer can show one inline follow-up at
 ## Media prices
 
 The picker and Settings use shared catalog price rows. Show provider USD per image, second, clip or million tokens, with ranges for tiers and a separate configured usage markup. Keep unavailable models visible and explain missing prices or incompatible video modes on hover.
+
+## Local thread notice
+
+SyncedThreadCopy keeps the notice within the 896px reading column with 12–16px minimum gutters. Use the container width for the stacked action.
+
+## Public program approvals
+
+Name internet access in the approval title. Keep the complete language and source visible in the existing expandable details, including escaped invisible characters. Never substitute a model summary for the exact program.
+
+## Code Mode in agent Tools
+
+Show Code Mode alongside Web search in the agent tool list. The toggle lets the agent propose public programs. Each approval opens a scrollable monospace preview with the language and line count, including in Auto mode. Keep the internet warning and decisions outside the scroll area. Expand wraps long lines and uses up to 60% of the viewport height.

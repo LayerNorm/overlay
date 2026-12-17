@@ -516,8 +516,11 @@ export class FileService {
    * The stored bytes of a file this person may read, for copying it onto a computer. Convex only returns readable
    * files, and the object must belong to the file's owner. Null when the file keeps no stored object.
    */
-  async readFileBytes(args: { fileId: string; userId: string; maximumBytes?: number }): Promise<Uint8Array | null> {
-    const file = await this.deps.repository.getFile({ fileId: args.fileId, userId: args.userId })
+  async readFileBytes(args: { fileId: string; userId: string; workspaceId?: string; maximumBytes?: number }): Promise<Uint8Array | null> {
+    const file = await this.deps.repository.getFile({
+      fileId: args.fileId, userId: args.userId, ...(args.workspaceId !== undefined ? { workspaceId: args.workspaceId } : {}),
+    })
+    if (args.maximumBytes && typeof file?.sizeBytes === 'number' && file.sizeBytes > args.maximumBytes) return null
     if (!file) serviceError({ error: 'Not found' }, 404)
     const owner = typeof file.userId === 'string' ? file.userId : null
     if (!owner || typeof file.r2Key !== 'string' || !isOwnedStorageKey(owner, file.r2Key)) return null

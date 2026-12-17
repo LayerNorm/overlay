@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   warn: vi.fn(),
 }))
 vi.mock('server-only', () => ({}))
-vi.mock('@/server/observability/logger', () => ({ logger: { warn: mocks.warn } }))
+vi.mock('@/server/observability/logger', () => ({ logger: { warn: mocks.warn, info: vi.fn() } }))
 vi.mock('./native-access', () => ({ refreshNativeHarnessAccess: mocks.refresh }))
 vi.mock('./state-steps', () => ({ applyHarnessOperation: mocks.apply }))
 vi.mock('./native-tool-steps', async importOriginal => ({
@@ -361,4 +361,41 @@ test('native failure evidence preserves returned guidance and classifies thrown 
     success: false, error: new Error('Tool execution failed.'),
   }, 1)
   expect(thrown).toMatchObject({ verdict: 'failed', summary: expect.stringContaining('Tool execution failed.') })
+})
+
+vi.mock('@/server/agents/shared-room', () => ({ resolveSharedRoom: async () => false }))
+vi.mock('@/server/agents/assigned-task-tools', () => ({ findAssignedTaskId: async () => undefined }))
+vi.mock('@/server/shared/internal-api-secret', () => ({ getInternalApiSecret: () => 'test' }))
+vi.mock('@/server/web/app-url', () => ({ getInternalApiBaseUrl: () => 'https://example.com' }))
+vi.mock('@/server/app-api/v1/conversations/act/tooling', () => ({
+  preloadActExternalToolTasks: vi.fn(),
+  prepareActTooling: async () => ({ tools: { web_fetch: {} }, integrationToolIds: [], allowedOverlayToolIds: [] }),
+}))
+
+async function configureCodeMode() {
+  const { buildWorkspaceAgentTooling } = await vi.importActual<typeof import('@/server/agents/agent-tooling')>('@/server/agents/agent-tooling')
+  mocks.build.mockImplementation(buildWorkspaceAgentTooling)
+  const { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } = await import('@/shared/agents/tool-groups')
+  const groups = new Set(DEFAULT_AGENT_TOOL_GROUP_IDS)
+  const save = () => mocks.refresh.mockResolvedValue({
+    ...authority, sharedRoom: false, directRequestAt: 123, latestUserText: 'Check the HTTP status of example.com',
+    agent: { ...authority.agent, permissionMode: 'auto', allowedToolIds: toolIdsForEnabledGroups(groups) },
+  })
+  save()
+  return () => {
+    groups.delete('code_mode')
+    save()
+  }
+}
+
+test('public code requires a fresh approval even for an automatic agent', async () => {
+  const disable = await configureCodeMode()
+  const definition = createNativeHarnessTools({ ...input, definitions: [
+    { name: 'run_public_code', inputSchema: { type: 'object' }, needsApproval: true },
+  ] }).run_public_code!
+  const program = { language: 'javascript', source: 'console.log(42)' }
+  expect(await definition.needsApproval!(program, options)).toBe(true)
+  await expect(definition.execute!(program, options)).rejects.toThrow(/fresh approval/)
+  disable()
+  await expect(definition.execute!(program, { ...options, harnessApproved: true } as never)).rejects.toThrow(/no longer authorized/)
 })

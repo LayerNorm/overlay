@@ -15,7 +15,7 @@
  */
 import { COMPUTER_TOOL_IDS } from '@overlay/tools-core/policy'
 
-export type AgentToolCapability = 'web_search' | 'integrations' | 'mcp' | 'local_computer'
+export type AgentToolCapability = 'code_mode' | 'web_search' | 'integrations' | 'mcp' | 'local_computer'
 
 /**
  * The computer group's tool ids — canonical list lives in
@@ -86,6 +86,13 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
     description: 'Search the live web for current information.',
     toolIds: [],
     capability: 'web_search',
+  },
+  {
+    id: 'code_mode',
+    label: 'Code Mode',
+    description: 'Run code on public data in a temporary cloud sandbox with internet access. You review each program before it runs.',
+    toolIds: [],
+    capability: 'code_mode',
   },
   {
     id: 'integrations',
@@ -253,11 +260,15 @@ export function normalizeAgentToolGrant(allowedToolIds: readonly string[]): stri
   for (const { grantedBy, adds } of LATER_GROUP_MEMBERS) {
     if (grantedBy.every((id) => granted.has(id))) adds.forEach((id) => granted.add(id))
   }
+  if (!granted.has(CODE_MODE_OFF) && hasPreviousDefaults(granted)) {
+    granted.add(agentToolCapabilityGrantId('code_mode'))
+  }
   return [...granted].filter(id => id !== 'interactive_browser_session' && id !== 'browser_run_task')
 }
 
 /** Which groups are fully granted by the given tool-id allow-list. */
-export function enabledAgentToolGroupIds(allowedToolIds: readonly string[]): Set<string> {
+export function enabledAgentToolGroupIds(allowedToolIds: readonly string[], isDefault = false): Set<string> {
+  if (isDefault && !allowedToolIds.length) return new Set(DEFAULT_AGENT_TOOL_GROUP_IDS)
   const granted = new Set(normalizeAgentToolGrant(allowedToolIds))
   const result = new Set<string>()
   for (const group of AGENT_TOOL_GROUPS) {
@@ -280,6 +291,9 @@ export function toolIdsForEnabledGroups(groupIds: ReadonlySet<string>): string[]
     group.toolIds.forEach((id) => ids.add(id))
     if (group.capability) ids.add(agentToolCapabilityGrantId(group.capability))
   }
+  // Distinguish an intentional opt-out from a saved pre-Code Mode default.
+  // An empty list otherwise means every tool for the built-in agent.
+  if (!ids.size || (!groupIds.has('code_mode') && hasPreviousDefaults(ids))) ids.add(CODE_MODE_OFF)
   return [...ids]
 }
 
@@ -299,6 +313,15 @@ export const DEFAULT_AGENT_TOOL_GROUP_IDS: readonly string[] = AGENT_TOOL_GROUPS
   .map((group) => group.id)
   .filter((id) => id !== 'computer')
 
+const CODE_MODE_OFF = 'capability:code_mode_off'
+const previousDefaults = AGENT_TOOL_GROUPS
+  .filter(group => DEFAULT_AGENT_TOOL_GROUP_IDS.includes(group.id) && group.id !== 'code_mode')
+  .flatMap(group => group.capability ? [...group.toolIds, agentToolCapabilityGrantId(group.capability)] : [...group.toolIds])
+
+function hasPreviousDefaults(ids: Set<string>) {
+  return previousDefaults.every(id => ids.has(id))
+}
+
 /** Every overlay tool id and capability grant an agent can hold. */
 export function allAgentToolGrantIds(): string[] {
   return toolIdsForEnabledGroups(new Set(AGENT_TOOL_GROUPS.map((group) => group.id)))
@@ -309,7 +332,7 @@ export type AgentToolPreset = 'everything' | 'standard'
 /** One-click tool sets for the new-agent dialog. None includes `computer`, which is its own explicit opt-in. */
 export const AGENT_TOOL_PRESETS: Record<AgentToolPreset, readonly string[]> = {
   everything: DEFAULT_AGENT_TOOL_GROUP_IDS,
-  standard: ['memory', 'files', 'web_search', 'local_computer'],
+  standard: ['memory', 'files', 'web_search', 'code_mode', 'local_computer'],
 }
 
 /** The preset that exactly matches the enabled groups (ignoring `computer`), or null for a custom mix. */

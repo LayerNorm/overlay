@@ -69,6 +69,7 @@ export type FileListPage = {
 export interface FileRepository {
   readonly storageCleanupMode: 'immediate' | 'durable'
   getFile(args: {
+    workspaceId?: string
     accessToken?: string
     fileId: string
     userId: string

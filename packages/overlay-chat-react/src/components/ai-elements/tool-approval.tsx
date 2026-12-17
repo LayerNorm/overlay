@@ -1,7 +1,7 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { Check, X } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { Check, Minimize2, Maximize2, X } from 'lucide-react'
 import { describeToolApproval, type ToolApprovalDescription } from '@overlay/chat-core'
 import {
   Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle,
@@ -27,6 +27,7 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
   onDecide?(id: string, approved: boolean): void
   className?: string
 }) {
+  const reviewCode = requests.some(request => request.toolName === 'run_public_code')
   const several = requests.length > 1
   const described = requests.map((request) => ({ id: request.id, ...describeToolApproval(request.toolName, request.input) }))
   const label = several ? `Approve ${requests.length} actions?` : `${described[0]?.title ?? 'Continue'}?`
@@ -43,17 +44,19 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
       </span>
     )
   return (
-    <div data-slot="tool-approval" role="group" aria-label={label} className={`w-full pr-1 ${className ?? ''}`}>
+    <div data-slot="tool-approval" role="group" aria-label={label} className={`min-w-0 w-full pr-1 ${className ?? ''}`}>
       <ApprovalRow
-        key={several ? 'several' : described[0]?.id}
+        key={several ? (reviewCode ? 'programs' : 'several') : described[0]?.id}
         label={label}
         emphasized
+        defaultOpen={reviewCode}
         actions={decision}
         content={several ? (
           <Trace className="gap-1">
             {described.map((request) => (
               <ApprovalRow
                 key={request.id}
+                defaultOpen={request.program !== undefined}
                 label={request.title}
                 content={approvalContent(request)}
                 actions={onDecide && !status
@@ -84,8 +87,9 @@ function DecideOne({ request, disabled, onDecide }: {
 }
 
 /** A tool row with its decision beside it. The buttons stay outside the trigger, so they never open the row. */
-function ApprovalRow({ label, emphasized = false, actions, content }: {
+function ApprovalRow({ label, defaultOpen = false, emphasized = false, actions, content }: {
   label: string
+  defaultOpen?: boolean
   emphasized?: boolean
   actions: ReactNode
   content: ReactNode
@@ -96,7 +100,7 @@ function ApprovalRow({ label, emphasized = false, actions, content }: {
     </TraceLine>
   )
   return (
-    <TraceCollapsible>
+    <TraceCollapsible defaultOpen={defaultOpen}>
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
         {content ? <TraceCollapsibleTrigger>{title}</TraceCollapsibleTrigger> : title}
         {actions}
@@ -106,11 +110,34 @@ function ApprovalRow({ label, emphasized = false, actions, content }: {
   )
 }
 
+function ProgramPreview({ language, source }: NonNullable<ToolApprovalDescription['program']>) {
+  const [expanded, setExpanded] = useState(false)
+  const id = useId()
+  const lines = source.split('\n').length - Number(source.endsWith('\n'))
+  const name = language === 'javascript' ? 'JavaScript' : language === 'typescript' ? 'TypeScript' : language === 'python' ? 'Python' : language
+  return (
+    <div className="min-w-0 overflow-hidden rounded-xl border border-(--border) bg-(--surface-subtle)">
+      <div className="flex items-center gap-2 border-b border-(--border) px-3 py-1">
+        <span className="min-w-0 font-medium text-(--foreground) [overflow-wrap:anywhere]">{name}</span>
+        <span className="shrink-0">{lines} {lines === 1 ? 'line' : 'lines'}</span>
+        <Button type="button" variant="ghost" className="ml-auto h-6 gap-1.5 px-1.5 text-xs"
+          aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+          {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          {expanded ? 'Compact' : 'Expand'}
+        </Button>
+      </div>
+      <pre id={id} tabIndex={0} aria-label="Program source" dir="ltr"
+        className={`m-0 overflow-auto overscroll-contain bg-transparent px-3 py-2 font-mono text-xs leading-5 text-(--foreground) [tab-size:4] focus-visible:outline-offset-[-2px] ${expanded ? 'max-h-[60vh] whitespace-pre-wrap [overflow-wrap:anywhere]' : 'max-h-34 whitespace-pre [overflow-wrap:normal]'}`}><code>{source}</code></pre>
+    </div>
+  )
+}
+
 /** Everything the tool will receive, whole; null when it receives nothing. */
-function approvalContent({ code, details }: ToolApprovalDescription): ReactNode {
-  if (code === undefined && details.length === 0) return null
+function approvalContent({ code, details, program }: ToolApprovalDescription): ReactNode {
+  if (!program && code === undefined && details.length === 0) return null
   return (
     <div dir="ltr" className="flex max-w-2xl flex-col gap-1.5 text-xs leading-5 text-(--muted)">
+      {program && <ProgramPreview {...program} />}
       {code === undefined ? null : (
         <pre className="m-0 whitespace-pre-wrap bg-transparent p-0 font-mono text-xs leading-5 [overflow-wrap:anywhere]">{code}</pre>
       )}

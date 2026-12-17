@@ -914,6 +914,7 @@ export async function executeGenerateImage(
       const err = await res.json().catch((_error) => ({ message: 'Unknown error' }))
       return {
         success: false,
+        code: (err as { error?: string }).error,
         error: (err as { message?: string }).message ?? 'Image generation failed',
       }
     }
@@ -1007,6 +1008,7 @@ export async function executeGenerateVideo(
               success: false,
               status: 'failed',
               outputId: outputId ?? (event.outputId as string),
+              code: event.code,
               error: event.error,
             }
           } else if (event.type === 'error') {
@@ -1014,6 +1016,7 @@ export async function executeGenerateVideo(
             return {
               success: false,
               status: 'failed',
+              code: event.error,
               error: (event.message as string | undefined) ?? (event.error as string | undefined) ?? 'Video generation failed',
             }
           }

@@ -149,22 +149,7 @@ export function scheduleMediaGenerationUpgradeFailure({
 }
 
 export function runImageGenerationBatch(params: RunImageGenerationBatchParams) {
-  const request = async () => {
-    if (params.imageUrl?.startsWith('/api/v1/files/')) {
-      const response = await fetch(params.imageUrl)
-      if (!response.ok) throw new Error('Unable to load the previous image.')
-      const blob = await response.blob()
-      const imageUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(new Error('Unable to read the previous image.'))
-        reader.readAsDataURL(blob)
-      })
-      return overlayAppClient.chat.generateImageResponse(buildImageGenerationRequestBody({ ...params, imageUrl }))
-    }
-    return overlayAppClient.chat.generateImageResponse(buildImageGenerationRequestBody(params))
-  }
-  void request()
+  void overlayAppClient.chat.generateImageResponse(buildImageGenerationRequestBody(params))
     .then(async (res) => {
         if (!res.ok) {
           const err = await res.json().catch(() => ({ message: 'Generation failed' }))

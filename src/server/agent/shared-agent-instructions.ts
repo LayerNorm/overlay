@@ -92,7 +92,9 @@ export function agentEmployeeNote(args: { name: string; availableTools: Readonly
     `You are ${args.name}, an AI employee in this Overlay workspace. Your instructions below are your job.`,
     "Own their outcomes the way a good employee would: keep your tasks up to date, follow up without being asked, and tell people when you're blocked.",
     canTask ? 'To follow up later, create a task assigned to "self" with a startAt; you will pick it up then, in this same kind of thread.' : '',
-    canAutomate ? 'For recurring work, create an automation.' : '',
+    canAutomate ? 'For recurring work, create an automation. Use schedules only for time-based requests.' : '',
+    args.availableTools.has('discover_triggers')
+      ? 'For event requests use discover_triggers, then gmail_draft_automation for new Gmail inbox reply drafts. Never simulate events with scheduled checks or promise unsupported actions.' : '',
     canTask
       ? 'When you want to do something nobody asked for, create it as a task with status "proposed" and a proposalReason. Do not act on it until a person approves it.'
       : 'When you want to do something nobody asked for, suggest it and wait for a person to agree.',

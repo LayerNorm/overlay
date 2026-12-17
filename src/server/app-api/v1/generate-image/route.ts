@@ -15,6 +15,7 @@ import { checkGlobalR2Budget, R2GlobalBudgetError } from '@/server/storage/r2-bu
 import { deleteObject } from '@/server/storage/object-store'
 import { GenerateImageRequest } from '@/shared/schemas/chat'
 import { isPaidPlan } from '@/server/billing/billing-runtime'
+import { resolveMediaImage } from '@/server/app-api/v1/media-reference'
 import { mediaFailure, recordMediaUsage } from '@/server/outputs/media-generation'
 import { DEFAULT_IMAGE_MODEL_ID } from '@/shared/ai/gateway/model-types'
 
@@ -62,10 +63,6 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
       )
     }
 
-    // ── Build reference image for editing (if provided) ──────────────────────
-    // Accept data URLs (base64) or plain https URLs
-    const referenceImage: string | undefined = imageUrl || undefined
-
     if (modelId && !authorizedModelIds.image.has(modelId)) {
       return NextResponse.json(
         {
@@ -96,6 +93,9 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     }
     currentEntitlements = check.entitlements
 
+    const reference = imageUrl ? await resolveMediaImage(imageUrl, request.nextUrl.origin, auth.userId, workspaceId) : null
+    if (reference && 'error' in reference) return NextResponse.json(reference, { status: 400 })
+    const referenceImage = reference?.image
     const userId = auth.userId
     const outputId = temporaryChat ? null : await outputService.create({
       userId, workspaceId, type: 'image', source: 'image_generation', status: 'pending',
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
       logger.warn('[media] Image provider failed', { modelId: finalModelId, outputId, ...failure })
       if (outputId) await outputService.update({ userId, outputId, status: 'failed', errorMessage: failure.message })
         .catch((_error) => logger.error('[media] Could not mark failed image', { outputId }))
-      return NextResponse.json({ error: 'generation_failed', message: failure.message }, { status: failure.status })
+      return NextResponse.json({ error: failure.code, message: failure.message }, { status: failure.status })
     }
     const imageBase64 = result.image.base64
     const mimeType = /^image\/(png|jpeg|webp|avif|gif)$/.test(result.image.mediaType) ? result.image.mediaType : 'image/png'

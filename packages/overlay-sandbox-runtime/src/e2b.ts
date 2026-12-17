@@ -132,8 +132,9 @@ export class E2BSandboxRuntime implements SandboxRuntime {
       envs: request.environment ?? {},
       metadata: { ...(request.metadata ?? {}), overlay: 'true', overlayName: request.name, ...(request.allocationKey ? { overlayAllocationKey: request.allocationKey } : {}) },
       allowInternetAccess: request.networkPolicy.mode !== 'deny_all',
-      // A sandbox that reaches its timeout is paused, not destroyed: its disk is a machine's whole state.
-      lifecycle: { onTimeout: 'pause', autoResume: false },
+      // Only persistent machines retain their disk on timeout.
+      lifecycle: request.persistent ? { onTimeout: 'pause', autoResume: false } : { onTimeout: 'kill' },
+      ...(!request.persistent ? { network: { allowPublicTraffic: false } } : {}),
     })
     await request.onAllocated?.(handle.sandboxId)
     return new E2BSandbox(this, handle.sandboxId, request.name, handle, request.environment ?? {})

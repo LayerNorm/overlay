@@ -223,3 +223,14 @@ export const runAutomation = internalAction({
     return null
   },
 })
+
+// Reuse the scheduler's signed, owner-bound callback. Never put email content into the scheduled job.
+export const runEvent = internalAction({
+  args: { ownerId: v.string(), id: v.id('automationEventDeliveries') },
+  returns: v.null(),
+  handler: async (ctx, { ownerId, id }) => {
+    const ok = await postRunToApp(ownerId, 'event:' + id).then(response => response.ok, () => false)
+    if (!ok) await ctx.runMutation(internal.automations.events.recover, { id })
+    return null
+  },
+})

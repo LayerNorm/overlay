@@ -35,6 +35,15 @@ export async function POST(request: NextRequest, context?: AppApiRouteContext) {
     }
 
     const body = await request.json().catch((_error) => ({})) as { runId?: string }
+    const eventId = body.runId ?? context.parsedJson.runId
+    if (typeof eventId === 'string' && eventId.startsWith('event:')) {
+      try {
+        const { dispatchEvent } = await import('@/server/automations/event-runner')
+        return NextResponse.json(await dispatchEvent(serviceAuth.userId, eventId.slice(6)))
+      } catch (_error) {
+        return NextResponse.json({ error: 'Event processing failed' }, { status: 502 })
+      }
+    }
     // Scheduler-claimed runs post their instructions into the automation's
     // thread, the same as Run now. Once the thread's turn ends, the scheduler
     // calls again and the run settles from that turn's outcome.

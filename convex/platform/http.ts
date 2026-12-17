@@ -4,7 +4,10 @@ import type { DataModel } from '../_generated/dataModel'
 import { registerRoutes } from '@convex-dev/stripe'
 import type Stripe from 'stripe'
 
+import { composio } from '../automations/eventReceiver'
+
 const http = httpRouter()
+http.route({ path: '/events/composio', method: 'POST', handler: composio })
 
 type BillingEventCtx = Pick<GenericActionCtx<DataModel>, 'runQuery' | 'runMutation' | 'runAction'>
 

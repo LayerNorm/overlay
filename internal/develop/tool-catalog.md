@@ -363,3 +363,23 @@ Load the gateway catalog before building media schemas. The language model adapt
 ## Media follow-ups
 
 For Codex subscriptions, media requests constrain tool choice to the current functions while respecting narrower choices. Follow-ups use the same Overlay tools. A provider-executed request cannot be replayed as a function.
+
+## Media follow-ups
+
+Use the saved image link as imageUrl for animate_image. Preserve the returned error code and explanation. Distinguish missing_media, response_invalid, provider_url_rejected and reference_unavailable. Check Outputs before repeating any paid call with uncertain delivery.
+
+## Public Code Mode
+
+Agents can choose `run_public_code` alongside their normal tools for public API reads and computation. Configure a [sandbox provider](./e2b-sandbox.md#disposable-public-runs). Code Mode defaults on for new agents and existing agents with the full previous defaults. Narrow grants stay narrow. Toggle Code Mode in the agent’s Tools settings. An explicit opt-out survives saving and reloading.
+
+Use a direct request in an unshared paid cloud agent thread without attached items or task assignments. The workspace must permit web access. The agent’s Web search toggle is separate. The native harness rechecks current grants and requires a fresh approval for each exact program even in Auto mode.
+
+Read the whole program before approving. A program can make arbitrary internet requests, including writes. Never approve secrets, private context, authenticated calls or sensitive data. The model may include earlier context in source. The sandbox receives only source, has no Overlay tool channel and returns untrusted text. A useful smoke test is a public HTTP status check followed by a second request to confirm that temporary files disappeared.
+
+## Gmail event automations
+
+In an unshared paid agent thread, enable both integrations and automations. Ask “Whenever I receive a new Gmail email, draft a reply.” The native agent uses `discover_triggers` with an app slug and optional cursor to read Composio’s live catalog. Discovery does not grant execution. Only the incoming Gmail trigger has a supported effect. The agent must identify the mailbox before requesting approval and offer connection help if missing. The personal workspace owner approves the exact `gmail_draft_automation` inputs even in Auto mode.
+
+One rule per private connection can be enabled, replaced or paused from the same agent. Ask it to check the rule to see the latest five delivery states. A new approval starts a new revision. Pausing stops new claims locally even when remote disable fails. Already submitted drafts stay in Gmail. Scheduled automations and their UI are separate.
+
+The worker reads the latest qualifying message in the original thread. Only the subject, bounded text and approved preferences go to the agent's configured model. This uses normal background model policy and billing. The call has no tools or memory. Gmail supplies the server-validated recipient and reply headers. An existing draft, ambiguous sender, changed Reply-To, stale conversation or uncertain write needs review. Never retry a write by hand without checking Gmail. See [setup](convex-workflow.md#composio-inbox-events) and [rollout](../plans/GMAIL_EVENT_AUTOMATIONS.md).

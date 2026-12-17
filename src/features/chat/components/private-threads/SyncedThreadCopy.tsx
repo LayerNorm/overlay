@@ -129,16 +129,16 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
                   : null}
               </div>
             </div>
-            <div className="mx-auto w-full max-w-[896px] px-3 pb-5 pt-2 lg:px-0">
-              <div role="note" className="flex items-center gap-3 rounded-2xl border border-(--border) bg-(--surface-subtle) px-4 py-3">
+            <div className="@container w-full min-w-0 shrink-0 px-3 pb-5 pt-2 sm:px-4">
+              <div role="note" className="mx-auto flex max-w-4xl flex-wrap items-center gap-3 rounded-2xl border border-(--border) bg-(--surface-subtle) px-4 py-3">
                 <Laptop size={16} strokeWidth={1.75} className="shrink-0 text-(--muted)" />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 wrap-anywhere">
                   <p className="text-[13px] text-(--foreground)">This thread runs on {computer}</p>
                   <p className="text-xs leading-relaxed text-(--muted-light)">
                     Open Overlay there to continue it, or continue it here in a new cloud thread.
                   </p>
                 </div>
-                <Button size="sm" variant="secondary" disabled={continuing} onClick={() => void startCloudThread()} className="shrink-0 gap-1.5">
+                <Button size="sm" variant="secondary" disabled={continuing} onClick={() => void startCloudThread()} className="w-full min-w-0 gap-1.5 @lg:w-auto">
                   <Cloud size={14} strokeWidth={1.75} />
                   {continuing ? 'Starting…' : 'Continue in the cloud'}
                 </Button>

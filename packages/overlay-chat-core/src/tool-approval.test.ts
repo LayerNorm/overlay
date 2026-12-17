@@ -76,3 +76,22 @@ test('Mac approvals describe the action and keep the app inspectable', () => {
   assert.equal(describeToolApproval('computer_ui', { action: 'launch', app: 'A\u202e' }).title, 'Open A\\u{202e} on your Mac')
   assert.equal(describeToolApproval('computer_ui', { action: 'unknown' }).title, 'Interact with an app on your Mac')
 })
+
+test('public program approval discloses internet access and the whole program', () => {
+  const source = 'print(1)\n'.repeat(200)
+  const review = describeToolApproval('run_public_code', { language: 'python', source })
+  assert.match(review.title, /internet access/)
+  assert.deepEqual(review.program, { language: 'python', source })
+  assert.deepEqual(review.details, [])
+  const unusual = describeToolApproval('run_public_code', { source: 'a\u202eb', language: 'python', extra: 'visible' })
+  assert.equal(unusual.program?.source, 'a\\u{202e}b')
+  assert.equal(unusual.details[0]?.value, 'visible')
+})
+
+test('Gmail automation approval names the inbox, draft-only effect and owner preferences', () => {
+  const input = { operation: 'enable', email: 'owner@example.org', instructions: 'Be concise' }
+  const approval = describeToolApproval('gmail_draft_automation', input)
+  assert.match(approval.title, /draft replies.*owner@example.org without sending/)
+  assert.ok(approval.details.some(detail => detail.value === 'Be concise'))
+  assert.match(describeToolApproval('gmail_draft_automation', { ...input, operation: 'pause' }).title, /Pause.*owner@example.org/)
+})

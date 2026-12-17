@@ -116,6 +116,7 @@ export const MCP_GROUP_COVERAGE: {
     integrations: { exposed: true }, mcp: { exposed: true }, skills: { exposed: true }, apps: { exposed: true },
     automations: { exposed: true }, media: { exposed: true }, agents: { exposed: true }, tasks: { exposed: true },
     apis: { exposed: true },
+    code_mode: { exposed: false, reason: 'Code Mode requires review of the exact program in an Overlay agent thread.' },
     computer: { exposed: false, reason: 'The agent already runs on a machine of its own; a second computer would only duplicate it.' },
     browser: { exposed: false, reason: 'A person\'s own browser, with their sign-ins, is used only from their own Overlay chats and threads.' },
     local_computer: { exposed: false, reason: 'A person\'s own computer is used only by a thread they run on it in Overlay, never by an agent on another machine.' },
@@ -128,6 +129,7 @@ export const MCP_GROUP_COVERAGE: {
     agents: { exposed: true },
     tasks: { exposed: true },
     apis: { exposed: true },
+    code_mode: { exposed: false, reason: 'Code Mode requires review of the exact program in an Overlay agent thread.' },
     computer: { exposed: false, reason: 'A paid desktop that belongs to the person\'s agents, not something an outside app should start.' },
     browser: { exposed: false, reason: 'A person\'s own browser, with their sign-ins, is used only from their own Overlay chats and threads.' },
     local_computer: { exposed: false, reason: 'A person\'s own computer is used only by a thread they run on it in Overlay, which an outside app does not have.' },
@@ -161,6 +163,6 @@ export function mcpToolGrantFor(access: McpAccessLevel): string[] {
   if (access === 'write') return [...new Set([...READ_TOOL_IDS, ...toolIdsForEnabledGroups(new Set(WRITE_GROUP_IDS))])]
   if (access === 'admin') return [...mcpToolGrantFor('full'), ...MCP_ADMIN_TOOL_IDS]
   // Asking agents is part of Everything; creating or editing them is Admin.
-  return toolIdsForEnabledGroups(new Set(AGENT_TOOL_GROUPS.map((group) => group.id).filter((id) => id !== 'computer' && id !== 'local_computer' && id !== 'browser')))
+  return toolIdsForEnabledGroups(new Set(AGENT_TOOL_GROUPS.map((group) => group.id).filter(id => MCP_GROUP_COVERAGE.externalApps[id]?.exposed)))
     .filter((id) => id !== 'create_agent' && id !== 'update_agent')
 }

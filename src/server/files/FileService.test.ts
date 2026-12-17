@@ -573,3 +573,22 @@ test('getUploadSource gives an address or inline text, and refuses what a web pa
     { ...row, r2Key: key, sizeBytes: 2_000 }, { ...row, r2Key: 'users/someone_else/files/a.pdf' },
   ]) assert.ok('error' in await source(refused), JSON.stringify(refused))
 })
+
+test('media reads pass workspace authority and size limits and reject foreign object keys', async () => {
+  let reads = 0
+  const storage = createStorage({ async downloadBuffer(_key, limit) {
+    reads++
+    assert.equal(limit, 10)
+    return Buffer.from('image')
+  } })
+  const service = createService(createRepository({ async getFile({ workspaceId, fileId, userId }) {
+    assert.equal(workspaceId, 'space')
+    assert.equal(userId, 'reader')
+    return { _id: fileId, userId: 'owner', name: 'still.png',
+      r2Key: 'users/' + fileId + '/files/a/still.png' }
+  } }), storage)
+  const read = (fileId: string) => service.readFileBytes({ fileId, userId: 'reader', workspaceId: 'space', maximumBytes: 10 })
+  assert.equal(await read('foreign'), null)
+  assert.ok(await read('owner'))
+  assert.equal(reads, 1)
+})

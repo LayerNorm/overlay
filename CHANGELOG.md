@@ -7,6 +7,23 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- Agents keep their existing recurring-work guidance and use event discovery for inbox requests when available.
+
+- Agents can discover events across connected apps through Composio. Once webhook delivery is configured, paid personal agents can save unsent replies to new Gmail inbox messages after one approval.
+
+- Code Mode approvals now show a compact, scrollable preview with the language and line count. Expand it to review long lines without losing your place in the conversation.
+
+- MCP access levels exclude Code Mode so every sandbox run goes through the agent thread’s program review.
+
+- Workspace agents can choose Code Mode automatically for public tasks. It defaults on in Tools, and you review each program before it runs in a fresh internet-connected Boat or E2B sandbox.
+
+- The video tool test now checks that a failed save returns both the failure code and the explanation.
+
+- Added a proposed Code Mode rollout with a read-only pilot, permission checks and safeguards for paid actions.
+
+- Chats and agents can animate previously generated workspace images. Failures now explain whether the image was inaccessible, the provider rejected it or the response was incomplete.
+- The local thread notice keeps side margins and moves its button below the text in narrow panels.
+
 - The self-hosting inventory now tracks the browser module that starts threads from the keyboard.
 
 - Thread and agent creation shortcuts now share a dedicated module to keep the conversation screen easier to maintain.

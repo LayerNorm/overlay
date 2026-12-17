@@ -40,3 +40,24 @@ test('an action without inputs has nothing to open, and a status replaces the bu
   assert.match(decided, /Decision sent/)
   assert.doesNotMatch(decided, />(Approve|Deny)( all)?</)
 })
+
+test('public code opens for inspection before approval even in a batch', () => {
+  const program = { id: 'code', toolName: 'run_public_code', input: { language: 'python', source: 'print(42)' } }
+  for (const requests of [[program], [exec, program]]) {
+    const html = render({ requests })
+    assert.match(html, /Run public code with internet access/)
+    assert.match(html, /aria-expanded="true"/)
+    assert.match(html, /print\(42\)/)
+  }
+})
+
+test('long programs keep all source in a bounded keyboard-accessible preview', () => {
+  const source = '  print("hi")\n'.repeat(150) + '  print(734)'
+  const html = render({ requests: [{ id: 'long', toolName: 'run_public_code', input: { source, language: 'python' } }] })
+  assert.match(html, /Python/)
+  assert.match(html, /151 lines/)
+  assert.match(html, /<pre[^>]*tabindex="0"[^>]*overflow-auto[^>]*max-h-34/i)
+  assert.match(html, /Expand/)
+  assert.match(html, /  print\(734\)/)
+  assert.doesNotMatch(html, /<dt[^>]*>Source/)
+})
