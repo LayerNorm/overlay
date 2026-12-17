@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Separated the subscription list from the desktop setup step so provider choices and retry messages are easier to maintain.
+
 - Added Windows and Linux preview installers for cloud workspaces, with native sign-in and notifications. Mac-only local tools stay off on those platforms.
 
 - New desktop users can connect a subscription or API key in one step and open their workspace after choosing a plan. Setup no longer asks for a first task.

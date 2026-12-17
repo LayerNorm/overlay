@@ -306,3 +306,5 @@ lane uses macOS 26; ordinary checks retain macOS 15. When runner behavior differ
 verify actual words on a physical Mac with helper networking denied rather than
 treating a successful process exit as recognition acceptance. Native transcription
 normalizes provider padding before delivery while preserving internal formatting.
+
+The desktop onboarding provider list renders the choices supplied by the setup step. Keep selection, scope and expansion state in the step so switching between subscriptions and API keys preserves them.

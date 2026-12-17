@@ -232,6 +232,29 @@ function SetupStep({ workspaceId, onBack, onNext }: { workspaceId: string; onBac
   </>
 }
 
+function SubscriptionChoices({ availability, error, providers, more, onSelect, onToggle, onRetry }: {
+  availability?: SubscriptionAvailability
+  error: boolean
+  providers: SubscriptionAvailability['providers']
+  more: boolean
+  onSelect(id: string): void
+  onToggle(): void
+  onRetry(): void
+}) {
+  return <>
+    {!availability && !error && <p role="status" className="text-sm text-muted-foreground">Loading subscriptions…</p>}
+    {error || availability?.available === false ? <p role="status" className="mb-3 text-sm text-muted-foreground">Subscription sign-in is unavailable. You can add an API key or connect later in Settings. <Button variant="link" onClick={onRetry}>Retry</Button></p> : null}
+    {(availability || error) && providers.length > 0 && <List>{providers.slice(0, more ? providers.length : 3).map(provider =>
+      <Row key={provider.id} title={provider.label} detail={provider.description}
+        icon={<ProviderLogo provider={subscriptionLogo(provider.id)} size={18} />}
+        end={<Button variant="outline" size="sm" aria-label={`Connect ${provider.label}`} onClick={() => onSelect(provider.id)}>Connect</Button>} />
+    )}
+    {providers.length > 3 && <Button variant="ghost" className="w-full text-muted-foreground" onClick={onToggle}>
+      {more ? 'Show fewer' : 'More subscriptions'}{more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+    </Button>}</List>}
+  </>
+}
+
 function ModelsStep({ state, onBack, onNext }: { state: DesktopSetupState; onBack(): void; onNext(): void }) {
   const desktop = useDesktopBridge()
   const tier = useWorkspacePlanTier(state.workspaceId)
@@ -289,18 +312,11 @@ function ModelsStep({ state, onBack, onNext }: { state: DesktopSetupState; onBac
       <Checkbox checked={scope === 'workspace'} onCheckedChange={checked => setScope(checked ? 'workspace' : 'personal')} />
       Share new online connections with everyone in {state.workspaceName}
     </label>}
-    {subscription ? <>
-      {!availability && !error && <p role="status" className="text-sm text-muted-foreground">Loading subscriptions…</p>}
-      {error || availability?.available === false ? <p role="status" className="mb-3 text-sm text-muted-foreground">Subscription sign-in is unavailable. You can add an API key or connect later in Settings. <Button variant="link" onClick={() => { setError(false); setAvailability(undefined); setAttempt(value => value + 1) }}>Retry</Button></p> : null}
-      {(availability || error) && providers.length > 0 && <List>{providers.slice(0, more ? providers.length : 3).map(provider =>
-        <Row key={provider.id} title={provider.label} detail={provider.description}
-          icon={<ProviderLogo provider={subscriptionLogo(provider.id)} size={18} />}
-          end={<Button variant="outline" size="sm" aria-label={`Connect ${provider.label}`} onClick={() => setSelected(provider.id)}>Connect</Button>} />
-      )}
-      {providers.length > 3 && <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => setMore(!more)}>
-        {more ? 'Show fewer' : 'More subscriptions'}{more ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-      </Button>}</List>}
-    </> : <>
+    {subscription ? (
+      <SubscriptionChoices availability={availability} error={error} providers={providers} more={more}
+        onSelect={setSelected} onToggle={() => setMore(!more)}
+        onRetry={() => { setError(false); setAvailability(undefined); setAttempt(value => value + 1) }} />
+    ) : <>
       <List><Row icon={<KeyRound size={16} />} title="Connect through Overlay" detail={scope === 'workspace' ? state.workspaceName : 'Use across your devices'}
         end={<Button variant="outline" disabled={Boolean(busy)} size="sm" onClick={() => setSelected('api-key')}>Add provider</Button>} /></List>
       {desktop?.info.capabilities.includes('localThreads') && <>
