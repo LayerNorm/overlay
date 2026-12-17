@@ -78,7 +78,13 @@ test('Sign in opens the browser handoff, then the transfer link is redeemed in t
   const origin = new URL(page.url()).origin
   const signInUrl = page.url()
 
-  // The app cancels this navigation, so don't wait for it to finish.
+  const storage = await app.evaluate(({ safeStorage }) => ({
+    available: safeStorage.isEncryptionAvailable(),
+    backend: process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : null
+  }))
+  expect(storage.available).toBe(true)
+  expect(storage.backend).not.toBe('basic_text')
+
   await page.getByRole('button', { name: /^sign in$/i }).click({ noWaitAfter: true })
 
   // The window stays put and the browser handoff opens instead.
