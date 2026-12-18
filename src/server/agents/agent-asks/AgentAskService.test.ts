@@ -55,7 +55,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
           if (existing.assignmentId !== args.assignmentId || args.brief !== assignmentCalls.find(row => row.idempotencyKey === key)?.brief) {
             throw new Error('ASSIGNMENT_IDEMPOTENCY_CONFLICT')
           }
-          return existing
+          return { ...existing, created: false }
         }
         const assignment = {
           assignmentId: String(args.assignmentId),
@@ -63,7 +63,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
           title: 'Assignment',
         }
         assignments.set(key, assignment)
-        return assignment
+        return { ...assignment, created: true }
       },
       addMessage: async (args: Record<string, unknown>) => { personMessages.push(args); return 'pm1' },
       listParticipants: async () => (options.roomParticipants ?? ['p-scout', 'p-planner', 'human-1']).map((principalId) => ({ principalId })) as never,
@@ -175,6 +175,7 @@ test('native replay at the ask-budget boundary reuses its persisted dispatch cla
   })
   await state.ask({ nativeAssignment, wait: false })
   await state.ask({ nativeAssignment, wait: false })
+  assert.equal(state.naming.length, 1)
   assert.equal(state.claims.filter(claim => claim.dispatchId === nativeAssignment.idempotencyKey).length, 2)
   assert.equal(state.assignments.size, 1)
   assert.equal(state.releases.length, 0)

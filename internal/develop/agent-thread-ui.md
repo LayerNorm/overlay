@@ -88,7 +88,7 @@ upload progress, errors and removal stay available. Local and cloud composers us
 
 The first text in an unnamed non-automation agent DM seeds a fallback title in the message transaction, even
 without a browser. New outside-app and agent-to-agent rooms also request a model title. The background update
-checks the original title before writing so it cannot replace a different manual rename. Reused rooms keep their titles.
+checks the original title before writing so it cannot replace a different manual rename. New assignment threads use the same model naming step. Replays, revisions and reused rooms keep their titles.
 
 The harness checks completed work privately. Only a correction replaces the answer. Keep real tool calls in the trace and omit verification commentary and the unchanged acknowledgement from streaming and saved replies. For older replies with that acknowledgement, request the authorized trace before sequence zero to get the saved answer without loading the tool history. This keeps later progress updates from displacing the answer. Strip the exact legacy acknowledgement before grouping work so a later tool call cannot bury the answer in saved threads.
 

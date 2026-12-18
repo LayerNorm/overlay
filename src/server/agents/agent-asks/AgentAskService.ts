@@ -260,7 +260,7 @@ export class AgentAskService {
         person: args, caller, conversationId: room.conversationId, content, turnId: questionTurnId, lineage: next.lineage,
         mentions: [target], startTurns: args.startTurns,
       })
-      if ('created' in room && room.created) this.dependencies.nameNewThread?.({
+      if (room.created) this.dependencies.nameNewThread?.({
         userId: args.actorUserId, workspaceId: args.workspaceId, conversationId: room.conversationId, expectedTitle: room.title, text: message,
       })
       const turn = posted.turns.find((candidate) => candidate.agentId === target.id)

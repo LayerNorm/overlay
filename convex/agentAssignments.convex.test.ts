@@ -380,6 +380,8 @@ test('stale resolution handles return the authorized current attempt without cha
     toolCallId: 'revision', assignmentId: first.assignmentId, revisionOfAssignmentId: first.assignmentId,
     expectedAttemptId: first.attemptId,
   }))
+  expect(first.created).toBe(true)
+  expect(revised.created).toBe(false)
   const before = await data.convex.run(ctx => ctx.db.query('agentAssignmentAttempts').collect())
   await expect(resolution(data, first, 'exclude', 'Superseded')).rejects.toMatchObject({ data: {
     code: 'ASSIGNMENT_RESOLUTION_REJECTED', error: 'ASSIGNMENT_REVISION_CONFLICT', currentAttemptId: revised.attemptId,
@@ -649,7 +651,7 @@ test('attempt replay has one brief and delivery; revisions preserve the conversa
   const data = await fixture()
   const original = await dispatched(data)
   const replay = await dispatched(data)
-  expect(replay).toEqual({ ...original, turn: { ...original.turn, resumed: true } })
+  expect(replay).toEqual({ ...original, created: false, turn: { ...original.turn, resumed: true } })
   const nextInput = args(data, { toolCallId: 'revision', assignmentId: original.assignmentId,
     revisionOfAssignmentId: original.assignmentId, expectedAttemptId: original.attemptId, brief: 'Please revise' })
   const next = await dispatched(data, nextInput)
@@ -806,7 +808,7 @@ test('exact replay reuses an isolated thread and changed input under the key rej
   const input = args(data)
   const first = await data.convex.mutation(createAssignment, input)
   const replay = await data.convex.mutation(createAssignment, input)
-  expect(replay).toEqual(first)
+  expect(replay).toEqual({ ...first, created: false })
   await expect(data.convex.mutation(createAssignment, { ...input, brief: 'Changed brief' }))
     .rejects.toThrow('ASSIGNMENT_IDEMPOTENCY_CONFLICT')
   await data.convex.mutation(createAssignment, args(data, { toolCallId: 'call-2' }))
