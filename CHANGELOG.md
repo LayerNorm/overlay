@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Preview builds can recover after Stripe caches a full test webhook quota and a slot later becomes available.
+
 - The CLI can create, pause and resume scheduled automations and sign in to protected PR previews.
 
 - The CLI shows agent questions as numbered choices and submits answers in the same format as the web app.
