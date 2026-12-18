@@ -548,8 +548,8 @@ try {
       document.body.append(table)
       table.querySelector('button').onclick = () => { heard.csv = true }
       const shadow = table.querySelector('#ax').attachShadow({ mode: 'open' })
-      shadow.innerHTML = '<button aria-label="January selector">□</button>'
-      shadow.firstChild.onclick = () => { heard.january = true }
+      shadow.innerHTML = '<span hidden id="month">January selector</span><button aria-labelledby="month">□</button>'
+      shadow.querySelector('button').onclick = () => { heard.january = true }
       table.querySelector('#choice').onclick = () => { heard.count = (heard.count ?? 0) + 1; document.querySelector('#pdf').disabled = false }
       table.querySelector('#pdf').onclick = () => { heard.pdf = true }
       table.querySelector('#choice').ondblclick = () => { heard.double = true }
@@ -557,9 +557,13 @@ try {
     const seek = async (target) => (await mine({ action: 'snapshot', target })).result
     const csv = await seek('January CSV')
     check('DOM first, no capture', csv?.mode === 'dom' && !csv.imageBase64 && csv.elements.length === 1)
+    const tree = await studio.locator('#statements').ariaSnapshot()
+    check('Chromium exposes a named selector absent from ordinary refs', tree.includes('button "January selector"')
+      && !(await mine({ action: 'snapshot' })).result.elements.some((e) => e.name === 'January selector'))
     const ax = await seek('January selector')
     check('accessible shadow-only action', ax?.mode === 'accessible' && !ax.imageBase64
       && (await mine({ action: 'click', ref: ax.elements[0].ref })).ok && await studio.evaluate(() => heard.january))
+    check('consumed accessibility target cannot be replayed', code(await mine({ action: 'click', ref: ax.elements[0].ref })) === 'stale_browser_ref')
     check('ambiguous controls hand off without a capture', (await seek('More'))?.mode === 'handoff')
     const staleTarget = await seek('January CSV')
     await studio.evaluate(() => { document.querySelector('#statements button').textContent = 'Changed CSV' })
@@ -572,6 +576,7 @@ try {
     check('changed target refused', code(await mine({ action: 'click', ...xy })) === 'stale_screenshot')
     await seek('February selector')
     const selected = await mine({ action: 'click', ...xy })
+    check('consumed statement image cannot be replayed', code(await mine({ action: 'click', ...xy })) === 'no_screenshot')
     const download = await seek('Download PDF')
     check('visual selector enables PDF exactly once, not CSV', selected.ok && selected.result.after && download?.mode === 'dom'
       && (await mine({ action: 'click', ref: download.elements[0].ref })).ok && await studio.evaluate(() => heard.pdf && !heard.csv && heard.count === 1), code(selected))
@@ -592,6 +597,7 @@ try {
     check('a risky click by position needs confirm too', code(blocked) === 'approval_required' && !(await heard()).sent, code(blocked))
     const confirmed = await mine({ ...send_, confirm: true })
     check('a confirmed click reaches the page', confirmed.ok && (await heard()).sent === true, code(confirmed))
+    await mine({ action: 'screenshot' })
     await studio.evaluate(() => scrollTo(0, 50))
     check('a position is refused once the page has scrolled', code(await mine({ action: 'click', x: 100, y: 60 })) === 'stale_screenshot')
     await studio.evaluate(() => scrollTo(0, 0))
@@ -617,8 +623,10 @@ try {
     await mine({ action: 'screenshot' })
     const dropped = await mine({ action: 'drag', x: 40, y: 215, toRef: named('Done') })
     check('it drags an item onto a drop area', dropped.ok && dropped.result.dropped !== false && (await heard()).column === 'card-a', JSON.stringify(dropped))
+    await mine({ action: 'screenshot' })
     const refused = await mine({ action: 'drag', x: 40, y: 215, toRef: named('Closed') })
     check('a place that takes no drops is reported', refused.ok && refused.result.dropped === false, JSON.stringify(refused))
+    await mine({ action: 'screenshot' })
     check('dropping on something like Trash needs confirm', code(await mine({ action: 'drag', x: 40, y: 215, toRef: named('Trash') })) === 'approval_required' && !(await heard()).bin)
     await mine({ action: 'drag', x: 35, y: 315, toX: 235, toY: 315 })
     check('it drags things that follow the pointer', (await heard()).knob === true && await studio.evaluate(() => knob.style.left) === '220px', await studio.evaluate(() => knob.style.left))

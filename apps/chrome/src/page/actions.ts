@@ -89,7 +89,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   const labelsOf = (element: Element) => 'labels' in element
     ? [...((element as HTMLInputElement).labels ?? [])].map(textOf).join(' ') : ''
   const labelledBy = (element: Element) => (element.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
-    .map((id) => textOf(document.getElementById(id))).join(' ')
+    .map((id) => textOf((element.getRootNode() as Document | ShadowRoot).getElementById(id))).join(' ')
   const isField = (element: Element): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
     element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement
   const isButtonInput = (element: Element) => element instanceof HTMLInputElement && ['button', 'submit', 'reset', 'image'].includes(element.type)
@@ -137,6 +137,8 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   const find = (ref: string): HTMLElement | null => {
     const element = refs.byRef.get(ref)?.deref()
     const saved = refs.observed?.get(ref)
+    // A targeted ref cannot fall back to the weaker ordinary-ref lookup after another observation.
+    if (ref.startsWith('target-') && !saved) return null
     if (saved && (!element || Date.now() - saved.time > 120_000 || !sameView(saved.view)
       || nameOf(element) !== saved.name || JSON.stringify(element.getBoundingClientRect()) !== saved.rect)) return null
     return element instanceof HTMLElement && element.isConnected && (visible(element) || isFileField(element)) ? element : null
@@ -193,6 +195,8 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     let candidates = [...document.querySelectorAll(selector)]
     let mode = 'dom'
     if (command.target) {
+      for (const previous of refs.observed?.keys() ?? []) refs.byRef.delete(previous)
+      refs.observed = undefined
       const wanted = clean(command.target).toLowerCase()
       const matches = (node: Element) => node instanceof HTMLElement && !node.closest('[inert],[aria-hidden="true"],:disabled')
         && visible(node) && inView(node) && !sensitive(node) && nameOf(node).toLowerCase() === wanted
@@ -212,7 +216,9 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     }
     if (command.target) {
       const node = candidates[0]!
-      refs.observed = new Map([[refFor(node), { name: nameOf(node), rect: JSON.stringify(node.getBoundingClientRect()), view: view(), time: Date.now() }]])
+      const ref = `target-${refs.prefix}-${refs.next++}`
+      refs.byRef.set(ref, new WeakRef(node))
+      refs.observed = new Map([[ref, { name: nameOf(node), rect: JSON.stringify(node.getBoundingClientRect()), view: view(), time: Date.now() }]])
     }
     const elements = candidates
       // A file field is usually hidden behind a button, and `upload_file` needs its ref.
@@ -221,7 +227,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
         const rect = element.getBoundingClientRect()
         const kind = element.getAttribute('role') || (element instanceof HTMLInputElement ? `input ${element.type}` : element.tagName.toLowerCase())
         return {
-          ref: refFor(element), role: sensitive(element) ? `${kind} (only the person can fill this in)` : kind, name: nameOf(element),
+          ref: command.target ? refs.observed!.keys().next().value : refFor(element), role: sensitive(element) ? `${kind} (only the person can fill this in)` : kind, name: nameOf(element),
           bbox: { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) },
         }
       })
@@ -284,9 +290,12 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     if ('ref' in target) {
       const element = find(target.ref)
       if (!element) return stale()
-      element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+      if (!refs.observed?.has(target.ref)) element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
       const rect = element.getBoundingClientRect()
-      return { element, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, byPosition: false }
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      if (refs.observed?.has(target.ref) && !element.contains(elementAt(x, y) ?? null)) return stale()
+      return { element, x, y, byPosition: false }
     }
     const element = elementAt(target.x, target.y)
     if (!element) return fail('nothing_there', 'Nothing is at that position. Take a new screenshot.')
@@ -413,6 +422,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const submits = (control instanceof HTMLButtonElement || control instanceof HTMLInputElement)
       && (control.type === 'submit' || control.type === 'image') && control.form !== null
     if (command.confirm !== true && (submits || risky.test(label))) return needsConfirm(label)
+    if ('ref' in command.at) refs.observed?.delete(command.at.ref)
     const down = mouse(place, 1)
     if (place.byPosition) {
       element.dispatchEvent(new PointerEvent('pointermove', point))

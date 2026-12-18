@@ -271,7 +271,7 @@ unambiguous target and issue a separate action through the usual approval policy
 person. This is not automatic OCR or an automatic retry of a failed gesture. `double_click` emits a
 synthetic dblclick, not two potentially consequential click activations. Trusted input still requires a person.
 
-Coordinates expire after two minutes or a run change. The extension compares a fresh masked render
+A new targeted lookup replaces the previous targeted ref. Clicks consume targeted refs, and successful coordinate clicks and drags consume the picture. Coordinates also expire after two minutes or a run change. The extension compares a fresh masked render
 against a session digest and rechecks document, viewport, scale, tab and grant before dispatch. Animated
 content can therefore invalidate otherwise useful coordinates. No image bytes are kept in session storage;
 the returned image still goes to the model and can contain visible page data outside masked fields.

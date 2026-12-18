@@ -289,7 +289,8 @@ async function guard(request: Call, tab: chrome.tabs.Tab & { id: number }) {
 }
 
 async function screenshot(request: Call, tab: chrome.tabs.Tab & { id: number }, verify?: SessionState['shots'][string]): Promise<Record<string, unknown>> {
-  await ready(request, tab)
+  if (verify) await guard(request, tab)
+  else await ready(request, tab)
   if (!tab.active) {
     // Their own window is never switched away from what they are looking at.
     if ((await readSession()).borrowed[tab.id] !== undefined) {
@@ -477,8 +478,10 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
     case 'screenshot': return await screenshot(request, tab)
     default: {
       // Only an observation can start a permission flow. Never reacquire access to finish a gesture.
-      if (input.action !== 'snapshot' && input.action !== 'read_text') await guard(request, tab)
-      await ready(request, tab)
+      if (input.action !== 'snapshot' && input.action !== 'read_text') {
+        await guard(request, tab)
+        await show({ runId: request.runId, agentName: request.agentName, tabId: tab.id }, null, request)
+      } else await ready(request, tab)
       const { tabId: _tabId, ...rest } = input
       const command = rest.action === 'click' || rest.action === 'double_click' || rest.action === 'hover' || rest.action === 'drag' || rest.action === 'upload_file'
         ? await pageCommand(request, tab.id, rest) : rest
@@ -494,6 +497,14 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
       }
       alive(request)
       const { opens, ...result } = await run(tab, command)
+      if ('view' in command && command.view && command.action !== 'hover') {
+        // A successful gesture consumes the observation, even on a visually unchanged page.
+        await updateSession((state) => {
+          const shots = { ...state.shots }
+          delete shots[tab.id]
+          return { shots }
+        })
+      }
       // A link that opens a new tab: the page heard the click, and the extension opens the tab.
       if (typeof opens === 'string') return { ...result, ...await openAt(request, opens) }
       if (input.action === 'snapshot' && input.target && result.mode === 'visual') {
