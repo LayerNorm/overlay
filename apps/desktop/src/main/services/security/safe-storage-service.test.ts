@@ -60,8 +60,10 @@ describe('OS-protected auth storage', () => {
     expect(storage.storeAuthSession(session)).toBe(true)
     const payload = readFileSync(authFile)
     expect(payload.includes(Buffer.from(session.accessToken))).toBe(false)
-    expect(statSync(authFile).mode & 0o777).toBe(0o600)
-    expect(statSync(secureDirectory).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') {
+      expect(statSync(authFile).mode & 0o777).toBe(0o600)
+      expect(statSync(secureDirectory).mode & 0o777).toBe(0o700)
+    }
     expect(storage.getAuthSession()).toEqual(session)
     expect(storage.getAuthSessionMetadata()).toEqual({
       authenticated: true,
@@ -122,9 +124,13 @@ describe('OS-protected auth storage', () => {
   it('rejects traversal-shaped keys and retains owner-only mode after overwrite', () => {
     expect(storage.storeSecureValue('../fixture', 'secret')).toBe(false)
     expect(storage.storeSecureValue('fixture', 'first')).toBe(true)
-    chmodSync(path.join(secureDirectory, 'fixture.enc'), 0o644)
+    if (process.platform !== 'win32') {
+      chmodSync(path.join(secureDirectory, 'fixture.enc'), 0o644)
+    }
     expect(storage.storeSecureValue('fixture', 'second')).toBe(true)
-    expect(statSync(path.join(secureDirectory, 'fixture.enc')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(statSync(path.join(secureDirectory, 'fixture.enc')).mode & 0o777).toBe(0o600)
+    }
     expect(storage.getSecureValue('fixture')).toBe('second')
   })
 })

@@ -4,7 +4,6 @@ import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { dispatchChatCreated } from '@/shared/chat/chat-title'
 import { buildWorkspaceHref } from '@/shared/workspaces/routing'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
-import { savePendingCollaborationMessage } from '@/shared/chat/pending-collaboration-message'
 
 type AgentThreadArgs = { workspaceId: string; agentId: string }
 type AgentThreadResolution = { conversationId: string; title: string }
@@ -15,8 +14,6 @@ export async function startAgentChat(args: {
   workspaceId: string | null
   agentId?: string
   agentPrincipalId: string
-  initialMessage?: string
-
   surface?: 'agents' | 'chat'
   scope?: PanelScope
   buildHref?: (workspaceId: string | null, href: string, scope?: PanelScope) => string
@@ -35,13 +32,6 @@ export async function startAgentChat(args: {
     ?? (await overlayAppClient.conversations.createWorkspaceDirectMessage(args.workspaceId, {
       principalIds: [args.agentPrincipalId],
     })).directMessage.conversationId
-  if (args.initialMessage?.trim()) {
-    savePendingCollaborationMessage({
-      conversationId,
-      content: args.initialMessage,
-      expectedAgentPrincipalId: args.agentPrincipalId,
-    })
-  }
   dispatchChatCreated({
     chat: {
       _id: conversationId,

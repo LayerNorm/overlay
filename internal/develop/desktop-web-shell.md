@@ -173,7 +173,8 @@ an explicit restart action and stable increasing-version validation.
 
 The first web-shell launch exports the old file-origin transcripts and allowed
 native preferences to a private local folder, retains recordings, knowledge files
-and migration journals, and presents a one-time notice. Native preferences and
+and migration journals, and presents a one-time notice. Closing the temporary
+export window before the main window exists must not quit the app. Native preferences and
 chat/notes panel geometry migrate to the kept stores. No local content is uploaded
 or deleted implicitly. Desktop settings opens the preserved-data folder.
 
@@ -308,3 +309,7 @@ treating a successful process exit as recognition acceptance. Native transcripti
 normalizes provider padding before delivery while preserving internal formatting.
 
 The desktop onboarding provider list renders the choices supplied by the setup step. Keep selection, scope and expansion state in the step so switching between subscriptions and API keys preserves them.
+
+The browser handoff offers fresh sign-in when desktop link creation returns 401 or 409. The return path keeps the original PKCE challenge. Only the explicit sign-in action forces a fresh browser session.
+
+Windows shows unread notifications with a taskbar overlay and clears it on sign-out. macOS and supported Linux desktops use the system badge count. Diagnostics controls require a configured crash reporting destination.

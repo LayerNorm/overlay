@@ -22,9 +22,18 @@ export function AccountPageContent() {
   const searchParams = useSearchParams()
   const billing = useAccountBillingState()
   const sessionCheckComplete = useSessionCheckOnMount(isAuthenticated, isLoading, refreshSession)
-  const { accountSignInHref, handleOpenInApp, desktopSignInDone, reopenDesktop } = useAccountHandoffs({ searchParams, isAuthenticated, currentUserId: user?.id ?? null, sessionCheckComplete, billing })
+  const { accountSignInHref, handleOpenInApp, desktopSignInDone, reopenDesktop, needsDesktopLogin } = useAccountHandoffs({ searchParams, isAuthenticated, currentUserId: user?.id ?? null, sessionCheckComplete, billing })
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
+
+  if (needsDesktopLogin) return <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <header className="px-6 py-6 sm:px-10"><BrandLockup className="text-2xl" /></header>
+    <main className="flex flex-1 flex-col items-center justify-center px-6 pb-32 text-center">
+      <h1 className="text-2xl font-semibold tracking-tight">Sign in again to open Overlay</h1>
+      <p className="mt-2 max-w-[340px] text-sm text-muted-foreground">Your browser session couldn&rsquo;t be used on this computer.</p>
+      <Button asChild variant="secondary" className="mt-8"><Link prefetch={false} href={accountSignInHref + '&force=true'}>Sign in again</Link></Button>
+    </main>
+  </div>
 
   // The desktop app opened this tab to sign in. Once it is handed back, the tab only says where to go next.
   if (desktopSignInDone) return <div className="flex min-h-dvh flex-col bg-background text-foreground">

@@ -30,16 +30,19 @@ function createMockWindow(visible = true): MockBrowserWindow {
 }
 
 describe('workspace-visibility helpers', () => {
+  const originalPlatform = process.platform
   const dockShow = app.dock?.show as ReturnType<typeof vi.fn>
   const setActivationPolicy = app.setActivationPolicy as ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.useFakeTimers()
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
     dockShow.mockClear()
     setActivationPolicy.mockClear()
   })
 
   afterEach(() => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: originalPlatform })
     vi.useRealTimers()
     vi.clearAllMocks()
   })
@@ -83,6 +86,18 @@ describe('workspace-visibility helpers', () => {
     setVisibleOnAllWorkspacesKeepDock(win as unknown as Electron.BrowserWindow, 'screen-saver')
 
     expect(win.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver')
+  })
+
+  it.each(['win32', 'linux'])('leaves the window and Dock alone on %s', (platform) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    const win = createMockWindow()
+    restoreDockIcon(win as unknown as Electron.BrowserWindow)
+
+    vi.runAllTimers()
+    expect(setActivationPolicy).not.toHaveBeenCalled()
+    expect(dockShow).not.toHaveBeenCalled()
+    expect(win.moveTop).not.toHaveBeenCalled()
+    expect(win.setAlwaysOnTop).not.toHaveBeenCalled()
   })
 
   it('restores the dock icon when called directly', () => {

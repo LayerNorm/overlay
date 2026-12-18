@@ -65,7 +65,9 @@ it('exports transcripts privately once and preserves recordings and local knowle
   expect(JSON.parse(readFileSync(exported, 'utf8')).transcriptions[0].text).toBe(
     'Preserve this transcript'
   )
-  expect(statSync(exported).mode & 0o077).toBe(0)
+  if (process.platform !== 'win32') {
+    expect(statSync(exported).mode & 0o077).toBe(0)
+  }
   expect(readFileSync(join(mocks.directory, 'recordings', 'old.wav'), 'utf8')).toBe(
     'existing audio'
   )

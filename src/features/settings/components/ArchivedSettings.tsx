@@ -71,6 +71,8 @@ export function ArchivedSettings() {
   const buildWorkspaceHref = useWorkspaceHref()
   const workspaceId = workspace?.switchingWorkspaceId ? null : workspace?.activeWorkspaceId ?? null
   const nativePersonal = usePersonalChatDirectory()
+  const { subscribeArchived } = nativePersonal
+  useEffect(() => subscribeArchived?.(), [subscribeArchived])
   // Live: archives, restores and deletes made anywhere (another tab, another member) show without reloading.
   const live = useLiveArchivedItems(workspaceId)
   const legacyItems = live.items

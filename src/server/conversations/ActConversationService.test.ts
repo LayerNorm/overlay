@@ -271,6 +271,13 @@ test('act context service builds model history without current turn or other ass
           content: 'old prompt',
         },
         {
+          _id: 'superseded_answer',
+          turnId: 'turn_old',
+          role: 'assistant',
+          modelId: 'claude-sonnet-4-6',
+          content: 'original answer',
+        },
+        {
           _id: 'old_assistant_same_model',
           turnId: 'turn_old',
           role: 'assistant',
@@ -324,12 +331,19 @@ test('act context service pages the thread instead of loading the whole chat, an
     threadMemory: { readHistory: async (scope, args) => {
       reads.push({ scope, args })
       const position = (createdAt: number) => ({ createdAt, creationTime: createdAt })
+      if (args.before) return {
+        rows: [
+          { id: 'original', position: position(1), role: 'assistant', turnId: 'turn_old', content: 'original answer', modelId: 'model-a' },
+        ],
+        next: null, rowsRead: 1, summary: null, summaryClaimed: false,
+      }
       return {
         rows: [
-          { id: 'this-turn', position: position(3), role: 'user', turnId: 'turn_current', content: 'current persisted' },
-          { id: 'answer', position: position(2), role: 'assistant', turnId: 'turn_old', content: 'old answer', modelId: 'model-a' },
+          { id: 'this-turn', position: position(4), role: 'user', turnId: 'turn_current', content: 'current persisted' },
+          { id: 'failed', position: position(3), role: 'assistant', turnId: 'turn_old', content: 'error', modelId: 'model-a', status: 'error' },
+          { id: 'answer', position: position(2), role: 'assistant', turnId: 'turn_old', content: 'regenerated answer', modelId: 'model-a' },
         ],
-        next: null, rowsRead: 2, summary: null, summaryClaimed: false,
+        next: position(2), rowsRead: 3, summary: null, summaryClaimed: false,
       }
     } },
   })
@@ -343,6 +357,9 @@ test('act context service pages the thread instead of loading the whole chat, an
   assert.equal(replyModelId, 'model-a')
   assert.deepEqual(reads, [{
     scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' }, args: { replyModelId: 'model-a' },
+  }, {
+    scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' },
+    args: { replyModelId: 'model-a', before: { createdAt: 2, creationTime: 2 } },
   }])
 })
 

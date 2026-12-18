@@ -22,7 +22,7 @@ function createConversationRuntime(
       const bodyRecord = (body ?? {}) as Record<string, unknown>
       const turnId = typeof bodyRecord.turnId === 'string' ? bodyRecord.turnId.trim() : ''
       const includeFullHistory = bodyRecord.temporaryChat === true
-      const slotIndex = 0
+      const slotIndex = typeof bodyRecord.variantIndex === 'number' ? bodyRecord.variantIndex : 0
 
       const nextHeaders = new Headers(headers)
       if (!nextHeaders.has('x-request-id')) {

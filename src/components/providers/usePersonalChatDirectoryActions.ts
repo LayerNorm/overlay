@@ -5,6 +5,7 @@ import { useMutation as useConvexMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
+import { isPlaceholderChatTitle } from '@/shared/chat/chat-title'
 import { updatePersonalChatList } from './personal-chat-store'
 import { updatePersonalChatUnread } from './personal-chat-optimistic'
 
@@ -13,7 +14,7 @@ type PersonalChatSummary = NonNullable<FunctionReturnType<typeof api.chat.person
 export function usePersonalChatDirectoryActions(workspaceId: string | null) {
   const renameMutationBase = useConvexMutation(api.chat.personal.rename)
   const renameMutation = useMemo(() => renameMutationBase.withOptimisticUpdate((store, args) => {
-    const update = (row: PersonalChatSummary) => ({
+    const update = (row: PersonalChatSummary) => args.generated && !isPlaceholderChatTitle(row.title) ? row : ({
       ...row,
       title: args.title,
       lastModified: Date.now(),
@@ -40,12 +41,13 @@ export function usePersonalChatDirectoryActions(workspaceId: string | null) {
     if (summary) store.setQuery(api.chat.personal.getSummary, queryArgs, update(summary))
   }), [readMutationBase])
 
-  const rename = useCallback(async (conversationId: string, title: string) => {
+  const rename = useCallback(async (conversationId: string, title: string, generated = false) => {
     if (!workspaceId) throw new Error('Native personal chat is unavailable')
     await renameMutation({
       workspaceId,
       conversationId: conversationId as Id<'conversations'>,
       title,
+      ...(generated ? { generated: true } : {}),
     })
   }, [renameMutation, workspaceId])
 

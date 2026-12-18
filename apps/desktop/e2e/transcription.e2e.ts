@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
+test.skip(process.platform !== 'darwin', 'WhisperKit and the speech fixture require macOS')
+
 test('a pinned local model transcribes synthetic speech through the native bridge', async () => {
   test.setTimeout(15 * 60_000)
   const directory = mkdtempSync(join(tmpdir(), 'overlay-asr-smoke-'))

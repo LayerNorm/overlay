@@ -170,6 +170,15 @@ test('directory actions stay stable for transcript updates and keep workspace/cl
     assert.equal(readStore.summary().unread, false)
     assert.equal(readStore.listRows()[0].unread, false)
 
+    await act(async () => { await observed!.rename(conversationId, 'Delayed title', true) })
+    const generatedCall = callsA[2]
+    assert.deepEqual(generatedCall.args, {
+      workspaceId: 'workspace-b', conversationId, title: 'Delayed title', generated: true,
+    })
+    applyOptimisticUpdate(generatedCall, renameStore.store)
+    assert.equal(renameStore.summary().title, 'Renamed')
+    assert.equal(renameStore.listRows()[0].title, 'Renamed')
+
     const workspaceRename = observed!.rename
     const workspaceSetRead = observed!.setRead
     await act(async () => tree.update(render(clientB, 'workspace-b', 4)))

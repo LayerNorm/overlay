@@ -49,7 +49,7 @@ export async function migrateLegacyDesktopData(): Promise<void> {
     title: 'Overlay now uses the web app',
     message: 'Your desktop now has the same features as Overlay on the web.',
     detail:
-      'Sign in again to continue. Local transcripts and native preferences have been exported on this Mac. Recordings, local knowledge files and migration journals are preserved. Browser bookmarks, old chat tabs and assistant preferences are no longer used. Desktop settings includes a button to open this data folder.',
+      'Sign in again to continue. Local transcripts and native preferences have been exported on this computer. Recordings, local knowledge files and migration journals are preserved. Browser bookmarks, old chat tabs and assistant preferences are no longer used. Desktop settings includes a button to open this data folder.',
     buttons: ['Continue', 'Show preserved data'],
     defaultId: 0
   })

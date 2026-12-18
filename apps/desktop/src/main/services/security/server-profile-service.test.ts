@@ -68,9 +68,11 @@ describe('server profile trust boundary', () => {
     })
     serverProfileService.activate(candidate)
     expect(serverProfileService.getActiveProfile()).toEqual(candidate)
-    expect(
-      statSync(path.join(mocks.userData, 'overlay-server-profile.json')).mode & 0o777
-    ).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(
+        statSync(path.join(mocks.userData, 'overlay-server-profile.json')).mode & 0o777
+      ).toBe(0o600)
+    }
 
     expect(() =>
       serverProfileService.activate({

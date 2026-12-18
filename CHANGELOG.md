@@ -4,6 +4,14 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
+
+- Fixed clipped text at the bottom of exported note PDFs.
+
+- Fixed an early exit during desktop upgrades on Windows and Linux. Windows now shows a taskbar indicator for unread notifications, and desktop tests check the features available on each platform.
+
+- Fixed chat regeneration, manual titles, archive restoration, note reopening and PDF export across the desktop apps. New agent opens from Chats without sending setup instructions as a prompt, and expired browser sessions offer a fresh desktop sign-in.
+
 - Personal chats continued from retired threads can now get an automatic title after the first send instead of keeping “Continued thread”.
 
 - Desktop starts new agent threads in the last location you used without swapping the composer for a safety notice, and requests from other apps and new agent assignments get titles from their first message without overwriting later manual renames. Local and cloud composers share larger attachment previews, and pull requests stay clickable when you hover over a thread.

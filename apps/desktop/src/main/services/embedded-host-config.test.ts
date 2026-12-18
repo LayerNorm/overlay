@@ -48,15 +48,15 @@ describe('embedded-host-config', () => {
 
   it('runs the host and Node.js that ship inside a packaged app', () => {
     expect(resolveEmbeddedHostRuntime({ packaged: true, ...locations }, { PATH: '' }, () => true)).toEqual({
-      nodePath: '/Applications/Overlay.app/Contents/Resources/agent-host/node',
-      cliPath: `/Applications/Overlay.app/Contents/Resources/agent-host/${cli}`
+      nodePath: join(locations.resourcesPath, 'agent-host', 'node'),
+      cliPath: join(locations.resourcesPath, 'agent-host', cli)
     })
   })
 
   it('uses the built bundle in a checkout', () => {
     expect(resolveEmbeddedHostRuntime({ packaged: false, ...locations }, {}, () => true)).toEqual({
-      nodePath: '/repo/agent-host-bundle/runtime/node',
-      cliPath: `/repo/agent-host-bundle/runtime/${cli}`
+      nodePath: join(locations.appPath, 'agent-host-bundle', 'runtime', 'node'),
+      cliPath: join(locations.appPath, 'agent-host-bundle', 'runtime', cli)
     })
   })
 
@@ -114,9 +114,11 @@ describe('local tools (this Mac as a Computer)', () => {
     const env = { OVERLAY_DESKTOP_DEV_HOST_CLI: '/work/overlay-agent-host/src/cli.mjs' }
     const locations = { resourcesPath: '/res', appPath: '/repo' }
     expect(resolveEmbeddedHostRuntime({ packaged: false, ...locations }, env, () => true)?.cliPath).toBe(env.OVERLAY_DESKTOP_DEV_HOST_CLI)
-    expect(resolveEmbeddedHostRuntime({ packaged: true, ...locations }, env, () => true)?.cliPath).toMatch(/^\/res\/agent-host\//)
+    expect(resolveEmbeddedHostRuntime({ packaged: true, ...locations }, env, () => true)?.cliPath).toBe(
+      join(locations.resourcesPath, 'agent-host', 'overlay-agent-host.mjs')
+    )
     expect(
       resolveEmbeddedHostRuntime({ packaged: false, ...locations }, { OVERLAY_DESKTOP_DEV_HOST_CLI: 'evil.mjs' }, () => true)?.cliPath
-    ).toMatch(/^\/repo\/agent-host-bundle\//)
+    ).toBe(join(locations.appPath, 'agent-host-bundle', 'runtime', 'overlay-agent-host.mjs'))
   })
 })

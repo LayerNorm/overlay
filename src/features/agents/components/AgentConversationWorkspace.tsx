@@ -72,30 +72,27 @@ function useAgentWorkspaceActions(args: {
   const resolveMainThread = useMutation(api.agents.threads.resolveMain)
 
   const openCreatedAgent = useCallback(
-    (agent: WorkspaceAgentDirectoryItem) => {
+    async (agent: WorkspaceAgentDirectoryItem) => {
       onEditorModeChange(null)
       onError(null)
-      void (async () => {
-        try {
-          const conversationId = await startAgentChat({
-            workspaceId: activeWorkspaceId,
-            agentId: agent.id,
-            agentPrincipalId: agent.principalId,
-            initialMessage: agent.instructions,
-            surface: 'agents',
-            // A new agent belongs to the mode its visibility puts it in.
-            scope: agent.visibility === 'workspace' ? 'workspace' : 'personal',
-            buildHref,
-            resolveAgentThread: resolveMainThread,
-            push: (href) => router.push(href),
-          })
-          if (conversationId && activeWorkspaceId && !agent.instructions.trim()) {
-            await sendAgentGreeting({ workspaceId: activeWorkspaceId, conversationId, agentId: agent.id })
-          }
-        } catch (chatError) {
-          onError(chatError instanceof Error ? chatError.message : 'Could not open the new agent.')
+      try {
+        const conversationId = await startAgentChat({
+          workspaceId: activeWorkspaceId,
+          agentId: agent.id,
+          agentPrincipalId: agent.principalId,
+          surface: 'agents',
+          // A new agent belongs to the mode its visibility puts it in.
+          scope: agent.visibility === 'workspace' ? 'workspace' : 'personal',
+          buildHref,
+          resolveAgentThread: resolveMainThread,
+          push: (href) => router.push(href),
+        })
+        if (conversationId && activeWorkspaceId && !agent.instructions.trim()) {
+          await sendAgentGreeting({ workspaceId: activeWorkspaceId, conversationId, agentId: agent.id })
         }
-      })()
+      } catch (chatError) {
+        onError(chatError instanceof Error ? chatError.message : 'Could not open the new agent.')
+      }
     },
     [activeWorkspaceId, buildHref, resolveMainThread, router, onEditorModeChange, onError],
   )
@@ -397,7 +394,6 @@ function AgentConversationWorkspaceContent() {
       workspaceId={activeWorkspaceId}
       mode={scope}
       onClose={() => setCreateOpen(false)}
-      onReopen={() => setCreateOpen(true)}
       onCreated={openCreatedAgent}
     />
   )
