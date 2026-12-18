@@ -48,6 +48,7 @@ import type { MentionCategory, MentionItem } from '@/shared/knowledge/mention-ty
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { resolveMentionedPrincipalIds } from '@/shared/mentions/principal-mentions'
 import { clearDraft, readDraft, writeDraft } from '@/shared/chat/conversation-drafts'
+import { DEFAULT_CHAT_TITLE } from './chat-interface/constants'
 import { buildNativeThreadHandoff } from '@/shared/chat/native-thread-handoff'
 import {
   agentConversationRedirect,
@@ -2580,14 +2581,14 @@ export function useDirectMessageRoom({
     } else {
       const newConversationId = await createHandoffConversation({
         workspaceId: activeWorkspaceId ?? null,
-        title: 'Continued thread',
+        title: DEFAULT_CHAT_TITLE,
       })
       if (!newConversationId) throw new Error('Could not create a new conversation for the handoff.')
       if (!safety.isCurrentScope()) return
       writeDraft({ workspaceId: activeWorkspaceId, conversationId: newConversationId }, handoff)
       dispatchChatCreated({ chat: {
         _id: newConversationId,
-        title: 'Continued thread',
+        title: DEFAULT_CHAT_TITLE,
         lastModified: Date.now(),
         conversationType: 'personal',
       } })

@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Personal chats continued from retired threads can now get an automatic title after the first send instead of keeping “Continued thread”.
+
 - Desktop starts new agent threads in the last location you used without swapping the composer for a safety notice, and requests from other apps and new agent assignments get titles from their first message without overwriting later manual renames. Local and cloud composers share larger attachment previews, and pull requests stay clickable when you hover over a thread.
 
 - Separated the subscription list from the desktop setup step so provider choices and retry messages are easier to maintain.

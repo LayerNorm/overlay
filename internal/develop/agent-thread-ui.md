@@ -88,6 +88,8 @@ Keep the room composer mounted and inert during compatibility checks, even on sl
 The shared composer uses 80px square attachment buttons. Hover or keyboard focus shows filename and type;
 upload progress, errors and removal stay available. Local and cloud composers use `useChatPanels` for previews.
 
+Personal handoffs use the standard new chat placeholder in both the saved conversation and sidebar event so first-send title recovery still works.
+
 The first text in an unnamed non-automation agent DM seeds a fallback title in the message transaction, even
 without a browser. New outside-app and agent-to-agent rooms also request a model title. The background update
 checks the original title before writing so it cannot replace a different manual rename. New assignment threads use the same model naming step. Replays, revisions and reused rooms keep their titles.
