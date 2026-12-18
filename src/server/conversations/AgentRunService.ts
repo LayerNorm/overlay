@@ -16,6 +16,7 @@ export class AgentRunService {
   constructor(private readonly repository: ActConversationRepository) {}
 
   async startPersonalWorkflow(args: {
+    variantIndex?: number
     conversationId?: ConversationId
     modelId: string
     turnId: string
@@ -32,7 +33,7 @@ export class AgentRunService {
       turnId: args.turnId,
       userId: args.userId,
       userMessageId: args.userMessageId,
-      variantIndex: 0,
+      variantIndex: args.variantIndex ?? 0,
     }) ?? undefined
   }
 

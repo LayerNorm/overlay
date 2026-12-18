@@ -59,88 +59,42 @@ export function AttachmentPreviewTray({
 >) {
   if (attachedImages.length === 0 && pendingChatDocuments.length === 0) return null
 
+  const tiles = [
+    ...attachedImages.map((img, index) => ({
+      key: `image-${index}`, name: img.name, label: 'Image', src: img.dataUrl,
+      uploading: false, error: '', ready: true,
+      open: () => onOpenAttachmentPreview({ name: img.name, content: img.dataUrl, url: img.dataUrl }),
+      remove: () => setAttachedImages(prev => prev.filter((_, i) => i !== index)),
+    })),
+    ...pendingChatDocuments.map(doc => ({
+      key: doc.clientId, name: doc.name, label: fileTypeLabel(doc.name), src: null,
+      uploading: doc.status === 'uploading', error: doc.status === 'error' ? doc.error || 'Failed' : '',
+      ready: doc.status === 'ready' && doc.fileIds.length > 0,
+      open: () => void onOpenFilePreview(doc.name, doc.fileIds),
+      remove: () => removePendingDocument(doc.clientId),
+    })),
+  ]
   return (
     <div className="mb-2 flex min-w-0 flex-wrap gap-2">
-      {attachedImages.map((img, index) => (
-        <div
-          key={img.dataUrl}
-          className="group relative flex min-w-0 max-w-full items-center gap-2 rounded-xl bg-(--foreground)/7 py-1.5 pl-1.5 pr-2 sm:max-w-[min(100%,240px)]"
-        >
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => onOpenAttachmentPreview({ name: img.name, content: img.dataUrl, url: img.dataUrl })}
-            className="h-auto min-w-0 flex-1 justify-start gap-2 p-0 text-left font-normal outline-hidden transition-opacity hover:bg-transparent hover:text-current hover:opacity-90 focus-visible:ring-2 focus-visible:ring-(--foreground) focus-visible:ring-offset-2 focus-visible:ring-offset-(--surface-elevated)"
-            title="Open attachment"
-          >
-            <Image
-              src={img.dataUrl}
-              alt={img.name}
-              width={32}
-              height={32}
-              unoptimized
-              className="h-8 w-8 shrink-0 rounded-md border border-(--border) object-cover"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-(--foreground)">{img.name}</p>
-              <p className="text-[10px] text-(--muted-light)">Image</p>
-            </div>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={() => setAttachedImages((prev) => prev.filter((_, itemIndex) => itemIndex !== index))}
-            className="h-5 w-5 shrink-0 rounded-full border border-(--border) bg-(--surface-elevated) p-0 text-(--muted) transition-colors hover:bg-(--surface-muted) hover:text-(--foreground)"
-            aria-label={`Remove ${img.name}`}
-          >
-            <X size={10} strokeWidth={2} />
-          </Button>
-        </div>
-      ))}
-      {pendingChatDocuments.map((doc) => (
-        <div
-          key={doc.clientId}
-          className="group relative flex min-w-0 max-w-full items-center gap-2 rounded-xl bg-(--foreground)/7 py-1.5 pl-2 pr-2 sm:max-w-[min(100%,260px)]"
-        >
-          <Button
-            variant="ghost"
-            type="button"
-            disabled={doc.status !== 'ready' || doc.fileIds.length === 0}
-            onClick={() => void onOpenFilePreview(doc.name, doc.fileIds)}
-            className="h-auto min-w-0 flex-1 justify-start gap-2.5 p-0 text-left font-normal hover:bg-transparent hover:text-current disabled:cursor-default"
-            title={doc.status === 'ready' && doc.fileIds.length > 0 ? 'Open attachment' : undefined}
-          >
-            {doc.status === 'uploading' ? (
-              <CircularProgressRing />
-            ) : (
-              <div className="flex h-5 w-5 shrink-0 items-center justify-center text-(--muted)">
-                <FileText size={16} strokeWidth={1.75} />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-medium text-(--foreground)">{doc.name}</p>
-              {doc.status === 'error' ? (
-                <p className="truncate text-[10px] text-red-500" title={doc.error}>
-                  {doc.error ?? 'Failed'}
-                </p>
-              ) : (
-                <p className="text-[10px] text-(--muted-light)">{fileTypeLabel(doc.name)}</p>
-              )}
-            </div>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={() => removePendingDocument(doc.clientId)}
-            className="h-5 w-5 shrink-0 rounded-full border border-(--border) bg-(--surface-elevated) p-0 text-(--muted) transition-colors hover:bg-(--surface-muted) hover:text-(--foreground)"
-            aria-label={`Remove ${doc.name}`}
-          >
-            <X size={10} strokeWidth={2} />
-          </Button>
-        </div>
-      ))}
+      {tiles.map(tile => {
+        const details = `${tile.name} · ${tile.uploading ? 'Uploading' : tile.error || tile.label}`
+        return (
+          <div key={tile.key} title={details} className="group/tile relative size-20 shrink-0">
+            <Button type="button" variant="ghost" aria-label={details} disabled={!tile.ready} onClick={tile.open}
+              className="size-full overflow-hidden rounded-xl border border-(--border) bg-(--foreground)/5 p-0 text-(--muted) disabled:opacity-100">
+              {tile.src ? <Image src={tile.src} alt="" width={80} height={80} unoptimized className="size-full object-cover" />
+                : tile.uploading ? <CircularProgressRing /> : <FileText className="size-7!" strokeWidth={1.5} />}
+              <span className={`pointer-events-none absolute inset-x-0 bottom-0 truncate rounded-b-xl bg-(--surface-elevated)/95 px-1 py-1 text-xs ${tile.error ? 'text-red-500' : 'opacity-0 group-hover/tile:opacity-100 group-focus-within/tile:opacity-100'}`}>
+                {tile.error || tile.name}<span className="block text-[10px]">{tile.label}</span>
+              </span>
+            </Button>
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${tile.name}`} onClick={tile.remove}
+              className="absolute right-1 top-1 size-5 rounded-full border border-(--border) bg-(--surface-elevated) p-0 hover:bg-(--surface-muted)">
+              <X className="size-3!" />
+            </Button>
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -46,6 +46,7 @@ export interface CreateConversationResponse {
 export interface UpdateConversationRequest {
   conversationId?: string
   title?: string
+  expectedTitle?: string
   lastMode?: 'ask' | 'act'
   askModelIds?: string[]
   actModelId?: string

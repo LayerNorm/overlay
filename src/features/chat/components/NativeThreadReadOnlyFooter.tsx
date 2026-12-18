@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, toast } from '@overlay/ui/primitives'
 import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
 
@@ -12,7 +12,13 @@ export function NativeThreadReadOnlyFooter({
   onNewThread: () => void | Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
-  if (!safety.readOnly) return null
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (safety.status !== 'checking') return
+    const timer = setTimeout(() => setSlow(true), 500)
+    return () => { clearTimeout(timer); setSlow(false) }
+  }, [safety.status])
+  if (!safety.readOnly || (safety.status === 'checking' && !slow)) return null
 
   const startNewThread = async () => {
     if (busy) return

@@ -87,6 +87,7 @@ export type PersonalChatContextValue = {
   execution: PersonalChatExecution
   active: PersonalChatList
   archived: PersonalChatList
+  subscribeArchived?: () => () => void
   create(args: NativePersonalCreateArgs): Promise<Id<'conversations'>>
   submit(args: NativePersonalSubmitArgs): Promise<FunctionReturnType<typeof api.chat.personal.submit>>
   setPreferences(args: NativePersonalPreferencesArgs): Promise<void>
@@ -100,7 +101,7 @@ export type PersonalChatContextValue = {
     ownerId?: string | null,
     intentKey?: string | null,
   ): void
-  rename(conversationId: string, title: string): Promise<void>
+  rename(conversationId: string, title: string, generated?: boolean): Promise<void>
   setArchived(summary: PersonalChatSummary, archived: boolean): Promise<void>
   setRead(summary: PersonalChatSummary, unread: boolean, throughMessageId?: Id<'conversationMessages'>): Promise<void>
 }
@@ -304,10 +305,17 @@ function NativePersonalChatProvider({
   const routeParams = useMemo(() => new URLSearchParams(searchParams.toString()), [searchParams])
   const mode = usePanelScopeState()
   const {
-    needsActiveList, needsArchivedList, canReadSelectedSummary, routeId, activeScope, activeScopeKnown, isNativePersonalChatSurface,
+    needsActiveList, needsArchivedList: archivedRoute, canReadSelectedSummary, routeId, activeScope, activeScopeKnown, isNativePersonalChatSurface,
   } = personalChatQueryDemand(pathname, routeParams, mode)
   const canQuery = Boolean(workspaceReady && workspaceId && !authLoading && isAuthenticated)
   const canQueryActive = canQuery && needsActiveList && activeScopeKnown && !temporaryActive
+  // Settings can open over any page without changing the route.
+  const [archiveReaders, setArchiveReaders] = useState(0)
+  const subscribeArchived = useCallback(() => {
+    setArchiveReaders(count => count + 1)
+    return () => setArchiveReaders(count => count - 1)
+  }, [])
+  const needsArchivedList = archivedRoute || archiveReaders > 0
   const canQueryArchived = canQuery && needsArchivedList
   const canReadNativeSummary = canReadSelectedSummary && !temporaryActive
   const canQuerySummary = canQuery && canReadNativeSummary
@@ -459,6 +467,7 @@ function NativePersonalChatProvider({
     execution,
     active,
     archived,
+    subscribeArchived,
     rename,
     setArchived,
     setRead,
@@ -476,6 +485,7 @@ function NativePersonalChatProvider({
     transcript,
     execution,
     archived,
+    subscribeArchived,
     rename,
     create,
     submit,

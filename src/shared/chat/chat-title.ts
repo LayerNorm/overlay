@@ -77,6 +77,11 @@ export function fallbackChatTitle(text: string): string {
   return sanitizeChatTitle(words)
 }
 
+// Browser suggestions must compare against exactly the title written by the first insert.
+export function initialAgentThreadTitle(content: string): string {
+  return fallbackChatTitle(content.replace(/^Asked from an outside app: /, ''))
+}
+
 export function dispatchChatTitleUpdated(detail: ChatTitleUpdatedDetail) {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<ChatTitleUpdatedDetail>(CHAT_TITLE_UPDATED_EVENT, { detail }))

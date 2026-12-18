@@ -17,3 +17,13 @@ test('jump to latest is available with zero unread messages and releases the tur
   assert.doesNotMatch(parts, /newMessageCount > 0 && !stickToBottom/)
   assert.match(hooks, /releaseTurnAnchor\?\.\(\)[\s\S]*?setStickToBottom\(true\)[\s\S]*?node\.scrollTo\(\{ top: node\.scrollHeight, behavior: 'smooth' \}\)/)
 })
+
+test('a pending room check keeps the composer mounted but inert and blocks sending', async () => {
+  const view = await readFile('src/features/chat/components/DirectMessageExperience.tsx', 'utf8')
+  const parts = await readFile('src/features/chat/components/DirectMessageExperience.parts.tsx', 'utf8')
+  assert.ok(view.includes("safety.readOnly && safety.status !== 'checking'"))
+  assert.ok(view.includes("checking={safety.status === 'checking'}"))
+  assert.ok(parts.includes('const inert = checking || Boolean(guided?.locked)'))
+  assert.ok(parts.includes('<div {...containerProps}>'))
+  assert.ok(parts.includes('isSendBlocked: checking ||'))
+})

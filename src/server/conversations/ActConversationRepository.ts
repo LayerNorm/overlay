@@ -228,6 +228,7 @@ export interface ActConversationRepository {
     conversationId: ConversationId
     lastMode?: 'ask' | 'act'
     title?: string
+    expectedTitle?: string
     userId: string
     workspaceId?: string
   }): Promise<void>

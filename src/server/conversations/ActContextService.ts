@@ -176,10 +176,25 @@ export class ActContextService {
     if (!conversationId) return { messages: params.requestMessages, summarizeUntil: null }
     const replyModelId = params.historyBaseModelId?.trim() || params.targetModelId?.trim() || undefined
 
+    // Read newest first across page boundaries. Regenerations are alternatives
+    // to the previous answer, not consecutive assistant messages.
+    const answered = new Set<string>()
+    const keepLatestReply = (row: { role: string; turnId: string; modelId?: string; status?: string }) => {
+      if (row.role !== 'assistant' || !row.turnId) return true
+      if (row.status === 'generating' || row.status === 'error') return false
+      const key = JSON.stringify([row.turnId, row.modelId])
+      if (answered.has(key)) return false
+      answered.add(key)
+      return true
+    }
+
     if (params.budgetTokens === undefined || !params.workspaceId) {
       const history = (await this.deps.repository.getMessages({ conversationId, userId: params.userId }))
         .filter((message) => !params.latestTurnId || message.turnId !== params.latestTurnId)
         .filter((message) => !replyModelId || message.role === 'user' || message.modelId === replyModelId)
+        .reverse()
+        .filter(keepLatestReply)
+        .reverse()
         .map(toUiMessageFromPersisted)
       if (!latest) return { messages: history.length > 0 ? history : params.requestMessages, summarizeUntil: null }
       const saved = history.some((message) => message.id === latest.id)
@@ -189,10 +204,13 @@ export class ActContextService {
     const scope = { actorUserId: params.userId, workspaceId: params.workspaceId, conversationId }
     const request = latest ? fitLatestMessage(latest, params.latestUserMessageId, params.budgetTokens) : null
     const history = await fillThreadHistory({
-      readPage: (before) => this.threadMemory.readHistory(scope, {
-        ...(replyModelId ? { replyModelId } : {}),
-        ...(before ? { before } : {}),
-      }),
+      readPage: async (before) => {
+        const page = await this.threadMemory.readHistory(scope, {
+          ...(replyModelId ? { replyModelId } : {}),
+          ...(before ? { before } : {}),
+        })
+        return { ...page, rows: page.rows.filter(keepLatestReply) }
+      },
       converter: personalHistoryConverter({
         skipTurnId: params.latestTurnId,
         skipMessageId: latest?.id,

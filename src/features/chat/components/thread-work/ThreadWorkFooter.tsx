@@ -14,9 +14,6 @@ import { ComposerMenuRow, FolderMenu, FolderRows, folderPlace, RunsOnMenu } from
  * chosen from the + menu. Both are fixed once the thread has a message, and shown as plain labels.
  */
 
-/** New threads in the desktop app start on this computer; each is moved there once, and only before it starts. */
-const movedToThisComputer = new Set<string>()
-
 /** A choice that can no longer change. */
 function Fixed({ children }: { children: ReactNode }) {
   return (
@@ -89,9 +86,8 @@ function folderRowsFor(controls: ThreadWorkControls) {
 
 const NOOP = () => {}
 
-export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, onMoveToComputer, cloudNeedsPlan = false, switching = false }: {
+export function ThreadWorkFooter({ controls, onMakePrivate, onMoveToComputer, cloudNeedsPlan = false, switching = false }: {
   controls: ThreadWorkControls
-  conversationId: string
   /** This computer: turns this new thread into one that runs on this computer (internal/develop/private-threads.md). */
   onMakePrivate?: () => void
   /** This computer, after the first message: the thread moves there and continues ("Moving a thread"). */
@@ -102,16 +98,9 @@ export function ThreadWorkFooter({ controls, conversationId, onMakePrivate, onMo
 }) {
   const folderRows = folderRowsFor(controls)
   useGitHubConnectResult()
-  const { computer, folder, started, thisComputer, options, work } = controls
+  const { computer, folder, started, thisComputer, options } = controls
   const desktop = thisComputer.available
   const canRunHere = Boolean(options?.localComputer && onMakePrivate)
-  // Nothing chosen yet: a new thread in the desktop app runs on this computer.
-  const untouched = Boolean(work && !work.computer && work.folders.length === 0)
-  useEffect(() => {
-    if (thisComputer.panel || !controls.ready || started || !desktop || !canRunHere || !untouched || movedToThisComputer.has(conversationId)) return
-    movedToThisComputer.add(conversationId)
-    onMakePrivate?.()
-  }, [thisComputer.panel, canRunHere, controls.ready, conversationId, desktop, onMakePrivate, started, untouched])
   if (!controls.ready) return null
   const usesComputer = computer.kind === 'mac' ? controls.computerName ?? 'your computer' : null
 

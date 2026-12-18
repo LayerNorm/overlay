@@ -6,7 +6,7 @@ import { agentThreadHref, type AgentsPanelView } from '@/components/layout/sideb
 import { requireShortcutHotkey } from '@/shared/shortcuts/shortcut-registry'
 import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 
-const options = {
+export const workspaceShortcutOptions = {
   preventDefault: true,
   enableOnFormTags: true,
   enableOnContentEditable: true,
@@ -15,7 +15,7 @@ const options = {
 }
 
 export function useNewAgentShortcut(onNewAgent: () => void) {
-  useHotkeys(requireShortcutHotkey('navigation.newAgent'), onNewAgent, options, [onNewAgent])
+  useHotkeys(requireShortcutHotkey('navigation.newAgent'), onNewAgent, workspaceShortcutOptions, [onNewAgent])
 }
 
 /** An open agent workspace handles this directly. Other surfaces need to navigate first. */
@@ -46,5 +46,5 @@ export function useNewThreadShortcut({ agentId, scope, create, onError }: {
     } finally {
       creating.current = false
     }
-  }, options, [agentId, scope, create, onError])
+  }, workspaceShortcutOptions, [agentId, scope, create, onError])
 }

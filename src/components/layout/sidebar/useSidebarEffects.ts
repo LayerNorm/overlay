@@ -1,6 +1,6 @@
 'use client'
 
-import { requestNewAgent, useNewAgentShortcut } from '@/hooks/use-agent-shortcuts'
+import { requestNewAgent, useNewAgentShortcut, workspaceShortcutOptions } from '@/hooks/use-agent-shortcuts'
 import { openSettings } from '@/shared/app/settings-location'
 import { useLiveWorkspaceEntitlements } from '@/hooks/use-billing'
 import { useEffect, useMemo, useState } from 'react'
@@ -153,7 +153,7 @@ export function useSidebarNavHotkeys({
       closeMobileDrawer()
       openSettings()
     },
-    NAV_HOTKEY_OPTIONS,
+    workspaceShortcutOptions,
     [closeMobileDrawer, isGuestConfirmed, requireAuth, settingsPathActive],
   )
 

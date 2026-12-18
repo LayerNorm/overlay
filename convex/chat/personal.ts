@@ -8,7 +8,7 @@ import { generatedUiData } from './conversations'
 import { normalizeGeneratedUiData } from '../../packages/overlay-chat-core/src/generated-ui'
 import { nativePersonalChatScope, requireNativePersonalChat, requireNativeWorkspace } from '../lib/nativeViewer'
 import { recordConversationEvent } from '../collaboration/events'
-import { sanitizeChatTitle } from '@/shared/chat/chat-title'
+import { isPlaceholderChatTitle, sanitizeChatTitle } from '@/shared/chat/chat-title'
 import { requireNativeCapability } from '../lib/nativeCapabilities'
 import { requireTeamsPlan } from '../billing/planTier'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
@@ -429,12 +429,14 @@ async function participantId(ctx: MutationCtx, access: Access) {
 }
 
 export const rename = mutation({
-  args: { ...resourceArgs, title: v.string() },
+  args: { ...resourceArgs, title: v.string(), generated: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const access = await requireNativePersonalChat(ctx, args)
     const title = sanitizeChatTitle(args.title, access.conversation.title)
     await requireNativeCapability(ctx, access.userId, 'conversations.edit')
+    // A delayed title request must not win a race with a manual rename.
+    if (args.generated && !isPlaceholderChatTitle(access.conversation.title)) return null
     if (title === access.conversation.title) return null
     await admitWrite(ctx, access.userId)
     const now = Date.now()

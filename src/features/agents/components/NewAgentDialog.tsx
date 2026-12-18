@@ -325,14 +325,13 @@ async function createAgentFromDraft(
 }
 
 /** New-agent dialog for native Overlay agents. */
-export function NewAgentDialog({ open, workspaceId, mode, onClose, onReopen, onCreated }: {
+export function NewAgentDialog({ open, workspaceId, mode, onClose, onCreated }: {
   open: boolean
   workspaceId: string | null
   /** The mode the agent is created in; it decides who can see the agent. */
   mode: PanelScope
   onClose(): void
-  onReopen(): void
-  onCreated(agent: WorkspaceAgentDirectoryItem): void
+  onCreated(agent: WorkspaceAgentDirectoryItem): Promise<void>
 }) {
   const { capabilities } = useOverlayCapabilities()
   const computersAvailable = capabilities.computers === true
@@ -349,12 +348,11 @@ export function NewAgentDialog({ open, workspaceId, mode, onClose, onReopen, onC
     onClose()
   }
 
-  // The dialog closes on submit and the new agent opens as soon as it exists. A refusal reopens the dialog with the
-  // draft intact, so nothing typed is lost.
+  // Keep auto-open paused until the new thread has been resolved. Closing
+  // earlier lets the directory navigate to a different agent during setup.
   const submit = async () => {
     if (!workspaceId || working || !isNewAgentDraftValid(draft)) return
     setBusy(true)
-    onClose()
     const pending = toast.loading(`Creating ${draft.name.trim()}…`)
     try {
       const agent = await createAgentFromDraft(
@@ -366,10 +364,10 @@ export function NewAgentDialog({ open, workspaceId, mode, onClose, onReopen, onC
       )
       setDraft(initialNewAgentDraft())
       toast.dismiss(pending)
-      onCreated(agent)
+      await onCreated(agent)
+      onClose()
     } catch (createError) {
       toast.error(createError instanceof Error ? createError.message : 'Could not create the agent.', { id: pending })
-      onReopen()
     } finally {
       setBusy(false)
     }

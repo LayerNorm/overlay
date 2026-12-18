@@ -877,7 +877,21 @@ export type GuidedRoomComposer = {
   locked?: boolean
 }
 
+function roomInputState(checking: boolean, guided?: GuidedRoomComposer) {
+  const inert = checking || Boolean(guided?.locked)
+  return {
+    containerProps: {
+      inert,
+      'aria-disabled': inert || undefined,
+      'aria-busy': checking || undefined,
+      className: guided?.locked ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity',
+    },
+    isSendBlocked: checking || Boolean(guided?.disabled),
+  }
+}
+
 export function RoomComposer({
+  checking = false,
   followUp,
   composer,
   mentionCategories,
@@ -908,6 +922,7 @@ export function RoomComposer({
   setMentions: Dispatch<SetStateAction<MentionItem[]>>
   onOpenAttachmentPreview: RoomMessageContext['onOpenAttachmentPreview']
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
+  checking?: boolean
   guided?: GuidedRoomComposer
   /** Shown under the message box instead of the disclaimer: an agent thread's computer and folder pickers. */
   footer?: ReactNode
@@ -922,9 +937,9 @@ export function RoomComposer({
   useEffect(() => {
     if (guided?.focusRevision) composer.composerRef.current?.focus()
   }, [guided?.focusRevision, composer.composerRef])
-  const locked = Boolean(guided?.locked)
+  const { containerProps, isSendBlocked } = roomInputState(checking, guided)
   return (
-    <div inert={locked} aria-disabled={locked || undefined} className={locked ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity'}>
+    <div {...containerProps}>
     <ChatComposer
       mode="chat"
       surface={{
@@ -953,7 +968,7 @@ export function RoomComposer({
       runtime={{
         composerNotice: null,
         followUp,
-        isSendBlocked: guided?.disabled ?? false,
+        isSendBlocked,
         isActiveLoading: activeQueue?.running ?? false,
         isTemporaryChat: false,
         blockedComposerContent: null,

@@ -884,6 +884,7 @@ export function useChatExperienceController({
     videoSubMode,
   })
   const { handleRetryExchange } = useChatRetryController({
+    transcriptRows: nativePersonal.transcript.rows,
     nativeThreadReadOnly: nativeThreadSafety.readOnly,
     ensureWritable: nativeThreadSafety.ensureWritable,
     isCurrentScope: nativeThreadSafety.isCurrentScope,
@@ -1217,6 +1218,7 @@ export function useChatExperienceController({
   }, [
     activeChatIdRef,
     activeWorkspaceId,
+    createAgentThread,
     generationResults,
     nativeThreadSafety,
     pathname,

@@ -3,12 +3,13 @@ import { NextRequest } from 'next/server'
 import { splitUserDisplayText } from '@overlay/chat-core/messages'
 import { DEFAULT_OVERLAY_CAPABILITIES } from '@overlay/app-core/capabilities'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
-import { GET } from './route'
+import { GET, PATCH } from './route'
 
 vi.mock('server-only', () => ({}))
-const mocks = vi.hoisted(() => ({ messages: vi.fn() }))
+const mocks = vi.hoisted(() => ({ messages: vi.fn(), update: vi.fn() }))
 vi.mock('@/server/bootstrap', () => ({ getOverlayServerContext: () => ({ appData: { repositories: {
   conversations: {
+    updateConversation: mocks.update,
     getConversationById: async () => ({ conversationType: 'group' }),
     getNativeThreadCompatibility: async () => ({ status: 'writable', readOnly: false }),
   },
@@ -43,4 +44,13 @@ test('room history retains human document markers alongside structured image par
   expect(result.messages[0].parts).toEqual(parts)
   expect(result.messages[1].content).toBeUndefined()
   expect(result.messages[1].parts).toEqual([{ type: 'text', text: 'Structured answer' }])
+})
+
+test('late browser title suggestions pass the original fallback to the atomic update', async () => {
+  const body = { conversationId: 'room', expectedTitle: 'Review slow checkout', title: 'Checkout latency' }
+  const response = await PATCH(new NextRequest('https://example.test/api/v1/conversations', {
+    method: 'PATCH', body: JSON.stringify(body),
+  }), context)
+  expect(response.status).toBe(200)
+  expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ ...body, userId: 'owner', workspaceId: 'workspace' }))
 })

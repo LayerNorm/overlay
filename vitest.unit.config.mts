@@ -30,6 +30,7 @@ export default defineConfig({
       'src/app/api/bug-report/**/*.test.ts',
       'src/components/layout/AppSidebarAgentsPanel.test.tsx',
       'src/components/desktop/useLocalThreadArchive.test.tsx',
+      'src/components/desktop/useNewAgentThread.test.tsx',
       'src/features/settings/components/ArchivedSettings.test.tsx',
       'src/components/providers/usePersonalChatTranscript.parallel.test.tsx',
       'src/components/providers/usePersonalConversationTranscript.test.tsx',

@@ -365,8 +365,8 @@ implements ConversationCollaborationRepository {
     questionTurnId: string
     revisionOfAssignmentId?: string
     expectedAttemptId?: string
-  }): Promise<{ assignmentId: string; attemptId?: string; conversationId: string; title: string }> {
-    const assignment = await convex.mutation<{ assignmentId: string; attemptId?: string; conversationId: string; title: string }>(
+  }): Promise<{ created: boolean; assignmentId: string; attemptId?: string; conversationId: string; title: string }> {
+    const assignment = await convex.mutation<{ created: boolean; assignmentId: string; attemptId?: string; conversationId: string; title: string }>(
       'collaboration/agentAssignments:createAgentAssignment',
       {
         ...args,

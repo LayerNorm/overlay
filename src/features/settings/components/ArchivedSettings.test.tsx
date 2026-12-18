@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  rows: [],
+  rows: [], subscribe: vi.fn(),
   remove: vi.fn(), bulk: vi.fn(), success: vi.fn(), error: vi.fn(), confirm: vi.fn(),
   items: [
     { key: 'agent-thread:t1', kind: 'agent-thread', id: 't1', agentId: 'a1', name: 'First thread', category: 'agents', scope: null },
@@ -16,7 +16,7 @@ vi.mock('@/hooks/use-workspace-href', () => ({ useWorkspaceHref: () => (_id: str
 vi.mock('@/hooks/use-apps', () => ({ useAppCommands: () => ({ remove: vi.fn() }) }))
 vi.mock('@/components/providers/PersonalChatProvider', () => ({
   usePersonalChat: () => ({ archived: { rows: mocks.rows, status: 'ready', hasMore: false } }),
-  usePersonalChatDirectory: () => ({ archived: { rows: mocks.rows }, selectedSummary: null }),
+  usePersonalChatDirectory: () => ({ subscribeArchived: mocks.subscribe, archived: { rows: mocks.rows }, selectedSummary: null }),
 }))
 vi.mock('@/components/layout/ScopeTag', () => ({ ScopeTag: () => null }))
 vi.mock('../lib/use-live-archived', () => ({ useLiveArchivedItems: () => ({ items: mocks.items, failed: [] }) }))
@@ -93,4 +93,15 @@ test('an empty archive has no deletion action', async () => {
     await act(async () => { renderer?.unmount() })
     mocks.items = items
   }
+})
+
+test('opening Archived subscribes to chat rows until the panel closes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const unsubscribe = vi.fn()
+  mocks.subscribe.mockReturnValueOnce(unsubscribe)
+  let renderer!: ReturnType<typeof create>
+  await act(async () => { renderer = create(<ArchivedSettings />) })
+  expect(mocks.subscribe).toHaveBeenCalledTimes(1)
+  await act(async () => { renderer.unmount() })
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
 })

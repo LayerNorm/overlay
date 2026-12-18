@@ -28,8 +28,9 @@ function triggerDeepLink(url: string) {
 
 async function requestDesktopDeepLink(
   codeChallenge: string,
-): Promise<{ deepLink: string; token?: string } | null> {
+): Promise<{ deepLink: string; token?: string } | 'reauthenticate' | null> {
   const response = await overlayAppClient.account.desktopLinkResponse({ codeChallenge })
+  if (response.status === 401 || response.status === 409) return 'reauthenticate'
   if (!response.ok) {
     const errorBody = await response.json().catch(() => null)
     console.error('[Account] Failed to generate desktop link', {
@@ -80,6 +81,7 @@ function useDesktopHandoff({
   setActionLoading: AccountBillingState['setActionLoading']
 }) {
   const handoffSentRef = useRef(false)
+  const [failedChallenge, setFailedChallenge] = useState<string | null>(null)
   // The link the app was last opened with, kept so the browser can offer to open the app again.
   const [sentDeepLink, setSentDeepLink] = useState<string | null>(null)
 
@@ -94,6 +96,10 @@ function useDesktopHandoff({
       }
 
       const link = await requestDesktopDeepLink(codeChallenge)
+      if (link === 'reauthenticate') {
+        setFailedChallenge(codeChallenge)
+        return false
+      }
       if (!link) {
         if (fallbackToApp) triggerDeepLink(`${APP_PROTOCOL}://subscription-updated`)
         return false
@@ -149,7 +155,8 @@ function useDesktopHandoff({
   const reopenDesktop = useCallback(() => {
     if (sentDeepLink) triggerDeepLink(sentDeepLink)
   }, [sentDeepLink])
-  return { handleOpenInApp, desktopSignInDone, reopenDesktop }
+  const needsDesktopLogin = failedChallenge === desktopCodeChallengeFromUrl
+  return { handleOpenInApp, desktopSignInDone, reopenDesktop, needsDesktopLogin }
 }
 
 // Refresh session on mount to ensure we have the latest session state
@@ -210,7 +217,7 @@ export function useAccountHandoffs({
     persistMobilePkceChallengeFromUrl(searchParams)
   }, [searchParams])
 
-  const { handleOpenInApp, desktopSignInDone, reopenDesktop } = useDesktopHandoff({
+  const { handleOpenInApp, desktopSignInDone, reopenDesktop, needsDesktopLogin } = useDesktopHandoff({
     desktopCodeChallenge,
     desktopCodeChallengeFromUrl,
     isAuthenticated,
@@ -219,5 +226,5 @@ export function useAccountHandoffs({
     setActionLoading: billing.setActionLoading,
   })
 
-  return { accountSignInHref, handleOpenInApp, desktopSignInDone, reopenDesktop }
+  return { accountSignInHref, handleOpenInApp, desktopSignInDone, reopenDesktop, needsDesktopLogin }
 }

@@ -7,6 +7,18 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
+
+- Fixed clipped text at the bottom of exported note PDFs.
+
+- Fixed an early exit during desktop upgrades on Windows and Linux. Windows now shows a taskbar indicator for unread notifications, and desktop tests check the features available on each platform.
+
+- Fixed chat regeneration, manual titles, archive restoration, note reopening and PDF export across the desktop apps. New agent opens from Chats without sending setup instructions as a prompt, and expired browser sessions offer a fresh desktop sign-in.
+
+- Personal chats continued from retired threads can now get an automatic title after the first send instead of keeping “Continued thread”.
+
+- Desktop starts new agent threads in the last location you used without swapping the composer for a safety notice, and requests from other apps and new agent assignments get titles from their first message without overwriting later manual renames. Local and cloud composers share larger attachment previews, and pull requests stay clickable when you hover over a thread.
+
 - Separated the subscription list from the desktop setup step so provider choices and retry messages are easier to maintain.
 
 - Added Windows and Linux preview installers for cloud workspaces, with native sign-in and notifications. Mac-only local tools stay off on those platforms.

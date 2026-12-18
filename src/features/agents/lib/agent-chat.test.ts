@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { startAgentChat } from './agent-chat'
 
-test('startAgentChat stores initial instructions before navigation', async (t) => {
+test('startAgentChat opens a new agent without queuing a user message', async (t) => {
   const values = new Map<string, string>()
   const previousWindow = globalThis.window
   Object.defineProperty(globalThis, 'window', {
@@ -19,15 +19,12 @@ test('startAgentChat stores initial instructions before navigation', async (t) =
   t.after(() => {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: previousWindow })
   })
-  const savedAt = 1_000
-  t.mock.method(Date, 'now', () => savedAt)
   let pendingAtNavigation: string | undefined
 
   const conversationId = await startAgentChat({
     workspaceId: 'workspace-1',
     agentId: 'agent-1',
     agentPrincipalId: 'agent-principal-1',
-    initialMessage: '  Follow these instructions  ',
     surface: 'agents',
     resolveAgentThread: async () => ({ conversationId: 'conversation-new-agent', title: 'New thread' }),
     push: () => {
@@ -36,10 +33,5 @@ test('startAgentChat stores initial instructions before navigation', async (t) =
   })
 
   assert.equal(conversationId, 'conversation-new-agent')
-  assert.deepEqual(JSON.parse(pendingAtNavigation ?? 'null'), {
-    conversationId: 'conversation-new-agent',
-    content: '  Follow these instructions  ',
-    expectedAgentPrincipalId: 'agent-principal-1',
-    savedAt,
-  })
+  assert.equal(pendingAtNavigation, undefined)
 })

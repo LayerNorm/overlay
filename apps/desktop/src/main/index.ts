@@ -99,5 +99,6 @@ else {
   })
 }
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  // Migration closes a hidden window before the main window exists.
+  if (main && process.platform !== 'darwin') app.quit()
 })

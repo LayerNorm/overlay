@@ -639,6 +639,8 @@ depth is the content. Row actions (New thread, Archive, Delete) are `SidebarMenu
 hovered or focused, scoped to the row's own `group/menu-sub-item`, never the agent that contains it.
 Agent header actions use a separate `group/agent-row` so hovering a child cannot reveal its parent action. On touch layouts these actions stay visible; reserve their width in agent/thread rows so long titles cannot render underneath them. Menu/group actions default to `type="button"` unless composed with `asChild`.
 
+Keep device, Sync and PR indicators pinned to the right with right-side delayed tooltips. Reserve Archive space to their left so revealing it never moves the PR target.
+
 Quick thread creation refreshes the bundle after the mutation; only the latest bundle request may publish state, so a slower pre-creation response cannot remove the new row.
 
 What a navigation row reveals (a scope's Personal/Workspace sub-rows, a section's pages) nests the same way:

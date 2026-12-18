@@ -1,5 +1,9 @@
 'use client'
 
+import { AttachmentPreviewDialog } from '@overlay/chat-react'
+import { useChatPanels } from '../chat/useChatPanels'
+import { useChatShellPanels } from '../chat/useChatShellPanels'
+import { AttachmentViewer } from '../DirectMessageExperience.parts'
 import { openSettings } from '@/shared/app/settings-location'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
@@ -96,6 +100,18 @@ function PrivateNotice({ title, body }: { title: string; body: string }) {
       </div>
     </div>
   )
+}
+
+function usePrivateThreadPanels(panel?: PrivateThreadPanel) {
+  const previews = useChatPanels()
+  const shell = useChatShellPanels({ ...previews, renderAttachmentViewer: AttachmentViewer })
+  const activePanel = shell.shellRightPanel ? {
+    rightPanel: shell.shellRightPanel,
+    rightPanelWidth: shell.shellRightPanelWidth,
+    onRightPanelClose: shell.shellRightPanelClose,
+    onRightPanelResize: shell.shellRightPanelResize,
+  } : panel
+  return { previews, activePanel, dialogOpen: Boolean(previews.attachmentPreview && previews.attachmentPreviewMode === 'dialog') }
 }
 
 function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions, panel }: {
@@ -222,7 +238,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     }
   })
   const started = threadStarted(rows.length, thread)
-  const composer = privateComposer({ full: fullComposer, attachments, input, memoryEnabled, capabilities })
+  const { previews, activePanel, dialogOpen } = usePrivateThreadPanels(panel)
+  const composer = privateComposer({ previews, full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
     <PrivateThreadFooter
@@ -256,10 +273,17 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
 
   return (
     <RoomTranscriptProvider value={transcript}>
+    <AttachmentPreviewDialog
+      open={dialogOpen}
+      preview={previews.attachmentPreview}
+      onClose={previews.closeAttachmentPreview}
+      onModeChange={previews.setAttachmentPreviewMode}
+      renderViewer={AttachmentViewer}
+    />
     <AppScreenShell
       contentClassName="flex min-h-0"
-      {...panel}
-      rightPanelOpen={Boolean(panel?.rightPanel)}
+      {...activePanel}
+      rightPanelOpen={Boolean(activePanel?.rightPanel)}
       rightPanelOverlayLabel="Thread panel"
     >
       <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col" {...drop.dropZoneProps}>

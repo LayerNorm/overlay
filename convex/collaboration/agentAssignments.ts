@@ -314,7 +314,7 @@ export const createAgentAssignment = mutation({
     revisionOfAssignmentId: v.optional(v.string()),
     expectedAttemptId: v.optional(v.string()),
   },
-  returns: v.object({ assignmentId: v.string(), attemptId: v.optional(v.string()), conversationId: v.id('conversations'), title: v.string() }),
+  returns: v.object({ created: v.boolean(), assignmentId: v.string(), attemptId: v.optional(v.string()), conversationId: v.id('conversations'), title: v.string() }),
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
     if (!args.assignmentId.trim() || !args.toolCallId.trim() || args.toolCallId.length > 256
@@ -355,7 +355,7 @@ export const createAgentAssignment = mutation({
         || Boolean(args.revisionOfAssignmentId) !== (replay.ordinal > 1)) throw new Error('ASSIGNMENT_IDEMPOTENCY_CONFLICT')
       const child = await requireConversationAccess(ctx, { actorUserId: args.requesterUserId, workspaceId: args.workspaceId,
         conversationId: replay.conversationId, serverSecret: args.serverSecret })
-      return { assignmentId: replay.assignmentId, attemptId: replay.attemptId, conversationId: replay.conversationId, title: child.conversation.title }
+      return { created: false, assignmentId: replay.assignmentId, attemptId: replay.attemptId, conversationId: replay.conversationId, title: child.conversation.title }
     }
     if (args.revisionOfAssignmentId) {
       if (args.assignmentId !== args.revisionOfAssignmentId || !args.expectedAttemptId) throw new Error('ASSIGNMENT_REVISION_CONFLICT')
@@ -374,7 +374,7 @@ export const createAgentAssignment = mutation({
         disposedByRunId: args.parentRunId, disposedAt: Date.now() })
       await ctx.db.patch(assignment._id, { currentAttemptId: attemptId, coordinationRevision: (assignment.coordinationRevision ?? 0) + 1, updatedAt: Date.now() })
       const conversation = await ctx.db.get(assignment.conversationId)
-      return { assignmentId: args.assignmentId, attemptId, conversationId: assignment.conversationId, title: conversation!.title }
+      return { created: false, assignmentId: args.assignmentId, attemptId, conversationId: assignment.conversationId, title: conversation!.title }
     }
     if (args.expectedAttemptId) throw new Error('ASSIGNMENT_REVISION_CONFLICT')
 
@@ -397,7 +397,7 @@ export const createAgentAssignment = mutation({
         workspaceId: args.workspaceId,
         serverSecret: args.serverSecret,
       })
-      return { assignmentId: existing.assignmentId, conversationId: existing.conversationId,
+      return { created: false, assignmentId: existing.assignmentId, conversationId: existing.conversationId,
         title: child.conversation.title }
     }
 
@@ -458,7 +458,7 @@ export const createAgentAssignment = mutation({
       contextRefs: [], dependsOnAssignmentIds: [], updatedAt: now,
       createdAt: now,
     })
-    return { assignmentId: args.assignmentId, attemptId, conversationId, title }
+    return { created: true, assignmentId: args.assignmentId, attemptId, conversationId, title }
   },
 })
 

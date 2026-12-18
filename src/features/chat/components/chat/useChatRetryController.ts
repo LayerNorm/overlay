@@ -5,6 +5,7 @@ import {
   useRef,
   type MutableRefObject,
 } from 'react'
+import type { PersonalTranscriptRow } from './personal-transcript'
 import type { UIMessage } from '@/shared/chat/ai-ui-message'
 import { normalizeChatModelSelection } from '@/shared/chat/chat-model-prefs'
 import { getUserTurnId, stripAssistantAfterUserTurn } from '@overlay/chat-core'
@@ -18,6 +19,7 @@ import type {
 } from '../chat-interface/types'
 
 export function useChatRetryController({
+  transcriptRows,
   ensureWritable,
   isCurrentScope,
   isRuntimeCurrent,
@@ -36,6 +38,7 @@ export function useChatRetryController({
   shouldScrollRef,
   startSession,
 }: {
+  transcriptRows: readonly PersonalTranscriptRow[]
   ensureWritable: () => Promise<boolean>
   isCurrentScope: () => boolean
   isRuntimeCurrent: (chatId: string, runtime: ConversationRuntime) => boolean
@@ -115,7 +118,13 @@ export function useChatRetryController({
         const msgCountBeforeSend = stripAssistantAfterUserTurn(runtime.askChats[0].messages, turnId).length
         startSession(chatId, 'act', activeChatTitle ?? '', msgCountBeforeSend)
 
+        // Keep the user turn stable, but admit a distinct assistant run for each retry.
+        const variantIndex = transcriptRows.reduce((next, { message }) =>
+          message.turnId === turnId && message.role === 'assistant'
+            ? Math.max(next, (message.variantIndex ?? 0) + 1)
+            : next, 1)
         const baseBody = {
+          variantIndex,
           conversationId: chatId,
           turnId,
           mode,
@@ -146,6 +155,7 @@ export function useChatRetryController({
       }
     },
     [
+      transcriptRows,
       nativeThreadReadOnly,
       ensureWritable,
       isCurrentScope,

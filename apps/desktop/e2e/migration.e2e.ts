@@ -59,7 +59,9 @@ test('a real legacy file-origin profile exports privately and keeps recordings o
       transcriptions: [{ id: 'old', text: 'Keep this local transcript' }],
       settings: { selectedModelId: 'parakeet_v2' }
     })
-    expect(statSync(exported).mode & 0o077).toBe(0)
+    if (process.platform !== 'win32') {
+      expect(statSync(exported).mode & 0o077).toBe(0)
+    }
     expect(readFileSync(join(profile, 'recordings', 'old.wav'), 'utf8')).toBe('retained audio')
     expect(readFileSync(join(profile, 'knowledge-journal.json'), 'utf8')).toBe('retained journal')
     expect(
