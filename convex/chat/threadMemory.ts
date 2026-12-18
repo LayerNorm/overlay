@@ -159,6 +159,7 @@ async function historyRow(ctx: Db, thread: Thread, message: Message): Promise<Th
     ...(message.authorKind ? { authorKind: message.authorKind } : {}),
     ...(message.authorPrincipalId ? { authorPrincipalId: message.authorPrincipalId } : {}),
     ...(message.modelId ? { modelId: message.modelId } : {}),
+    ...(message.variantIndex !== undefined ? { variantIndex: message.variantIndex } : {}),
     ...(message.status ? { status: message.status } : {}),
   }
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { INTERRUPTED_RESPONSE_NOTICE } from '@/shared/chat/agent-assistant-text'
 import type { UIMessage } from '@/server/ai/sdk'
 import { ActContextService } from './ActContextService'
 import type { ActConversationRepository } from './ActConversationRepository'
@@ -285,6 +286,10 @@ test('act context service builds model history without current turn or other ass
           content: 'old answer',
         },
         {
+          _id: 'stopped_retry', turnId: 'turn_old', role: 'assistant', variantIndex: 2,
+          modelId: 'claude-sonnet-4-6', status: 'completed', content: `partial\n\n${INTERRUPTED_RESPONSE_NOTICE}`,
+        },
+        {
           _id: 'old_assistant_other_model',
           turnId: 'turn_old',
           role: 'assistant',
@@ -339,11 +344,15 @@ test('act context service pages the thread instead of loading the whole chat, an
       }
       return {
         rows: [
-          { id: 'this-turn', position: position(4), role: 'user', turnId: 'turn_current', content: 'current persisted' },
+          { id: 'this-turn', position: position(5), role: 'user', turnId: 'turn_current', content: 'current persisted' },
+          {
+            id: 'stopped', position: position(4), role: 'assistant', turnId: 'turn_old', modelId: 'model-a',
+            variantIndex: 2, status: 'completed', content: `partial\n\n${INTERRUPTED_RESPONSE_NOTICE}`,
+          },
           { id: 'failed', position: position(3), role: 'assistant', turnId: 'turn_old', content: 'error', modelId: 'model-a', status: 'error' },
           { id: 'answer', position: position(2), role: 'assistant', turnId: 'turn_old', content: 'regenerated answer', modelId: 'model-a' },
         ],
-        next: position(2), rowsRead: 3, summary: null, summaryClaimed: false,
+        next: position(2), rowsRead: 4, summary: null, summaryClaimed: false,
       }
     } },
   })

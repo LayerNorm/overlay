@@ -57,6 +57,7 @@ export type ThreadHistoryRow = {
   authorKind?: 'human' | 'agent' | 'model' | 'system'
   authorPrincipalId?: string
   modelId?: string
+  variantIndex?: number
   status?: 'generating' | 'completed' | 'error'
   /** The files attached to the message, such as images. */
   files?: Array<{ url: string; mediaType: string; filename?: string }>
