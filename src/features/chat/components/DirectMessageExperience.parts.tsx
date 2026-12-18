@@ -877,6 +877,19 @@ export type GuidedRoomComposer = {
   locked?: boolean
 }
 
+function roomInputState(checking: boolean, guided?: GuidedRoomComposer) {
+  const inert = checking || Boolean(guided?.locked)
+  return {
+    containerProps: {
+      inert,
+      'aria-disabled': inert || undefined,
+      'aria-busy': checking || undefined,
+      className: guided?.locked ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity',
+    },
+    isSendBlocked: checking || Boolean(guided?.disabled),
+  }
+}
+
 export function RoomComposer({
   checking = false,
   followUp,
@@ -924,9 +937,9 @@ export function RoomComposer({
   useEffect(() => {
     if (guided?.focusRevision) composer.composerRef.current?.focus()
   }, [guided?.focusRevision, composer.composerRef])
-  const locked = Boolean(guided?.locked)
+  const { containerProps, isSendBlocked } = roomInputState(checking, guided)
   return (
-    <div inert={checking || locked} aria-disabled={checking || locked || undefined} aria-busy={checking || undefined} className={locked ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity'}>
+    <div {...containerProps}>
     <ChatComposer
       mode="chat"
       surface={{
@@ -955,7 +968,7 @@ export function RoomComposer({
       runtime={{
         composerNotice: null,
         followUp,
-        isSendBlocked: checking || Boolean(guided?.disabled),
+        isSendBlocked,
         isActiveLoading: activeQueue?.running ?? false,
         isTemporaryChat: false,
         blockedComposerContent: null,

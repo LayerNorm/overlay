@@ -23,6 +23,7 @@ test('a pending room check keeps the composer mounted but inert and blocks sendi
   const parts = await readFile('src/features/chat/components/DirectMessageExperience.parts.tsx', 'utf8')
   assert.ok(view.includes("safety.readOnly && safety.status !== 'checking'"))
   assert.ok(view.includes("checking={safety.status === 'checking'}"))
-  assert.ok(parts.includes('inert={checking || locked}'))
+  assert.ok(parts.includes('const inert = checking || Boolean(guided?.locked)'))
+  assert.ok(parts.includes('<div {...containerProps}>'))
   assert.ok(parts.includes('isSendBlocked: checking ||'))
 })
