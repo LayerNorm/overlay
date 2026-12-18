@@ -222,3 +222,5 @@ open in a new tab there.
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
 | Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |
+
+Web and all three desktop shells share note rehydration, PDF rendering and the Archived panel. Reopening a note prefers its current editor draft or saved snapshot. PDF rendering uses an isolated print document so theme colors cannot break canvas conversion.

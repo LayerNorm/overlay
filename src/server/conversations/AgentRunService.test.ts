@@ -80,13 +80,14 @@ test('startPersonalWorkflow creates the Harness workflow as canonical chat', asy
   } as unknown as ActConversationRepository
   const service = new AgentRunService(repository)
 
-  await service.startPersonalWorkflow({
+  const input = {
     conversationId: 'conv_1' as never,
     modelId: 'model-a',
     turnId: 'turn_1',
     userId: 'user_1',
     userMessageId: 'msg_u1' as never,
-  })
+  }
+  await service.startPersonalWorkflow(input)
 
   assert.deepEqual(
     {
@@ -97,6 +98,9 @@ test('startPersonalWorkflow creates the Harness workflow as canonical chat', asy
     },
     { mode: 'chat', runner: 'workflow', variantIndex: 0, executionEngine: 'overlay_harness' },
   )
+  await service.startPersonalWorkflow({ ...input, variantIndex: 2 })
+  assert.equal(received?.variantIndex, 2)
+  assert.equal(received?.turnId, input.turnId)
 })
 
 test('input and child waits resume through canonical AgentRun transitions', async () => {

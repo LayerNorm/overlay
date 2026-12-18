@@ -105,6 +105,7 @@ export const ActConversationRequest = z.object({
   prompt: z.string().optional(),
   systemPrompt: z.string().optional(),
   turnId: z.string().optional(),
+  variantIndex: z.number().int().nonnegative().optional(),
   modelId: z.string().min(1).max(160).optional(),
   indexedFileNames: z.array(z.string()).optional(),
   indexedAttachments: z.unknown().optional(),

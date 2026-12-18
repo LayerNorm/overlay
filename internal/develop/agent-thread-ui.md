@@ -225,3 +225,5 @@ Render the entire program in a keyboard-scrollable preview. Preserve indentation
 ## Incoming Gmail activity
 
 Each delivery has a distinct assistant turn in the original private agent DM. The visible receipt includes the outcome, a brief explanation, the proposed text when available and a link to the Gmail conversation. Quote external mail fields and reply text literally. Do not expose private reasoning or post into a shared thread.
+
+New agent keeps the creation request in the route until the dialog closes. Setup instructions configure the agent. Only an explicit send should submit a user prompt.

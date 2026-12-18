@@ -173,3 +173,36 @@ test('a reply read from Convex completes the turn when Convex settles it, not wh
   assert.deepEqual(await run('failed'), ['waiting', 'error:The durable run failed.', 'complete'])
 })
 
+
+test('retry restores a saved attachment turn missing from the SDK history', async () => {
+  const sent: UIMessage[][] = []
+  const transport: ChatTransport<UIMessage> = {
+    async sendMessages({ messages }) {
+      sent.push(messages)
+      return new ReadableStream({ start(controller) { controller.close() } })
+    },
+    reconnectToStream: async () => null,
+  }
+  const actChat = new Chat({ id: 'chat', transport })
+  const parts = [{ type: 'file', mediaType: 'text/plain', url: 'https://example.org/test.txt' }]
+  const errors: unknown[] = []
+  await startActRetryStream({
+    chatId: 'chat',
+    targetRuntime: { actChat, askChats: [{ messages: [] }] } as unknown as ConversationRuntime,
+    textModelsForTurn: ['model'],
+    selectedActModel: 'model',
+    turnId: 'saved-turn',
+    partsForModel: parts,
+    commonBody: { variantIndex: 1 },
+    isChatActive: () => true,
+    completeSession: () => undefined,
+    loadSubscription: () => undefined,
+    onError: error => errors.push(error),
+    logPrefix: 'retry',
+  })
+  assert.deepEqual(errors, [])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].length, 1)
+  assert.equal(sent[0][0].id, 'saved-turn')
+  assert.deepEqual(sent[0][0].parts, parts)
+})

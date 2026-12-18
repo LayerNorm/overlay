@@ -6,6 +6,7 @@ import {
   globalShortcut,
   powerMonitor,
   Notification,
+  nativeImage,
   desktopCapturer,
   screen,
   session,
@@ -121,6 +122,32 @@ async function authenticated(): Promise<void> {
   }
   if (!sessionAuthenticated) throw new Error('Sign in to Overlay first.')
 }
+function setUnreadBadge(count: number): void {
+  if (process.platform !== 'win32') {
+    app.setBadgeCount(count)
+    return
+  }
+  // Windows uses a taskbar overlay instead of Electron's Dock badge API.
+  const window = getMainWindow()
+  if (!window) return
+  if (!count) {
+    window.setOverlayIcon(null, '')
+    return
+  }
+  const size = 16
+  const pixels = Buffer.alloc(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const radius = Math.hypot(x - 7.5, y - 7.5)
+      if (radius > 7.5) continue
+      // Opaque red with a white border in Electron's BGRA bitmap format.
+      pixels.writeUInt32LE(radius < 6 ? 0xffdc2626 : 0xffffffff, (y * size + x) * 4)
+    }
+  }
+  const icon = nativeImage.createFromBitmap(pixels, { width: size, height: size })
+  window.setOverlayIcon(icon, count === 1 ? '1 unread notification' : count + ' unread notifications')
+}
+
 export function clearNativeSession(): void {
   lastSessionCheck = 0
   sessionAuthenticated = false
@@ -135,7 +162,7 @@ export function clearNativeSession(): void {
   try { localComputerPreference().keepAvailable = false } catch { /* best effort */ }
   desktopPanels.closeAll()
   clearNotifications()
-  app.setBadgeCount(0)
+  setUnreadBadge(0)
 }
 const localComputerPreference = () => LocalComputerPreference.in(app.getPath('userData'))
 function localComputerSystem(): LocalComputerSystem {
@@ -437,7 +464,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   },
   'window.openExternal': ({ url }) => openExternally(url),
   'window.setBadgeCount': ({ count }) => {
-    app.setBadgeCount(count)
+    setUnreadBadge(count)
   },
   'auth.signIn': ({ force, signUp }) => startWebShellSignIn(force, signUp),
   'auth.signedOut': () => clearNativeSession(),

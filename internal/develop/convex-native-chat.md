@@ -439,3 +439,5 @@ Unit tests validate timing semantics, privacy-safe failures, origin guards and
 context isolation. They are not evidence that live multi-client synchronization
 passes. Attach actual Preview results and distinguish expected baseline failures
 from later migration acceptance.
+
+Regenerate reuses the user turn and selects the next assistant variant. The Act request and its idempotency key carry the same variant index. Generated names only replace placeholder titles, checked in the rename mutation to protect a concurrent manual rename.

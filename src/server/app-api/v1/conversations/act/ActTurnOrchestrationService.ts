@@ -153,6 +153,7 @@ export async function executeActTurn(
       scope,
       askModelIds,
       turnId,
+      variantIndex = 0,
       modelId,
       indexedFileNames,
       indexedAttachments: rawIndexedAttachments,
@@ -229,7 +230,7 @@ export async function executeActTurn(
       automationExecution: automationExecution === true,
       conversationId,
       turnId,
-      variantIndex: 0,
+      variantIndex,
     })
     let effectiveModelId = resolveEffectiveActModelId(modelId)
     requestModelId = effectiveModelId
@@ -602,6 +603,7 @@ export async function executeActTurn(
 
     // Opened only once everything that can fail before generation has succeeded.
     const agentRun = await agentRunService.startPersonalWorkflow({
+      variantIndex,
       conversationId: cid,
       modelId: effectiveModelId,
       turnId: tid,

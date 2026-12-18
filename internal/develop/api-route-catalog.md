@@ -319,3 +319,5 @@ POST `/api/private-threads/model` accepts historical native media calls paired w
 POST /api/v1/generate-image and /api/v1/generate-video resolve same-origin file references under the authenticated user and active workspace. Local and inline raster inputs are limited to 20 MiB and 40 megapixels. External HTTPS inputs are passed through without Overlay credentials.
 
 Allow 720 seconds for a video provider inside the 800-second route limit. A timeout leaves delivery uncertain, so report it separately and avoid automatic retries.
+
+For personal chat regeneration, `POST /api/v1/conversations/act` accepts an optional nonnegative integer `variantIndex` (default 0). The client uses the same index in its Act idempotency key.

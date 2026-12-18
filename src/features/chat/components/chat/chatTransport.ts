@@ -103,7 +103,13 @@ export function startActRetryStream(params: StartActTextStreamParams) {
   const askMessagesBeforeRetry = [...params.targetRuntime.askChats[0].messages]
   const actMessagesAfterRetry = stripAssistantAfterUserTurn(actMessagesBeforeRetry, params.turnId)
   const askMessagesAfterRetry = stripAssistantAfterUserTurn(askMessagesBeforeRetry, params.turnId)
-  params.targetRuntime.actChat.messages = actMessagesAfterRetry
+  // Restored native transcripts can have no SDK history. The SDK requires
+  // messageId to identify an existing user row before it will replace it.
+  const hasUser = actMessagesAfterRetry.some(message =>
+    message.role === 'user' && message.id === params.turnId)
+  params.targetRuntime.actChat.messages = hasUser
+    ? actMessagesAfterRetry
+    : [...actMessagesAfterRetry, { id: params.turnId, role: 'user', parts: params.partsForModel as typeof actMessagesAfterRetry[number]['parts'] }]
   params.targetRuntime.askChats[0].messages = askMessagesAfterRetry
 
   const restoreBeforeRetry = (error: unknown) => {

@@ -14,14 +14,23 @@ export function useAgentCreation(workspaceId: string | null, setError: (value: n
   const router = useRouter()
   const searchParams = useSearchParams()
   const createRequested = searchParams?.get('createAgent') === '1'
-  const [createOpen, setCreateOpen] = useState(createRequested)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  // Keep the request in the URL through workspace and agent remounts.
+  const createOpen = createRequested || dialogOpen
+  const setCreateOpen = useCallback((open: boolean) => {
+    setDialogOpen(open)
+    if (open || !createRequested) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('createAgent')
+    replaceThreadAddress(router, url.href)
+  }, [createRequested, router])
 
   // "New agent" opens the creation dialog; nothing is created until the
   // person confirms.
   const openCreate = useCallback(() => {
     setError(null)
     setEditorMode(null)
-    setCreateOpen(true)
+    setDialogOpen(true)
   }, [setError, setEditorMode])
 
   useEffect(() => {
@@ -33,14 +42,7 @@ export function useAgentCreation(workspaceId: string | null, setError: (value: n
     return () => window.removeEventListener(NEW_AGENT_EVENT, onNewAgent)
   }, [openCreate])
 
-  useEffect(() => {
-    if (!createRequested) return
-    const url = new URL(window.location.href)
-    url.searchParams.delete('createAgent')
-    replaceThreadAddress(router, url.href)
-  }, [createRequested, router])
-
-  return { createOpen, setCreateOpen, openCreate, autoOpenWorkspaceId: createOpen || createRequested ? null : workspaceId }
+  return { createOpen, setCreateOpen, openCreate, autoOpenWorkspaceId: createOpen ? null : workspaceId }
 }
 
 export function useAgentThreadCreation(activeWorkspaceId: string | null, agent: { id: string } | null, scope: PanelScope) {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@overlay/ui/primitives'
-import { sanitizeChatTitle } from '@/shared/chat/chat-title'
+import { isPlaceholderChatTitle, sanitizeChatTitle } from '@/shared/chat/chat-title'
 import { generateTitle, prefetchTitle } from '@/features/chat/lib/generate-title'
 import { DEFAULT_CHAT_TITLE } from '../chat-interface/constants'
 import { persistNativeChatTitle } from '@/features/chat/lib/persist-native-chat-title'
@@ -15,7 +15,7 @@ export function useChatTitleController({
 }: {
   activeChatId: string | null
   getNativeSummary: (chatId: string) => Pick<PersonalChatSummary, 'title'> | undefined
-  renameNative: (chatId: string, title: string) => Promise<void>
+  renameNative: (chatId: string, title: string, generated?: boolean) => Promise<void>
 }) {
   const [editingChatId, setEditingChatId] = useState<string | null>(null)
   const [editingChatTitle, setEditingChatTitle] = useState('')
@@ -69,13 +69,15 @@ export function useChatTitleController({
 
   const renamedChatIdsRef = useRef(new Set<string>())
   const startFirstMessageRename = useCallback((chatId: string, text: string) => {
-    if (renamedChatIdsRef.current.has(chatId)) return
+    if (renamedChatIdsRef.current.has(chatId) || !isPlaceholderChatTitle(getNativeSummary(chatId)?.title)) return
     renamedChatIdsRef.current.add(chatId)
     // Resolves from the prefetched request when the seed matches.
     void generateTitle(text).then(async (aiTitle) => {
-      if (aiTitle) await persistNativeChatTitle(renameNative, chatId, sanitizeChatTitle(aiTitle, DEFAULT_CHAT_TITLE))
+      if (aiTitle) {
+        await persistNativeChatTitle((id, title) => renameNative(id, title, true), chatId, sanitizeChatTitle(aiTitle, DEFAULT_CHAT_TITLE))
+      }
     })
-  }, [renameNative])
+  }, [getNativeSummary, renameNative])
 
   return {
     beginHeaderChatRename,

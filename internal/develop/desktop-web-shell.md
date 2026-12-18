@@ -308,3 +308,7 @@ treating a successful process exit as recognition acceptance. Native transcripti
 normalizes provider padding before delivery while preserving internal formatting.
 
 The desktop onboarding provider list renders the choices supplied by the setup step. Keep selection, scope and expansion state in the step so switching between subscriptions and API keys preserves them.
+
+The browser handoff offers fresh sign-in when desktop link creation returns 401 or 409. The return path keeps the original PKCE challenge. Only the explicit sign-in action forces a fresh browser session.
+
+Windows shows unread notifications with a taskbar overlay and clears it on sign-out. macOS and supported Linux desktops use the system badge count. Diagnostics controls require a configured crash reporting destination.
