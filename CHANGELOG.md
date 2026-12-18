@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
+
 - Fixed clipped text at the bottom of exported note PDFs.
 
 - Fixed an early exit during desktop upgrades on Windows and Linux. Windows now shows a taskbar indicator for unread notifications, and desktop tests check the features available on each platform.
