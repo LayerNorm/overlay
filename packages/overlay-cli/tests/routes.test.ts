@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { resolve } from 'node:path'
-import { expect, test, vi } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { createOverlayAppClient } from '@overlay/api-client'
 import { humanThreadMessage, agentReplyTurnId } from '@/shared/agents/thread-message'
@@ -15,6 +15,10 @@ import { GET as threads, POST as create } from '@/server/app-api/v1/agents/[agen
 import { POST as main } from '@/server/app-api/v1/agents/[agentId]/threads/resolve/route'
 import { GET as currentRun } from '@/server/app-api/v1/conversations/run/route'
 import { saveCliSession } from '@/server/auth/native-cli-session'
+
+beforeAll(async () => {
+  await promisify(execFile)('bun', ['run', 'binary'], { cwd: resolve('packages/overlay-cli') })
+}, 60000)
 
 const mocks = vi.hoisted(() => ({ server: {}, start: vi.fn(), save: vi.fn() }))
 vi.mock('server-only', () => ({}))
@@ -46,7 +50,7 @@ test('only opted-in native exchanges save a browser session', async () => {
   expect(mocks.save).toHaveBeenCalledWith(session)
 })
 
-test('web client and packaged CLI use the same hosted thread in both directions', async () => {
+test('web client and packaged CLI use the same hosted thread in both directions', { timeout: 60000 }, async () => {
   const messages: {
     conversationId: string
     turnId: string

@@ -393,3 +393,5 @@ Generate SHA256SUMS.txt for the EXE and DEB and attach all three files to a prer
 at that exact commit with `--prerelease --latest=false`. Document unsigned Windows builds,
 keyring requirements and manual updates. Check the public hashes and the stable Mac feed
 before changing the preview version on the download page.
+
+Package suites that build first and use Bun’s test API run under Bun in CI. The runner passes only the files assigned to the current shard.

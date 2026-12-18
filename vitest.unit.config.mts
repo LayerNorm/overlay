@@ -18,6 +18,8 @@ export default defineConfig({
     environment: 'node',
     include: [
       'src/app/auth/native/callback/route.test.ts',
+      'benchmarks/harness/standalone.test.ts',
+      'packages/overlay-cli/tests/routes.test.ts',
       'packages/**/src/**/*.test.ts',
       'scripts/**/*.test.ts',
       'src/server/harness/**/*.test.ts',

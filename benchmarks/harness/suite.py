@@ -1,6 +1,7 @@
 """Run the Overlay CLI against pinned Harbor tasks with scoped proxy tokens."""
 
 import argparse
+import ipaddress
 import json
 import os
 import secrets
@@ -25,7 +26,24 @@ def job_name(args):
     return args[args.index("--job-name") + 1]
 
 
+def gateway_address(value):
+    if value in ("localhost", "host.docker.internal"):
+        return value
+    address = ipaddress.IPv4Address(value)
+    if not address.is_private or address.is_unspecified or address.is_link_local:
+        raise ValueError("Expected a local verifier gateway.")
+    return str(address)
+
+
+def run_harbor(job, env, log):
+    if job[:2] != ["harbor", "run"]:
+        raise ValueError("Expected the pinned Harbor run command.")
+    return subprocess.run(["harbor", "run", *job[2:]], shell=False, env=env, cwd=ROOT,
+                          stdout=log, stderr=subprocess.STDOUT)
+
+
 def jobs(output, gateway_host):
+    gateway_host = gateway_address(gateway_host)
     for dataset, tasks in json.loads((HERE / "tasks.json").read_text()).items():
         suite = dataset.split("/")[0]
         for task in tasks:
@@ -83,7 +101,9 @@ def main():
     if args.live and not args.proxy_config:
         parser.error("Live runs require the scoped proxy configuration.")
     proxy = json.loads(args.proxy_config.read_text()) if args.live else {}
-    gateway = proxy.get("gatewayHost", args.gateway)
+    gateway = gateway_address(proxy.get("gatewayHost", args.gateway))
+    if args.live and any(type(proxy[k]) is not int or not 1 <= proxy[k] <= 65535 for k in ("loopbackPort", "gatewayPort")):
+        parser.error("Invalid proxy port.")
     schedule = [(task, job) for task, job in jobs(args.output, gateway) if args.only in (None, task)]
     if not schedule:
         parser.error("No eligible task matched.")
@@ -107,7 +127,7 @@ def main():
             job += ["--verifier-env", f"EVAL_BASE_URL={host}", "--verifier-env", f"EVAL_API_KEY={tokens['judge']}",
                     "--verifier-env", f"EVAL_MODEL={MODEL}"]
         with (args.output / f"{name}.log").open("wb") as log:
-            status = subprocess.run(job, env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+            status = run_harbor(job, env, log)
         statuses[name] = status.returncode
         (args.output / "jobs.json").write_text(json.dumps(statuses))
     if any(statuses.values()):

@@ -168,25 +168,7 @@ export async function privateTurn(options: {
       }
       const latest = store.latest(threadId)
       if (!latest || latest.role !== 'assistant') throw new CliError('No saved assistant reply.')
-      const approvals = [],
-        answers = []
-      const pending = new Set(pendingApprovals(latest)),
-        questions = new Set(pendingQuestions(latest))
-      for (const part of latest.parts) {
-        const call = toolPart(part)
-        if (!call) continue
-        const detail = JSON.stringify({ tool: toolName(call), input: call.input })
-        if (call.approval && pending.has(call.approval.id)) {
-          const answer = await ask(detail + '\nAllow this action? Type yes or no › ', deadline)
-          if (answer !== 'yes' && answer !== 'no') throw new CliError('Approval left pending.')
-          approvals.push({ id: call.approval.id, approved: answer === 'yes' })
-        }
-        if (questions.has(call.toolCallId)) {
-          const answer = await ask(detail + '\nReply › ', deadline)
-          if (!answer.trim()) throw new CliError('Question left pending.')
-          answers.push({ toolCallId: call.toolCallId, answer })
-        }
-      }
+      const { approvals, answers } = await reviewDecisions(latest, ask, deadline)
       if (!approvals.length && !answers.length)
         return {
           threadId,
@@ -202,4 +184,31 @@ export async function privateTurn(options: {
     await service.shutdown()
     store.close()
   }
+}
+
+async function reviewDecisions(
+  latest: NonNullable<ReturnType<PrivateThreadStore['latest']>>,
+  ask: Parameters<typeof privateTurn>[0]['ask'],
+  deadline: AbortSignal,
+) {
+  const approvals = [],
+    answers = []
+  const pending = new Set(pendingApprovals(latest)),
+    questions = new Set(pendingQuestions(latest))
+  for (const part of latest.parts) {
+    const call = toolPart(part)
+    if (!call) continue
+    const detail = JSON.stringify({ tool: toolName(call), input: call.input })
+    if (call.approval && pending.has(call.approval.id)) {
+      const answer = await ask(detail + '\nAllow this action? Type yes or no › ', deadline)
+      if (answer !== 'yes' && answer !== 'no') throw new CliError('Approval left pending.')
+      approvals.push({ id: call.approval.id, approved: answer === 'yes' })
+    }
+    if (questions.has(call.toolCallId)) {
+      const answer = await ask(detail + '\nReply › ', deadline)
+      if (!answer.trim()) throw new CliError('Question left pending.')
+      answers.push({ toolCallId: call.toolCallId, answer })
+    }
+  }
+  return { approvals, answers }
 }

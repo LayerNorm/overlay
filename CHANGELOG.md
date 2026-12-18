@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- CI now uses Bun for CLI tests and builds the executable before testing it against the web routes.
+
 - The Overlay CLI can now open and continue web agent threads, handle approvals, run automations and work in private threads. Local tasks and Harbor evaluations share the production controller and context preparation so experiments exercise the same code.
 
 - Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.

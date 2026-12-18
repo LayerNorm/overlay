@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test'
+import { expect, test, vi } from 'vitest'
+vi.mock('server-only', () => ({}))
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

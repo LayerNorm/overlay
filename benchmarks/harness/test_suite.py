@@ -4,10 +4,24 @@ from pathlib import Path
 
 from budget_proxy import Budget, cost_micros, read_ledger
 from report import report
-from suite import jobs, job_name
+from suite import jobs, job_name, run_harbor, gateway_address
+from unittest.mock import patch
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_harbor_invocation(self):
+        for value in ("--flag", "https://invalid", "8.8.8.8", "169.254.169.254"):
+            with self.assertRaises(ValueError):
+                gateway_address(value)
+        with patch("suite.subprocess.run") as run:
+            with self.assertRaises(ValueError):
+                run_harbor(["other", "run"], {}, None)
+            run.assert_not_called()
+            for _, job in jobs(Path("output with spaces"), "172.17.0.1"):
+                run_harbor(job, {}, None)
+                self.assertEqual(run.call_args.args[0], job)
+                self.assertFalse(run.call_args.kwargs["shell"])
+
     def test_reserve_before_generation_and_account_for_unsettled_spend(self):
         with tempfile.TemporaryDirectory() as tmp:
             ledger = Path(tmp) / "usage.jsonl"

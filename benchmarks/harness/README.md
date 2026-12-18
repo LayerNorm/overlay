@@ -45,3 +45,5 @@ Run `overlay fixture` in a private test driver to exercise the existing surface 
 Write one JSON object on stdin followed by a newline. Provide `route` (`chat`, `agent`, `scheduled` or `local`), `request` and `tools` keyed by tool ID with a description and JSON schema for each. Optional fields include `history`, `memory`, `context` and `project`. Use an empty object for no tools. Check the emitted `prompt` hash against the frozen baseline. The local fixture fixes the home and date to the original diagnostic values. This normalization is confined to fixture mode.
 
 For every `invoke` event, resolve the requested operation against the fixture and reply with one JSON line. Never execute untrusted commands on the controller. Use a disposable, network-disabled task container for shell fixtures. Collect the terminal `answer` and grade independently against the observed tool effects. Keep unverified cases separate. An agent or scheduled prompt in this protocol does not start a real workspace agent or trigger a saved automation.
+
+The suite invokes `harbor run` directly. Use a local gateway IP and valid TCP ports for the verifier proxy.
