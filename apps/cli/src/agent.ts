@@ -19,6 +19,8 @@ type Transcript = {
   conversationType: string
   nativeThreadCompatibility: unknown
   externalPlatform?: string
+  hasMore?: boolean
+  earliestCreatedAt?: number
   messages: Message[]
 }
 
@@ -71,9 +73,9 @@ export async function openThread(
   return thread.conversationId
 }
 
-async function transcript(client: OverlayAppClient, conversationId: string, signal?: AbortSignal) {
+async function transcript(client: OverlayAppClient, conversationId: string, signal?: AbortSignal, beforeCreatedAt?: number) {
   const data = await client.conversations.get<Transcript>(
-    { conversationId, messages: true, compactToolPayloads: true, limit: 50 },
+    { conversationId, messages: true, beforeCreatedAt, compactToolPayloads: true, limit: 50 },
     { signal },
   )
   if (data.conversationId !== conversationId || data.conversationType !== 'dm' || !Array.isArray(data.messages))
@@ -87,8 +89,17 @@ export async function readAgentReply(
   turnId: string,
   signal?: AbortSignal,
 ) {
-  const data = await transcript(client, conversationId, signal)
-  const row = data.messages.find((message) => message.turnId === turnId && message.authorKind === 'agent')
+  let cursor: number | undefined
+  let row: Message | undefined
+  for (;;) {
+    const page = await transcript(client, conversationId, signal, cursor)
+    row = page.messages.find((message) => message.turnId === turnId && message.authorKind === 'agent')
+    if (row || !page.hasMore) break
+    const next = page.earliestCreatedAt
+    if (typeof next !== 'number' || !Number.isFinite(next) || (cursor !== undefined && next >= cursor))
+      throw new CliError('Conversation history did not advance.')
+    cursor = next
+  }
   const handle = { conversationId, turnId }
   const reply =
     row?.parts

@@ -2,15 +2,15 @@
 
 The CLI runs the shared production controller, provider preparation, context compaction and completion checks. Harbor uses direct OpenAI Responses with four sandbox operations and the same instructions across arms. Sol rejects one strict function schema, so the isolated adapter leaves function schemas non-strict and validates inputs through Overlay.
 
-Each trial uses a private run directory. Settled continuations preserve state, operation IDs, scoped child results and artifacts. One process claims each checkpoint. An active segment blocks replay after a crash because external actions may already have run. Child work stays within the task grant. A headless run cannot approve actions or invent user input. Hosted account permissions, billing, gateway routing and cloud recovery require the [hosted CLI](../../packages/overlay-cli/README.md). Test private agent threads separately with `overlay private`.
+Each trial uses a private run directory. Settled continuations preserve state, operation IDs, scoped child results and artifacts. One process claims each checkpoint. An active segment blocks replay after a crash because external actions may already have run. Child work stays within the task grant. A headless run cannot approve actions or invent user input. Hosted account permissions, billing, gateway routing and cloud recovery require the [hosted CLI](../../apps/cli/README.md). Test private agent threads separately with `overlay private`.
 
 ## Freeze each arm
 
-Use the pinned Bun workspace and build the CLI from the commit under test. Archive the bundle, adapter source, task manifest and hashes in private storage. Keep the same tool set, model, effort, budgets and timeouts for both arms.
+Use the pinned Bun workspace and build the CLI from the commit under test. Archive the executable, adapter source, task manifest and hashes in private storage. Keep the same tool set, model, effort, budgets and timeouts for both arms.
 
 ```sh
 (cd packages/overlay-agent-bridge-protocol && bun run build)
-(cd packages/overlay-cli && bun run build:harbor)
+(cd apps/cli && bun run binary)
 python3 benchmarks/harness/suite.py --output /tmp/overlay-dry-run
 ```
 
@@ -21,7 +21,7 @@ The dry run prints ten eligible jobs from twelve pinned tasks. See `suite.py` fo
 Use fresh private paths outside the checkout. The host ledger includes identifiers. Harbor logs, config files and verifier outputs may contain credentials or private task data. Never publish them.
 
 1. On the trusted controller provide the OpenAI key through the environment. Start `python3 benchmarks/harness/suite.py --serve --output "$PRIVATE/arm" --budget 60`. The budget is in whole USD and applies to estimated inference spend for that proxy, including judges. It excludes machines and other proxies. Reserve headroom for outstanding requests. The proxy writes a private config with scoped solver and judge tokens.
-2. Provision a disposable Boat Large with Docker, Python 3.12, Harbor 0.28.0 and Bun. Transfer the built bundle, benchmark directory and scoped config privately. Keep the provider key and Boat credentials on the controller. Reverse-forward the VM's loopback TCP port 38982 to the controller's loopback port 38982. For Atlas, forward the Docker gateway port 38983 to the VM's loopback proxy and firewall that listener to only the disposable verifier addresses. Do not expose it publicly. Adjust `--port` and `--gateway` on the controller if needed.
+2. Provision a disposable Boat Large with Docker, Python 3.12, Harbor 0.28.0 and the compiled Linux CLI. Transfer the Linux executable, benchmark directory and scoped config privately. Keep the provider key and Boat credentials on the controller. Reverse-forward the VM's loopback TCP port 38982 to the controller's loopback port 38982. For Atlas, forward the Docker gateway port 38983 to the VM's loopback proxy and firewall that listener to only the disposable verifier addresses. Do not expose it publicly. Adjust `--port` and `--gateway` on the controller if needed.
 3. In the Harbor environment, run `python benchmarks/harness/prefetch.py` to resolve pinned content hashes before starting inference. This uses Harbor 0.28's package client. Run the commands below with private, absolute paths. The results directory must be new. To run concurrent jobs, use one `--only TASK` per directory with the same proxy, avoiding duplicate tasks. A failed preflight with zero solver requests can be retried. Retain all attempts and never choose the better grade from multiple runs.
 4. After grading, export only the evidence, copy it back to the controller and summarize there. Provide all eligible result directories from the same arm to `export`. Ensure the proxy has no pending requests. Tear down forwards, listeners and VM. Remove scoped credentials.
 

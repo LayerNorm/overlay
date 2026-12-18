@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The standalone CLI now lives in `apps/cli` and finds older replies in long conversations. Harbor runs the compiled executable directly.
 - Preview builds can recover after Stripe caches a full test webhook quota and a slot later becomes available.
 
 - The CLI can create, pause and resume scheduled automations and sign in to protected PR previews.

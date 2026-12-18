@@ -6,16 +6,16 @@ import { isAbsolute, join } from 'node:path'
 import { realpath } from 'node:fs/promises'
 import type { OverlayAppClient } from '@overlay/api-client'
 import { requestAccess, TurnRenewals, type AccessServer } from '@overlay/desktop-bridge/private-threads-access'
-import { PrivateThreadService, privateThreadsDatabasePath } from '../../overlay-agent-host/src/private-threads'
-import { PrivateThreadStore } from '../../overlay-agent-host/src/private-threads-store'
-import { AccessRefusedError } from '../../overlay-agent-host/src/private-threads-access'
+import { PrivateThreadService, privateThreadsDatabasePath } from '../../../packages/overlay-agent-host/src/private-threads'
+import { PrivateThreadStore } from '../../../packages/overlay-agent-host/src/private-threads-store'
+import { AccessRefusedError } from '../../../packages/overlay-agent-host/src/private-threads-access'
 import {
   pendingApprovals,
   pendingQuestions,
   toolPart,
   toolName,
-} from '../../overlay-agent-host/src/private-threads-messages'
-import type { PrivateTurnInput, PrivateEvent } from '../../overlay-agent-host/src/private-threads-protocol'
+} from '../../../packages/overlay-agent-host/src/private-threads-messages'
+import type { PrivateTurnInput, PrivateEvent } from '../../../packages/overlay-agent-host/src/private-threads-protocol'
 import { agentAllowsLocalComputer, agentToolCapabilities } from '../../../src/shared/agents/tool-groups'
 import { CliError } from './stream'
 

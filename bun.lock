@@ -508,7 +508,7 @@
       "name": "@overlay/chrome-bridge",
       "version": "0.0.1",
     },
-    "packages/overlay-cli": {
+    "apps/cli": {
       "name": "@layernorm/overlay-cli",
       "version": "0.1.0",
       "bin": {
@@ -1519,7 +1519,7 @@
 
     "@layernorm/overlay-agent-host": ["@layernorm/overlay-agent-host@workspace:packages/overlay-agent-host"],
 
-    "@layernorm/overlay-cli": ["@layernorm/overlay-cli@workspace:packages/overlay-cli"],
+    "@layernorm/overlay-cli": ["@layernorm/overlay-cli@workspace:apps/cli"],
 
     "@leichtgewicht/ip-codec": ["@leichtgewicht/ip-codec@2.0.5", "", {}, "sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw=="],
 

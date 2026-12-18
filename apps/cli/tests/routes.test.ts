@@ -17,7 +17,7 @@ import { GET as currentRun } from '@/server/app-api/v1/conversations/run/route'
 import { saveCliSession } from '@/server/auth/native-cli-session'
 
 beforeAll(async () => {
-  await promisify(execFile)('bun', ['run', 'binary'], { cwd: resolve('packages/overlay-cli') })
+  await promisify(execFile)('bun', ['run', 'binary'], { cwd: resolve('apps/cli') })
 }, 60000)
 
 const mocks = vi.hoisted(() => ({ server: {}, start: vi.fn(), save: vi.fn() }))
@@ -162,7 +162,7 @@ test('web client and packaged CLI use the same hosted thread in both directions'
       JSON.parse(
         (
           await promisify(execFile)(
-            resolve('packages/overlay-cli/dist/overlay'),
+            resolve('apps/cli/dist/overlay'),
             ['--workspace', 'ws', '--json', ...args],
             { env: { PATH: process.env.PATH, OVERLAY_URL: baseUrl, OVERLAY_TOKEN: 'fixture' }, timeout: 10000 },
           )

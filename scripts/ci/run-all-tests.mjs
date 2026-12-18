@@ -132,11 +132,11 @@ function classify(files) {
       continue
     }
 
-    if (packageMatch) {
+    if (packageMatch || file.startsWith('apps/cli/')) {
       // Published packages build before testing (their suites import `dist`).
-      const packageDir = `packages/${packageMatch[1]}`
+      const packageDir = packageMatch ? `packages/${packageMatch[1]}` : 'apps/cli'
       if (readPackageTestScript(packageDir)?.includes('bun run build')) {
-        add(`package:${packageMatch[1]}`, { kind: 'npm-test', cwd: packageDir }, file)
+        add(packageMatch ? `package:${packageMatch[1]}` : 'app:cli', { kind: 'npm-test', cwd: packageDir }, file)
         continue
       }
     }

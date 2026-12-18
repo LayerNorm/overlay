@@ -48,7 +48,7 @@ class OverlayHarnessAgent(BaseAgent):
         env["OPENAI_BASE_URL"] = os.environ["OVERLAY_BENCHMARK_PROXY"]
         with (self.logs_dir / "overlay-stderr.log").open("wb") as stderr:
             process = await asyncio.create_subprocess_exec(
-                "bun", os.environ["OVERLAY_CLI_BUNDLE"], "harbor",
+                os.environ["OVERLAY_CLI_BUNDLE"], "harbor",
                 cwd=root, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=stderr, limit=2**23,
             )

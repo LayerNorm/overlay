@@ -8,7 +8,7 @@ backend.
 | Surface | Folder | Stack | What it is |
 | --- | --- | --- | --- |
 | Web + backend | repository root (`src/`, `convex/`) | Next.js, Convex | The product, the `/api/v1` surface every client uses, and all durable state |
-| [CLI](../../packages/overlay-cli/README.md) | `packages/overlay-cli` | Bun executable or Node bundle | Hosted chat, decisions, agent questions and automation runs, plus private agent threads, isolated local and Harbor turns |
+| [CLI](../../apps/cli/README.md) | `apps/cli` | Bun executable or Node bundle | Hosted chat, decisions, agent questions and automation runs, plus private agent threads, isolated local and Harbor turns |
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
 | Desktop | `apps/desktop` | Electron | Mac app and Windows/Linux cloud previews that load the web app and add OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |

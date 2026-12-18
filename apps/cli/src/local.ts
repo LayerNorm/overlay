@@ -105,7 +105,7 @@ export function localAccess(root: string, ask: Question): SandboxCall {
 
 export async function localTurn(instruction: string, timeoutSeconds: number, ask: Question) {
   if (!process.env.OPENAI_API_KEY) throw new CliError('Local execution requires OPENAI_API_KEY.')
-  const { instructionsFor } = await import('../../overlay-agent-host/src/private-threads-instructions')
+  const { instructionsFor } = await import('../../../packages/overlay-agent-host/src/private-threads-instructions')
   const { runIsolated } = await import('../../../benchmarks/harness/isolated')
   const root = await realpath(process.cwd())
   const usage = {

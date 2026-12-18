@@ -35,6 +35,20 @@ const server = Bun.serve({
           { authorKind: 'agent', turnId: 'done', status: 'completed', parts: [{ type: 'text', text: 'answer' }] },
         ],
       })
+    if (path === '/api/v1/conversations') {
+      const params = new URL(request.url).searchParams
+      const id = params.get('conversationId')
+      if (id === 'long' || id === 'stuck') {
+        const older = id === 'long' && params.get('beforeCreatedAt') === '100'
+        return Response.json({
+          conversationId: id, conversationType: 'dm', hasMore: !older, earliestCreatedAt: 100,
+          messages: older ? [
+            { authorKind: 'agent', turnId: 'old', status: 'completed', parts: [{ type: 'text', text: 'earlier' }] },
+            { authorKind: 'agent', turnId: 'bad', status: 'error', parts: [{ type: 'text', text: 'earlier error' }] },
+          ] : [],
+        })
+      }
+    }
     if (path === '/api/v1/conversations') return Response.json({ id: 'thread' })
     if (path === '/api/v1/conversations/act') {
       const key = body.conversationId
@@ -220,3 +234,9 @@ test('schedules preserve local times and require explicit activation', async () 
   expect((await schedule({ ...data, schedule: { kind: 'interval', intervalMinutes: 1 } })).code).toBe(1)
   expect(calls.length).toBe(count)
 }, 20000)
+
+test('reply searches earlier pages and rejects a repeated cursor', async () => {
+  expect((await run(['reply', 'long', 'old'])).out.trim()).toBe('earlier')
+  expect(JSON.stringify(await run(['reply', 'long', 'bad']))).toContain('earlier error')
+  expect((await run(['reply', 'stuck', 'old'])).code).not.toBe(0)
+})

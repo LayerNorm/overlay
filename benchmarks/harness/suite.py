@@ -86,7 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--only")
-    parser.add_argument("--bundle", type=Path, default=ROOT / "packages/overlay-cli/dist/harbor.js")
+    parser.add_argument("--bundle", type=Path, default=ROOT / "apps/cli/dist/overlay")
     parser.add_argument("--proxy-config", type=Path)
     parser.add_argument("--gateway", default="172.17.0.1")
     parser.add_argument("--port", type=int, default=38982)
