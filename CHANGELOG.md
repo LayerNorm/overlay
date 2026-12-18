@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- ⌘N (Ctrl+N) now starts a new thread with the current agent, replacing ⌘T, and the new-agent shortcut is gone. New agents are created from the sidebar's New agent button.
+
 - Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
 
 - Fixed clipped text at the bottom of exported note PDFs.
