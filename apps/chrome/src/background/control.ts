@@ -274,7 +274,21 @@ async function run(tab: chrome.tabs.Tab & { id: number }, command: PageCommand):
  * A picture of the tab. Chrome captures whatever its window shows, so the tab must be in front before and after, and the
  * page must be the same one with its private fields still covered. Anything else is thrown away.
  */
-async function screenshot(request: Call, tab: chrome.tabs.Tab & { id: number }): Promise<Record<string, unknown>> {
+let nextCapture = 0
+
+async function guard(request: Call, tab: chrome.tabs.Tab & { id: number }) {
+  const [fresh, state, local] = await Promise.all([ownTab(request, tab.id), readSession(), readLocal()])
+  alive(request)
+  const site = siteOf(fresh.url ?? '')
+  if (!site || refusedPage(fresh.url ?? '') || siteAccess(site, local.sites, state.once[request.runId] ?? []) !== 'allow') {
+    throw new ActionError('site_not_allowed', 'Access ended. Stop here.')
+  }
+  if (!fresh.active || fresh.windowId !== tab.windowId || fresh.url !== tab.url || fresh.pendingUrl) {
+    throw new ActionError('page_changed', 'The active tab changed. Stop and reobserve.')
+  }
+}
+
+async function screenshot(request: Call, tab: chrome.tabs.Tab & { id: number }, verify?: SessionState['shots'][string]): Promise<Record<string, unknown>> {
   await ready(request, tab)
   if (!tab.active) {
     // Their own window is never switched away from what they are looking at.
@@ -289,15 +303,21 @@ async function screenshot(request: Call, tab: chrome.tabs.Tab & { id: number }):
   const onActivated = (info: { tabId: number; windowId: number }) => { if (info.windowId === tab.windowId && info.tabId !== tab.id) switched = true }
   chrome.tabs.onActivated.addListener(onActivated)
   try {
+    // Automatic revalidation also consumes Chrome's two-per-second capture budget.
+    if (nextCapture > Date.now()) await sleep(nextCapture - Date.now())
+    await guard(request, tab)
     await run(tab, { action: 'shot_start' })
     let picture: string
     let after: Record<string, unknown>
     try {
       if (!(await getTab(tab.id))?.active) switched = true
       alive(request)
+      nextCapture = Date.now() + 550
       picture = switched ? '' : await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' }).catch(async () => {
         // Chrome takes at most two a second.
         await sleep(700)
+        await guard(request, tab)
+        if (switched) throw new ActionError('page_changed', 'The active tab changed.')
         alive(request)
         return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
       }).catch((error: unknown) => {
@@ -312,7 +332,17 @@ async function screenshot(request: Call, tab: chrome.tabs.Tab & { id: number }):
     }
     const { view, ...page } = after as { view: ShotView }
     const { scale, ...image } = await takePicture(picture, view)
-    await updateSession((state) => ({ shots: { ...state.shots, [tab.id]: { scale, view } } }))
+    // No picture in session storage. Compare the masked rendering, including canvas-only changes.
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(image.imageBase64))
+    const digest = Array.from(new Uint8Array(hash)).join('.')
+    await guard(request, tab)
+    if (switched || view.zoom !== 1) throw new ActionError('page_changed', 'Tab or zoom changed. Stop and reobserve.')
+    if (verify) {
+      if (verify.digest !== digest || verify.scale !== scale) throw new ActionError('stale_screenshot', 'The picture changed. Nothing was done. Reobserve.')
+      return {}
+    }
+    const shot = { scale, view, digest, runId: request.runId, at: Date.now() }
+    await updateSession((state) => ({ shots: { ...state.shots, [tab.id]: shot } }))
     return { ...page, ...image }
   } finally {
     chrome.tabs.onActivated.removeListener(onActivated)
@@ -336,7 +366,7 @@ async function targets(tabId: number, input: { ref?: string; x?: number; y?: num
 
 /** Turns an action into what the page runs. */
 async function pageCommand(
-  request: Call, tabId: number, input: Extract<ChromeBrowserAction, { action: 'click' | 'hover' | 'drag' | 'upload_file' }>,
+  request: Call, tabId: number, input: Extract<ChromeBrowserAction, { action: 'click' | 'double_click' | 'hover' | 'drag' | 'upload_file' }>,
 ): Promise<PageCommand> {
   if (input.action === 'upload_file') {
     if (!request.file) throw new ActionError('no_file', 'The file did not arrive. Try again.')
@@ -345,7 +375,7 @@ async function pageCommand(
   const { to, ...where } = await targets(tabId, input)
   if (input.action === 'hover') return { action: 'hover', ...where }
   const confirm = input.confirm === undefined ? {} : { confirm: input.confirm }
-  return input.action === 'click' ? { action: 'click', ...where, ...confirm } : { action: 'drag', ...where, to: to(), ...confirm }
+  return input.action !== 'drag' ? { action: input.action, ...where, ...confirm } : { action: 'drag', ...where, to: to(), ...confirm }
 }
 
 /** Where a tab is. An address the person has not allowed is cut to its site, since the rest can hold private data. */
@@ -446,17 +476,43 @@ async function perform(request: Call): Promise<Record<string, unknown>> {
     }
     case 'screenshot': return await screenshot(request, tab)
     default: {
+      // Only an observation can start a permission flow. Never reacquire access to finish a gesture.
+      if (input.action !== 'snapshot' && input.action !== 'read_text') await guard(request, tab)
       await ready(request, tab)
       const { tabId: _tabId, ...rest } = input
-      const command = rest.action === 'click' || rest.action === 'hover' || rest.action === 'drag' || rest.action === 'upload_file'
+      const command = rest.action === 'click' || rest.action === 'double_click' || rest.action === 'hover' || rest.action === 'drag' || rest.action === 'upload_file'
         ? await pageCommand(request, tab.id, rest) : rest
+      const observing = input.action === 'snapshot' || input.action === 'read_text'
+      if (!observing || (input.action === 'snapshot' && input.target)) await guard(request, tab)
+      if ('view' in command && command.view) {
+        const shot = (await readSession()).shots[tab.id]
+        if (!shot || shot.runId !== request.runId || Date.now() - shot.at > 120_000) {
+          throw new ActionError('stale_screenshot', 'Picture expired. Take a new one.')
+        }
+        await screenshot(request, tab, shot)
+        await guard(request, tab)
+      }
       alive(request)
       const { opens, ...result } = await run(tab, command)
       // A link that opens a new tab: the page heard the click, and the extension opens the tab.
       if (typeof opens === 'string') return { ...result, ...await openAt(request, opens) }
-      if (input.action === 'snapshot' || input.action === 'read_text') return result
+      if (input.action === 'snapshot' && input.target && result.mode === 'visual') {
+        await guard(request, tab)
+        return { ...await screenshot(request, tab), mode: 'visual' }
+      }
+      if (observing) return result
       // Report where the action led, which may be a site the person has not allowed yet.
-      return { ...result, ...await place(request, await loaded(tab.id)) }
+      // Do not replay a dispatched gesture if navigation or permission changes prevent observation.
+      let location: Record<string, unknown> = { tabId: tab.id }
+      try {
+        location = await place(request, await loaded(tab.id))
+        await guard(request, tab)
+        const { elements } = await run(tab, { action: 'snapshot' })
+        return { ...result, ...location, after: elements }
+      } catch {
+        alive(request)
+        return { ...result, ...location, uncertain: true }
+      }
     }
   }
 }

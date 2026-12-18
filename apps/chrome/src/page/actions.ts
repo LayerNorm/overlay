@@ -1,13 +1,14 @@
 /** The part of the page a screenshot showed, so a position in it is used only while the page still shows the same part. */
-export type ShotView = { width: number; height: number; scrollX: number; scrollY: number }
+export type ShotView = { width: number; height: number; scrollX: number; scrollY: number; documentId: string; dpr: number; zoom: number; left: number; top: number }
 /** Something to act on: a ref from a snapshot, or a position in the window. */
 export type PageTarget = { ref: string } | { x: number; y: number }
 
 /** What the page side of an action receives. Plain data: it crosses into the page's isolated world. */
 export type PageCommand =
-  | { action: 'snapshot' }
+  | { action: 'snapshot'; target?: string }
   | { action: 'read_text' }
   | { action: 'click'; at: PageTarget; view?: ShotView; confirm?: boolean }
+  | { action: 'double_click'; at: PageTarget; view?: ShotView; confirm?: boolean }
   | { action: 'drag'; at: PageTarget; to: PageTarget; view?: ShotView; confirm?: boolean }
   | { action: 'upload'; ref: string; name: string; mimeType: string; contentsBase64: string }
   /** Hides the extension's own controls and covers private fields; `shot_end` puts everything back. */
@@ -45,10 +46,10 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   const finished = command.action === 'shot_end' ? endShot() : undefined
   if (location.origin !== expectedOrigin) return fail('page_changed', 'The page moved to another site, so nothing was done. Take a new snapshot.')
 
-  type Refs = { prefix: string; next: number; byRef: Map<string, WeakRef<Element>>; byElement: WeakMap<Element, string> }
+  type Refs = { observed?: Map<string, { name: string; rect: string; view: ShotView; time: number }>; prefix: string; next: number; byRef: Map<string, WeakRef<Element>>; byElement: WeakMap<Element, string> }
   const world = globalThis as typeof globalThis & { __overlayRefs?: Refs }
   // Not `randomUUID`, which plain http pages do not have.
-  const refs = world.__overlayRefs ??= { prefix: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36), next: 1, byRef: new Map(), byElement: new WeakMap() }
+  const refs: Refs = world.__overlayRefs ??= { prefix: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36), next: 1, byRef: new Map(), byElement: new WeakMap() }
 
   const clean = (value: string | null | undefined, max = 300) => (value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   const EDITABLE = '[contenteditable]:not([contenteditable="false" i]), [role="textbox"], [role="searchbox"], textarea'
@@ -135,15 +136,20 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   }
   const find = (ref: string): HTMLElement | null => {
     const element = refs.byRef.get(ref)?.deref()
+    const saved = refs.observed?.get(ref)
+    if (saved && (!element || Date.now() - saved.time > 120_000 || !sameView(saved.view)
+      || nameOf(element) !== saved.name || JSON.stringify(element.getBoundingClientRect()) !== saved.rect)) return null
     return element instanceof HTMLElement && element.isConnected && (visible(element) || isFileField(element)) ? element : null
   }
   const stale = () => fail('stale_browser_ref', 'That element is gone, so nothing was done. Take a new snapshot and use its refs.')
   const page = () => ({ url: location.href, title: clean(document.title) })
-  const view = (): ShotView => ({ width: innerWidth, height: innerHeight, scrollX: Math.round(scrollX), scrollY: Math.round(scrollY) })
+  const view = (): ShotView => ({ width: innerWidth, height: innerHeight, scrollX, scrollY,
+    documentId: refs.prefix, dpr: devicePixelRatio, zoom: visualViewport?.scale ?? 1,
+    left: visualViewport?.offsetLeft ?? 0, top: visualViewport?.offsetTop ?? 0 })
   // Value by value: Chrome reorders an object's keys on the way here.
   const sameView = (shown: ShotView) => {
     const now = view()
-    return shown.width === now.width && shown.height === now.height && shown.scrollX === now.scrollX && shown.scrollY === now.scrollY
+    return (Object.keys(now) as Array<keyof ShotView>).every((key) => shown[key] === now[key])
   }
   const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
 
@@ -160,11 +166,15 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const covers = document.createElement('div')
     covers.style.cssText = 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important'
     const root = covers.attachShadow({ mode: 'closed' })
-    const hidden = [...document.querySelectorAll('input, textarea, select, [contenteditable]')].filter(sensitive)
-    // A payment form is often another site's frame, which only its own name describes.
-    const frames = [...document.querySelectorAll('iframe')]
-      .filter((frame) => sensitiveWords([frame.title, frame.name, frame.id, frame.getAttribute('aria-label')]))
-    for (const element of [...hidden, ...frames]) {
+    const hidden: Element[] = []
+    const mask = (tree: Document | ShadowRoot) => {
+      for (const node of tree.querySelectorAll('*')) {
+        if (node.matches('iframe') || (node.matches('input, textarea, select, [contenteditable]') && sensitive(node))) hidden.push(node)
+        if (node.shadowRoot) mask(node.shadowRoot)
+      }
+    }
+    mask(document)
+    for (const element of hidden) {
       const rect = element.getBoundingClientRect()
       const cover = document.createElement('div')
       cover.style.cssText = `position:fixed;background:#8a8a8a;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`
@@ -179,7 +189,32 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
   }
 
   if (command.action === 'snapshot') {
-    const elements = [...document.querySelectorAll('a[href],button,input,textarea,select,summary,[role],[tabindex],[contenteditable="true"]')]
+    const selector = 'a[href],button,input,textarea,select,summary,[role],[tabindex],[contenteditable="true"]'
+    let candidates = [...document.querySelectorAll(selector)]
+    let mode = 'dom'
+    if (command.target) {
+      const wanted = clean(command.target).toLowerCase()
+      const matches = (node: Element) => node instanceof HTMLElement && !node.closest('[inert],[aria-hidden="true"],:disabled')
+        && visible(node) && inView(node) && !sensitive(node) && nameOf(node).toLowerCase() === wanted
+      candidates = candidates.filter(matches)
+      if (!candidates.length) {
+        // The permission-free accessibility projection, not debugger access to Chrome's internal AX tree.
+        mode = 'accessible'
+        const visit = (root: Document | ShadowRoot) => {
+          for (const node of root.querySelectorAll('*')) {
+            if (node.matches(`${selector},[aria-label],[aria-labelledby],label,option`) && matches(node)) candidates.push(node)
+            if (node.shadowRoot && !node.closest('[inert],[aria-hidden="true"]')) visit(node.shadowRoot)
+          }
+        }
+        visit(document)
+      }
+      if (candidates.length !== 1) return { ok: true, result: { ...page(), mode: candidates.length ? 'handoff' : 'visual' } }
+    }
+    if (command.target) {
+      const node = candidates[0]!
+      refs.observed = new Map([[refFor(node), { name: nameOf(node), rect: JSON.stringify(node.getBoundingClientRect()), view: view(), time: Date.now() }]])
+    }
+    const elements = candidates
       // A file field is usually hidden behind a button, and `upload_file` needs its ref.
       .filter((element) => isFileField(element) || (visible(element) && inView(element))).slice(0, 200)
       .map((element) => {
@@ -193,7 +228,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const media = [...document.querySelectorAll('video, audio')].filter((item) => item.tagName === 'AUDIO' || visible(item)).slice(0, 5)
       .map((item) => item as HTMLMediaElement)
       .map((item) => ({ kind: item.tagName.toLowerCase(), paused: item.paused, muted: item.muted || item.volume === 0, currentTime: Math.round(item.currentTime) }))
-    return { ok: true, result: { ...page(), text: visibleText(document.body).slice(0, 20_000), elements, media } }
+    return { ok: true, result: { ...page(), ...(command.target ? { mode } : {}), text: visibleText(document.body).slice(0, 20_000), elements, media } }
   }
   if (command.action === 'read_text') {
     const main = document.querySelector<HTMLElement>('main, article, [role="main"]')
@@ -298,11 +333,12 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const second = hold(toFirst ? command.at : command.to)
     if ('ok' in second) return second
     const [from, to] = toFirst ? [second(), first()] : [first(), second()]
+    if (sensitive(from.element) || sensitive(to.element)) return refuseSensitive()
     if (command.confirm !== true && risky.test(nameAt(to))) return needsConfirm(nameAt(to))
     const label = nameAt(from)
     const hadUi = own.__overlayUi !== undefined
     // Stop takes the extension's controls off the page, which is how a drag in progress hears about it.
-    const stopped = () => hadUi && own.__overlayUi === undefined
+    const stopped = () => document.hidden || (hadUi && own.__overlayUi === undefined)
     return (async (): Promise<PageResult> => {
       const steps = 12
       const path = Array.from({ length: steps }, (_, index) => {
@@ -335,7 +371,11 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
         if (!native) {
           target.dispatchEvent(new PointerEvent('pointermove', mouse(place, 1)))
           target.dispatchEvent(new MouseEvent('mousemove', mouse(place, 1)))
-          if (last) { await pause(50); release(place, target) }
+          if (last) {
+            await pause(50)
+            if (stopped()) return fail('stopped_by_user', 'Drag interrupted. Do not retry.')
+            release(place, target)
+          }
           continue
         }
         if (target !== over) {
@@ -347,6 +387,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
         accepted = !target.dispatchEvent(dragEvent('dragover', place))
         if (last) {
           await pause(50)
+          if (stopped()) return fail('stopped_by_user', 'Drag interrupted. Do not retry.')
           if (accepted) target.dispatchEvent(dragEvent('drop', place))
           item.dispatchEvent(dragEvent('dragend', place))
         }
@@ -357,6 +398,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
 
   const place = locate('at' in command ? command.at : { ref: command.ref })
   if ('ok' in place) return place
+  if (sensitive(place.element)) return refuseSensitive()
   const point = mouse(place)
   if (command.action === 'hover') {
     for (const type of ['pointerover', 'pointermove']) place.element.dispatchEvent(new PointerEvent(type, point))
@@ -364,7 +406,7 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     return { ok: true, result: { ...page(), label: nameAt(place) } }
   }
 
-  if (command.action === 'click') {
+  if (command.action === 'click' || command.action === 'double_click') {
     const { element } = place
     const control = controlOf(element)
     const label = nameAt(place)
@@ -396,8 +438,10 @@ export function runPageAction(expectedOrigin: string, command: PageCommand): Pag
     const newTab = link !== null && !['', '_self', '_top', '_parent'].includes(target)
     if (newTab) window.addEventListener('click', onClick)
     try {
+      // A single dblclick notification, never two potentially consequential activations.
+      if (command.action === 'double_click') element.dispatchEvent(new MouseEvent('dblclick', { ...point, detail: 2 }))
       // `click()` reports no position, which a canvas or a map needs.
-      if (place.byPosition || !(element instanceof HTMLElement)) element.dispatchEvent(new MouseEvent('click', point))
+      else if (place.byPosition || !(element instanceof HTMLElement)) element.dispatchEvent(new MouseEvent('click', point))
       else element.click()
     } finally { window.removeEventListener('click', onClick) }
     return { ok: true, result: { ...page(), label, ...(opens ? { opens } : {}) } }

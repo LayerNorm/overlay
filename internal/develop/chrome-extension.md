@@ -258,6 +258,26 @@ PDF viewer gives the page no text, so `snapshot` and `read_text` on a PDF answer
   app builds that source file through tools-core, and its build cannot follow another file's `./x.js` import.
   After changing what tools-core imports, run `bun run admin:build`; the typecheck does not catch this.
 
+### Targeted observations in signed-in Chrome
+
+For a named control, use `chrome_browser` with `action: snapshot` and `target` set to its exact name.
+This is an observation, never an activation. The extension returns a matching visible ref first, then
+checks page accessibility semantics (including ARIA names and open shadow roots) if no ordinary ref
+matches. Multiple matches in a tier return `handoff`. This projection is **not** the platform AX tree:
+there is no debugger permission, closed shadow traversal, or desktop fallback.
+
+If neither tier matches, the same authorized tab returns a masked image. The model must identify one
+unambiguous target and issue a separate action through the usual approval policy. Otherwise ask the
+person. This is not automatic OCR or an automatic retry of a failed gesture. `double_click` emits a
+synthetic dblclick, not two potentially consequential click activations. Trusted input still requires a person.
+
+Coordinates expire after two minutes or a run change. The extension compares a fresh masked render
+against a session digest and rechecks document, viewport, scale, tab and grant before dispatch. Animated
+content can therefore invalidate otherwise useful coordinates. No image bytes are kept in session storage;
+the returned image still goes to the model and can contain visible page data outside masked fields.
+After a gesture inspect the new observation; on uncertain outcomes never replay. Stop, denial or lost
+access ends the attempt. The synthetic statements regression lives in `apps/chrome/e2e/browser-control.mjs`.
+
 ## Building and testing
 
 - `bun run check` in `apps/chrome` (typecheck, Vitest, Vite build to `dist/`), plus
