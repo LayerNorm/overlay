@@ -48,8 +48,17 @@ export async function generatePdfFromHtml(title: string, html: string): Promise<
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.tabIndex = -1
+  // html2canvas measures font baselines in the host document, even for iframe
+  // content. Tailwind's block images push its 1px probe below the text.
+  const probeStyle = document.createElement('style')
+  probeStyle.textContent = `
+    body > div[style*="visibility: hidden"] > span + img[width="1"][height="1"] {
+      display: inline;
+    }
+  `
   frame.style.cssText = `position: fixed; left: -10000px; top: 0; width: ${CONTENT_WIDTH}px; border: 0;`
   document.body.appendChild(frame)
+  document.head.appendChild(probeStyle)
   try {
     const doc = frame.contentDocument
     if (!doc) throw new Error('Could not initialize PDF rendering')
@@ -88,6 +97,7 @@ export async function generatePdfFromHtml(title: string, html: string): Promise<
     }
     return pdf.output('blob')
   } finally {
+    probeStyle.remove()
     frame.remove()
   }
 }

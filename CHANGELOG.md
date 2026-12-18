@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Fixed clipped text at the bottom of exported note PDFs.
+
 - Fixed an early exit during desktop upgrades on Windows and Linux. Windows now shows a taskbar indicator for unread notifications, and desktop tests check the features available on each platform.
 
 - Fixed chat regeneration, manual titles, archive restoration, note reopening and PDF export across the desktop apps. New agent opens from Chats without sending setup instructions as a prompt, and expired browser sessions offer a fresh desktop sign-in.

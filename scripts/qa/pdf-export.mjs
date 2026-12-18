@@ -10,7 +10,7 @@ import postcss from 'postcss'
 
 // Count separated rows of ink in each decoded RGB page, including the title and heading.
 // A valid PDF header alone would miss a blank bitmap or a missing final page.
-async function countLines(page) {
+async function inspectPage(page) {
   const operations = await page.getOperatorList()
   const [imageId] = operations.argsArray.find(args => args?.length === 3 && typeof args[0] === 'string')
   const image = await new Promise(resolve => page.objs.get(imageId, resolve))
@@ -23,7 +23,7 @@ async function countLines(page) {
     if (row - lastInk > 6) lines++
     lastInk = row
   }
-  return lines
+  return { lines, bottomClearance: image.height - lastInk - 1 }
 }
 
 const from = resolve('src/app/globals.css')
@@ -43,7 +43,7 @@ try {
   for (const [theme, lines] of [['light', 1], ['dark', 120]]) {
     const encoded = await page.evaluate(async ({ theme, lines }) => {
       document.documentElement.dataset.theme = theme
-      const body = Array.from({ length: lines }, (_, i) => `Line ${i + 1} with **bold** and café.`).join('\n')
+      const body = Array.from({ length: lines }, (_, i) => `Line ${i + 1} with **bold** and café. Typography`).join('\n')
       const blob = await pdfExport.generatePdfFromMarkdown('Quarterly report', '# Summary\n\n' + body)
       return await new Promise((resolve, reject) => {
         const reader = new FileReader()
@@ -56,14 +56,16 @@ try {
     const data = pdf.toString('latin1')
     if (process.env.PDF_OUTPUT_DIR) await writeFile(resolve(process.env.PDF_OUTPUT_DIR, theme + '.pdf'), pdf)
     assert.ok(data.startsWith('%PDF-') && data.trimEnd().endsWith('%%EOF'))
-    const counts = []
+    const pages = []
     const { numpages } = await parsePdf(pdf, {
       async pagerender(page) {
-        counts.push(await countLines(page))
+        pages.push(await inspectPage(page))
         return ''
       },
     })
+    const counts = pages.map(page => page.lines)
     assert.equal(counts.length, numpages)
+    assert.ok(pages.every(page => page.bottomClearance > 0), 'Text touches the bottom edge of a PDF bitmap')
     assert.ok(lines === 1 ? numpages === 1 : numpages > 1)
     assert.ok(counts.every(count => count > 0))
     assert.equal(counts.reduce((sum, count) => sum + count, 0), lines + 2)
