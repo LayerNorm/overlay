@@ -1,0 +1,12 @@
+{
+  "public.ecr.aws/d3j8x8q7/swe-bench-202605:kh7c7rrg3zke74w7068nawak9x82t6am-v1.1": "sha256:0529d5659b2d11ee76e3ba13a877043b3e43bcf123f36a840f9cf5b5ade09b78",
+  "public.ecr.aws/d3j8x8q7/swe-bench-202605:kh74r2t7kdnt7h2efdk0hf5asx82zr0s-v1.1": "sha256:7bdf0b71ad1b632b8be3f8befe0a5a584d2f185c154ba4fe7d3bbf2a6871d72b",
+  "public.ecr.aws/d3j8x8q7/swe-bench-202605:kh71kat2v58yys3pnyybkgycax832vj2-v1.1": "sha256:9ab97da2ebb88bc71beeb2434d198d4adca6e1abe14f45d52250666249fb7a1e",
+  "public.ecr.aws/d3j8x8q7/swe-bench-202605:kh73xpqyc0vqx9prf3m106nqe5821dcb-v1.1": "sha256:c79a4c2e077dbd589317a74ac7a9fd40e6a668b87a4394158739b635b380cd0c",
+  "public.ecr.aws/d3j8x8q7/swe-bench-202605:kh75679ajj3b8dtd7se3h7z0a1833y6r-v1.1": "sha256:3a4d47f5281269305343c83729836ac2f3172811aee72681e472a4196178eda1",
+  "ghcr.io/scaleapi/swe-atlas:swe_atlas_QnA_simple-login_app_1.0": "sha256:b82cb15631e92ade58b8cf10493550f03a54dc5a8f25d3f31ef41afc186ee2c1",
+  "ghcr.io/scaleapi/swe-atlas:swe_atlas_QnA_minio_minio_1.0": "sha256:21d242a391a0a86d5acfb82596db57d8c50f0cc2c5595ababfc68b0d3623aaaf",
+  "ghcr.io/scaleapi/swe-atlas:swe_atlas_QnA_secdev_scapy_1.0": "sha256:8f410f42c9632082e18a66a104c3e94cb829a18a16b51e144ea3db9dbabe48a3",
+  "ghcr.io/scaleapi/swe-atlas:swe_atlas_QnA_trufflesecurity_trufflehog_1.0": "sha256:d9bebb73b1b71480a9955915d2747e906e5e8dca9fa272f096b46040b6a45895",
+  "ghcr.io/scaleapi/swe-atlas:swe_atlas_QnA_Automattic_wp-calypso_1.0": "sha256:b2fb707a7ce2f6f6c1f500d1ec7ed3f5143f72fb0bbc8fe3bf1ab6691400c105"
+}
