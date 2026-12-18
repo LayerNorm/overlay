@@ -374,6 +374,7 @@ try {
     if (!(await session()).ask) denied = x
   }
   check('Don’t allow refuses it', code(await reading) === 'site_not_allowed', `clicked at ${denied}`)
+  check('denied site cannot trigger visual fallback', code(await call({ action: 'snapshot', target: 'Missing' })) === 'site_not_allowed')
   const sitesNow = (await send({ type: 'browser.status' })).sites
   check('and keeps it blocked, without asking again', sitesNow[`http://other.test:${SITE_PORT}`] === 'block'
     && code(await call({ action: 'read_text' })) === 'site_not_allowed', JSON.stringify(sitesNow))
@@ -536,24 +537,96 @@ try {
       && await studio.evaluate(() => document.elementFromPoint(card.getBoundingClientRect().x + 5, card.getBoundingClientRect().y + 5) === card)
       && await worker.evaluate(async (tab) => (await chrome.scripting.executeScript({ target: { tabId: tab }, func: () => globalThis.__overlayShot === undefined && globalThis.__overlayUi.style.visibility === 'visible' }))[0].result, theirTab), String(covered))
 
+    // Synthetic statement exports. Only CSV has an ordinary ref. No live accounts or files.
+    await studio.evaluate(() => {
+      const table = document.createElement('table')
+      table.id = 'statements'
+      table.style.cssText = 'position:fixed;top:100px;left:300px;background:white'
+      table.innerHTML = `<tr><td>January</td><td><button>January CSV</button></td><td><div id="ax"></div></td></tr>
+        <tr><td>February</td><td><button>February CSV</button></td><td><span id="choice">□</span></td></tr>
+        <tr><td><button disabled id="pdf">Download PDF</button></td><td><button>More</button><button>More</button></td></tr>`
+      document.body.append(table)
+      table.querySelector('button').onclick = () => { heard.csv = true }
+      const shadow = table.querySelector('#ax').attachShadow({ mode: 'open' })
+      shadow.innerHTML = '<span hidden id="month">January selector</span><button aria-labelledby="month">□</button>'
+      shadow.querySelector('button').onclick = () => { heard.january = true }
+      table.querySelector('#choice').onclick = () => { heard.count = (heard.count ?? 0) + 1; document.querySelector('#pdf').disabled = false }
+      table.querySelector('#pdf').onclick = () => { heard.pdf = true }
+      table.querySelector('#choice').ondblclick = () => { heard.double = true }
+    })
+    const seek = async (target) => (await mine({ action: 'snapshot', target })).result
+    const csv = await seek('January CSV')
+    check('DOM first, no capture', csv?.mode === 'dom' && !csv.imageBase64 && csv.elements.length === 1)
+    const tree = await studio.locator('#statements').ariaSnapshot()
+    check('Chromium exposes a named selector absent from ordinary refs', tree.includes('button "January selector"')
+      && !(await mine({ action: 'snapshot' })).result.elements.some((e) => e.name === 'January selector'))
+    const ax = await seek('January selector')
+    check('accessible shadow-only action', ax?.mode === 'accessible' && !ax.imageBase64
+      && (await mine({ action: 'click', ref: ax.elements[0].ref })).ok && await studio.evaluate(() => heard.january))
+    check('consumed accessibility target cannot be replayed', code(await mine({ action: 'click', ref: ax.elements[0].ref })) === 'stale_browser_ref')
+    check('ambiguous controls hand off without a capture', (await seek('More'))?.mode === 'handoff')
+    const staleTarget = await seek('January CSV')
+    await studio.evaluate(() => { document.querySelector('#statements button').textContent = 'Changed CSV' })
+    check('renamed target refused', code(await mine({ action: 'click', ref: staleTarget.elements[0].ref })) === 'stale_browser_ref')
+    const point = await studio.locator('#choice').boundingBox()
+    const xy = { x: Math.round(point.x + point.width / 2), y: Math.round(point.y + point.height / 2) }
+    const picture = await seek('February selector')
+    check('visual fallback returns picture', picture?.mode === 'visual' && !!picture.imageBase64)
+    await studio.evaluate(() => { document.querySelector('#choice').textContent = 'X' })
+    check('changed target refused', code(await mine({ action: 'click', ...xy })) === 'stale_screenshot')
+    await seek('February selector')
+    const selected = await mine({ action: 'click', ...xy })
+    check('consumed statement image cannot be replayed', code(await mine({ action: 'click', ...xy })) === 'no_screenshot')
+    const download = await seek('Download PDF')
+    check('visual selector enables PDF exactly once, not CSV', selected.ok && selected.result.after && download?.mode === 'dom'
+      && (await mine({ action: 'click', ref: download.elements[0].ref })).ok && await studio.evaluate(() => heard.pdf && !heard.csv && heard.count === 1), code(selected))
+    await seek('February selector')
+    check('double-click is not two activations', (await mine({ action: 'double_click', ...xy })).ok
+      && await studio.evaluate(() => heard.double && heard.count === 1))
+    await studio.evaluate(() => document.querySelector('#statements').remove())
+    await mine({ action: 'screenshot' })
+
     // Using positions
     const heard = () => studio.evaluate(() => window.heard)
     await mine({ action: 'click', x: 100, y: 60 })
     check('a click by position reaches a canvas at that position', JSON.stringify((await heard()).canvas) === '[80,40]', JSON.stringify(await heard()))
+    await mine({ action: 'screenshot' })
+    check('double-click needs approval too', code(await mine({ action: 'double_click', x: 40, y: 155 })) === 'approval_required')
     const send_ = { action: 'click', x: 40, y: 155 }
-    check('a risky click by position needs confirm too', code(await mine(send_)) === 'approval_required' && !(await heard()).sent
-      && code(await mine({ ...send_, confirm: true })) === 'ok' && (await heard()).sent === true)
+    const blocked = await mine(send_)
+    check('a risky click by position needs confirm too', code(blocked) === 'approval_required' && !(await heard()).sent, code(blocked))
+    const confirmed = await mine({ ...send_, confirm: true })
+    check('a confirmed click reaches the page', confirmed.ok && (await heard()).sent === true, code(confirmed))
+    await mine({ action: 'screenshot' })
     await studio.evaluate(() => scrollTo(0, 50))
     check('a position is refused once the page has scrolled', code(await mine({ action: 'click', x: 100, y: 60 })) === 'stale_screenshot')
+    await studio.evaluate(() => scrollTo(0, 0))
+
+    await mine({ action: 'screenshot' })
+    const once = (await session()).once
+    await worker.evaluate(() => chrome.storage.session.set({ once: {} }))
+    check('expired grant stops before dispatch without reauthorization',
+      code(await mine({ action: 'click', x: 50, y: 60 })) === 'site_not_allowed' && !(await session()).ask)
+    await worker.evaluate((once) => chrome.storage.session.set({ once }), once)
+    const viewport = await studio.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    await studio.setViewportSize({ ...viewport, width: viewport.width - 80 })
+    check('resizing invalidates coordinates', code(await mine({ action: 'click', x: 50, y: 60 })) === 'stale_screenshot'
+      && JSON.stringify((await heard()).canvas) === '[80,40]')
+    await studio.setViewportSize(viewport)
+    check('scroll reobserves the page', (await mine({ action: 'scroll', direction: 'down', amount: 1 })).result?.after
+      && await studio.evaluate(() => scrollY === 100))
     await studio.evaluate(() => scrollTo(0, 0))
 
     // Dragging
     const listed = (await mine({ action: 'snapshot' })).result.elements
     const named = (name) => listed.find((element) => element.name === name)?.ref
+    await mine({ action: 'screenshot' })
     const dropped = await mine({ action: 'drag', x: 40, y: 215, toRef: named('Done') })
     check('it drags an item onto a drop area', dropped.ok && dropped.result.dropped !== false && (await heard()).column === 'card-a', JSON.stringify(dropped))
+    await mine({ action: 'screenshot' })
     const refused = await mine({ action: 'drag', x: 40, y: 215, toRef: named('Closed') })
     check('a place that takes no drops is reported', refused.ok && refused.result.dropped === false, JSON.stringify(refused))
+    await mine({ action: 'screenshot' })
     check('dropping on something like Trash needs confirm', code(await mine({ action: 'drag', x: 40, y: 215, toRef: named('Trash') })) === 'approval_required' && !(await heard()).bin)
     await mine({ action: 'drag', x: 35, y: 315, toX: 235, toY: 315 })
     check('it drags things that follow the pointer', (await heard()).knob === true && await studio.evaluate(() => knob.style.left) === '220px', await studio.evaluate(() => knob.style.left))
