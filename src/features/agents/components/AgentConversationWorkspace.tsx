@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import { useRememberThreadPlace } from '@/components/desktop/useNewAgentThread'
 import { useAgentCreation, useAgentThreadCreation } from './use-agent-creation'
 import { Bot } from 'lucide-react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
@@ -349,8 +348,7 @@ function AgentConversationWorkspaceContent() {
   })
   const requestedAgent = directory?.find((agent) => agent.id === agentId) ?? null
   const requestedScope = requestedAgentScope(requestedAgent, viewerPrincipalId)
-  useRememberThreadPlace(activeWorkspaceId, requestedAgent ? requestedThreadId : null)
-  useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope)
+  useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope, requestedThreadId)
 
   useAgentAutoOpen({
     conversationId: requestedThreadId,

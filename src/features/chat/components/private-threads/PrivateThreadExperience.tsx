@@ -102,6 +102,18 @@ function PrivateNotice({ title, body }: { title: string; body: string }) {
   )
 }
 
+function usePrivateThreadPanels(panel?: PrivateThreadPanel) {
+  const previews = useChatPanels()
+  const shell = useChatShellPanels({ ...previews, renderAttachmentViewer: AttachmentViewer })
+  const activePanel = shell.shellRightPanel ? {
+    rightPanel: shell.shellRightPanel,
+    rightPanelWidth: shell.shellRightPanelWidth,
+    onRightPanelClose: shell.shellRightPanelClose,
+    onRightPanelResize: shell.shellRightPanelResize,
+  } : panel
+  return { previews, activePanel, dialogOpen: Boolean(previews.attachmentPreview && previews.attachmentPreviewMode === 'dialog') }
+}
+
 function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions, panel }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
@@ -226,8 +238,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     }
   })
   const started = threadStarted(rows.length, thread)
-  const previews = useChatPanels()
-  const shell = useChatShellPanels({ ...previews, renderAttachmentViewer: AttachmentViewer })
+  const { previews, activePanel, dialogOpen } = usePrivateThreadPanels(panel)
   const composer = privateComposer({ previews, full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
@@ -263,7 +274,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   return (
     <RoomTranscriptProvider value={transcript}>
     <AttachmentPreviewDialog
-      open={Boolean(previews.attachmentPreview && previews.attachmentPreviewMode === 'dialog')}
+      open={dialogOpen}
       preview={previews.attachmentPreview}
       onClose={previews.closeAttachmentPreview}
       onModeChange={previews.setAttachmentPreviewMode}
@@ -271,13 +282,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     />
     <AppScreenShell
       contentClassName="flex min-h-0"
-      {...(shell.shellRightPanel ? {
-        rightPanel: shell.shellRightPanel,
-        rightPanelWidth: shell.shellRightPanelWidth,
-        onRightPanelClose: shell.shellRightPanelClose,
-        onRightPanelResize: shell.shellRightPanelResize,
-      } : panel)}
-      rightPanelOpen={Boolean(shell.shellRightPanel || panel?.rightPanel)}
+      {...activePanel}
+      rightPanelOpen={Boolean(activePanel?.rightPanel)}
       rightPanelOverlayLabel="Thread panel"
     >
       <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col" {...drop.dropZoneProps}>
