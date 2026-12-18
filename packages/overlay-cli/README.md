@@ -101,7 +101,6 @@ Use the repository's pinned Bun and full workspace install. Build the bridge pro
 
 ```sh
 bun install --frozen-lockfile
-(cd packages/overlay-agent-bridge-protocol && bun run build)
 cd packages/overlay-cli
 bun run typecheck
 bun run test
@@ -116,4 +115,4 @@ cd ../..
 bunx vitest run --config packages/overlay-cli/tests/routes.config.mts packages/overlay-cli/tests/routes.test.ts
 ```
 
-The binary is built for the current OS and architecture. The bundled Node entry is `dist/overlay.js`. The tests use a loopback server and dummy credentials. The macOS terminal test creates and deletes a synthetic Keychain entry for a unique local origin. The dispatch test compares outbound requests and confirms that builds fail on provider rejection. Pass a frozen Bun bundle as a positional argument to compare it too. They exercise the packaged command without external writes or real model calls.
+The CLI builds the shared agent protocol first, including on a fresh checkout. The binary is built for the current OS and architecture. The bundled Node entry is `dist/overlay.js`. The tests use a loopback server and dummy credentials. The macOS terminal test creates and deletes a synthetic Keychain entry for a unique local origin. The dispatch test compares outbound requests and confirms that builds fail on provider rejection. Pass a frozen Bun bundle as a positional argument to compare it too. They exercise the packaged command without external writes or real model calls.

@@ -6,11 +6,11 @@
   "type": "module",
   "bin": { "overlay": "./dist/overlay.js" },
   "scripts": {
-    "build": "bun build --conditions=react-server src/overlay.ts --target=node --outfile=dist/overlay.js && chmod +x dist/overlay.js",
-    "build:harbor": "bun build --conditions=react-server src/overlay.ts --target=bun --outfile=dist/harbor.js",
-    "binary": "bun build --conditions=react-server src/overlay.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile=dist/overlay",
+    "build": "bun run --cwd ../overlay-agent-bridge-protocol build && bun build --conditions=react-server src/overlay.ts --target=node --outfile=dist/overlay.js && chmod +x dist/overlay.js",
+    "build:harbor": "bun run --cwd ../overlay-agent-bridge-protocol build && bun build --conditions=react-server src/overlay.ts --target=bun --outfile=dist/harbor.js",
+    "binary": "bun run --cwd ../overlay-agent-bridge-protocol build && bun build --conditions=react-server src/overlay.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile=dist/overlay",
     "test": "bun run build && bun test src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun run --cwd ../overlay-agent-bridge-protocol build && tsc --noEmit"
   },
   "dependencies": {
     "@layernorm/overlay-agent-host": "workspace:*",
