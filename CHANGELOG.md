@@ -10,6 +10,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - The Overlay CLI can now open and continue web agent threads, handle approvals, run automations and work in private threads. Local tasks and Harbor evaluations share the production controller and context preparation so experiments exercise the same code.
 
+- ⌘N (Ctrl+N) now starts a new thread with the current agent, replacing ⌘T, and the new-agent shortcut is gone. New agents are created from the sidebar's New agent button.
+
 - Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
 
 - Fixed clipped text at the bottom of exported note PDFs.

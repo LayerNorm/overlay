@@ -4,7 +4,6 @@ import { useRef } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { agentThreadHref, type AgentsPanelView } from '@/components/layout/sidebar-nav'
 import { requireShortcutHotkey } from '@/shared/shortcuts/shortcut-registry'
-import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 
 export const workspaceShortcutOptions = {
   preventDefault: true,
@@ -12,17 +11,6 @@ export const workspaceShortcutOptions = {
   enableOnContentEditable: true,
   ignoreEventWhen: (event: KeyboardEvent) => event.repeat || event.isComposing || event.defaultPrevented ||
     Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]')),
-}
-
-export function useNewAgentShortcut(onNewAgent: () => void) {
-  useHotkeys(requireShortcutHotkey('navigation.newAgent'), onNewAgent, workspaceShortcutOptions, [onNewAgent])
-}
-
-/** An open agent workspace handles this directly. Other surfaces need to navigate first. */
-export function requestNewAgent(navigate: (href: string) => void, target: EventTarget = window) {
-  if (target.dispatchEvent(new Event(NEW_AGENT_EVENT, { cancelable: true }))) {
-    navigate('/app/agents?createAgent=1')
-  }
 }
 
 export function useNewThreadShortcut({ agentId, scope, create, onError }: {
