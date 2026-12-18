@@ -17,6 +17,7 @@ declare global {
   }
 }
 let server: Server, app: ElectronApplication, page: Page, profile: string, origin: string
+const isMac = process.platform === 'darwin'
 let signedIn = true
 let transcriptionReferer: string | undefined
 
@@ -71,7 +72,15 @@ test('the actual sandboxed preload exposes a versioned bridge and no Node or leg
     recorder: 'recorder' in window
   }))
   expect(result.info.bridgeVersion).toBe(1)
-  expect(result.info.capabilities).toContain('agentHost')
+  expect(result.info.platform).toBe(process.platform)
+  expect(result.info.surface).toBe('main')
+  if (isMac) {
+    expect(result.info.capabilities).toContain('agentHost')
+  } else {
+    const expected = ['auth', 'authSignUp', 'notifications', 'window']
+    if (process.env.SENTRY_DSN) expected.push('diagnostics')
+    expect([...result.info.capabilities].sort()).toEqual(expected.sort())
+  }
   expect(result.node).toBe('undefined')
   expect(result.legacy).toBe(false)
   expect(result.recorder).toBe(false)
@@ -100,20 +109,39 @@ test('unknown methods and invalid native arguments are rejected in the main proc
   })
   expect(failures).toEqual([true, true, true, true])
 })
-test('cloud dictation retains the calling window workspace route', async () => {
+test('dictation respects platform support and retains the calling workspace on Mac', async () => {
   await page.goto(origin + '/w/paid-qa/personal/chat')
-  const result = await page.evaluate(() =>
+  const transcription = page.evaluate(() =>
     window.overlayDesktop.call('transcription.transcribe', {
       audio: new Uint8Array([1, 2, 3]),
       mime: 'audio/wav',
       model: 'cloud'
     })
   )
-  expect(result.text).toBe('Fixture transcript')
-  expect(transcriptionReferer).toBe(origin + '/w/paid-qa/personal/chat')
+  if (isMac) {
+    expect((await transcription).text).toBe('Fixture transcript')
+    expect(transcriptionReferer).toBe(origin + '/w/paid-qa/personal/chat')
+  } else {
+    await expect(transcription).rejects.toThrow('Unsupported desktop capability.')
+    expect(transcriptionReferer).toBeUndefined()
+  }
   await page.goto(origin + '/app/work')
 })
+test('cloud previews accept badge updates and reject Mac-only bridge calls', async () => {
+  test.skip(isMac, 'Cloud preview restrictions apply to Windows and Linux')
+  await page.evaluate(() => window.overlayDesktop.call('window.setBadgeCount', { count: 0 }))
+  for (const method of ['agentHost.status', 'localComputer.status', 'hotkeys.list'] as const) {
+    await expect(
+      page.evaluate((name) => window.overlayDesktop.call(name, undefined), method)
+    ).rejects.toThrow('Unsupported desktop capability.')
+  }
+  await expect(
+    page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
+  ).rejects.toThrow('Unsupported desktop capability.')
+  expect(app.windows().some((win) => win.url().includes('surface=panel'))).toBe(false)
+})
 test('panels load web routes with the same cookie partition, and sign-out stops native state', async () => {
+  test.skip(!isMac, 'Floating panels require macOS')
   await app.evaluate(async ({ session }) => {
     await session
       .fromPartition('persist:overlay')
@@ -189,13 +217,15 @@ test('event unsubscribe stops delivery and a foreign top frame receives no bridg
   expect(await page.evaluate(() => 'overlayDesktop' in window)).toBe(false)
 })
 
-test('quitting with an open floating panel exits the native app', async () => {
+test('quitting exits the native app, including any open Mac panel', async () => {
   signedIn = true
   await page.goto(origin + '/app/work')
-  await page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
-  await expect
-    .poll(() => app.windows().some((win) => win.url().includes('surface=panel')))
-    .toBe(true)
+  if (isMac) {
+    await page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
+    await expect
+      .poll(() => app.windows().some((win) => win.url().includes('surface=panel')))
+      .toBe(true)
+  }
   const closed = app.waitForEvent('close', { timeout: 10_000 })
   await app.evaluate(({ app: nativeApp }) => nativeApp.quit())
   await closed
