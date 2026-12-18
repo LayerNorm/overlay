@@ -1,4 +1,4 @@
-import { fallbackChatTitle, isPlaceholderChatTitle } from '../../src/shared/chat/chat-title'
+import { initialAgentThreadTitle, isPlaceholderChatTitle } from '../../src/shared/chat/chat-title'
 import { hydrateRemoteMessages, hydrateRemoteMessage, prepareRemoteMessageText } from '../lib/remoteMessageText'
 import { insertPushNotification } from '../lib/mobilePush'
 import { v } from 'convex/values'
@@ -592,7 +592,7 @@ async function initialAgentTitle(ctx: MutationCtx, room: Doc<'conversations'>, c
   }
   const previous = await ctx.db.query('conversationMessages')
     .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', room._id)).first()
-  return previous ? {} : { title: fallbackChatTitle(content.replace(/^Asked from an outside app: /, '')) }
+  return previous ? {} : { title: initialAgentThreadTitle(content) }
 }
 
 export async function insertCollaborationMessage(

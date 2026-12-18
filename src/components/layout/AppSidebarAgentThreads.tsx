@@ -5,6 +5,7 @@ import { Archive, CloudOff, Laptop, Workflow } from 'lucide-react'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
+import { DelayedTooltip } from '@overlay/ui/overlays'
 import { ThreadActivityIndicator } from './sidebar/ThreadActivityIndicator'
 import { ThreadPullRequests } from './sidebar/ThreadPullRequests'
 import { hasThreadActivity, THREAD_ACTIVITY_LABELS, type ThreadActivity } from '@/shared/agents/thread-activity'
@@ -125,15 +126,15 @@ export function AgentThreadRows({
             >
               <Archive aria-hidden />
             </SidebarMenuAction>
-              {isPrivate ? (
-                <span title={location} className="mr-1 flex shrink-0 items-center gap-2 text-(--muted-light)">
+            {location ? (
+              <DelayedTooltip label={location} side="right" className="mr-1 shrink-0">
+                <span className="flex items-center gap-2 text-(--muted-light)">
                   <Laptop size={14} strokeWidth={1.75} aria-label="Runs on a computer" />
                   {thread.synced === false ? <CloudOff size={14} strokeWidth={1.75} aria-label="Not synced" /> : null}
                 </span>
-              ) : null}
-            {thread.pullRequests?.length ? <div className="mr-1 shrink-0">
-              <ThreadPullRequests pullRequests={thread.pullRequests} />
-            </div> : null}
+              </DelayedTooltip>
+            ) : null}
+            <ThreadPullRequests pullRequests={thread.pullRequests} />
           </SidebarMenuSubItem>
         )
       })}

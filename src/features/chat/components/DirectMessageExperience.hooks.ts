@@ -59,6 +59,7 @@ import {
   dispatchChatCreated,
   dispatchChatModified,
   dispatchChatTitleUpdated,
+  initialAgentThreadTitle,
   mergeChatTitle,
   sanitizeChatTitle,
   type ChatTitleUpdatedDetail,
@@ -1086,11 +1087,10 @@ export function useSendMessage({
     shouldRename: boolean,
     agent: ConversationParticipant | null,
     titlePromise: Promise<string | null> | null,
-    titleAtSend: string | null,
+    expectedTitle: string,
   ) {
     if (!shouldRename || !agent) return
     const agentName = agent.displayName
-    const previousTitle = titleAtSend ?? 'New thread'
     void titlePromise?.then(async (aiTitle) => {
       if (!aiTitle) {
         if (threadRenameRequestedRef.current === conversationId) {
@@ -1099,14 +1099,15 @@ export function useSendMessage({
         return
       }
       const title = sanitizeChatTitle(aiTitle, agentName)
-      dispatchChatTitleUpdated({ chatId: conversationId, title })
-      if (conversationIdRef.current === conversationId) setConversationTitle(title)
       try {
-        const res = await overlayAppClient.conversations.updateResponse({ conversationId, title })
+        // The insert already named the thread. Publish only a suggestion that won the write.
+        const res = await overlayAppClient.conversations.updateResponse({ conversationId, title, expectedTitle })
         if (!res.ok) throw new Error('Could not update conversation title')
+        const saved = await res.json()
+        if (saved?.conversation?.title !== title) return
+        dispatchChatTitleUpdated({ chatId: conversationId, title })
+        if (conversationIdRef.current === conversationId) setConversationTitle(title)
       } catch {
-        dispatchChatTitleUpdated({ chatId: conversationId, title: previousTitle })
-        if (conversationIdRef.current === conversationId) setConversationTitle(previousTitle)
         if (threadRenameRequestedRef.current === conversationId) {
           threadRenameRequestedRef.current = null
         }
@@ -1270,7 +1271,7 @@ export function useSendMessage({
       // Saving the message is what starts the agent turn; the server owns it
       // from here. The reply arrives in the transcript on its own, so there is
       // nothing for this client to hold open and nothing to wait for.
-      scheduleAgentThreadRename(renameAgentThread, renameAgent, titlePromise, titleAtSend)
+      scheduleAgentThreadRename(renameAgentThread, renameAgent, titlePromise, initialAgentThreadTitle(text))
       commitDraftConversation()
       void saved
       return { accepted: true }

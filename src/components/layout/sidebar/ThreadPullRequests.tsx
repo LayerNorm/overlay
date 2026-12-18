@@ -2,6 +2,7 @@
 
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react'
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
+import { DelayedTooltip } from '@overlay/ui/overlays'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@overlay/ui/primitives'
 
 const STATES = {
@@ -19,13 +20,15 @@ export function ThreadPullRequests({ pullRequests }: { pullRequests?: readonly W
   })
   const label = `Pull requests: ${groups.map(group => `${group.count} ${group.label.toLowerCase()}`).join(', ')}`
   return <Popover>
-    <PopoverTrigger asChild>
-      <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-1" aria-label={label} title={label}>
-        {groups.map(({ state, icon: Icon, color, count }) => <span key={state} className={`inline-flex items-center gap-0.5 ${color}`}>
-          <Icon size={13} aria-hidden />{count > 1 ? <span className="text-[10px]">{count}</span> : null}
-        </span>)}
-      </Button>
-    </PopoverTrigger>
+    <DelayedTooltip label={label} side="right" className="mr-1 shrink-0">
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-1" aria-label={label}>
+          {groups.map(({ state, icon: Icon, color, count }) => <span key={state} className={`inline-flex items-center gap-0.5 ${color}`}>
+            <Icon size={13} aria-hidden />{count > 1 ? <span className="text-[10px]">{count}</span> : null}
+          </span>)}
+        </Button>
+      </PopoverTrigger>
+    </DelayedTooltip>
     <PopoverContent side="right" align="start" className="w-80 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5" aria-label="Thread pull requests">
       <h3 className="px-3 py-2 text-sm font-medium">Pull requests <span className="ml-1 text-xs text-(--muted)">{pullRequests.length}</span></h3>
       <div className="max-h-80 overflow-y-auto">
