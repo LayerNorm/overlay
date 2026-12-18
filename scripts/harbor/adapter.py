@@ -24,8 +24,14 @@ class OverlayAgent(BaseAgent):
     async def run(self, instruction, environment, context):
         offline = os.getenv('OVERLAY_TRIAL_MODE', 'offline') == 'offline'
         env = {'PATH': os.environ['PATH'], 'HOME': os.environ['HOME']}
+        scored = os.getenv('OVERLAY_TRIAL_MODE') == 'baseline'
+        pending = []
+        if scored:
+            from budget import Ledger
+            ledger = Ledger(os.environ['OVERLAY_LEDGER'])
+            trial_id = os.environ['OVERLAY_TRIAL_ID']
         if not offline:
-            if os.environ['OVERLAY_TRIAL_MODE'] != 'sol':
+            if not scored and os.environ['OVERLAY_TRIAL_MODE'] != 'sol':
                 raise ValueError('Unknown mode')
             env['BENCHMARK_OPENAI_API_KEY'] = os.environ['BENCHMARK_OPENAI_API_KEY']
         context.n_input_tokens = context.n_output_tokens = context.n_cache_tokens = 0
@@ -42,7 +48,7 @@ class OverlayAgent(BaseAgent):
                 kind = msg['type']
                 reply = True
                 if kind == 'start':
-                    reply = dict(goal=instruction, offline=offline)
+                    reply = dict(goal=instruction, offline=offline, scored=scored)
                 elif kind == 'exec':
                     args = msg['input']
                     out = await environment.exec(command=args['command'], cwd=args.get('cwd'), timeout_sec=60)
@@ -54,10 +60,16 @@ class OverlayAgent(BaseAgent):
                         raise RuntimeError('Trial turn cap exceeded')
                 elif kind == 'request':
                     requests += 1
-                    if offline or requests > 4:
-                        raise RuntimeError('Smoke request cap exceeded')
+                    if offline or requests > (120 if scored else 4):
+                        raise RuntimeError('Request cap exceeded')
+                    if scored:
+                        # Reserve before the HTTP send. Unreceipted attempts stay charged.
+                        pending.append(ledger.reserve(trial_id, 'agent', 600_000))
                 elif kind == 'usage':
                     usage = msg['receipt']
+                    if scored:
+                        usage['costMicros'] = ledger.settle(pending.pop(), usage['inputTokens'],
+                                                           usage['cacheReadTokens'], usage['outputTokens'])
                     context.cost_usd += usage['costMicros'] / 1_000_000
                     context.n_input_tokens += usage['inputTokens']
                     context.n_output_tokens += usage['outputTokens']

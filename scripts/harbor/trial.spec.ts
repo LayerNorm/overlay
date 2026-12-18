@@ -120,7 +120,8 @@ function fixture() {
 }
 
 test('execute a single isolated Harbor trial', async () => {
-  const { goal, offline } = JSON.parse(await rpc({ type: 'start' }))
+  const { goal, offline, scored } = JSON.parse(await rpc({ type: 'start' }))
+  const outputLimit = scored ? 8192 : 2048
   const names = new Set(['computer_exec'])
   const tools = { computer_exec: tool({ description: 'Run a shell command inside the task computer.',
     inputSchema: z.object({ command: z.string().min(1), cwd: z.string().optional() }),
@@ -132,8 +133,8 @@ test('execute a single isolated Harbor trial', async () => {
       const body = subscriptionStatelessRequest(JSON.parse(String(init?.body)))
       const payload = JSON.stringify(body)
       if (String(url) !== 'https://api.openai.com/v1/responses' || body.model !== 'gpt-6.2-sol'
-          || (body.reasoning as { effort?: string })?.effort !== 'medium' || body.max_output_tokens !== 2048 || body.store !== false
-          || Buffer.byteLength(payload) > 64000) throw new Error('Outside smoke limits')
+          || (body.reasoning as { effort?: string })?.effort !== 'medium' || body.max_output_tokens !== outputLimit || body.store !== false
+          || Buffer.byteLength(payload) > (scored ? 224000 : 64000)) throw new Error('Outside request limits')
       await rpc({ type: 'request', effort: 'medium', model: body.model, wireTools: hash(body.tools ?? []) })
       const response = await fetch(url, { ...init, body: payload, redirect: 'error' })
       if (!response.ok) {
@@ -152,7 +153,7 @@ test('execute a single isolated Harbor trial', async () => {
   const instructions = agentPersonaNote({ name: 'Overlay', instructions: 'Work on the isolated Linux task computer.', availableTools: names }) + computerCapabilityNote(names)
   const result = await runOverlayHarness({ instructions, messages: [{ role: 'user', content: goal }], tools,
     model: { modelId, credentialOwnerId: 'user' }, completionCheck: true,
-    settings: { maxOutputTokens: 2048, providerOptions: { openai: { reasoningEffort: 'medium', store: false } } },
+    settings: { maxOutputTokens: outputLimit, providerOptions: { openai: { reasoningEffort: 'medium', store: false } } },
   }, memoryPorts(goal, [...names, ...HARNESS_CONTROL_TOOLS], offline))
   await rpc({ type: 'end', status: result.snapshot.status })
   if (result.snapshot.status !== 'completed') throw new Error('Incomplete trial')
