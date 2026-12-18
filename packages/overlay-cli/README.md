@@ -57,6 +57,8 @@ The web composer and CLI submit the same human text message. The server supplies
 
 Hosted agent mode covers direct text conversations. Web composer features such as attaching a live browser tab and dragging files onto a message remain web interactions. Device-only threads stay on their owning device.
 
+For a pending question, enter a label or its number. Use comma-separated numbers for multiple choices. Press Enter to skip an optional question. Invalid choices leave the run waiting for a response.
+
 ## Private agent threads
 
 Use the native binary in a trusted folder. Sign in to a matching server with a user session. A REST key alone may lack session access. Get the workspace and saved agent IDs from the app.

@@ -229,3 +229,5 @@ open in a new tab there.
 | Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |
 
 Web and all three desktop shells share note rehydration, PDF rendering and the Archived panel. Reopening a note prefers its current editor draft or saved snapshot. PDF rendering uses an isolated print document so theme colors cannot break canvas conversion. The host document keeps the html2canvas font measurement image inline during export so the final line fits.
+
+Hosted and private CLI questions use the bridge protocol’s question decoder and answer formatter. The terminal accepts numbered choices, labels, optional skips and custom answers where allowed.

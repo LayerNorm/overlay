@@ -1,3 +1,5 @@
+import { answerQuestions } from './questions'
+import { encodeRunQuestions } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
@@ -119,4 +121,26 @@ test('local operations enforce approval, bounds, link checks and revisions', asy
   } finally {
     await rm(root, { recursive: true })
   }
+})
+
+test('terminal questions use web choices, optional skips and answer formatting', async () => {
+  const choices = [{ label: 'Amber' }, { label: 'Jade', description: 'Green' }]
+  const question = { prompt: 'Which label?', choices }
+  const encoded = encodeRunQuestions([question])
+  expect(await answerQuestions(encoded, async prompt => {
+    expect(prompt).toContain('2. Jade — Green')
+    expect(prompt).not.toContain('overlayRunQuestions')
+    return '2'
+  })).toBe('Jade')
+  await expect(answerQuestions(encoded, async () => '3')).rejects.toThrow('pending')
+  await expect(answerQuestions(encoded, async () => '')).rejects.toThrow('pending')
+  const replies = ['2,1', '', 'Blue']
+  const batch = encodeRunQuestions([
+    { ...question, multiple: true },
+    { prompt: 'Add a comment?', optional: true },
+    { ...question, allowCustomAnswer: true },
+  ])
+  expect(await answerQuestions(batch, async () => replies.shift()!)).toBe(
+    'Which label?\nJade, Amber\n\nAdd a comment?\n(skipped)\n\nWhich label?\nBlue',
+  )
 })

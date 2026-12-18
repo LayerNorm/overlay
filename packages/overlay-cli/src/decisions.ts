@@ -1,3 +1,4 @@
+import { answerQuestions } from './questions'
 import type { OverlayAppClient } from '@overlay/api-client'
 import { CliError } from './stream'
 
@@ -38,8 +39,7 @@ export async function respond(
   }
   if (run.status === 'waiting_for_input' && run.inputRequest) {
     const { question, token } = run.inputRequest
-    const text = await ask(JSON.stringify(question) + '\nReply › ')
-    if (!text.trim()) throw new CliError('Question left pending.')
+    const text = await answerQuestions(question, ask)
     if (signal?.aborted) return false
     const result = await client.submitRunInput({ ...base, token, text })
     if (!result.success) throw new CliError('Reply was not accepted.')

@@ -1,3 +1,5 @@
+import { runQuestionToolInputSchema, encodeRunQuestions } from '@layernorm/overlay-agent-bridge-protocol'
+import { answerQuestions } from './questions'
 import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -205,8 +207,8 @@ async function reviewDecisions(
       approvals.push({ id: call.approval.id, approved: answer === 'yes' })
     }
     if (questions.has(call.toolCallId)) {
-      const answer = await ask(detail + '\nReply › ', deadline)
-      if (!answer.trim()) throw new CliError('Question left pending.')
+      const encoded = encodeRunQuestions(runQuestionToolInputSchema.parse(call.input).questions)
+      const answer = await answerQuestions(encoded, prompt => ask(prompt, deadline))
       answers.push({ toolCallId: call.toolCallId, answer })
     }
   }

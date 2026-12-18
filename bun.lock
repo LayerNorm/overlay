@@ -515,6 +515,7 @@
         "overlay": "./dist/overlay.js",
       },
       "dependencies": {
+        "@layernorm/overlay-agent-bridge-protocol": "workspace:*",
         "@layernorm/overlay-agent-host": "workspace:*",
         "@overlay/api-client": "workspace:*",
         "@overlay/desktop-bridge": "workspace:*",
