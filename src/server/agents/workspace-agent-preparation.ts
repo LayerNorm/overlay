@@ -1,4 +1,5 @@
 import 'server-only'
+import { agentReplyTurnId } from '@/shared/agents/thread-message'
 
 import type { ThreadWork } from '@/shared/agents/thread-work'
 import { asSchema } from 'ai'
@@ -16,7 +17,7 @@ export function workspaceAgentInvocationIdentity(messageId: string, agentId: str
   return {
     invocationNonce,
     requestFingerprint: hashOperationalIdentifier('workspace-agent-invocation', invocationNonce),
-    turnId: `agent_${messageId}_${agentId}`,
+    turnId: agentReplyTurnId(messageId, agentId),
   }
 }
 

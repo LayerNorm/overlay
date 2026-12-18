@@ -3,7 +3,8 @@ import { WorkflowAgent } from '@ai-sdk/workflow'
 import { isLoopFinished } from 'ai'
 import { sleep } from 'workflow'
 import { effectiveHarnessDeadlineAt, type HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
-import { estimateContextTokens, fitHarnessSummary } from '@/server/chat/context-compaction-core'
+import { usableSummary } from './prepare-context'
+export { usableSummary } from './prepare-context'
 import { harnessSummaryInstructions } from './continuity-policy'
 import type { HarnessExecutionPorts } from './ports'
 import { HarnessLanguageModel } from './secure-model'
@@ -138,16 +139,6 @@ async function readSummaryState(
   assertSummaryRunnable(reference, state)
   if (state.modelReservation) throw new HarnessYield()
   return state
-}
-
-/** The summary cut to its target (models often run a little long), or an error when nothing usable is left. */
-export function usableSummary(text: string, prompt: string, targetSummaryTokens: number): string {
-  const summary = fitHarnessSummary(text, targetSummaryTokens)
-  if (summary.trim().length < 200 || estimateContextTokens(summary) >= estimateContextTokens(prompt)
-    || /^\s*(user|response) safety\s*:/im.test(summary)) {
-    throw new Error('Context summarization did not produce a usable summary; the full history was preserved.')
-  }
-  return summary
 }
 
 async function invokeSummary(

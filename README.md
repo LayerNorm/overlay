@@ -184,6 +184,7 @@ flowchart TB
 | --- | --- |
 | [`src/`](src) | Web app, API, agent workflows and tools |
 | [`convex/`](convex) | Database, live queries and scheduled jobs |
+| [`apps/cli`](apps/cli) | Standalone Overlay command line (native executable) |
 | [`apps/desktop`](apps/desktop) | Mac app (Electron) |
 | [`apps/mobile`](apps/mobile) | iPhone app (Expo) |
 | [`apps/chrome`](apps/chrome) | Chrome extension |

@@ -284,7 +284,7 @@ test('versioned accepted responses stream persisted text, source metadata, and t
     const page = transcriptSteps.filter(step => step.sequence > afterSequence).slice(0, 10)
     return {
       status: page.at(-1)?.sequence === 11 ? 'completed' : 'running',
-      workflowRunId: 'workflow', executionGeneration: 2, transcriptSteps: page,
+      workflowRunId: 'workflow', executionGeneration: 2, transcriptSteps: page, usage: { cacheReadTokens: 512 },
       nextSequence: page.length === 10 ? page.at(-1)!.sequence : null,
       snapshot: null,
     }
@@ -370,7 +370,7 @@ test('versioned accepted responses stream persisted text, source metadata, and t
     type: 'finish',
     messageMetadata: {
       harnessAccepted: {
-        runId: 'personal:run-chat', executionGeneration: 2, status: 'completed',
+        runId: 'personal:run-chat', executionGeneration: 2, status: 'completed', usage: { cacheReadTokens: 512 },
       },
       sourceCitations,
     },

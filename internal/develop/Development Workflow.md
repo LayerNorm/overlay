@@ -269,7 +269,7 @@ on the verified preview with the same key rules:
   and priced routes. Refresh the catalog and pass new verification before retrying.
 
 Billing-enabled builds create one owned Stripe TEST webhook and keep its secret across
-rebuilds. Test a real payment, its events, replays and cancellation separately. Report
+rebuilds. A replayed Stripe test endpoint limit error triggers a fresh ownership and capacity check. A single stable recovery key allows a retry after capacity returns and recovers a lost signing-secret write. Other failures do not trigger this retry. Test a real payment, its events, replays and cancellation separately. Report
 missing infrastructure as `BLOCKED`.
 
 For a diagnosed build stall, set `OVERLAY_BUILD_DIAGNOSTICS=1` on that Preview branch
@@ -393,3 +393,5 @@ Generate SHA256SUMS.txt for the EXE and DEB and attach all three files to a prer
 at that exact commit with `--prerelease --latest=false`. Document unsigned Windows builds,
 keyring requirements and manual updates. Check the public hashes and the stable Mac feed
 before changing the preview version on the download page.
+
+Package suites that build first and use Bun’s test API run under Bun in CI. The runner passes only the files assigned to the current shard.

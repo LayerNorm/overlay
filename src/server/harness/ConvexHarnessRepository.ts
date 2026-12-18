@@ -135,6 +135,7 @@ export class ConvexHarnessRepository extends ConvexHarnessAssignments implements
     status: string
     workflowRunId: string | null
     executionGeneration: number
+    usage?: HarnessSnapshot['usage']
     snapshot: ActivePublicStreamSnapshot | null
     transcriptSteps: Array<{
       receiptId: string

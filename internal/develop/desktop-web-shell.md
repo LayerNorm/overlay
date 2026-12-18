@@ -1,5 +1,7 @@
 # Desktop web shell
 
+Desktop and the terminal share private turn access and renewal through `@overlay/desktop-bridge/private-threads-access`. Each supplies its own trusted origin and signed-in transport. Desktop retains its own thread database and browser integration.
+
 Windows x64 and Debian/Ubuntu amd64 previews share the hosted workspace, browser sign-in and notifications. Windows uses per-user NSIS installation and Linux uses a DEB with a desktop protocol handler. Linux requires an unlocked secret store. Only the Mac enables local tools, recording, hotkeys and automatic updates. Keep preview installers on a separate prerelease so they never replace the stable Mac updater feed.
 
 The desktop loads the current server's `/app` in an Electron window, which opens the first page in the person's sidebar, or Agents (apps up to 0.7.1 open `/app/work`).

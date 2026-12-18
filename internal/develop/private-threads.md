@@ -1,5 +1,7 @@
 # Threads on this computer
 
+The [CLI](../../apps/cli/README.md) shares the Desktop thread service, SQLite schema and per-turn access renewal. CLI history is separate and scoped to the server origin, account, workspace, agent, real working directory and explicitly selected local MCP programs. The saved agent must allow the local computer. Starting a stdio server also requires the MCP grant. A pending decision can be resumed by thread ID without resending the message.
+
 Archiving a local thread hides its ID on this device for the current user and workspace, including any matching synced copy. Undo and Settings → Archived restore it. No messages or titles go into the archive preference. Other devices and running turns are unaffected.
 
 An agent thread runs in one of two places, chosen in the composer's **Runs on** menu (and changeable later, see

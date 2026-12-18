@@ -4,6 +4,17 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The standalone CLI now lives in `apps/cli` and finds older replies in long conversations. Harbor runs the compiled executable directly.
+- Preview builds can recover after Stripe caches a full test webhook quota and a slot later becomes available.
+
+- The CLI can create, pause and resume scheduled automations and sign in to protected PR previews.
+
+- The CLI shows agent questions as numbered choices and submits answers in the same format as the web app.
+
+- CI now uses Bun for CLI tests and builds the shared agent protocol and executable before testing the CLI against the web routes.
+
+- The Overlay CLI can now open and continue web agent threads, handle approvals, run automations and work in private threads. Local tasks and Harbor evaluations share the production controller and context preparation so experiments exercise the same code.
+
 - ⌘N (Ctrl+N) now starts a new thread with the current agent, replacing ⌘T, and the new-agent shortcut is gone. New agents are created from the sidebar's New agent button.
 
 - Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.

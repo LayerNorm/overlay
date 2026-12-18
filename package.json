@@ -11,6 +11,7 @@
     "packages/*",
     "apps/admin",
     "apps/chrome",
+    "apps/cli",
     "apps/desktop",
     "apps/mobile"
   ],

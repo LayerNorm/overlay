@@ -65,6 +65,8 @@ export type PrivateThreadServiceOptions = {
   emit: (event: PrivateEvent) => void
   /** Tests replace the model; production builds it from the person's key or Overlay's relay. */
   createModel?: (model: PrivateTurnModel, fetch?: typeof globalThis.fetch) => LanguageModel
+  /** Optional deployment transport for the model and MCP endpoints only. */
+  accessFetch?: typeof fetch
   /** Asks Overlay Desktop for a new token for a running turn. Without it, a turn's tokens aren't renewed. */
   renewAccess?: (request: { turnId: string; kind: PrivateAccessKind }, signal: AbortSignal) => ReturnType<RenewAccess>
   listModels?: typeof listProviderModels
@@ -280,7 +282,7 @@ export class PrivateThreadService {
     const refused = new AbortController()
     const signal = AbortSignal.any([stopped, refused.signal])
     const access = (kind: PrivateAccessKind, given: { url: string; token: string; expiresAt?: number }) => new TurnAccess({
-      ...given, signal,
+      ...given, signal, fetch: this.options.accessFetch,
       renew: renewSignal => this.options.renewAccess
         ? this.options.renewAccess({ turnId, kind }, renewSignal)
         : Promise.reject(new Error('This turn’s access can’t be renewed.')),

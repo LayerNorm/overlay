@@ -8,6 +8,7 @@ backend.
 | Surface | Folder | Stack | What it is |
 | --- | --- | --- | --- |
 | Web + backend | repository root (`src/`, `convex/`) | Next.js, Convex | The product, the `/api/v1` surface every client uses, and all durable state |
+| [CLI](../../apps/cli/README.md) | `apps/cli` | Bun executable or Node bundle | Hosted chat, decisions, agent questions and automation runs, plus private agent threads, isolated local and Harbor turns |
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
 | Desktop | `apps/desktop` | Electron | Mac app and Windows/Linux cloud previews that load the web app and add OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |
@@ -186,6 +187,10 @@ the hybrid. Signed desktop releases install without a restored cache.
 
 ## Feature parity
 
+The CLI uses the API client and the same server entry points for hosted work. Native login uses the system credential store. A terminal can approve or deny a pending request or answer a question on a specific run. The CLI lists workspaces, personal and workspace agents, and hosted threads. It sends direct text messages using the same conversation endpoint as web and follows the exact agent turn. Use the web composer for live tab sharing and attachments. The CLI can also list and trigger saved automations. Use `run ID --wait` to follow the dispatched run by ID. A timeout or owner decision returns a pending result without sending a second trigger. Editing agents and automation definitions still uses the app or API.
+
+The local folder and [benchmark](../../benchmarks/harness/README.md) adapters share the production controller and provider preparation. Their storage, access checks, model transport and tool inventory differ from hosted and private desktop execution. Verify those surfaces separately before promoting a harness change.
+
 In the desktop workspace, Command+T starts a thread with the active agent and Command+N opens the new agent dialog. Use Ctrl on Windows. These shortcuts work in the composer and ignore held keys and open dialogs. Browsers may reserve both combinations.
 
 Update the availability table in the root `README.md` when a surface is released or withdrawn.
@@ -224,3 +229,7 @@ open in a new tab there.
 | Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |
 
 Web and all three desktop shells share note rehydration, PDF rendering and the Archived panel. Reopening a note prefers its current editor draft or saved snapshot. PDF rendering uses an isolated print document so theme colors cannot break canvas conversion. The host document keeps the html2canvas font measurement image inline during export so the final line fits.
+
+Hosted and private CLI questions use the bridge protocol’s question decoder and answer formatter. The terminal accepts numbered choices, labels, optional skips and custom answers where allowed.
+
+The native CLI uses the same automation creation and update APIs as the web app. An explicit enabled flag on schedule creation prevents accidental activation. Protected previews use an origin-bound deployment cookie independently of the app session, including private model and tool requests.

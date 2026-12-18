@@ -674,3 +674,15 @@ The Convex HTTP router receives signed Composio deliveries at `/events/composio`
 ## Event rule management
 
 The Automations client posts EventRuleChange to `/api/v1/automations/events`. Convex checks ownership, workspace and edit version. The browser HTTP inventory includes `automations.changeEvent` because pause, resume and deletion must coordinate with Composio using server credentials. Edits share the same ownership and version checks. The live list reads `automations/browse:eventRules` without provider IDs or message bodies.
+
+## CLI authentication and usage
+
+A terminal login requests a signed session cookie during native code exchange and refresh. Only the existing successful exchange or refresh issues the cookie. Browser-origin requests and ordinary bearer requests cannot opt into this behavior. The CLI keeps the cookie in the same per-origin OS keychain entry as its refresh credentials. Only a server-authenticated session qualifies for direct user attribution.
+
+Hosted terminal agent messages use the workspace agent directory, its thread list, create or resolve routes and the web conversation message route. The outside-app question endpoint remains for external callers. The agent turn identifier comes from the stored message and agent. Only the corresponding terminal reply counts as completed. A pending approval or question is scoped to the same turn.
+
+For private threads the CLI reads the authenticated user from `GET /api/auth/session` and the saved agent from the workspace API. The shared Desktop bridge exchanges that identity for separate model and tool access. Only the scoped tokens reach the relay and MCP endpoints.
+
+The CLI uses the shared account client for native authorization, code exchange, session refresh and optional password sign-in. A CLI state contains a port and random nonce. The native callback builds the loopback destination locally. No caller-provided return URL is accepted. Keep the current desktop deep link for other native states.
+
+The authenticated personal conversation stream carries terminal harness token totals, cache reads and writes and cost in micros when available. Read final usage once. A missing field means unavailable. Keep raw provider receipts private.

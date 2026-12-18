@@ -132,11 +132,11 @@ function classify(files) {
       continue
     }
 
-    if (packageMatch) {
+    if (packageMatch || file.startsWith('apps/cli/')) {
       // Published packages build before testing (their suites import `dist`).
-      const packageDir = `packages/${packageMatch[1]}`
+      const packageDir = packageMatch ? `packages/${packageMatch[1]}` : 'apps/cli'
       if (readPackageTestScript(packageDir)?.includes('bun run build')) {
-        add(`package:${packageMatch[1]}`, { kind: 'npm-test', cwd: packageDir }, file)
+        add(packageMatch ? `package:${packageMatch[1]}` : 'app:cli', { kind: 'npm-test', cwd: packageDir }, file)
         continue
       }
     }
@@ -177,7 +177,11 @@ function commandFor(group) {
     // would pull opt-in live integration files back into ordinary CI.
     const build = spawnSync('bun', ['run', '--silent', 'build'], { cwd: path.join(root, group.cwd), env, stdio: 'inherit' })
     if (build.status !== 0) throw new Error(`Package test build failed: ${group.cwd}`)
-    return { cmd: 'npx', argv: ['tsx', '--test', ...group.files.map(file => path.relative(group.cwd, file))], env }
+    const files = group.files.map(file => path.relative(group.cwd, file))
+    if (readPackageTestScript(group.cwd)?.includes('bun test ')) {
+      return { cmd: 'bun', argv: ['test', ...files.map(file => './' + file)], env }
+    }
+    return { cmd: 'npx', argv: ['tsx', '--test', ...files], env }
   }
   if (group.kind === 'node') {
     env.NODE_OPTIONS = [process.env.NODE_OPTIONS, group.reactServer ? '--conditions=react-server' : '']

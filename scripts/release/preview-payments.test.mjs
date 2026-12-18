@@ -158,3 +158,34 @@ test('controller reuses only the single Preview-scoped credential and never read
   assert.ok(paths.some(path => path.endsWith('/env/env_preview')))
   assert.ok(!paths.some(path => path.includes('env_prod')))
 })
+
+test('only a replayed endpoint capacity rejection can use a stable recovery key', async () => {
+  const message = 'You have reached the maximum of 16 test webhook endpoints.'
+  for (const mode of ['replay', 'fresh', 'different', 'full']) {
+    const f = fixture()
+    const api = f.payments.api
+    const keys = []
+    const rejected = stripeTestClient('sk_test_fixture', async () => Response.json(
+      { error: { message: mode === 'different' ? 'Other error' : message } },
+      { status: 400, headers: { 'idempotent-replayed': String(mode !== 'fresh') } },
+    ))
+    f.payments.api = async (path, options = {}) => {
+      if (mode === 'full' && !options.method) return { data: Array.from({ length: 16 }, (_, i) => ({ id: 'we_' + i })) }
+      if (options.idempotencyKey) {
+        keys.push(options.idempotencyKey)
+        if (!options.idempotencyKey.endsWith('-capacity-recovery')) return rejected(path, options)
+      }
+      return api(path, options)
+    }
+    if (mode === 'replay') {
+      await assert.rejects(f.payments.provision(123, { ...f.config, saveState: async () => { throw new Error('lost') } }), /lost/)
+      await f.payments.provision(123, f.config)
+      assert.equal(keys[1], 'overlay-preview-123-test-backend-123-capacity-recovery')
+      assert.deepEqual(keys.slice(0, 2), keys.slice(2))
+      assert.equal(f.state().id, 'we_fixture')
+    } else {
+      await assert.rejects(f.payments.provision(123, f.config), /Stripe Preview API 400/)
+      assert.equal(keys.length, 1)
+    }
+  }
+})
