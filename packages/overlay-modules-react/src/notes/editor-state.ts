@@ -52,7 +52,7 @@ import {
   InlineDiffExtension,
   INLINE_DIFF_CSS,
 } from './inline-diff-extension'
-import { noteContentFromEditor } from './editor-content'
+import { noteContentFromEditor, noteHtmlForHydration } from './editor-content'
 import type {
   NotebookEditorMediaAdapter,
   NotebookEditorMention,
@@ -597,7 +597,8 @@ export function useNotebookNotes({
       return
     }
 
-    editor.commands.setContent(noteMarkdownToEditorHtml(toCanonicalNoteMarkdown(activeNote.content || '')))
+    const html = noteHtmlForHydration(activeNote, lifecycleController.current?.snapshot())
+    editor.commands.setContent(html, { emitUpdate: false })
     migrateMathStrings(editor, NOTEBOOK_INLINE_MATH_MIGRATION_REGEX)
     hydratingEditorRef.current = false
     // react-doctor-disable-next-line react-doctor/no-pass-live-state-to-parent, react-doctor/no-pass-data-to-parent
