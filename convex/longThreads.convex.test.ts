@@ -62,6 +62,28 @@ test('a chat of any length branches: the newest page at once, then everything, o
   expect(await t.run(ctx => ctx.db.query('threadSummaries').collect())).toEqual([])
 })
 
+test('regenerating an older answer keeps later turns out of its branch and in order in history', async () => {
+  const { t, conversationId, contents } = await chat(['first', 'original', 'second', 'later'].map(
+    (content, createdAt) => ({ content, createdAt }),
+  ))
+  const user = await t.run(ctx => ctx.db.query('conversationMessages').first())
+  const retry = await t.mutation(makeFunctionReference<'mutation'>('chat/conversations:startAgentRun'), {
+    conversationId, userId: 'alice', turnId: 'turn-0', userMessageId: user!._id, variantIndex: 1,
+    mode: 'chat', modelId: 'model', runner: 'workflow', executionEngine: 'overlay_harness', serverSecret: secret,
+  })
+  await t.run(ctx => ctx.db.patch(retry.assistantMessageId, { content: 'replacement', status: 'completed' }))
+  const branchId = await t.withIdentity({ subject: 'alice' }).mutation(branchChat, {
+    workspaceId: 'ws', conversationId, turnId: 'turn-0', clientId: 'retry-branch',
+  })
+  expect(await contents(branchId)).toEqual(['first', 'original', 'replacement'])
+  const expected = ['first', 'original', 'replacement', 'second', 'later']
+  expect(await contents(conversationId)).toEqual(expected)
+  const history = await t.query(makeFunctionReference<'query'>('chat/conversations:getMessages'), {
+    conversationId, userId: 'alice', serverSecret: secret,
+  })
+  expect(history.map((row: { content: string }) => row.content)).toEqual(expected)
+})
+
 test('copying stops if the branch is deleted or the original is no longer theirs', async () => {
   for (const stop of ['branch', 'source'] as const) {
     const { t, conversationId, contents } = await chat(Array.from({ length: 200 }, (_, index) => ({ content: `m${index}`, createdAt: index + 10 })))
