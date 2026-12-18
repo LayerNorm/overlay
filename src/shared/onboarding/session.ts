@@ -76,7 +76,7 @@ export type OnboardingAction = z.infer<typeof OnboardingActionSchema>
 export const ONBOARDING_INTRO = "Hi, I'm Overlay, your chief of staff. I'll run your AI employees and keep your work moving."
 
 export const ONBOARDING_INTRO_V4 = "Hi, I'm Overlay, your AI chief of staff. A few quick questions, then I'll get to work on something for you."
-export const ONBOARDING_HEARD_FROM = ['X', 'LinkedIn', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else'] as const
+export const ONBOARDING_HEARD_FROM = ['X', 'LinkedIn', 'Product Hunt', 'Hacker News', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else'] as const
 export const ONBOARDING_TEAM_CHOICES = ['Just me', 'With a team'] as const
 /** The profile field each flow 4 question fills. */
 export function onboardingProfileKey(step: OnboardingStep): keyof OnboardingProfile {
