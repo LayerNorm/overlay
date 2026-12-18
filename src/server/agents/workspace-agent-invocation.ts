@@ -1,4 +1,5 @@
 import 'server-only'
+import { agentReplyTurnId } from '@/shared/agents/thread-message'
 import { HARNESS_CONTROL_TOOLS } from '@overlay/agent-runtime/harness-store'
 import { includedItemsOfMessage } from '@/shared/agents/included-items'
 
@@ -280,7 +281,7 @@ export async function resolveWorkspaceAgentInvocations(args: {
     invocationNonce: `agent:${args.messageId}:${agent.id}`,
     modelId: nativeAgentModelId(agent.modelId),
     ...(agent.effort ? { effort: agent.effort } : {}),
-    turnId: `agent_${args.messageId}_${agent.id}`,
+    turnId: agentReplyTurnId(args.messageId, agent.id),
     harness: agent.harness,
   }))
 }

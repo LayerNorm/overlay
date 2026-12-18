@@ -1,5 +1,7 @@
 # This Mac: the user's own computer as an Overlay Computer
 
+The CLI can use a folder directly without registering a connected computer. Use `overlay local` for direct provider experiments and `overlay private` for saved agents with local history and server-authorized tools. Approved shell commands run as the OS user.
+
 Overlay runs only its own agent harness. A user can connect their own machine
 (Settings → Desktop → This Mac, or a one-copy command) so Overlay agents can use
 its shell, files, terminal sessions, screen, input and an Overlay Chrome profile.

@@ -1,3 +1,4 @@
+import { saveCliSession } from '@/server/auth/native-cli-session'
 import { logger } from '@/server/observability/logger'
 import { NextRequest, NextResponse } from 'next/server'
 import { refreshSessionFromRefreshTokenResult } from '@/server/auth/actions'
@@ -76,6 +77,7 @@ export async function POST(request: NextRequest) {
     }
 
     await ensureNativeMemberRole(refreshResult.session.user?.id)
+    await saveCliSession(request, refreshResult.session)
 
     return NextResponse.json({
       success: true,

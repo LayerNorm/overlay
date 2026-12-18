@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/app/auth/native/callback/route.test.ts',
       'packages/**/src/**/*.test.ts',
       'scripts/**/*.test.ts',
       'src/server/harness/**/*.test.ts',

@@ -138,9 +138,10 @@ function withStableToolCatalog(
   reference: HarnessModelReference | undefined,
   activeTools: string[],
   authorizedCatalog: () => LanguageModelV4FunctionTool[],
+  isolated = false,
 ): HarnessModelReference | undefined {
   if (reference?.modelId !== 'openai/gpt-6.2-sol' || reference.purpose !== 'response'
-    || (!reference.native && !reference.personal)) return reference
+    || (!isolated && !reference.native && !reference.personal)) return reference
   const catalog = authorizedCatalog()
   return catalog.length > activeTools.length ? { ...reference, openAIStableTools: { catalog } } : reference
 }
@@ -422,6 +423,15 @@ async function authorizeModelBoundary(
 // Called inside a surface's workflow, never inside a single durable step.
 // WorkflowAgent owns model/tool iteration; this controller owns task completion.
 export async function runOverlayHarness(input: HarnessExecutionInput, ports: HarnessExecutionPorts): Promise<HarnessExecutionResult> {
+  return executeHarness(input, ports, reference => new HarnessLanguageModel(reference), false)
+}
+
+// Dependency injection is confined to the isolated executable. Hosted calls always use secure dispatch.
+export async function executeHarness(
+  input: HarnessExecutionInput, ports: HarnessExecutionPorts,
+  createModel: (reference: HarnessModelReference) => import('@ai-sdk/provider').LanguageModelV4,
+  isolated: boolean,
+): Promise<HarnessExecutionResult> {
   if (input.messages.some(message => message.role === 'system')) throw new Error('Supply trusted system content through harness instructions, not conversation messages.')
   let messages = input.continuation?.messages ?? input.messages
   const stepReceiptIds: Array<string | undefined> = input.continuation?.stepReceiptIds ?? Array(input.continuation?.deliverySteps?.length ?? 0).fill(undefined)
@@ -569,7 +579,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
       }
     }
     const agent = new WorkflowAgent({
-      model: new HarnessLanguageModel(input.model),
+      model: createModel(input.model),
       instructions,
       tools,
       ...input.settings,
@@ -629,7 +639,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           // Build this from current authority, even when the step itself may not call tools.
           const catalogNames = new Set(activeModelTools(current, prepared.activeToolNames, tools, controls, false))
           return toolDefinitions.filter(tool => catalogNames.has(tool.name))
-        })
+        }, isolated)
         return {
           system: prepared.instructions ?? buildHarnessStepInstructions(current, instructionContext),
           messages: prepared.messages.filter(message => message.role !== 'system'),
@@ -637,7 +647,7 @@ export async function runOverlayHarness(input: HarnessExecutionInput, ports: Har
           activeTools: stepTools,
           ...(pendingAnswerControls ? { toolChoice: 'auto' as const } : {}),
           ...(!commentaryInvocation && activeTools.length ? {} : { toolChoice: 'none' as const }),
-          ...(dispatchModel ? { model: new HarnessLanguageModel(checking ? { ...dispatchModel, completionCheckActive: true } : dispatchModel) } : {}),
+          ...(dispatchModel ? { model: createModel(checking ? { ...dispatchModel, completionCheckActive: true } : dispatchModel) } : {}),
         }
       },
       onStepEnd: async step => {

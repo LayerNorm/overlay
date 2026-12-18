@@ -321,3 +321,12 @@ POST /api/v1/generate-image and /api/v1/generate-video resolve same-origin file 
 Allow 720 seconds for a video provider inside the 800-second route limit. A timeout leaves delivery uncertain, so report it separately and avoid automatic retries.
 
 For personal chat regeneration, `POST /api/v1/conversations/act` accepts an optional nonnegative integer `variantIndex` (default 0). The client uses the same index in its Act idempotency key.
+
+## Terminal clients
+
+- `GET /auth/native/callback` redirects CLI states with a valid ephemeral port and nonce to a fixed IPv4 loopback callback. Other native clients keep the app scheme. The CLI validates the nonce and exchanges the code with its verifier.
+- `POST /api/v1/conversations/act` includes optional aggregate usage under `messageMetadata.harnessAccepted.usage` on the personal harness terminal event. The existing authenticated stream and conversation access checks apply.
+
+- Native exchange and refresh can set a signed web session for a terminal requesting `x-overlay-cli-session: 1` after successful authentication. The CLI stores it in the OS credential store. Other clients retain their native token response.
+- `POST /api/v1/conversations/message` also returns `agentTurnIds` for collaboration messages. A saved message can have zero agent turns.
+- `GET /api/v1/conversations/run` accepts an optional `turnId` to find the caller's specific turn in the conversation. Omitting it retains latest-run behavior.

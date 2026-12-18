@@ -1,0 +1,20 @@
+{
+  "terminal-bench/terminal-bench@sha256:39d9f44b40420cde8fdcc087579c0d72a7e14fa3656d603c3f0d22fb35e27732": [
+    "batched-eval-parity",
+    "data-anonymization",
+    "production-planning",
+    "react-lead-form"
+  ],
+  "datacurve/deep-swe-1-1@sha256:5affcd534fd90ac85d202d4c63f8b35ddc942140afdd5d60014a21365440a2f5": [
+    "boa-hierarchical-evaluation-cancellation",
+    "dasel-html-document-format",
+    "sqlite-utils-safe-import-checkpoints",
+    "true-myth-iterable-collection-combinators"
+  ],
+  "scale-ai/swe-atlas-qna@sha256:0e26bc0313ae2fc6f912b67b928e648c7f20d17d91f765f702a93042ce5be0e4": [
+    "task-6905333b74f22949d97ba9ae",
+    "task-6905333b74f22949d97ba9c8",
+    "task-6905333b74f22949d97ba9cc",
+    "task-6905333b74f22949d97baa1b"
+  ]
+}

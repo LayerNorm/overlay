@@ -508,6 +508,23 @@
       "name": "@overlay/chrome-bridge",
       "version": "0.0.1",
     },
+    "packages/overlay-cli": {
+      "name": "@layernorm/overlay-cli",
+      "version": "0.1.0",
+      "bin": {
+        "overlay": "./dist/overlay.js",
+      },
+      "dependencies": {
+        "@layernorm/overlay-agent-host": "workspace:*",
+        "@overlay/api-client": "workspace:*",
+        "@overlay/desktop-bridge": "workspace:*",
+        "eventsource-parser": "3.1.0",
+      },
+      "devDependencies": {
+        "@types/node": "^22",
+        "typescript": "^5",
+      },
+    },
     "packages/overlay-desktop-bridge": {
       "name": "@overlay/desktop-bridge",
       "version": "0.0.1",
@@ -1499,6 +1516,8 @@
     "@layernorm/overlay-agent-bridge-protocol": ["@layernorm/overlay-agent-bridge-protocol@workspace:packages/overlay-agent-bridge-protocol"],
 
     "@layernorm/overlay-agent-host": ["@layernorm/overlay-agent-host@workspace:packages/overlay-agent-host"],
+
+    "@layernorm/overlay-cli": ["@layernorm/overlay-cli@workspace:packages/overlay-cli"],
 
     "@leichtgewicht/ip-codec": ["@leichtgewicht/ip-codec@2.0.5", "", {}, "sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw=="],
 

@@ -96,7 +96,7 @@ export class ConversationsClient {
   }
 
   addMessage(body: ConversationMessageRequest, init?: MutationRequestInit) {
-    return this.http.json<{ success: boolean; conversationId: string; turnId: string; messageId?: string }>(
+    return this.http.json<{ success: boolean; conversationId: string; turnId: string; messageId?: string; agentTurnIds?: string[] }>(
       '/api/v1/conversations/message',
       this.http.jsonRequest(body, { ...init, method: 'POST' }),
     )
@@ -141,8 +141,8 @@ export class ConversationsClient {
     return this.http.request('/api/v1/conversations/stop', this.http.jsonRequest(body, { ...init, method: 'POST' }))
   }
 
-  currentRun(conversationId: string, init?: RequestInit) {
-    const path = this.http.appendQuery('/api/v1/conversations/run', { conversationId })
+  currentRun(conversationId: string, init?: RequestInit, turnId?: string) {
+    const path = this.http.appendQuery('/api/v1/conversations/run', { conversationId, turnId })
     return this.http.json<{ run: AgentRunResource | null }>(path, init)
   }
 
