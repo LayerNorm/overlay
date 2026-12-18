@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+test.skip(process.platform !== 'darwin', 'The native recorder HUD requires macOS')
+
 test('the native HUD captures audio and delivers the transcription without a preload name collision', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'overlay-recorder-qa-'))
   let audioBytes = 0
