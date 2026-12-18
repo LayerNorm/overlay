@@ -67,10 +67,10 @@ function RoomComposerArea({
   surfacePlatform?: string | null
   composerProps: Omit<Parameters<typeof RoomComposer>[0], 'guided'>
 }) {
-  if (safety.readOnly) return <NativeThreadReadOnlyFooter safety={safety} onNewThread={onNewThread} />
+  if (safety.readOnly && safety.status !== 'checking') return <NativeThreadReadOnlyFooter safety={safety} onNewThread={onNewThread} />
   if (isGuided && !guidedComposer) return null
   if (surfacePlatform) return <SurfaceReadOnlyComposer surfacePlatform={surfacePlatform} />
-  return <RoomComposer {...composerProps} guided={guidedComposer} />
+  return <RoomComposer {...composerProps} checking={safety.status === 'checking'} guided={guidedComposer} />
 }
 
 function shouldDisableQuestionnaireSuggestions(

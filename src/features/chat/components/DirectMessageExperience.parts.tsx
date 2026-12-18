@@ -878,6 +878,7 @@ export type GuidedRoomComposer = {
 }
 
 export function RoomComposer({
+  checking = false,
   followUp,
   composer,
   mentionCategories,
@@ -908,6 +909,7 @@ export function RoomComposer({
   setMentions: Dispatch<SetStateAction<MentionItem[]>>
   onOpenAttachmentPreview: RoomMessageContext['onOpenAttachmentPreview']
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
+  checking?: boolean
   guided?: GuidedRoomComposer
   /** Shown under the message box instead of the disclaimer: an agent thread's computer and folder pickers. */
   footer?: ReactNode
@@ -924,7 +926,7 @@ export function RoomComposer({
   }, [guided?.focusRevision, composer.composerRef])
   const locked = Boolean(guided?.locked)
   return (
-    <div inert={locked} aria-disabled={locked || undefined} className={locked ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity'}>
+    <div inert={checking || locked} aria-disabled={checking || locked || undefined} aria-busy={checking || undefined} className={locked ? 'pointer-events-none opacity-50 transition-opacity' : 'transition-opacity'}>
     <ChatComposer
       mode="chat"
       surface={{
@@ -953,7 +955,7 @@ export function RoomComposer({
       runtime={{
         composerNotice: null,
         followUp,
-        isSendBlocked: guided?.disabled ?? false,
+        isSendBlocked: checking || Boolean(guided?.disabled),
         isActiveLoading: activeQueue?.running ?? false,
         isTemporaryChat: false,
         blockedComposerContent: null,

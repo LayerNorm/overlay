@@ -124,7 +124,7 @@ export function installPrivateThreadFixtures() {
   }
   const answers: Record<string, (input: never) => unknown> = {
     'localThreads.create': ({ threadId, agentId }: { threadId: string; agentId: string }) => {
-      const thread = { ...THREADS[0]!.thread, id: threadId, agentId, title: 'New thread', updatedAt: Date.now() }
+      const thread = { ...THREADS[0]!.thread, id: threadId, agentId, folder: null, title: 'New thread', updatedAt: Date.now() }
       THREADS.unshift({ thread, messages: [] })
       emit('localThreads.threads', OWNER)
       return { thread }
@@ -132,6 +132,8 @@ export function installPrivateThreadFixtures() {
     'localComputer.status': () => ({ running: false }),
     'localThreads.list': () => ({ threads: THREADS.map((entry) => entry.thread), running: [] }),
     'localThreads.get': ({ threadId }: { threadId: string }) => ({ ...find(threadId), running: false }),
+    'localThreads.activity': () => ({ plan: null, totals: { calls: 0, files: 0, added: 0, removed: 0 }, calls: [], older: null }),
+    'localThreads.edits': () => ({ edits: [], next: null }),
     'localThreads.keys': () => ({ anthropic: false, openai: false, google: false, openrouter: true }),
     'localThreads.models': () => ({ models: [{ id: 'anthropic/claude-opus-5.5', name: 'Claude Opus 5.5' }] }),
     'localThreads.send': (input: Parameters<typeof reply>[0]) => { void reply(input); return { turnId: input.turnId } },

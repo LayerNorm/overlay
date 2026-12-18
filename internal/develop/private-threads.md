@@ -172,7 +172,7 @@ Overlay Files still uploads there; opening its preview does not turn on transcri
 - No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
 - No sub-agents beyond `explore`, no assignments, and no automations bound to the thread.
 - No share, mute, archive or rename in the thread menu. Sidebar Archive is available per device.
-- The local composer hides generation modes and has no per-prompt tool requests. Questions, undo, Chrome and local MCP depend on host capabilities.
+- Local threads lack per-prompt tool requests. Both the cloud agent DM and local composer hide generation modes. Questions, undo, Chrome and local MCP depend on host capabilities.
 
 ## Any length
 

@@ -83,6 +83,8 @@ Both mutations accept only the caller's own, non-automation agent thread.
 
 ## Response and composer behavior
 
+Keep the room composer mounted and inert during compatibility checks, even on slow connections. Only a confirmed read-only or failed state replaces it with a notice.
+
 The shared composer uses 80px square attachment buttons. Hover or keyboard focus shows filename and type;
 upload progress, errors and removal stay available. Local and cloud composers use `useChatPanels` for previews.
 
