@@ -40,6 +40,25 @@ async function fixture() {
 
 const shared = { workspaceId: 'ws', agentId: 'shared' }
 
+test('first messages title empty and main agent threads but preserve custom titles and later renames', async () => {
+  vi.stubEnv('INTERNAL_API_SECRET', 'test-secret')
+  const send = makeFunctionReference<'mutation'>('collaboration/directMessages:addMessage')
+  for (const [mutation, title] of [[create, undefined], [resolveMain, undefined], [create, 'Custom']] as const) {
+    const { t, as } = await fixture()
+    const { conversationId } = await as('alice').mutation(mutation, title ? { ...shared, title } : shared) as { conversationId: Id<'conversations'> }
+    const post = (content: string) => as('alice').mutation(send, { serverSecret: 'test-secret', actorUserId: 'alice', workspaceId: 'ws', conversationId, content, turnId: content })
+    await post('Asked from an outside app: Review checkout latency')
+    expect(await t.run(async ctx => (await ctx.db.get(conversationId))?.title)).toBe(title ?? 'Review checkout latency')
+    await t.run(ctx => ctx.db.patch(conversationId, { title: 'New thread' }))
+    await as('alice').mutation(makeFunctionReference<'mutation'>('chat/conversations:update'), {
+      serverSecret: 'test-secret', userId: 'alice', workspaceId: 'ws', conversationId,
+      expectedTitle: title ?? 'Review checkout latency', title: 'Late suggestion',
+    })
+    await post('Second message')
+    expect(await t.run(async ctx => (await ctx.db.get(conversationId))?.title)).toBe('New thread')
+  }
+})
+
 test('opening an agent resolves one main thread, even when asked twice', async () => {
   const { as } = await fixture()
   const [first, second] = await Promise.all([

@@ -77,6 +77,7 @@ const NO_ATTACHMENTS = {
 /** The message box's attachments, paste and memory, or the text-only box of an older desktop app. */
 export function privateComposer<Capabilities extends { memory: boolean; vectorSearch: boolean }>(args: {
   full: boolean
+  previews: Pick<ReturnType<typeof import('../chat/useChatPanels').useChatPanels>, 'openAttachmentPreview' | 'openFilePreview'>
   attachments: ReturnType<typeof useChatAttachments>
   input: string
   memoryEnabled: boolean
@@ -90,7 +91,7 @@ export function privateComposer<Capabilities extends { memory: boolean; vectorSe
       pendingChatDocuments: attachments.pendingChatDocuments, removePendingDocument: attachments.removePendingDocument,
       attachmentError: attachments.attachmentError, fileInputRef: attachments.fileInputRef, docInputRef: attachments.docInputRef,
       onAddImages: attachments.addImages, onAddDocumentsFromPicker: attachments.addDocumentsFromPicker,
-      onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,
+      onOpenAttachmentPreview: args.previews.openAttachmentPreview, onOpenFilePreview: args.previews.openFilePreview,
     } : NO_ATTACHMENTS,
     onPaste: full ? attachments.handlePaste : NOOP,
     hasText: Boolean(input.trim()) || (full && hasFiles),

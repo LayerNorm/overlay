@@ -212,7 +212,7 @@ export interface ConversationCollaborationRepository {
     questionTurnId: string
     revisionOfAssignmentId?: string
     expectedAttemptId?: string
-  }): Promise<{ assignmentId: string; attemptId?: string; conversationId: string; title: string }>
+  }): Promise<{ created: boolean; assignmentId: string; attemptId?: string; conversationId: string; title: string }>
   readAgentAssignmentResult(args: { actorUserId: string; workspaceId: string; conversationId: string; turnId: string }): Promise<AssignmentResultView | null>
   listAccessibleConversationIds(args: {
     actorUserId: string

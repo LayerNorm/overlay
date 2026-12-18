@@ -5,6 +5,7 @@ import { Archive, CloudOff, Laptop, Workflow } from 'lucide-react'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
+import { DelayedTooltip } from '@overlay/ui/overlays'
 import { ThreadActivityIndicator } from './sidebar/ThreadActivityIndicator'
 import { ThreadPullRequests } from './sidebar/ThreadPullRequests'
 import { hasThreadActivity, THREAD_ACTIVITY_LABELS, type ThreadActivity } from '@/shared/agents/thread-activity'
@@ -91,7 +92,7 @@ export function AgentThreadRows({
       {shownThreads.map((thread) => {
         const active = activeConversationId === thread.conversationId
         const isPrivate = isPrivateThreadId(thread.conversationId)
-        const location = isPrivate ? (thread.synced === false ? 'This computer · Not synced' : 'Runs on a computer') : undefined
+        const location = isPrivate ? (thread.synced === false ? 'This computer · Not synced' : thread.synced ? 'Runs on a computer · Synced' : 'Runs on a computer') : undefined
         // Idle and reviewed threads are plain rows: no icon, and no status in their label.
         const raw = statuses.get(thread.conversationId)
         const status = raw === 'idle' || raw === 'completed' ? undefined : raw
@@ -107,26 +108,17 @@ export function AgentThreadRows({
               onPointerLeave={prefetch.cancel}
               onFocus={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
               onBlur={prefetch.cancel}
-              className={`agent-thread-button min-w-0 flex-1 gap-[7px] ${thread.pullRequests?.length ? 'pr-1' : isPrivate ? 'pr-2' : 'pr-8'}`}
+              className={`agent-thread-button min-w-0 flex-1 gap-[7px] pr-1`}
             >
               <span className="agent-thread-icon"><ThreadActivityIndicator status={status} /></span>
               <span className="flex-1 truncate">{thread.title}</span>
               {thread.origin?.platform === 'slack' ? <SlackMark size={11} className="shrink-0 text-(--muted-light)" /> : null}
-              {isPrivate ? (
-                <span className="flex shrink-0 items-center gap-2 text-(--muted-light) group-hover/menu-sub-item:opacity-0 group-has-focus-visible/menu-sub-item:opacity-0">
-                  <Laptop size={14} strokeWidth={1.75} aria-label="Runs on a computer" />
-                  {thread.synced === false ? <CloudOff size={14} strokeWidth={1.75} aria-label="Not synced" /> : null}
-                </span>
-              ) : null}
             </ThreadButton>
-            {thread.pullRequests?.length ? <div className="mr-8 shrink-0">
-              <ThreadPullRequests pullRequests={thread.pullRequests} />
-            </div> : null}
             <SidebarMenuAction
               aria-label="Archive thread"
               title="Archive thread"
               // Shown by hovering or focusing this thread only, not the agent that contains it.
-              className="right-1 top-1 pointer-events-none opacity-0 group-hover/menu-sub-item:pointer-events-auto group-hover/menu-sub-item:opacity-100 group-has-focus-visible/menu-sub-item:pointer-events-auto group-has-focus-visible/menu-sub-item:opacity-100"
+              className="static! shrink-0 pointer-events-none opacity-0 group-hover/menu-sub-item:pointer-events-auto group-hover/menu-sub-item:opacity-100 group-has-focus-visible/menu-sub-item:pointer-events-auto group-has-focus-visible/menu-sub-item:opacity-100"
               onClick={(event) => {
                 event.stopPropagation()
                 onArchiveThread(agent, thread.conversationId, true)
@@ -134,6 +126,15 @@ export function AgentThreadRows({
             >
               <Archive aria-hidden />
             </SidebarMenuAction>
+            {location ? (
+              <DelayedTooltip label={location} side="right" className="mr-1 shrink-0">
+                <span className="flex items-center gap-2 text-(--muted-light)">
+                  <Laptop size={14} strokeWidth={1.75} aria-label="Runs on a computer" />
+                  {thread.synced === false ? <CloudOff size={14} strokeWidth={1.75} aria-label="Not synced" /> : null}
+                </span>
+              </DelayedTooltip>
+            ) : null}
+            <ThreadPullRequests pullRequests={thread.pullRequests} />
           </SidebarMenuSubItem>
         )
       })}

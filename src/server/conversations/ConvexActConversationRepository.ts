@@ -121,6 +121,7 @@ export class ConvexActConversationRepository implements ActConversationRepositor
     conversationId: ConversationId
     lastMode?: 'ask' | 'act'
     title?: string
+    expectedTitle?: string
     userId: string
   }): Promise<void> {
     await convex.mutation('chat/conversations:update', {

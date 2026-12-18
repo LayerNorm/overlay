@@ -42,6 +42,6 @@ test('unavailable footer shows Retry and checking footer has no action', () => {
   assert.ok(!unavailable.includes('New thread'))
 
   const checking = render('checking')
-  assert.ok(checking.includes('Checking thread safety'))
+  assert.equal(checking, '')
   assert.ok(!checking.includes('<button'))
 })

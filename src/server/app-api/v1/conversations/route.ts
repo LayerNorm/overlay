@@ -269,6 +269,7 @@ export async function PATCH(request: NextRequest, context: AppApiRouteContext) {
     const body = await request.json() as {
       conversationId?: string
       title?: string
+      expectedTitle?: string
       askModelIds?: string[]
       actModelId?: string
       lastMode?: 'ask' | 'act'
@@ -282,6 +283,9 @@ export async function PATCH(request: NextRequest, context: AppApiRouteContext) {
       return NextResponse.json({ error: 'conversationId required' }, { status: 400 })
     }
 
+    if (body.expectedTitle !== undefined && typeof body.expectedTitle !== 'string') {
+      return NextResponse.json({ error: 'expectedTitle must be a string' }, { status: 400 })
+    }
     let askModelIds = body.askModelIds
     let actModelId = body.actModelId
     if (body.askModelIds !== undefined || body.actModelId !== undefined) {
@@ -298,6 +302,7 @@ export async function PATCH(request: NextRequest, context: AppApiRouteContext) {
       userId: auth.userId,
       workspaceId: context.workspace.workspace.id,
       title: body.title,
+      expectedTitle: body.expectedTitle,
       askModelIds,
       actModelId,
       lastMode: body.lastMode,

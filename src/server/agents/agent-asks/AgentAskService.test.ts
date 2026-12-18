@@ -24,6 +24,8 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
   const claims: Array<Record<string, unknown>> = []
   const releases: Array<Record<string, unknown>> = []
   const recordedReplies: Array<Record<string, unknown>> = []
+  const naming: string[] = []
+  const titles: Array<string | undefined> = []
   const personMessages: Array<Record<string, unknown>> = []
   const assignmentCalls: Array<Record<string, unknown>> = []
   const assignments = new Map<string, { assignmentId: string; conversationId: string; title: string }>()
@@ -35,6 +37,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
   let directoryReads = 0
   let clock = 0
   const service = new AgentAskService({
+    nameNewThread: ({ text }) => { naming.push(text) },
     roomIsShared: async () => options.roomShared ?? false,
     getCallerRun: async (args) => { callerLookups.push(args); return (options.callerRun ?? null) as never },
     directory: async () => options.directoryResponses?.[directoryReads++] ?? agents,
@@ -43,7 +46,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
         if (options.assignmentReadError) throw options.assignmentReadError
         return options.assignmentResult ?? null
       },
-      createDirectMessage: async () => ({ conversationId: 'room-1', workspaceId: 'ws', title: '', participants: [], created: true } as never),
+      createDirectMessage: async ({ title }) => { titles.push(title); return { conversationId: 'room-1', workspaceId: 'ws', title: '', participants: [], created: true } as never },
       createAgentAssignment: async (args: Record<string, unknown>) => {
         assignmentCalls.push(args)
         const key = String(args.idempotencyKey)
@@ -52,7 +55,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
           if (existing.assignmentId !== args.assignmentId || args.brief !== assignmentCalls.find(row => row.idempotencyKey === key)?.brief) {
             throw new Error('ASSIGNMENT_IDEMPOTENCY_CONFLICT')
           }
-          return existing
+          return { ...existing, created: false }
         }
         const assignment = {
           assignmentId: String(args.assignmentId),
@@ -60,7 +63,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
           title: 'Assignment',
         }
         assignments.set(key, assignment)
-        return assignment
+        return { ...assignment, created: true }
       },
       addMessage: async (args: Record<string, unknown>) => { personMessages.push(args); return 'pm1' },
       listParticipants: async () => (options.roomParticipants ?? ['p-scout', 'p-planner', 'human-1']).map((principalId) => ({ principalId })) as never,
@@ -113,7 +116,7 @@ function setup(options: { assignmentResult?: AssignmentResultView; assignmentRea
     conversationId: 'channel-1', text: 'Update for the room', mentions: [], ...overrides,
   } as never)
   return {
-    service, ask, post, posted, started, claims, releases, recordedReplies, personMessages, callerLookups,
+    service, ask, post, posted, started, claims, releases, recordedReplies, naming, titles, personMessages, callerLookups,
     assignmentCalls, assignments, assignmentMessages,
   }
 }
@@ -172,6 +175,7 @@ test('native replay at the ask-budget boundary reuses its persisted dispatch cla
   })
   await state.ask({ nativeAssignment, wait: false })
   await state.ask({ nativeAssignment, wait: false })
+  assert.equal(state.naming.length, 1)
   assert.equal(state.claims.filter(claim => claim.dispatchId === nativeAssignment.idempotencyKey).length, 2)
   assert.equal(state.assignments.size, 1)
   assert.equal(state.releases.length, 0)
@@ -364,6 +368,8 @@ test('an outside app asks an agent as the person: their own message, a fresh cha
   const outside = setup()
   const result = await outside.service.ask({ actorUserId: 'u1', actorPrincipalId: 'human-1', workspaceId: 'ws', target: 'Planner', message: 'Plan my week', wait: true })
   assert.equal(result.status, 'completed')
+  assert.deepEqual(outside.naming, ['Plan my week'])
+  assert.deepEqual(outside.titles, ['Plan my week'])
   assert.equal(outside.personMessages.length, 1)
   assert.equal(outside.posted.length, 0, 'no agent speaks for the person')
   assert.match(String(outside.personMessages[0]!.content), /^Asked from an outside app: Plan my week/)

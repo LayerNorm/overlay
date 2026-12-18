@@ -6,7 +6,7 @@ import { requireServerSecret } from '../lib/auth'
 import { getReadableRow } from '../lib/resourceScope'
 import { threadWorkValidator } from '../lib/threadWork'
 import { visibleRow } from './directory'
-import { agentToolCapabilities, normalizeAgentToolGrant } from '../../src/shared/agents/tool-groups'
+import { agentAllowsLocalComputer } from '../../src/shared/agents/tool-groups'
 import { THREAD_WORK_LOCKED, sameThreadWork, threadWorkProblem, type ThreadFolder, type ThreadWork } from '../../src/shared/agents/thread-work'
 
 /**
@@ -170,9 +170,7 @@ export const options = query({
       }))
     const github = await ctx.db.query('githubInstallations').withIndex('by_workspaceId', q => q.eq('workspaceId', args.workspaceId)).collect()
     // The default agent holds every tool group without listing them; other agents list theirs.
-    const grant = agentRow?.allowedToolIds ?? []
-    const localComputer = (agentRow?.isDefault === true && grant.length === 0)
-      || agentToolCapabilities(normalizeAgentToolGrant(grant)).has('local_computer')
+    const localComputer = agentAllowsLocalComputer(agentRow ?? {})
     return {
       cloud: computer ? { status: computer.status, name: computer.name ?? null } : null,
       /** Whether the agent has the Local computer tool group, so a thread can run on the viewer's own computer. */

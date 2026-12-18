@@ -1,13 +1,13 @@
 'use client'
 
+import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useMutation } from 'convex/react'
+import { useNewAgentThread, useRememberThreadPlace } from '@/components/desktop/useNewAgentThread'
 import { toast } from '@overlay/ui/primitives'
 import { useNewThreadShortcut } from '@/hooks/use-agent-shortcuts'
 import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
-import { api } from '../../../../convex/_generated/api'
 import { replaceThreadAddress } from './AgentConversationWorkspace.lazy'
 
 export function useAgentCreation(workspaceId: string | null, setError: (value: null) => void, setEditorMode: (value: null) => void) {
@@ -45,14 +45,15 @@ export function useAgentCreation(workspaceId: string | null, setError: (value: n
   return { createOpen, setCreateOpen, openCreate, autoOpenWorkspaceId: createOpen ? null : workspaceId }
 }
 
-export function useAgentThreadCreation(activeWorkspaceId: string | null, agent: { id: string } | null, scope: PanelScope) {
-  const createThread = useMutation(api.agents.threads.create)
+export function useAgentThreadCreation(activeWorkspaceId: string | null, agent: WorkspaceAgentDirectoryItem | null, scope: PanelScope, threadId: string | null) {
+  useRememberThreadPlace(activeWorkspaceId, agent && !agent.archivedAt ? threadId : null)
+  const createThread = useNewAgentThread(activeWorkspaceId)
   useNewThreadShortcut({
     agentId: agent?.id ?? null,
     scope,
     create: async () => {
       if (!activeWorkspaceId || !agent) throw new Error('Missing active agent')
-      return createThread({ workspaceId: activeWorkspaceId, agentId: agent.id })
+      return createThread(agent)
     },
     onError: () => toast.error('Could not start a thread. Check your connection and try again.'),
   })

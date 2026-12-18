@@ -345,7 +345,7 @@ function AgentConversationWorkspaceContent() {
   })
   const requestedAgent = directory?.find((agent) => agent.id === agentId) ?? null
   const requestedScope = requestedAgentScope(requestedAgent, viewerPrincipalId)
-  useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope)
+  useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope, requestedThreadId)
 
   useAgentAutoOpen({
     conversationId: requestedThreadId,
