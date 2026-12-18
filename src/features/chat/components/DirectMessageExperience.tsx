@@ -333,10 +333,10 @@ export function DirectMessageExperience({
   const moveToComputer = useMoveToComputer({ agentId, conversationId, title: vm.title, threadWork, privateSwitch })
   const threadWorkFooter = useMemo(
     () => threadWorkEnabled
-      ? <ThreadWorkFooter controls={threadWorkControls} conversationId={conversationId} onMakePrivate={makePrivate}
+      ? <ThreadWorkFooter controls={threadWorkControls} onMakePrivate={makePrivate}
           onMoveToComputer={moveToComputer} cloudNeedsPlan={moves.cloudNeedsPlan} switching={privateSwitch.switching} />
       : undefined,
-    [conversationId, makePrivate, moveToComputer, moves.cloudNeedsPlan, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
+    [makePrivate, moveToComputer, moves.cloudNeedsPlan, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
   )
   const threadFolderMenuItems = useMemo(
     () => threadWorkEnabled

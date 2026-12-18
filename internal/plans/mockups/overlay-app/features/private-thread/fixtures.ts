@@ -1,3 +1,4 @@
+import { fallbackChatTitle } from '@/shared/chat/chat-title'
 import type { DesktopBridge, LocalThread } from '@overlay/desktop-bridge'
 import { AGENTS, VIEWER_PRINCIPAL } from '../../fixtures/agents'
 import { defineQueries, notifyFixtures } from '../../fixtures/convex'
@@ -39,7 +40,7 @@ const intro: Message[] = exchange('Which tests are slow?', [
 ])
 
 const SAMPLES: Array<[id: string, title: string, messages: Message[]]> = [
-  ['private_one00001', 'One action', [...intro, ...exchange('Look at how checkout loads its totals.', [
+  ['private_one00001', 'Investigate checkout delays', [...intro, ...exchange('Look at how checkout loads its totals.', [
     done('o1', 'git status --short'),
     waiting('o2', 'computer_exec', { command: 'rg -n "loadTotals" src/checkout | head -40', cwd: FOLDER }),
   ])]],
@@ -76,15 +77,19 @@ const listeners = new Map<string, Set<(event: never) => void>>()
 const emit = (name: string, event: unknown) => listeners.get(name)?.forEach((listener) => listener(event as never))
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function reply(input: { threadId: string; turnId: string; messages: Message[]; approvalMode: string }) {
+async function reply(input: { threadId: string; turnId: string; input: { message?: { text: string }; approvals?: { id: string; approved: boolean }[] }; approvalMode: string }) {
   const send = (chunk: Chunk) => emit('localThreads.chunk', { threadId: input.threadId, turnId: input.turnId, chunk })
-  const last = input.messages.at(-1)!
-  const answers = last.role === 'assistant'
+  const answers = !input.input.message
+  const entry = THREADS.find(({ thread }) => thread.id === input.threadId)
+  if (entry?.thread.title === 'New thread' && input.input.message?.text) {
+    entry.thread.title = fallbackChatTitle(input.input.message.text)
+    emit('localThreads.threads', OWNER)
+  }
   await wait(REPLY_DELAY_MS)
   send({ type: 'start' })
   if (answers) {
-    for (const part of last.parts.filter((entry) => entry.state === 'approval-responded')) {
-      const approved = (part.approval as { approved: boolean }).approved
+    for (const { id, approved } of input.input.approvals ?? []) {
+      const part = { toolCallId: id.replace(/^approval_/, '') }
       send(approved
         ? { type: 'tool-output-available', toolCallId: part.toolCallId, output: { success: true, exitCode: 0 } }
         : { type: 'tool-output-denied', toolCallId: part.toolCallId })
@@ -118,6 +123,13 @@ export function installPrivateThreadFixtures() {
     return entry
   }
   const answers: Record<string, (input: never) => unknown> = {
+    'localThreads.create': ({ threadId, agentId }: { threadId: string; agentId: string }) => {
+      const thread = { ...THREADS[0]!.thread, id: threadId, agentId, title: 'New thread', updatedAt: Date.now() }
+      THREADS.unshift({ thread, messages: [] })
+      emit('localThreads.threads', OWNER)
+      return { thread }
+    },
+    'localComputer.status': () => ({ running: false }),
     'localThreads.list': () => ({ threads: THREADS.map((entry) => entry.thread), running: [] }),
     'localThreads.get': ({ threadId }: { threadId: string }) => ({ ...find(threadId), running: false }),
     'localThreads.keys': () => ({ anthropic: false, openai: false, google: false, openrouter: true }),
@@ -126,7 +138,7 @@ export function installPrivateThreadFixtures() {
     'localThreads.stop': () => ({}),
   }
   const bridge = {
-    handshake: async () => ({ bridgeVersion: 1, appVersion: '0.7.1', platform: 'darwin', surface: 'main', capabilities: ['window', 'localThreads', 'modelRelay'] }),
+    handshake: async () => ({ bridgeVersion: 1, appVersion: '0.7.1', platform: 'darwin', surface: 'main', capabilities: ['window', 'localComputer', 'agentHost', 'localThreads', 'modelRelay', 'localThreadPages', 'threadComposer'] }),
     call: async (method: string, input: never) => {
       const answer = answers[method]
       if (!answer) throw new Error(`Not available in the mockup: ${method}`)
@@ -142,8 +154,10 @@ export function installPrivateThreadFixtures() {
 
   // Saving the agent updates the live directory, so a changed setting reaches the next turn as it does in the app.
   // The editor saves only agents with instructions, which every real agent has.
-  let agents = AGENTS.map((entry) => ({ ...entry, instructions: entry.instructions || 'Ship small, tested changes.' }))
+  let agents = AGENTS.map((entry) => ({ ...entry, allowedToolIds: ['capability:local_computer'], instructions: entry.instructions || 'Ship small, tested changes.' }))
   defineQueries({
+    'agents/threadWork:get': () => ({ folders: [] }),
+    'agents/threadWork:options': () => ({ localComputer: true, macs: [], folders: [], githubConnected: false }),
     'agents/directory:list': () => ({ agents, canCreate: true, viewerPrincipalId: VIEWER_PRINCIPAL }),
     'agents/directory:get': ({ agentId }: { agentId: string }) => agents.find((entry) => entry.id === agentId) ?? null,
   })

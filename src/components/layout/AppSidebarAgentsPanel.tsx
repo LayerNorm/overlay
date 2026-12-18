@@ -1,4 +1,6 @@
 'use client'
+
+import { useNewAgentThread } from '@/components/desktop/useNewAgentThread'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { readWorkspacePathScope } from '@/shared/workspaces/routing'
@@ -179,7 +181,7 @@ function useAgentActions({
   onAgentUsed: () => void
 }) {
   const router = useRouter()
-  const createAgentThread = useMutation(api.agents.threads.create)
+  const createAgentThread = useNewAgentThread(workspaceId)
   const { setArchived: setLocalArchived } = useLocalThreadArchive(workspaceId)
   const setAgentThreadArchived = useMutation(api.agents.threads.setArchived)
   const [openError, setOpenError] = useState<string | null>(null)
@@ -244,11 +246,13 @@ function useAgentActions({
     if (!workspaceId || creatingThreadFor) return
     setCreatingThreadFor(agent.id)
     try {
-      const thread = await createAgentThread({ workspaceId, agentId: agent.id })
+      const thread = await createAgentThread(agent)
       rememberAgentOpened(workspaceId, agent.id)
       onAgentUsed()
       softNavigate(router, agentThreadHref(baseHref, agent.id, thread.conversationId, view))
       onNavigate?.()
+    } catch {
+      toast.error('Could not start a thread. Please try again.')
     } finally {
       setCreatingThreadFor(null)
     }

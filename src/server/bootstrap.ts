@@ -1,4 +1,5 @@
 import 'server-only'
+import { after } from 'next/server'
 
 import overlayAppConfig from '@/overlay.config'
 import type { Entitlements } from '@/shared/app/app-contracts'
@@ -329,6 +330,16 @@ export function createOverlayServerContext(
     },
   })
   const agentAsks: AgentAskService = new AgentAskService({
+    nameNewThread: ({ text, ...room }) => {
+      // Start now even for long-running asks. Keep the initial title on failure.
+      const naming = import('@/server/chat/generate-chat-title').then(async ({ generateChatTitle }) => {
+        const title = await generateChatTitle({ text, userId: room.userId, workspaceId: room.workspaceId })
+        if (title !== room.expectedTitle) await lazyConvex.mutation('chat/conversations:update', {
+          serverSecret: getInternalApiSecret(), ...room, title,
+        }, { throwOnError: true })
+      }).catch((_error) => undefined)
+      try { after(() => naming) } catch (_error) { /* Non-request workers already started the promise. */ }
+    },
     collaboration: appData.repositories.conversationCollaboration,
     availability: (_workspaceId, agentIds) => mcpAgentNetwork.availability(agentIds),
     getCallerRun: ({ actorUserId, conversationId, turnId, agentId }) => appData.repositories.conversations.getLatestAgentRun({

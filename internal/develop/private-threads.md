@@ -12,8 +12,10 @@ from Settings → Providers), in a paid workspace or on Free with only this pers
 paid workspace only. Folders and computers as resources:
 `thread-folders.md` and `local-computer.md`.
 
-Choosing this computer swaps the empty cloud thread for a new thread here. The desktop app does it on its own for a new
-thread nobody has set up, before history may have loaded, so the cloud thread is removed through
+Desktop New thread (sidebar or shortcut) creates directly in the last viewed location for this user and workspace.
+`useNewAgentThread` remembers only a boolean, in memory when storage is blocked. No history favors this computer
+if the bridge and agent allow it. A failed local create does not silently retry in the cloud. Only an explicit
+switch to this computer replaces an empty cloud thread through
 `agents/threads:discardEmpty`, which refuses a thread with any message or a bound automation. A refusal leaves the
 thread where it is.
 
@@ -160,14 +162,17 @@ person and thread, and drains when the thread is open.
 
 ## Not yet like a cloud thread
 
-Each is a feature to add, not a rule.
+These are parity gaps, not requirements of local storage. The full composer uses the same attachment viewer as cloud;
+older hosts without both `localThreadPages` and `threadComposer` retain text-only input. A document picked for
+Overlay Files still uploads there; opening its preview does not turn on transcript Sync.
 
 - The sidebar doesn't show a thread waiting for an answer or send notifications.
 - Replies have no copy, retry, delete or branch actions.
 - Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
 - No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
 - No sub-agents beyond `explore`, no assignments, and no automations bound to the thread.
-- No share, mute, archive or rename in the thread menu.
+- No share, mute, archive or rename in the thread menu. Sidebar Archive is available per device.
+- The local composer hides generation modes and has no per-prompt tool requests. Questions, undo, Chrome and local MCP depend on host capabilities.
 
 ## Any length
 
@@ -264,8 +269,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
 
 ## Rules
 
-- **Changing location before the first message.** In the desktop app a new thread starts on this computer
-  (`ThreadWorkFooter` moves an untouched new cloud thread here once); choosing Cloud in Runs on creates an empty cloud
+- **Changing location before the first message.** Choosing Cloud in Runs on creates an empty cloud
   thread with the same agent and deletes the empty local one (`usePrivateThreadSwitch.moveToCloud`), and This computer
   does the reverse. Convex refuses to delete an agent's last thread, which then simply stays. Threads that were
   "synced threads on this computer" before 2026-12 are cloud threads that use the computer: they show **Cloud · Uses

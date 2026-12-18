@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Desktop starts new agent threads in the last location you used, and requests from other apps get titles from their first message. Local and cloud composers share larger attachment previews, and pull requests stay clickable when you hover over a thread.
+
 - Separated the subscription list from the desktop setup step so provider choices and retry messages are easier to maintain.
 
 - Added Windows and Linux preview installers for cloud workspaces, with native sign-in and notifications. Mac-only local tools stay off on those platforms.

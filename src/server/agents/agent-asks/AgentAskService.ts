@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { fallbackChatTitle } from '@/shared/chat/chat-title'
 import { createHash } from 'node:crypto'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import {
@@ -125,6 +126,7 @@ function assertAssignmentContext(args: { nativeAssignment?: NativeAgentAssignmen
 export class AgentAskService {
   constructor(private readonly dependencies: {
     collaboration: Collaboration
+    nameNewThread?: (input: { userId: string; workspaceId: string; conversationId: string; expectedTitle: string; text: string }) => void
     getCallerRun: (args: { actorUserId: string; conversationId: string; turnId: string; agentId: string }) => Promise<AgentRun | null>
     /** The agents the person can see, which is also who they can ask. */
     directory: (actorUserId: string, workspaceId: string) => Promise<WorkspaceAgentDirectoryItem[]>
@@ -251,12 +253,15 @@ export class AgentAskService {
             actorUserId: args.actorUserId,
             workspaceId: args.workspaceId,
             principalIds: [args.actorPrincipalId, caller.principalId, target.principalId],
-            title: `${caller.name} & ${target.name}`,
+            title: fallbackChatTitle(message),
           })
       assignmentCreated = Boolean(args.nativeAssignment)
       const posted = await this.postAsAgent({
         person: args, caller, conversationId: room.conversationId, content, turnId: questionTurnId, lineage: next.lineage,
         mentions: [target], startTurns: args.startTurns,
+      })
+      if ('created' in room && room.created) this.dependencies.nameNewThread?.({
+        userId: args.actorUserId, workspaceId: args.workspaceId, conversationId: room.conversationId, expectedTitle: room.title, text: message,
       })
       const turn = posted.turns.find((candidate) => candidate.agentId === target.id)
       if (!turn) throw new AgentAskError(`${target.name} could not be reached.`, 502, 'agent_unreachable')
@@ -493,11 +498,15 @@ export class AgentAskService {
     try {
       const room = await this.dependencies.collaboration.createDirectMessage({
         actorUserId: args.actorUserId, workspaceId: args.workspaceId, principalIds: [args.actorPrincipalId, args.target.principalId],
+        title: fallbackChatTitle(args.message),
       })
       const content = `Asked from an outside app: ${args.message}`
       const turnId = `outside_${createHash('sha256').update(`${args.actorUserId}:${args.target.id}:${args.message}:${Math.floor(nowMs / 60_000)}`).digest('hex').slice(0, 24)}`
       const messageId = await this.dependencies.collaboration.addMessage({
         actorUserId: args.actorUserId, clientNonce: turnId, content, conversationId: room.conversationId, turnId, workspaceId: args.workspaceId,
+      })
+      if (room.created) this.dependencies.nameNewThread?.({
+        userId: args.actorUserId, workspaceId: args.workspaceId, conversationId: room.conversationId, expectedTitle: room.title, text: args.message,
       })
       const turns = await this.dependencies.startTurns({
         actorUserId: args.actorUserId, conversationId: room.conversationId, initiatorPrincipalId: args.actorPrincipalId,

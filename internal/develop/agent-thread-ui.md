@@ -1,6 +1,6 @@
 # Agent thread UI
 
-Thread status stays on the left. On hover or keyboard focus, Archive replaces the right-aligned computer and sync icons without moving the title. Local threads use a device-specific archive.
+Thread status stays on the left. On hover or keyboard focus, Archive appears to the left of the right-aligned computer, sync and PR controls without replacing them. Local threads use a device-specific archive.
 
 Agent threads use a flush sidebar layout. Each row reserves a 24px icon box
 aligned with the agent avatar, including rows without a current activity icon.
@@ -14,8 +14,7 @@ person can see why a reply ended. An interrupted action might already have had e
 
 ## Pull requests
 
-Only sidebar thread rows render `ThreadPullRequests`. Its popover lists
-repository, number, title, lifecycle state and observation time, with a GitHub link.
+Only sidebar thread rows render `ThreadPullRequests`. Its popover links each title and repository number to GitHub, with the observation time on the lifecycle state tooltip.
 Draft, open, merged and closed use distinct Lucide icons and accessible labels.
 No PR indicator appears in the conversation header or body; the thread panel's
 Changes tab (below) lists the same pull requests beside the thread. A pull request is
@@ -83,6 +82,13 @@ participant with a directory id.
 Both mutations accept only the caller's own, non-automation agent thread.
 
 ## Response and composer behavior
+
+The shared composer uses 80px square attachment buttons. Hover or keyboard focus shows filename and type;
+upload progress, errors and removal stay available. Local and cloud composers use `useChatPanels` for previews.
+
+The first text in an unnamed non-automation agent DM seeds a fallback title in the message transaction, even
+without a browser. New outside-app and agent-to-agent rooms also request a model title. The background update
+checks the original title before writing so it cannot replace a different manual rename. Reused rooms keep their titles.
 
 The harness checks completed work privately. Only a correction replaces the answer. Keep real tool calls in the trace and omit verification commentary and the unchanged acknowledgement from streaming and saved replies. For older replies with that acknowledgement, request the authorized trace before sequence zero to get the saved answer without loading the tool history. This keeps later progress updates from displacing the answer. Strip the exact legacy acknowledgement before grouping work so a later tool call cannot bury the answer in saved threads.
 

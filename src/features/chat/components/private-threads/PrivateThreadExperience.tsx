@@ -1,5 +1,9 @@
 'use client'
 
+import { AttachmentPreviewDialog } from '@overlay/chat-react'
+import { useChatPanels } from '../chat/useChatPanels'
+import { useChatShellPanels } from '../chat/useChatShellPanels'
+import { AttachmentViewer } from '../DirectMessageExperience.parts'
 import { openSettings } from '@/shared/app/settings-location'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
@@ -222,7 +226,9 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     }
   })
   const started = threadStarted(rows.length, thread)
-  const composer = privateComposer({ full: fullComposer, attachments, input, memoryEnabled, capabilities })
+  const previews = useChatPanels()
+  const shell = useChatShellPanels({ ...previews, renderAttachmentViewer: AttachmentViewer })
+  const composer = privateComposer({ previews, full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
     <PrivateThreadFooter
@@ -256,10 +262,22 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
 
   return (
     <RoomTranscriptProvider value={transcript}>
+    <AttachmentPreviewDialog
+      open={Boolean(previews.attachmentPreview && previews.attachmentPreviewMode === 'dialog')}
+      preview={previews.attachmentPreview}
+      onClose={previews.closeAttachmentPreview}
+      onModeChange={previews.setAttachmentPreviewMode}
+      renderViewer={AttachmentViewer}
+    />
     <AppScreenShell
       contentClassName="flex min-h-0"
-      {...panel}
-      rightPanelOpen={Boolean(panel?.rightPanel)}
+      {...(shell.shellRightPanel ? {
+        rightPanel: shell.shellRightPanel,
+        rightPanelWidth: shell.shellRightPanelWidth,
+        onRightPanelClose: shell.shellRightPanelClose,
+        onRightPanelResize: shell.shellRightPanelResize,
+      } : panel)}
+      rightPanelOpen={Boolean(shell.shellRightPanel || panel?.rightPanel)}
       rightPanelOverlayLabel="Thread panel"
     >
       <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col" {...drop.dropZoneProps}>

@@ -15,6 +15,12 @@
  */
 import { COMPUTER_TOOL_IDS } from '@overlay/tools-core/policy'
 
+export function agentAllowsLocalComputer(agent: { isDefault?: boolean; allowedToolIds?: readonly string[] }) {
+  const grant = agent.allowedToolIds ?? []
+  return (agent.isDefault === true && grant.length === 0)
+    || agentToolCapabilities(normalizeAgentToolGrant(grant)).has('local_computer')
+}
+
 export type AgentToolCapability = 'code_mode' | 'web_search' | 'integrations' | 'mcp' | 'local_computer'
 
 /**

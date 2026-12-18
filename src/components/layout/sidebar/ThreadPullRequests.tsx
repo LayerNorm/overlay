@@ -26,25 +26,25 @@ export function ThreadPullRequests({ pullRequests }: { pullRequests?: readonly W
         </span>)}
       </Button>
     </PopoverTrigger>
-    <PopoverContent side="right" align="start" className="w-80 max-w-[calc(100vw-2rem)] p-2" aria-label="Thread pull requests">
-      <h3 className="px-2 py-1 text-xs font-medium text-(--muted)">Pull requests</h3>
+    <PopoverContent side="right" align="start" className="w-80 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5" aria-label="Thread pull requests">
+      <h3 className="px-3 py-2 text-sm font-medium">Pull requests <span className="ml-1 text-xs text-(--muted)">{pullRequests.length}</span></h3>
       <div className="max-h-80 overflow-y-auto">
         {pullRequests.map(pr => {
           const { icon: Icon, color, label: state } = STATES[pr.state]
-          return <Button key={`${pr.owner}/${pr.repo}#${pr.number}`} asChild variant="ghost" className="h-auto w-full justify-start gap-2 p-2 text-left font-normal">
+          return <Button key={`${pr.owner}/${pr.repo}#${pr.number}`} asChild variant="ghost" className="h-auto w-full items-start justify-start gap-2.5 rounded-xl p-3 text-left font-normal">
             <a href={`https://github.com/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pull/${pr.number}`} target="_blank" rel="noopener noreferrer">
-              <Icon size={16} className={`shrink-0 ${color}`} aria-hidden />
+              <Icon size={16} className={`mt-0.5 shrink-0 ${color}`} aria-hidden />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] text-(--muted)">{pr.owner}/{pr.repo}</span>
-                <span className="block truncate text-sm">{pr.title || `Pull request #${pr.number}`}</span>
-                <span className="block text-xs text-(--muted)">#{pr.number} · <span className={color}>{state}</span></span>
-                <span className="block text-[10px] text-(--muted)">Last observed <time dateTime={new Date(pr.observedAt).toISOString()}>{new Date(pr.observedAt).toLocaleString()}</time></span>
+                <span className="line-clamp-2 whitespace-normal break-words text-sm font-medium leading-5">{pr.title || `Pull request #${pr.number}`}</span>
+                <span className="mt-1 flex items-center gap-2 text-xs text-(--muted)">
+                  <span className="truncate">{pr.owner}/{pr.repo} #{pr.number}</span>
+                  <span title={`Last observed ${new Date(pr.observedAt).toLocaleString()}`} className={`ml-auto shrink-0 ${color}`}>{state}</span>
+                </span>
               </span>
             </a>
           </Button>
         })}
       </div>
-      <p className="px-2 pt-2 text-[11px] text-(--muted)">Open pull requests are rechecked on GitHub.</p>
     </PopoverContent>
   </Popover>
 }

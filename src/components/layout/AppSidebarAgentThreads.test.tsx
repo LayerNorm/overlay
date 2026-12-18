@@ -131,7 +131,7 @@ test('thread pull requests expose lifecycle icons without stealing the thread ac
   assert.match(html, /lucide-git-pull-request-draft/)
   assert.match(html, /lucide-git-merge/)
   assert.equal(html.match(/aria-label="Archive thread"/g)?.length, 1)
-  assert.match(html, /<div class="mr-8 shrink-0"><button[^>]*aria-label="Pull requests:/)
+  assert.match(html, /aria-label="Archive thread".*<div class="mr-1 shrink-0"><button[^>]*aria-label="Pull requests:/)
   assert.doesNotMatch(html, /(?:md:mr-|group-(?:hover|focus-within)\/menu-sub-item:mr-)/)
   assert.match(html, /flex-1 truncate/)
   assert.match(html, /group-has-focus-visible\/menu-sub-item:opacity-100/)
@@ -182,14 +182,14 @@ test('running desktop threads appear in the sidebar and Activity until the host 
   assert.doesNotMatch(render(local, { activity: finished }), /data-status="working"/)
 })
 
-test('both kinds of local thread offer archive in the device slot and keep working on the left', () => {
+test('both kinds of local thread offer archive beside the device slot and keep working on the left', () => {
   for (const synced of [true, false]) {
     const conversationId = 'private_abcdefgh'
     const html = render({ ...bundle, threads: [{ ...bundle.threads[0]!, conversationId, synced, title: 'Local build' }] },
       { activity: [status(conversationId, 'working')] })
-    assert.match(html, /data-status="working".*Local build<.*Runs on a computer.*aria-label="Archive thread"/)
+    assert.match(html, /data-status="working".*Local build<.*aria-label="Archive thread".*Runs on a computer/)
     assert.equal(html.includes('aria-label="Not synced"'), !synced)
-    assert.match(html, /group-hover\/menu-sub-item:opacity-0/)
+    assert.doesNotMatch(html, /group-hover\/menu-sub-item:opacity-0/)
     assert.match(html, /group-hover\/menu-sub-item:opacity-100/)
   }
 })

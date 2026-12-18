@@ -1,3 +1,4 @@
+import { fallbackChatTitle, isPlaceholderChatTitle } from '../../src/shared/chat/chat-title'
 import { hydrateRemoteMessages, hydrateRemoteMessage, prepareRemoteMessageText } from '../lib/remoteMessageText'
 import { insertPushNotification } from '../lib/mobilePush'
 import { v } from 'convex/values'
@@ -580,6 +581,20 @@ export const markSentDirectly = mutation({
   },
 })
 
+// API and MCP messages may have no mounted composer to suggest a title. Decide in
+// the insert transaction so retries and concurrent sends can't rename a used room.
+async function initialAgentTitle(ctx: MutationCtx, room: Doc<'conversations'>, content: string) {
+  if (!room.agentId || room.isAutomation || room.conversationType !== 'dm' || !content.trim()) return {}
+  if (!isPlaceholderChatTitle(room.title)) {
+    if (!room.dmIdentityKey) return {}
+    const agent = await ctx.db.query('workspaceAgentDefinitions').withIndex('by_agentId', q => q.eq('agentId', room.agentId!)).unique()
+    if (agent?.name !== room.title) return {}
+  }
+  const previous = await ctx.db.query('conversationMessages')
+    .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', room._id)).first()
+  return previous ? {} : { title: fallbackChatTitle(content.replace(/^Asked from an outside app: /, '')) }
+}
+
 export async function insertCollaborationMessage(
   ctx: MutationCtx,
   args: {
@@ -619,6 +634,7 @@ export async function insertCollaborationMessage(
       return match._id
     }
   }
+  const initialTitle = await initialAgentTitle(ctx, access.conversation, args.content)
   // Someone else reading the room would learn what the person was browsing.
   const currentTab = args.currentTab && !await conversationAudienceIsShared(ctx, args.conversationId)
     ? { title: args.currentTab.title.slice(0, 200), url: args.currentTab.url.slice(0, 2_000) }
@@ -645,7 +661,7 @@ export async function insertCollaborationMessage(
     createdAt: now,
     updatedAt: now,
   })
-  await ctx.db.patch(args.conversationId, { lastModified: now, updatedAt: now })
+  await ctx.db.patch(args.conversationId, { ...initialTitle, lastModified: now, updatedAt: now })
   await recordConversationEvent(ctx, {
     conversationId: args.conversationId,
     workspaceId: args.workspaceId,
@@ -692,6 +708,7 @@ export const addAgentMessage = mutation({
       await assertNativeThreadWritable(ctx, access.conversation, match.threadRootMessageId ?? match._id)
       return match._id
     }
+    const initialTitle = await initialAgentTitle(ctx, access.conversation, args.content)
     const now = Date.now()
     const messageId = await ctx.db.insert('conversationMessages', {
       conversationId: args.conversationId,
@@ -712,7 +729,7 @@ export const addAgentMessage = mutation({
       createdAt: now,
       updatedAt: now,
     })
-    await ctx.db.patch(args.conversationId, { lastMode: 'act', lastModified: now, updatedAt: now })
+    await ctx.db.patch(args.conversationId, { ...initialTitle, lastMode: 'act', lastModified: now, updatedAt: now })
     await recordConversationEvent(ctx, {
       conversationId: args.conversationId,
       workspaceId: args.workspaceId,
