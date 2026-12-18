@@ -443,3 +443,7 @@ from later migration acceptance.
 Regenerate reuses the user turn and selects the next assistant variant. The Act request and its idempotency key carry the same variant index. Generated names only replace placeholder titles, checked in the rename mutation to protect a concurrent manual rename.
 
 Personal follow-ups read history newest first and keep one completed answer per turn and model across page boundaries. The transcript still offers all variants.
+
+Regenerated messages use the original reply's timeline position, with insertion time ordering its variants. Branches and both history readers use that order. The run itself keeps its actual start time.
+
+Stop saves a completed row with an interruption notice. Both history readers skip such retries before selecting the latest answer. An interrupted initial answer remains available for a continuation.

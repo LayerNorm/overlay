@@ -4,6 +4,12 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Stopping a regenerated reply keeps the previous answer in the next prompt.
+
+- Regenerating an earlier answer keeps it beside the original question. Branching there leaves later exchanges behind.
+
+- Note PDFs now show equation source and mark completed and open tasks.
+
 - Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
 
 - Fixed clipped text at the bottom of exported note PDFs.

@@ -70,6 +70,8 @@ export async function generatePdfFromHtml(title: string, html: string): Promise<
       main > :last-child { margin-bottom: 0; }
       p { white-space: pre-line; }
       pre { white-space: pre-wrap; }
+      [data-type="taskItem"] { list-style: none; }
+      [data-type="block-math"] { white-space: pre-wrap; }
       img { max-width: 100%; max-height: 960px; }
       table { border-collapse: collapse; width: 100%; table-layout: fixed; }
       th, td { border: 1px solid #ccc; padding: 4px; }
@@ -79,6 +81,16 @@ export async function generatePdfFromHtml(title: string, html: string): Promise<
     const heading = doc.createElement('h1')
     heading.textContent = title
     container.innerHTML = safeHtml
+    // The editor normally paints these values with node views. The print
+    // document has no editor, so preserve the equation source and task state.
+    for (const math of container.querySelectorAll('[data-type="inline-math"], [data-type="block-math"]')) {
+      const latex = math.getAttribute('data-latex')
+      if (latex) math.textContent = latex
+    }
+    for (const task of container.querySelectorAll('li[data-type="taskItem"]')) {
+      const label = task.querySelector(':scope > p, :scope > div > p') ?? task
+      label.prepend(task.getAttribute('data-checked') === 'true' ? '[x] ' : '[ ] ')
+    }
     container.prepend(heading)
     doc.body.appendChild(container)
     await Promise.all(Array.from(container.querySelectorAll('img'), image => image.decode().catch(() => {})))

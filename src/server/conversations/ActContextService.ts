@@ -11,7 +11,8 @@ import { ConvexThreadMemoryRepository, type ThreadMemoryRepository } from '@/ser
 import type { IncomingMention } from '@/server/knowledge/mention-resolver'
 import type { UIMessage } from '@/server/ai/sdk'
 import { listMemories } from '@/shared/app/app-store'
-import type { ThreadPosition } from '@/shared/chat/thread-memory'
+import { hasInterruptionNotice } from '@/shared/chat/agent-assistant-text'
+import type { ThreadHistoryRow, ThreadPosition } from '@/shared/chat/thread-memory'
 import {
   parseIndexedAttachmentsFromRequest,
   type IndexedAttachmentRef,
@@ -179,9 +180,12 @@ export class ActContextService {
     // Read newest first across page boundaries. Regenerations are alternatives
     // to the previous answer, not consecutive assistant messages.
     const answered = new Set<string>()
-    const keepLatestReply = (row: { role: string; turnId: string; modelId?: string; status?: string }) => {
+    const keepLatestReply = (row: Pick<ThreadHistoryRow, 'role' | 'turnId' | 'modelId' | 'status' | 'variantIndex' | 'content'>) => {
       if (row.role !== 'assistant' || !row.turnId) return true
       if (row.status === 'generating' || row.status === 'error') return false
+      // Stop settles as completed. Keep an interrupted first answer available
+      // for "continue", but do not let a stopped retry supersede it.
+      if ((row.variantIndex ?? 0) > 0 && hasInterruptionNotice(row.content)) return false
       const key = JSON.stringify([row.turnId, row.modelId])
       if (answered.has(key)) return false
       answered.add(key)

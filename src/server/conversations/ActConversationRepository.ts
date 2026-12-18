@@ -31,6 +31,8 @@ import type {
 export type ActPersistedMessage = {
   _id: string
   turnId: string
+  variantIndex?: number
+  status?: 'generating' | 'completed' | 'error'
   role: 'user' | 'assistant'
   modelId?: string
   content: string

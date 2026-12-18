@@ -40,6 +40,21 @@ try {
   await page.setContent('<!doctype html><html><body></body></html>')
   await page.addStyleTag({ content: css })
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
+  const printed = await page.evaluate(async () => {
+    const words = []
+    const original = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      words.push(text)
+      return original.call(this, text, ...args)
+    }
+    try {
+      await pdfExport.generatePdfFromMarkdown('Tasks', 'Inline $a^2$\n\n$$\nb^2\n$$\n\n- [x] Done\n- [ ] Open')
+      return words.join('').replace(/\s/g, '')
+    } finally {
+      CanvasRenderingContext2D.prototype.fillText = original
+    }
+  })
+  for (const value of ['a^2', 'b^2', '[x]Done', '[]Open']) assert.ok(printed.includes(value), value)
   for (const [theme, lines] of [['light', 1], ['dark', 120]]) {
     const encoded = await page.evaluate(async ({ theme, lines }) => {
       document.documentElement.dataset.theme = theme

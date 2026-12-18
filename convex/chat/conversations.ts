@@ -641,7 +641,7 @@ export const getMessages = query({
     }
     const messages = await ctx.db
       .query('conversationMessages')
-      .withIndex('by_conversationId', (q) => q.eq('conversationId', conversationId))
+      .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', conversationId))
       .order('asc')
       .collect()
     return hydrateRemoteMessages(ctx, messages)
@@ -1039,7 +1039,18 @@ export const startAgentRun = mutation({
       return existing
     }
 
+    // The transcript and branch cutoff use createdAt, then _creationTime.
+    // Keep variants together while the run itself starts at the current time.
     const now = Date.now()
+    let replyTime = now
+    if (variantIndex > 0) {
+      const original = await ctx.db.query('conversationMessages')
+        .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', args.conversationId)
+          .eq('turnId', args.turnId).eq('role', 'assistant'))
+        .first()
+      replyTime = original?.createdAt ?? userMessage.createdAt
+      await forgetSummariesOf(ctx, [original ?? userMessage])
+    }
     const assistantMessageId = await ctx.db.insert('conversationMessages', {
       conversationId: args.conversationId,
       userId: args.userId,
@@ -1053,7 +1064,7 @@ export const startAgentRun = mutation({
       variantIndex,
       status: 'generating',
       updatedAt: now,
-      createdAt: now,
+      createdAt: replyTime,
     })
     const runId = await ctx.db.insert('conversationAgentRuns', {
       conversationId: args.conversationId,
