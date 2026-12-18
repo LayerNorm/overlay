@@ -27,6 +27,9 @@ export const help = `Overlay · Run work on your connected Overlay server
   overlay ask AGENT [prompt]            Ask an agent in its thread
   overlay reply CONVERSATION TURN       Check a pending agent answer
   overlay automations                   List automations
+  overlay schedule < file.json          Create a scheduled automation in the selected workspace
+  overlay pause AUTOMATION              Pause a schedule
+  overlay resume AUTOMATION             Resume a schedule
   overlay run AUTOMATION [--wait]       Trigger a real automation and optionally await its result
   overlay runs AUTOMATION               Inspect automation runs
   overlay server                        Check server discovery without credentials
@@ -108,6 +111,9 @@ export function validateCommand() {
       new: 1,
       reply: 2,
       automations: 0,
+      schedule: 0,
+      pause: 1,
+      resume: 1,
       run: 1,
       runs: 1,
     }),

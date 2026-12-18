@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { messageContext, selectAgent, openThread, sendAgentTurn, readAgentReply } from './agent'
+import { parseSchedule } from './schedule'
+import { previewTransport } from './preview'
 import { credentials } from './login'
 import { respond, type Question } from './decisions'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -57,6 +59,8 @@ function serverUrl() {
   return url
 }
 async function connect(url: URL, seconds: number) {
+  const transport = await previewTransport(url.origin, process.env.OVERLAY_PREVIEW_ACCESS_FILE)
+  delete process.env.OVERLAY_PREVIEW_ACCESS_FILE
   let token =
     flags.email || ['login', 'logout', 'server'].includes(command) ? undefined : process.env.OVERLAY_TOKEN?.trim()
   let session: string | undefined
@@ -82,7 +86,7 @@ async function connect(url: URL, seconds: number) {
       )
       const headers = new Headers(init?.headers)
       if (native) headers.set('x-overlay-cli-session', '1')
-      return fetch(input, { ...init, headers, signal, redirect: 'error' }).then((response) => {
+      return transport(input, { ...init, headers, signal, redirect: 'error' }).then((response) => {
         if (native && response.ok)
           cookies.session = response.headers
             .getSetCookie()
@@ -108,7 +112,7 @@ async function connect(url: URL, seconds: number) {
       .find((cookie) => cookie.startsWith('overlay_session=') && cookie.length > 'overlay_session='.length)
     if (!session) fail('The server did not issue a session.')
   }
-  return { client, token, session, cookies }
+  return { client, token, session, cookies, transport }
 }
 async function runAutomation(client: OverlayAppClient, id: string, seconds: number) {
   const result = await client.automations.runDurable(id)
@@ -166,12 +170,12 @@ async function main() {
   if (command === 'local') return localCommand()
   const seconds = validateCommand()
   const url = serverUrl()
-  const { client, token, session, cookies } = await connect(url, seconds)
+  const { client, token, session, cookies, transport } = await connect(url, seconds)
   if (command === 'login' || command === 'logout') {
     await credentials(command, url.origin, client.account, undefined, undefined, cookies)
     return output({ origin: url.origin, saved: command === 'login' })
   }
-  if (command === 'private') return privateCommand(client, url, seconds, token, session)
+  if (command === 'private') return privateCommand(client, url, seconds, transport, token, session)
   if (command === 'ask' || command === 'chat') return conversation(client, seconds, url)
   return dispatch(client, url, seconds)
 }
@@ -179,6 +183,7 @@ async function privateCommand(
   client: OverlayAppClient,
   url: URL,
   seconds: number,
+  transport: typeof fetch,
   token?: string,
   session?: string,
 ) {
@@ -209,6 +214,7 @@ async function privateCommand(
         conversationId = id
         if (!flags.json) console.error('Private thread ' + clean(id))
       },
+      transport,
       server: {
         origin: () => url.origin,
         fetch: async (address, init) => {
@@ -216,7 +222,7 @@ async function privateCommand(
           const headers = new Headers(init.headers)
           if (session) headers.set('Cookie', session)
           if (token) headers.set('Authorization', 'Bearer ' + token)
-          return fetch(address, { ...init, headers, redirect: 'error' })
+          return transport(address, { ...init, headers, redirect: 'error' })
         },
       },
     })
@@ -271,6 +277,24 @@ async function dispatch(client: OverlayAppClient, url: URL, seconds: number) {
       else output(result)
       if (result.status !== 'completed') process.exitCode = result.status === 'working' ? 2 : 1
       return
+    }
+    default:
+      return automationCommand(client, id, seconds)
+  }
+}
+
+async function automationCommand(client: OverlayAppClient, id: string, seconds: number) {
+  switch (command) {
+    case 'schedule': {
+      const result = await client.automations.create(parseSchedule(await prompt([])))
+      if (!result.success || !result.id) fail('Schedule creation unconfirmed. Check automations before retrying.')
+      return output(result)
+    }
+    case 'pause':
+    case 'resume': {
+      const result = await client.automations.update({ automationId: id, action: command })
+      if (!result.success) fail('Schedule change unconfirmed. Check automations before retrying.')
+      return output(result)
     }
     case 'automations':
       return output(await client.automations.get())

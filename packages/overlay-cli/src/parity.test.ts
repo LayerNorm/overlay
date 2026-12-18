@@ -144,3 +144,25 @@ test('terminal questions use web choices, optional skips and answer formatting',
     'Which label?\nJade, Amber\n\nAdd a comment?\n(skipped)\n\nWhich label?\nBlue',
   )
 })
+
+test('preview transport confines deployment access to the matching PR API', async () => {
+  const { previewTransport } = await import('./preview')
+  const dir = await mkdtemp(join(tmpdir(), 'preview-'))
+  const path = join(dir, 'access')
+  const origin = 'https://pr-123.preview.overlay.works'
+  try {
+    await writeFile(path, JSON.stringify({ origin, jwt: 'dummy.jwt' }))
+    const send = await previewTransport(origin, path, async (_url, init) => {
+      expect(new Headers(init?.headers).get('cookie')).toBe('overlay_session=fake; _vercel_jwt=dummy.jwt')
+      expect(init?.redirect).toBe('error')
+      return new Response()
+    })
+    await send(origin + '/api/mcp', { headers: { cookie: 'overlay_session=fake' } })
+    expect(() => send('https://overlay.works/api/mcp')).toThrow()
+    expect(() => send(origin + '/other')).toThrow()
+    await expect(previewTransport('https://pr-456.preview.overlay.works', path)).rejects.toThrow()
+    await expect(previewTransport('https://overlay.works', path)).rejects.toThrow()
+  } finally {
+    await rm(dir, { recursive: true })
+  }
+})

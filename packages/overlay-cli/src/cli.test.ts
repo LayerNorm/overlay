@@ -7,7 +7,7 @@ const server = Bun.serve({
   port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname
-    const body = request.method === 'POST' && !path.endsWith('/resolve') ? await request.json() : null
+    const body = ['POST', 'PATCH'].includes(request.method) && !path.endsWith('/resolve') ? await request.json() : null
     calls.push({ path, body, headers: request.headers })
     if (path === '/api/v1/discovery')
       return Response.json({ api: { currentVersion: 'v1' }, deployment: { id: 'test' } })
@@ -68,6 +68,8 @@ const server = Bun.serve({
     }
     if (path === '/api/v1/conversations/stop') return Response.json({ stopped: true })
     if (path === '/api/v1/automations') {
+      if (request.method === 'POST') return Response.json({ success: true, id: 'created' })
+      if (request.method === 'PATCH') return Response.json({ success: true })
       const query = new URL(request.url).searchParams
       const automationId = query.get('automationId')
       if (automationId?.startsWith('watch-'))
@@ -93,10 +95,10 @@ const server = Bun.serve({
   },
 })
 afterAll(() => server.stop(true))
-async function run(args: string[], token = 'dummy', origin = server.url.href) {
+async function run(args: string[], token = 'dummy', origin = server.url.href, input?: string) {
   const child = Bun.spawn([process.env.CLI_BINARY ?? join(import.meta.dir, '../dist/overlay.js'), ...args], {
     env: { PATH: process.env.PATH, OVERLAY_TOKEN: token, OVERLAY_URL: origin },
-    stdin: 'ignore',
+    stdin: input ? new Blob([input]) : 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -201,3 +203,20 @@ test('automation wait matches only the dispatched run and never re-triggers it',
     expect(calls.filter((c) => c.path === '/api/v1/automations/' + id + '/run')).toHaveLength(1)
   }
 })
+
+test('schedules preserve local times and require explicit activation', async () => {
+  const data = { name: 'Check', instructions: 'Report', enabled: false, timezone: 'Asia/Kolkata',
+    schedule: { kind: 'daily', hour: 1, minute: 7 } }
+  const schedule = (body: unknown) => run(['schedule', '--workspace', 'ws'], 'dummy', server.url.href, JSON.stringify(body))
+  expect((await schedule(data)).code).toBe(0)
+  expect(calls.at(-1)?.body).toEqual({ ...data, scope: 'personal' })
+  expect(calls.at(-1)?.headers.get('x-overlay-workspace-id')).toBe('ws')
+  for (const action of ['pause', 'resume']) {
+    expect((await run([action, 'created'])).code).toBe(0)
+    expect(calls.at(-1)?.body).toEqual({ action, automationId: 'created' })
+  }
+  const count = calls.length
+  expect((await schedule({ ...data, enabled: undefined })).code).toBe(1)
+  expect((await schedule({ ...data, schedule: { kind: 'interval', intervalMinutes: 1 } })).code).toBe(1)
+  expect(calls.length).toBe(count)
+}, 20000)

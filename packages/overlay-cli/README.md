@@ -118,3 +118,22 @@ bunx vitest run --config packages/overlay-cli/tests/routes.config.mts packages/o
 ```
 
 The CLI builds the shared agent protocol first, including on a fresh checkout. The binary is built for the current OS and architecture. The bundled Node entry is `dist/overlay.js`. The tests use a loopback server and dummy credentials. The macOS terminal test creates and deletes a synthetic Keychain entry for a unique local origin. The dispatch test compares outbound requests and confirms that builds fail on provider rejection. Pass a frozen Bun bundle as a positional argument to compare it too. They exercise the packaged command without external writes or real model calls.
+
+## Scheduled automations
+
+Send one definition on standard input. Include an explicit `enabled` boolean. Enabling a schedule can consume credits. Use a workspace where you can manage automations.
+
+```sh
+overlay schedule --workspace "$WORKSPACE" <<'JSON'
+{"name":"Morning summary","instructions":"Summarize my open tasks.","enabled":false,"timezone":"Europe/London","schedule":{"kind":"weekdays","hour":9,"minute":0}}
+JSON
+overlay resume "$ID" --workspace "$WORKSPACE"
+overlay runs "$ID" --workspace "$WORKSPACE"
+overlay pause "$ID" --workspace "$WORKSPACE"
+```
+
+Times are local to the selected IANA timezone, defaulting to UTC. Daily and weekday schedules take hour and minute. Weekly adds dayOfWeek (Sunday is 0), monthly adds dayOfMonth, and interval uses intervalMinutes (at least 15). Optional fields include `agentId`, `modelId` and `scope` (personal by default or workspace).
+
+## Protected preview access
+
+For authorized testing, point `OVERLAY_URL` at the canonical PR origin and `OVERLAY_PREVIEW_ACCESS_FILE` at a private file outside the repository. Its JSON fields are `origin` (the exact HTTPS preview origin) and `jwt` (the deployment protection cookie value). Keep the file readable only by its owner and remove it after testing. Run `overlay login` separately to authenticate to Overlay. The deployment cookie is restricted to the selected preview API and redirects are refused.

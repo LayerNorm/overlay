@@ -29,6 +29,7 @@ export async function privateTurn(options: {
   timeout: number
   ask: (q: string, signal: AbortSignal) => Promise<string>
   started: (id: string) => void
+  transport: typeof fetch
   server: AccessServer
 }) {
   const { client, workspaceId, agentId, server, ask } = options
@@ -67,6 +68,7 @@ export async function privateTurn(options: {
   const store = new PrivateThreadStore(privateThreadsDatabasePath(stateDirectory))
   let settled: (event: Extract<PrivateEvent, { kind: 'turn' }>) => void = () => {}
   const service = new PrivateThreadService({
+    accessFetch: options.transport,
     store,
     stateDirectory,
     emit(event) {
