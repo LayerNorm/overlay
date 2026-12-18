@@ -167,7 +167,7 @@ older hosts without both `localThreadPages` and `threadComposer` retain text-onl
 Overlay Files still uploads there; opening its preview does not turn on transcript Sync.
 
 - The sidebar doesn't show a thread waiting for an answer or send notifications.
-- Replies have no copy, retry, delete or branch actions.
+- Replies support Copy, but not retry, delete or branch. Opening drafts and creating automation drafts from reply blocks are not wired up.
 - Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
 - No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
 - No sub-agents beyond `explore`, no assignments, and no automations bound to the thread.
