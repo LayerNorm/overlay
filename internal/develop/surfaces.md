@@ -9,7 +9,7 @@ backend.
 | --- | --- | --- | --- |
 | Web + backend | repository root (`src/`, `convex/`) | Next.js, Convex | The product, the `/api/v1` surface every client uses, and all durable state |
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
-| Desktop | `apps/desktop` | Electron | Mac app that loads the web app and adds OS integrations; see `desktop-web-shell.md` |
+| Desktop | `apps/desktop` | Electron | Mac app and Windows/Linux cloud previews that load the web app and add OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |
 | Chrome extension | `apps/chrome` | Vite, MV3 side panel | Side panel that frames the web app, as desktop loads it, and adds "Add this page", current-tab sharing and browser control for agents; see `chrome-extension.md` |
 
@@ -90,7 +90,7 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 | Surface | Checks | CI workflow (runs when) | Release |
 | --- | --- | --- | --- |
 | Web | `bun run lint`, `bun run typecheck`, `node scripts/ci/run-all-tests.mjs` | `Security Checks` (every PR and merge group; required) | Native Vercel Git deployment from `main` (Vercel installs with Bun from `bun.lock`) |
-| Desktop | in `apps/desktop`: `bun run lint && bun run test && bun run build`, `bun run test:e2e` | `Desktop app` (`apps/desktop/**`, the bridge package, `bun.lock`) on macOS | `Desktop release (macOS)`: manual, from one full source SHA; publishes `desktop-v<version>` to this repository's Releases |
+| Desktop | in `apps/desktop`: `bun run lint && bun run test && bun run build`, `bun run test:e2e` | `Desktop app` (`apps/desktop/**`, the bridge package, `bun.lock`) on macOS and manual `Desktop preview installers` on Windows and Linux | `Desktop release (macOS)`: manual, from one full source SHA; publishes `desktop-v<version>` to this repository's Releases |
 | Mobile | `bun run --filter '@layernorm/overlay-agent-*' build` once, then in `apps/mobile`: `bun run check`, `node scripts/lint-mobile.cjs`, node tests, `bun run test:native-transcript`, `bunx expo export` + asset verification | `Mobile app` (`apps/mobile/**`, `packages/**`, `src/shared/**`, `src/features/automations/**`, `convex/**`, `bun.lock`) | EAS Build from `apps/mobile`: EAS installs the workspace with Bun (`bun` in `eas.json`); `eas-build-post-install` builds the agent packages and shared Markdown CSS |
 | Chrome | in `apps/chrome`: `bun run check`; bridge contract: `bun run --cwd packages/overlay-chrome-bridge test` | `Chrome extension` (`apps/chrome/**`, `packages/overlay-chrome-bridge/**`, `bun.lock`) | Built `dist/` loaded unpacked (frames overlay.works; `VITE_OVERLAY_APP_ORIGIN` selects a preview or localhost); no store release yet |
 

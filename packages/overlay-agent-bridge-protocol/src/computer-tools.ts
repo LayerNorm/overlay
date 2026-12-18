@@ -386,7 +386,7 @@ export function chromeBrowserRequiresApproval(input: unknown): boolean {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false
   const { action, confirm } = input as { action?: unknown; confirm?: unknown }
   return action === 'type' || action === 'select' || action === 'press' || action === 'upload_file'
-    || ((action === 'click' || action === 'drag') && confirm === true)
+    || ((action === 'click' || action === 'double_click' || action === 'drag') && confirm === true)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

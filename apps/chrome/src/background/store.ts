@@ -20,7 +20,7 @@ export type SessionState = {
   /** The person's own tabs among `tabs`, and the one run that may use each. Agents never close or move them. */
   borrowed: Record<string, string>
   /** What the last screenshot of each tab showed, and its size against the page, so a position in it can be found again. */
-  shots: Record<string, { scale: number; view: ShotView }>
+  shots: Record<string, { scale: number; view: ShotView; runId: string; digest: string; at: number }>
   /** Each conversation's current tab. */
   current: Record<string, number>
   groups: Record<string, number>

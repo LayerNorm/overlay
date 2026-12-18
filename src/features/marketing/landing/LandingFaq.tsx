@@ -11,7 +11,7 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: 'Where can I use Overlay?',
-    a: 'On the web, in Overlay for Mac, in your phone’s browser, in Slack by mentioning @Overlay, and from ChatGPT, Claude or any MCP app. Agents can also run on schedules and triggers and report back to the same place.',
+    a: 'On the web, in Overlay Desktop for Mac, Windows or Linux, in your phone’s browser, in Slack by mentioning @Overlay, and from ChatGPT, Claude or any MCP app. Agents can also run on schedules and triggers and report back to the same place.',
   },
   {
     q: 'Can my team share agents without sharing everything?',

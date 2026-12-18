@@ -1,0 +1,69 @@
+name: Desktop preview installers
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      APP_SERVER_URL: https://overlay.works
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - name: Install dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile --filter overlay-desktop --filter '@overlay/desktop-bridge'
+      - run: bun run build
+      - run: bunx vitest run src/main/services/platform-support.test.ts src/main/services/security/native-auth-service.test.ts
+      - name: Build and install Linux package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xdotool gnome-keyring dbus-x11 libsecret-tools desktop-file-utils
+          bun run package:linux
+          sudo apt-get install -y ./dist/*.deb
+          grep -F 'x-scheme-handler/overlay' /usr/share/applications/overlay.desktop
+          xvfb-run -a dbus-run-session -- bash scripts/smoke-linux.sh
+      - name: Build and install Windows package
+        if: runner.os == 'Windows'
+        run: |
+          bun run package:windows
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./scripts/smoke-windows.ps1
+      - name: Attest tested installer
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+        with:
+          subject-path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.deb
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: overlay-${{ runner.os }}-${{ github.sha }}
+          path: |
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.deb
+          if-no-files-found: error
+          retention-days: 7

@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.13.1-preview.1] - 2026-12-17
+
+- Try cloud workspaces on Windows x64 and Debian or Ubuntu amd64. The Windows preview is unsigned. Check the installer hash and GitHub provenance on the release page. Both previews require manual updates.
+
 ## [0.13.0] - 2026-12-13
 
 - Connect Overlay for Chrome 0.7.0 to start and resume local threads in the side panel and let local agents use signed-in Chrome with your permission.

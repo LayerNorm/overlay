@@ -53,11 +53,14 @@ export const chromeBrowserVariants = z.discriminatedUnion('action', [
   z.object({ action: z.literal('back'), ...tab }).strict(),
   z.object({ action: z.literal('forward'), ...tab }).strict(),
   z.object({ action: z.literal('reload'), ...tab }).strict(),
-  z.object({ action: z.literal('snapshot'), ...tab }).strict(),
+  z.object({ action: z.literal('snapshot'), target: z.string().trim().min(1).max(200).optional(), ...tab }).strict(),
   z.object({ action: z.literal('read_text'), ...tab }).strict(),
   z.object({ action: z.literal('screenshot'), ...tab }).strict(),
   z.object({
     action: z.literal('click'), ref: browserRef.optional(), x: position.optional(), y: position.optional(), confirm: z.boolean().optional(), ...tab,
+  }).strict(),
+  z.object({
+    action: z.literal('double_click'), ref: browserRef.optional(), x: position.optional(), y: position.optional(), confirm: z.boolean().optional(), ...tab,
   }).strict(),
   z.object({
     action: z.literal('drag'), ref: browserRef.optional(), x: position.optional(), y: position.optional(),
@@ -71,7 +74,7 @@ export const chromeBrowserVariants = z.discriminatedUnion('action', [
   z.object({ action: z.literal('scroll'), direction: scrollDirection, amount: scrollAmount, ...tab }).strict(),
   z.object({ action: z.literal('wait_for'), text: z.string().min(1).max(500), ms: waitMs.optional(), ...tab }).strict(),
 ]).superRefine((input, ctx) => {
-  if ((input.action === 'click' || input.action === 'hover' || input.action === 'drag') && !at(input)) {
+  if ((input.action === 'click' || input.action === 'double_click' || input.action === 'hover' || input.action === 'drag') && !at(input)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ref'], message: `${input.action} needs either ref, or both x and y.` })
   }
   if (input.action === 'drag' && !at({ ref: input.toRef, x: input.toX, y: input.toY })) {
@@ -84,9 +87,10 @@ export type ChromeBrowserAction = z.infer<typeof chromeBrowserVariants>
 export const chromeBrowserFields = {
   action: z.enum([
     'tabs', 'use_current_tab', 'new_tab', 'switch_tab', 'close_tab', 'navigate', 'back', 'forward', 'reload', 'snapshot', 'read_text',
-    'screenshot', 'click', 'type', 'select', 'press', 'hover', 'drag', 'upload_file', 'scroll', 'wait_for',
+    'screenshot', 'click', 'double_click', 'type', 'select', 'press', 'hover', 'drag', 'upload_file', 'scroll', 'wait_for',
   ]),
   tabId: tabId.optional().describe("One of your tabs, from tabs, use_current_tab or new_tab. Defaults to the one you used last."),
+  target: z.string().trim().min(1).max(200).optional().describe('snapshot: exact control name to resolve via DOM, accessibility semantics, then masked screenshot'),
   url: computerBrowserUrlSchema.optional(),
   ref: browserRef.optional(),
   x: position.optional().describe('click, hover, drag: a position in the latest screenshot, when there is no ref'),
@@ -148,6 +152,9 @@ function tabText(action: 'screenshot' | 'use_current_tab', result: Record<string
 /** The text the model reads for a result. Page content is marked as data, since any site can write it. */
 export function chromeBrowserText(input: ChromeBrowserAction, result: Record<string, unknown>): string {
   if (input.action === 'snapshot') {
+    if (result.mode === 'visual') return tabText('screenshot', result) +
+      '\nUse only a uniquely visible target. If unclear, ask the person. Never guess or repeat an action.'
+    if (result.mode === 'handoff') return 'Multiple matching controls. Pause and ask the person to identify the intended one.'
     const media = Array.isArray(result.media) ? result.media as Array<Record<string, unknown>> : []
     const playing = media.map((item) =>
       `${String(item.kind ?? 'media')}: ${item.paused === true ? 'paused' : 'playing'}${item.muted === true ? ', muted' : ''}, at ${String(item.currentTime ?? 0)}s`)
@@ -162,6 +169,11 @@ export function chromeBrowserText(input: ChromeBrowserAction, result: Record<str
       `${String(item.tabId)}${item.current === true ? ' (in use)' : ''}${item.personal === true ? " (the person's own)" : ''}: ${String(item.title ?? '')} ${String(item.url ?? '')}`)].join('\n')
   }
   if (input.action === 'screenshot' || input.action === 'use_current_tab') return tabText(input.action, result)
+  if (result.uncertain === true) return 'Action dispatched; outcome unknown. Do not repeat. Stop and verify with the person.'
+  if (Array.isArray(result.after)) {
+    const { after, ...outcome } = result
+    return chromeBrowserText(input, outcome) + '\nAfter action: ' + untrusted + '\n' + browserActionText('snapshot', { action: 'snapshot' }, { ...outcome, elements: after })
+  }
   if (input.action === 'drag' && result.dropped === false) {
     return 'Dragged it there, but the page did not accept the drop. Take a screenshot or a snapshot to see what changed.'
   }

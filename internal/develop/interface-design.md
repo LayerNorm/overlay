@@ -966,3 +966,10 @@ Show Code Mode alongside Web search in the agent tool list. The toggle lets the 
 ## Personal event automations
 
 Show Gmail rules with a mail icon alongside schedules in Personal Automations. Selecting a rule opens its mailbox, active switch, editable instructions, latest five results and Open thread action. Preserve the agent conversation and Gmail drafts on deletion.
+
+### Desktop downloads
+
+Keep the current platform's installer first on `/download` and all desktop options visible
+for people downloading on another device. Label preview builds and show the Windows signing
+warning, Linux distribution requirements and verification link before download. Only the
+stable Mac download supports automatic start.

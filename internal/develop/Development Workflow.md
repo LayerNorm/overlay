@@ -382,3 +382,14 @@ merging, including for direct pushes.
   build caches and large HTML, lints the pushed range, then checks web or admin types
   when their inputs change, never single files. It needs a clean pushed HEAD. Docs
   and test-only pushes skip types. An emergency local skip never skips CI.
+
+### Windows and Linux desktop previews
+
+Set the same preview version in both desktop packaging scripts. Run **Desktop preview installers**
+on the reviewed commit. Both native install and browser handoff jobs must pass. Download both
+artifacts from that run and verify each with
+`gh attestation verify FILE --repo LayerNorm/overlay --signer-workflow LayerNorm/overlay/.github/workflows/desktop-preview.yml --source-digest SHA`.
+Generate SHA256SUMS.txt for the EXE and DEB and attach all three files to a prerelease
+at that exact commit with `--prerelease --latest=false`. Document unsigned Windows builds,
+keyring requirements and manual updates. Check the public hashes and the stable Mac feed
+before changing the preview version on the download page.

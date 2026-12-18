@@ -30,6 +30,8 @@
     "build:parakeet": "bash scripts/build-parakeet-bundle.sh",
     "build:agent-host": "node scripts/build-agent-host-bundle.mjs",
     "build:unpack": "bun run build && bun run build:agent-host && electron-builder --dir",
+    "package:windows": "electron-builder --win nsis --x64 --publish never -c.npmRebuild=false -c.extraMetadata.version=0.13.1-preview.1",
+    "package:linux": "electron-builder --linux deb --x64 --publish never -c.npmRebuild=false -c.extraMetadata.version=0.13.1-preview.1",
     "build:mac": "bun run build:mac:ci",
     "build:mac:ci": "node scripts/build-macos-ci.mjs",
     "verify:mac-artifact": "node scripts/verify-macos-artifact.mjs",

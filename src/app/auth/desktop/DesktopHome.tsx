@@ -69,9 +69,11 @@ export function DesktopHome() {
     setSigningUp(signUp)
     setPhase('waiting')
     // Older apps reject options they do not know, so sign-up is asked for only when the app supports it.
-    void bridge.call('auth.signIn', signUp && canSignUp ? { signUp: true } : {}).catch(() => {
+    void bridge.call('auth.signIn', signUp && canSignUp ? { signUp: true } : {}).catch((error: unknown) => {
       setPhase('signed-out')
-      setError('Could not open your browser. Try again.')
+      setError(error instanceof Error && error.message.includes('native_auth_secure_storage_unavailable')
+        ? 'Secure storage is unavailable. Unlock your desktop keyring and restart Overlay.'
+        : 'Could not open your browser. Try again.')
     })
   }
 

@@ -35,21 +35,22 @@ extraResources:
     to: resources
     filter:
       - '**/*'
-  - from: whisperkit-bundle
-    to: whisperkit
-    filter:
-      - 'whisperkit-cli'
-      - '!Models/**'
-  - from: parakeet-bundle
-    to: parakeet
-    filter:
-      - '**/*'
-  - from: agent-host-bundle/runtime
-    to: agent-host
-    filter:
-      - '**/*'
-      - '!.bundle-stamp'
 mac:
+  extraResources:
+    - from: whisperkit-bundle
+      to: whisperkit
+      filter:
+        - 'whisperkit-cli'
+        - '!Models/**'
+    - from: parakeet-bundle
+      to: parakeet
+      filter:
+        - '**/*'
+    - from: agent-host-bundle/runtime
+      to: agent-host
+      filter:
+        - '**/*'
+        - '!.bundle-stamp'
   icon: resources/icon.png
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
@@ -71,3 +72,35 @@ publish:
   owner: LayerNorm
   repo: overlay
   releaseType: release
+
+win:
+  target: nsis
+  icon: resources/icon.png
+  artifactName: Overlay-${version}-windows-${arch}.exe
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  runAfterFinish: false
+linux:
+  target: deb
+  executableName: overlay
+  icon: resources/icon.png
+  category: Office
+  maintainer: LayerNorm <support@overlay.works>
+  artifactName: Overlay-${version}-linux-${arch}.deb
+  protocols:
+    - name: Overlay
+      schemes: [overlay]
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libayatana-appindicator3-1

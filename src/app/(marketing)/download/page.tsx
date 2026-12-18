@@ -11,9 +11,9 @@ export const instant = false
 
 export const metadata: Metadata = {
   alternates: { canonical: '/download' },
-  title: 'Download for macOS',
+  title: 'Download Overlay Desktop',
   description:
-    'Download Overlay Desktop for macOS Apple Silicon, or build from the public source repository.',
+    'Download Overlay Desktop for Apple silicon Macs or try the Windows and Linux desktop previews.',
 }
 
 function DownloadFallback() {
