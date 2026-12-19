@@ -5,6 +5,8 @@ import type {
 } from '@overlay/workspace-contracts'
 import { WORKSPACE_AGENT_CREATURE_SHAPES, WORKSPACE_AGENT_REASONING_LEVELS } from '@overlay/workspace-contracts'
 import { isRetiredHarnessModelId } from '@/shared/agents/agent-model'
+import { agentScope } from '@/shared/agents/agent-scope'
+import { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
 
 export class WorkspaceAgentServiceError extends Error {
   constructor(
@@ -62,6 +64,25 @@ export function assertSupportedAgentConfiguration(modelId: string, harness: stri
   assertSupportedWorkspaceAgentHarness(harness)
   if (isRetiredHarnessModelId(modelId)) {
     throw new WorkspaceAgentServiceError('validation', 'Choose an Overlay model for this agent')
+  }
+}
+
+/**
+ * What an agent created by another agent inherits. It works in its creator's scope and runs on its creator's model,
+ * whatever that model is, so the model check only asks whether the person can use it ('creator'). Agents that people
+ * create keep the rule that workspace agents use workspace models. With no tools chosen it gets the default groups.
+ */
+export function createdAgentDefaults(
+  creator: { agentRole?: string; visibility?: WorkspaceAgentVisibility } | undefined,
+  input: { visibility?: WorkspaceAgentVisibility; allowedToolIds?: string[] },
+) {
+  const visibility = normalizeVisibility(input.visibility ?? (creator && agentScope(creator) === 'personal' ? 'creator' : undefined))
+  return {
+    visibility,
+    modelVisibility: creator ? 'creator' as const : visibility,
+    allowedToolIds: input.allowedToolIds?.length || !creator
+      ? unique(input.allowedToolIds ?? [])
+      : toolIdsForEnabledGroups(new Set(DEFAULT_AGENT_TOOL_GROUP_IDS)),
   }
 }
 

@@ -101,6 +101,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
   extension design for `CHROME_EXTENSION_PARITY_PLAN.md`. Build the feature first;
   the page frames the result. Downloads are still to be built. Delete both when
   the plan completes.
+- `agent-swarm.*` and `build-agent-swarm.cjs`: the agent swarm design for
+  `AGENT_SWARM_PLAN.md` (the Chief handing work out, agents joining a thread by
+  @mention, temporary agents and follow-up tasks). Delete them when the plan completes.
 - `landing-self-driving-companies.html`: an earlier landing page, kept as the
   base for new landing page mockups.
 - Brand source: `build-aligned-brand.py` generates `aligned-brand.*`,

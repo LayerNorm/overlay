@@ -36,6 +36,8 @@ export type HarnessToolFailure = {
 
 export type HarnessSource = { conversationId: string; noteId?: never } | { noteId: string; conversationId?: never }
 
+export type HarnessChildPersona = { name: string; role: string }
+
 export type HarnessAdmission = {
   runId: string
   goal: string
@@ -62,7 +64,8 @@ export type HarnessOperation =
   | { type: 'resume' }
   | { type: 'pause_for_authorization' }
   | { type: 'wait_for_children' }
-  | { type: 'admit_child'; child: HarnessChild; goal: string; constraints: string[] }
+  /** `persona` names a temporary agent: shown in its thread, and kept if the person promotes it to an agent. */
+  | { type: 'admit_child'; child: HarnessChild; goal: string; constraints: string[]; persona?: HarnessChildPersona }
   | {
       type: 'admit_named_child'
       child: HarnessChild

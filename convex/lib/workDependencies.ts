@@ -20,6 +20,7 @@ export async function workDependenciesDone(ctx: QueryCtx | MutationCtx, row: Doc
 export async function workAssignmentReady(ctx: QueryCtx | MutationCtx, row: Doc<'workItems'>, now = Date.now()): Promise<boolean> {
   if (row.status === 'proposed') return false
   if (row.startAt !== undefined && row.startAt > now) return false
+  if (row.startOnEmail && !row.startOnEmail.arrived) return false
   return await workDependenciesDone(ctx, row)
 }
 
@@ -31,7 +32,8 @@ export async function workAssignmentReady(ctx: QueryCtx | MutationCtx, row: Doc<
 export async function scheduleReadyAssignment(ctx: MutationCtx, row: Doc<'workItems'>) {
   const execution = row.assignmentExecution
   if (row.archivedAt !== undefined || row.status === 'done' || row.status === 'proposed' || execution?.status !== 'pending'
-    || execution.assigneePrincipalId !== row.assigneePrincipalId || !await workDependenciesDone(ctx, row)) return
+    || execution.assigneePrincipalId !== row.assigneePrincipalId || (row.startOnEmail && !row.startOnEmail.arrived)
+    || !await workDependenciesDone(ctx, row)) return
   const args = { workspaceId: row.workspaceId, userId: execution.assignedByUserId, id: String(row._id), generation: execution.generation }
   if (row.startAt !== undefined && row.startAt > Date.now()) await ctx.scheduler.runAt(row.startAt, dispatchReadyAssignmentRef, args)
   else await ctx.scheduler.runAfter(0, dispatchReadyAssignmentRef, args)

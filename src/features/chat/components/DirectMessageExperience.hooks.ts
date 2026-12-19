@@ -1,5 +1,6 @@
 'use client'
 import { humanThreadMessage } from '@/shared/agents/thread-message'
+import { agentScope } from '@/shared/agents/agent-scope'
 import { useSwitchDraft } from '@/components/desktop/ThreadSwitchBoundary'
 import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { roomTabScope, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
@@ -720,7 +721,10 @@ function resolveRoomIdentity({
   conversationType,
   channel,
   directoryAgentsByPrincipal,
+  threadAgentId,
 }: {
+  /** The agent an agent thread belongs to; it stays the thread's agent when others join. */
+  threadAgentId?: string | null
   participants: ConversationParticipant[]
   currentPrincipalId: string
   conversationTitle: string | null
@@ -735,11 +739,16 @@ function resolveRoomIdentity({
   // message avatar read from the same map. Falls back to neutral while
   // loading; chat-list rows keep their Lucide icons because they carry no
   // agent identity data.
-  const soloAgentParticipant = conversationType !== 'channel'
+  // An agent thread keeps its own agent as its face when other agents join it by @mention.
+  const threadAgent = conversationType === 'dm' && threadAgentId
+    && otherParticipants.every((participant) => participant.principalType === 'agent')
+    ? otherParticipants.find((participant) => directoryAgentsByPrincipal.get(participant.principalId)?.id === threadAgentId)
+    : undefined
+  const soloAgentParticipant = threadAgent ?? (conversationType !== 'channel'
     && otherParticipants.length === 1
     && otherParticipants[0]?.principalType === 'agent'
     ? otherParticipants[0]
-    : null
+    : null)
   const headerAgent = soloAgentParticipant
     ? (directoryAgentsByPrincipal.get(soloAgentParticipant.principalId) ?? { name: soloAgentParticipant.displayName })
     : null
@@ -812,7 +821,9 @@ export function useRoomViewModels({
   channel,
   directoryAgentsByPrincipal,
   threadRootId,
+  threadAgentId,
 }: {
+  threadAgentId?: string | null
   participants: ConversationParticipant[]
   currentPrincipalId: string
   presence: ConversationPresence[]
@@ -833,6 +844,7 @@ export function useRoomViewModels({
     conversationType,
     channel,
     directoryAgentsByPrincipal,
+    threadAgentId,
   })
   const online = presence.filter((row) => (
     row.principalId !== currentPrincipalId && row.status === 'online'
@@ -863,6 +875,7 @@ export function useRoomViewModels({
   }), [directoryAgentsByPrincipal, participants])
 
   const mentionCategories: MentionCategory[] = useMemo(() => {
+    const threadAgentEntry = soloAgentParticipant && threadAgentId ? directoryAgentsByPrincipal.get(soloAgentParticipant.principalId) : undefined
     const items = participants
       .filter((participant) => participant.status === 'active' && participant.principalId !== currentPrincipalId)
       .map((participant) => ({
@@ -876,8 +889,26 @@ export function useRoomViewModels({
         isDefault: directoryAgentsByPrincipal.get(participant.principalId)?.isDefault,
         icon: 'UsersRound',
       }))
-    return items.length ? [{ type: 'person', label: 'Members', icon: 'UsersRound', items }] : []
-  }, [currentPrincipalId, directoryAgentsByPrincipal, participants])
+    if (!threadAgentEntry) return items.length ? [{ type: 'person', label: 'Members', icon: 'UsersRound', items }] : []
+    // An agent thread can bring in any colleague of its scope: they join this thread when the message is sent.
+    const inThread = new Set(participants.filter((participant) => participant.status === 'active').map((participant) => participant.principalId))
+    const addable = [...directoryAgentsByPrincipal].filter(([principalId, agent]) => !inThread.has(principalId)
+      && (agent.harness ?? 'overlay') === 'overlay' && agentScope(agent) === agentScope(threadAgentEntry))
+      .map(([principalId, agent]) => ({
+        type: 'person' as const,
+        id: principalId,
+        name: agent.name,
+        description: 'Add to this thread',
+        principalType: 'agent' as const,
+        avatarColor: agent.avatarColor,
+        avatarShape: agent.avatarShape,
+        isDefault: agent.isDefault,
+        icon: 'UsersRound',
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    const all = [...items.map((item) => ({ ...item, description: item.principalType === 'agent' ? 'In this thread' : item.description })), ...addable]
+    return all.length ? [{ type: 'person', label: 'Members', icon: 'UsersRound', items: all }] : []
+  }, [currentPrincipalId, directoryAgentsByPrincipal, participants, soloAgentParticipant, threadAgentId])
 
   return {
     otherParticipants,
@@ -959,6 +990,22 @@ export function useDraftConversation({
   return commitDraftConversation
 }
 
+/** Agents @mentioned from "Add to this thread" join this agent thread before the message goes out, so they answer here. */
+async function joinMentionedAgents(args: {
+  mentionedPrincipalIds: string[]
+  participants: ConversationParticipant[]
+  agentThread: boolean
+  addAgentToThread?: (principalId: string) => Promise<ConversationParticipant>
+}): Promise<ConversationParticipant[]> {
+  if (!args.agentThread) return []
+  const joining = args.mentionedPrincipalIds.filter((principalId) => !args.participants.some((participant) => (
+    participant.principalId === principalId && participant.status === 'active')))
+  if (!joining.length) return []
+  const add = args.addAgentToThread
+  if (!add) throw new Error('Open a workspace to bring agents into this thread.')
+  return await Promise.all(joining.map(add))
+}
+
 export function useSendMessage({
   canSendToThread,
   ensureCanSendToThread,
@@ -982,7 +1029,10 @@ export function useSendMessage({
   setAgentResponding,
   messages,
   mentions,
+  addAgentToThread,
 }: {
+  /** Brings an @mentioned agent into this agent thread before the message goes out. */
+  addAgentToThread?: (principalId: string) => Promise<ConversationParticipant>
   canSendToThread?: (threadRootMessageId?: string) => boolean
   ensureCanSendToThread: (threadRootMessageId?: string) => Promise<{
     accepted: boolean
@@ -1054,6 +1104,12 @@ export function useSendMessage({
       ? messages.find((message) => message.id === threadRootMessageId && message.authorKind === 'agent')?.authorPrincipalId
       : undefined
     const mentionedPrincipalIdSet = new Set(mentionedPrincipalIds)
+    // An agent thread others joined: a message that names nobody goes to the thread's own agent, as on the server.
+    const solo = soloAgentParticipantRef.current
+    if (conversationType === 'dm' && humanParticipants.length === 1 && agentParticipants.length > 1 && solo
+      && mentionedPrincipalIdSet.size === 0 && !threadAgentId) {
+      return agentParticipants.filter((participant) => participant.principalId === solo.principalId)
+    }
     return agentParticipants.filter((participant) => (
       (conversationType === 'dm' && agentParticipants.length === 1 && humanParticipants.length === 1)
       || mentionedPrincipalIdSet.has(participant.principalId)
@@ -1247,7 +1303,8 @@ export function useSendMessage({
         ownsThreadRename = true
         threadRenameRequestedRef.current = conversationId
       }
-      const invokedAgents = getInvokedAgents(mentionedPrincipalIds, threadRootMessageId)
+      const joined = await joinMentionedAgents({ mentionedPrincipalIds, participants, addAgentToThread, agentThread: conversationType === 'dm' && Boolean(soloAgentParticipantRef.current) })
+      const invokedAgents = [...getInvokedAgents(mentionedPrincipalIds, threadRootMessageId), ...joined]
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
       const saved = await overlayAppClient.conversations.addMessage({
         ...humanThreadMessage({ conversationId, turnId, content: text, clientNonce, mentionedPrincipalIds, memoryEnabled }),
@@ -2312,6 +2369,7 @@ export function useDirectMessageRoom({
   onOpenAttachmentPreview: RoomMessageContext['onOpenAttachmentPreview']
 }) {
   const createAgentThread = useMutation(api.agents.threads.create)
+  const addRoomParticipant = useMutation(api.collaboration.rooms.addParticipant)
   const convex = useConvex()
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -2419,6 +2477,7 @@ export function useDirectMessageRoom({
     channel: collab.channel,
     directoryAgentsByPrincipal,
     threadRootId: thread.threadRootId,
+    threadAgentId: roomCompatibility?.agentId ?? null,
   })
   const commitDraftConversation = useDraftConversation({
     conversationId,
@@ -2452,6 +2511,9 @@ export function useDirectMessageRoom({
     setAgentResponding,
     messages: transcript.messages,
     mentions,
+    addAgentToThread: activeWorkspaceId
+      ? async (principalId) => await addRoomParticipant({ workspaceId: activeWorkspaceId, conversationId: conversationId as Id<'conversations'>, principalId }) as ConversationParticipant
+      : undefined,
   })
   const composer = useRoomComposer({
 

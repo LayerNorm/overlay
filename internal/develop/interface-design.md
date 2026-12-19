@@ -442,6 +442,9 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
 
 A loading state looks like the thing that replaces it, so nothing moves when data arrives.
 
+- **Email starts.** A task waiting for an email shows an Email row in the panel ("From App Store Connect · once, until
+  Jan 18"), and "Arrived from …, starting now" once it arrives. A follow-up that continues in its thread says so on the
+  Thread row until it starts.
 - **Real chrome, placeholder data.** Headers (`RouteSkeletonHeader` renders the real `AppScreenHeader`, which picks up the
   shell's breadcrumbs), view tabs, search, section headers and composers render for real, disabled if needed (Work's
   `WorkComposerPlaceholder`). Only the data area is a placeholder. The chat and thread skeletons' message box is a real

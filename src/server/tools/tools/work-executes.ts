@@ -280,6 +280,8 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
   startDate?: string | null
   dueDate?: string | null
   startAt?: string | null
+  continueInThisThread?: boolean
+  startOnEmail?: { from?: string; subject?: string; every?: boolean; days?: number }
   proposalReason?: string
   parentId?: string
   blockedBy?: string[]
@@ -296,14 +298,24 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
     }
     const contextResult = await taskContext(options)
     if (!contextResult.ok) return { success: false, error: contextResult.error }
-    const fields = apiFields({ ...input, startDate: dateValue(input.startDate), dueDate: dateValue(input.dueDate) }, contextResult.data, options.agentPrincipalId)
+    const { continueInThisThread, startOnEmail, ...taskInput } = input
+    if (startOnEmail && options.sharedRoom) {
+      return { success: false, error: 'A task that waits for the person\'s email can only be made in their own private thread, not in a room others can read or a workspace automation.' }
+    }
+    const fields = apiFields({ ...taskInput, startDate: dateValue(input.startDate), dueDate: dateValue(input.dueDate) }, contextResult.data, options.agentPrincipalId)
     delete fields.status
+    // A follow-up keeps its thread's context: it continues here unless the agent asks for a new thread.
+    const followUp = input.assignee?.trim().toLowerCase() === 'self' || Boolean(input.startAt) || Boolean(startOnEmail)
+    const threadId = options.conversationId && input.status !== 'proposed' && (continueInThisThread ?? followUp)
+      ? options.conversationId : undefined
     for (const key of ['startDate', 'dueDate', 'startAt'] as const) if (fields[key] === null) delete fields[key]
     const response = await sendJson<{ item?: WorkItem }>(options, WORK_PATH, {
       ...fields,
       title: input.title,
       scope: roomCreateScope(options, input.scope),
       ...(input.status ? { status: input.status } : {}),
+      ...(threadId ? { threadId } : {}),
+      ...(startOnEmail ? { startOnEmail } : {}),
       ...(input.status === 'proposed' ? {
         proposalReason: input.proposalReason,
         ...(options.conversationId ? { proposalConversationId: options.conversationId } : {}),

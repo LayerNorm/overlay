@@ -192,6 +192,10 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
   thread's assignments and the subagents its replies started
   (`harness/threadSubagents:forConversation`, from each reply's `harnessChildren`;
   `workspace:` children are assignments and are skipped). It lists no tool calls.
+  A subagent started with a `name` reads "{name} · Temporary" and has **Keep as agent**, which opens New agent
+  prefilled with its name, role and brief on the thread agent's model.
+- People and agents can @mention any agent of the thread's scope; it joins this thread (the @ menu marks it "Add to
+  this thread") and answers here. A message that mentions nobody still goes to the thread's own agent.
   Private threads show only their newest plan.
 - Changes lists the thread's pull requests from the agent thread bundle, as cards
   with their state that open GitHub, and the files its computer edits changed, with summed line counts. There is no stored

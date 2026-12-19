@@ -30,7 +30,7 @@ async function verifiedBody(request: Request, secret: string) {
 }
 
 export async function receiveComposio(request: Request, secret: string | undefined,
-  enqueue: (event: { triggerId: string; connectionId: string; ownerId: string; messageId: string; threadId: string }) => Promise<unknown>) {
+  enqueue: (event: { triggerId: string; connectionId: string; ownerId: string; messageId: string; threadId: string; sender: string; subject: string }) => Promise<unknown>) {
   if (!secret) return new Response(null, { status: 503 })
   const payload = await verifiedBody(request, secret).catch(() => null)
   if (!payload) return new Response(null, { status: 401 })
@@ -43,7 +43,9 @@ export async function receiveComposio(request: Request, secret: string | undefin
   }
   if (!Object.values(event).every(value => typeof value === 'string' && identifier.test(value)))
     return new Response(null, { status: 400 })
-  await enqueue(event)
+  // Sender and subject only pick which waiting tasks start; they are shown to the owner, never followed.
+  const text = (value: unknown) => typeof value === 'string' ? value.slice(0, 300) : ''
+  await enqueue({ ...event, sender: text(payload.data?.sender), subject: text(payload.data?.subject) })
   return new Response(null, { status: 204 })
 }
 

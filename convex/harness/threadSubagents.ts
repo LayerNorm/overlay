@@ -9,10 +9,16 @@ import { accessibleConversation } from '../collaboration/agentAssignments'
 const RECENT_REPLIES = 20
 const MAX_SUBAGENTS = 40
 const MAX_TASK_LENGTH = 300
+const MAX_BRIEF_LENGTH = 4_000
 
 const subagentView = v.object({
   id: v.string(),
   task: v.string(),
+  /** A named temporary agent's name and role; absent for an unnamed subagent. */
+  name: v.optional(v.string()),
+  role: v.optional(v.string()),
+  /** The brief it was given, for "Keep as agent". */
+  brief: v.string(),
   status: v.union(v.literal('running'), v.literal('completed'), v.literal('failed'), v.literal('cancelled')),
   startedAt: v.number(),
   updatedAt: v.number(),
@@ -54,7 +60,7 @@ export const forConversation = query({
     const replies = await ctx.db.query('conversationAgentRuns')
       .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversationId))
       .order('desc').take(RECENT_REPLIES)
-    const out: Array<{ id: string; task: string; status: Status; startedAt: number; updatedAt: number; messageId: Id<'conversationMessages'> }> = []
+    const out: Array<{ id: string; task: string; name?: string; role?: string; brief: string; status: Status; startedAt: number; updatedAt: number; messageId: Id<'conversationMessages'> }> = []
     for (const reply of replies) {
       if (!reply.harnessRunId) continue
       const children = await ctx.db.query('harnessChildren')
@@ -69,9 +75,16 @@ export const forConversation = query({
         if (typeof status !== 'string' || !STATUSES.has(status as Status)) continue
         const run = await ctx.db.query('harnessRuns').withIndex('by_runId', q => q.eq('runId', row.childRunId)).unique()
         if (!run || run.parentRunId !== reply.harnessRunId) continue
-        const task = taskOf(parsed(run.admissionJson)?.goal)
+        const admission = parsed(run.admissionJson)
+        const task = taskOf(admission?.goal)
         if (!task) continue
-        found.push({ id: row.childRunId, task, status: status as Status, startedAt: run.createdAt, updatedAt: run.updatedAt, messageId: reply.assistantMessageId })
+        const persona = admission?.persona && typeof admission.persona === 'object' ? admission.persona as { name?: unknown; role?: unknown } : null
+        found.push({
+          id: row.childRunId, task, status: status as Status, startedAt: run.createdAt, updatedAt: run.updatedAt, messageId: reply.assistantMessageId,
+          brief: String(admission?.goal).slice(0, MAX_BRIEF_LENGTH),
+          ...(typeof persona?.name === 'string' && persona.name ? { name: persona.name } : {}),
+          ...(typeof persona?.role === 'string' && persona.role ? { role: persona.role } : {}),
+        })
       }
       out.push(...found.sort((a, b) => b.startedAt - a.startedAt))
       if (out.length >= MAX_SUBAGENTS) break

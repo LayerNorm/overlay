@@ -1145,6 +1145,7 @@ export const webApiExcludedRouteDefinitions = [
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/checkout', reason: 'Workspace billing checkout; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/portal', reason: 'Workspace billing portal; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/start-plan', reason: 'Takes no body. Ends a free trial and charges the saved card; protected by workspace owner/admin authorization.' },
+  { routePath: '/api/v1/workspaces/[workspaceId]/billing/apple', reason: 'App Store plans and purchases for the iPhone app; boundary definition pending. Protected by workspace authorization, and purchases are checked against Apple\'s signed transaction.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/top-ups', reason: 'Workspace billing top-ups; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/verify', reason: 'Workspace billing verification; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/workspaces/[workspaceId]/billing/preview-plan', reason: 'PR-preview-only test plan for QA; 404 on every other deployment. Protected by workspace owner/admin authorization.' },
