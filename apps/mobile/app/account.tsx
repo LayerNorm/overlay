@@ -95,9 +95,10 @@ export default function AccountSheet(): React.ReactElement {
                   onPress={() => {
                     if (item.id === workspace.activeWorkspaceId || workspace.isSwitching) return
                     setPendingId(item.id)
+                    // Close straight away: the app stays usable while the new workspace loads behind the sheet.
+                    if (router.canDismiss()) router.dismiss()
                     void workspace
                       .switchWorkspace(item.id)
-                      .then(() => { if (router.canDismiss()) router.dismiss() })
                       .catch(() => Alert.alert('Could not switch workspace', 'Check your connection and try again.'))
                       .finally(() => setPendingId(null))
                   }}

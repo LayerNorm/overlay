@@ -1,5 +1,6 @@
 import { logger } from '@/server/observability/logger'
 import { BillingPayerResolutionError } from '@/server/billing/BillingPayerResolver'
+import { createUnsubscribedEntitlements } from '@overlay/billing'
 import { NextRequest, NextResponse } from 'next/server'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import {
@@ -57,8 +58,9 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
     const serverSecret = getInternalApiSecret()
     const browserSession = await getOverlaySession(request)
     const serverContext = getOverlayServerContext()
-    // A workspace whose billing wallet is not set up yet still opens; it just
-    // has no entitlements, as the subscription and model-catalog routes do.
+    // A workspace whose billing wallet is not set up yet still opens, on the free
+    // plan's entitlements: apps then lock paid models and media and offer a plan,
+    // instead of letting a request fail on the server.
     const billingPayer = await serverContext.billingPayerResolver.resolve({
       userId: auth.userId,
       workspaceId: context.workspace.workspace.id,
@@ -67,7 +69,7 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
       throw error
     })
     const entitlementsPromise: Promise<Entitlements | null> = billingPayer === null
-      ? Promise.resolve(null)
+      ? Promise.resolve(createUnsubscribedEntitlements())
       : billingPayer.scope === 'workspace'
       ? Promise.all([
           serverContext.appData.repositories.billing.getBillingAccountEntitlementsByServer({

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useAgentEyes } from '../../hooks/useAgentEyes'
 import { Stack } from 'expo-router'
@@ -38,10 +38,19 @@ export function EmptyPersonalChat({ theme, onSuggest }: { theme: Theme; onSugges
   const eyes = useAgentEyes(true)
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18, paddingHorizontal: 24 }}>
-        <OverlayMark size={56} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
-        <T style={{ fontSize: 26, letterSpacing: -0.6, color: theme.foreground, fontFamily: 'GeistMedium' }}>What’s on your mind?</T>
-      </View>
+      {/* Dragging down, or tapping, the empty space closes the keyboard, as in Messages. */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 18, paddingHorizontal: 24 }}
+        keyboardDismissMode="on-drag"
+        alwaysBounceVertical
+        showsVerticalScrollIndicator={false}
+      >
+        <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ alignItems: 'center', gap: 18 }}>
+          <OverlayMark size={56} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
+          <T style={{ fontSize: 26, letterSpacing: -0.6, color: theme.foreground, fontFamily: 'GeistMedium' }}>What’s on your mind?</T>
+        </Pressable>
+      </ScrollView>
       <ScrollView
         horizontal
         style={{ flexGrow: 0 }}

@@ -62,7 +62,8 @@ function session(userId, version) {
   return {
     accessToken: `access-${userId}-${version}`,
     refreshToken: `refresh-${userId}-${version}`,
-    expiresAt: Date.now() + 3_600_000,
+    // Inside the app's renewal window, so launch and foreground renewal actually refresh (fresh tokens are reused).
+    expiresAt: Date.now() + 60_000,
     user: { id: userId, email: `${userId}@example.test` },
   }
 }
@@ -156,6 +157,7 @@ Module._load = function loadProviderTestDependencies(request, parent, isMain) {
     const mocks = {
       '../services/bootstrapService': bootstrapService,
       '../services/settingsService': settingsService,
+      '../services/appApi': { getRequestWorkspaceId: () => null },
     }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
@@ -417,7 +419,8 @@ test('cold restore keeps auth loading and Convex-equivalent readiness blocking u
   }
 })
 
-test('explicit AppSession workspace refresh still gates and remounts screen content after bootstrap', async () => {
+// Remounting every screen on a workspace switch left them blank until each reloaded, so the open shell stays mounted.
+test('explicit AppSession workspace refresh keeps screen content mounted while the new bootstrap loads', async () => {
   const renderer = await mountReadyStack()
   const initialMountId = state.pickerProbe.mountId
   try {
@@ -426,16 +429,18 @@ test('explicit AppSession workspace refresh still gates and remounts screen cont
     await act(async () => { await tick() })
     await act(async () => { await waitFor(() => state.bootstrapRequests.length === 1, 'explicit bootstrap request') })
     const request = state.bootstrapRequests[0]
-    assert.equal(state.appSessionView.isInitialized, false)
-    assert.equal(state.activePickerMounts.has(initialMountId), false)
+    assert.equal(state.appSessionView.isInitialized, true)
+    assert.equal(state.appSessionView.isRefreshing, true)
+    assert.equal(state.activePickerMounts.has(initialMountId), true)
 
     await act(async () => {
       request.resolve({ user: session('user-a', 'workspace-refresh').user })
       await tick()
     })
     assert.equal(state.appSessionView.isInitialized, true)
-    assert.equal(state.pickerMounts, 2)
-    assert.notEqual(state.pickerProbe.mountId, initialMountId)
+    assert.equal(state.appSessionView.isRefreshing, false)
+    assert.equal(state.pickerMounts, 1)
+    assert.equal(state.pickerProbe.mountId, initialMountId)
   } finally {
     await act(async () => renderer.unmount())
   }

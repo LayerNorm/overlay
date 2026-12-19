@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { Image } from 'expo-image'
 import { useTheme } from '../../hooks/useTheme'
+import { useAppSession } from '../../contexts/AppSessionContext'
 import { AUTH_BASE_URL } from '../../services/appConfig'
 import {
   buyAppStorePlan,
@@ -31,21 +33,33 @@ const REASON_COPY: Record<NonNullable<AppStorePlanState['reason']>, string> = {
 }
 
 /**
- * Plans for the current workspace, sold through Apple In-App Purchase. A purchase funds the workspace exactly like a
- * plan bought on the web; Apple bills it, and it is changed or canceled in the App Store.
+ * Opens the plans screen for a workspace. Plans are a native sheet route (`/plans`), not a React Native Modal: a Modal
+ * opened right after another sheet closed could fail to show, so "Choose a plan" sometimes took several taps.
  */
-export function AppStorePlansSheet({
-  visible,
+export function useOpenPlans() {
+  const router = useRouter()
+  return useCallback((workspaceId: string | null | undefined, workspaceName?: string) => {
+    if (!workspaceId) return
+    router.push({ pathname: '/plans', params: { workspaceId, ...(workspaceName ? { workspaceName } : {}) } })
+  }, [router])
+}
+
+/**
+ * Plans for a workspace, sold through Apple In-App Purchase. A purchase funds the workspace exactly like a plan bought
+ * on the web; Apple bills it, and it is changed or canceled in the App Store. Shown by the `/plans` sheet route.
+ */
+export function AppStorePlans({
   workspaceId,
   workspaceName,
   onClose,
 }: {
-  visible: boolean
   workspaceId: string | null
   workspaceName?: string
   onClose: () => void
 }) {
   const { theme, isDark } = useTheme()
+  // A new plan changes which models and features this workspace has: reload them so nothing stays locked.
+  const { refresh: refreshSession } = useAppSession()
   const [state, setState] = useState<AppStorePlanState | null>(null)
   const [products, setProducts] = useState<AppStorePlanProduct[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -58,7 +72,8 @@ export function AppStorePlansSheet({
     try {
       const result = await loadAppStorePlans(workspaceId)
       // A purchase Overlay hasn't applied yet (for example the app closed mid-purchase) is applied now.
-      if (result.state.canPurchase) await restoreAppStorePlans(workspaceId, { quiet: true }).catch(() => false)
+      const restored = result.state.canPurchase ? await restoreAppStorePlans(workspaceId, { quiet: true }).catch(() => false) : false
+      if (restored) void refreshSession({ forceRefresh: true })
       const refreshed = result.state.canPurchase ? await loadAppStorePlans(workspaceId) : result
       setState(refreshed.state)
       setProducts(refreshed.products)
@@ -70,17 +85,11 @@ export function AppStorePlansSheet({
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Plans couldn’t be loaded.')
     }
-  }, [workspaceId])
+  }, [workspaceId, refreshSession])
 
   useEffect(() => {
-    if (visible) void load()
-    else {
-      setState(null)
-      setProducts([])
-      setSelected(null)
-      setBusy(null)
-    }
-  }, [visible, load])
+    void load()
+  }, [load])
 
   const product = products.find((item) => item.id === selected) ?? null
   const isCurrent = Boolean(product && state?.currentTier === product.tier)
@@ -91,6 +100,7 @@ export function AppStorePlansSheet({
     setError(null)
     try {
       await buyAppStorePlan(workspaceId, product.id, state.appAccountToken)
+      void refreshSession({ forceRefresh: true })
       onClose()
       Alert.alert(`${TIER_COPY[product.tier].name} is active`, 'This workspace’s monthly credit is ready to use.')
     } catch (reason) {
@@ -106,6 +116,7 @@ export function AppStorePlansSheet({
     setError(null)
     try {
       const active = await restoreAppStorePlans(workspaceId)
+      if (active) void refreshSession({ forceRefresh: true })
       await load()
       Alert.alert(active ? 'Purchases restored' : 'Nothing to restore', active
         ? 'Your App Store plan is active for this workspace.'
@@ -121,7 +132,6 @@ export function AppStorePlansSheet({
   const buttonText = isDark ? theme.foreground : theme.background
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: theme.background }}>
         <View style={{ flexDirection: 'row', padding: 16 }}>
           <Pressable
@@ -228,7 +238,6 @@ export function AppStorePlansSheet({
           ) : null}
         </ScrollView>
       </View>
-    </Modal>
   )
 }
 

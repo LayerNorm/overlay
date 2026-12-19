@@ -22,12 +22,13 @@ import {
   startFirstTask,
 } from '../../services/onboardingService'
 import { OverlayMark } from '../shell/Brand'
-import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { useOpenPlans } from '../billing/AppStorePlans'
+import { useFocusEffect } from 'expo-router'
 
 /**
  * Setup on iPhone: Overlay asks the same questions as the web's guided conversation, one at a time, then helps
  * start a first task. Answers go to the server session, which also writes them into Overlay's thread. A workspace
- * without a plan subscribes through the App Store (`AppStorePlansSheet`), never Stripe checkout.
+ * without a plan subscribes through the App Store (the `/plans` sheet), never Stripe checkout.
  */
 export function OnboardingSetup({
   initial,
@@ -54,7 +55,15 @@ export function OnboardingSetup({
   const [error, setError] = useState<string | null>(null)
   const [billing, setBilling] = useState<WorkspaceBillingSummaryResponse | null>(null)
   const [billingNonce, setBillingNonce] = useState(0)
-  const [plansOpen, setPlansOpen] = useState(false)
+  const openPlans = useOpenPlans()
+  // Coming back from the plans sheet reloads billing, so a new plan shows straight away.
+  const plansOpened = useRef(false)
+  useFocusEffect(useCallback(() => {
+    if (!plansOpened.current) return
+    plansOpened.current = false
+    setBilling(null)
+    setBillingNonce((value) => value + 1)
+  }, []))
   const [requested, setRequested] = useState(false)
 
   const view = { ...session, taskDraft: editingTask ? undefined : session.taskDraft }
@@ -142,7 +151,8 @@ export function OnboardingSetup({
   const choosePlan = () => void perform(async () => {
     // Save the draft as a task first, so it is there whatever happens in the App Store.
     await prepareFirstTask(session, apply)
-    setPlansOpen(true)
+    plansOpened.current = true
+    openPlans(session.workspaceId, workspaceName)
   })
   const askAdmin = () => void perform(async () => {
     await prepareFirstTask(session, apply)
@@ -262,16 +272,6 @@ export function OnboardingSetup({
           <View style={{ height: insets.bottom + 8 }} />
         )}
       </View>
-      <AppStorePlansSheet
-        visible={plansOpen}
-        workspaceId={session.workspaceId}
-        workspaceName={workspaceName}
-        onClose={() => {
-          setPlansOpen(false)
-          setBilling(null)
-          setBillingNonce((value) => value + 1)
-        }}
-      />
     </KeyboardAvoidingView>
   )
 }

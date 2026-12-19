@@ -35,7 +35,7 @@ export function RoomMessageMenu({
   const { width } = useWindowDimensions()
   if (deleted) return children
   return (
-    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'}>
+    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">
       <ContextMenu>
         <ContextMenu.Items>
           {failed ? (

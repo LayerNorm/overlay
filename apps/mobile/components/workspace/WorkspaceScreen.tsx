@@ -81,7 +81,7 @@ import {
 } from '../../services/workspaceManagementService'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
-import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { useOpenPlans } from '../billing/AppStorePlans'
 import { agentModelName } from '../../lib/agentModelName'
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
@@ -274,14 +274,11 @@ function WorkspaceHome() {
     api.billing.browse.workspaceSummary,
     ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
   )
-  const [plansOpen, setPlansOpen] = useState(false)
+  const openPlans = useOpenPlans()
   const subscription = billing.data?.subscription
   const livePlan = subscription?.planKind === 'paid' && subscription.status !== 'canceled'
   const planName = livePlan ? (subscription?.planTier === 'teams' ? 'Teams' : 'Personal') : 'No plan'
   const manager = role === 'owner' || role === 'admin'
-  const canUpgrade = billing.data !== undefined
-    && (!livePlan || (subscription?.billedBy === 'app_store' && subscription.planTier !== 'teams'))
-    && manager
 
   const confirmArchive = () =>
     setConfirmation({
@@ -316,43 +313,26 @@ function WorkspaceHome() {
           </HStack>
         </Section>
       ) : null}
+      {/* Every row is there from the first frame (values fill in), so nothing moves under a finger while it loads. */}
       <Section>
-        {role ? (
-          <LabeledContent label="Your role">
-            <Text>{sentence(role)}</Text>
-          </LabeledContent>
-        ) : null}
-        {memberCount !== undefined ? (
-          <LabeledContent label="Members">
-            <Text>{String(memberCount)}</Text>
-          </LabeledContent>
-        ) : null}
-        {isOrganization && billing.data !== undefined ? (
-          <LabeledContent label="Plan">
-            <Text>{planName}</Text>
-          </LabeledContent>
-        ) : null}
-        {canUpgrade && livePlan ? (
-          <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
-            <RowLabel icon="arrow.up.circle" title="Upgrade to Teams" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
-          </Button>
+        <LabeledContent label="Your role">
+          <Text>{role ? sentence(role) : ' '}</Text>
+        </LabeledContent>
+        <LabeledContent label="Members">
+          <Text>{memberCount !== undefined ? String(memberCount) : ' '}</Text>
+        </LabeledContent>
+        {isOrganization ? (
+          manager ? (
+            <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
+              <RowLabel title="Plan" trailing={<HStack spacing={8}><Text modifiers={[secondary]}>{billing.data !== undefined ? planName : ' '}</Text><Symbol systemName="chevron.right" size={13} modifiers={[secondary]} /></HStack>} />
+            </Button>
+          ) : (
+            <LabeledContent label="Plan">
+              <Text>{billing.data !== undefined ? planName : ' '}</Text>
+            </LabeledContent>
+          )
         ) : null}
       </Section>
-      {/* A new team workspace's first steps, until it has a plan and other people. */}
-      {isOrganization && manager && billing.data !== undefined && (!livePlan || (memberCount ?? 0) <= 1) ? (
-        <Section title="Get started">
-          {!livePlan ? (
-            <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
-              <RowLabel icon="creditcard" title="Choose a plan" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
-            </Button>
-          ) : null}
-          {(memberCount ?? 0) <= 1 ? (
-            <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })} modifiers={rowButton}>
-              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
-            </Button>
-          ) : null}
-        </Section>
-      ) : null}
       <Section>
         {SECTIONS.slice(0, 4).map((section) => (
           <Button key={section.key} onPress={() => open(section.key)} modifiers={rowButton}>
@@ -367,17 +347,26 @@ function WorkspaceHome() {
           </Button>
         ))}
       </Section>
+      {/* A new team workspace's first steps, until it has a plan and other people. Below the menu, so it never pushes rows down when it appears. */}
+      {isOrganization && manager && billing.data !== undefined && (!livePlan || (memberCount ?? 0) <= 1) ? (
+        <Section title="Get started">
+          {!livePlan ? (
+            <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
+              <RowLabel icon="creditcard" title="Choose a plan" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            </Button>
+          ) : null}
+          {(memberCount ?? 0) <= 1 ? (
+            <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })} modifiers={rowButton}>
+              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            </Button>
+          ) : null}
+        </Section>
+      ) : null}
       {isOrganization && role === 'owner' ? (
         <Section footer={<Text>Archived workspaces stop accepting new work.</Text>}>
           <Button role="destructive" label="Archive workspace" onPress={confirmArchive} />
         </Section>
       ) : null}
-      <AppStorePlansSheet
-        visible={plansOpen}
-        workspaceId={activeWorkspaceId}
-        workspaceName={activeWorkspace?.name}
-        onClose={() => setPlansOpen(false)}
-      />
     </Page>
   )
 }
@@ -833,7 +822,7 @@ function BillingPage() {
     api.billing.browse.workspaceSummary,
     ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
   )
-  const [plansOpen, setPlansOpen] = useState(false)
+  const openPlans = useOpenPlans()
   if (!isOrganization) {
     return (
       <Page title="Billing">
@@ -851,7 +840,7 @@ function BillingPage() {
   const livePlan = data?.subscription.planKind === 'paid' && data.subscription.status !== 'canceled'
   // A new workspace has no billing record yet (null): it can still choose a plan.
   const plansRow = data !== undefined && (appStore || !livePlan) ? (
-    <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
+    <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
       <RowLabel icon="creditcard" title={appStore ? 'Change plan' : 'Choose a plan'} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
     </Button>
   ) : null
@@ -902,12 +891,6 @@ function BillingPage() {
           </Section>
         </>
       )}
-      <AppStorePlansSheet
-        visible={plansOpen}
-        workspaceId={activeWorkspaceId}
-        workspaceName={activeWorkspace?.name}
-        onClose={() => setPlansOpen(false)}
-      />
     </Page>
   )
 }

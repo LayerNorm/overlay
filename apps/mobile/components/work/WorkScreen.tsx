@@ -18,8 +18,9 @@ import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
 import { moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 import { workError } from './WorkForms'
-import { SkeletonRows, TranscriptSkeleton } from '../ui/Skeleton'
-import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { TranscriptSkeleton, WorkListSkeleton } from '../ui/Skeleton'
+import { NativeSegmented } from '../navigation/NativeSegmented'
+import { useOpenPlans } from '../billing/AppStorePlans'
 
 export function WorkScreen({ id }: { id?: string }) {
   const { activeWorkspaceId } = useWorkspace()
@@ -35,7 +36,7 @@ export function WorkScreen({ id }: { id?: string }) {
 function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: string }) {
   const { theme, isDark } = useTheme()
   const { user } = useAuth()
-  const { activeWorkspace } = useWorkspace()
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace()
   const router = useRouter()
   // Work follows the app's Workspace | Personal mode.
   const { mode: view } = useMode()
@@ -69,7 +70,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
     }
   }
   const back = () => router.dismissTo('/(tabs)/work')
-  const [plansOpen, setPlansOpen] = useState(false)
+  const openPlans = useOpenPlans()
   const newTask = () => {
     // Shared workspace tasks are part of the Teams plan: say so and offer the plans instead of hiding the button.
     if (view !== 'personal' && !data.context?.canCreateInWorkspace) {
@@ -80,7 +81,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           ? 'Upgrade this workspace to Teams to hand work to your people and agents together. You can still add tasks in Personal.'
           : 'Ask a workspace owner to upgrade to Teams. You can still add tasks in Personal.',
         owner
-          ? [{ text: 'Not now', style: 'cancel' }, { text: 'See plans', isPreferred: true, onPress: () => setPlansOpen(true) }]
+          ? [{ text: 'Not now', style: 'cancel' }, { text: 'See plans', isPreferred: true, onPress: () => openPlans(activeWorkspaceId, activeWorkspace?.name) }]
           : [{ text: 'OK' }],
       )
       return
@@ -184,9 +185,19 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           />
         </ScrollView>
       ) : !data.items || !data.context || (id && data.item === undefined) ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false} contentContainerStyle={{ padding: 20 }}>
-          {id ? <TranscriptSkeleton style={{ justifyContent: 'flex-start' }} /> : <SkeletonRows rows={8} avatar />}
-        </ScrollView>
+        id ? (
+          <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false} contentContainerStyle={{ padding: 20 }}>
+            <TranscriptSkeleton style={{ justifyContent: 'flex-start' }} />
+          </ScrollView>
+        ) : (
+          // The real tabs over task-shaped rows, so nothing moves when the list arrives.
+          <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
+            <View style={{ paddingTop: 4, paddingBottom: 4, paddingHorizontal: 16 }} pointerEvents="none">
+              <NativeSegmented value="needs-you" onChange={() => {}} options={[{ label: 'Needs you', value: 'needs-you' }, { label: 'Everything', value: 'all' }]} />
+            </View>
+            <WorkListSkeleton />
+          </ScrollView>
+        )
       ) : id && data.item ? (
         <WorkDetailView
           item={data.item}
@@ -239,12 +250,6 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
         />
       )}
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
-      <AppStorePlansSheet
-        visible={plansOpen}
-        workspaceId={workspaceId}
-        workspaceName={activeWorkspace?.name}
-        onClose={() => setPlansOpen(false)}
-      />
     </View>
   )
 }

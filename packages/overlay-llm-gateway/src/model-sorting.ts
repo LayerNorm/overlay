@@ -20,6 +20,14 @@ const ACT_MODEL_FALLBACK_PRIORITY: readonly string[] = [
   'minimax/minimax-m2.7',
 ]
 
+/** The text models every model menu lists under Recommended. Kept in sync with the web app's `src/shared/ai/gateway/model-data.ts`. */
+export const DEFAULT_CURATED_CHAT_MODEL_IDS = [
+  'minimax/minimax-m3',
+  'minimax/minimax-m3.1-flash',
+  'alibaba/qwen3.8-max',
+  'alibaba/qwen3.8-flash',
+] as const
+
 /**
  * Highest quality first — used for model sorting.
  * Kept in sync with the web app's `src/shared/ai/gateway/model-data.ts`.

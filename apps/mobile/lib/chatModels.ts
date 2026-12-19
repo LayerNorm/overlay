@@ -1,5 +1,6 @@
 import type { ChatModel } from '@overlay/app-core'
 import { CHAT_MODEL_QUALITY_PRIORITY } from '../../../packages/overlay-llm-gateway/src/model-sorting'
+import { canonicalLogoProvider, PROVIDER_MARKS } from '../../../packages/overlay-ui/src/components/ui/provider-marks'
 
 export type ModelItem = Pick<ChatModel, 'id' | 'name' | 'provider'> & Partial<ChatModel>
 
@@ -23,8 +24,11 @@ export function modelSections<T extends ModelItem>(models: readonly T[], favorit
   return sections
 }
 
+/** Provider names as web shows them, falling back to the name on the provider's mark. */
 export function providerLabel(provider: string) {
-  return ({ openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google', xai: 'xAI', spacexai: 'xAI', moonshotai: 'Moonshot', 'z-ai': 'Z.ai', zai: 'Z.ai', alibaba: 'Alibaba', deepseek: 'DeepSeek', minimax: 'MiniMax' } as Record<string, string>)[provider] ?? provider.charAt(0).toUpperCase() + provider.slice(1)
+  return ({ openai: 'OpenAI', anthropic: 'Anthropic', google: 'Google', xai: 'xAI', spacexai: 'xAI', moonshotai: 'Moonshot AI', 'z-ai': 'Z.ai', zai: 'Z.ai', alibaba: 'Alibaba', qwen: 'Alibaba', deepseek: 'DeepSeek', minimax: 'MiniMax', klingai: 'Kling AI' } as Record<string, string>)[provider]
+    ?? PROVIDER_MARKS[canonicalLogoProvider(provider)]?.label
+    ?? provider.replace(/[-_]/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 export function resolveAutoModel(models: readonly ChatModel[], preferred?: string) {

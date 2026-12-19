@@ -265,6 +265,7 @@ function RootLayoutNav(): React.ReactElement {
             sheetCornerRadius: 28,
           }}
         />
+        <Stack.Screen name="plans" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen
           name="account"
           options={{

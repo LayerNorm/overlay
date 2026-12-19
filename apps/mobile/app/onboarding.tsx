@@ -27,18 +27,16 @@ export default function OnboardingScreen(): React.ReactElement {
   const { theme } = useTheme()
   const { user } = useAuth()
   const { activeWorkspaceId, activeWorkspace } = useWorkspace()
-  const [state, setState] = useState<State>({ kind: 'loading' })
+  const [loaded, setState] = useState<State>({ kind: 'loading' })
+  // With no workspace there is nothing to set up, so the short tour shows straight away.
+  const state: State = activeWorkspaceId ? loaded : { kind: 'tour' }
   const [intro, setIntro] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const userId = user?.id
 
   useEffect(() => {
-    if (!activeWorkspaceId) {
-      setState({ kind: 'tour' })
-      return
-    }
+    if (!activeWorkspaceId) return
     let active = true
-    setState({ kind: 'loading' })
     void (async () => {
       const current = await requestOnboarding(activeWorkspaceId)
       if (current.completed) {
@@ -60,6 +58,7 @@ export default function OnboardingScreen(): React.ReactElement {
     })
     return () => {
       active = false
+      setState({ kind: 'loading' })
     }
   }, [activeWorkspaceId, attempt, userId])
 

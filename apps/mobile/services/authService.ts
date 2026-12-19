@@ -452,6 +452,21 @@ export async function consumeTransferToken(token: string): Promise<AuthSession> 
   }
 }
 
+/** A session whose access token is still good for this long is used as is: opening or returning to the app doesn't refresh it. */
+const STILL_FRESH_MS = 2 * 60 * 1000
+
+export function isSessionFresh(session: AuthSession, now = Date.now()): boolean {
+  return typeof session.expiresAt === 'number' && session.expiresAt > now + STILL_FRESH_MS
+}
+
+/**
+ * Refreshes only when the access token is about to expire. Refreshing on every launch and every return to the app
+ * hit the sign-in server's rate limit for people who switch apps often, which left them signed out of live data.
+ */
+export function refreshAuthSessionIfNeeded(session: AuthSession): Promise<AuthSession> {
+  return isSessionFresh(session) ? Promise.resolve(session) : refreshAuthSession(session)
+}
+
 const refreshFlights = new Map<string, Promise<AuthSession>>()
 
 export function refreshAuthSession(session: AuthSession): Promise<AuthSession> {
@@ -481,7 +496,7 @@ async function requestRefreshedAuthSession(session: AuthSession): Promise<AuthSe
   const data = (await response.json().catch(() => ({}))) as NativeRefreshResponse
 
   if (!response.ok || !data.session) {
-    console.error('[Auth] refreshAuthSession: failed -', data.error ?? `status ${response.status}`)
+    console.warn('[Auth] refreshAuthSession: failed -', data.error ?? `status ${response.status}`)
     throw new Error(data.error || `Session refresh failed with status ${response.status}`)
   }
 

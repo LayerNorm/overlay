@@ -322,10 +322,8 @@ function DrawerContent({
   const [unreadActivityCount, setUnreadActivityCount] = useState(0)
 
   useEffect(() => {
-    setUnreadByConversation({})
-    setUnreadActivityCount(0)
     if (!nativeReady || !activeWorkspaceId) return
-    return subscribeNotifications(items => {
+    const unsubscribe = subscribeNotifications(items => {
       const counts: Record<string, number> = {}
       for (const item of items) {
         if (item.readAt || !item.conversationId) continue
@@ -334,12 +332,21 @@ function DrawerContent({
       setUnreadByConversation(counts)
       setUnreadActivityCount(items.filter(item => !item.readAt).length)
     })
+    // Clear on the way out so another workspace never shows this one's counts.
+    return () => {
+      unsubscribe()
+      setUnreadByConversation({})
+      setUnreadActivityCount(0)
+    }
   }, [nativeReady, activeWorkspaceId])
 
   useEffect(() => {
-    setCollabChats([])
     if (!nativeReady || !activeWorkspaceId || chatFilter === 'personal') return
-    return subscribeChats(chatFilter, setCollabChats)
+    const unsubscribe = subscribeChats(chatFilter, setCollabChats)
+    return () => {
+      unsubscribe()
+      setCollabChats([])
+    }
   }, [nativeReady, activeWorkspaceId, chatFilter])
 
   const handleChatsChanged = useCallback(

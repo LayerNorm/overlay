@@ -304,6 +304,8 @@ function restore(globals) {
     return message.toLowerCase().includes('invalid') || message.toLowerCase().includes('expired')
   })
   const action = load(`exports.restore = ${callback}`, {}, {
+    // Restore refreshes only when the stored token is near expiry; these sessions carry no expiry, so it always refreshes.
+    refreshAuthSessionIfNeeded: globals.refreshAuthSessionIfNeeded ?? globals.refreshAuthSession,
     ...globals,
     authGenerationRef,
     saveRefreshedAuthSessionIfCurrent,

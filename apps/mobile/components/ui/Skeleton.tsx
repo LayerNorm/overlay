@@ -103,6 +103,28 @@ export function TranscriptSkeleton({ style }: { style?: StyleProp<ViewStyle> }) 
   )
 }
 
+/** The Work list loading: a status label, then task rows with the same ring, gutters and height as a loaded task. */
+export function WorkListSkeleton({ rows = 6 }: { rows?: number }) {
+  const { theme } = useTheme()
+  return (
+    <SkeletonGroup>
+      <View style={{ paddingHorizontal: 18, paddingTop: 20, paddingBottom: 8, height: 44, justifyContent: 'flex-end' }}>
+        <Skeleton width={64} height={11} radius={5} />
+      </View>
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14 }}>
+          <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: theme.surfaceMuted }} />
+          <View style={{ flex: 1 }}>
+            <Skeleton width={WIDTHS[index % WIDTHS.length]} height={13} />
+          </View>
+          {/* The assignee circle's room, which sets a loaded row's height. */}
+          <View style={{ width: 24, height: 24 }} />
+        </View>
+      ))}
+    </SkeletonGroup>
+  )
+}
+
 /** Cards in a list (agents directory, work items). */
 export function CardSkeleton({ cards = 4 }: { cards?: number }) {
   return (

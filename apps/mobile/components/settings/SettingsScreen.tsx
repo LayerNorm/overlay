@@ -38,7 +38,7 @@ import { SETTINGS_PAGES, SettingsView, type SettingsPage } from './SettingsViews
 import { SETTINGS_EDITORS, SettingsEditorScreen, WebhooksList, type SettingsEditor } from './SettingsEditors'
 import { accountPhotoSource } from '../../lib/settingsPhoto'
 import { syncPushRegistration } from '../../services/pushRegistrationService'
-import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { useOpenPlans } from '../billing/AppStorePlans'
 
 export default function SettingsScreen() {
   const { activeWorkspaceId } = useWorkspace()
@@ -102,7 +102,7 @@ function SettingsScope() {
   const [voiceEnabled, setVoiceEnabled] = useState(false)
   const [historyCount, setHistoryCount] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [plansOpen, setPlansOpen] = useState(false)
+  const openPlans = useOpenPlans()
   const [error, setError] = useState<string | null>(null)
   const alive = useRef(true)
   const working = useRef(false)
@@ -369,14 +369,8 @@ function SettingsScope() {
             if (mode) void run(() => setAppearanceMode(mode))
           },
           permission: requestPermission,
-          plans: () => setPlansOpen(true),
+          plans: () => openPlans(workspaceId, activeWorkspace?.name),
         }}
-      />
-      <AppStorePlansSheet
-        visible={plansOpen}
-        workspaceId={workspaceId}
-        workspaceName={activeWorkspace?.name}
-        onClose={() => setPlansOpen(false)}
       />
     </>
   )

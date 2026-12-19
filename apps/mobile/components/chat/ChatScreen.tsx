@@ -77,8 +77,7 @@ import { FeatureGate } from '../ui/FeatureGate'
 import { useDrawer } from '../../contexts/DrawerContext'
 import { FloatingSearchBar } from '../ui/FloatingSearchBar'
 import { useAppSession } from '../../contexts/AppSessionContext'
-import { UpgradePrompt } from '../auth/UpgradePrompt'
-import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { useOpenPlans } from '../billing/AppStorePlans'
 import { useAuth } from '../../contexts/AuthContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -351,7 +350,7 @@ function ChatScreenOwner({
   const { favoriteIds, toggleFavorite } = useFavoriteModels(user?.id)
   const [autoSelected, setAutoSelected] = useState(true)
   const nativeReady = useNativeDataReady()
-  const { activeWorkspaceId } = useWorkspace()
+  const { activeWorkspaceId, activeWorkspace } = useWorkspace()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
   const keyboardVisible = useComposerKeyboardVisible()
@@ -368,8 +367,24 @@ function ChatScreenOwner({
   const [isSending, setIsSending] = useState(false)
   const [history, setHistory] = useState<ChatMeta[]>([])
   const [modelPickerVisible, setModelPickerVisible] = useState(false)
-  const [upgradeVisible, setUpgradeVisible] = useState(false)
-  const [plansVisible, setPlansVisible] = useState(false)
+  const openPlans = useOpenPlans()
+  // Without a paid plan, premium models and image and video generation are locked (the server enforces the same).
+  const needsPlan = entitlements ? (entitlements.planKind ? entitlements.planKind !== 'paid' : entitlements.tier === 'free') : false
+  /** A native alert, never a custom modal: it always shows, and See plans opens the plans sheet on the first tap. */
+  const askForPlan = useCallback((what: 'model' | 'image' | 'video', fromPicker = false) => {
+    const copy = what === 'model'
+      ? { title: 'This model needs a plan', message: 'Free models are always available. Choose a plan to use every model.' }
+      : { title: `${what === 'image' ? 'Images' : 'Videos'} need a plan`, message: `Choose a plan for this workspace to create ${what === 'image' ? 'images' : 'videos'}.` }
+    Alert.alert(copy.title, copy.message, [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'See plans', isPreferred: true, onPress: () => {
+        if (!fromPicker) { openPlans(activeWorkspaceId, activeWorkspace?.name); return }
+        setModelPickerVisible(false)
+        // Let the model sheet finish closing so the plans sheet can open over the chat.
+        setTimeout(() => openPlans(activeWorkspaceId, activeWorkspace?.name), 450)
+      } },
+    ])
+  }, [activeWorkspace?.name, activeWorkspaceId, openPlans])
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocument[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
 
@@ -1561,6 +1576,7 @@ function ChatScreenOwner({
         return
       }
       if (!inputValue.trim() && !imageBase64) return
+      if (needsPlan) { askForPlan(kind); return }
 
       const operation = beginOperation('media-send', activeChat.id, false)
       const mediaWorkspaceId = operation.workspaceId
@@ -1753,6 +1769,8 @@ function ChatScreenOwner({
       }
     },
     [
+      needsPlan,
+      askForPlan,
       ensureServerConversation,
       adoptServerConversation,
       beginOperation,
@@ -2436,27 +2454,19 @@ function ChatScreenOwner({
         </KeyboardAvoidingView>
 
       <NativePageSheet title="Choose a model" visible={modelPickerVisible} onClose={() => setModelPickerVisible(false)}>
-        <ModelPicker fill theme={theme} models={sortedModels} imageModels={imageModels} videoModels={videoModels} selectedId={generationKind === 'image' ? selectedImageModelId ?? undefined : generationKind === 'video' ? selectedVideoModelId ?? undefined : selectedModel?.id} favoriteIds={favoriteIds} onFavorite={toggleFavorite} autoSelected={autoSelected} mode={generationKind ?? 'text'} isLocked={model => entitlements?.tier === 'free' && (model.cost ?? 0) > 0} onAuto={() => {
-          const model = resolveAutoModel(availableModels.filter(model => entitlements?.tier !== 'free' || model.cost === 0), uiSettings.defaultActModelId)
+        <ModelPicker fill theme={theme} models={sortedModels} imageModels={imageModels} videoModels={videoModels} selectedId={generationKind === 'image' ? selectedImageModelId ?? undefined : generationKind === 'video' ? selectedVideoModelId ?? undefined : selectedModel?.id} favoriteIds={favoriteIds} onFavorite={toggleFavorite} autoSelected={autoSelected} mode={generationKind ?? 'text'} isLocked={model => needsPlan && ((model.cost ?? 0) > 0 || imageModels.some(item => item.id === model.id) || videoModels.some(item => item.id === model.id))} onAuto={() => {
+          const model = resolveAutoModel(availableModels.filter(model => !needsPlan || model.cost === 0), uiSettings.defaultActModelId)
           if (!model) { setModelPickerVisible(false); setAttachmentError('No text model is available on this account.'); return }
           if (model) { setGenerationKind(null); setAutoSelected(true); void handleModelSelect(model).catch(error => setAttachmentError(userSafeTransportError(error, 'Could not select this model.'))) }
         }} onSelect={(mode, id) => {
+          if (mode !== 'text' && needsPlan) { askForPlan(mode, true); return }
           if (mode !== 'text') { handleSelectGeneration(mode, id); setModelPickerVisible(false); return }
           const model = availableModels.find(model => model.id === id)
           if (!model) return
-          if (entitlements?.tier === 'free' && model.cost > 0) { setModelPickerVisible(false); setUpgradeVisible(true); return }
+          if (needsPlan && model.cost > 0) { askForPlan('model', true); return }
           setAutoSelected(false); setGenerationKind(null); void handleModelSelect(model).catch(error => setAttachmentError(userSafeTransportError(error, 'Could not select this model.')))
         }} />
       </NativePageSheet>
-
-
-      <UpgradePrompt
-        visible={upgradeVisible}
-        theme={theme}
-        onClose={() => setUpgradeVisible(false)}
-        onSeePlans={() => { setUpgradeVisible(false); setPlansVisible(true) }}
-      />
-      <AppStorePlansSheet visible={plansVisible} workspaceId={activeWorkspaceId} onClose={() => setPlansVisible(false)} />
 
       <ThreadSearchSheet
         open={searchOpenFor !== null && searchOpenFor === activeChatId && transcriptAuthorityActive}
