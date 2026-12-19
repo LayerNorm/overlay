@@ -2,7 +2,7 @@
 import { unstyledInput } from '@overlay/ui/control-reset'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleDot, Clock, CornerDownRight, Flag, LoaderCircle, MessageSquare, Undo2, User, UserCheck } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleDot, Clock, CornerDownRight, Flag, LoaderCircle, Mail, MessageSquare, Undo2, User, UserCheck } from 'lucide-react'
 import Link from 'next/link'
 import { AppScreenSidePanel, AppScreenSidePanelActions, AppScreenSidePanelClose, AppScreenSidePanelHeader } from '@overlay/modules-react/shell'
 import { Button, Toggle, Input, Textarea, toast } from '@overlay/ui/primitives'
@@ -15,7 +15,7 @@ import { agentThreadHref } from '@/components/layout/sidebar-nav'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { formatAgo } from '@/shared/work/activity'
-import { formatWorkStartAt } from '@/shared/work/dates'
+import { describeWorkEmailStart, formatWorkStartAt } from '@/shared/work/dates'
 import { useScopeItemActions } from '@/hooks/use-scope-item-actions'
 
 import { eligibleParents } from '../lib/work-state'
@@ -163,7 +163,14 @@ function LinkedThreadRow({ item, assignee }: { item: WorkItem; assignee: WorkPer
   if (assignee?.type !== 'agent' && !linked) return null
   let content: ReactNode
   if (linked === undefined) content = <span className="ui-skeleton-line h-3 w-40 rounded-md" aria-label="Loading thread" />
-  else if (!linked) content = <span className="text-(--muted-light)">{item.blockedBy.length ? 'Starts when dependencies finish' : 'Starts when the agent picks it up'}</span>
+  else if (!linked) {
+    content = (
+      <span className="text-(--muted-light)">
+        {item.threadId ? 'Continues in the thread it came from'
+          : item.blockedBy.length ? 'Starts when dependencies finish' : 'Starts when the agent picks it up'}
+      </span>
+    )
+  }
   else if (!linked.visible) content = <span className="text-(--muted)">In the assigner’s thread</span>
   else {
     const view = assignee?.agentVisibility === 'creator' ? 'personal' : 'workspace'
@@ -249,6 +256,13 @@ function PeekProperties({ item, editable, save }: { item: WorkItem; editable: bo
               <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => save({ startAt: null })}>Start now</Button>
             ) : null}
           </div>
+        </PropertyRow>
+      ) : null}
+      {item.startOnEmail ? (
+        <PropertyRow icon={<Mail size={13} />} label="Email">
+          <span className="block min-w-0 truncate py-1.5" data-testid="work-starts-on-email" title={describeWorkEmailStart(item.startOnEmail)}>
+            {item.startOnEmail.arrived ? `Arrived from ${item.startOnEmail.arrived.sender || 'Gmail'}, starting now` : describeWorkEmailStart(item.startOnEmail)}
+          </span>
         </PropertyRow>
       ) : null}
       {dateError ? <><span /><p role="alert" className="pb-1 text-xs text-red-600 dark:text-red-400">{dateError}</p></> : null}
