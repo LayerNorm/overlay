@@ -328,9 +328,9 @@ async function toOverlayApiError(response: Response): Promise<OverlayApiError> {
   } else if (response.status === 403 && (lower.includes('storage') || lower.includes('quota'))) {
     message = 'Not enough Overlay storage remaining.'
   } else if (response.status === 403 && (lower.includes('paid plan') || lower.includes('upgrade'))) {
-    message = 'This feature requires a paid Overlay plan.'
+    message = 'This needs a paid plan. Choose one in Settings → Billing.'
   } else if (response.status === 402 || lower.includes('budget') || lower.includes('credits')) {
-    message = 'Your Overlay budget is exhausted. Review billing on the web app.'
+    message = 'This workspace is out of credit. Choose or change its plan in Settings → Billing.'
   } else if (response.status >= 500) {
     message = raw || 'Overlay backend is temporarily unavailable.'
   } else {

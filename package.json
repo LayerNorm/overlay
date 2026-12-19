@@ -11,6 +11,7 @@
     "packages/*",
     "apps/admin",
     "apps/chrome",
+    "apps/cli",
     "apps/desktop",
     "apps/mobile"
   ],
@@ -190,6 +191,7 @@
     "@ai-sdk/react": "4.0.96",
     "@ai-sdk/workflow": "2.0.24",
     "@ai-sdk/xai": "^4.0.58",
+    "@apple/app-store-server-library": "^3.1.0",
     "@aws-sdk/client-s3": "3.1019.0",
     "@aws-sdk/client-secrets-manager": "3.1019.0",
     "@aws-sdk/client-sesv2": "^3.1106.0",

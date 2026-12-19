@@ -30,6 +30,7 @@ apps/*/.next-analyze/
 # production
 /build
 packages/*/dist/
+apps/cli/dist/
 packages/*/node_modules/
 apps/*/node_modules/
 workers/*/node_modules/

@@ -23,6 +23,10 @@ export function stripeTestClient(key, fetchImpl = fetch) {
     if (!response.ok) {
       const error = new Error(`Stripe Preview API ${response.status}`)
       error.status = response.status
+      if (response.status === 400 && response.headers?.get('idempotent-replayed') === 'true') {
+        const limit = /^You have reached the maximum of ([1-9][0-9]*) test webhook endpoints[.]$/.exec(value?.error?.message)
+        if (limit) error.replayedEndpointLimit = Number(limit[1])
+      }
       throw error
     }
     return value
@@ -107,8 +111,21 @@ export class PreviewPayments {
       ['metadata[overlayPreviewBackend]', backend.name]]
     // Replaying this exact creation recovers the original secret after a lost
     // response/persist failure, within Stripe's idempotency retention window.
-    const created = this.validate(await this.api('/webhook_endpoints', { method: 'POST', body,
-      idempotencyKey: `overlay-preview-${number}-${backend.name}` }), number, backend)
+    const key = `overlay-preview-${number}-${backend.name}`
+    const create = idempotencyKey => this.api('/webhook_endpoints', { method: 'POST', body, idempotencyKey })
+    const result = await create(key).catch(async error => {
+      // Stripe caches a rejected creation even after an endpoint slot is freed.
+      // Keep one stable recovery key so a lost write can recover the same secret.
+      if (!Number.isSafeInteger(error.replayedEndpointLimit)) throw error
+      const rows = await this.list()
+      const owned = rows.filter(row => this.owned(row, number))
+      if (existing) {
+        if (owned.length !== 1 || owned[0].id !== existing.id) throw error
+        this.validate(owned[0], number, backend)
+      } else if (owned.length || rows.length >= error.replayedEndpointLimit) throw error
+      return create(key + '-capacity-recovery')
+    })
+    const created = this.validate(result, number, backend)
     if (existing && created.id !== existing.id) {
       // The original idempotency response expired. Remove only the new duplicate;
       // never silently rotate a still-owned endpoint with an unknown secret.

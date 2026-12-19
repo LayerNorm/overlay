@@ -167,6 +167,7 @@ function emitTerminalStream(
         runId,
         executionGeneration: state.executionGeneration,
         status: state.status,
+        ...(state.usage ? { usage: state.usage } : {}),
       },
       ...(Object.keys(sourceCitations).length > 0 ? { sourceCitations } : {}),
     },

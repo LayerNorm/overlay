@@ -13,7 +13,7 @@ import { AgentCreature } from '@/components/orb/Creature'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import type { WorkspaceAgentLike } from './private-thread-types'
-import { privateTranscript } from './private-thread-view'
+import { joinedReply, privateTranscript, replyGroups } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
 import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
 import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
@@ -116,10 +116,10 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
                     <MoveStatus text={movedToComputerText({ computerName: copy.computerName, synced: true })} />
                   </>
                 ) : null}
-                {messages.map((message, index) => (
+                {replyGroups(messages).map(joinedReply).map((message, index) => (
                   <div key={`${message.id}:${index}`}>
                     {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
-                      <PrivateAgentMessage message={message} agent={agent} continues={messages[index - 1]?.role === 'assistant'}
+                      <PrivateAgentMessage message={message} agent={agent}
                         streaming={false} latest={false} onApprove={NOOP} onAnswer={NOOP} />
                     )}
                   </div>

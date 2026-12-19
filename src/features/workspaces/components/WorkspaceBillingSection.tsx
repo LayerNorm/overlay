@@ -333,7 +333,9 @@ function WalletOverview({
   const { busy, run } = billing
   // Top-ups and automatic top-ups wait for the plan's first payment.
   const trial = isWorkspaceTrial(summary.subscription)
-  const checkoutAvailable = summary.canTopUp && !trial
+  // A plan bought on iPhone is billed by Apple: it is changed or canceled there, and top-ups wait for the web plan.
+  const appStore = summary.subscription.billedBy === 'app_store'
+  const checkoutAvailable = summary.canTopUp && !trial && !appStore
 
   return (
     <>
@@ -346,7 +348,7 @@ function WalletOverview({
 
       {summary.canManage ? <WorkspaceMemberSpendCard client={client} workspaceId={workspaceId} /> : null}
 
-      {summary.autoTopUp && !trial ? (
+      {summary.autoTopUp && !trial && !appStore ? (
         <WorkspaceAutoTopUpCard
           key={`${summary.autoTopUp.enabled}:${summary.autoTopUp.amountCents}:${summary.autoTopUp.monthlyLimitCents}`}
           autoTopUp={summary.autoTopUp}
@@ -358,9 +360,9 @@ function WalletOverview({
       ) : null}
 
       {checkoutAvailable ? <CheckoutActions client={client} workspaceId={workspaceId} summary={summary} billing={billing} /> : null}
-      {summary.canManage && !trial ? <WorkspaceChangePlanDialog client={client} workspaceId={workspaceId} summary={summary} billing={billing} /> : null}
+      {summary.canManage && !trial && !appStore ? <WorkspaceChangePlanDialog client={client} workspaceId={workspaceId} summary={summary} billing={billing} /> : null}
 
-      {summary.canManage ? (
+      {appStore ? null : summary.canManage ? (
         <div className="flex justify-end"><Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run('portal', () => client.createBillingPortal(workspaceId))}>Manage billing</Button></div>
       ) : <p className="text-xs text-(--muted)">{summary.canTopUp ? 'Only workspace owners and admins can change the subscription.' : 'Only workspace owners and admins can add credits or change the subscription.'}</p>}
 
@@ -408,6 +410,7 @@ function WalletSubscriptionCard({ summary }: { summary: WorkspaceBillingSummaryR
     <div className="rounded-xl border border-(--border) p-4">
       <p className="text-sm font-medium text-(--foreground)">{summary.subscription.planKind === 'paid' ? `${PLAN_TIER_COPY[tier].name} · $${summary.subscription.planAmountCents / 100}/month` : 'No plan'}</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">{summary.subscription.planKind === 'paid' ? PLAN_TIER_COPY[tier].description : 'Top-up credit only. Choose a plan for monthly credit.'}</p>
+      {summary.subscription.billedBy === 'app_store' ? <p className="mt-2 text-xs leading-5 text-(--muted)">Bought on iPhone and billed by Apple. Change or cancel it on the iPhone in Settings, under your Apple Account’s Subscriptions.</p> : null}
       {summary.subscription.status ? <span className="mt-3 inline-flex rounded-full bg-(--surface-subtle) px-2 py-1 text-[10px] font-medium capitalize text-(--muted)">{summary.subscription.status}</span> : null}
     </div>
   )

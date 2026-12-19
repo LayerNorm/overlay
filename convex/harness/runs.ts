@@ -2297,6 +2297,7 @@ export const readPublicStreamState = query({
       status: metadata.status,
       workflowRunId: metadata.workflowRunId ?? null,
       executionGeneration: metadata.executionGeneration ?? 0,
+      usage: metadata.usage,
       snapshot,
       transcriptSteps: steps.map(step => ({
         receiptId: step.receiptId,

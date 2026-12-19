@@ -7,6 +7,22 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
+- Links in replies to files on this computer now open in the desktop app: videos, images and documents open in their app, folders in Finder, and anything that could run a program is only shown in Finder. Needs the next desktop release.
+- The iPhone app now sells the Personal and Teams plans through Apple In-App Purchase, as App Review requires. A plan bought on iPhone funds the workspace like a web plan, Apple bills and cancels it, and the iPhone app no longer tells people to manage billing on the web.
+- A long reply in a thread on this computer now reads as one reply, with one "Worked for" and one Copy, instead of a finished-looking reply for each saved part.
+- The standalone CLI now lives in `apps/cli` and finds older replies in long conversations. Harbor runs the compiled executable directly.
+- Preview builds can recover after Stripe caches a full test webhook quota and a slot later becomes available.
+
+- The CLI can create, pause and resume scheduled automations and sign in to protected PR previews.
+
+- The CLI shows agent questions as numbered choices and submits answers in the same format as the web app.
+
+- CI now uses Bun for CLI tests and builds the shared agent protocol and executable before testing the CLI against the web routes.
+
+- The Overlay CLI can now open and continue web agent threads, handle approvals, run automations and work in private threads. Local tasks and Harbor evaluations share the production controller and context preparation so experiments exercise the same code.
+
+- ⌘N (Ctrl+N) now starts a new thread with the current agent, replacing ⌘T, and the new-agent shortcut is gone. New agents are created from the sidebar's New agent button.
+
 - Follow-up prompts now include only the latest completed answer for each model after Regenerate. This keeps older alternatives from encouraging repeated replies.
 
 - Fixed clipped text at the bottom of exported note PDFs.

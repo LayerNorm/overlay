@@ -4,6 +4,7 @@ import { isValidNativeAuthCode, isValidNativeAuthState } from '@/server/auth/nat
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, max-age=0',
   Pragma: 'no-cache',
+  'Referrer-Policy': 'no-referrer',
 } as const
 
 export async function GET(request: NextRequest) {
@@ -12,7 +13,12 @@ export async function GET(request: NextRequest) {
   const error = request.nextUrl.searchParams.get('error')
   const errorDescription = request.nextUrl.searchParams.get('error_description')
 
-  const callback = new URL('overlay://auth/callback')
+  // The CLI binds an ephemeral IPv4 loopback listener before starting PKCE.
+  // Never accept a hostname, scheme, path or arbitrary return URL from state.
+  const port = Number(/^cli_([1-9][0-9]{3,4})_[A-Za-z0-9_-]{43}$/.exec(state ?? '')?.[1])
+  const cli = port >= 1024 && port <= 65535
+  const callback = new URL(cli ? `http://127.0.0.1:${port}/callback` : 'overlay://auth/callback')
+  if (cli && state) callback.searchParams.set('state', state)
   if (error) {
     callback.searchParams.set(
       'error',

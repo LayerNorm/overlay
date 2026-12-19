@@ -1,4 +1,5 @@
 'use client'
+import { humanThreadMessage } from '@/shared/agents/thread-message'
 import { useSwitchDraft } from '@/components/desktop/ThreadSwitchBoundary'
 import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { roomTabScope, shownTab, tabMessageSent } from '@/components/chrome/current-tab-store'
@@ -1249,15 +1250,7 @@ export function useSendMessage({
       const invokedAgents = getInvokedAgents(mentionedPrincipalIds, threadRootMessageId)
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
       const saved = await overlayAppClient.conversations.addMessage({
-        conversationId,
-        turnId,
-        role: 'user',
-        mode: 'act',
-        content: text,
-        contentType: 'text',
-        clientNonce,
-        mentionedPrincipalIds,
-        memoryEnabled,
+        ...humanThreadMessage({ conversationId, turnId, content: text, clientNonce, mentionedPrincipalIds, memoryEnabled }),
         // Chosen in the main message box, so a reply in a side thread doesn't use them.
         ...(requestedToolIds.length && !threadRootMessageId ? { requestedToolIds } : {}),
         threadRootMessageId,

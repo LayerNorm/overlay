@@ -13,7 +13,7 @@ import type {
   AttachmentPreviewOpenOptions,
 } from './AttachmentPreviewShell'
 import { normalizeGeneratedMarkdown } from './markdown/normalization'
-import { isFileContentHref, streamdownMath, streamdownRehypePlugins, streamdownRemarkPlugins } from './markdown/plugins'
+import { isFileContentHref, localFilePathFromHref, streamdownMath, streamdownRehypePlugins, streamdownRemarkPlugins } from './markdown/plugins'
 import { createBaseMdComponents, extractLinkText } from './markdown/renderers'
 import { resolveToolResourceHref } from './markdown/tool-resource-links'
 import { ChatMarkdownImage } from './files/ChatFileCards'
@@ -147,6 +147,10 @@ function MarkdownMessageImpl({
           const savedHref = typeof href === 'string' ? resolveFileHref?.(href) : undefined
           if (savedHref) return <a href={savedHref}>{props.children}</a>
           const linkText = extractLinkText(props.children as ReactNode).trim()
+
+          // A file on this computer: the page around it (a thread on this computer) opens it through the desktop app.
+          const localPath = localFilePathFromHref(href)
+          if (localPath) return <a href={href} data-local-file={localPath} title={localPath}>{props.children}</a>
 
           if (isMentionHref(href)) {
             const encodedId = typeof href === 'string' ? href.slice('#overlay-mention-'.length) : ''

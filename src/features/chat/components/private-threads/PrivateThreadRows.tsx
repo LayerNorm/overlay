@@ -40,9 +40,13 @@ export function ShowMore({ bytes, loading, onLoad }: { bytes: number; loading: b
   )
 }
 
-/** Renders a message only near the screen. The live exchange always stays. */
-export function PrivateRow({ message, keep, highlighted, children }: {
+/**
+ * Renders a message only near the screen. The live exchange always stays. A reply saved as several messages is one row;
+ * `ids` lists them all, so going to any of them (from search, say) finds the reply.
+ */
+export function PrivateRow({ message, ids = [message.id], keep, highlighted, children }: {
   message: UIMessage
+  ids?: readonly string[]
   keep: boolean
   highlighted: boolean
   children: ReactNode
@@ -50,9 +54,14 @@ export function PrivateRow({ message, keep, highlighted, children }: {
   const rowProps = { id: roomMessageDomId(message.id), 'data-room-message': message.id }
   const text = message.parts.find((part) => part.type === 'text')?.text ?? ''
   return (
-    <NearbyRow rowProps={rowProps} label={text.slice(0, ROW_LABEL_CHARS) || 'Message'} keep={keep}>
-      <div {...rowProps} className={highlighted ? 'rounded-xl ring-2 ring-(--foreground) ring-offset-4 ring-offset-(--background)' : undefined}>{children}</div>
-    </NearbyRow>
+    <div>
+      {ids.filter((id) => id !== message.id).map((id) => (
+        <span key={id} id={roomMessageDomId(id)} data-room-message={id} aria-hidden className="block" />
+      ))}
+      <NearbyRow rowProps={rowProps} label={text.slice(0, ROW_LABEL_CHARS) || 'Message'} keep={keep}>
+        <div {...rowProps} className={highlighted ? 'rounded-xl ring-2 ring-(--foreground) ring-offset-4 ring-offset-(--background)' : undefined}>{children}</div>
+      </NearbyRow>
+    </div>
   )
 }
 
@@ -96,11 +105,10 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
 /** Enough of an agent to show its replies. */
 export type ReplyAgent = Pick<WorkspaceAgentLike, 'name' | 'avatarColor' | 'avatarShape' | 'isDefault'>
 
-export function PrivateAgentMessage({ message, agent, continues, streaming, latest, onApprove, onAnswer }: {
+export function PrivateAgentMessage({ message, agent, streaming, latest, onApprove, onAnswer }: {
+  /** The whole reply, with every message it was saved as joined (`joinedReply`). */
   message: UIMessage
   agent: ReplyAgent
-  /** The same reply as the row above, so it has no avatar or name of its own. */
-  continues: boolean
   streaming: boolean
   /** Only the latest reply can still be waiting; what a newer message passed by can no longer be answered. */
   latest: boolean
@@ -112,14 +120,12 @@ export function PrivateAgentMessage({ message, agent, continues, streaming, late
   )
   const plan = useMemo(() => runPlanFromParts(message.parts), [message.parts])
   return (
-    // A continuing reply reads as part of the one above it, so it takes back the list's 16px row gap (`gap-4`) and
-    // sits as close as a tool row and text inside one reply.
-    <div data-overlay-link-scope="" className={`group/exchange flex gap-2.5 ${continues ? '-mt-4' : ''}`}>
+    <div data-overlay-link-scope="" className="group/exchange flex gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
-        {continues ? null : <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />}
+        <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />
       </span>
       <div className="min-w-0 flex-1">
-        {continues ? null : <p className="mb-0.5 text-[13px] font-medium text-(--foreground)">{agent.name}</p>}
+        <p className="mb-0.5 text-[13px] font-medium text-(--foreground)">{agent.name}</p>
         <AssistantVisualBlocks
           blocks={blocks}
           blockKeyPrefix={message.id}

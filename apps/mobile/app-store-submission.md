@@ -293,9 +293,6 @@ risks. Each one maps to a specific guideline.
 - Replace the deep-link "Continue to delete" web hop with an in-app API call
   to a Convex `deleteUser` mutation. Cleaner UX, removes one Apple rejection
   surface.
-- If you want to take payments inside the iOS app later, evaluate
-  StoreKit 2 (`expo-iap`) or apply for the External Link Account Entitlement
-  (US only) and restore the original `UpgradePrompt` from git.
 
 ---
 
@@ -338,3 +335,17 @@ and provide the export-compliance documents.
 6. **Submit for Review.**
 
 Typical review time: 24–48 hours for the first build.
+
+---
+
+## 10. In-App Purchase (guideline 3.1.1)
+
+Apple rejected 1.0 under 3.1.1 because the app gives access to plans bought on the web. The app now sells the
+Personal and Teams plans with StoreKit 2 (`expo-iap`): Settings → Billing, Workspace → Billing and the premium-model
+prompt open `AppStorePlansSheet`, which shows the App Store price, Subscribe, Restore purchases, Manage subscription,
+the auto-renewal terms and the Terms and Privacy links (3.1.2). No screen links to web checkout. See
+`internal/develop/workspace-billing.md` → Plans bought on iPhone.
+
+Before submitting: set both subscription prices and review screenshots, set the App Store Server Notifications V2 URL
+(production and sandbox), attach both subscriptions to the version, and tell App Review that the demo account is the
+owner of its workspace so it can buy in the sandbox.

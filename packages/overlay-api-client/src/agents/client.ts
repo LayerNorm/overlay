@@ -20,9 +20,28 @@ function workspaceInit(workspaceId: string, init?: RequestInit): RequestInit {
 export class AgentsClient {
   constructor(private readonly http: HttpContext) {}
 
-  list(workspaceId: string, init?: RequestInit & { includeArchived?: boolean }) {
-    const { includeArchived, ...rest } = init ?? {}
-    const suffix = includeArchived ? '?includeArchived=true' : ''
+  listAskable(init?: RequestInit) {
+    return this.http.json<{ agents: unknown[] }>('/api/v1/agent-asks',
+      this.http.jsonRequest({ action: 'list' }, { ...init, method: 'POST' }))
+  }
+
+  question(input: { action: 'ask'; agent: string; message: string; wait: boolean }
+    | { action: 'read'; conversationId: string; turnId: string }, init?: RequestInit) {
+    return this.http.json<{
+      status: 'working' | 'completed' | 'failed'
+      conversationId: string
+      turnId: string
+      reply?: string
+      error?: string
+    }>('/api/v1/agent-asks', this.http.jsonRequest(input, { ...init, method: 'POST' }))
+  }
+
+  list(workspaceId: string, init?: RequestInit & { includeArchived?: boolean; includePersonal?: boolean }) {
+    const { includeArchived, includePersonal, ...rest } = init ?? {}
+    const params = new URLSearchParams()
+    if (includeArchived) params.set('includeArchived', 'true')
+    if (includePersonal) params.set('includePersonal', 'true')
+    const suffix = params.toString() ? '?' + params.toString() : ''
     return this.http.json<WorkspaceAgentListResponse>(
       `/api/v1/agents${suffix}`,
       workspaceInit(workspaceId, rest),

@@ -11,8 +11,11 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
     if (!conversationId) {
       return NextResponse.json({ error: 'conversationId is required' }, { status: 400 })
     }
+    const turnId = request.nextUrl.searchParams.get('turnId')?.trim()
+    if (turnId === '') return NextResponse.json({ error: 'Invalid turnId' }, { status: 400 })
     const run = await getOverlayServerContext().appData.repositories.conversations.getLatestAgentRun({
       conversationId: asConversationId(conversationId),
+      ...(turnId ? { turnId } : {}),
       userId: getAuthorizedResourceUserId(context),
     })
     return NextResponse.json({ run })

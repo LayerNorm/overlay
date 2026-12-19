@@ -134,6 +134,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     const mentionedPrincipalIds = Array.isArray(body.mentionedPrincipalIds)
       ? body.mentionedPrincipalIds.filter((value): value is string => typeof value === 'string')
       : []
+    let agentTurnIds: string[] | undefined
     if (isCollaborationConversation && messageId) {
       const workspaceName = context.workspace.workspace.name
       const actorPrincipalId = context.workspace.principal.id
@@ -209,6 +210,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         logger.debug('[conversations/message POST] No agent turn started', { error })
         return []
       })
+      agentTurnIds = invocations.map(({ turnId }) => turnId)
       await marked
       // A reply in a thread that started in Slack is posted there too, followed by Overlay's answer.
       const mirroredConversationId = body.conversationId
@@ -226,7 +228,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
       }
     }
 
-    return NextResponse.json({ success: true, conversationId: body.conversationId, turnId, messageId })
+    return NextResponse.json({ success: true, conversationId: body.conversationId, turnId, messageId, agentTurnIds })
   } catch (e) {
     const retirement = nativeRunRetirementErrorResponse(e)
     if (retirement) return retirement

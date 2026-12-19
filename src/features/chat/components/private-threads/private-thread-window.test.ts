@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { UIMessage } from 'ai'
 import { CHAT_MESSAGES_KEPT, CHAT_MESSAGES_MAX } from '@/shared/chat/transcript-limits'
-import { privateThreadWindowRows } from './private-thread-view'
+import { joinedReply, privateThreadWindowRows, replyGroups } from './private-thread-view'
 import {
   addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, type ThreadWindow,
 } from './private-thread-window'
@@ -118,16 +118,30 @@ test('when more than a page is new, what comes between loads as the reader scrol
   assert.deepEqual(ids(view, far.tail), range(1, 100))
 })
 
-test('rows are one flat list, with a long reply continuing and a gap starting over', () => {
+test('a long reply is one row, and a gap starts over', () => {
   const reply = (id: string): UIMessage => ({ id, role: 'assistant', parts: [] })
   const asked: UIMessage = { id: 'u1', role: 'user', parts: [] }
+  const ids = (rows: { messages: UIMessage[] }[]) => rows.map(row => row.messages.map(message => message.id))
   const { rows, gapBefore } = privateThreadWindowRows([asked, reply('a1'), reply('a2')], [reply('a3'), reply('a4')], { running: true, hasGap: true })
-  assert.equal(gapBefore, 3)
-  assert.deepEqual(rows.map(row => row.continues), [false, false, true, false, true])
+  assert.equal(gapBefore, 2)
+  assert.deepEqual(ids(rows), [['u1'], ['a1', 'a2'], ['a3', 'a4']])
   assert.equal(new Set(rows.map(row => row.key)).size, rows.length)
-  const joined = privateThreadWindowRows([asked, reply('a1')], [reply('a2')], { running: false, hasGap: false })
-  assert.deepEqual([joined.gapBefore, joined.rows.map(row => row.continues)], [-1, [false, false, true]])
-  // A row keeps its key when the page before it loads, so it isn't built again.
-  const key = (pages: UIMessage[]) => privateThreadWindowRows(pages, [reply('a1'), reply('a2')], { running: false, hasGap: false }).rows.at(-2)!.key
-  assert.equal(key([]), key([asked]))
+  const across = privateThreadWindowRows([asked, reply('a1')], [reply('a2')], { running: false, hasGap: false })
+  assert.deepEqual([across.gapBefore, ids(across.rows)], [-1, [['u1'], ['a1', 'a2']]])
+  // A reply keeps its key when the page before it loads, so it isn't built again.
+  const key = (pages: UIMessage[]) => privateThreadWindowRows(pages, [asked, reply('a1'), reply('a2')], { running: false, hasGap: false }).rows.at(-1)!.key
+  assert.equal(key([]), key([{ id: 'u0', role: 'user', parts: [] }]))
+})
+
+test('a reply saved as several messages reads as one, and stays the same object until a part changes', () => {
+  const part = (text: string) => ({ type: 'text' as const, text })
+  const a1: UIMessage = { id: 'a1', role: 'assistant', parts: [part('one')] }
+  const a2: UIMessage = { id: 'a2', role: 'assistant', parts: [part('two')] }
+  const groups = replyGroups([{ id: 'u1', role: 'user', parts: [] }, a1, a2, { id: 'u2', role: 'user', parts: [] }])
+  assert.deepEqual(groups.map(group => group.map(message => message.id)), [['u1'], ['a1', 'a2'], ['u2']])
+  const joined = joinedReply([a1, a2])
+  assert.deepEqual([joined.id, joined.parts], ['a1', [part('one'), part('two')]])
+  assert.equal(joinedReply([a1, a2]), joined)
+  assert.notEqual(joinedReply([a1, { ...a2, parts: [...a2.parts, part('three')] }]), joined)
+  assert.equal(joinedReply([a1]), a1)
 })

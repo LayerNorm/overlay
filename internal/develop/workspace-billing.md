@@ -103,6 +103,16 @@ There is one Stripe price ($1 × quantity). The tier is the subscription's `over
 
 Plans change in Overlay, not the Stripe portal: **Change plan** (`billing/plan`) updates the subscription's quantity and metadata, so the tier and amount can't drift. It uses `proration_behavior: always_invoice`: an upgrade is charged at once (that invoice has proration lines, so it never funds a period) and a downgrade becomes customer balance. Nothing stays pending, so the next renewal is a single plan line, and `paidInvoiceFunding` counts balance Stripe applied to it as paid. A subscription from before workspace billing has no `billingAccountId` in its metadata; Change plan adds it. The portal only cancels and updates the card; `scripts/db/stripe-variable-pricing-setup.ts` turns off its quantity changes.
 
+## Plans bought on iPhone (Apple In-App Purchase)
+
+App Review requires plans that unlock the iPhone app to be sold there with In-App Purchase (guideline 3.1.1), so the iPhone app sells fixed plans in the App Store subscription group "Overlay Workspace": `com.layernorm.overlay_mobile.personal.monthly` funds $8 of Personal credit and `…teams.monthly` funds $50 of Teams credit (`src/shared/billing/apple-plans.ts`). Apple sets the price people pay; it is higher than the web price to cover Apple's commission, and the credit is the same.
+
+- **Which workspace:** the purchase carries an `appAccountToken`, a UUID derived from the billing account id, so Apple signs which workspace it was for. Nothing else from the phone is trusted.
+- **How it is stored:** the same `subscriptions` row as Stripe, with `provider: 'apple'`, the subscription id `apple:<originalTransactionId>`, the customer id set to the account token, and each renewal funded once by `confirmBillingAccountPaidPeriod` with the invoice id `apple:<transactionId>`. Expiry, refund or revocation cancels the row; a later purchase with the same original transaction id brings it back (only Apple rows may, a canceled Stripe row never returns).
+- **How it arrives:** the app posts the StoreKit 2 signed transaction to `billing/apple` right after purchase and on Restore, and App Store Server Notifications V2 reach `/api/webhooks/app-store` for renewals, plan changes, cancellations and refunds. Both verify the JWS chain against Apple Root CA G3 with online revocation checks, production first then sandbox, because App Review and TestFlight buy in the sandbox.
+- **One biller at a time:** a workspace with a live web plan can't buy on iPhone (409), and a workspace with a live Apple plan can't use web checkout, Change plan, the portal, top-ups or automatic top-ups (409). Web Billing says it is billed by Apple and changed or canceled on the iPhone.
+- **App Store Connect:** the Notifications V2 URL for production and sandbox is `https://<production host>/api/webhooks/app-store`. The first subscription goes to review with an app version.
+
 ## Free trial (retired)
 
 New trials are no longer offered: checkout never asks for one and the summary never offers one. The code below stays only while a trial that already started can still be running, and is deleted once none is. What follows describes how those trials work.

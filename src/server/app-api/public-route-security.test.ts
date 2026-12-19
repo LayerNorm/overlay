@@ -67,6 +67,8 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   '/api/topups/checkout': ['POST'],
   '/api/topups/history': ['GET'],
   '/api/topups/verify': ['POST'],
+  // App Store Server Notifications: acted on only after Apple's signature (root CA G3) checks out.
+  '/api/webhooks/app-store': ['POST'],
 }
 
 function routeFiles(directory: string): string[] {

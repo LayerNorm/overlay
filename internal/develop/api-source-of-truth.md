@@ -625,7 +625,7 @@ The workspace `slug` is the canonical handle; `workspaceId` remains the immutabl
 
 ## Workspace Billing
 
-Workspace billing is exposed only through authenticated `/api/v1/workspaces/:workspaceId/billing*` routes. The transport contract lives in `@overlay/workspace-contracts` and `WorkspacesClient` provides summary, initialize, subscription checkout, top-up, portal, and verification methods. Summary responses expose rollout eligibility, credit buckets, subscription status, and manager-only operational data but not the billing-account identifier. Route handlers resolve membership before invoking `WorkspaceBillingService`; only owners/admins can initialize, fund, subscribe, or open the portal. Clients never submit or select a billing-account identifier.
+Workspace billing is exposed only through authenticated `/api/v1/workspaces/:workspaceId/billing*` routes. The transport contract lives in `@overlay/workspace-contracts` and `WorkspacesClient` provides summary, initialize, subscription checkout, top-up, portal, and verification methods. Summary responses expose rollout eligibility, credit buckets, subscription status, and manager-only operational data but not the billing-account identifier. Route handlers resolve membership before invoking `WorkspaceBillingService`; only owners/admins can initialize, fund, subscribe, or open the portal. Clients never submit or select a billing-account identifier. The iPhone app buys plans with Apple In-App Purchase through `billing/apple`: the server derives the workspace's App Store account token and verifies Apple's signed transaction itself, so the client still never names an account.
 
 Paid feature routes also never accept a billing-account identifier. The BFF resolves the authorized workspace and derives an API-key or resource subject; `BillingPayerResolver` chooses the account server-side. Convex hybrid search receives the already-resolved account only over the server-secret boundary, while Convex background indexing independently resolves the source workspace. The static owner-funded boundary check and `billable-feature-coverage.test.ts` are the source of truth for launch completeness.
 
@@ -674,3 +674,15 @@ The Convex HTTP router receives signed Composio deliveries at `/events/composio`
 ## Event rule management
 
 The Automations client posts EventRuleChange to `/api/v1/automations/events`. Convex checks ownership, workspace and edit version. The browser HTTP inventory includes `automations.changeEvent` because pause, resume and deletion must coordinate with Composio using server credentials. Edits share the same ownership and version checks. The live list reads `automations/browse:eventRules` without provider IDs or message bodies.
+
+## CLI authentication and usage
+
+A terminal login requests a signed session cookie during native code exchange and refresh. Only the existing successful exchange or refresh issues the cookie. Browser-origin requests and ordinary bearer requests cannot opt into this behavior. The CLI keeps the cookie in the same per-origin OS keychain entry as its refresh credentials. Only a server-authenticated session qualifies for direct user attribution.
+
+Hosted terminal agent messages use the workspace agent directory, its thread list, create or resolve routes and the web conversation message route. The outside-app question endpoint remains for external callers. The agent turn identifier comes from the stored message and agent. Only the corresponding terminal reply counts as completed. A pending approval or question is scoped to the same turn.
+
+For private threads the CLI reads the authenticated user from `GET /api/auth/session` and the saved agent from the workspace API. The shared Desktop bridge exchanges that identity for separate model and tool access. Only the scoped tokens reach the relay and MCP endpoints.
+
+The CLI uses the shared account client for native authorization, code exchange, session refresh and optional password sign-in. A CLI state contains a port and random nonce. The native callback builds the loopback destination locally. No caller-provided return URL is accepted. Keep the current desktop deep link for other native states.
+
+The authenticated personal conversation stream carries terminal harness token totals, cache reads and writes and cost in micros when available. Read final usage once. A missing field means unavailable. Keep raw provider receipts private.

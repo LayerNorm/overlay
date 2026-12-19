@@ -420,7 +420,7 @@
     "packages/overlay-modules-react/src/notes/inline-diff-extension.ts#parseMarkdownLines": 1,
     "src/shared/knowledge/temporal-query.ts#parseTemporalRange": 1,
     "packages/overlay-billing/src/adapters/stripe-billing-provider.ts#verifyPaidPlanCheckoutSession": 1,
-    "src/server/harness/runner.ts#runOverlayHarness": 1,
+    "src/server/harness/runner.ts#executeHarness": 1,
     "packages/overlay-agent-host/src/eve-adapter.ts#projectEveEvent": 1,
     "src/features/chat/components/chat/toChatTranscriptView.ts#callback": 1,
     "src/server/app-api/v1/conversations/message/route.ts#POST": 1,

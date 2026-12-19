@@ -113,6 +113,8 @@ export type SettingsActions = {
   help: (kind: 'docs' | 'email' | 'bug') => void
   appearance: (mode?: AppearanceMode) => void
   permission: () => void
+  /** Opens this workspace's plans, sold through the App Store. */
+  plans: () => void
   /** Leaves the current Settings page (used by the notification pre-prompt). */
   back?: () => void
 }
@@ -396,9 +398,16 @@ export function SettingsView({
           {page === 'billing' ? (
             billing ? (
               <>
-                <Section title={data.workspaceName}>
+                <Section
+                  title={data.workspaceName}
+                  footer={billing.subscription.billedBy === 'app_store'
+                    ? <Text>Billed by Apple. Change or cancel it in Settings under your Apple Account’s Subscriptions.</Text>
+                    : undefined}
+                >
                   <LabeledContent label="Plan">
-                    <Text>{billing.subscription.planKind === 'paid' ? 'Paid' : 'Free'}</Text>
+                    <Text>{billing.subscription.planKind === 'paid' && billing.subscription.status !== 'canceled'
+                      ? billing.subscription.planTier === 'teams' ? 'Teams' : 'Personal'
+                      : 'Free'}</Text>
                   </LabeledContent>
                   <LabeledContent label="Status">
                     <Text>{sentence(billing.subscription.status ?? (billing.initialized ? 'active' : 'not set up'))}</Text>
@@ -417,6 +426,18 @@ export function SettingsView({
                     <Text>{billing.credits.used.toLocaleString()}</Text>
                   </LabeledContent>
                 </Section>
+                {billing.subscription.billedBy !== 'app_store'
+                  && billing.subscription.planKind === 'paid' && billing.subscription.status !== 'canceled'
+                  ? null
+                  : (
+                    <Section>
+                      <NavRow
+                        title={billing.subscription.billedBy === 'app_store' ? 'Change plan' : 'Choose a plan'}
+                        icon="creditcard"
+                        onPress={actions.plans}
+                      />
+                    </Section>
+                  )}
               </>
             ) : (
               <Section>

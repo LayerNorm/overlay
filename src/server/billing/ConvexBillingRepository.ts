@@ -194,6 +194,12 @@ export class ConvexBillingRepository implements BillingRepository {
     return result
   }
 
+  async resolveBillingAccountIdByProviderReference(args: Parameters<BillingRepository['resolveBillingAccountIdByProviderReference']>[0]) {
+    return await convex.query<string | null>('billing/accountSubscriptions:resolveAccountIdByProviderReferenceByServer', {
+      ...args, serverSecret: this.serverSecret,
+    }, { throwOnError: true }) ?? null
+  }
+
   async confirmBillingAccountPaidPeriod(args: Parameters<BillingRepository['confirmBillingAccountPaidPeriod']>[0]) {
     const result = await convex.mutation<{ applied: boolean }>('billing/accountSubscriptions:fundPaidPeriodByServer', {
       ...args, serverSecret: this.serverSecret,

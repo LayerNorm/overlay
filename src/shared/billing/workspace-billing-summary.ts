@@ -8,6 +8,8 @@ import { workspaceUsageSummary } from './workspace-usage-summary'
 
 /** The plan fields Workspace → Billing reads. Provider customer and subscription IDs are deliberately absent. */
 export type WorkspaceBillingPlan = {
+  /** Who bills the plan: 'stripe' (web) or 'apple' (App Store). */
+  provider?: string
   planKind?: 'free' | 'paid'
   planAmountCents?: number
   planTier?: 'personal' | 'teams'
@@ -127,6 +129,7 @@ export function composeWorkspaceBillingSummary(args: {
       ...(plan?.planKind === 'paid' ? { planTier: effectivePaidPlanTier(plan.planTier, plan.planAmountCents ?? 0) } : {}),
       ...(plan?.status ? { status: plan.status } : {}),
       ...(plan?.currentPeriodEnd ? { currentPeriodEnd: plan.currentPeriodEnd } : {}),
+      ...(plan?.provider === 'apple' && plan.planKind === 'paid' && plan.status !== 'canceled' ? { billedBy: 'app_store' as const } : {}),
     },
     trial,
     storage,

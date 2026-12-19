@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "license": "BUSL-1.1",
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./private-threads-access": "./src/private-threads-access.ts" },
   "dependencies": { "zod": "^4.0.0" },
   "scripts": { "test": "tsx --test src/*.test.ts" }
 }

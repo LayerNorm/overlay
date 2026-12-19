@@ -6,6 +6,10 @@ Agent threads use a flush sidebar layout. Each row reserves a 24px icon box
 aligned with the agent avatar, including rows without a current activity icon.
 Archive and delete remain separate actions; PR buttons do not navigate the thread.
 
+## Terminal continuity
+
+Web and CLI use `humanThreadMessage` for the main direct-message envelope. The server assigns the agent turn from the saved message and agent IDs. Keep that identity stable across clients. A terminal can continue the same hosted thread or create a new one. Opening an older thread must preserve the participant history and compatibility checks.
+
 ## Local tool status
 
 Only an active turn can show a running tool. A pending approval replaces the tool spinner with the

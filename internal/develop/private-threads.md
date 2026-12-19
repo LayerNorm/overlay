@@ -1,5 +1,7 @@
 # Threads on this computer
 
+The [CLI](../../apps/cli/README.md) shares the Desktop thread service, SQLite schema and per-turn access renewal. CLI history is separate and scoped to the server origin, account, workspace, agent, real working directory and explicitly selected local MCP programs. The saved agent must allow the local computer. Starting a stdio server also requires the MCP grant. A pending decision can be resumed by thread ID without resending the message.
+
 Archiving a local thread hides its ID on this device for the current user and workspace, including any matching synced copy. Undo and Settings → Archived restore it. No messages or titles go into the archive preference. Other devices and running turns are unaffected.
 
 An agent thread runs in one of two places, chosen in the composer's **Runs on** menu (and changeable later, see
@@ -160,6 +162,15 @@ Dispatch waits for the host and the page to finish, including any transcript ref
 and approvals hold the queue. Manual Stop pauses it. The queue stays in browser storage scoped to the workspace,
 person and thread, and drains when the thread is open.
 
+## Links to files on this computer
+
+A reply links to files the agent made with `file:///Users/...`. The sanitizer drops `file:` hrefs and the desktop
+window opens only web links, so the markdown rewrites them to `#overlay-local-file-<path>` (`remarkLocalFileLinks`) and
+the thread page sends clicks to `localFiles.open`. The desktop app resolves symlinks, opens plain folders and media or
+document files (video, audio, images, PDF, text) in their app, and only shows anything else in Finder: programs,
+scripts, installers, app bundles, web pages and Office files. A link the agent wrote, even one a page it read asked
+for, can then never run a program. Older desktop apps without the `localFiles` capability get a toast asking to update.
+
 ## Not yet like a cloud thread
 
 These are parity gaps, not requirements of local storage. The full composer uses the same attachment viewer as cloud;
@@ -207,7 +218,9 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   become errors or denials. Otherwise a model refuses the thread, because a call has no result.
 - **Long replies are saved in parts.** A reply closes at the first step past 256 KB (or 4 MB of screenshots) and goes on
   in a new message, with its own `start` chunk and a fresh agent loop that continues from the same model messages. The page
-  shows the parts as one reply. This bounds what each step saves, what the page copies and what the loop keeps in
+  joins the parts into one row and one message (`privateThreadWindowRows`, `replyGroups`, `joinedReply`), so the reply has
+  one "Worked for", one Copy and keeps working until the last part ends. Rendering each part on its own settled every
+  earlier part mid-reply. The row keeps an anchor for each part's id, so search can still jump to it. This bounds what each step saves, what the page copies and what the loop keeps in
   memory. `useChat` reads one message from one stream, so `PrivateTurnStream` gives each part its own, and
   `continueReply` starts the next only once the last request is cleared. Starting sooner makes `useChat` abort that
   request, which would stop the turn.

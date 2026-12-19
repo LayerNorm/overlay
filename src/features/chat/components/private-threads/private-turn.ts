@@ -64,6 +64,8 @@ export function usePrivateThreadFeatures(paged: boolean) {
     canUndo: paged && capabilities.includes('threadUndo'),
     // The whole message box: images, documents in Overlay Files, and the Memory switch.
     fullComposer: paged && capabilities.includes('threadComposer'),
+    // Links in replies to files on this computer open in their app, or show in Finder.
+    openFiles: capabilities.includes('localFiles'),
   }
 }
 

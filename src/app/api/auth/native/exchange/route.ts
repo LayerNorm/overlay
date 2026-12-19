@@ -1,3 +1,4 @@
+import { saveCliSession } from '@/server/auth/native-cli-session'
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateNativeWithCode } from '@/server/auth/actions'
 import { getOverlayServerContext } from '@/server/bootstrap'
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
 
     await getOverlayServerContext().userService.upsertFromSession(session)
     await ensureNativeMemberRole(session.user?.id)
+    await saveCliSession(request, session)
 
     return NextResponse.json({ success: true, session }, { headers: NO_STORE_HEADERS })
   } catch (error) {
