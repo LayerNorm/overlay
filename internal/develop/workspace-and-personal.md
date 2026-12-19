@@ -28,6 +28,9 @@ to modes, scopes, moves, the Personal Chief, workspace contexts, or who may sear
    section is Personal. The server refuses invitations (sending and accepting), anything new in the workspace scope,
    moves to the workspace, workspace channels, workspace agents and workspace provider connections. Existing workspace
    data and members stay; nothing is deleted or hidden on the server.
+10. **Agents work within their own mode.** A Personal agent (a Personal Chief or a creator-only agent) finds, asks and
+    @mentions only its person's Personal agents; a Workspace agent only Workspace agents (`agent_other_scope`). An
+    agent created by an agent belongs to its creator's mode and runs on its creator's model.
 
 Settings stay grouped into Personal and Workspace sections regardless of mode. There is no guest role: everyone in a
 workspace is an owner, admin or member.

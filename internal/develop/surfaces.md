@@ -168,7 +168,9 @@ the hybrid. Signed desktop releases install without a restored cache.
   routes. Loading states use `components/ui/Skeleton.tsx` (React Native screens) or
   `components/ui/FormSkeleton.tsx` (SwiftUI forms), not spinners or "Loading…" text.
 - **Mobile agent threads** are one tap from the Agents tab: each agent row has a threads button, and touching and
-  holding any agent opens the same sheet as **More → Threads** inside a thread.
+  holding any agent opens the same sheet as **More → Threads** inside a thread. Typing `@` lists the thread's agents
+  and the other agents of its scope ("Add to this thread"); a picked agent joins before the message goes out. A reply
+  from an agent other than the thread's own shows that agent's creature and name above it.
 - **Mobile proposals** show the agent’s reason and a slide-to-approve control on editable, unarchived proposals.
   Approval updates the task to Todo with the revision the person saw. The existing assignment flow starts the
   agent and respects scheduled starts. A cancelled gesture leaves the proposal unchanged.
@@ -230,6 +232,9 @@ open in a new tab there.
 | Rooms, channels and DMs | Yes | Yes | Yes |
 | Personal channels (one person and their agents) | Yes | Not yet | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
+| @mention agents into an agent thread | Yes | Yes | Yes |
+| Temporary agents and Keep as agent | Yes | Not yet | Yes |
+| Tasks that continue in a thread or start on an email (shown on the task) | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
 | Automations | Yes | Yes | Yes |

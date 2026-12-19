@@ -11,6 +11,8 @@ export function resolveMentionFirstInvocations(args: {
   participants: AgentInvocationCandidate[]
   mentionedPrincipalIds?: string[]
   repliedToAgentPrincipalId?: string
+  /** An agent thread's own agent, which answers the person when they mention nobody. */
+  threadAgentPrincipalId?: string
 }): string[] {
   if (args.authorKind !== 'human' || args.conversationType === 'personal') return []
   const activeAgents = args.participants
@@ -23,6 +25,9 @@ export function resolveMentionFirstInvocations(args: {
   }
   const explicit = new Set(args.mentionedPrincipalIds ?? [])
   if (args.repliedToAgentPrincipalId) explicit.add(args.repliedToAgentPrincipalId)
+  // Other agents joined this agent's thread: a message that names nobody still goes to the thread's own agent.
+  if (args.conversationType === 'dm' && humans.length === 1 && explicit.size === 0 && args.threadAgentPrincipalId
+    && activeAgents.includes(args.threadAgentPrincipalId)) return [args.threadAgentPrincipalId]
   return activeAgents.filter((principalId) => explicit.has(principalId))
 }
 

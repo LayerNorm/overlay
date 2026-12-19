@@ -74,3 +74,15 @@ test('a channel mention of an invisible agent composes to no invocation', async 
   const resolved = resolveInvocableAgents({ candidatePrincipalIds: candidates, visibleAgents: [] })
   assert.deepEqual(resolved, [])
 })
+
+test('an agent thread with more agents still answers through its own agent unless someone is mentioned', () => {
+  const participants = [
+    { principalId: 'human', principalType: 'human' as const },
+    { principalId: 'owner', principalType: 'agent' as const },
+    { principalId: 'joined', principalType: 'agent' as const },
+  ]
+  const base = { authorKind: 'human' as const, conversationType: 'dm' as const, participants, threadAgentPrincipalId: 'owner' }
+  assert.deepEqual(resolveMentionFirstInvocations(base), ['owner'])
+  assert.deepEqual(resolveMentionFirstInvocations({ ...base, mentionedPrincipalIds: ['joined'] }), ['joined'])
+  assert.deepEqual(resolveMentionFirstInvocations({ ...base, threadAgentPrincipalId: undefined }), [])
+})

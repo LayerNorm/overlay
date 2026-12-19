@@ -67,6 +67,7 @@ const MAX_EVIDENCE_ID_LENGTH = 512
 const MAX_GOAL_LENGTH = 32_000
 const MAX_CONSTRAINTS = 32
 const MAX_CONSTRAINT_LENGTH = 2_000
+const MAX_PERSONA_NAME_LENGTH = 80
 const MAX_TOOL_IDS = 512
 const MAX_TOOL_ID_LENGTH = 256
 const MAX_PLAN_STEPS = 128
@@ -331,6 +332,7 @@ const operationValidator = v.union(
     child: childValidator,
     goal: v.string(),
     constraints: v.array(v.string()),
+    persona: v.optional(v.object({ name: v.string(), role: v.string() })),
   }),
   v.object({
     type: v.literal('admit_named_child'),
@@ -686,7 +688,9 @@ function assertBoundedOperation(operation: HarnessOperation) {
         || (operation.child.summary !== undefined)
         || !operation.goal.trim() || operation.goal.length > MAX_GOAL_LENGTH
         || operation.constraints.length > MAX_CONSTRAINTS
-        || operation.constraints.some(item => !item.trim() || item.length > MAX_CONSTRAINT_LENGTH)) {
+        || operation.constraints.some(item => !item.trim() || item.length > MAX_CONSTRAINT_LENGTH)
+        || (operation.persona && (!operation.persona.name.trim() || operation.persona.name.length > MAX_PERSONA_NAME_LENGTH
+          || operation.persona.role.length > MAX_CONSTRAINT_LENGTH))) {
         throw new Error('Harness child admission exceeds its bounds.')
       }
       break
@@ -1338,6 +1342,8 @@ export function childAdmission(
     parentRunId: parent.runId,
     rootRunId: parent.rootRunId,
     depth: parent.depth + 1,
+    ...(operation.type === 'admit_child' && operation.persona
+      ? { persona: { name: operation.persona.name.trim(), role: operation.persona.role.trim() } } : {}),
   }
 }
 
@@ -2634,6 +2640,7 @@ export const apply = mutation({
           rootRunId: admission.rootRunId,
           parentRunId: admission.parentRunId,
           depth: admission.depth,
+          ...('persona' in admission && admission.persona ? { persona: admission.persona } : {}),
           ...(delivery ? { deliveryAgentRunId: delivery._id } : {}),
         }),
         metadataJson: stableJson(metadataFromSnapshot(snapshot)),

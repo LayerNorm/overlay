@@ -152,7 +152,7 @@ test('unregistered personal handles stay unresolved while ID navigation remains 
   })
 })
 
-test('disabled handle writes create organizations with safe slugs and no handle metadata', async () => {
+test('disabled handle writes create organizations with safe slugs, marked as not typed', async () => {
   const convex = convexTest(schema, modules)
   const calls: Array<{ path: string; args: Record<string, unknown> }> = []
   let suffix = 0
@@ -186,8 +186,8 @@ test('disabled handle writes create organizations with safe slugs and no handle 
       name,
       slug: expect.stringMatching(/^workspace-suffix\d+$/),
     })
-    expect(call.args).not.toHaveProperty('handleExplicit')
-    expect(call.args).not.toHaveProperty('handleSuffixes')
+    // The address came from the name, so the backend may add a suffix when another workspace already has it.
+    expect(call.args).toMatchObject({ handleExplicit: false, handleSuffixes: expect.any(Array) })
     expect(created.workspace.slug).toBe(call.args.slug)
   }
 })

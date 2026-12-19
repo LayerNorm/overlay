@@ -136,3 +136,4 @@ export {
 
 export * from './connected-agents'
 export * from './computers'
+export { agentScope, sameAgentScope } from './agent-scope'

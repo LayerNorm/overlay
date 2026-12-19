@@ -86,6 +86,16 @@ export function taskSpan(startDate: string | null, dueDate: string | null): { st
  * When an assigned agent starts, in the viewer's time zone: "Fri 9:00 AM" within the coming week, otherwise
  * "Dec 12, 9:00 AM". `long` adds the weekday and date: "Fri, Dec 12, 9:00 AM".
  */
+/** What a task waiting for an email waits for: "From App Store Connect · “review” · every time, until Jan 18". */
+export function describeWorkEmailStart(wait: { from: string | null; subject: string | null; every: boolean; until: number }, options: { timeZone?: string } = {}): string {
+  const until = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: options.timeZone }).format(wait.until)
+  return [
+    wait.from ? `From ${wait.from}` : 'Any email',
+    wait.subject ? `“${wait.subject}”` : '',
+    `${wait.every ? 'every time' : 'once'}, until ${until}`,
+  ].filter(Boolean).join(' · ')
+}
+
 export function formatWorkStartAt(startAt: number, options: { now?: number; long?: boolean; timeZone?: string } = {}): string {
   const now = options.now ?? Date.now()
   const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: options.timeZone }).format(startAt)
