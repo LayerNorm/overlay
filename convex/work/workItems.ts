@@ -969,7 +969,12 @@ export const prepareAssignment = mutation({
     const readable = row.threadId
       ? await readableTaskThread(ctx, { workspaceId: row.workspaceId, principalId: viewer.principalId, threadId: row.threadId })
       : null
-    const existing = readable && !await taskThreadRefusal(ctx, { conversation: readable, agent, agentPrincipalId: agentPrincipal.principalId })
+    // An email task posts the private sender and subject, so it never continues in a thread that others can now read
+    // (say, a DM someone rejoined); it starts a private thread instead, and later runs continue there.
+    const sharedForEmail = Boolean(row.startOnEmail && readable
+      && await threadHasOtherPeople(ctx, { conversation: readable, principalId: viewer.principalId }))
+    const existing = readable && !sharedForEmail
+      && !await taskThreadRefusal(ctx, { conversation: readable, agent, agentPrincipalId: agentPrincipal.principalId })
       ? readable : null
     if (existing) await ensureAgentInThread(ctx, { conversation: existing, agent, agentPrincipal })
     const threadId = existing?._id ?? await insertThread(
@@ -1005,7 +1010,7 @@ export const prepareAssignment = mutation({
     await ctx.db.patch(row._id, {
       assignmentExecution: execution,
       ...(row.startOnEmail ? { startOnEmail } : {}),
-      ...(startOnEmail && !row.threadId ? { threadId } : {}),
+      ...(startOnEmail && row.threadId !== threadId ? { threadId } : {}),
     })
     return { execution, claimed: true }
   },

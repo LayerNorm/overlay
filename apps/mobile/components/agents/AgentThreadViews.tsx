@@ -646,6 +646,8 @@ export function AgentThreadView({
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   const lock = useRef(false)
+  // Agents the person picked from the @ list: only these are added or addressed, never a guess from the text.
+  const picked = useRef<MentionableAgent[]>([])
   const nonce = useRef<string | null>(null)
   /** Goes up with each message sent from here, which takes the reader to the newest messages. */
   const [sentCount, setSentCount] = useState(0)
@@ -707,7 +709,8 @@ export function AgentThreadView({
     setDraft('')
     setSentCount((count) => count + 1)
     try {
-      await onSend(text, nonce.current, mentionedAgents(text, mentionable))
+      await onSend(text, nonce.current, mentionedAgents(text, picked.current))
+      picked.current = []
       nonce.current = null
     } catch (reason) {
       setDraft((current) => current || text)
@@ -783,6 +786,7 @@ export function AgentThreadView({
           theme={theme}
           dark={dark}
           onPick={(candidate) => {
+            picked.current = [...picked.current.filter((item) => item.principalId !== candidate.principalId), candidate]
             setDraft((current) => insertMention(current, candidate.agent.name))
             nonce.current = null
           }}

@@ -1067,6 +1067,18 @@ describe('proposals and scheduled starts', () => {
       expect(third.generation).not.toBe(again.generation)
       expect((await row()).startOnEmail?.queued?.map((item) => item.messageId)).toEqual(['m4'])
       expect((await stored(every._id))?.arrived).toMatchObject({ messageId: 'm2' })
+
+      // Someone else joins the thread later: the next email run moves to a new private thread and stays there.
+      await convex.run(async (ctx) => {
+        await ctx.db.insert('conversationParticipants', {
+          conversationId: firstThread, workspaceId, principalId: 'p-bob', principalType: 'human', role: 'member', status: 'active',
+          notificationLevel: 'all', joinedAt: Date.now(), updatedAt: Date.now(),
+        } as never)
+      })
+      const moved = await work.prepareAssignment('alice', every._id, 'p-agent', third.generation, 'Start')
+      expect(moved?.claimed).toBe(true)
+      expect(moved?.execution.conversationId).not.toBe(firstThread)
+      expect((await row()).threadId).toBe(moved?.execution.conversationId)
     })
   })
 
