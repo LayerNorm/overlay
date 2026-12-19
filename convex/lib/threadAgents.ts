@@ -110,13 +110,16 @@ export async function taskThreadRefusal(
   return await agentJoinRefusal(ctx, args) ? 'thread_agent' : null
 }
 
-/** Whether anyone besides this person is in the thread, so what is posted there is no longer theirs alone. */
+/**
+ * Whether any other person is or was in the thread, so what is posted there is not theirs alone: someone who left a DM
+ * can reopen it and read what was posted while they were away.
+ */
 export async function threadHasOtherPeople(
   ctx: Pick<QueryCtx | MutationCtx, 'db'>,
   args: { conversation: Doc<'conversations'>; principalId: string },
 ): Promise<boolean> {
-  const active = await ctx.db.query('conversationParticipants')
-    .withIndex('by_conversationId_status', (q) => q.eq('conversationId', args.conversation._id).eq('status', 'active'))
+  const everyone = await ctx.db.query('conversationParticipants')
+    .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', args.conversation._id))
     .collect()
-  return active.some((participant) => participant.principalType === 'human' && participant.principalId !== args.principalId)
+  return everyone.some((participant) => participant.principalType === 'human' && participant.principalId !== args.principalId)
 }

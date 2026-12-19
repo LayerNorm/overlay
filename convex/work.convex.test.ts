@@ -619,6 +619,14 @@ describe('fields, assignees and validation', () => {
       .rejects.toThrow(/WORK_INVALID:email_scope/)
     await expect(work.create('alice', { title: 'Wait in a room', scope: 'personal', assigneePrincipalId: 'p-agent', threadId: room, startOnEmail: wait }))
       .rejects.toThrow(/WORK_INVALID:email_thread/)
+    // Bob left the room, but he could reopen it and read what was posted while he was away.
+    await convex.run(async (ctx) => {
+      const bob = await ctx.db.query('conversationParticipants')
+        .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', room as never).eq('principalId', 'p-bob')).unique()
+      await ctx.db.patch(bob!._id, { status: 'removed', removedAt: now } as never)
+    })
+    await expect(work.create('alice', { title: 'Wait after Bob left', scope: 'personal', assigneePrincipalId: 'p-agent', threadId: room, startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_thread/)
   })
 
   test('an assignment thread resolves to its task for the assigned agent only, while the task is active and readable', async () => {
@@ -1068,10 +1076,10 @@ describe('proposals and scheduled starts', () => {
       expect((await row()).startOnEmail?.queued?.map((item) => item.messageId)).toEqual(['m4'])
       expect((await stored(every._id))?.arrived).toMatchObject({ messageId: 'm2' })
 
-      // Someone else joins the thread later: the next email run moves to a new private thread and stays there.
+      // Someone else was ever in the thread (even if gone now): the next email run moves to a new private thread and stays there.
       await convex.run(async (ctx) => {
         await ctx.db.insert('conversationParticipants', {
-          conversationId: firstThread, workspaceId, principalId: 'p-bob', principalType: 'human', role: 'member', status: 'active',
+          conversationId: firstThread, workspaceId, principalId: 'p-bob', principalType: 'human', role: 'member', status: 'removed',
           notificationLevel: 'all', joinedAt: Date.now(), updatedAt: Date.now(),
         } as never)
       })
