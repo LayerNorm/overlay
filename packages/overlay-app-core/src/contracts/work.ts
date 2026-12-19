@@ -56,6 +56,8 @@ export interface WorkItem {
   startAt: number | null
   /** The thread the assigned agent continues in when the task starts; null starts a new one. */
   threadId: string | null
+  /** The assignment waits for an email to the creator's Gmail; null when it does not. */
+  startOnEmail: WorkEmailStart | null
   proposal: WorkProposal | null
   parentId: string | null
   blockedBy: string[]
@@ -103,6 +105,30 @@ export interface WorkQuery {
   view?: ResourceView
 }
 
+export interface WorkEmailStart {
+  /** Only emails whose sender contains this start the task. */
+  from: string | null
+  /** Only emails whose subject contains this start the task. */
+  subject: string | null
+  /** Start again on every matching email (in the same thread), not just the first. */
+  every: boolean
+  /** When it stops waiting (epoch ms). */
+  until: number
+  /** The email that arrived and is starting the task now, if any. */
+  arrived: { sender: string; subject: string; at: number } | null
+}
+
+/** Ask for a task to start when an email arrives in the creator's connected Gmail. */
+export interface WorkEmailStartRequest {
+  /** The Gmail account; needed only when the person connected more than one. */
+  connectionId?: string
+  from?: string
+  subject?: string
+  every?: boolean
+  /** How many days to wait, 1 to 90. Defaults to 30. */
+  days?: number
+}
+
 export interface CreateWorkItemRequest {
   title: string
   scope?: ResourceScope
@@ -117,6 +143,8 @@ export interface CreateWorkItemRequest {
   startAt?: number
   /** Continue in this existing thread when the task starts. */
   threadId?: string
+  /** Start when an email arrives instead of now; needs an agent assignee. */
+  startOnEmail?: WorkEmailStartRequest
   /** Required when an agent creates a task as `proposed`. */
   proposalReason?: string
   /** The agent thread a proposal came from. */

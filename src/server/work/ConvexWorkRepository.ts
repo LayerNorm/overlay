@@ -13,7 +13,7 @@ import type {
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import type { Doc } from '../../../convex/_generated/dataModel'
-import type { WorkRepository } from './WorkRepository'
+import type { WorkEmailWait, WorkRepository } from './WorkRepository'
 import { workEventView, workItemView } from '@/shared/work/projection'
 
 type WorkItemDoc = Doc<'workItems'>
@@ -79,8 +79,9 @@ export class ConvexWorkRepository implements WorkRepository {
     }
   }
 
-  async create(args: { userId: string; workspaceId: string; input: CreateWorkItemRequest; actingAgentPrincipalId?: string }): Promise<WorkItem> {
-    const doc = await convex.mutation<WorkItemDoc | null>('work/workItems:create', { ...this.base(args), ...args.input, ...(args.actingAgentPrincipalId ? { actingAgentPrincipalId: args.actingAgentPrincipalId } : {}) }, { throwOnError: true })
+  async create(args: { userId: string; workspaceId: string; input: CreateWorkItemRequest; actingAgentPrincipalId?: string; startOnEmail?: WorkEmailWait }): Promise<WorkItem> {
+    const { startOnEmail: _request, ...input } = args.input
+    const doc = await convex.mutation<WorkItemDoc | null>('work/workItems:create', { ...this.base(args), ...input, ...(args.startOnEmail ? { startOnEmail: args.startOnEmail } : {}), ...(args.actingAgentPrincipalId ? { actingAgentPrincipalId: args.actingAgentPrincipalId } : {}) }, { throwOnError: true })
     if (!doc) throw new Error('Failed to create task')
     return mapWorkItemDoc(doc)
   }

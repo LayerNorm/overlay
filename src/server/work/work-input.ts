@@ -5,6 +5,7 @@ import type {
   UpdateWorkItemRequest,
   WorkContextRef,
   WorkDoneWhen,
+  WorkEmailStartRequest,
 } from '@overlay/app-core'
 import { parseResourceScope } from '@/shared/workspaces/resource-scope'
 import { WORK_CONTEXT_TYPES, parseWorkPriority, parseWorkStatus } from '@/shared/work/status'
@@ -51,6 +52,23 @@ function priority(body: Body) {
   const parsed = parseWorkPriority(body.priority)
   if (!parsed) throw new WorkInputError('priority must be 1, 2 or 3.')
   return parsed
+}
+
+function startOnEmail(body: Body): WorkEmailStartRequest | undefined {
+  const value = body.startOnEmail
+  if (value === undefined) return undefined
+  if (!isBody(value)) throw new WorkInputError('startOnEmail must be an object.')
+  if (value.every !== undefined && typeof value.every !== 'boolean') throw new WorkInputError('startOnEmail.every must be true or false.')
+  if (value.days !== undefined && (typeof value.days !== 'number' || !Number.isInteger(value.days) || value.days < 1 || value.days > 90)) {
+    throw new WorkInputError('startOnEmail.days must be a whole number from 1 to 90.')
+  }
+  return defined({
+    connectionId: text(value, 'connectionId'),
+    from: text(value, 'from'),
+    subject: text(value, 'subject'),
+    every: value.every as boolean | undefined,
+    days: value.days as number | undefined,
+  })
 }
 
 /** Epoch milliseconds, or `null` to clear when clearing is allowed. */
@@ -118,6 +136,7 @@ export function parseCreateWorkItem(body: unknown): CreateWorkItemRequest {
     dueDate: text(body, 'dueDate'),
     startAt: startAt(body, false) ?? undefined,
     threadId: text(body, 'threadId'),
+    startOnEmail: startOnEmail(body),
     proposalReason: text(body, 'proposalReason'),
     proposalConversationId: text(body, 'proposalConversationId'),
     parentId: text(body, 'parentId'),

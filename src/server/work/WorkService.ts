@@ -3,6 +3,7 @@ import 'server-only'
 import type {
   CreateWorkItemRequest,
   MoveWorkItemRequest,
+  WorkEmailStartRequest,
   ResourceView,
   UpdateWorkItemRequest,
   WorkContext,
@@ -15,7 +16,21 @@ import { startWorkspaceAgentTurns } from '@/server/agents/start-agent-turns'
 import { requireWorkspaceExecution, WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { parseWorkErrorReason, workErrorMessage, workErrorStatus } from '@/shared/work/errors'
 import { scopeErrorMessage } from '@/shared/workspaces/resource-scope'
-import type { WorkRepository } from './WorkRepository'
+import type { WorkRepository, WorkEmailWait } from './WorkRepository'
+
+type EmailTriggers = {
+  gmailAccounts(ownerId: string): Promise<string[]>
+  activate(ownerId: string, connectionId: string): Promise<{ trigger_id: string }>
+}
+
+/** Composio's Gmail trigger, loaded only when a task waits for an email. */
+function lazyEmailTriggers(): EmailTriggers {
+  const load = async () => new (await import('@/server/integrations/composio-events')).ComposioEvents()
+  return {
+    gmailAccounts: async (ownerId) => (await load()).gmailAccounts(ownerId),
+    activate: async (ownerId, connectionId) => (await load()).activate(ownerId, connectionId),
+  }
+}
 
 /** A refusal with the HTTP status and plain message to send back. */
 export class WorkServiceError extends Error {
@@ -36,7 +51,27 @@ export class WorkService {
     private readonly repository: WorkRepository,
     private readonly dispatchAssignment: typeof startWorkspaceAgentTurns = startWorkspaceAgentTurns,
     private readonly requireExecution: typeof requireWorkspaceExecution = requireWorkspaceExecution,
+    private readonly emailTriggers: EmailTriggers = lazyEmailTriggers(),
   ) {}
+
+  /**
+   * Turns a request to start on an email into a wait on the creator's own Gmail: the account must be one they connected,
+   * and its inbox trigger is switched on so new mail reaches Overlay.
+   */
+  private async emailWait(userId: string, request: WorkEmailStartRequest) {
+    const accounts = await this.emailTriggers.gmailAccounts(userId)
+    const connectionId = request.connectionId ?? (accounts.length === 1 ? accounts[0] : undefined)
+    if (!accounts.length) throw new WorkServiceError('Connect Gmail first, then the task can wait for an email.', 409, 'work_gmail_required')
+    if (!connectionId || !accounts.includes(connectionId)) {
+      throw new WorkServiceError('Choose which connected Gmail account to watch.', 400, 'work_gmail_account')
+    }
+    const { trigger_id: triggerId } = await this.emailTriggers.activate(userId, connectionId)
+    const days = request.days ?? 30
+    return {
+      connectionId, triggerId, every: request.every ?? false, until: Date.now() + days * 24 * 60 * 60 * 1000,
+      ...(request.from ? { from: request.from } : {}), ...(request.subject ? { subject: request.subject } : {}),
+    }
+  }
 
   /** Runs a repository call and translates Convex's refusals. */
   private async guard<T>(run: () => Promise<T>): Promise<T> {
@@ -64,7 +99,12 @@ export class WorkService {
   }
 
   async create(args: Actor & { input: CreateWorkItemRequest }): Promise<WorkItem> {
-    const item = await this.guard(() => this.repository.create(args))
+    const { startOnEmail: emailRequest, ...input } = args.input
+    if (emailRequest && !input.assigneePrincipalId) {
+      throw new WorkServiceError('Assign an agent to a task that starts on an email.', 400, 'work_email_assignee')
+    }
+    const startOnEmail = emailRequest ? await this.emailWait(args.userId, emailRequest) : undefined
+    const item = await this.guard(() => this.repository.create({ ...args, input, ...(startOnEmail ? { startOnEmail } : {}) }))
     return args.input.assigneePrincipalId
       ? this.dispatchIfAgentAssigned(args, item, args.input.assigneePrincipalId)
       : item
@@ -90,6 +130,7 @@ export class WorkService {
   private async assignmentReady(args: Actor, item: WorkItem): Promise<boolean> {
     if (item.status === 'proposed') return false
     if (item.startAt !== null && item.startAt > Date.now()) return false
+    if (item.startOnEmail && !item.startOnEmail.arrived) return false
     for (const id of item.blockedBy ?? []) {
       const blocker = await this.guard(() => this.repository.get({ ...args, id }))
       if (!blocker || blocker.status !== 'done') return false

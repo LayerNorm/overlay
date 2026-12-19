@@ -19,6 +19,7 @@ export interface WorkItemRow {
   dueDate?: string
   startAt?: number
   threadId?: string
+  startOnEmail?: { from?: string; subject?: string; every: boolean; until: number; arrived?: { sender: string; subject: string; at: number } }
   proposal?: { reason: string; agentPrincipalId: string; conversationId?: string }
   parentId?: string
   blockedBy?: string[]
@@ -59,6 +60,14 @@ export function workItemView(doc: WorkItemRow): WorkItem {
     dueDate: doc.dueDate ?? null,
     startAt: doc.startAt ?? null,
     threadId: doc.threadId ? String(doc.threadId) : null,
+    startOnEmail: doc.startOnEmail ? {
+      from: doc.startOnEmail.from ?? null,
+      subject: doc.startOnEmail.subject ?? null,
+      every: doc.startOnEmail.every,
+      until: doc.startOnEmail.until,
+      arrived: doc.startOnEmail.arrived
+        ? { sender: doc.startOnEmail.arrived.sender, subject: doc.startOnEmail.arrived.subject, at: doc.startOnEmail.arrived.at } : null,
+    } : null,
     proposal: doc.proposal ? { reason: doc.proposal.reason, agentPrincipalId: doc.proposal.agentPrincipalId, ...(doc.proposal.conversationId ? { conversationId: doc.proposal.conversationId } : {}) } : null,
     parentId: doc.parentId ?? null,
     blockedBy: doc.blockedBy ?? [],

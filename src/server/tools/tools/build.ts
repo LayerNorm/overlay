@@ -1570,7 +1570,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   }
   if (shouldExposeTool('create_task')) {
     tools.create_task = tool({
-      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. A follow-up (assignee "self", or any task with a startAt) continues in this thread with its context; set continueInThisThread false to start a new thread instead. To check back later, create a follow-up without asking when the work came from the person. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
+      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. A follow-up (assignee "self", or a task with a startAt or startOnEmail) continues in this thread with its context; set continueInThisThread false to start a new thread instead. To wait for something like an App Store review, use startOnEmail so the task starts when the email arrives. To check back later, create a follow-up without asking when the work came from the person. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
       inputSchema: z.object({
         title: z.string().min(1),
         scope: z.enum(['personal', 'workspace']).optional(),
@@ -1582,7 +1582,13 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         startDate: taskDateSchema.nullable().optional(),
         dueDate: taskDateSchema.nullable().optional(),
         startAt: taskStartAtSchema.optional(),
-        continueInThisThread: z.boolean().optional().describe('When the task starts, continue in this thread instead of a new one. Defaults to true for a follow-up (assignee "self" or a startAt).'),
+        continueInThisThread: z.boolean().optional().describe('When the task starts, continue in this thread instead of a new one. Defaults to true for a follow-up (assignee "self", a startAt or startOnEmail).'),
+        startOnEmail: z.object({
+          from: z.string().max(200).optional().describe('Only emails whose sender contains this, like "App Store Connect" or "@apple.com".'),
+          subject: z.string().max(200).optional().describe('Only emails whose subject contains this.'),
+          every: z.boolean().optional().describe('Start again on every matching email, not just the first.'),
+          days: z.number().int().min(1).max(90).optional().describe('How long to wait. Defaults to 30 days.'),
+        }).strict().optional().describe("Start when a matching email arrives in the person's connected Gmail, instead of now. Needs an assignee."),
         proposalReason: z.string().max(500).optional().describe('Required with status "proposed": one or two sentences on why this is worth doing, shown to the person who approves it.'),
         parentId: z.string().optional(),
         blockedBy: z.array(z.string()).max(50).optional(),

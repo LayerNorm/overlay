@@ -988,6 +988,48 @@ describe('proposals and scheduled starts', () => {
   }
   const dispatched = (callback: ReturnType<typeof vi.fn>) => callback.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string) as { id: string; userId: string; generation: number })
 
+  test('a task waiting for an email starts on a matching email to its creator, once or every time', async () => {
+    await withDispatch(async (convex, callback) => {
+      const work = api(convex)
+      const enqueue = m('automations/events:enqueue')
+      const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', from: 'App Store', every: false, until: Date.now() + 86_400_000 }
+      const once = await work.create('alice', { title: 'Release', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: wait })
+      const every = await work.create('alice', { title: 'Triage', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: { ...wait, from: undefined, every: true } })
+      const execution = async (id: string) => (await work.get('alice', id))!.assignmentExecution!
+      const email = async (messageId: string, sender: string, ownerId = 'alice') => {
+        await convex.mutation(enqueue, { ownerId, triggerId: 'trigger-1', connectionId: 'gmail-1', messageId, threadId: 't1', sender, subject: 'Your app status' } as never)
+        await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      }
+      const stored = (id: string) => convex.run(async (ctx) => (await ctx.db.get(id as never) as { startOnEmail?: { arrived?: unknown } } | null)?.startOnEmail)
+
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(callback).not.toHaveBeenCalled()
+      await email('m0', 'App Store Connect', 'bob')
+      await email('m1', 'Newsletter <news@example.com>')
+      expect((await stored(once._id))?.arrived).toBeUndefined()
+      expect((await stored(every._id))?.arrived).toMatchObject({ messageId: 'm1', subject: 'Your app status' })
+      expect(dispatched(callback).map((call) => call.id)).toEqual([every._id])
+
+      await email('m2', 'App Store Connect <no_reply@email.apple.com>')
+      expect((await stored(once._id))?.arrived).toMatchObject({ messageId: 'm2' })
+      expect(dispatched(callback).map((call) => call.id)).toEqual([every._id, once._id])
+      expect((await work.prepareAssignment('alice', once._id, 'p-agent', (await execution(once._id)).generation, 'Start'))?.claimed).toBe(true)
+      expect(await stored(once._id)).toBeFalsy()
+
+      const first = await execution(every._id)
+      await work.prepareAssignment('alice', every._id, 'p-agent', first.generation, 'Start')
+      expect((await stored(every._id))?.arrived).toBeUndefined()
+      await convex.run(async (ctx) => {
+        const row = await ctx.db.get(every._id as never) as { _id: never; assignmentExecution: Record<string, unknown> }
+        await ctx.db.patch(row._id, { assignmentExecution: { ...row.assignmentExecution, status: 'started' } } as never)
+      })
+      await email('m3', 'Anyone')
+      const again = await execution(every._id)
+      expect(again.status).toBe('pending')
+      expect(again.generation).not.toBe(first.generation)
+    })
+  })
+
   test('only an agent proposes, only when creating, with a reason; the proposal is its own to do', async () => {
     const convex = convexTest(schema, modules)
     await seed(convex)

@@ -4,7 +4,7 @@ import { mutation, query, internalQuery, internalAction, type MutationCtx, type 
 import { makeFunctionReference } from 'convex/server'
 import { fetchAppCallback } from '../lib/appCallback'
 import { workAssignmentReady, scheduleReadyAssignment, releaseDependentsRef, dispatchReadyAssignmentRef } from '../lib/workDependencies'
-import type { Id } from '../_generated/dataModel'
+import type { Doc, Id } from '../_generated/dataModel'
 import { validateServerSecret } from '../lib/auth'
 import { insertCollaborationMessage } from '../collaboration/directMessages'
 import { insertThread } from '../agents/agentThreads'
@@ -61,6 +61,68 @@ async function initialAssignmentExecution(
     assigneePrincipalId: args.principalId,
     generation: args.generation,
     status: 'pending' as const,
+  }
+}
+
+/** How long a task may wait for an email: 30 days unless set, 90 at most. */
+const MAX_EMAIL_WAIT_MS = 90 * 24 * 60 * 60 * 1000
+const MAX_EMAIL_FILTER = 200
+
+function normalizeStartOnEmail(value: { connectionId: string; triggerId: string; from?: string; subject?: string; every: boolean; until: number }) {
+  const now = Date.now()
+  if (!Number.isFinite(value.until) || value.until <= now || value.until > now + MAX_EMAIL_WAIT_MS) throw new Error('WORK_INVALID:email_until')
+  const filter = (text?: string) => {
+    const trimmed = text?.trim()
+    if (trimmed && trimmed.length > MAX_EMAIL_FILTER) throw new Error('WORK_INVALID:email_filter')
+    return trimmed || undefined
+  }
+  const from = filter(value.from)
+  const subject = filter(value.subject)
+  return {
+    connectionId: value.connectionId, triggerId: value.triggerId, every: value.every, until: Math.floor(value.until),
+    ...(from ? { from } : {}), ...(subject ? { subject } : {}),
+  }
+}
+
+/** The tasks of `ownerId` waiting on this Gmail trigger whose filters match the email, if any. */
+function emailMatches(wait: NonNullable<Doc<'workItems'>['startOnEmail']>, email: { sender: string; subject: string }) {
+  const has = (text: string, part?: string) => !part || text.toLowerCase().includes(part.toLowerCase())
+  return has(email.sender, wait.from) && has(email.subject, wait.subject)
+}
+
+/**
+ * Called for every new email a Gmail trigger reports. Starts the tasks of that mailbox's owner that wait for a matching
+ * email: a one-time wait starts its assignment, an every-time wait starts it again in the same thread.
+ */
+export async function startTasksOnEmail(ctx: MutationCtx, email: {
+  ownerId: string; triggerId: string; connectionId: string; messageId: string; sender: string; subject: string
+}) {
+  const now = Date.now()
+  const rows = await ctx.db.query('workItems')
+    .withIndex('by_startOnEmail_triggerId', (q) => q.eq('startOnEmail.triggerId', email.triggerId))
+    .take(100)
+  for (const row of rows) {
+    const wait = row.startOnEmail
+    if (!wait || row.userId !== email.ownerId || wait.connectionId !== email.connectionId || row.archivedAt !== undefined
+      || row.status === 'done' || row.status === 'proposed' || wait.until < now || wait.arrived
+      || wait.lastMessageId === email.messageId || !emailMatches(wait, email)) continue
+    const current = row.assignmentExecution
+    if (!row.assigneePrincipalId || !current || current.status === 'starting') continue
+    // Every time: a run that already started gets a new generation, so the same task starts again.
+    const execution = current.status === 'pending' ? current : await initialAssignmentExecution(ctx, {
+      assignedByUserId: current.assignedByUserId, workspaceId: row.workspaceId, principalId: row.assigneePrincipalId,
+      generation: Math.max(now, current.generation + 1),
+    })
+    if (!execution) continue
+    await ctx.db.patch(row._id, {
+      assignmentExecution: execution,
+      startOnEmail: {
+        ...wait, lastMessageId: email.messageId,
+        arrived: { messageId: email.messageId, sender: email.sender.slice(0, 300), subject: email.subject.slice(0, 300), at: now },
+      },
+    })
+    const updated = await ctx.db.get(row._id)
+    if (updated) await scheduleReadyAssignment(ctx, updated)
   }
 }
 
@@ -499,6 +561,11 @@ const createArgs = {
   startAt: v.optional(v.number()),
   /** Continue in this thread when the task starts, instead of starting a new one. */
   threadId: v.optional(v.string()),
+  /** Wait for an email; the server checked the Gmail account belongs to the creator and turned its trigger on. */
+  startOnEmail: v.optional(v.object({
+    connectionId: v.string(), triggerId: v.string(), from: v.optional(v.string()), subject: v.optional(v.string()),
+    every: v.boolean(), until: v.number(),
+  })),
   /** Why an agent proposes this task; required with status `proposed`. */
   proposalReason: v.optional(v.string()),
   /** The thread the proposal came from, recorded only for an agent's proposal. */
@@ -540,6 +607,8 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
       }
     : undefined
   const startAt = args.startAt !== undefined ? normalizeStartAt(args.startAt) : undefined
+  const startOnEmail = args.startOnEmail ? normalizeStartOnEmail(args.startOnEmail) : undefined
+  if (startOnEmail && !assigneePrincipalId) throw new Error('WORK_INVALID:email_assignee')
   const startDate = args.startDate !== undefined ? normalizeDate(args.startDate) : undefined
   const dueDate = args.dueDate !== undefined ? normalizeDate(args.dueDate) : undefined
   assertDateOrder(startDate, dueDate)
@@ -586,6 +655,7 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     ...(assignmentExecution ? { assignmentExecution } : {}),
     ...(startAt !== undefined ? { startAt } : {}),
     ...(thread ? { threadId: thread._id } : {}),
+    ...(startOnEmail ? { startOnEmail } : {}),
     ...(proposal ? { proposal } : {}),
     ...(args.reviewerUserId ? { reviewerUserId: args.reviewerUserId } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
@@ -885,7 +955,9 @@ export const prepareAssignment = mutation({
       turnId: `agent_${messageId}_${agent.agentId}`,
       clientNonce,
     }
-    await ctx.db.patch(row._id, { assignmentExecution: execution })
+    // The email that started this run is used up: a one-time wait ends, an every-time wait waits for the next one.
+    const startOnEmail = row.startOnEmail?.every ? { ...row.startOnEmail, arrived: undefined } : undefined
+    await ctx.db.patch(row._id, { assignmentExecution: execution, ...(row.startOnEmail ? { startOnEmail } : {}) })
     return { execution, claimed: true }
   },
 })
