@@ -1041,6 +1041,8 @@ export function useSendMessage({
   messages: OptimisticMessage[]
   mentions: MentionItem[]
 }) {
+  const { activeWorkspaceId } = useWorkspace()
+  const addRoomParticipant = useMutation(api.collaboration.rooms.addParticipant)
   const threadRenameRequestedRef = useRef<string | null>(null)
   const pendingCollaborationMessageSentRef = useRef<string | null>(null)
   const pendingCollaborationSafetyCheckRef = useRef<string | null>(null)
@@ -1288,8 +1290,10 @@ export function useSendMessage({
       const joining = conversationType === 'dm' && soloAgentParticipantRef.current
         ? mentionedPrincipalIds.filter((principalId) => !participants.some((participant) => participant.principalId === principalId && participant.status === 'active'))
         : []
-      const joined = await Promise.all(joining.map(async (principalId) => (
-        await overlayAppClient.conversations.addParticipant(conversationId, principalId)).participant))
+      if (joining.length && !activeWorkspaceId) throw new Error('Open a workspace to bring agents into this thread.')
+      const joined = await Promise.all(joining.map(async (principalId) => await addRoomParticipant({
+        workspaceId: activeWorkspaceId!, conversationId: conversationId as Id<'conversations'>, principalId,
+      }) as ConversationParticipant))
       const invokedAgents = [...getInvokedAgents(mentionedPrincipalIds, threadRootMessageId), ...joined]
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
       const saved = await overlayAppClient.conversations.addMessage({

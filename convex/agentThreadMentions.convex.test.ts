@@ -88,3 +88,15 @@ describe('bringing agents into an agent thread', () => {
     await expect(add(t, 'bob', id, 'p-postbox')).rejects.toThrow(/CONVERSATION_ACCESS_DENIED/)
   })
 })
+
+describe('the web composer', () => {
+  test('brings an agent in through the native room mutation, as the signed-in person', async () => {
+    const t = await seed()
+    const conversationId = await thread(t, 'alice', 'atlas')
+    const roomAdd = makeFunctionReference<'mutation'>('collaboration/rooms:addParticipant')
+    await t.withIdentity({ subject: 'alice' }).mutation(roomAdd, { workspaceId: W, conversationId, principalId: 'p-postbox' } as never)
+    expect(await members(t, conversationId)).toContain('p-postbox')
+    await expect(t.withIdentity({ subject: 'alice' }).mutation(roomAdd, { workspaceId: W, conversationId, principalId: 'p-alice-inbox' } as never)).rejects.toThrow()
+    await expect(t.withIdentity({ subject: 'bob' }).mutation(roomAdd, { workspaceId: W, conversationId, principalId: 'p-postbox' } as never)).rejects.toThrow()
+  })
+})
