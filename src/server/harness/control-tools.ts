@@ -199,11 +199,13 @@ export function createHarnessControlTools(ports: HarnessExecutionPorts) {
       },
     }),
     harness_delegate: tool({
-      description: 'Start a child for an independent ready plan step. It is paid like this run, from the same workspace budget. Grant only the tools it needs. Children receive a brief, not the parent transcript.',
+      description: 'Start a temporary agent for an independent ready plan step. It runs durably on your model, paid like this run from the same workspace budget, and is not saved as an agent. Give it a short name and role so the person can follow it. Grant only the tools it needs. It receives a brief, not the parent transcript.',
       inputSchema: z.object({
         stepId: id,
+        name: z.string().min(1).max(40).optional().describe('A short name for the temporary agent, like "Review checker".'),
+        role: z.string().max(300).optional().describe('One sentence on what it does.'),
         goal: z.string().min(1).max(32_000),
-        constraints: z.array(z.string().min(1).max(2_000)).max(32),
+        constraints: z.array(z.string().min(1).max(2_000)).max(31),
         allowedToolIds: z.array(id).max(512),
       }),
       execute: async (input, { toolCallId }) => {

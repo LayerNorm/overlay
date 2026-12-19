@@ -1082,6 +1082,8 @@ export default defineSchema({
     dueDate: v.optional(v.string()),
     /** When an assigned agent starts (epoch ms); the assignment stays pending until then. */
     startAt: v.optional(v.number()),
+    /** The thread the assigned agent continues in, instead of starting a new one (a follow-up). */
+    threadId: v.optional(v.id('conversations')),
     /** Set when an agent proposed the task: why, which agent, and the thread it came from. */
     proposal: v.optional(v.object({ reason: v.string(), agentPrincipalId: v.string(), conversationId: v.optional(v.string()) })),
     parentId: v.optional(v.id('workItems')),

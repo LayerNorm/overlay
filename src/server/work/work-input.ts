@@ -117,6 +117,7 @@ export function parseCreateWorkItem(body: unknown): CreateWorkItemRequest {
     startDate: text(body, 'startDate'),
     dueDate: text(body, 'dueDate'),
     startAt: startAt(body, false) ?? undefined,
+    threadId: text(body, 'threadId'),
     proposalReason: text(body, 'proposalReason'),
     proposalConversationId: text(body, 'proposalConversationId'),
     parentId: text(body, 'parentId'),

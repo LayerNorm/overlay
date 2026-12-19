@@ -54,6 +54,8 @@ export interface WorkItem {
   dueDate: string | null
   /** When an assigned agent starts (epoch ms). Until then the assignment waits. */
   startAt: number | null
+  /** The thread the assigned agent continues in when the task starts; null starts a new one. */
+  threadId: string | null
   proposal: WorkProposal | null
   parentId: string | null
   blockedBy: string[]
@@ -113,6 +115,8 @@ export interface CreateWorkItemRequest {
   startDate?: string
   dueDate?: string
   startAt?: number
+  /** Continue in this existing thread when the task starts. */
+  threadId?: string
   /** Required when an agent creates a task as `proposed`. */
   proposalReason?: string
   /** The agent thread a proposal came from. */

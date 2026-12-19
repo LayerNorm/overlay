@@ -26,6 +26,9 @@ export type HarnessDelegation = {
   goal: string
   constraints: string[]
   allowedToolIds: string[]
+  /** A temporary agent's name and role, shown in the thread. */
+  name?: string
+  role?: string
 }
 
 export type HarnessApprovalRequest = {

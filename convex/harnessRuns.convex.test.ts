@@ -729,6 +729,26 @@ describe('durable harness runs', () => {
     expect(persisted).toHaveLength(2)
   })
 
+  test('a named temporary agent keeps its name and role in its admission', async () => {
+    const convex = convexTest(schema, modules)
+    const input = admission('run-persona-root', await seedConversation(convex))
+    await admit(convex, input)
+    await apply(convex, input, 'persona-root-plan', 0, { type: 'replace_plan', steps: oneStep('delegated') })
+    await apply(convex, input, 'persona-admit-child', 1, {
+      type: 'admit_child',
+      child: {
+        id: 'run-persona-child', stepId: 'delegated', allowedToolIds: ['tool:read'],
+        maxCostMicros: 100, costMicros: 0, status: 'running', evidenceRefs: [],
+      },
+      goal: 'Check the App Store review notes.',
+      constraints: [],
+      persona: { name: 'Review checker', role: 'Reads review feedback.' },
+    })
+    const stored = await convex.run(async (ctx) => ctx.db.query('harnessRuns')
+      .withIndex('by_runId', (q) => q.eq('runId', 'run-persona-child')).unique())
+    expect(JSON.parse(stored!.admissionJson).persona).toEqual({ name: 'Review checker', role: 'Reads review feedback.' })
+  })
+
   test('settles a normally completed child without charging propagated receipts twice', async () => {
     const convex = convexTest(schema, modules)
     const input = admission('run-settlement-root', await seedConversation(convex))

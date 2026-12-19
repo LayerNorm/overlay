@@ -1,4 +1,5 @@
 import { ConvexError, v, type ObjectType } from 'convex/values'
+import { agentJoinRefusal, ensureAgentInThread, readableTaskThread } from '../lib/threadAgents'
 import { mutation, query, internalQuery, internalAction, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { makeFunctionReference } from 'convex/server'
 import { fetchAppCallback } from '../lib/appCallback'
@@ -413,10 +414,12 @@ export const assignedTaskForConversation = query({
     const rows = await ctx.db.query('workItems')
       .withIndex('by_workspaceId_assignee', (q) => q.eq('workspaceId', workspaceId).eq('assigneePrincipalId', agentPrincipalId))
       .take(WORK_LIMITS.listCap)
-    const row = rows.find((candidate) => candidate.archivedAt === undefined
+    // Follow-ups reuse a thread, so several tasks can point at one: the latest started one is the current task.
+    const row = rows.filter((candidate) => candidate.archivedAt === undefined
       && candidate.assignmentExecution?.assigneePrincipalId === agentPrincipalId
       && candidate.assignmentExecution.conversationId !== undefined
       && String(candidate.assignmentExecution.conversationId) === conversationId)
+      .sort((a, b) => b.assignmentExecution!.generation - a.assignmentExecution!.generation)[0]
     if (!row) return null
     const readable = await getReadableRow(ctx, { row, userId, workspaceId })
     return readable ? String(readable._id) : null
@@ -494,6 +497,8 @@ const createArgs = {
   startDate: v.optional(v.string()),
   dueDate: v.optional(v.string()),
   startAt: v.optional(v.number()),
+  /** Continue in this thread when the task starts, instead of starting a new one. */
+  threadId: v.optional(v.string()),
   /** Why an agent proposes this task; required with status `proposed`. */
   proposalReason: v.optional(v.string()),
   /** The thread the proposal came from, recorded only for an agent's proposal. */
@@ -541,6 +546,18 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
   if (assigneePrincipalId) {
     await assertAssignable(ctx, { workspaceId: args.workspaceId, scope, creatorPrincipalId: viewer.principalId, principalId: assigneePrincipalId })
   }
+  // A one-person chat is not a thread a task can continue in; the task then starts its own thread.
+  const threadDocId = args.threadId ? ctx.db.normalizeId('conversations', args.threadId) : null
+  const threadDoc = threadDocId ? await ctx.db.get(threadDocId) : null
+  const continues = args.threadId !== undefined && !(threadDoc && (threadDoc.conversationType ?? 'personal') === 'personal')
+  const thread = continues
+    ? await readableTaskThread(ctx, { workspaceId: args.workspaceId, principalId: viewer.principalId, threadId: args.threadId! })
+    : null
+  if (continues && !thread) throw new Error('WORK_INVALID:thread')
+  if (thread && assigneePrincipalId) {
+    const agent = await agentForPrincipal(ctx, assigneePrincipalId)
+    if (agent && await agentJoinRefusal(ctx, { conversation: thread, agent })) throw new Error('WORK_INVALID:thread_agent')
+  }
   const assignmentExecution = assigneePrincipalId
     ? await initialAssignmentExecution(ctx, {
         workspaceId: args.workspaceId,
@@ -568,6 +585,7 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     ...(assigneePrincipalId ? { assigneePrincipalId } : {}),
     ...(assignmentExecution ? { assignmentExecution } : {}),
     ...(startAt !== undefined ? { startAt } : {}),
+    ...(thread ? { threadId: thread._id } : {}),
     ...(proposal ? { proposal } : {}),
     ...(args.reviewerUserId ? { reviewerUserId: args.reviewerUserId } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
@@ -774,6 +792,12 @@ const assignmentExecutionValidator = v.object({
   error: v.optional(v.string()),
 })
 
+async function agentForPrincipal(ctx: MutationCtx, principalId: string) {
+  const principal = await ctx.db.query('workspacePrincipals').withIndex('by_principalId', (q) => q.eq('principalId', principalId)).unique()
+  if (!principal?.agentId) return null
+  return await ctx.db.query('workspaceAgentDefinitions').withIndex('by_agentId', (q) => q.eq('agentId', principal.agentId!)).unique()
+}
+
 export const prepareAssignment = mutation({
   args: {
     ...auth,
@@ -829,7 +853,12 @@ export const prepareAssignment = mutation({
       .withIndex('by_principalId', (q) => q.eq('principalId', viewer.principalId))
       .unique()
     if (!actorPrincipal || actorPrincipal.type !== 'human') throw new Error('Unauthorized')
-    const threadId = await insertThread(
+    // A follow-up continues in its thread, bringing the agent in if it is not there yet; otherwise a new thread.
+    const existing = row.threadId
+      ? await readableTaskThread(ctx, { workspaceId: row.workspaceId, principalId: viewer.principalId, threadId: row.threadId })
+      : null
+    if (existing) await ensureAgentInThread(ctx, { conversation: existing, agent, agentPrincipal })
+    const threadId = existing?._id ?? await insertThread(
       ctx,
       { workspaceId: row.workspaceId, userId: args.userId, title: `Task: ${row.title}`.slice(0, 120) },
       actorPrincipal,

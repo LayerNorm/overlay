@@ -18,6 +18,7 @@ export interface WorkItemRow {
   startDate?: string
   dueDate?: string
   startAt?: number
+  threadId?: string
   proposal?: { reason: string; agentPrincipalId: string; conversationId?: string }
   parentId?: string
   blockedBy?: string[]
@@ -57,6 +58,7 @@ export function workItemView(doc: WorkItemRow): WorkItem {
     startDate: doc.startDate ?? null,
     dueDate: doc.dueDate ?? null,
     startAt: doc.startAt ?? null,
+    threadId: doc.threadId ? String(doc.threadId) : null,
     proposal: doc.proposal ? { reason: doc.proposal.reason, agentPrincipalId: doc.proposal.agentPrincipalId, ...(doc.proposal.conversationId ? { conversationId: doc.proposal.conversationId } : {}) } : null,
     parentId: doc.parentId ?? null,
     blockedBy: doc.blockedBy ?? [],

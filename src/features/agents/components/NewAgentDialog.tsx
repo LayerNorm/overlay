@@ -325,17 +325,20 @@ async function createAgentFromDraft(
 }
 
 /** New-agent dialog for native Overlay agents. */
-export function NewAgentDialog({ open, workspaceId, mode, onClose, onCreated }: {
+export function NewAgentDialog({ open, workspaceId, mode, initial, title = 'New agent', onClose, onCreated }: {
   open: boolean
   workspaceId: string | null
   /** The mode the agent is created in; it decides who can see the agent. */
   mode: PanelScope
+  /** Fields to start from, such as a temporary agent being kept. Read when the dialog mounts. */
+  initial?: Partial<Pick<NewAgentDraft, 'name' | 'instructions' | 'modelId'>>
+  title?: string
   onClose(): void
   onCreated(agent: WorkspaceAgentDirectoryItem): Promise<void>
 }) {
   const { capabilities } = useOverlayCapabilities()
   const computersAvailable = capabilities.computers === true
-  const [rawDraft, setDraft] = useState(initialNewAgentDraft)
+  const [rawDraft, setDraft] = useState(() => ({ ...initialNewAgentDraft(), ...initial }))
   const { modelField, modelId } = useNewAgentModelField(workspaceId, rawDraft.modelId, agentVisibilityForMode(mode))
   const draft = { ...rawDraft, modelId }
   const [busy, setBusy] = useState(false)
@@ -377,8 +380,8 @@ export function NewAgentDialog({ open, workspaceId, mode, onClose, onCreated }: 
     <DialogFrame
       open={open}
       onOpenChange={(next) => { if (!next) close() }}
-      title="New agent"
-      aria-label="New agent"
+      title={title}
+      aria-label={title}
       className="flex max-h-[min(860px,calc(100vh-32px))] w-[min(440px,94vw)]! flex-col rounded-[20px]! p-0! [&>div:first-child]:px-5 [&>div:first-child]:pt-4"
       actions={(
         <Button variant="ghost"

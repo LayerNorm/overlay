@@ -17,7 +17,7 @@ const q = (name: string) => makeFunctionReference<'query'>(name)
 const m = (name: string) => makeFunctionReference<'mutation'>(name)
 
 type Convex = ReturnType<typeof convexTest>
-type Item = { _id: string; title: string; status: string; rank: string; scope: string; parentId?: string; assigneePrincipalId?: string; assignmentExecution?: { assignedByUserId: string; assigneePrincipalId: string; generation: number; status: 'pending' | 'starting' | 'started' | 'failed'; conversationId?: string; messageId?: string; turnId?: string; clientNonce?: string }; archivedAt?: number; blocked: boolean; updatedAt: number }
+type Item = { _id: string; threadId?: string; title: string; status: string; rank: string; scope: string; parentId?: string; assigneePrincipalId?: string; assignmentExecution?: { assignedByUserId: string; assigneePrincipalId: string; generation: number; status: 'pending' | 'starting' | 'started' | 'failed'; conversationId?: string; messageId?: string; turnId?: string; clientNonce?: string }; archivedAt?: number; blocked: boolean; updatedAt: number }
 
 /** A workspace with an owner, an admin, two members, and an agent; `gus` is not in it. */
 async function seed(convex: Convex, policy?: Record<string, unknown>) {
@@ -574,6 +574,28 @@ describe('fields, assignees and validation', () => {
     expect(stored.messages[0]).toMatchObject({ content: 'Task instructions', clientNonce: first!.execution.clientNonce, turnId: `work_assignment_${task._id}_${generation}` })
     expect(stored.participants).toHaveLength(2)
     expect(stored.participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent']))
+  })
+
+  test('a follow-up continues in its thread, brings the agent in, and refuses threads the creator is not in', async () => {
+    const convex = convexTest(schema, modules)
+    await seed(convex)
+    await addAgent(convex, { principalId: 'p-writer', agentId: 'writer', creatorPrincipalId: 'p-owner', visibility: 'workspace' })
+    await addAgent(convex, { principalId: 'p-private', agentId: 'private', creatorPrincipalId: 'p-alice', visibility: 'creator' })
+    const work = api(convex)
+    const first = await work.create('alice', { title: 'Ship', scope: 'workspace', assigneePrincipalId: 'p-agent' })
+    const started = await work.prepareAssignment('alice', first._id, 'p-agent', first.assignmentExecution!.generation, 'Start')
+    const threadId = started!.execution.conversationId!
+
+    const followUp = await work.create('alice', { title: 'Check review', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId })
+    const continued = await work.prepareAssignment('alice', followUp._id, 'p-writer', followUp.assignmentExecution!.generation, 'Check the review')
+    expect(continued!.execution.conversationId).toBe(threadId)
+    const participants = await convex.run(async (ctx) => ctx.db.query('conversationParticipants')
+      .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', threadId as never)).collect())
+    expect(participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent', 'p-writer']))
+
+    await expect(work.create('bob', { title: 'Not mine', scope: 'workspace', threadId })).rejects.toThrow(/WORK_INVALID:thread/)
+    await expect(work.create('alice', { title: 'Wrong scope', scope: 'personal', assigneePrincipalId: 'p-private', threadId }))
+      .rejects.toThrow(/WORK_INVALID:thread_agent/)
   })
 
   test('an assignment thread resolves to its task for the assigned agent only, while the task is active and readable', async () => {
