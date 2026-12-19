@@ -338,13 +338,13 @@ export const deleteThreadByServer = mutation({
   },
 })
 
-export async function createAgentThread(ctx: MutationCtx, args: { workspaceId: string; agentId: string; userId: string; title?: string }) {
+export async function createAgentThread(ctx: MutationCtx, args: { workspaceId: string; agentId: string; userId: string; title?: string; privateToStarter?: true }) {
   const actor = await requireActorMembership(ctx, args)
   const { agent, agentPrincipal } = await requireLiveAgent(ctx, args)
   const title = args.title?.trim().slice(0, 120) || 'New thread'
   const conversationId = await insertThread(
     ctx,
-    { workspaceId: args.workspaceId, userId: args.userId, title },
+    { workspaceId: args.workspaceId, userId: args.userId, title, ...(args.privateToStarter ? { privateToStarter: true as const } : {}) },
     actor,
     agent,
     agentPrincipal,
