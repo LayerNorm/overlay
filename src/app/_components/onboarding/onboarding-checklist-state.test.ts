@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CHECKLIST_ITEMS, checklistDone, checklistVisible, parseChecklistState } from './onboarding-checklist-state'
+import { CHECKLIST_ITEMS, checklistDone, checklistVisible, orderedChecklistItems, parseChecklistState } from './onboarding-checklist-state'
 
 test('the checklist has seven steps and starts hidden', () => {
   assert.equal(CHECKLIST_ITEMS.length, 7)
@@ -22,4 +22,16 @@ test('a step clicked before checks were real is no longer done; one seen since s
   const verified = parseChecklistState(JSON.stringify({ enabled: true, verified: true, done: ['invite', 'slack'] }))
   assert.deepEqual(verified.done, ['invite', 'slack'])
   assert.deepEqual([...checklistDone(verified, ['desktop', 'invite'])], ['invite', 'slack', 'desktop'])
+})
+
+test('team workspaces see "Invite a teammate" first; solo ones keep the default order', () => {
+  assert.equal(parseChecklistState(JSON.stringify({ enabled: true })).team, false)
+  assert.equal(parseChecklistState(JSON.stringify({ enabled: true, team: 'yes' })).team, false)
+  const team = parseChecklistState(JSON.stringify({ enabled: true, team: true }))
+  assert.equal(team.team, true)
+  const ordered = orderedChecklistItems(team).map((item) => item.id)
+  assert.equal(ordered[0], 'invite')
+  assert.equal(ordered.length, CHECKLIST_ITEMS.length)
+  assert.deepEqual([...ordered].sort(), CHECKLIST_ITEMS.map((item) => item.id).sort())
+  assert.deepEqual(orderedChecklistItems({ team: false }), CHECKLIST_ITEMS)
 })
