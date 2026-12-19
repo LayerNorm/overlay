@@ -11,6 +11,9 @@ import type {
   WorkItem,
 } from '@overlay/app-core'
 
+/** A checked wait on the creator's Gmail trigger, as Convex stores it. */
+export type WorkEmailWait = { connectionId: string; triggerId: string; from?: string; subject?: string; every: boolean; until: number }
+
 type Actor = { userId: string; workspaceId: string; actingAgentPrincipalId?: string }
 
 export interface WorkRepository {
@@ -19,7 +22,7 @@ export interface WorkRepository {
   /** The active task whose assignment started this agent in this conversation, when the actor can read it. */
   assignedTaskIdForConversation(args: Actor & { agentPrincipalId: string; conversationId: string }): Promise<string | null>
   context(args: Actor): Promise<WorkContext | null>
-  create(args: Actor & { input: CreateWorkItemRequest }): Promise<WorkItem>
+  create(args: Actor & { input: CreateWorkItemRequest; startOnEmail?: WorkEmailWait }): Promise<WorkItem>
   update(args: Actor & { id: string; input: UpdateWorkItemRequest }): Promise<WorkItem>
   prepareAssignment(args: Actor & {
     id: string

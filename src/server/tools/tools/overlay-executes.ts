@@ -690,6 +690,8 @@ export async function executeCreateAutomation(
         sourceConversationId: input.sourceConversationId ?? options.conversationId,
         enabled: input.enabled ?? true,
         ...(automationId ? {} : { byAgent: true, scope: roomCreateScope(options, input.scope) }),
+        // A new automation runs on the model of the agent that made it unless the person named one.
+        ...(automationId || input.modelId || !options.callerModelId ? {} : { modelId: options.callerModelId }),
         ...toolAuthBody(options),
       },
       options.accessToken,
@@ -804,7 +806,13 @@ export async function executeCreateAgent(
   try {
     const res = await callInternalApi(
       '/api/v1/agents',
-      { ...input, modelId: input.modelId ?? NEW_AGENT_DEFAULT_MODEL_ID, ...toolAuthBody(options) },
+      {
+        ...input,
+        // An agent's own agents run on its model: an Overlay model, a workspace provider or a personal subscription.
+        modelId: input.modelId ?? options.callerModelId ?? NEW_AGENT_DEFAULT_MODEL_ID,
+        ...(options.agentId ? { createdByAgentId: options.agentId } : {}),
+        ...toolAuthBody(options),
+      },
       options.accessToken,
       options.baseUrl,
       { forwardCookie: options.forwardCookie },

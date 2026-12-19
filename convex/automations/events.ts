@@ -1,4 +1,5 @@
 import { privateDestination, finishEvent } from './eventThread'
+import { startTasksOnEmail } from '../work/workItems'
 import { createAgentThread } from '../agents/agentThreads'
 import { v } from 'convex/values'
 import { internal } from '../_generated/api'
@@ -91,8 +92,13 @@ async function dispatch(ctx: MutationCtx, id: Id<'automationEventDeliveries'>, o
 }
 
 export const enqueue = internalMutation({
-  args: { ownerId: v.string(), triggerId: v.string(), connectionId: v.string(), messageId: v.string(), threadId: v.string() },
+  args: {
+    ownerId: v.string(), triggerId: v.string(), connectionId: v.string(), messageId: v.string(), threadId: v.string(),
+    sender: v.optional(v.string()), subject: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
+    // Tasks waiting for an email to this mailbox start first; a reply-drafting rule on it runs as before.
+    await startTasksOnEmail(ctx, { ...args, sender: args.sender ?? '', subject: args.subject ?? '' })
     const rule = await ctx.db.query('automationEventRules').withIndex('by_trigger', q => q.eq('triggerId', args.triggerId)).unique()
     if (!rule || rule.state !== 'active' || rule.ownerId !== args.ownerId || rule.connectionId !== args.connectionId) return
     const existing = await ctx.db.query('automationEventDeliveries').withIndex('by_message',

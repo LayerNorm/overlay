@@ -186,7 +186,7 @@ async function resolveAutomationSourceGrant(
   }
   const grant = resolveAgentGrant({
     agentId: automation.agentId, allowedToolIds: agent.allowedToolIds, isDefaultMaster: agent.isDefault === true,
-  })
+  }, { colleagues: true })
   const integrations = grant.capabilities.has('integrations')
   const allowedConnectorIds = integrations ? context.accountAllowedConnectorIds ?? [] : []
   if (!agent.principalId) throw new FatalError('The bound automation agent has no identity.')

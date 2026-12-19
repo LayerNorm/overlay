@@ -1,9 +1,10 @@
 import { ConvexError, v, type ObjectType } from 'convex/values'
+import { ensureAgentInThread, readableTaskThread, taskThreadRefusal, threadHasOtherPeople } from '../lib/threadAgents'
 import { mutation, query, internalQuery, internalAction, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { makeFunctionReference } from 'convex/server'
 import { fetchAppCallback } from '../lib/appCallback'
 import { workAssignmentReady, scheduleReadyAssignment, releaseDependentsRef, dispatchReadyAssignmentRef } from '../lib/workDependencies'
-import type { Id } from '../_generated/dataModel'
+import type { Doc, Id } from '../_generated/dataModel'
 import { validateServerSecret } from '../lib/auth'
 import { insertCollaborationMessage } from '../collaboration/directMessages'
 import { insertThread } from '../agents/agentThreads'
@@ -61,6 +62,101 @@ async function initialAssignmentExecution(
     generation: args.generation,
     status: 'pending' as const,
   }
+}
+
+/** How long a task may wait for an email: 30 days unless set, 90 at most. */
+const MAX_EMAIL_WAIT_MS = 90 * 24 * 60 * 60 * 1000
+const MAX_EMAIL_FILTER = 200
+
+function normalizeStartOnEmail(value: { connectionId: string; triggerId: string; from?: string; subject?: string; every: boolean; until: number }) {
+  const now = Date.now()
+  if (!Number.isFinite(value.until) || value.until <= now || value.until > now + MAX_EMAIL_WAIT_MS) throw new Error('WORK_INVALID:email_until')
+  const filter = (text?: string) => {
+    const trimmed = text?.trim()
+    if (trimmed && trimmed.length > MAX_EMAIL_FILTER) throw new Error('WORK_INVALID:email_filter')
+    return trimmed || undefined
+  }
+  const from = filter(value.from)
+  const subject = filter(value.subject)
+  return {
+    connectionId: value.connectionId, triggerId: value.triggerId, every: value.every, until: Math.floor(value.until),
+    ...(from ? { from } : {}), ...(subject ? { subject } : {}),
+  }
+}
+
+/** The tasks of `ownerId` waiting on this Gmail trigger whose filters match the email, if any. */
+function emailMatches(wait: NonNullable<Doc<'workItems'>['startOnEmail']>, email: { sender: string; subject: string }) {
+  const has = (text: string, part?: string) => !part || text.toLowerCase().includes(part.toLowerCase())
+  return has(email.sender, wait.from) && has(email.subject, wait.subject)
+}
+
+type EmailWait = NonNullable<Doc<'workItems'>['startOnEmail']>
+type ArrivedEmail = NonNullable<EmailWait['arrived']>
+/** How many recent message ids a wait remembers, and how many matches it holds while a run is starting. */
+const EMAIL_SEEN_LIMIT = 200
+const EMAIL_QUEUE_LIMIT = 20
+
+/**
+ * Called for every new email a Gmail trigger reports. Starts the tasks of that mailbox's owner that wait for a matching
+ * email: a one-time wait starts its assignment, an every-time wait starts it again in the same thread. A match that comes
+ * while an every-time run is still starting waits in `queued` and starts once that run has started.
+ */
+export async function startTasksOnEmail(ctx: MutationCtx, email: {
+  ownerId: string; triggerId: string; connectionId: string; messageId: string; sender: string; subject: string
+}) {
+  const now = Date.now()
+  const rows = await ctx.db.query('workItems')
+    .withIndex('by_startOnEmail_triggerId', (q) => q.eq('startOnEmail.triggerId', email.triggerId))
+    .take(100)
+  for (const row of rows) {
+    const wait = row.startOnEmail
+    if (!wait || row.userId !== email.ownerId || wait.connectionId !== email.connectionId || !emailWaitOpen(row, wait, now)
+      || wait.seen?.includes(email.messageId) || !emailMatches(wait, email)) continue
+    const current = row.assignmentExecution
+    if (!row.assigneePrincipalId || !current) continue
+    const seen = [...wait.seen ?? [], email.messageId].slice(-EMAIL_SEEN_LIMIT)
+    const arrived = { messageId: email.messageId, sender: email.sender.slice(0, 300), subject: email.subject.slice(0, 300), at: now }
+    if (wait.arrived || current.status === 'starting') {
+      // One-time: the email it waited for already came. Every time: start this one after the run that is starting.
+      if (wait.every) {
+        await ctx.db.patch(row._id, { startOnEmail: { ...wait, seen, queued: [...wait.queued ?? [], arrived].slice(-EMAIL_QUEUE_LIMIT) } })
+      }
+      continue
+    }
+    await startWithEmail(ctx, row, { ...wait, seen }, arrived, now)
+  }
+}
+
+function emailWaitOpen(row: Doc<'workItems'>, wait: EmailWait, now: number) {
+  return row.archivedAt === undefined && row.status !== 'done' && row.status !== 'proposed' && wait.until >= now
+}
+
+/** Starts the task's assignment for this email: the pending run, or a new generation of one that already ran. */
+async function startWithEmail(ctx: MutationCtx, row: Doc<'workItems'>, wait: EmailWait, arrived: ArrivedEmail, now: number) {
+  const current = row.assignmentExecution
+  if (!row.assigneePrincipalId || !current) return
+  const execution = current.status === 'pending' ? current : await initialAssignmentExecution(ctx, {
+    assignedByUserId: current.assignedByUserId, workspaceId: row.workspaceId, principalId: row.assigneePrincipalId,
+    generation: Math.max(now, current.generation + 1),
+  })
+  if (!execution) return
+  await ctx.db.patch(row._id, { assignmentExecution: execution, startOnEmail: { ...wait, arrived } })
+  const updated = await ctx.db.get(row._id)
+  if (updated) await scheduleReadyAssignment(ctx, updated)
+}
+
+/** Once an every-time run has started (or failed), the next queued email starts the following one. */
+async function startQueuedEmail(ctx: MutationCtx, id: Doc<'workItems'>['_id']) {
+  const row = await ctx.db.get(id)
+  const wait = row?.startOnEmail
+  if (!row || !wait?.every || wait.arrived || !wait.queued?.length) return
+  const now = Date.now()
+  if (!emailWaitOpen(row, wait, now)) {
+    await ctx.db.patch(row._id, { startOnEmail: { ...wait, queued: undefined } })
+    return
+  }
+  const [next, ...rest] = wait.queued
+  await startWithEmail(ctx, row, { ...wait, queued: rest.length ? rest : undefined }, next, now)
 }
 
 /** How far ahead an agent may schedule a task to start: a year. */
@@ -137,7 +233,8 @@ async function descendantIds(db: unknown, id: string): Promise<string[]> {
 
 /**
  * After tasks move to Workspace (moves are one-way), drops what no longer fits (the rules `create` and `update`
- * enforce): a creator-only agent as owner, a parent still in Personal, and blockers still in Personal. Personal tasks
+ * enforce): a creator-only agent as owner, a parent still in Personal, blockers still in Personal, and a wait for the
+ * mover's own email. Personal tasks
  * that pointed at a moved task lose that parent or blocker too.
  */
 async function tidyLinksAfterMove(ctx: MutationCtx, args: { movedIds: string[]; to: 'workspace'; workspaceId: string; actorPrincipalId: string }) {
@@ -164,6 +261,10 @@ async function tidyLinksAfterMove(ctx: MutationCtx, args: { movedIds: string[]; 
       }
     }
     if (task.parentId !== undefined && !moved.has(String(task.parentId)) && (await scopeOf(task.parentId)) !== args.to) patch.parentId = undefined
+    // A wait on the mover's own Gmail never becomes something the workspace can see or fire.
+    if (task.startOnEmail) patch.startOnEmail = undefined
+    // Nor does the mover's private thread: others can edit a Workspace task, so it starts its own thread instead.
+    if (task.threadId) patch.threadId = undefined
     if (task.blockedBy?.length) {
       const kept: Id<'workItems'>[] = []
       for (const blockerId of task.blockedBy) {
@@ -413,10 +514,12 @@ export const assignedTaskForConversation = query({
     const rows = await ctx.db.query('workItems')
       .withIndex('by_workspaceId_assignee', (q) => q.eq('workspaceId', workspaceId).eq('assigneePrincipalId', agentPrincipalId))
       .take(WORK_LIMITS.listCap)
-    const row = rows.find((candidate) => candidate.archivedAt === undefined
+    // Follow-ups reuse a thread, so several tasks can point at one: the latest started one is the current task.
+    const row = rows.filter((candidate) => candidate.archivedAt === undefined
       && candidate.assignmentExecution?.assigneePrincipalId === agentPrincipalId
       && candidate.assignmentExecution.conversationId !== undefined
       && String(candidate.assignmentExecution.conversationId) === conversationId)
+      .sort((a, b) => b.assignmentExecution!.generation - a.assignmentExecution!.generation)[0]
     if (!row) return null
     const readable = await getReadableRow(ctx, { row, userId, workspaceId })
     return readable ? String(readable._id) : null
@@ -494,6 +597,13 @@ const createArgs = {
   startDate: v.optional(v.string()),
   dueDate: v.optional(v.string()),
   startAt: v.optional(v.number()),
+  /** Continue in this thread when the task starts, instead of starting a new one. */
+  threadId: v.optional(v.string()),
+  /** Wait for an email; the server checked the Gmail account belongs to the creator and turned its trigger on. */
+  startOnEmail: v.optional(v.object({
+    connectionId: v.string(), triggerId: v.string(), from: v.optional(v.string()), subject: v.optional(v.string()),
+    every: v.boolean(), until: v.number(),
+  })),
   /** Why an agent proposes this task; required with status `proposed`. */
   proposalReason: v.optional(v.string()),
   /** The thread the proposal came from, recorded only for an agent's proposal. */
@@ -535,11 +645,33 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
       }
     : undefined
   const startAt = args.startAt !== undefined ? normalizeStartAt(args.startAt) : undefined
+  const startOnEmail = args.startOnEmail ? normalizeStartOnEmail(args.startOnEmail) : undefined
+  if (startOnEmail && !assigneePrincipalId) throw new Error('WORK_INVALID:email_assignee')
   const startDate = args.startDate !== undefined ? normalizeDate(args.startDate) : undefined
   const dueDate = args.dueDate !== undefined ? normalizeDate(args.dueDate) : undefined
   assertDateOrder(startDate, dueDate)
   if (assigneePrincipalId) {
     await assertAssignable(ctx, { workspaceId: args.workspaceId, scope, creatorPrincipalId: viewer.principalId, principalId: assigneePrincipalId })
+  }
+  // A one-person chat is not a thread a task can continue in; the task then starts its own thread.
+  const threadDocId = args.threadId ? ctx.db.normalizeId('conversations', args.threadId) : null
+  const threadDoc = threadDocId ? await ctx.db.get(threadDocId) : null
+  const continues = args.threadId !== undefined && !(threadDoc && (threadDoc.conversationType ?? 'personal') === 'personal')
+  const thread = continues
+    ? await readableTaskThread(ctx, { workspaceId: args.workspaceId, principalId: viewer.principalId, threadId: args.threadId! })
+    : null
+  if (continues && !thread) throw new Error('WORK_INVALID:thread')
+  // Other members can edit a Workspace task, so its instructions must never run with someone's private thread history.
+  if (thread && scope !== 'personal') throw new Error('WORK_INVALID:thread_scope')
+  // A wait on someone's own Gmail stays theirs: a personal task, never posting what arrives where others can read it.
+  if (startOnEmail && scope !== 'personal') throw new Error('WORK_INVALID:email_scope')
+  if (startOnEmail && thread && await threadHasOtherPeople(ctx, { conversation: thread, principalId: viewer.principalId })) {
+    throw new Error('WORK_INVALID:email_thread')
+  }
+  if (thread && assigneePrincipalId) {
+    const agent = await agentForPrincipal(ctx, assigneePrincipalId)
+    const refusal = agent ? await taskThreadRefusal(ctx, { conversation: thread, agent, agentPrincipalId: assigneePrincipalId }) : null
+    if (refusal) throw new Error(`WORK_INVALID:${refusal}`)
   }
   const assignmentExecution = assigneePrincipalId
     ? await initialAssignmentExecution(ctx, {
@@ -568,6 +700,8 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     ...(assigneePrincipalId ? { assigneePrincipalId } : {}),
     ...(assignmentExecution ? { assignmentExecution } : {}),
     ...(startAt !== undefined ? { startAt } : {}),
+    ...(thread ? { threadId: thread._id } : {}),
+    ...(startOnEmail ? { startOnEmail } : {}),
     ...(proposal ? { proposal } : {}),
     ...(args.reviewerUserId ? { reviewerUserId: args.reviewerUserId } : {}),
     ...(startDate !== undefined ? { startDate } : {}),
@@ -774,6 +908,12 @@ const assignmentExecutionValidator = v.object({
   error: v.optional(v.string()),
 })
 
+async function agentForPrincipal(ctx: MutationCtx, principalId: string) {
+  const principal = await ctx.db.query('workspacePrincipals').withIndex('by_principalId', (q) => q.eq('principalId', principalId)).unique()
+  if (!principal?.agentId) return null
+  return await ctx.db.query('workspaceAgentDefinitions').withIndex('by_agentId', (q) => q.eq('agentId', principal.agentId!)).unique()
+}
+
 export const prepareAssignment = mutation({
   args: {
     ...auth,
@@ -829,7 +969,21 @@ export const prepareAssignment = mutation({
       .withIndex('by_principalId', (q) => q.eq('principalId', viewer.principalId))
       .unique()
     if (!actorPrincipal || actorPrincipal.type !== 'human') throw new Error('Unauthorized')
-    const threadId = await insertThread(
+    // A follow-up continues in its thread, bringing the agent in if it is not there yet; otherwise a new thread.
+    // Only a Personal task, which only its creator edits, continues in a thread; a Workspace task never runs with
+    // someone's private thread history, since other members can change what it says.
+    const readable = row.threadId && rowScope(row) === 'personal'
+      ? await readableTaskThread(ctx, { workspaceId: row.workspaceId, principalId: viewer.principalId, threadId: row.threadId })
+      : null
+    // An email task posts the private sender and subject, so it never continues in a thread that others can now read
+    // (say, a DM someone rejoined); it starts a private thread instead, and later runs continue there.
+    const sharedForEmail = Boolean(row.startOnEmail && readable
+      && await threadHasOtherPeople(ctx, { conversation: readable, principalId: viewer.principalId }))
+    const existing = readable && !sharedForEmail
+      && !await taskThreadRefusal(ctx, { conversation: readable, agent, agentPrincipalId: agentPrincipal.principalId })
+      ? readable : null
+    if (existing) await ensureAgentInThread(ctx, { conversation: existing, agent, agentPrincipal })
+    const threadId = existing?._id ?? await insertThread(
       ctx,
       { workspaceId: row.workspaceId, userId: args.userId, title: `Task: ${row.title}`.slice(0, 120) },
       actorPrincipal,
@@ -856,7 +1010,14 @@ export const prepareAssignment = mutation({
       turnId: `agent_${messageId}_${agent.agentId}`,
       clientNonce,
     }
-    await ctx.db.patch(row._id, { assignmentExecution: execution })
+    // The email that started this run is used up: a one-time wait ends, an every-time wait waits for the next one.
+    // Every time: later runs continue in the thread the first one started in.
+    const startOnEmail = row.startOnEmail?.every ? { ...row.startOnEmail, arrived: undefined } : undefined
+    await ctx.db.patch(row._id, {
+      assignmentExecution: execution,
+      ...(row.startOnEmail ? { startOnEmail } : {}),
+      ...(startOnEmail && row.threadId !== threadId ? { threadId } : {}),
+    })
     return { execution, claimed: true }
   },
 })
@@ -888,6 +1049,7 @@ export const completeAssignment = mutation({
         ...(args.error ? { error: args.error.slice(0, 500) } : { error: undefined }),
       },
     })
+    await startQueuedEmail(ctx, row._id)
     return true
   },
 })

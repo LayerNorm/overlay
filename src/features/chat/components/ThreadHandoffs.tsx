@@ -16,7 +16,8 @@ import { useConversationAssignments } from './AgentAssignmentSubscription'
 import { roomMessageDomId, scrollRoomMessageIntoView } from './collaboration/room-message-view'
 import { roomMessageTime } from './collaboration/room-message-time'
 
-type Subagent = FunctionReturnType<typeof api.harness.threadSubagents.forConversation>[number]
+export type ThreadSubagent = FunctionReturnType<typeof api.harness.threadSubagents.forConversation>[number]
+type Subagent = ThreadSubagent
 
 const NO_SUBAGENTS: Subagent[] = []
 
@@ -55,7 +56,7 @@ function showInConversation(messageId: string) {
   if (element) scrollRoomMessageIntoView(element)
 }
 
-function HandoffRow({ avatar, title, who, status, detail, href, onOpen }: {
+function HandoffRow({ avatar, title, who, status, detail, href, onOpen, action }: {
   avatar: ReactNode
   title: string
   who: string
@@ -63,6 +64,8 @@ function HandoffRow({ avatar, title, who, status, detail, href, onOpen }: {
   detail?: string
   href?: string
   onOpen?: () => void
+  /** A small button beside the row, such as Keep as agent. */
+  action?: ReactNode
 }) {
   const body = (
     <>
@@ -78,9 +81,10 @@ function HandoffRow({ avatar, title, who, status, detail, href, onOpen }: {
   )
   const className = 'h-auto min-h-12 w-full justify-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left font-normal'
   return (
-    <li>
+    <li className="flex items-center gap-1">
       {href ? <Button asChild variant="ghost" className={className}><Link href={href}>{body}</Link></Button>
         : <Button variant="ghost" type="button" className={className} onClick={onOpen}>{body}</Button>}
+      {action}
     </li>
   )
 }
@@ -89,7 +93,11 @@ function HandoffRow({ avatar, title, who, status, detail, href, onOpen }: {
  * The work a thread handed off: assignments to other agents (newest first, each opening that agent's thread) and the
  * subagents its agent started (each showing the reply that started it). `emptyState` shows when there is none.
  */
-export function ThreadHandoffs({ emptyState }: { emptyState: ReactNode }) {
+export function ThreadHandoffs({ emptyState, onKeep }: {
+  emptyState: ReactNode
+  /** Saves a named temporary agent as a durable agent. */
+  onKeep?: (subagent: ThreadSubagent) => void
+}) {
   const assignments = useConversationAssignments()?.assignments ?? []
   const subagents = useThreadSubagents()
   if (assignments.length + subagents.length === 0) return emptyState
@@ -105,8 +113,12 @@ export function ThreadHandoffs({ emptyState }: { emptyState: ReactNode }) {
               agent={{ name: item.agentName, avatarColor: item.agent?.avatarColor, avatarShape: item.agent?.avatarShape }} size={22} />} />
         ))}
         {subagents.map(subagent => (
-          <HandoffRow key={subagent.id} title={subagent.task} who="Subagent" status={SUBAGENT_STATUS[subagent.status]}
+          <HandoffRow key={subagent.id} title={subagent.task} who={subagent.name ? `${subagent.name} · Temporary` : 'Subagent'}
+            status={SUBAGENT_STATUS[subagent.status]}
             detail={subagentTime(subagent)} onOpen={() => showInConversation(subagent.messageId)}
+            action={subagent.name && onKeep ? (
+              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => onKeep(subagent)}>Keep as agent</Button>
+            ) : undefined}
             avatar={<span className="flex size-[22px] items-center justify-center rounded-md bg-(--surface-subtle) text-(--muted)">
               <Bot className="size-3.5" strokeWidth={1.75} aria-hidden />
             </span>} />

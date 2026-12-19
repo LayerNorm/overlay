@@ -563,7 +563,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('create_agent')) {
     tools.create_agent = tool({
       description:
-        'Create a new workspace agent after the user explicitly asks for one. Collect a name and what outcome the agent should own first. Leave modelId out unless the person names a model; the default is used.',
+        'Create a durable agent: when the person asks for one, or when recurring work needs a specialist and list_agents shows no agent that owns it. Give it a name, a description and instructions that state the outcome it owns. Leave modelId out unless the person names a model: it then runs on your own model. Leave visibility out to put it in your own scope.',
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().optional(),
@@ -646,11 +646,11 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('post_message')) {
     tools.post_message = tool({
       description:
-        'Post a message into a conversation (a channel or group chat) that you are part of, optionally mentioning other agents in it by name so they answer there. Use it to share a result or hand work to an agent in that room. It does not wait for replies; they appear in the conversation. Mentioned agents count as questions: the same limits apply as for ask_agent.',
+        'Post a message into a conversation you are part of (this thread, a channel or group chat), optionally mentioning other agents by name so they answer there. In an agent thread, mentioning a colleague from your scope brings them into the thread, so they work alongside you without a new thread. It does not wait for replies; they appear in the conversation. Mentioned agents count as questions: the same limits apply as for ask_agent.',
       inputSchema: z.object({
         conversationId: z.string().min(1).describe("The id of the conversation to post in (not its name; list_chats shows ids)."),
         text: z.string().min(1).max(8000),
-        mentions: z.array(z.string().min(1)).max(3).optional().describe('Agents in that conversation to ask, by id or exact name.'),
+        mentions: z.array(z.string().min(1)).max(3).optional().describe('Agents to ask there, by id or exact name. In an agent thread they need not be in it yet.'),
       }),
       execute: async (input) => {
         assertToolAllowed('post_message')
@@ -1570,7 +1570,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   }
   if (shouldExposeTool('create_task')) {
     tools.create_task = tool({
-      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. To follow up later yourself, set assignee to "self" with a startAt. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
+      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. A Personal follow-up (assignee "self", or a task with a startAt or startOnEmail) continues in this thread with its context; set continueInThisThread false to start a new thread instead. A Workspace task always starts its own thread, since other members can edit it. To wait for something like an App Store review, use startOnEmail so the task starts when the email arrives. To check back later, create a follow-up without asking when the work came from the person. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
       inputSchema: z.object({
         title: z.string().min(1),
         scope: z.enum(['personal', 'workspace']).optional(),
@@ -1582,6 +1582,13 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         startDate: taskDateSchema.nullable().optional(),
         dueDate: taskDateSchema.nullable().optional(),
         startAt: taskStartAtSchema.optional(),
+        continueInThisThread: z.boolean().optional().describe('When a Personal task starts, continue in this thread instead of a new one. Defaults to true for a follow-up (assignee "self", a startAt or startOnEmail). Workspace tasks always start their own thread.'),
+        startOnEmail: z.object({
+          from: z.string().max(200).optional().describe('Only emails whose sender contains this, like "App Store Connect" or "@apple.com".'),
+          subject: z.string().max(200).optional().describe('Only emails whose subject contains this.'),
+          every: z.boolean().optional().describe('Start again on every matching email, not just the first.'),
+          days: z.number().int().min(1).max(90).optional().describe('How long to wait. Defaults to 30 days.'),
+        }).strict().optional().describe("Start when a matching email arrives in the person's connected Gmail, instead of now. Needs an assignee."),
         proposalReason: z.string().max(500).optional().describe('Required with status "proposed": one or two sentences on why this is worth doing, shown to the person who approves it.'),
         parentId: z.string().optional(),
         blockedBy: z.array(z.string()).max(50).optional(),

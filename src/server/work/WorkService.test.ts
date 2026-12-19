@@ -429,3 +429,30 @@ test('deleting reports why it was refused', async () => {
   await assert.rejects(outcome('not_archived').remove({ ...actor, id: 'i' }), (e: unknown) => e instanceof WorkServiceError && e.statusCode === 409 && /Archive the task/.test(e.message))
   await assert.rejects(outcome('forbidden').remove({ ...actor, id: 'i' }), (e: unknown) => e instanceof WorkServiceError && e.statusCode === 403)
 })
+
+test('a task that starts on an email watches the creator\'s own Gmail and waits for it', async () => {
+  const waiting = {
+    ...item, id: 'task-email', assigneePrincipalId: 'agent-1',
+    startOnEmail: { from: 'App Store Connect', subject: null, every: false, until: Date.now() + 1000, arrived: null },
+    assignmentExecution: { assignedByUserId: 'u1', assigneePrincipalId: 'agent-1', generation: 1, status: 'pending' as const },
+  } as WorkItem
+  let saved: unknown
+  let dispatches = 0
+  const triggers = {
+    gmailAccounts: async (owner: string) => owner === 'u1' ? ['gmail-1'] : [],
+    activate: async (_owner: string, connectionId: string) => ({ trigger_id: `trigger-${connectionId}` }),
+  }
+  const service = new WorkService(repository({
+    create: async (args) => { saved = args.startOnEmail; return waiting },
+  }), async () => { dispatches += 1; return [] }, async () => undefined as never, triggers)
+  await service.create({ userId: 'u1', workspaceId: 'ws', input: { title: 'Ship', assigneePrincipalId: 'agent-1', startOnEmail: { from: 'App Store Connect' } } })
+  assert.deepEqual({ ...(saved as Record<string, unknown>), until: 0 }, { connectionId: 'gmail-1', triggerId: 'trigger-gmail-1', every: false, until: 0, from: 'App Store Connect' })
+  assert.equal(dispatches, 0, 'nothing starts before the email arrives')
+
+  await assert.rejects(service.create({ userId: 'u2', workspaceId: 'ws', input: { title: 'Ship', assigneePrincipalId: 'agent-1', startOnEmail: {} } }),
+    (error: WorkServiceError) => error.code === 'work_gmail_required')
+  await assert.rejects(service.create({ userId: 'u1', workspaceId: 'ws', input: { title: 'Ship', assigneePrincipalId: 'agent-1', startOnEmail: { connectionId: 'someone-elses' } } }),
+    (error: WorkServiceError) => error.code === 'work_gmail_account')
+  await assert.rejects(service.create({ userId: 'u1', workspaceId: 'ws', input: { title: 'Ship', startOnEmail: {} } }),
+    (error: WorkServiceError) => error.code === 'work_email_assignee')
+})

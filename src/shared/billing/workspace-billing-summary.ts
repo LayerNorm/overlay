@@ -55,6 +55,26 @@ function autoTopUpSummary(plan: WorkspaceBillingPlan): NonNullable<WorkspaceBill
   }
 }
 
+function trialSummary(plan: WorkspaceBillingPlan | null, canManage: boolean, trialAvailable: boolean) {
+  return {
+    available: canManage && trialAvailable,
+    ...(plan && isWorkspaceTrial(plan) && plan.trialEndsAt !== undefined
+      ? { running: { endsAt: plan.trialEndsAt, canceled: plan.cancelAtPeriodEnd === true } } : {}),
+    ...(canManage && plan?.planKind !== 'paid' && plan?.trialRefused ? { refused: plan.trialRefused } : {}),
+  }
+}
+
+function subscriptionSummary(plan: WorkspaceBillingPlan | null) {
+  return {
+    planKind: plan?.planKind ?? 'free',
+    planAmountCents: plan?.planAmountCents ?? 0,
+    ...(plan?.planKind === 'paid' ? { planTier: effectivePaidPlanTier(plan.planTier, plan.planAmountCents ?? 0) } : {}),
+    ...(plan?.status ? { status: plan.status } : {}),
+    ...(plan?.currentPeriodEnd ? { currentPeriodEnd: plan.currentPeriodEnd } : {}),
+    ...(plan?.provider === 'apple' && plan.planKind === 'paid' && plan.status !== 'canceled' ? { billedBy: 'app_store' as const } : {}),
+  }
+}
+
 /**
  * Workspace → Billing as the person sees it: the plan, the balance in credits, what happens at $0 and the itemized
  * usage of a paid period. Built the same way by the server route and the live Convex query.
@@ -76,12 +96,7 @@ export function composeWorkspaceBillingSummary(args: {
   now: number
 }): WorkspaceBillingSummaryResponse {
   const { workspaceId, canManage, canTopUp, storage, account, balance, plan } = args
-  const trial = {
-    available: canManage && args.trialAvailable === true,
-    ...(plan && isWorkspaceTrial(plan) && plan.trialEndsAt !== undefined
-      ? { running: { endsAt: plan.trialEndsAt, canceled: plan.cancelAtPeriodEnd === true } } : {}),
-    ...(canManage && plan?.planKind !== 'paid' && plan?.trialRefused ? { refused: plan.trialRefused } : {}),
-  }
+  const trial = trialSummary(plan, canManage, args.trialAvailable === true)
   if (!account) {
     return {
       workspaceId,
@@ -123,14 +138,7 @@ export function composeWorkspaceBillingSummary(args: {
       allowancePercentUsed: balance?.allowancePercentUsed ?? 0,
       topUpBalance: centsToBillingCredits(balance?.topUpBalanceCents ?? 0),
     },
-    subscription: {
-      planKind: plan?.planKind ?? 'free',
-      planAmountCents: plan?.planAmountCents ?? 0,
-      ...(plan?.planKind === 'paid' ? { planTier: effectivePaidPlanTier(plan.planTier, plan.planAmountCents ?? 0) } : {}),
-      ...(plan?.status ? { status: plan.status } : {}),
-      ...(plan?.currentPeriodEnd ? { currentPeriodEnd: plan.currentPeriodEnd } : {}),
-      ...(plan?.provider === 'apple' && plan.planKind === 'paid' && plan.status !== 'canceled' ? { billedBy: 'app_store' as const } : {}),
-    },
+    subscription: subscriptionSummary(plan),
     trial,
     storage,
     ...(plan?.planKind === 'paid'

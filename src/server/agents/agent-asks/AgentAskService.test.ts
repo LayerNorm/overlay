@@ -216,9 +216,21 @@ test('from a shared room or workspace automation, a person’s private agents an
     const refused = await setup({ agents, roomShared: true }).ask().catch((error: unknown) => error)
     assert.ok(refused instanceof AgentAskError)
     assert.equal(refused.code, 'ask_private_agent')
-    assert.equal((await setup({ agents, roomShared: false }).ask()).status, 'completed', 'a personal chat may still ask them')
+    const otherScope = await setup({ agents, roomShared: false }).ask().catch((error: unknown) => error)
+    assert.ok(otherScope instanceof AgentAskError)
+    assert.equal(otherScope.code, 'agent_other_scope', 'a workspace agent works only with workspace agents')
   }
   assert.equal((await setup({ roomShared: true }).ask()).status, 'completed', 'workspace agents can be asked from a shared room')
+})
+
+test('agents list and ask only colleagues in their own scope', async () => {
+  const agents = [agent('scout', 'Scout', { visibility: 'creator' } as never), agent('planner', 'Planner', { visibility: 'creator' } as never), agent('writer', 'Writer')]
+  const { service, ask } = setup({ agents })
+  assert.equal((await ask()).status, 'completed', 'a personal agent asks a personal agent')
+  const listed = await service.list({ actorUserId: 'u1', workspaceId: 'ws', callerAgentId: 'scout' })
+  assert.deepEqual(listed.map((item) => item.id), ['planner'])
+  const everyone = await service.list({ actorUserId: 'u1', workspaceId: 'ws' })
+  assert.deepEqual(everyone.map((item) => item.id).sort(), ['planner', 'scout', 'writer'], 'a person sees every agent they can')
 })
 
 test('the same question asked twice is the same message', async () => {

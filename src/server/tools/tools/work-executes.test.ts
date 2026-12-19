@@ -330,3 +330,15 @@ test('an agent proposes with a reason and its thread; a person cannot propose', 
     api.restore()
   }
 })
+
+test('a task that waits for the person\'s email is refused in a room others can read, before anything is written', async () => {
+  const api = mockApi((url) => url.pathname.endsWith('/context') ? contextBody : { item: task })
+  try {
+    const result = await executeCreateTask({ ...baseOptions, sharedRoom: true, conversationId: 'room-1' }, {
+      title: 'Watch App Review', assignee: 'self', startOnEmail: { from: 'App Store Connect' },
+    } as never)
+    assert.equal(result.success, false)
+    assert.match(String((result as { error?: string }).error), /own private thread/)
+    assert.equal(api.requests.filter((request) => request.method === 'POST').length, 0)
+  } finally { api.restore() }
+})

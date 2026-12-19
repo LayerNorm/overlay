@@ -17,7 +17,7 @@ const q = (name: string) => makeFunctionReference<'query'>(name)
 const m = (name: string) => makeFunctionReference<'mutation'>(name)
 
 type Convex = ReturnType<typeof convexTest>
-type Item = { _id: string; title: string; status: string; rank: string; scope: string; parentId?: string; assigneePrincipalId?: string; assignmentExecution?: { assignedByUserId: string; assigneePrincipalId: string; generation: number; status: 'pending' | 'starting' | 'started' | 'failed'; conversationId?: string; messageId?: string; turnId?: string; clientNonce?: string }; archivedAt?: number; blocked: boolean; updatedAt: number }
+type Item = { _id: string; threadId?: string; title: string; status: string; rank: string; scope: string; parentId?: string; assigneePrincipalId?: string; assignmentExecution?: { assignedByUserId: string; assigneePrincipalId: string; generation: number; status: 'pending' | 'starting' | 'started' | 'failed'; conversationId?: string; messageId?: string; turnId?: string; clientNonce?: string }; archivedAt?: number; blocked: boolean; updatedAt: number }
 
 /** A workspace with an owner, an admin, two members, and an agent; `gus` is not in it. */
 async function seed(convex: Convex, policy?: Record<string, unknown>) {
@@ -576,6 +576,66 @@ describe('fields, assignees and validation', () => {
     expect(stored.participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent']))
   })
 
+  test('a follow-up continues in its thread, brings the agent in, and refuses threads the creator is not in', async () => {
+    const convex = convexTest(schema, modules)
+    await seed(convex)
+    await addAgent(convex, { principalId: 'p-writer', agentId: 'writer', creatorPrincipalId: 'p-owner', visibility: 'workspace' })
+    await addAgent(convex, { principalId: 'p-private', agentId: 'private', creatorPrincipalId: 'p-alice', visibility: 'creator' })
+    const work = api(convex)
+    const first = await work.create('alice', { title: 'Ship', scope: 'personal', assigneePrincipalId: 'p-agent' })
+    const started = await work.prepareAssignment('alice', first._id, 'p-agent', first.assignmentExecution!.generation, 'Start')
+    const threadId = started!.execution.conversationId!
+
+    const followUp = await work.create('alice', { title: 'Check review', scope: 'personal', assigneePrincipalId: 'p-writer', threadId })
+    const continued = await work.prepareAssignment('alice', followUp._id, 'p-writer', followUp.assignmentExecution!.generation, 'Check the review')
+    expect(continued!.execution.conversationId).toBe(threadId)
+    const participants = await convex.run(async (ctx) => ctx.db.query('conversationParticipants')
+      .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', threadId as never)).collect())
+    expect(participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent', 'p-writer']))
+
+    await expect(work.create('bob', { title: 'Not mine', scope: 'personal', threadId })).rejects.toThrow(/WORK_INVALID:thread/)
+    // Others can edit a Workspace task, so it never continues in someone's thread, even one stored before this rule.
+    await expect(work.create('alice', { title: 'Shared follow-up', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId }))
+      .rejects.toThrow(/WORK_INVALID:thread_scope/)
+    const shared = await work.create('alice', { title: 'Shared', scope: 'workspace', assigneePrincipalId: 'p-writer' })
+    await convex.run(async (ctx) => { await ctx.db.patch(shared._id as never, { threadId } as never) })
+    const fresh = await work.prepareAssignment('alice', shared._id, 'p-writer', shared.assignmentExecution!.generation, 'Go')
+    expect(fresh!.execution.conversationId).not.toBe(threadId)
+    await expect(work.create('alice', { title: 'Wrong scope', scope: 'personal', assigneePrincipalId: 'p-private', threadId }))
+      .rejects.toThrow(/WORK_INVALID:thread_agent/)
+
+    // A channel or a people's DM keeps its own rules: a task never brings a new agent into it.
+    const room = await convex.run(async (ctx) => {
+      const id = await ctx.db.insert('conversations', {
+        userId: 'alice', workspaceId, conversationType: 'channel', createdByPrincipalId: 'p-alice', title: 'Launch',
+        lastModified: now, createdAt: now, lastMode: 'act', askModelIds: [], actModelId: 'test-model',
+      } as never)
+      for (const principalId of ['p-alice', 'p-bob']) {
+        await ctx.db.insert('conversationParticipants', {
+          conversationId: id, workspaceId, principalId, principalType: 'human', role: 'member', status: 'active',
+          notificationLevel: 'all', joinedAt: now, updatedAt: now,
+        } as never)
+      }
+      return String(id)
+    })
+    await expect(work.create('alice', { title: 'Into the channel', scope: 'personal', assigneePrincipalId: 'p-writer', threadId: room }))
+      .rejects.toThrow(/WORK_INVALID:thread_room/)
+    // A wait on Alice's Gmail stays Personal and never posts where Bob can read it.
+    const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', every: false, until: Date.now() + 86_400_000 }
+    await expect(work.create('alice', { title: 'Shared wait', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_scope/)
+    await expect(work.create('alice', { title: 'Wait in a room', scope: 'personal', assigneePrincipalId: 'p-agent', threadId: room, startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_thread/)
+    // Bob left the room, but he could reopen it and read what was posted while he was away.
+    await convex.run(async (ctx) => {
+      const bob = await ctx.db.query('conversationParticipants')
+        .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', room as never).eq('principalId', 'p-bob')).unique()
+      await ctx.db.patch(bob!._id, { status: 'removed', removedAt: now } as never)
+    })
+    await expect(work.create('alice', { title: 'Wait after Bob left', scope: 'personal', assigneePrincipalId: 'p-agent', threadId: room, startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_thread/)
+  })
+
   test('an assignment thread resolves to its task for the assigned agent only, while the task is active and readable', async () => {
     const convex = convexTest(schema, modules)
     await seed(convex)
@@ -965,6 +1025,77 @@ describe('proposals and scheduled starts', () => {
     } finally { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() }
   }
   const dispatched = (callback: ReturnType<typeof vi.fn>) => callback.mock.calls.map((call) => JSON.parse((call as unknown as [string, RequestInit])[1].body as string) as { id: string; userId: string; generation: number })
+
+  test('a task waiting for an email starts on a matching email to its creator, once or every time', async () => {
+    await withDispatch(async (convex, callback) => {
+      const work = api(convex)
+      const enqueue = m('automations/events:enqueue')
+      const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', from: 'App Store', every: false, until: Date.now() + 86_400_000 }
+      const once = await work.create('alice', { title: 'Release', scope: 'personal', assigneePrincipalId: 'p-agent', startOnEmail: wait })
+      const every = await work.create('alice', { title: 'Triage', scope: 'personal', assigneePrincipalId: 'p-agent', startOnEmail: { ...wait, from: undefined, every: true } })
+      const execution = async (id: string) => (await work.get('alice', id))!.assignmentExecution!
+      const email = async (messageId: string, sender: string, ownerId = 'alice') => {
+        await convex.mutation(enqueue, { ownerId, triggerId: 'trigger-1', connectionId: 'gmail-1', messageId, threadId: 't1', sender, subject: 'Your app status' } as never)
+        await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      }
+      const stored = (id: string) => convex.run(async (ctx) => (await ctx.db.get(id as never) as { startOnEmail?: { arrived?: unknown } } | null)?.startOnEmail)
+
+      await convex.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(callback).not.toHaveBeenCalled()
+      await email('m0', 'App Store Connect', 'bob')
+      await email('m1', 'Newsletter <news@example.com>')
+      expect((await stored(once._id))?.arrived).toBeUndefined()
+      expect((await stored(every._id))?.arrived).toMatchObject({ messageId: 'm1', subject: 'Your app status' })
+      expect(dispatched(callback).map((call) => call.id)).toEqual([every._id])
+
+      await email('m2', 'App Store Connect <no_reply@email.apple.com>')
+      expect((await stored(once._id))?.arrived).toMatchObject({ messageId: 'm2' })
+      expect(dispatched(callback).map((call) => call.id)).toEqual([every._id, once._id])
+      expect((await work.prepareAssignment('alice', once._id, 'p-agent', (await execution(once._id)).generation, 'Start'))?.claimed).toBe(true)
+      expect(await stored(once._id)).toBeFalsy()
+
+      const first = await execution(every._id)
+      const firstThread = (await work.prepareAssignment('alice', every._id, 'p-agent', first.generation, 'Start'))?.execution.conversationId
+      expect(firstThread).toBeTruthy()
+      expect((await stored(every._id))?.arrived).toBeUndefined()
+      await convex.run(async (ctx) => {
+        const row = await ctx.db.get(every._id as never) as { _id: never; assignmentExecution: Record<string, unknown> }
+        await ctx.db.patch(row._id, { assignmentExecution: { ...row.assignmentExecution, status: 'started' } } as never)
+      })
+      await email('m3', 'Anyone')
+      const again = await execution(every._id)
+      expect(again.status).toBe('pending')
+      expect(again.generation).not.toBe(first.generation)
+
+      // Later runs continue in the first run's thread; a redelivered email never reruns; one that comes while a run is
+      // starting waits and starts once that run has started.
+      const row = async () => convex.run(async (ctx) => await ctx.db.get(every._id as never) as { threadId?: string; startOnEmail?: { queued?: Array<{ messageId: string }> } })
+      expect((await row()).threadId).toBe(firstThread)
+      const claimed = await work.prepareAssignment('alice', every._id, 'p-agent', again.generation, 'Start')
+      expect(claimed?.execution.conversationId).toBe(firstThread)
+      await email('m4', 'Anyone')
+      await email('m4', 'Anyone')
+      await email('m1', 'Anyone')
+      expect((await row()).startOnEmail?.queued?.map((item) => item.messageId)).toEqual(['m2', 'm4'])
+      await convex.mutation(m('work/workItems:completeAssignment'), { ...auth('alice'), id: every._id, assigneePrincipalId: 'p-agent', generation: again.generation, status: 'started' })
+      const third = await execution(every._id)
+      expect(third.generation).not.toBe(again.generation)
+      expect((await row()).startOnEmail?.queued?.map((item) => item.messageId)).toEqual(['m4'])
+      expect((await stored(every._id))?.arrived).toMatchObject({ messageId: 'm2' })
+
+      // Someone else was ever in the thread (even if gone now): the next email run moves to a new private thread and stays there.
+      await convex.run(async (ctx) => {
+        await ctx.db.insert('conversationParticipants', {
+          conversationId: firstThread, workspaceId, principalId: 'p-bob', principalType: 'human', role: 'member', status: 'removed',
+          notificationLevel: 'all', joinedAt: Date.now(), updatedAt: Date.now(),
+        } as never)
+      })
+      const moved = await work.prepareAssignment('alice', every._id, 'p-agent', third.generation, 'Start')
+      expect(moved?.claimed).toBe(true)
+      expect(moved?.execution.conversationId).not.toBe(firstThread)
+      expect((await row()).threadId).toBe(moved?.execution.conversationId)
+    })
+  })
 
   test('only an agent proposes, only when creating, with a reason; the proposal is its own to do', async () => {
     const convex = convexTest(schema, modules)

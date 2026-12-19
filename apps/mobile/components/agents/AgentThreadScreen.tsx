@@ -38,7 +38,9 @@ import { AgentDirectoryView } from './AgentDirectory'
 import { RoomScreen } from '../chat/RoomScreen'
 import { ThreadSearchSheet } from '../chat/ThreadSearchSheet'
 import type { TranscriptTarget } from '../chat/TranscriptList'
-import { subscribeRoomState, type NativeRoomState } from '../../services/collaborationService'
+import { addRoomParticipant, subscribeRoomState, type NativeRoomState } from '../../services/collaborationService'
+import { agentScope } from '@overlay/workspace-contracts/agent-scope'
+import type { MentionableAgent } from './AgentMentions'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { T } from '../shell/primitives'
 import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
@@ -322,8 +324,8 @@ function ConnectedAgentThread({
     }
   }, [workspaceId, conversationId, allowed, attempt])
   // Results name who wrote them, and a thread can have more than one person.
+  // Who is in the thread: search results name their authors, and @mentions know who would join.
   useEffect(() => {
-    if (!searching) return
     let active = true
     const stop = subscribeRoomState(conversationId, (value) => {
       if (active) setRoom(value)
@@ -333,7 +335,20 @@ function ConnectedAgentThread({
       stop()
       setRoom(null)
     }
-  }, [searching, conversationId])
+  }, [conversationId])
+  // Agents of the thread's scope (your own in Personal, shared ones in Workspace) can be brought in by @mention.
+  const threadMode = agent ? agentScope(agent) : undefined
+  const { agents: scopeAgents } = useAgentDirectory(threadMode ? workspaceId : null, 0, threadMode)
+  const { colleagues, mentionable } = useMemo(() => {
+    const inThread = new Set((room?.participants ?? [])
+      .filter((person) => person.status === 'active' && person.principalType === 'agent')
+      .map((person) => person.principalId))
+    const usable = (scopeAgents ?? []).filter((item) => !item.archivedAt)
+    return {
+      colleagues: new Map(usable.map((item) => [item.principalId, item])),
+      mentionable: usable.map((item): MentionableAgent => ({ principalId: item.principalId, agent: item, inThread: inThread.has(item.principalId) })),
+    }
+  }, [room?.participants, scopeAgents])
   useEffect(() => {
     if (!details) return
     let active = true
@@ -559,9 +574,14 @@ function ConnectedAgentThread({
             ? compatibility.compatibility.message
             : undefined)
         }
-        onSend={(text, nonce) =>
-          sendAgentMessage(workspaceId, conversationId, text, nonce)
-        }
+        colleagues={colleagues}
+        mentionable={mentionable}
+        onSend={async (text, nonce, mentioned) => {
+          // Agents @mentioned from "Add to this thread" join it first, so they answer here.
+          await Promise.all(mentioned.filter((item) => !item.inThread)
+            .map((item) => addRoomParticipant(conversationId, item.principalId)))
+          await sendAgentMessage(workspaceId, conversationId, text, nonce, mentioned.map((item) => item.principalId))
+        }}
         onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
         foldWork={uiSettings.collapseAgentWork !== false}
       />
