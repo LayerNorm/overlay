@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next'
 import docsConfig from '../../docs/docs.json'
 import webApiSpec from '../../docs/openapi/overlay-web.openapi.json'
 import { COMPARE_PAGES } from '@/features/marketing/compare/comparePages'
+import { MORE_COMPARE_PAGES } from '@/features/marketing/compare/moreComparePages'
 
 const SITE_URL = 'https://overlay.works'
 
@@ -26,7 +27,7 @@ const MARKETING_PATHS = [
 ]
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const comparePaths = COMPARE_PAGES.map(({ slug }) => `/compare/${slug}`)
+  const comparePaths = [...COMPARE_PAGES, ...MORE_COMPARE_PAGES].map(({ slug }) => `/compare/${slug}`)
   // Use the directory URL Mintlify declares as canonical for index pages.
   const docsPaths = collectDocsPages(docsConfig.navigation).map((page) =>
     `/docs/${page.replace(/\/index$/, '')}`,
