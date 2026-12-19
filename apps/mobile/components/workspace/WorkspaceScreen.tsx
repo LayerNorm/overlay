@@ -79,6 +79,7 @@ import {
 } from '../../services/workspaceManagementService'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
+import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
 const rowButton = [buttonStyle('borderless')]
@@ -715,6 +716,7 @@ function BillingPage() {
     api.billing.browse.workspaceSummary,
     ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
   )
+  const [plansOpen, setPlansOpen] = useState(false)
   if (!isOrganization) {
     return (
       <Page title="Billing">
@@ -728,15 +730,23 @@ function BillingPage() {
   }
   const data = billing.data
   const credits = (value: number) => Math.round(value).toLocaleString('en-US')
+  const appStore = data?.subscription.billedBy === 'app_store'
+  const livePlan = data?.subscription.planKind === 'paid' && data.subscription.status !== 'canceled'
+  const plansRow = data && (appStore || !livePlan) ? (
+    <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
+      <RowLabel icon="creditcard" title={appStore ? 'Change plan' : 'Choose a plan'} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+    </Button>
+  ) : null
   return (
     <Page title="Billing">
       {data === undefined ? (
         <Section footer={<Text>Loading…</Text>}>{null}</Section>
       ) : !data || !data.initialized ? (
-        <Section title="Workspace wallet" footer={<Text>Shared agents, files, automations and hosted work draw on this wallet. Set it up on the web.</Text>}>
+        <Section title="Workspace wallet" footer={<Text>Shared agents, files, automations and hosted work draw on this wallet. A plan adds monthly credit to it.</Text>}>
           <LabeledContent label="Status">
             <Text>Not set up</Text>
           </LabeledContent>
+          {plansRow}
         </Section>
       ) : (
         <>
@@ -756,18 +766,30 @@ function BillingPage() {
             </VStack>
           </Section>
           {data.canManage && activeWorkspaceId ? <SpendPerPerson workspaceId={activeWorkspaceId} /> : null}
-          <Section title="Plan" footer={<Text>One wallet for the whole workspace, with unlimited members. Change the plan on the web.</Text>}>
+          <Section
+            title="Plan"
+            footer={<Text>{appStore
+              ? 'One wallet for the whole workspace, with unlimited members. Billed by Apple: change or cancel it in Settings under your Apple Account’s Subscriptions.'
+              : 'One wallet for the whole workspace, with unlimited members.'}</Text>}
+          >
             <LabeledContent label="Plan">
-              <Text>{data.subscription.planKind === 'paid' ? `$${data.subscription.planAmountCents / 100} a month` : 'No subscription'}</Text>
+              <Text>{livePlan ? (data.subscription.planTier === 'teams' ? 'Teams' : 'Personal') : 'No subscription'}</Text>
             </LabeledContent>
             {data.subscription.status ? (
               <LabeledContent label="Status">
                 <Text>{sentence(data.subscription.status)}</Text>
               </LabeledContent>
             ) : null}
+            {plansRow}
           </Section>
         </>
       )}
+      <AppStorePlansSheet
+        visible={plansOpen}
+        workspaceId={activeWorkspaceId}
+        workspaceName={activeWorkspace?.name}
+        onClose={() => setPlansOpen(false)}
+      />
     </Page>
   )
 }

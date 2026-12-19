@@ -1,0 +1,244 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { Image } from 'expo-image'
+import { useTheme } from '../../hooks/useTheme'
+import { AUTH_BASE_URL } from '../../services/appConfig'
+import {
+  buyAppStorePlan,
+  loadAppStorePlans,
+  manageAppStoreSubscription,
+  PurchaseCancelled,
+  restoreAppStorePlans,
+  type AppStorePlanProduct,
+  type AppStorePlanState,
+} from '../../services/appStorePlansService'
+
+const TIER_COPY = {
+  personal: {
+    name: 'Personal',
+    description: 'For one person. 8,000 credits a month for hosted models and cloud computers, and 10 GB of storage.',
+  },
+  teams: {
+    name: 'Teams',
+    description: 'For people and agents working together. Invite your team and share 50,000 credits a month. No seat fee.',
+  },
+} as const
+
+const REASON_COPY: Record<NonNullable<AppStorePlanState['reason']>, string> = {
+  not_manager: 'Only this workspace’s owners and admins can choose a plan.',
+  web_plan: 'This workspace already has a plan. It is managed outside the app.',
+  billing_off: 'Plans aren’t available for this workspace.',
+}
+
+/**
+ * Plans for the current workspace, sold through Apple In-App Purchase. A purchase funds the workspace exactly like a
+ * plan bought on the web; Apple bills it, and it is changed or canceled in the App Store.
+ */
+export function AppStorePlansSheet({
+  visible,
+  workspaceId,
+  workspaceName,
+  onClose,
+}: {
+  visible: boolean
+  workspaceId: string | null
+  workspaceName?: string
+  onClose: () => void
+}) {
+  const { theme, isDark } = useTheme()
+  const [state, setState] = useState<AppStorePlanState | null>(null)
+  const [products, setProducts] = useState<AppStorePlanProduct[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'buy' | 'restore' | null>(null)
+
+  const load = useCallback(async () => {
+    if (!workspaceId) return
+    setError(null)
+    try {
+      const result = await loadAppStorePlans(workspaceId)
+      // A purchase Overlay hasn't applied yet (for example the app closed mid-purchase) is applied now.
+      if (result.state.canPurchase) await restoreAppStorePlans(workspaceId, { quiet: true }).catch(() => false)
+      const refreshed = result.state.canPurchase ? await loadAppStorePlans(workspaceId) : result
+      setState(refreshed.state)
+      setProducts(refreshed.products)
+      setSelected((current) => current
+        ?? refreshed.products.find((product) => product.tier !== refreshed.state.currentTier)?.id
+        ?? refreshed.products[0]?.id
+        ?? null)
+      if (refreshed.state.canPurchase && !refreshed.products.length) setError('Plans couldn’t be loaded from the App Store. Try again in a moment.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Plans couldn’t be loaded.')
+    }
+  }, [workspaceId])
+
+  useEffect(() => {
+    if (visible) void load()
+    else {
+      setState(null)
+      setProducts([])
+      setSelected(null)
+      setBusy(null)
+    }
+  }, [visible, load])
+
+  const product = products.find((item) => item.id === selected) ?? null
+  const isCurrent = Boolean(product && state?.currentTier === product.tier)
+
+  async function buy() {
+    if (!workspaceId || !product || !state?.appAccountToken || busy) return
+    setBusy('buy')
+    setError(null)
+    try {
+      await buyAppStorePlan(workspaceId, product.id, state.appAccountToken)
+      onClose()
+      Alert.alert(`${TIER_COPY[product.tier].name} is active`, 'This workspace’s monthly credit is ready to use.')
+    } catch (reason) {
+      if (!(reason instanceof PurchaseCancelled)) setError(reason instanceof Error ? reason.message : 'The purchase didn’t go through.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function restore() {
+    if (!workspaceId || busy) return
+    setBusy('restore')
+    setError(null)
+    try {
+      const active = await restoreAppStorePlans(workspaceId)
+      await load()
+      Alert.alert(active ? 'Purchases restored' : 'Nothing to restore', active
+        ? 'Your App Store plan is active for this workspace.'
+        : 'This Apple Account has no active Overlay plan.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Purchases couldn’t be restored.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const buttonBackground = isDark ? theme.surfaceMuted : theme.foreground
+  const buttonText = isDark ? theme.foreground : theme.background
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: theme.background }}>
+        <View style={{ flexDirection: 'row', padding: 16 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={onClose}
+            style={({ pressed }) => ({
+              width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
+            })}
+          >
+            <Image source="sf:xmark" style={{ width: 14, height: 14 }} tintColor={theme.foreground as string} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 20 }}>
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontFamily: 'GeistSemibold', fontSize: 28, letterSpacing: -0.6, color: theme.foreground }}>
+              {state?.currentTier ? 'Your plan' : 'Choose a plan'}
+            </Text>
+            <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.muted }}>
+              {workspaceName ? `For ${workspaceName}. ` : ''}Monthly credit for hosted models and cloud computers, billed by Apple.
+            </Text>
+          </View>
+
+          {!state && !error ? <ActivityIndicator color={theme.muted as string} style={{ marginTop: 24 }} /> : null}
+
+          {state && !state.canPurchase && state.reason ? (
+            <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.foreground }}>{REASON_COPY[state.reason]}</Text>
+          ) : null}
+
+          {products.length ? (
+            <View style={{ gap: 12 }}>
+              {products.map((item) => {
+                const active = item.id === selected
+                const current = state?.currentTier === item.tier
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setSelected(item.id)}
+                    style={({ pressed }) => ({
+                      borderRadius: 18,
+                      borderCurve: 'continuous',
+                      padding: 16,
+                      gap: 6,
+                      backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
+                      borderWidth: 1.5,
+                      borderColor: active ? theme.foreground : 'transparent',
+                    })}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+                      <Text style={{ flex: 1, fontFamily: 'GeistSemibold', fontSize: 17, color: theme.foreground }}>
+                        {TIER_COPY[item.tier].name}
+                        {current ? <Text style={{ fontFamily: 'Geist', fontSize: 14, color: theme.muted }}>{'  ·  Current plan'}</Text> : null}
+                      </Text>
+                      <Text style={{ fontFamily: 'GeistMedium', fontSize: 16, color: theme.foreground }}>
+                        {item.displayPrice}
+                        <Text style={{ fontFamily: 'Geist', fontSize: 14, color: theme.muted }}>/month</Text>
+                      </Text>
+                    </View>
+                    <Text style={{ fontFamily: 'Geist', fontSize: 14, lineHeight: 20, color: theme.muted }}>{TIER_COPY[item.tier].description}</Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          ) : null}
+
+          {error ? <Text style={{ fontFamily: 'Geist', fontSize: 14, lineHeight: 20, color: '#dc2626' }}>{error}</Text> : null}
+
+          {state?.canPurchase && product ? (
+            <View style={{ gap: 12 }}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy !== null || isCurrent}
+                onPress={() => void buy()}
+                style={({ pressed }) => ({
+                  height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: buttonBackground, opacity: isCurrent ? 0.4 : pressed || busy ? 0.8 : 1,
+                })}
+              >
+                {busy === 'buy' ? <ActivityIndicator color={buttonText as string} /> : (
+                  <Text style={{ fontFamily: 'GeistSemibold', fontSize: 16, color: buttonText }}>
+                    {isCurrent ? 'Current plan' : state.currentTier ? `Switch to ${TIER_COPY[product.tier].name}` : `Subscribe for ${product.displayPrice}/month`}
+                  </Text>
+                )}
+              </Pressable>
+              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
+                <TextButton label={busy === 'restore' ? 'Restoring…' : 'Restore purchases'} onPress={() => void restore()} />
+                {state.currentTier ? <TextButton label="Manage subscription" onPress={() => void manageAppStoreSubscription().catch(() => undefined)} /> : null}
+              </View>
+            </View>
+          ) : null}
+
+          {state?.canPurchase ? (
+            <Text style={{ fontFamily: 'Geist', fontSize: 12, lineHeight: 17, color: theme.mutedLight }}>
+              Payment is charged to your Apple Account when you confirm. The subscription renews automatically each month
+              at the same price unless it’s canceled at least 24 hours before the period ends. Manage or cancel it in
+              Settings under your Apple Account’s Subscriptions. Credit doesn’t carry over to the next month.{'\n\n'}
+              <Text style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(`${AUTH_BASE_URL}/terms`)}>Terms of Use</Text>
+              {'   '}
+              <Text style={{ textDecorationLine: 'underline' }} onPress={() => void Linking.openURL(`${AUTH_BASE_URL}/privacy`)}>Privacy Policy</Text>
+            </Text>
+          ) : null}
+        </ScrollView>
+      </View>
+    </Modal>
+  )
+}
+
+function TextButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const { theme } = useTheme()
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
+      {({ pressed }) => (
+        <Text style={{ fontFamily: 'GeistMedium', fontSize: 15, color: theme.foreground, opacity: pressed ? 0.6 : 1 }}>{label}</Text>
+      )}
+    </Pressable>
+  )
+}

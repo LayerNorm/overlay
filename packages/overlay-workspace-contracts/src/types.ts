@@ -184,6 +184,8 @@ export type WorkspaceBillingSubscription = {
   planTier?: 'personal' | 'teams'
   status?: 'active' | 'canceled' | 'past_due' | 'trialing'
   currentPeriodEnd?: number
+  /** The plan was bought on iPhone: Apple bills it, and it is changed or canceled in the App Store. */
+  billedBy?: 'app_store'
 }
 
 export type WorkspaceBillingSummaryResponse = {

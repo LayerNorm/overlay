@@ -40,6 +40,8 @@ export type BillingEntitlementsRecord = {
 }
 
 export type BillingSubscriptionRecord = {
+  /** Who bills the plan: 'stripe' (web) or 'apple' (App Store). */
+  provider?: string
   paidPeriodStart?: number
   paidPeriodEnd?: number
   billingAccountId?: string
@@ -50,6 +52,7 @@ export type BillingSubscriptionRecord = {
   tier?: 'free' | 'pro' | 'max'
   planKind?: 'free' | 'paid'
   planAmountCents?: number
+  planTier?: 'personal' | 'teams'
   status?: 'active' | 'canceled' | 'past_due' | 'trialing'
   autoTopUpEnabled?: boolean
   autoTopUpAmountCents?: number
@@ -76,6 +79,9 @@ export type BillingAccountEntitlementsRecord = BillingEntitlementsRecord & {
 }
 
 export interface BillingRepository {
+  resolveBillingAccountIdByProviderReference(args: {
+    provider: string; providerCustomerId?: string; providerSubscriptionId?: string
+  }): Promise<string | null>
   confirmBillingAccountPaidPeriod(args: {
     billingAccountId: string; stripeCustomerId: string; stripeSubscriptionId: string
     paidInvoiceId: string; paidPeriodStart: number; paidPeriodEnd: number; amountCents: number

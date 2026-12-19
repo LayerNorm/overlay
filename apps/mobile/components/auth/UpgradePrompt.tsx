@@ -11,21 +11,19 @@ import { Feather } from '@expo/vector-icons'
 import type { Theme } from '../../constants/theme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
 
-// NOTE: For App Store compliance with Apple guidelines 3.1.1 / 3.1.3, this
-// modal intentionally displays NO pricing and NO external checkout links.
-// Premium plan management lives on the web; users who already have a paid
-// plan continue to receive the matching entitlements when signed in.
-// When StoreKit IAP or the External Link Account Entitlement is added,
-// pricing UX can be restored from git history.
+// Plans are sold in the app through Apple In-App Purchase (guideline 3.1.1):
+// See plans opens the App Store plans sheet. Never link to web checkout here.
 
 export function UpgradePrompt({
   visible,
   theme,
   onClose,
+  onSeePlans,
 }: {
   visible: boolean
   theme: Theme
   onClose: () => void
+  onSeePlans?: () => void
 }): React.ReactElement {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -45,14 +43,14 @@ export function UpgradePrompt({
 
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
             This model is available on a paid Overlay plan. The free models
-            in the picker are unlocked for everyone — pick one to keep chatting.
+            in the picker are unlocked for everyone.
           </Text>
 
           <Pressable
-            onPress={onClose}
+            onPress={onSeePlans ?? onClose}
             style={({ pressed }) => [styles.cta, { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }]}
           >
-            <Text style={[styles.ctaText, { color: theme.background }]}>Got it</Text>
+            <Text style={[styles.ctaText, { color: theme.background }]}>{onSeePlans ? 'See plans' : 'Got it'}</Text>
           </Pressable>
         </Pressable>
       </Pressable>

@@ -23,6 +23,8 @@ const subscriptionStatus = v.union(
 
 const subscriptionRecord = v.object({
   billingAccountId: v.string(),
+  /** Who bills the plan: 'stripe' (web) or 'apple' (App Store). */
+  provider: v.string(),
   stripeCustomerId: v.optional(v.string()),
   stripeSubscriptionId: v.optional(v.string()),
   tier: v.union(v.literal('free'), v.literal('pro'), v.literal('max')),
@@ -126,6 +128,7 @@ export async function accountPlanFor(ctx: Pick<QueryCtx, 'db'>, args: { billingA
   if (!row) return null
   return {
     billingAccountId: row.billingAccountId,
+    provider: row.provider,
     ...(row.providerCustomerId ? { stripeCustomerId: row.providerCustomerId } : {}),
     ...(row.providerSubscriptionId ? { stripeSubscriptionId: row.providerSubscriptionId } : {}),
     tier: row.planKind === 'paid' ? 'pro' as const : 'free' as const,
@@ -266,6 +269,7 @@ export const upsertByServer = mutation({
     offSessionConsentAt: v.optional(v.number()),
     currentPeriodStart: v.optional(v.number()),
     currentPeriodEnd: v.optional(v.number()),
+    cancelAtPeriodEnd: v.optional(v.boolean()),
     providerEventCreatedAt: v.optional(v.number()),
   },
   returns: v.object({ billingAccountId: v.string(), applied: v.boolean() }),
@@ -290,9 +294,11 @@ export const upsertByServer = mutation({
       && args.stripeSubscriptionId === existing.providerSubscriptionId && args.currentPeriodStart < existing.currentPeriodStart) return { billingAccountId, applied: false }
     if (existing?.providerSubscriptionId && args.stripeSubscriptionId && args.stripeSubscriptionId !== existing.providerSubscriptionId
       && (args.status === 'canceled' || existing.status !== 'canceled')) return { billingAccountId, applied: false }
-    // A subscription saved as canceled (or Stripe's "unpaid") never comes back; a new one has its own id.
+    // A subscription saved as canceled (or Stripe's "unpaid") never comes back; a new one has its own id. An App Store
+    // subscription does: resubscribing keeps its original transaction, and each period is funded only from a
+    // transaction Apple signed.
     if (existing?.providerSubscriptionId && existing.status === 'canceled' && args.status !== undefined && args.status !== 'canceled'
-      && args.stripeSubscriptionId === existing.providerSubscriptionId) return { billingAccountId, applied: false }
+      && args.stripeSubscriptionId === existing.providerSubscriptionId && existing.provider !== 'apple') return { billingAccountId, applied: false }
     const now = Date.now()
     const isCancellation = args.status === 'canceled' && args.planKind === 'free' && args.planAmountCents === 0
     const planKind = args.planKind ?? existing?.planKind ?? 'free'
@@ -334,6 +340,7 @@ export const upsertByServer = mutation({
       ...(args.currentPeriodEnd ?? existing?.currentPeriodEnd
         ? { currentPeriodEnd: args.currentPeriodEnd ?? existing?.currentPeriodEnd }
         : {}),
+      ...(args.cancelAtPeriodEnd === undefined ? {} : { cancelAtPeriodEnd: args.cancelAtPeriodEnd }),
       ...(args.providerEventCreatedAt ?? existing?.providerEventCreatedAt
         ? { providerEventCreatedAt: args.providerEventCreatedAt ?? existing?.providerEventCreatedAt }
         : {}),

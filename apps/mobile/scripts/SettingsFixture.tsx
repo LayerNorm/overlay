@@ -189,6 +189,7 @@ export function SettingsFixture({
             navigate: setPage,
             memory: (row) => act(row ? 'Edit memory' : 'Add memory'),
             invite: () => act('Invite member'),
+            plans: () => act('Choose a plan'),
             invitation: () => act('Invitation options'),
             connection: () => act('Connect provider'),
             defaultModel: () => act('Choose model'),

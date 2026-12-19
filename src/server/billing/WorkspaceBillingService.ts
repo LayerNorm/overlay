@@ -21,11 +21,16 @@ import { isWorkspaceTrial } from '@/shared/billing/execution-access'
 import { TRIAL_REFUSED_MESSAGES } from '@/shared/billing/trial-copy'
 import { validateAutoTopUpInput } from '@/shared/billing/auto-top-up'
 import { billingPeriodStartOf, composeWorkspaceBillingSummary } from '@/shared/billing/workspace-billing-summary'
-import type { BillingRepository } from './BillingRepository'
+import type { BillingRepository, BillingSubscriptionRecord } from './BillingRepository'
+import { APPLE_BILLING_PROVIDER, APPLE_PLAN_PRODUCT_IDS, appleSubscriptionId } from '@/shared/billing/apple-plans'
+import { appAccountTokenFor, applyAppleTransaction, sameAccountToken } from './apple/app-store-subscriptions'
+import type { AppStoreVerifier } from './apple/app-store-verifier'
+import { logger } from '@/server/observability/logger'
 import type { UsageRepository } from '@/server/usage/UsageRepository'
 import { BillingServiceError } from './BillingCustomerService'
 
 type Deps = {
+  appStore?: () => AppStoreVerifier
   billingEnabled?: () => Promise<boolean>
   baseUrl: () => string
   billingProvider: () => BillingProvider
@@ -95,6 +100,7 @@ export class WorkspaceBillingService {
   async updateAutoTopUp(args: { actorUserId: string; workspaceId: string } & WorkspaceBillingAutoTopUpInput) {
     const { account } = await this.requireAccountManager(args)
     const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    this.requireWebBilled(plan)
     if (plan?.planKind !== 'paid') this.fail('Add a plan before turning on automatic top-ups.', 409)
     const input = {
       enabled: Boolean(args.enabled),
@@ -167,6 +173,7 @@ export class WorkspaceBillingService {
     const { account, workspaceId } = await this.requireTopUpAccount(args)
     if (!isValidTopUpAmount(args.amountCents)) this.fail('Unsupported top-up amount.', 400)
     const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    this.requireWebBilled(plan)
     if (isWorkspaceTrial(plan)) this.fail('Start your plan before adding usage.', 409)
     const result = await this.deps.billingProvider().createCheckoutSession({
       userId: args.actorUserId,
@@ -190,6 +197,7 @@ export class WorkspaceBillingService {
     const { account } = await this.requireAccountManager(args)
     this.requirePlanAmount(args.planTier, args.planAmountCents)
     const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    this.requireWebBilled(plan)
     if (plan?.planKind !== 'paid' || plan.status === 'canceled' || !plan.stripeSubscriptionId) {
       this.fail('This workspace has no plan to change. Choose a plan first.', 409)
     }
@@ -256,6 +264,7 @@ export class WorkspaceBillingService {
     workspaceId: string
   }): Promise<{ url: string | null }> {
     const { account, workspaceId } = await this.requireAccountManager(args)
+    this.requireWebBilled(await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId }))
     const provider = this.deps.billingProvider()
     if (!provider.createCustomerPortalSession) this.fail('Billing portal is unavailable.', 501)
     const result = await provider.createCustomerPortalSession({
@@ -402,7 +411,86 @@ export class WorkspaceBillingService {
 
 
 
+  /**
+   * What the iPhone app may sell this workspace. Owners and admins of a workspace whose plan isn't billed on the web
+   * get the App Store account token that ties a purchase to this workspace.
+   */
+  async appleBilling(args: { actorUserId: string; workspaceId: string }): Promise<AppleBillingState> {
+    const access = await this.deps.workspaces.resolveActiveWorkspace(args.actorUserId, args.workspaceId)
+    if (!(await this.deps.billingEnabled?.() ?? true)) return { canPurchase: false, reason: 'billing_off', productIds: APPLE_PLAN_PRODUCT_IDS }
+    if (!canManageWorkspace(access.membership.role)) return { canPurchase: false, reason: 'not_manager', productIds: APPLE_PLAN_PRODUCT_IDS }
+    const account = await this.deps.repository.ensureWorkspaceBillingAccount({
+      primaryBillingContactUserId: args.actorUserId,
+      workspaceId: access.workspace.id,
+    })
+    if (account.status !== 'active') return { canPurchase: false, reason: 'billing_off', productIds: APPLE_PLAN_PRODUCT_IDS }
+    const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    if (livePlan(plan) && plan?.provider !== APPLE_BILLING_PROVIDER) {
+      return { canPurchase: false, reason: 'web_plan', productIds: APPLE_PLAN_PRODUCT_IDS }
+    }
+    return {
+      canPurchase: true,
+      appAccountToken: appAccountTokenFor(account.billingAccountId),
+      productIds: APPLE_PLAN_PRODUCT_IDS,
+      ...(livePlan(plan) && plan?.provider === APPLE_BILLING_PROVIDER && plan.planTier ? { currentTier: plan.planTier } : {}),
+    }
+  }
+
+  /**
+   * Applies an App Store purchase (or a restored one) from the iPhone app. Apple's signature is checked, and the
+   * purchase must carry this workspace's account token, so it funds exactly the workspace it was bought for.
+   */
+  async applyApplePurchase(args: { actorUserId: string; workspaceId: string; signedTransaction: string }) {
+    const { account } = await this.requireAccountManager(args)
+    if (!this.deps.appStore) this.fail('App Store purchases are unavailable.', 501)
+    if (typeof args.signedTransaction !== 'string' || !args.signedTransaction) this.fail('Missing App Store purchase.', 400)
+    let transaction: Awaited<ReturnType<AppStoreVerifier['verifyTransaction']>>
+    try {
+      transaction = await this.deps.appStore().verifyTransaction(args.signedTransaction)
+    } catch (error) {
+      logger.warn('[billing] App Store transaction failed verification', { error: error instanceof Error ? error.message : String(error) })
+      this.fail('This App Store purchase couldn’t be verified.', 400)
+    }
+    if (!sameAccountToken(transaction.appAccountToken, appAccountTokenFor(account.billingAccountId))) {
+      this.fail('This App Store purchase belongs to another workspace.', 409)
+    }
+    const owner = await this.deps.repository.resolveBillingAccountIdByProviderReference({
+      provider: APPLE_BILLING_PROVIDER,
+      providerSubscriptionId: appleSubscriptionId(transaction.originalTransactionId),
+    })
+    if (owner && owner !== account.billingAccountId) this.fail('This App Store purchase belongs to another workspace.', 409)
+    const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
+    if (livePlan(plan) && plan?.provider !== APPLE_BILLING_PROVIDER) {
+      this.fail('This workspace’s plan is billed on the web. Change it there.', 409)
+    }
+    const result = await applyAppleTransaction({
+      repository: this.deps.repository,
+      billingAccountId: account.billingAccountId,
+      transaction,
+      now: Date.now(),
+    })
+    return { active: result.active, summary: await this.summary(args) }
+  }
+
+  private requireWebBilled(plan: BillingSubscriptionRecord | null | undefined) {
+    if (plan?.provider === APPLE_BILLING_PROVIDER && livePlan(plan)) this.fail(APPLE_MANAGED_MESSAGE, 409)
+  }
+
   private fail(message: string, statusCode: number): never {
     throw new BillingServiceError({ error: message }, statusCode)
   }
+}
+
+const APPLE_MANAGED_MESSAGE = 'This plan is billed through the App Store. Change or cancel it on the iPhone, in Settings → Apple Account → Subscriptions.'
+
+function livePlan(plan: BillingSubscriptionRecord | null | undefined) {
+  return plan?.planKind === 'paid' && plan.status !== 'canceled'
+}
+
+export type AppleBillingState = {
+  canPurchase: boolean
+  reason?: 'billing_off' | 'not_manager' | 'web_plan'
+  appAccountToken?: string
+  productIds: readonly string[]
+  currentTier?: 'personal' | 'teams'
 }

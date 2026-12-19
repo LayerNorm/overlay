@@ -78,6 +78,7 @@ import { useDrawer } from '../../contexts/DrawerContext'
 import { FloatingSearchBar } from '../ui/FloatingSearchBar'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { UpgradePrompt } from '../auth/UpgradePrompt'
+import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
 import { useAuth } from '../../contexts/AuthContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -368,6 +369,7 @@ function ChatScreenOwner({
   const [history, setHistory] = useState<ChatMeta[]>([])
   const [modelPickerVisible, setModelPickerVisible] = useState(false)
   const [upgradeVisible, setUpgradeVisible] = useState(false)
+  const [plansVisible, setPlansVisible] = useState(false)
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocument[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
 
@@ -2452,7 +2454,9 @@ function ChatScreenOwner({
         visible={upgradeVisible}
         theme={theme}
         onClose={() => setUpgradeVisible(false)}
+        onSeePlans={() => { setUpgradeVisible(false); setPlansVisible(true) }}
       />
+      <AppStorePlansSheet visible={plansVisible} workspaceId={activeWorkspaceId} onClose={() => setPlansVisible(false)} />
 
       <ThreadSearchSheet
         open={searchOpenFor !== null && searchOpenFor === activeChatId && transcriptAuthorityActive}

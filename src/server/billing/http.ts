@@ -12,6 +12,7 @@ import { WorkspaceBillingService } from './WorkspaceBillingService'
 import { LegalAcceptanceError } from '@/server/legal/legal-acceptance'
 import { getOverlayCapabilities } from '@/server/capabilities'
 import { WorkspaceExecutionError } from './WorkspaceExecutionPolicy'
+import { appStoreVerifier } from './apple/app-store-verifier'
 
 const billingRepository = new ConvexBillingRepository()
 const usageRepository = new ConvexUsageRepository()
@@ -21,6 +22,7 @@ export const billingCustomerService = new BillingCustomerService({
 })
 
 export const workspaceBillingService = new WorkspaceBillingService({
+  appStore: () => appStoreVerifier,
   billingEnabled: async () => (await getOverlayCapabilities()).billing,
   repository: billingRepository,
   baseUrl: getBillingBaseUrl,

@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The iPhone app now sells the Personal and Teams plans through Apple In-App Purchase, as App Review requires. A plan bought on iPhone funds the workspace like a web plan, Apple bills and cancels it, and the iPhone app no longer tells people to manage billing on the web.
+
 - A long reply in a thread on this computer now reads as one reply, with one "Worked for" and one Copy, instead of a finished-looking reply for each saved part.
 - The standalone CLI now lives in `apps/cli` and finds older replies in long conversations. Harbor runs the compiled executable directly.
 - Preview builds can recover after Stripe caches a full test webhook quota and a slot later becomes available.
