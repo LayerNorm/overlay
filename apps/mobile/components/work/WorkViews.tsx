@@ -1,6 +1,6 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
-import { Stack } from 'expo-router'
 import { HeaderHeightContext } from '@react-navigation/elements'
 import {
   Button,
@@ -605,23 +605,23 @@ export function WorkDetailView({
   return (
     <>
       {editing ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
+        <Toolbar placement="right">
+          <Toolbar.Button
             icon="checkmark"
             variant="prominent"
             tintColor={theme.foreground as string}
             accessibilityLabel="Done"
             onPress={() => void editorField.current?.blur()}
           />
-        </Stack.Toolbar>
+        </Toolbar>
       ) : onMoveToWorkspace && item.scope === 'personal' ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Task options">
-            <Stack.Toolbar.MenuAction icon="building.2" disabled={busy} onPress={onMoveToWorkspace}>
+        <Toolbar placement="right">
+          <Toolbar.Menu icon="ellipsis" accessibilityLabel="Task options">
+            <Toolbar.MenuAction icon="building.2" disabled={busy} onPress={onMoveToWorkspace}>
               Move to workspace
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>
-        </Stack.Toolbar>
+            </Toolbar.MenuAction>
+          </Toolbar.Menu>
+        </Toolbar>
       ) : null}
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string), scrollDismissesKeyboard('interactively')]}>

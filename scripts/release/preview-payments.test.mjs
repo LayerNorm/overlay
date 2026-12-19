@@ -3,6 +3,19 @@ import test from 'node:test'
 import { CONFIG } from './preview-control.mjs'
 import { PreviewPayments, PREVIEW_STRIPE_EVENTS, stripeTestClient, previewPaymentsFromVercel } from './preview-payments.mjs'
 
+for (const [detail, reason] of [
+  [{ message: 'Too many webhook endpoints for private fixture' }, 'possible endpoint limit'],
+  [{ type: 'idempotency_error', message: 'private fixture' }, 'idempotency conflict'],
+  [{ param: 'private fixture' }, 'invalid parameter'],
+  [{ message: 'private fixture' }, 'bad request'],
+]) {
+  test(`Preview webhook 400 reports only safe diagnostics: ${reason}`, async () => {
+    const api = stripeTestClient('sk_test_fixture', async () => Response.json({ error: detail }, { status: 400 }))
+    await assert.rejects(api('/webhook_endpoints', { method: 'POST' }),
+      error => error.status === 400 && error.message === `Stripe Preview API 400 (create: ${reason})`)
+  })
+}
+
 const backend = { name: 'test-backend-123', projectId: CONFIG.convexProjectId, deploymentType: 'preview',
   reference: 'preview/pr-123', previewIdentifier: 'pr-123' }
 const endpoint = (patch = {}) => ({ id: 'we_fixture', livemode: false, status: 'enabled',

@@ -1,6 +1,7 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -487,8 +488,8 @@ function ConnectedAgentThread({
         avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={30} />}
         onPressTitle={() => setDetails(true)}
       >
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
-          <Stack.Toolbar.MenuAction
+        <Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
+          <Toolbar.MenuAction
             icon="square.and.pencil"
             disabled={busy}
             onPress={() =>
@@ -500,17 +501,17 @@ function ConnectedAgentThread({
             }
           >
             New thread
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="list.bullet" onPress={() => setThreadsOpen(true)}>
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction icon="list.bullet" onPress={() => setThreadsOpen(true)}>
             Threads
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearching(true)}>
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearching(true)}>
             Search in thread
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="info.circle" onPress={() => setDetails(true)}>
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction icon="info.circle" onPress={() => setDetails(true)}>
             Agent details
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction
             icon={thread?.archivedAt ? 'tray.and.arrow.up' : 'archivebox'}
             disabled={busy}
             onPress={() =>
@@ -521,8 +522,8 @@ function ConnectedAgentThread({
             }
           >
             {thread?.archivedAt ? 'Unarchive thread' : 'Archive thread'}
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
+          </Toolbar.MenuAction>
+          <Toolbar.MenuAction
             icon="trash"
             destructive
             disabled={busy}
@@ -539,8 +540,8 @@ function ConnectedAgentThread({
             }
           >
             Delete thread
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
+          </Toolbar.MenuAction>
+        </Toolbar.Menu>
       </ConversationHeader>
       <AgentThreadView
         agent={agent}
@@ -696,7 +697,7 @@ function ConnectedAgentDirectory({
       <>
         <TabToolbar>
           {canCreate ? (
-            <Stack.Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
+            <Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
           ) : null}
         </TabToolbar>
         {mode === 'personal' ? (
@@ -715,7 +716,7 @@ function ConnectedAgentDirectory({
     <>
       <TabToolbar>
         {canCreate ? (
-          <Stack.Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
+          <Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
         ) : null}
       </TabToolbar>
       <AgentDirectoryView

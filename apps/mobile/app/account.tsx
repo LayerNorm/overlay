@@ -1,6 +1,7 @@
+import { Toolbar } from '../lib/Toolbar'
 import React, { useState } from 'react'
-import { Alert } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
+import { Alert, Platform } from 'react-native'
+import { useRouter } from 'expo-router'
 import { Button, Form, HStack, Host, Image, RNHostView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui'
 import { foregroundStyle, lineLimit, tint } from '@expo/ui/swift-ui/modifiers'
 import { useAccountIdentity } from '../hooks/useAccountIdentity'
@@ -48,9 +49,9 @@ export default function AccountSheet(): React.ReactElement {
   const selectedWorkspace = pendingId ?? workspace.activeWorkspaceId ?? ''
   return (
     <>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
-      </Stack.Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
+      </Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string)]}>
           <Section>
@@ -107,7 +108,9 @@ export default function AccountSheet(): React.ReactElement {
               <Button onPress={() => go('/tools')} systemImage="puzzlepiece.extension" label="Extensions" />
             ) : null}
             <Button onPress={() => go('/activity')} systemImage="bell" label="Activity" />
-            <Button onPress={() => go('/voice')} systemImage="waveform" label="Voice" />
+            {Platform.OS === 'ios' ? (
+              <Button onPress={() => go('/voice')} systemImage="waveform" label="Voice" />
+            ) : null}
           </Section>
           <Section>
             <Button onPress={() => go('/settings')} systemImage="gearshape" label="Settings" />

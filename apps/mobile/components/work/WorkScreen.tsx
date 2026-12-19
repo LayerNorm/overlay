@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useRef, useState } from 'react'
 import { Alert, ScrollView, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
@@ -115,30 +116,30 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
         <Stack.Screen options={{ title: '', headerLargeTitle: false }} />
       ) : (
         <TabToolbar>
-          <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" accessibilityLabel="View options">
-            <Stack.Toolbar.Menu inline title="Layout">
+          <Toolbar.Menu icon="line.3.horizontal.decrease" accessibilityLabel="View options">
+            <Toolbar.Menu inline title="Layout">
               {workLayouts.map((entry) => (
-                <Stack.Toolbar.MenuAction
+                <Toolbar.MenuAction
                   key={entry}
                   icon={entry === 'List' ? 'list.bullet' : entry === 'Board' ? 'rectangle.split.3x1' : 'calendar.day.timeline.left'}
                   isOn={layout === entry}
                   onPress={() => setLayout(entry)}
                 >
                   {entry}
-                </Stack.Toolbar.MenuAction>
+                </Toolbar.MenuAction>
               ))}
-            </Stack.Toolbar.Menu>
+            </Toolbar.Menu>
             {user ? (
-              <Stack.Toolbar.MenuAction
+              <Toolbar.MenuAction
                 icon="person.3.sequence"
                 onPress={() => router.push({ pathname: '/work/organization', params: { scope: view } })}
               >
                 Organization
-              </Stack.Toolbar.MenuAction>
+              </Toolbar.MenuAction>
             ) : null}
-          </Stack.Toolbar.Menu>
+          </Toolbar.Menu>
           {user && data.context && (view === 'personal' || data.context.canCreateInWorkspace) ? (
-            <Stack.Toolbar.Button icon="plus" accessibilityLabel="New task" onPress={newTask} />
+            <Toolbar.Button icon="plus" accessibilityLabel="New task" onPress={newTask} />
           ) : null}
         </TabToolbar>
       )}

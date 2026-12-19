@@ -184,7 +184,7 @@ test('Computer tab renders only status and Open on web with accurate loading/emp
     react: { default: { createElement: element }, memo: fn => fn, useRef: value => ({ current: value }), useState: () => ['Computer', () => {}] },
     'react-native': { ...Object.fromEntries(['View', 'Pressable', 'ScrollView', 'TextInput', 'Switch', 'KeyboardAvoidingView', 'Share'].map(key => [key, key])), Platform: { OS: 'ios' } },
     'lucide-react-native': {}, '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' }, '../shell/AgentAvatar': {}, '../work/WorkMarkdown': {},
-    '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' }, '@react-navigation/elements': {}, 'expo-clipboard': {}, 'expo-image': {},
+    '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' }, '@react-navigation/elements': {}, 'expo-clipboard': {}, '../../lib/PlatformImage': {},
     '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {},
   }
   const { AgentDetailsView } = load('components/agents/AgentThreadViews.tsx', dependencies)

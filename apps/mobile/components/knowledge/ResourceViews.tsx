@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 import { NativeSegmented } from '../navigation/NativeSegmented'
 import React, { useEffect, useRef, useState } from 'react'
 import { FileContextMenu, type FileActions } from './FileActions'
@@ -98,9 +99,9 @@ export function ResourcePage({
         />
       ) : null}
       {onBack ? (
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button icon="chevron.backward" accessibilityLabel="Back" onPress={onBack} />
-        </Stack.Toolbar>
+        <Toolbar placement="left">
+          <Toolbar.Button icon="chevron.backward" accessibilityLabel="Back" onPress={onBack} />
+        </Toolbar>
       ) : null}
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -811,8 +812,8 @@ export function NoteDocument({
   return (
     <>
       {editing ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
+        <Toolbar placement="right">
+          <Toolbar.Button
             icon="checkmark"
             variant="prominent"
             tintColor={theme.foreground as string}
@@ -822,7 +823,7 @@ export function NoteDocument({
               setEditing(false)
             }}
           />
-        </Stack.Toolbar>
+        </Toolbar>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 24 }}>
         <T style={{ color: theme.muted, fontSize: 12, flex: 1 }}>
@@ -899,9 +900,9 @@ export function AutomationList({
   return (
     <>
       <ResourceHeading theme={theme} title="Automations" />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" onPress={onNew} />
-      </Stack.Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button icon="plus" accessibilityLabel="New automation" onPress={onNew} />
+      </Toolbar>
       {!items.length ? (
         <CreatureEmpty
           title="No automations yet"

@@ -1,7 +1,7 @@
 import { NativeSegmented } from '../navigation/NativeSegmented'
 import { useHeaderHeight } from '@react-navigation/elements'
 import * as Clipboard from 'expo-clipboard'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { hapticSelect } from '../../lib/haptics'
 import { MessageCapsule } from '../chat/MessageCapsule'
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react'

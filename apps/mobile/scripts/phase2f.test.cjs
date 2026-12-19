@@ -249,6 +249,34 @@ test('banner preferences are device-local, user-scoped, validated and applied to
   store.values.set('overlay-banner-preferences:one', '{"mention":"false"}')
   assert.equal((await api.loadBannerPreferences('one')).mention, true)
 })
+test('Android emulator registration respects denial, missing Play services, and token recovery', async () => {
+  const store = storage()
+  const platform = { OS: 'android' }
+  const calls = []
+  const notifications = {
+    getPermissionsAsync: async () => ({ granted: false }),
+    getExpoPushTokenAsync: async () => { calls.push('expo'); throw new Error('Unavailable') },
+    getDevicePushTokenAsync: async () => { calls.push('device'); throw new Error('No Play services') },
+  }
+  const service = load('services/notificationsService.ts', {
+    '@react-native-async-storage/async-storage': { default: store },
+    'expo-device': { isDevice: false },
+    'expo-notifications': notifications,
+    'react-native': { Platform: platform },
+  })
+  const register = () => service.preparePushRegistration('tester', false)
+  assert.equal(await register(), null)
+  assert.deepEqual(calls, [])
+  notifications.getPermissionsAsync = async () => ({ granted: true })
+  assert.equal(await register(), null)
+  assert.deepEqual(calls, ['expo', 'device'])
+  assert.equal(await service.getStoredPushToken('tester'), null)
+  notifications.getExpoPushTokenAsync = async () => ({ data: 'emulator-token' })
+  assert.equal((await register()).platform, 'android')
+  assert.equal((await service.getStoredPushToken('tester')).token, 'emulator-token')
+  platform.OS = 'ios'
+  assert.equal(await register(), null)
+})
 test('push permission is not requested at launch; explicit permission captures only a local token', async () => {
   const store = storage(),
     calls = []

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react'
+import { Platform } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useAuth } from '../contexts/AuthContext'
 import { loadMobilePreferences, type StartDestination } from '../services/mobilePreferencesService'
@@ -39,7 +40,7 @@ export default function AppEntryScreen(): React.ReactElement | null {
       }
       router.replace(destinationPath(preferences.startDestination))
       // Voice is a full-screen tool, not a tab: open it above Chats.
-      if (preferences.startDestination === 'voice') router.push('/voice')
+      if (Platform.OS === 'ios' && preferences.startDestination === 'voice') router.push('/voice')
     })
     return () => {
       cancelled = true

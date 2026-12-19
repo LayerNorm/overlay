@@ -1,3 +1,4 @@
+import { Toolbar } from '../../lib/Toolbar'
 /**
  * Agent editor — create/edit an agent as a pushed screen.
  *
@@ -357,16 +358,16 @@ export function AgentEditorScreen({ agentId }: { agentId: string }): React.React
   return (
     <>
       {screenOptions}
-      <Stack.Toolbar placement="right">
+      <Toolbar placement="right">
         {!isNew && agent ? (
-          <Stack.Toolbar.Button
+          <Toolbar.Button
             icon="bubble.left"
             accessibilityLabel={`Chat with ${agent.name}`}
             disabled={chatBusy}
             onPress={() => void startChat()}
           />
         ) : null}
-        <Stack.Toolbar.Button
+        <Toolbar.Button
           icon="checkmark"
           variant="prominent"
           tintColor={theme.foreground as string}
@@ -374,7 +375,7 @@ export function AgentEditorScreen({ agentId }: { agentId: string }): React.React
           disabled={!canSave}
           onPress={save}
         />
-      </Stack.Toolbar>
+      </Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
         <Form modifiers={[tint(theme.foreground as string), scrollDismissesKeyboard('interactively')]}>
           <Section>

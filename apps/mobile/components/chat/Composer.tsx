@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native'
 import { Feather } from '@expo/vector-icons'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { useTheme } from '../../hooks/useTheme'
 import type { CapabilityCheck, ImageModel, VideoModel } from '@overlay/app-core'
 import type { Theme } from '../../constants/theme'

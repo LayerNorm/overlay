@@ -1,7 +1,8 @@
+import { Toolbar } from '../lib/Toolbar'
 import React, { useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
-import { Image } from 'expo-image'
+import { useRouter } from 'expo-router'
+import { Image } from '../lib/PlatformImage'
 import type { WorkspaceAgentCreatureShape } from '@overlay/workspace-contracts'
 import { useTheme } from '../hooks/useTheme'
 import { useAppSession } from '../contexts/AppSessionContext'
@@ -79,11 +80,11 @@ export default function CreateAgentSheet(): React.ReactElement {
 
   return (
     <>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
+      <Toolbar placement="left">
+        <Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
+      </Toolbar>
+      <Toolbar placement="right">
+        <Toolbar.Button
           icon="checkmark"
           variant="prominent"
           tintColor={theme.foreground as string}
@@ -91,7 +92,7 @@ export default function CreateAgentSheet(): React.ReactElement {
           disabled={!ready}
           onPress={() => void create()}
         />
-      </Stack.Toolbar>
+      </Toolbar>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"

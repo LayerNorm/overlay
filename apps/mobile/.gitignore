@@ -45,3 +45,7 @@ ios/**/xcuserdata/
 ios/**/project.xcworkspace/xcuserdata/
 android/.gradle/
 android/app/build/
+# Android uses Expo prebuild; never upload local signing or Firebase files.
+/android/
+/google-services.json
+*.keystore

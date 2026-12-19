@@ -170,7 +170,7 @@ test('iOS uses the canonical domain and Android keeps its configured intent filt
   const filter = config.android.intentFilters[0]
   assert.equal(filter.autoVerify, true)
   assert.ok(fs.readFileSync(path.join(root, 'ios/Overlay/Overlay.entitlements'), 'utf8').includes('applinks:overlay.works'))
-  for (const host of ['www.getoverlay.io'])
+  for (const host of ['overlay.works'])
     for (const prefix of [
       '/work',
       '/agent/',
@@ -191,4 +191,13 @@ test('iOS uses the canonical domain and Android keeps its configured intent filt
   assert.equal(config.android.package, 'com.layernorm.overlay_mobile')
   assert.ok(config.ios.infoPlist.NSMicrophoneUsageDescription)
   assert.equal(config.ios.privacyManifests.NSPrivacyTracking, false)
+})
+
+test('signed-out Android intents guard private root screens but keep browser returns and public shares available', () => {
+  for (const name of ['(tabs)', 'chat/[id]', 'settings', 'workspace', 'note/[id]', 'auth/unknown']) {
+    assert.equal(exportsObject.requiresSession(name), true, name)
+  }
+  for (const name of ['index', 'auth-flow', 'auth/callback', 'auth/native/callback', 'auth/transfer', 'share/c/[token]']) {
+    assert.equal(exportsObject.requiresSession(name), false, name)
+  }
 })

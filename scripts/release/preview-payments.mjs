@@ -22,6 +22,15 @@ export function stripeTestClient(key, fetchImpl = fetch) {
     try { value = await response.json() } catch { throw new Error('Stripe Preview API returned invalid JSON') }
     if (!response.ok) {
       const error = new Error(`Stripe Preview API ${response.status}`)
+      // Preview builds log this message. Never include raw Stripe error fields.
+      if (response.status === 400) {
+        const operation = path === '/webhook_endpoints'
+          ? (method === 'POST' ? 'create' : 'list') : 'existing endpoint'
+        const reason = /(?:maximum|limit|too many|up to \d+).*?(?:webhook|endpoint)|(?:webhook|endpoint).*?(?:maximum|limit|too many)/i.test(value?.error?.message ?? '')
+          ? 'possible endpoint limit' : value?.error?.type === 'idempotency_error'
+            ? 'idempotency conflict' : value?.error?.param ? 'invalid parameter' : 'bad request'
+        error.message += ` (${operation}: ${reason})`
+      }
       error.status = response.status
       if (response.status === 400 && response.headers?.get('idempotent-replayed') === 'true') {
         const limit = /^You have reached the maximum of ([1-9][0-9]*) test webhook endpoints[.]$/.exec(value?.error?.message)

@@ -14,6 +14,18 @@ before(() => {
 })
 after(() => { process.env = originalEnv })
 
+test('Play deletion instructions are public but account confirmation still requires sign-in', async () => {
+  const instructions = await proxy(new NextRequest(origin + '/delete-account'))
+  assert.equal(instructions.status, 200)
+  assert.equal(instructions.headers.get('location'), null)
+  const destination = '/account?delete=1'
+  const confirmation = await proxy(new NextRequest(origin + destination))
+  assert.equal(confirmation.status, 307)
+  const login = new URL(confirmation.headers.get('location')!)
+  assert.equal(login.pathname, '/auth/sign-in')
+  assert.equal(login.searchParams.get('redirect'), destination)
+})
+
 for (const scenario of [
   { name: 'WorkOS missing session', provider: 'workos', cookie: '' },
   { name: 'WorkOS invalid session signature', provider: 'workos', cookie: 'overlay_session=invalid.signature' },

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { AgentAvatar } from '../shell/AgentAvatar'

@@ -1,6 +1,6 @@
 import React from 'react'
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native'
-import { Image } from 'expo-image'
+import { Image } from '../../lib/PlatformImage'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticImpact } from '../../lib/haptics'
 

@@ -90,3 +90,100 @@ jobs:
           name: mobile-export-diagnostics
           path: apps/mobile/dist
           if-no-files-found: ignore
+
+  android-native:
+    name: Android arm64 release bundle and split APK
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'product/android-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-dependencies
+        with:
+          node-version: 22
+      - name: Build disposable arm64 AAB (no distribution credentials)
+        env:
+          NODE_ENV: production
+          EXPO_NO_BUNDLE_SPLITTING: '1'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          (cd ../.. && bun run --filter '@layernorm/overlay-agent-*' build)
+          bun run build:shared-markdown-css
+          bunx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:bundleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
+      - name: Verify bundle and generated arm64 split
+        run: |
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o bundletool.jar
+          echo 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum -c -
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          python3 scripts/android-elf.py "$aab" arm64-v8a
+          java -jar bundletool.jar validate --bundle="$aab"
+          java -jar bundletool.jar dump config --bundle="$aab" > bundle-config.json
+          grep -F PAGE_ALIGNMENT_16K bundle-config.json
+          echo '{"supportedAbis":["arm64-v8a"],"supportedLocales":["en-US"],"screenDensity":420,"sdkVersion":35}' > device.json
+          java -jar bundletool.jar build-apks --bundle="$aab" --device-spec=device.json --output=device.apks
+          unzip -p device.apks 'splits/base-arm64_v8a*.apk' > arm64.apk
+          python3 scripts/android-elf.py arm64.apk arm64-v8a
+          tools="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          "$tools/zipalign" -c -P 16 4 arm64.apk
+
+  android-launch:
+    name: Android cold launch and restart
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'product/android-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-dependencies
+        with:
+          node-version: 22
+      - name: Build a disposable emulator APK with embedded JS
+        id: build
+        env:
+          NODE_ENV: production
+          EXPO_NO_BUNDLE_SPLITTING: '1'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          (cd ../.. && bun run --filter '@layernorm/overlay-agent-*' build)
+          bun run build:shared-markdown-css
+          bunx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --max-workers=2 --no-daemon
+      - name: Check packaged release permissions and native library alignment
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          python3 scripts/android-elf.py "$apk" x86_64
+          permissions=$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest permissions "$apk")
+          echo "$permissions"
+          grep -Fx 'android.permission.CAMERA' <<< "$permissions"
+          grep -Fx 'android.permission.POST_NOTIFICATIONS' <<< "$permissions"
+          if grep -Eq 'android\.permission\.(RECORD_AUDIO|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|SYSTEM_ALERT_WINDOW)$' <<< "$permissions"; then
+            exit 1
+          fi
+      - name: Verify the signed-out screen on API 35
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-35;default;x86_64'
+          sdkmanager "$image" 'emulator'
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force --name overlay --device pixel_6 --package "$image" <<< no
+          test -s "$ANDROID_AVD_HOME/overlay.ini"
+          emulator -list-avds | grep -Fx overlay
+          emulator -avd overlay -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect &
+          export EMULATOR_PID=$!
+          trap 'adb emu kill || true' EXIT
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMULATOR_PID" || exit 1; sleep 3; done'
+          adb shell input keyevent 82
+          adb install android/app/build/outputs/apk/release/app-release.apk
+          bash scripts/android-launch.sh

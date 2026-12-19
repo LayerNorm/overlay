@@ -134,6 +134,7 @@ Module._load = function (request, parent, isMain) {
   const filename = parent?.filename || ''
   if (request === 'react') return React
   if (request === 'react/jsx-runtime') return require('../../../node_modules/react/jsx-runtime')
+  if (filename.endsWith('/lib/promptText.tsx') && request === '../hooks/useTheme') return { useTheme }
   if (request === 'react-native') return rn
   if (request === 'expo-router') return { Stack: MockStack, useFocusEffect: focus, useRouter: () => router, useNavigation: () => navigation, useLocalSearchParams: () => React.useContext(RouteParamsContext), usePathname: () => state.pathname, useGlobalSearchParams: () => state.globalRouteParams ?? {} }
   if (filename.endsWith('/components/shell/AppShell.tsx')) {
@@ -170,7 +171,7 @@ Module._load = function (request, parent, isMain) {
     }
     const mocks = {
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }, '@expo/vector-icons': { Feather: 'Feather' },
-      'expo-image-picker': { requestMediaLibraryPermissionsAsync: async () => ({ status: 'granted' }), requestCameraPermissionsAsync: async () => ({ status: 'granted' }), launchImageLibraryAsync: async () => state.picker?.promise ?? ({ canceled: true, assets: [] }), launchCameraAsync: async () => ({ canceled: true, assets: [] }) },
+      'expo-image-picker': { requestMediaLibraryPermissionsAsync: async () => { state.libraryRequests++; return { status: 'granted' } }, requestCameraPermissionsAsync: async () => ({ status: 'granted' }), launchImageLibraryAsync: async () => state.picker?.promise ?? ({ canceled: true, assets: [] }), launchCameraAsync: async () => ({ canceled: true, assets: [] }) },
       'expo-document-picker': { getDocumentAsync: async () => state.documentPicker?.promise ?? ({ canceled: true, assets: [] }) }, '../../lib/haptics': { hapticImpact() {} },
       '../../services/chatTypes': {
         generateChatId: () => { const id = 'chat-client-' + (++uuid); state.draftIds.push(id); return id },
@@ -345,6 +346,26 @@ test('late route and workspace hydration cannot overwrite or reveal an older mou
   await act(async () => { first.resolve(fixture(CHAT_A)); await tick() })
   assert.equal(state.snapshots.at(-1).view.exchanges[0].turnId, CHAT_B + '-turn')
   await act(async () => renderer.unmount())
+})
+
+test('Android photo picker cancels, recovers from failure and attaches without library permissions', async t => {
+  reset()
+  const previous = rn.Platform.OS
+  rn.Platform.OS = 'android'
+  t.after(() => { rn.Platform.OS = previous })
+  state.libraryRequests = 0
+  const renderer = await mount(CHAT_A)
+  t.after(async () => { await act(async () => renderer.unmount()) })
+  const composer = () => renderer.root.findByType('ComposerProbe').props
+  await act(async () => { await composer().onPickImage() })
+  assert.ok(!composer().imageBase64)
+  state.picker = { get promise() { throw new Error('No picker available') } }
+  await act(async () => { await composer().onPickImage() })
+  assert.ok(!composer().imageBase64)
+  state.picker = { promise: Promise.resolve({ canceled: false, assets: [{ base64: 'photo', mimeType: 'image/jpeg' }] }) }
+  await act(async () => { await composer().onPickImage() })
+  assert.equal(composer().imageBase64, 'data:image/jpeg;base64,photo')
+  assert.equal(state.libraryRequests, 0)
 })
 
 test('new composer edits survive a failed send and a system picker result survives app backgrounding', async () => {

@@ -1,3 +1,5 @@
+import { promptText } from '../../lib/promptText'
+import { Toolbar } from '../../lib/Toolbar'
 /**
  * Workspace management — native counterpart of web `WorkspaceSettingsPanel`.
  *
@@ -397,13 +399,13 @@ function MembersPage({ section }: { section: 'people' | 'agents' }) {
   const data = result.data
   const canInvite = section !== 'agents' && data?.canManage === true
   const toolbar = canInvite ? (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button
+    <Toolbar placement="right">
+      <Toolbar.Button
         icon="plus"
         accessibilityLabel="Invite people"
         onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })}
       />
-    </Stack.Toolbar>
+    </Toolbar>
   ) : null
 
   if (data && !data.items.length) {
@@ -469,7 +471,7 @@ function TeamsPage() {
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const canEdit = Boolean(result.data)
   const newTeam = () =>
-    Alert.prompt('New team', 'Group people and agents so you can share with them together.', [
+    promptText('New team', 'Group people and agents so you can share with them together.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Create',
@@ -480,9 +482,9 @@ function TeamsPage() {
       },
     ])
   const toolbar = canEdit ? (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button icon="plus" accessibilityLabel="New team" onPress={newTeam} />
-    </Stack.Toolbar>
+    <Toolbar placement="right">
+      <Toolbar.Button icon="plus" accessibilityLabel="New team" onPress={newTeam} />
+    </Toolbar>
   ) : null
 
   if (result.data && !result.data.items.length) {
@@ -814,7 +816,7 @@ function SpendPerPerson({ workspaceId }: { workspaceId: string }) {
   const data = spend.data
   if (!data) return null
   const setCap = (person: { userId: string; name: string; capCents: number | null }) =>
-    Alert.prompt(
+    promptText(
       `Spending cap for ${person.name}`,
       'Dollars per billing period. Everything they start counts, their automations and agents included.',
       [

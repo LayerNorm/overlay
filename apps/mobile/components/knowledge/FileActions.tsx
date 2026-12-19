@@ -1,6 +1,7 @@
+import { promptText } from '../../lib/promptText'
+import { Toolbar } from '../../lib/Toolbar'
 import React, { useState } from 'react'
 import { Alert, View } from 'react-native'
-import { Stack } from 'expo-router'
 import { Button, ContextMenu, Divider, Host, Menu, RNHostView } from '@expo/ui/swift-ui'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -53,7 +54,7 @@ export function useFileActions({ onDeleted }: { onDeleted?: (file: KnowledgeFile
       })
   }
   const rename = (file: KnowledgeFile) =>
-    Alert.prompt(
+    promptText(
       isFolder(file) ? 'Rename folder' : 'Rename file',
       undefined,
       [
@@ -173,48 +174,48 @@ export function FileToolbarMenu({
 }) {
   const targets = moveTargets(file, files)
   return (
-    <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="File options">
+    <Toolbar placement="right">
+      <Toolbar.Menu icon="ellipsis" accessibilityLabel="File options">
         {[
           onDownload ? (
-            <Stack.Toolbar.MenuAction key="download" icon="square.and.arrow.down" onPress={onDownload}>
+            <Toolbar.MenuAction key="download" icon="square.and.arrow.down" onPress={onDownload}>
               Save or send a copy
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ) : null,
-          <Stack.Toolbar.MenuAction key="rename" icon="pencil" onPress={() => actions.rename(file)}>
+          <Toolbar.MenuAction key="rename" icon="pencil" onPress={() => actions.rename(file)}>
             Rename
-          </Stack.Toolbar.MenuAction>,
-          <Stack.Toolbar.Menu key="move" icon="folder" title="Move to">
+          </Toolbar.MenuAction>,
+          <Toolbar.Menu key="move" icon="folder" title="Move to">
             {[
               file.parentId ? (
-                <Stack.Toolbar.MenuAction key="root" icon="tray.full" onPress={() => actions.move(file, null)}>
+                <Toolbar.MenuAction key="root" icon="tray.full" onPress={() => actions.move(file, null)}>
                   Files
-                </Stack.Toolbar.MenuAction>
+                </Toolbar.MenuAction>
               ) : null,
               ...targets.map((folder) => (
-                <Stack.Toolbar.MenuAction key={folder._id} icon="folder" onPress={() => actions.move(file, folder._id)}>
+                <Toolbar.MenuAction key={folder._id} icon="folder" onPress={() => actions.move(file, folder._id)}>
                   {folder.name}
-                </Stack.Toolbar.MenuAction>
+                </Toolbar.MenuAction>
               )),
             ]}
-          </Stack.Toolbar.Menu>,
+          </Toolbar.Menu>,
           file.scope !== 'workspace' ? (
-            <Stack.Toolbar.MenuAction key="workspace" icon="building.2" onPress={() => actions.toWorkspace(file)}>
+            <Toolbar.MenuAction key="workspace" icon="building.2" onPress={() => actions.toWorkspace(file)}>
               Move to workspace
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ) : null,
           actions.share ? (
-            <Stack.Toolbar.MenuAction key="share" icon="person.crop.circle.badge.plus" onPress={() => actions.share!(file)}>
+            <Toolbar.MenuAction key="share" icon="person.crop.circle.badge.plus" onPress={() => actions.share!(file)}>
               Share
-            </Stack.Toolbar.MenuAction>
+            </Toolbar.MenuAction>
           ) : null,
-          <Stack.Toolbar.Menu key="danger" inline title="">
-            <Stack.Toolbar.MenuAction icon="trash" destructive onPress={() => actions.remove(file)}>
+          <Toolbar.Menu key="danger" inline title="">
+            <Toolbar.MenuAction icon="trash" destructive onPress={() => actions.remove(file)}>
               Delete
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>,
+            </Toolbar.MenuAction>
+          </Toolbar.Menu>,
         ]}
-      </Stack.Toolbar.Menu>
-    </Stack.Toolbar>
+      </Toolbar.Menu>
+    </Toolbar>
   )
 }

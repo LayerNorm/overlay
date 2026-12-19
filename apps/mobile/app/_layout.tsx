@@ -1,6 +1,8 @@
+import { Platform } from 'react-native'
+import { PromptHost } from '../lib/promptText'
 import React, { useEffect } from 'react'
 import { View, ActivityIndicator, Alert } from 'react-native'
-import { Stack, useGlobalSearchParams } from 'expo-router'
+import { Redirect, Stack, useGlobalSearchParams } from 'expo-router'
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native'
 import { useNativeHeaderOptions } from '../components/navigation/nativeHeader'
 import { StatusBar } from 'expo-status-bar'
@@ -14,7 +16,7 @@ import { AuthProvider, useAuth } from '../contexts/AuthContext'
 import { AppSessionProvider, useAppSession } from '../contexts/AppSessionContext'
 import { WorkspaceProvider, useWorkspace } from '../contexts/WorkspaceContext'
 import { ModeProvider } from '../contexts/ModeContext'
-import { activateLinkWorkspace } from '../lib/incomingLinks'
+import { activateLinkWorkspace, requiresSession } from '../lib/incomingLinks'
 import { ConvexAuthProvider, useNativeDataReady } from '../contexts/ConvexAuthProvider'
 import { SettingsLiveBridge } from '../components/settings/SettingsLiveBridge'
 import { usePushNotifications } from '../hooks/usePushNotifications'
@@ -29,6 +31,7 @@ function useVoiceAuthSync(): void {
   // /api/v1/transcribe even after a token refresh.
   useEffect(() => {
     let cancelled = false
+    if (Platform.OS !== 'ios') return
     const sync = async () => {
       try {
         const { syncAuthSessionToAppGroup } = await import('../services/voiceService')
@@ -46,7 +49,17 @@ function useVoiceAuthSync(): void {
   }, [])
 }
 
-function SessionScreenLayout({ children }: { children: React.ReactNode }) {
+function SessionScreenLayout({ children, route }: { children: React.ReactNode; route: { name: string } }) {
+  return <SessionRoute name={route.name}>{children}</SessionRoute>
+}
+
+function SessionRoute({ name, children }: { name: string; children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth()
+  // A VIEW intent can skip index, which normally starts sign-in.
+  if (Platform.OS === 'android' && !isAuthenticated && requiresSession(name)) {
+    if (isLoading) return null
+    return <Redirect href="/auth-flow?mode=sign-in&force=true" />
+  }
   return <SessionGate>{children}</SessionGate>
 }
 
@@ -84,7 +97,7 @@ function RootLayoutNav(): React.ReactElement {
         screenLayout={SessionScreenLayout}
         screenOptions={{
           headerShown: false,
-          headerTransparent: true,
+          headerTransparent: Platform.OS === 'ios',
           headerShadowVisible: false,
           headerLargeTitle: false,
           headerLargeStyle: { backgroundColor: 'transparent' },
@@ -187,7 +200,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'New Agent',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -201,7 +214,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'Skill',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -215,7 +228,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'MCP server',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -229,7 +242,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'Automation',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [1],
@@ -243,7 +256,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'New message',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.7, 1],
@@ -257,7 +270,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'New channel',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.7, 1],
@@ -271,7 +284,7 @@ function RootLayoutNav(): React.ReactElement {
             ...nativeHeader,
             title: 'Account',
             headerLargeTitle: false,
-            headerTransparent: true,
+            headerTransparent: Platform.OS === 'ios',
             contentStyle: undefined,
             presentation: 'formSheet',
             sheetAllowedDetents: [0.7, 1],
@@ -330,6 +343,7 @@ export default function RootLayout(): React.ReactElement {
                   <DrawerProvider>
                     <AppShell>
                       <RootLayoutNav />
+                      <PromptHost />
                     </AppShell>
                   </DrawerProvider>
                 </ModeProvider>
