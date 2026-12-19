@@ -11,6 +11,7 @@ import { useAppSession } from '../contexts/AppSessionContext'
 import { useTheme } from '../hooks/useTheme'
 import { showShellExtensions } from '../lib/shellNavigation'
 import { useCreateWorkspace } from '../hooks/useCreateWorkspace'
+import { needsOnboarding, resetOnboarding } from '../services/onboardingService'
 
 /**
  * Account sheet (opened from the person button in every tab's header):
@@ -19,7 +20,7 @@ import { useCreateWorkspace } from '../hooks/useCreateWorkspace'
 export default function AccountSheet(): React.ReactElement {
   const router = useRouter()
   const { theme, isDark } = useTheme()
-  const { signOut } = useAuth()
+  const { signOut, user } = useAuth()
   const workspace = useWorkspace()
   const { bootstrap, isFeatureEnabled } = useAppSession()
   const [pendingId, setPendingId] = useState<string | null>(null)
@@ -46,7 +47,21 @@ export default function AccountSheet(): React.ReactElement {
       },
     ])
 
-  const { creating, promptCreate } = useCreateWorkspace(() => { if (router.canDismiss()) router.dismiss() })
+  // A new workspace opens setup when the person hasn't done it yet, as it does on the web.
+  const { creating, promptCreate } = useCreateWorkspace((workspaceId) => {
+    if (router.canDismiss()) router.dismiss()
+    if (!user?.id) return
+    // Someone who has done setup still gets the new workspace's own first steps: plan, people, first task.
+    void needsOnboarding(user.id, workspaceId).then((needed) => router.push(needed ? '/onboarding' : '/workspace'))
+  })
+
+  const runSetupAgain = () => {
+    if (!user?.id) return
+    const userId = user.id
+    void resetOnboarding(userId)
+      .then(() => go('/onboarding'))
+      .catch(() => Alert.alert('Could not start setup', 'Please try again.'))
+  }
 
   const selectedWorkspace = pendingId ?? workspace.activeWorkspaceId ?? ''
   return (
@@ -115,7 +130,7 @@ export default function AccountSheet(): React.ReactElement {
           </Section>
           <Section>
             <Button onPress={() => go('/settings')} systemImage="gearshape" label="Settings" />
-            <Button onPress={() => go('/onboarding')} systemImage="sparkles" label="See the intro" />
+            <Button onPress={runSetupAgain} systemImage="sparkles" label="Run setup again" />
           </Section>
           <Section>
             <Button role="destructive" onPress={confirmSignOut} label="Sign Out" />

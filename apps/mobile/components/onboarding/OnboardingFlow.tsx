@@ -11,9 +11,9 @@ import { AgentAvatar } from '../shell/AgentAvatar'
 import { PillButton } from '../creatures/PillButton'
 
 /**
- * First-run onboarding: one idea per page with a creature illustration, then
- * a notification permission ask. The caller records completion
- * (`finishOnboarding`) and opens the default Overlay chat.
+ * The short intro: one idea per page with a creature illustration, then a
+ * notification permission ask. It records nothing; setup itself is
+ * `OnboardingSetup`, and this replays from the Account sheet once setup is done.
  */
 
 type Page = 'meet' | 'computer' | 'handoff' | 'notifications'

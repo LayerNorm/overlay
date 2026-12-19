@@ -1,9 +1,8 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, PixelRatio, View } from 'react-native'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { ActivityIndicator, View } from 'react-native'
+import { Link, Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Button,
-  ContextMenu,
   DatePicker,
   Form,
   HStack,
@@ -389,13 +388,6 @@ function ScheduleForm({ workspaceId, item }: { workspaceId: string; item: WorkIt
 }
 
 /**
- * The last measured height of each task row, so a row that remounts (a filter
- * or layout switch) starts at its real height instead of the estimate.
- */
-const rowHeights = new Map<string, number>()
-const ESTIMATED_ROW_HEIGHT = 46
-
-/**
  * Touch and hold a task row or board card for the system context menu:
  * move it to another column, to the top or bottom of its own, or schedule it.
  * With `swipe`, a list row also swipes right for Done (Reopen once done) and
@@ -419,59 +411,45 @@ export function WorkTaskMenu({
   onMove: (move: Omit<MoveWorkItemRequest, 'id'>) => void
   onSchedule: () => void
 }) {
-  const { isDark } = useTheme()
   const column = (status: WorkStatus) => sortByRank(items.filter((task) => task.id !== item.id && task.status === status))
   const end = (status: WorkStatus) => onMove({ status, afterId: column(status).at(-1)?.id ?? null, beforeId: null })
   const top = (status: WorkStatus) => onMove({ status, afterId: null, beforeId: column(status)[0]?.id ?? null })
-  // The row is sized by React Native, not SwiftUI. matchContents chained two
-  // asynchronous size reports (RN bounds -> SwiftUI frame -> Yoga style), and
-  // the host's height went stale as rows changed, so rows overlapped or left
-  // gaps. Instead the RN row reports its own height and the host takes it.
-  const key = `${swipe ? 'row' : 'card'}:${item.id}`
-  const [height, setHeight] = useState(() => rowHeights.get(key) ?? ESTIMATED_ROW_HEIGHT)
+  // The system menu sits on the React Native row itself. A SwiftUI host per row
+  // (with the row drawn back inside it) went blank when the list was flung fast,
+  // and needed its height passed across by hand.
   return (
-    <Host style={{ width, height }} colorScheme={isDark ? 'dark' : 'light'}>
-      <ContextMenu>
-        <ContextMenu.Items>
-          <Menu label="Move to" systemImage="arrow.right.circle">
-            {/* Only agents propose, so nothing moves into Proposed. Moving a proposal out of it approves it. */}
-            {WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed').map((status) => (
-              <Button key={status} label={WORK_STATUS_LABELS[status]} onPress={() => end(status)} />
-            ))}
-          </Menu>
-          <Button label="Move to top" systemImage="arrow.up.to.line" onPress={() => top(item.status)} />
-          <Button label="Move to bottom" systemImage="arrow.down.to.line" onPress={() => end(item.status)} />
-          <Button label="Schedule" systemImage="calendar" onPress={onSchedule} />
-        </ContextMenu.Items>
-        <ContextMenu.Trigger>
-          <RNHostView>
-            <View
-              style={{ width }}
-              onLayout={({ nativeEvent }) => {
-                const next = PixelRatio.roundToNearestPixel(nativeEvent.layout.height)
-                if (next <= 0) return
-                rowHeights.set(key, next)
-                setHeight((current) => (current === next ? current : next))
-              }}
+    <Link href={`/work/${item.id}` as never} asChild>
+      <Link.Trigger>
+        <View style={{ width }}>
+          {swipe ? (
+            <SwipeRow
+              leading={[
+                item.status === 'done'
+                  ? { label: 'Reopen', icon: 'arrow.uturn.backward', onPress: () => end('todo') }
+                  : { label: 'Done', icon: 'checkmark', onPress: () => end('done') },
+              ]}
+              trailing={[{ label: 'Schedule', icon: 'calendar', onPress: onSchedule }]}
             >
-              {swipe ? (
-                <SwipeRow
-                  leading={[
-                    item.status === 'done'
-                      ? { label: 'Reopen', icon: 'arrow.uturn.backward', onPress: () => end('todo') }
-                      : { label: 'Done', icon: 'checkmark', onPress: () => end('done') },
-                  ]}
-                  trailing={[{ label: 'Schedule', icon: 'calendar', onPress: onSchedule }]}
-                >
-                  {children}
-                </SwipeRow>
-              ) : (
-                children
-              )}
-            </View>
-          </RNHostView>
-        </ContextMenu.Trigger>
-      </ContextMenu>
-    </Host>
+              {children}
+            </SwipeRow>
+          ) : (
+            children
+          )}
+        </View>
+      </Link.Trigger>
+      <Link.Menu>
+        <Link.Menu title="Move to" icon="arrow.right.circle">
+          {/* Only agents propose, so nothing moves into Proposed. Moving a proposal out of it approves it. */}
+          {WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed').map((status) => (
+            <Link.MenuAction key={status} onPress={() => end(status)}>
+              {WORK_STATUS_LABELS[status]}
+            </Link.MenuAction>
+          ))}
+        </Link.Menu>
+        <Link.MenuAction icon="arrow.up.to.line" onPress={() => top(item.status)}>Move to top</Link.MenuAction>
+        <Link.MenuAction icon="arrow.down.to.line" onPress={() => end(item.status)}>Move to bottom</Link.MenuAction>
+        <Link.MenuAction icon="calendar" onPress={onSchedule}>Schedule</Link.MenuAction>
+      </Link.Menu>
+    </Link>
   )
 }

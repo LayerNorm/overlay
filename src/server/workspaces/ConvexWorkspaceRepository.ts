@@ -70,12 +70,10 @@ export class ConvexWorkspaceRepository implements WorkspaceRepository {
       creatorEmail: input.ownerEmail,
       name: input.name,
       slug: input.slug,
-      ...(process.env.OVERLAY_WORKSPACE_HANDLE_WRITES_ENABLED === 'true'
-        ? {
-            handleExplicit: input.handleExplicit,
-            handleSuffixes: input.handleSuffixes,
-          }
-        : {}),
+      // Always say whether the address was typed: without it the backend treats a name-derived address as typed and
+      // fails when another workspace already has it, instead of adding a suffix.
+      handleExplicit: input.handleExplicit,
+      handleSuffixes: input.handleSuffixes,
       now: input.now,
     }))
   }

@@ -19,6 +19,7 @@ import { moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 import { workError } from './WorkForms'
 import { SkeletonRows, TranscriptSkeleton } from '../ui/Skeleton'
+import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
 
 export function WorkScreen({ id }: { id?: string }) {
   const { activeWorkspaceId } = useWorkspace()
@@ -34,6 +35,7 @@ export function WorkScreen({ id }: { id?: string }) {
 function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: string }) {
   const { theme, isDark } = useTheme()
   const { user } = useAuth()
+  const { activeWorkspace } = useWorkspace()
   const router = useRouter()
   // Work follows the app's Workspace | Personal mode.
   const { mode: view } = useMode()
@@ -67,7 +69,24 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
     }
   }
   const back = () => router.dismissTo('/(tabs)/work')
-  const newTask = () => router.push({ pathname: '/work/new', params: { scope: view } })
+  const [plansOpen, setPlansOpen] = useState(false)
+  const newTask = () => {
+    // Shared workspace tasks are part of the Teams plan: say so and offer the plans instead of hiding the button.
+    if (view !== 'personal' && !data.context?.canCreateInWorkspace) {
+      const owner = data.context?.role === 'owner' || data.context?.role === 'admin'
+      Alert.alert(
+        'Shared tasks need Teams',
+        owner
+          ? 'Upgrade this workspace to Teams to hand work to your people and agents together. You can still add tasks in Personal.'
+          : 'Ask a workspace owner to upgrade to Teams. You can still add tasks in Personal.',
+        owner
+          ? [{ text: 'Not now', style: 'cancel' }, { text: 'See plans', isPreferred: true, onPress: () => setPlansOpen(true) }]
+          : [{ text: 'OK' }],
+      )
+      return
+    }
+    router.push({ pathname: '/work/new', params: { scope: view } })
+  }
   const onPatch = (patch: UpdateWorkItemRequest) =>
     perform(async () => {
       if (!workspaceId || !id || !data.item) throw new Error('This task is no longer available.')
@@ -137,7 +156,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
               </Stack.Toolbar.MenuAction>
             ) : null}
           </Stack.Toolbar.Menu>
-          {user && data.context && (view === 'personal' || data.context.canCreateInWorkspace) ? (
+          {user && data.context ? (
             <Stack.Toolbar.Button icon="plus" accessibilityLabel="New task" onPress={newTask} />
           ) : null}
         </TabToolbar>
@@ -204,7 +223,6 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           dark={isDark}
           onOpen={(taskId) => router.push(`/work/${taskId}` as never)}
           onCreate={newTask}
-          canCreate={view === 'personal' || data.context.canCreateInWorkspace}
           canEdit={canEdit}
           onMove={(item, move) =>
             workspaceId
@@ -221,6 +239,12 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
         />
       )}
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
+      <AppStorePlansSheet
+        visible={plansOpen}
+        workspaceId={workspaceId}
+        workspaceName={activeWorkspace?.name}
+        onClose={() => setPlansOpen(false)}
+      />
     </View>
   )
 }

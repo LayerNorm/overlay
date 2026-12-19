@@ -6,6 +6,7 @@ import type {
 } from '@overlay/workspace-contracts'
 import type { AppApiRouteContext } from '@/server/app-api/bff-context'
 import { getOverlayServerContext } from '@/server/bootstrap'
+import { logger } from '@/server/observability/logger'
 import { WorkspaceServiceError } from '@/server/workspaces/WorkspaceService'
 import { toWorkspaceSummaryWithRoutingHandle } from './presentation'
 
@@ -91,6 +92,7 @@ export function workspaceErrorResponse(error: unknown, fallback: string) {
       { status: error.statusCode },
     )
   }
+  logger.error(`[workspaces] ${fallback}:`, error instanceof Error ? error.message : String(error))
   return NextResponse.json(
     { error: fallback, code: 'workspace_operation_failed' },
     { status: 500 },

@@ -5,9 +5,9 @@ import { createWorkspace } from '../services/workspaceService'
 
 /**
  * Asks for a name, creates an organization workspace and switches to it, the same as Create workspace on the
- * web. `onCreated` runs once the new workspace is active.
+ * web. `onCreated` runs with the new workspace's id once it is active.
  */
-export function useCreateWorkspace(onCreated?: () => void): { creating: boolean; promptCreate: () => void } {
+export function useCreateWorkspace(onCreated?: (workspaceId: string) => void): { creating: boolean; promptCreate: () => void } {
   const workspace = useWorkspace()
   const [creating, setCreating] = useState(false)
   const create = useCallback(
@@ -15,8 +15,10 @@ export function useCreateWorkspace(onCreated?: () => void): { creating: boolean;
       if (!name.trim()) return
       setCreating(true)
       void createWorkspace(name)
-        .then((created) => workspace.switchWorkspace(created.id))
-        .then(() => onCreated?.())
+        .then(async (created) => {
+          await workspace.switchWorkspace(created.id)
+          onCreated?.(created.id)
+        })
         .catch((error: unknown) =>
           Alert.alert('Could not create workspace', error instanceof Error ? error.message : 'Check your connection and try again.'),
         )

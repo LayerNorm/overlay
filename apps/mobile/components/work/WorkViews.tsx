@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
 import { Stack } from 'expo-router'
-import { HeaderHeightContext } from '@react-navigation/elements'
 import {
   Button,
   Form,
@@ -154,7 +153,10 @@ export function WorkAvatar({
         borderRadius: 12,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: theme.surfaceSubtle,
+        // Unassigned is a dashed circle, as on web.
+        ...(person
+          ? { backgroundColor: theme.surfaceSubtle }
+          : { borderWidth: 1, borderStyle: 'dashed' as const, borderColor: theme.muted }),
       }}
     >
       <T style={{ color: theme.muted, fontSize: 9 }}>
@@ -256,7 +258,6 @@ export function WorkListView({
     const column = sortByRank(shown.filter((task) => task.id !== item.id && task.status === status))
     move(item, { status, afterId: column.at(-1)?.id ?? null, beforeId: null })
   }
-  const headerHeight = React.use(HeaderHeightContext) ?? 0
   const statusGroups =
     layout === 'Timeline'
       ? null
@@ -330,6 +331,8 @@ export function WorkListView({
                   accessibilityRole="button"
                   accessibilityLabel={item.title}
                   onPress={() => onOpen(item.id)}
+                  // Holding the row opens the system menu; without this, letting go would also open the task.
+                  onLongPress={() => {}}
                   style={({ pressed }) => ({
                     flex: 1,
                     flexDirection: 'row',
@@ -386,14 +389,14 @@ export function WorkListView({
           </View>
         ))
   // With nothing to list there is nothing to scroll, so the empty page is a
-  // plain view below the navigation bar. Inside an automatically inset
+  // plain view below the (solid) navigation bar. Inside an automatically inset
   // ScrollView, a sheet presented over Work (the account sheet) could leave the
   // native top inset at the sheet's height, stranding the filter mid-screen
   // and the empty-state creature behind the tab bar.
   const empty = nativeLayout && layout !== 'Timeline' && !visibleItems.length
   const Container = empty ? View : ScrollView
   const containerProps = empty
-    ? { style: { flex: 1, paddingTop: headerHeight } }
+    ? { style: { flex: 1 } }
     : { contentInsetAdjustmentBehavior: 'automatic' as const, contentContainerStyle: { flexGrow: 1, paddingBottom: 24 } }
   return (
     <Container {...containerProps}>

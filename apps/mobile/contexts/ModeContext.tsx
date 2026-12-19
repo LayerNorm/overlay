@@ -57,18 +57,18 @@ export function ModeProvider({ children }: { children: React.ReactNode }) {
   const mode = state.workspaceId === activeWorkspaceId ? state.mode : DEFAULT_PANEL_SCOPE
   setCurrentMode(mode)
 
-  // Personal and its chief are created the first time someone opens Personal,
+  // Every member gets the workspace's Overlay agent and their own personal chief as soon as the workspace opens,
   // once the backend has accepted the sign-in (as on the web).
   const ready = useNativeDataReady()
   useEffect(() => {
-    if (mode !== 'personal' || !activeWorkspaceId || !ready) return
+    if (!activeWorkspaceId || !ready) return
     const key = `${activeWorkspaceId}:personal`
     if (chiefsEnsured.has(key)) return
     chiefsEnsured.add(key)
     mutateConvex(api.agents.directory.ensureChiefs, { workspaceId: activeWorkspaceId, includePersonal: true }).catch(
       () => chiefsEnsured.delete(key),
     )
-  }, [mode, activeWorkspaceId, ready])
+  }, [activeWorkspaceId, ready])
 
   const setMode = useCallback(
     (next: AppMode) => {

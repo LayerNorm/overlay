@@ -268,6 +268,20 @@ function WorkspaceHome() {
   const role = people.data?.currentRole ?? activeWorkspace?.role
   const memberCount = people.data?.items.filter((item) => item.kind === 'member').length
   const open = (section: SectionKey) => router.push({ pathname: '/workspace', params: { section } })
+  // The plan sits on the workspace's front page, with an upgrade right there, so it isn't three screens deep.
+  const ready = useNativeDataReady()
+  const billing = useLiveResource(
+    api.billing.browse.workspaceSummary,
+    ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
+  )
+  const [plansOpen, setPlansOpen] = useState(false)
+  const subscription = billing.data?.subscription
+  const livePlan = subscription?.planKind === 'paid' && subscription.status !== 'canceled'
+  const planName = livePlan ? (subscription?.planTier === 'teams' ? 'Teams' : 'Personal') : 'No plan'
+  const manager = role === 'owner' || role === 'admin'
+  const canUpgrade = billing.data !== undefined
+    && (!livePlan || (subscription?.billedBy === 'app_store' && subscription.planTier !== 'teams'))
+    && manager
 
   const confirmArchive = () =>
     setConfirmation({
@@ -313,7 +327,32 @@ function WorkspaceHome() {
             <Text>{String(memberCount)}</Text>
           </LabeledContent>
         ) : null}
+        {isOrganization && billing.data !== undefined ? (
+          <LabeledContent label="Plan">
+            <Text>{planName}</Text>
+          </LabeledContent>
+        ) : null}
+        {canUpgrade && livePlan ? (
+          <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
+            <RowLabel icon="arrow.up.circle" title="Upgrade to Teams" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+          </Button>
+        ) : null}
       </Section>
+      {/* A new team workspace's first steps, until it has a plan and other people. */}
+      {isOrganization && manager && billing.data !== undefined && (!livePlan || (memberCount ?? 0) <= 1) ? (
+        <Section title="Get started">
+          {!livePlan ? (
+            <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
+              <RowLabel icon="creditcard" title="Choose a plan" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            </Button>
+          ) : null}
+          {(memberCount ?? 0) <= 1 ? (
+            <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })} modifiers={rowButton}>
+              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            </Button>
+          ) : null}
+        </Section>
+      ) : null}
       <Section>
         {SECTIONS.slice(0, 4).map((section) => (
           <Button key={section.key} onPress={() => open(section.key)} modifiers={rowButton}>
@@ -333,6 +372,12 @@ function WorkspaceHome() {
           <Button role="destructive" label="Archive workspace" onPress={confirmArchive} />
         </Section>
       ) : null}
+      <AppStorePlansSheet
+        visible={plansOpen}
+        workspaceId={activeWorkspaceId}
+        workspaceName={activeWorkspace?.name}
+        onClose={() => setPlansOpen(false)}
+      />
     </Page>
   )
 }
@@ -804,7 +849,8 @@ function BillingPage() {
   const credits = (value: number) => Math.round(value).toLocaleString('en-US')
   const appStore = data?.subscription.billedBy === 'app_store'
   const livePlan = data?.subscription.planKind === 'paid' && data.subscription.status !== 'canceled'
-  const plansRow = data && (appStore || !livePlan) ? (
+  // A new workspace has no billing record yet (null): it can still choose a plan.
+  const plansRow = data !== undefined && (appStore || !livePlan) ? (
     <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
       <RowLabel icon="creditcard" title={appStore ? 'Change plan' : 'Choose a plan'} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
     </Button>

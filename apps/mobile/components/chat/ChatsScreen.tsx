@@ -29,6 +29,8 @@ type SectionId = 'agents' | 'channels' | 'dms' | 'chats'
 
 /** Rows shown per section before "Show more"; every row carries a native menu and swipe actions. */
 const SECTION_PREVIEW = 8
+/** Rows each "Show more" adds. */
+const SECTION_PAGE = 25
 
 /**
  * Chats home, laid out like a team inbox: shortcut cards on top, then
@@ -56,8 +58,9 @@ export function ChatsScreen(): React.ReactElement {
   const shell = useShellChats(activeWorkspaceId, mode)
   const directory = useAgentDirectory(activeWorkspaceId, 0, mode)
   const { loading, error } = shell
-  // Long lists start with the most recent rows; each section can show all.
-  const [expanded, setExpanded] = useState<Partial<Record<SectionId, boolean>>>({})
+  // Long lists start with the most recent rows and grow a page at a time: every
+  // row carries a native menu, and drawing hundreds at once froze the app.
+  const [shownCount, setShownCount] = useState<Partial<Record<SectionId, number>>>({})
 
   // Forget a hidden id once the server list drops it, so a chat that is later
   // unarchived shows up again without leaving the screen.
@@ -147,10 +150,14 @@ export function ChatsScreen(): React.ReactElement {
     { label: 'Archive', icon: 'archivebox.fill', onPress: () => archive(chat) },
     ...(chat.kind === 'personal' ? [{ label: 'Delete', icon: 'trash.fill', destructive: true, onPress: () => remove(chat) }] : []),
   ]
-  const visible = <T,>(id: SectionId, rows: T[]) => (expanded[id] ? rows : rows.slice(0, SECTION_PREVIEW))
+  const limit = (id: SectionId) => shownCount[id] ?? SECTION_PREVIEW
+  const visible = <T,>(id: SectionId, rows: T[]) => rows.slice(0, limit(id))
   const more = (id: SectionId, rows: unknown[]) =>
-    !expanded[id] && rows.length > SECTION_PREVIEW ? (
-      <MoreRow count={rows.length - SECTION_PREVIEW} onPress={() => setExpanded((previous) => ({ ...previous, [id]: true }))} />
+    rows.length > limit(id) ? (
+      <MoreRow
+        count={Math.min(SECTION_PAGE, rows.length - limit(id))}
+        onPress={() => setShownCount((previous) => ({ ...previous, [id]: limit(id) + SECTION_PAGE }))}
+      />
     ) : null
   const toggle = (id: SectionId) => {
     hapticSelect()
