@@ -14,6 +14,7 @@ import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmp
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
 import { ThreadHandoffs, type ThreadSubagent } from '@/features/chat/components/ThreadHandoffs'
 import { NewAgentDialog, replaceThreadAddress } from './AgentConversationWorkspace.lazy'
+import { KeepAgentDialog } from './KeepAgentDialog'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { ChatFilesProvider, useChatFilesHost, type ChatFilesHost } from '@overlay/chat-react'
@@ -398,23 +399,8 @@ function AgentConversationWorkspaceContent() {
         onClose={() => setCreateOpen(false)}
         onCreated={openCreatedAgent}
       />
-      {keeping ? (
-        // A temporary agent kept as an agent: its name and brief, on the model of the agent that started it.
-        <NewAgentDialog
-          key={keeping.id}
-          open
-          title="Keep as agent"
-          workspaceId={activeWorkspaceId}
-          mode={scope}
-          initial={{
-            name: keeping.name ?? '',
-            instructions: [keeping.role, keeping.brief].filter(Boolean).join('\n\n'),
-            ...(requestedAgent?.modelId ? { modelId: requestedAgent.modelId } : {}),
-          }}
-          onClose={() => setKeeping(null)}
-          onCreated={async (agent) => { setKeeping(null); await openCreatedAgent(agent) }}
-        />
-      ) : null}
+      <KeepAgentDialog subagent={keeping} workspaceId={activeWorkspaceId} mode={scope} modelId={requestedAgent?.modelId}
+        onClose={() => setKeeping(null)} onCreated={openCreatedAgent} />
     </>
   )
 

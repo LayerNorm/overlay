@@ -1,7 +1,5 @@
 import 'server-only'
 
-import { agentScope } from '@/shared/agents/agent-scope'
-import { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
 
 import { randomUUID } from 'node:crypto'
 import type {
@@ -22,7 +20,7 @@ import {
   withAgentDirectoryMetadata,
 } from './WorkspaceAgentService.helpers'
 import { applyChiefIdentityUpdate } from './WorkspaceAgentService.identity'
-import { WorkspaceAgentServiceError, assertSupportedWorkspaceAgentHarness, assertSupportedAgentConfiguration, assertValidOverlayPermissionMode, normalizeVisibility, required, optional, color, shape, unique, workspaceAgentCreateModelFields, workspaceAgentUpdateModelFields } from './workspace-agent-validation'
+import { WorkspaceAgentServiceError, createdAgentDefaults, assertSupportedWorkspaceAgentHarness, assertSupportedAgentConfiguration, assertValidOverlayPermissionMode, normalizeVisibility, required, optional, color, shape, unique, workspaceAgentCreateModelFields, workspaceAgentUpdateModelFields } from './workspace-agent-validation'
 export { WorkspaceAgentServiceError } from './workspace-agent-validation'
 export { canSeeAgent } from './WorkspaceAgentService.helpers'
 
@@ -174,10 +172,8 @@ export class WorkspaceAgentService {
     const creator = args.createdByAgentId
       ? await this.get({ actorUserId: args.actorUserId, workspaceId: access.workspace.id, agentId: args.createdByAgentId })
       : undefined
-    // An agent's own agents work in its scope and run on its model, whatever that model is: the check is only that the
-    // person can use it. Agents that people create keep the rule that workspace agents use workspace models.
-    const visibility = args.input.visibility ?? (creator && agentScope(creator) === 'personal' ? 'creator' : undefined)
-    await this.assertModelSelectable(modelId, args.actorUserId, access.workspace.id, creator ? 'creator' : normalizeVisibility(visibility))
+    const inherited = createdAgentDefaults(creator, args.input)
+    await this.assertModelSelectable(modelId, args.actorUserId, access.workspace.id, inherited.modelVisibility)
     assertValidOverlayPermissionMode(harness, args.input.permissionMode)
     await this.workspaces.assertAgentHarnessAllowed({
       actorUserId: args.actorUserId,
@@ -208,11 +204,9 @@ export class WorkspaceAgentService {
         ...(args.input.effort === undefined ? {} : { effort: required(args.input.effort, 'Effort', 200) }),
         avatarColor: color(args.input.avatarColor),
         avatarShape: shape(args.input.avatarShape),
-        allowedToolIds: args.input.allowedToolIds?.length || !creator
-          ? unique(args.input.allowedToolIds ?? [])
-          : toolIdsForEnabledGroups(new Set(DEFAULT_AGENT_TOOL_GROUP_IDS)),
+        allowedToolIds: inherited.allowedToolIds,
         teamIds,
-        visibility: normalizeVisibility(visibility),
+        visibility: inherited.visibility,
         createdByPrincipalId: access.principal.id,
         now: this.now(),
       })

@@ -42,6 +42,19 @@ export interface WorkEventRow {
 }
 
 /** A task as every client sees it, from the web routes or the live Convex queries. */
+/** A wait for an email, without the Gmail connection or trigger it is tied to. */
+function emailStartView(wait: WorkItemRow['startOnEmail']): WorkItem['startOnEmail'] {
+  if (!wait) return null
+  const { arrived } = wait
+  return {
+    from: wait.from ?? null,
+    subject: wait.subject ?? null,
+    every: wait.every,
+    until: wait.until,
+    arrived: arrived ? { sender: arrived.sender, subject: arrived.subject, at: arrived.at } : null,
+  }
+}
+
 export function workItemView(doc: WorkItemRow): WorkItem {
   return {
     id: doc._id,
@@ -60,14 +73,7 @@ export function workItemView(doc: WorkItemRow): WorkItem {
     dueDate: doc.dueDate ?? null,
     startAt: doc.startAt ?? null,
     threadId: doc.threadId ? String(doc.threadId) : null,
-    startOnEmail: doc.startOnEmail ? {
-      from: doc.startOnEmail.from ?? null,
-      subject: doc.startOnEmail.subject ?? null,
-      every: doc.startOnEmail.every,
-      until: doc.startOnEmail.until,
-      arrived: doc.startOnEmail.arrived
-        ? { sender: doc.startOnEmail.arrived.sender, subject: doc.startOnEmail.arrived.subject, at: doc.startOnEmail.arrived.at } : null,
-    } : null,
+    startOnEmail: emailStartView(doc.startOnEmail),
     proposal: doc.proposal ? { reason: doc.proposal.reason, agentPrincipalId: doc.proposal.agentPrincipalId, ...(doc.proposal.conversationId ? { conversationId: doc.proposal.conversationId } : {}) } : null,
     parentId: doc.parentId ?? null,
     blockedBy: doc.blockedBy ?? [],

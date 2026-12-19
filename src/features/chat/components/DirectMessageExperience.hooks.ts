@@ -990,6 +990,22 @@ export function useDraftConversation({
   return commitDraftConversation
 }
 
+/** Agents @mentioned from "Add to this thread" join this agent thread before the message goes out, so they answer here. */
+async function joinMentionedAgents(args: {
+  mentionedPrincipalIds: string[]
+  participants: ConversationParticipant[]
+  agentThread: boolean
+  addAgentToThread?: (principalId: string) => Promise<ConversationParticipant>
+}): Promise<ConversationParticipant[]> {
+  if (!args.agentThread) return []
+  const joining = args.mentionedPrincipalIds.filter((principalId) => !args.participants.some((participant) => (
+    participant.principalId === principalId && participant.status === 'active')))
+  if (!joining.length) return []
+  const add = args.addAgentToThread
+  if (!add) throw new Error('Open a workspace to bring agents into this thread.')
+  return await Promise.all(joining.map(add))
+}
+
 export function useSendMessage({
   canSendToThread,
   ensureCanSendToThread,
@@ -1013,7 +1029,10 @@ export function useSendMessage({
   setAgentResponding,
   messages,
   mentions,
+  addAgentToThread,
 }: {
+  /** Brings an @mentioned agent into this agent thread before the message goes out. */
+  addAgentToThread?: (principalId: string) => Promise<ConversationParticipant>
   canSendToThread?: (threadRootMessageId?: string) => boolean
   ensureCanSendToThread: (threadRootMessageId?: string) => Promise<{
     accepted: boolean
@@ -1041,8 +1060,6 @@ export function useSendMessage({
   messages: OptimisticMessage[]
   mentions: MentionItem[]
 }) {
-  const { activeWorkspaceId } = useWorkspace()
-  const addRoomParticipant = useMutation(api.collaboration.rooms.addParticipant)
   const threadRenameRequestedRef = useRef<string | null>(null)
   const pendingCollaborationMessageSentRef = useRef<string | null>(null)
   const pendingCollaborationSafetyCheckRef = useRef<string | null>(null)
@@ -1286,14 +1303,7 @@ export function useSendMessage({
         ownsThreadRename = true
         threadRenameRequestedRef.current = conversationId
       }
-      // Agents @mentioned from "Add to this thread" join this agent thread before the message goes out, so they answer here.
-      const joining = conversationType === 'dm' && soloAgentParticipantRef.current
-        ? mentionedPrincipalIds.filter((principalId) => !participants.some((participant) => participant.principalId === principalId && participant.status === 'active'))
-        : []
-      if (joining.length && !activeWorkspaceId) throw new Error('Open a workspace to bring agents into this thread.')
-      const joined = await Promise.all(joining.map(async (principalId) => await addRoomParticipant({
-        workspaceId: activeWorkspaceId!, conversationId: conversationId as Id<'conversations'>, principalId,
-      }) as ConversationParticipant))
+      const joined = await joinMentionedAgents({ mentionedPrincipalIds, participants, addAgentToThread, agentThread: conversationType === 'dm' && Boolean(soloAgentParticipantRef.current) })
       const invokedAgents = [...getInvokedAgents(mentionedPrincipalIds, threadRootMessageId), ...joined]
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
       const saved = await overlayAppClient.conversations.addMessage({
@@ -2359,6 +2369,7 @@ export function useDirectMessageRoom({
   onOpenAttachmentPreview: RoomMessageContext['onOpenAttachmentPreview']
 }) {
   const createAgentThread = useMutation(api.agents.threads.create)
+  const addRoomParticipant = useMutation(api.collaboration.rooms.addParticipant)
   const convex = useConvex()
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -2500,6 +2511,9 @@ export function useDirectMessageRoom({
     setAgentResponding,
     messages: transcript.messages,
     mentions,
+    addAgentToThread: activeWorkspaceId
+      ? async (principalId) => await addRoomParticipant({ workspaceId: activeWorkspaceId, conversationId: conversationId as Id<'conversations'>, principalId }) as ConversationParticipant
+      : undefined,
   })
   const composer = useRoomComposer({
 
