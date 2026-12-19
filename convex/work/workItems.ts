@@ -90,9 +90,16 @@ function emailMatches(wait: NonNullable<Doc<'workItems'>['startOnEmail']>, email
   return has(email.sender, wait.from) && has(email.subject, wait.subject)
 }
 
+type EmailWait = NonNullable<Doc<'workItems'>['startOnEmail']>
+type ArrivedEmail = NonNullable<EmailWait['arrived']>
+/** How many recent message ids a wait remembers, and how many matches it holds while a run is starting. */
+const EMAIL_SEEN_LIMIT = 200
+const EMAIL_QUEUE_LIMIT = 20
+
 /**
  * Called for every new email a Gmail trigger reports. Starts the tasks of that mailbox's owner that wait for a matching
- * email: a one-time wait starts its assignment, an every-time wait starts it again in the same thread.
+ * email: a one-time wait starts its assignment, an every-time wait starts it again in the same thread. A match that comes
+ * while an every-time run is still starting waits in `queued` and starts once that run has started.
  */
 export async function startTasksOnEmail(ctx: MutationCtx, email: {
   ownerId: string; triggerId: string; connectionId: string; messageId: string; sender: string; subject: string
@@ -103,27 +110,53 @@ export async function startTasksOnEmail(ctx: MutationCtx, email: {
     .take(100)
   for (const row of rows) {
     const wait = row.startOnEmail
-    if (!wait || row.userId !== email.ownerId || wait.connectionId !== email.connectionId || row.archivedAt !== undefined
-      || row.status === 'done' || row.status === 'proposed' || wait.until < now || wait.arrived
-      || wait.lastMessageId === email.messageId || !emailMatches(wait, email)) continue
+    if (!wait || row.userId !== email.ownerId || wait.connectionId !== email.connectionId || !emailWaitOpen(row, wait, now)
+      || wait.seen?.includes(email.messageId) || !emailMatches(wait, email)) continue
     const current = row.assignmentExecution
-    if (!row.assigneePrincipalId || !current || current.status === 'starting') continue
-    // Every time: a run that already started gets a new generation, so the same task starts again.
-    const execution = current.status === 'pending' ? current : await initialAssignmentExecution(ctx, {
-      assignedByUserId: current.assignedByUserId, workspaceId: row.workspaceId, principalId: row.assigneePrincipalId,
-      generation: Math.max(now, current.generation + 1),
-    })
-    if (!execution) continue
-    await ctx.db.patch(row._id, {
-      assignmentExecution: execution,
-      startOnEmail: {
-        ...wait, lastMessageId: email.messageId,
-        arrived: { messageId: email.messageId, sender: email.sender.slice(0, 300), subject: email.subject.slice(0, 300), at: now },
-      },
-    })
-    const updated = await ctx.db.get(row._id)
-    if (updated) await scheduleReadyAssignment(ctx, updated)
+    if (!row.assigneePrincipalId || !current) continue
+    const seen = [...wait.seen ?? [], email.messageId].slice(-EMAIL_SEEN_LIMIT)
+    const arrived = { messageId: email.messageId, sender: email.sender.slice(0, 300), subject: email.subject.slice(0, 300), at: now }
+    if (wait.arrived || current.status === 'starting') {
+      // One-time: the email it waited for already came. Every time: start this one after the run that is starting.
+      if (wait.every) {
+        await ctx.db.patch(row._id, { startOnEmail: { ...wait, seen, queued: [...wait.queued ?? [], arrived].slice(-EMAIL_QUEUE_LIMIT) } })
+      }
+      continue
+    }
+    await startWithEmail(ctx, row, { ...wait, seen }, arrived, now)
   }
+}
+
+function emailWaitOpen(row: Doc<'workItems'>, wait: EmailWait, now: number) {
+  return row.archivedAt === undefined && row.status !== 'done' && row.status !== 'proposed' && wait.until >= now
+}
+
+/** Starts the task's assignment for this email: the pending run, or a new generation of one that already ran. */
+async function startWithEmail(ctx: MutationCtx, row: Doc<'workItems'>, wait: EmailWait, arrived: ArrivedEmail, now: number) {
+  const current = row.assignmentExecution
+  if (!row.assigneePrincipalId || !current) return
+  const execution = current.status === 'pending' ? current : await initialAssignmentExecution(ctx, {
+    assignedByUserId: current.assignedByUserId, workspaceId: row.workspaceId, principalId: row.assigneePrincipalId,
+    generation: Math.max(now, current.generation + 1),
+  })
+  if (!execution) return
+  await ctx.db.patch(row._id, { assignmentExecution: execution, startOnEmail: { ...wait, arrived } })
+  const updated = await ctx.db.get(row._id)
+  if (updated) await scheduleReadyAssignment(ctx, updated)
+}
+
+/** Once an every-time run has started (or failed), the next queued email starts the following one. */
+async function startQueuedEmail(ctx: MutationCtx, id: Doc<'workItems'>['_id']) {
+  const row = await ctx.db.get(id)
+  const wait = row?.startOnEmail
+  if (!row || !wait?.every || wait.arrived || !wait.queued?.length) return
+  const now = Date.now()
+  if (!emailWaitOpen(row, wait, now)) {
+    await ctx.db.patch(row._id, { startOnEmail: { ...wait, queued: undefined } })
+    return
+  }
+  const [next, ...rest] = wait.queued
+  await startWithEmail(ctx, row, { ...wait, queued: rest.length ? rest : undefined }, next, now)
 }
 
 /** How far ahead an agent may schedule a task to start: a year. */
@@ -967,8 +1000,13 @@ export const prepareAssignment = mutation({
       clientNonce,
     }
     // The email that started this run is used up: a one-time wait ends, an every-time wait waits for the next one.
+    // Every time: later runs continue in the thread the first one started in.
     const startOnEmail = row.startOnEmail?.every ? { ...row.startOnEmail, arrived: undefined } : undefined
-    await ctx.db.patch(row._id, { assignmentExecution: execution, ...(row.startOnEmail ? { startOnEmail } : {}) })
+    await ctx.db.patch(row._id, {
+      assignmentExecution: execution,
+      ...(row.startOnEmail ? { startOnEmail } : {}),
+      ...(startOnEmail && !row.threadId ? { threadId } : {}),
+    })
     return { execution, claimed: true }
   },
 })
@@ -1000,6 +1038,7 @@ export const completeAssignment = mutation({
         ...(args.error ? { error: args.error.slice(0, 500) } : { error: undefined }),
       },
     })
+    await startQueuedEmail(ctx, row._id)
     return true
   },
 })

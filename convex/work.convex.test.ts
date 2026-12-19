@@ -1040,7 +1040,8 @@ describe('proposals and scheduled starts', () => {
       expect(await stored(once._id)).toBeFalsy()
 
       const first = await execution(every._id)
-      await work.prepareAssignment('alice', every._id, 'p-agent', first.generation, 'Start')
+      const firstThread = (await work.prepareAssignment('alice', every._id, 'p-agent', first.generation, 'Start'))?.execution.conversationId
+      expect(firstThread).toBeTruthy()
       expect((await stored(every._id))?.arrived).toBeUndefined()
       await convex.run(async (ctx) => {
         const row = await ctx.db.get(every._id as never) as { _id: never; assignmentExecution: Record<string, unknown> }
@@ -1050,6 +1051,22 @@ describe('proposals and scheduled starts', () => {
       const again = await execution(every._id)
       expect(again.status).toBe('pending')
       expect(again.generation).not.toBe(first.generation)
+
+      // Later runs continue in the first run's thread; a redelivered email never reruns; one that comes while a run is
+      // starting waits and starts once that run has started.
+      const row = async () => convex.run(async (ctx) => await ctx.db.get(every._id as never) as { threadId?: string; startOnEmail?: { queued?: Array<{ messageId: string }> } })
+      expect((await row()).threadId).toBe(firstThread)
+      const claimed = await work.prepareAssignment('alice', every._id, 'p-agent', again.generation, 'Start')
+      expect(claimed?.execution.conversationId).toBe(firstThread)
+      await email('m4', 'Anyone')
+      await email('m4', 'Anyone')
+      await email('m1', 'Anyone')
+      expect((await row()).startOnEmail?.queued?.map((item) => item.messageId)).toEqual(['m2', 'm4'])
+      await convex.mutation(m('work/workItems:completeAssignment'), { ...auth('alice'), id: every._id, assigneePrincipalId: 'p-agent', generation: again.generation, status: 'started' })
+      const third = await execution(every._id)
+      expect(third.generation).not.toBe(again.generation)
+      expect((await row()).startOnEmail?.queued?.map((item) => item.messageId)).toEqual(['m4'])
+      expect((await stored(every._id))?.arrived).toMatchObject({ messageId: 'm2' })
     })
   })
 

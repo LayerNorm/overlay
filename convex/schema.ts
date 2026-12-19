@@ -1086,7 +1086,8 @@ export default defineSchema({
     threadId: v.optional(v.id('conversations')),
     /**
      * The assignment waits for an email to the creator's Gmail (matching `from` and `subject` when set) until `until`.
-     * `every` starts it again on each match, in the same thread; `arrived` is the match waiting to start.
+     * `every` starts it again on each match, in the same thread; `arrived` is the match waiting to start, `queued` the
+     * matches that came while a run was starting, and `seen` the latest message ids, so a redelivered email never reruns.
      */
     startOnEmail: v.optional(v.object({
       connectionId: v.string(),
@@ -1095,8 +1096,9 @@ export default defineSchema({
       subject: v.optional(v.string()),
       every: v.boolean(),
       until: v.number(),
-      lastMessageId: v.optional(v.string()),
+      seen: v.optional(v.array(v.string())),
       arrived: v.optional(v.object({ messageId: v.string(), sender: v.string(), subject: v.string(), at: v.number() })),
+      queued: v.optional(v.array(v.object({ messageId: v.string(), sender: v.string(), subject: v.string(), at: v.number() }))),
     })),
     /** Set when an agent proposed the task: why, which agent, and the thread it came from. */
     proposal: v.optional(v.object({ reason: v.string(), agentPrincipalId: v.string(), conversationId: v.optional(v.string()) })),
