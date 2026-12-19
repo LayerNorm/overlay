@@ -53,6 +53,48 @@ function remarkFileDownloadLinks() {
   }
 }
 
+const LOCAL_FILE_HREF = '#overlay-local-file-'
+
+/** The path of a `file://` link on this computer, or null for any other link (including another host's files). */
+export function localFilePathFromUrl(url: string): string | null {
+  if (!/^file:/i.test(url)) return null
+  try {
+    const parsed = new URL(url)
+    if (parsed.host && parsed.host !== 'localhost') return null
+    const path = decodeURIComponent(parsed.pathname)
+    return path.startsWith('/') ? path : null
+  } catch {
+    return null
+  }
+}
+
+/** The path a rewritten local file link points to (see `remarkLocalFileLinks`), or null. */
+export function localFilePathFromHref(href: unknown): string | null {
+  if (typeof href !== 'string' || !href.startsWith(LOCAL_FILE_HREF)) return null
+  try {
+    return decodeURIComponent(href.slice(LOCAL_FILE_HREF.length)) || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A reply on this computer links to files it made there (`file:///Users/...`). The sanitizer drops `file:` hrefs, so
+ * those links become in-page ones that keep the path; the desktop app opens them (`localFiles.open`).
+ */
+function remarkLocalFileLinks() {
+  return function transform(tree: MarkdownNode) {
+    visit(tree)
+    function visit(node: MarkdownNode) {
+      if (node.type === 'link' && typeof node.url === 'string') {
+        const path = localFilePathFromUrl(node.url)
+        if (path) node.url = `${LOCAL_FILE_HREF}${encodeURIComponent(path)}`
+      }
+      node.children?.forEach(visit)
+    }
+  }
+}
+
 const mdSanitizeSchema = {
   ...defaultSchema,
   tagNames: [...(defaultSchema.tagNames ?? []), 'br', 'span'],
@@ -70,6 +112,6 @@ const mdSanitizeSchema = {
 }
 
 /** Streamdown pipeline: math comes from the plugin (remark-math + KaTeX), so it is not listed here. */
-export const streamdownRemarkPlugins: Pluggable[] = [remarkGfm, remarkFileDownloadLinks]
+export const streamdownRemarkPlugins: Pluggable[] = [remarkGfm, remarkFileDownloadLinks, remarkLocalFileLinks]
 export const streamdownRehypePlugins: Pluggable[] = [rehypeRaw, [rehypeSanitize, mdSanitizeSchema] as Pluggable]
 export const streamdownMath = createMathPlugin({ singleDollarTextMath: true })

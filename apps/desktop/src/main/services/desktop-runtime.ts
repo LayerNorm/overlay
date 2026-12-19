@@ -61,6 +61,7 @@ import { cancelPendingNativeAuth } from './security/native-auth-service'
 import { safeStorageService } from './security/safe-storage-service'
 import { localSetupService } from './local-setup-service'
 import { privateThreadsService, rememberChosenFolder } from './private-threads-service'
+import { openLocalFile } from './local-file-open'
 import { systemUtils } from './system-utils'
 import { configureDiagnostics } from './sentry'
 import { settingsService } from './settings-service'
@@ -446,6 +447,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         supportsCapability(process.platform, capability) &&
         (capability !== 'diagnostics' || Boolean(process.env.SENTRY_DSN)) &&
         (capability !== 'localComputer' || process.platform === 'darwin') &&
+        (capability !== 'localFiles' || process.platform === 'darwin') &&
         (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
         (capability !== 'localSetup' || process.platform === 'darwin') &&
         (capability !== 'chromeLocal' || Boolean(chromeLocal)) &&
@@ -463,6 +465,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
     if (result) throw new Error('Could not open the data folder.')
   },
   'window.openExternal': ({ url }) => openExternally(url),
+  'localFiles.open': async ({ path }) => openLocalFile(path, (await import('electron')).shell),
   'window.setBadgeCount': ({ count }) => {
     setUnreadBadge(count)
   },

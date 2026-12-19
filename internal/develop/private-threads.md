@@ -162,6 +162,15 @@ Dispatch waits for the host and the page to finish, including any transcript ref
 and approvals hold the queue. Manual Stop pauses it. The queue stays in browser storage scoped to the workspace,
 person and thread, and drains when the thread is open.
 
+## Links to files on this computer
+
+A reply links to files the agent made with `file:///Users/...`. The sanitizer drops `file:` hrefs and the desktop
+window opens only web links, so the markdown rewrites them to `#overlay-local-file-<path>` (`remarkLocalFileLinks`) and
+the thread page sends clicks to `localFiles.open`. The desktop app resolves symlinks, opens plain folders and media or
+document files (video, audio, images, PDF, text) in their app, and only shows anything else in Finder: programs,
+scripts, installers, app bundles, web pages and Office files. A link the agent wrote, even one a page it read asked
+for, can then never run a program. Older desktop apps without the `localFiles` capability get a toast asking to update.
+
 ## Not yet like a cloud thread
 
 These are parity gaps, not requirements of local storage. The full composer uses the same attachment viewer as cloud;

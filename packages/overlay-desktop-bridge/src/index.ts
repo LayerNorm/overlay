@@ -54,6 +54,11 @@ export const capabilities = [
    * thread says which cloud thread it `continues`.
    */
   "threadMoves",
+  /**
+   * `localFiles.open` opens a file or folder on this computer that a reply links to (`file://`). Folders and media or
+   * document files open in their app; anything else is shown in Finder, so a link can never run a program.
+   */
+  "localFiles",
   "updates",
   "diagnostics",
   /** `auth.signIn` takes `signUp`, which opens the browser on the sign-up page instead of sign-in. */
@@ -83,6 +88,9 @@ export const methodSchemas = {
           ["https:", "http:", "mailto:"].includes(new URL(value).protocol),
         ),
     })
+    .strict(),
+  "localFiles.open": z
+    .object({ path: z.string().min(1).max(4096).refine((value) => value.startsWith("/")) })
     .strict(),
   "window.setBadgeCount": z
     .object({ count: z.number().int().min(0).max(99999) })
@@ -288,6 +296,7 @@ export type Results = LocalThreadResults & {
   handshake: Handshake;
   "window.openDataFolder": void;
   "window.openExternal": void;
+  "localFiles.open": { shown: "opened" | "revealed" };
   "window.setBadgeCount": void;
   "auth.signIn": void;
   "auth.signedOut": void;

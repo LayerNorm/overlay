@@ -5,7 +5,7 @@ import { useChatPanels } from '../chat/useChatPanels'
 import { useChatShellPanels } from '../chat/useChatShellPanels'
 import { AttachmentViewer } from '../DirectMessageExperience.parts'
 import { openSettings } from '@/shared/app/settings-location'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { CloudOff, KeyRound, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
@@ -129,7 +129,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const { chromeLocal, localMcp, questions, canUndo, fullComposer } = usePrivateThreadFeatures(paged)
+  const { chromeLocal, localMcp, questions, canUndo, fullComposer, openFiles } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
   const thisComputer = useThisComputer(owner.workspaceId)
@@ -336,7 +336,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                 Jump to latest ↓
               </Button>
             ) : null}
-            <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4">
+            <div ref={listRef} onScroll={onScroll} onClickCapture={(event) => openLocalFileLink(event, openFiles ? bridge : null)}
+              className="h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4">
               <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6 ${started ? '' : 'justify-center'}`}>
                 <MovedFromCloud workspaceId={owner.workspaceId} conversationId={thread.continues} hidden={hasOlder} agent={agent}
                   computerName={thisComputer.name} folder={thread.folder} synced={sync.synced} />
@@ -446,6 +447,22 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
 }
 
 /** A thread moved here from the cloud started there, so its folder is already set. */
+/** A reply's link to a file on this computer (`data-local-file`, from the markdown) opens through the desktop app. */
+function openLocalFileLink(event: MouseEvent, bridge: DesktopBridge | null) {
+  const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-local-file]') : null
+  const path = anchor?.dataset.localFile
+  if (!path) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!bridge) {
+    toast.error('Update the Overlay app to open files from replies.')
+    return
+  }
+  bridge.call('localFiles.open', { path }).catch((error: unknown) => {
+    toast.error(error instanceof Error ? error.message : 'Couldn’t open that file.')
+  })
+}
+
 function threadStarted(messageCount: number, thread: { continues?: string | null }): boolean {
   return messageCount > 0 || Boolean(thread.continues)
 }

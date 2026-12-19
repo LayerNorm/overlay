@@ -15,6 +15,8 @@ test('external protocol, panel, enrollment and native input boundaries fail clos
   for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'overlay://auth/transfer']) assert.equal(methodSchemas['window.openExternal'].safeParse({ url }).success, false)
   assert.equal(methodSchemas['window.openExternal'].safeParse({ url: 'https://example.com' }).success, true)
   for (const count of [-1, 0.1, 100000, '1']) assert.equal(methodSchemas['window.setBadgeCount'].safeParse({ count }).success, false)
+  for (const path of ['relative/file.mp4', '', 'file:///Users/me/a.mp4']) assert.equal(methodSchemas['localFiles.open'].safeParse({ path }).success, false)
+  assert.equal(methodSchemas['localFiles.open'].safeParse({ path: '/Users/me/a.mp4', open: true }).success, false)
   assert.equal(methodSchemas['panels.show'].safeParse({ kind: 'browser' }).success, false)
   assert.equal(methodSchemas['panels.show'].safeParse({ kind: 'chat', url: 'https://evil.test' }).success, false)
   assert.equal(methodSchemas['transcription.transcribe'].safeParse({ audio: new Uint8Array(), mime: 'audio/wav', model: 'parakeet_v2' }).success, false)
