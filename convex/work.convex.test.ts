@@ -596,6 +596,29 @@ describe('fields, assignees and validation', () => {
     await expect(work.create('bob', { title: 'Not mine', scope: 'workspace', threadId })).rejects.toThrow(/WORK_INVALID:thread/)
     await expect(work.create('alice', { title: 'Wrong scope', scope: 'personal', assigneePrincipalId: 'p-private', threadId }))
       .rejects.toThrow(/WORK_INVALID:thread_agent/)
+
+    // A channel or a people's DM keeps its own rules: a task never brings a new agent into it.
+    const room = await convex.run(async (ctx) => {
+      const id = await ctx.db.insert('conversations', {
+        userId: 'alice', workspaceId, conversationType: 'channel', createdByPrincipalId: 'p-alice', title: 'Launch',
+        lastModified: now, createdAt: now, lastMode: 'act', askModelIds: [], actModelId: 'test-model',
+      } as never)
+      for (const principalId of ['p-alice', 'p-bob']) {
+        await ctx.db.insert('conversationParticipants', {
+          conversationId: id, workspaceId, principalId, principalType: 'human', role: 'member', status: 'active',
+          notificationLevel: 'all', joinedAt: now, updatedAt: now,
+        } as never)
+      }
+      return String(id)
+    })
+    await expect(work.create('alice', { title: 'Into the channel', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId: room }))
+      .rejects.toThrow(/WORK_INVALID:thread_room/)
+    // A wait on Alice's Gmail stays Personal and never posts where Bob can read it.
+    const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', every: false, until: Date.now() + 86_400_000 }
+    await expect(work.create('alice', { title: 'Shared wait', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_scope/)
+    await expect(work.create('alice', { title: 'Wait in a room', scope: 'personal', assigneePrincipalId: 'p-agent', threadId: room, startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_thread/)
   })
 
   test('an assignment thread resolves to its task for the assigned agent only, while the task is active and readable', async () => {
@@ -993,8 +1016,8 @@ describe('proposals and scheduled starts', () => {
       const work = api(convex)
       const enqueue = m('automations/events:enqueue')
       const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', from: 'App Store', every: false, until: Date.now() + 86_400_000 }
-      const once = await work.create('alice', { title: 'Release', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: wait })
-      const every = await work.create('alice', { title: 'Triage', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: { ...wait, from: undefined, every: true } })
+      const once = await work.create('alice', { title: 'Release', scope: 'personal', assigneePrincipalId: 'p-agent', startOnEmail: wait })
+      const every = await work.create('alice', { title: 'Triage', scope: 'personal', assigneePrincipalId: 'p-agent', startOnEmail: { ...wait, from: undefined, every: true } })
       const execution = async (id: string) => (await work.get('alice', id))!.assignmentExecution!
       const email = async (messageId: string, sender: string, ownerId = 'alice') => {
         await convex.mutation(enqueue, { ownerId, triggerId: 'trigger-1', connectionId: 'gmail-1', messageId, threadId: 't1', sender, subject: 'Your app status' } as never)

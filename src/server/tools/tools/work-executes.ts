@@ -299,6 +299,9 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
     const contextResult = await taskContext(options)
     if (!contextResult.ok) return { success: false, error: contextResult.error }
     const { continueInThisThread, startOnEmail, ...taskInput } = input
+    if (startOnEmail && options.sharedRoom) {
+      return { success: false, error: 'A task that waits for the person\'s email can only be made in their own private thread, not in a room others can read or a workspace automation.' }
+    }
     const fields = apiFields({ ...taskInput, startDate: dateValue(input.startDate), dueDate: dateValue(input.dueDate) }, contextResult.data, options.agentPrincipalId)
     delete fields.status
     // A follow-up keeps its thread's context: it continues here unless the agent asks for a new thread.

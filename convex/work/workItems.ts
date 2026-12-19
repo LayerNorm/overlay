@@ -1,5 +1,5 @@
 import { ConvexError, v, type ObjectType } from 'convex/values'
-import { agentJoinRefusal, ensureAgentInThread, readableTaskThread } from '../lib/threadAgents'
+import { ensureAgentInThread, readableTaskThread, taskThreadRefusal, threadHasOtherPeople } from '../lib/threadAgents'
 import { mutation, query, internalQuery, internalAction, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { makeFunctionReference } from 'convex/server'
 import { fetchAppCallback } from '../lib/appCallback'
@@ -200,7 +200,8 @@ async function descendantIds(db: unknown, id: string): Promise<string[]> {
 
 /**
  * After tasks move to Workspace (moves are one-way), drops what no longer fits (the rules `create` and `update`
- * enforce): a creator-only agent as owner, a parent still in Personal, and blockers still in Personal. Personal tasks
+ * enforce): a creator-only agent as owner, a parent still in Personal, blockers still in Personal, and a wait for the
+ * mover's own email. Personal tasks
  * that pointed at a moved task lose that parent or blocker too.
  */
 async function tidyLinksAfterMove(ctx: MutationCtx, args: { movedIds: string[]; to: 'workspace'; workspaceId: string; actorPrincipalId: string }) {
@@ -227,6 +228,8 @@ async function tidyLinksAfterMove(ctx: MutationCtx, args: { movedIds: string[]; 
       }
     }
     if (task.parentId !== undefined && !moved.has(String(task.parentId)) && (await scopeOf(task.parentId)) !== args.to) patch.parentId = undefined
+    // A wait on the mover's own Gmail never becomes something the workspace can see or fire.
+    if (task.startOnEmail) patch.startOnEmail = undefined
     if (task.blockedBy?.length) {
       const kept: Id<'workItems'>[] = []
       for (const blockerId of task.blockedBy) {
@@ -623,9 +626,15 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     ? await readableTaskThread(ctx, { workspaceId: args.workspaceId, principalId: viewer.principalId, threadId: args.threadId! })
     : null
   if (continues && !thread) throw new Error('WORK_INVALID:thread')
+  // A wait on someone's own Gmail stays theirs: a personal task, never posting what arrives where others can read it.
+  if (startOnEmail && scope !== 'personal') throw new Error('WORK_INVALID:email_scope')
+  if (startOnEmail && thread && await threadHasOtherPeople(ctx, { conversation: thread, principalId: viewer.principalId })) {
+    throw new Error('WORK_INVALID:email_thread')
+  }
   if (thread && assigneePrincipalId) {
     const agent = await agentForPrincipal(ctx, assigneePrincipalId)
-    if (agent && await agentJoinRefusal(ctx, { conversation: thread, agent })) throw new Error('WORK_INVALID:thread_agent')
+    const refusal = agent ? await taskThreadRefusal(ctx, { conversation: thread, agent, agentPrincipalId: assigneePrincipalId }) : null
+    if (refusal) throw new Error(`WORK_INVALID:${refusal}`)
   }
   const assignmentExecution = assigneePrincipalId
     ? await initialAssignmentExecution(ctx, {
@@ -924,9 +933,11 @@ export const prepareAssignment = mutation({
       .unique()
     if (!actorPrincipal || actorPrincipal.type !== 'human') throw new Error('Unauthorized')
     // A follow-up continues in its thread, bringing the agent in if it is not there yet; otherwise a new thread.
-    const existing = row.threadId
+    const readable = row.threadId
       ? await readableTaskThread(ctx, { workspaceId: row.workspaceId, principalId: viewer.principalId, threadId: row.threadId })
       : null
+    const existing = readable && !await taskThreadRefusal(ctx, { conversation: readable, agent, agentPrincipalId: agentPrincipal.principalId })
+      ? readable : null
     if (existing) await ensureAgentInThread(ctx, { conversation: existing, agent, agentPrincipal })
     const threadId = existing?._id ?? await insertThread(
       ctx,

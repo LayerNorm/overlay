@@ -92,3 +92,31 @@ export async function readableTaskThread(
     .unique()
   return participant?.status === 'active' ? conversation : null
 }
+
+/**
+ * Why a task's agent may not continue in this thread. Only an agent thread takes new agents this way; a channel or a
+ * people's DM keeps its own rules (a moderator adds people, a DM never grows), so there the agent must already be in
+ * it. Within an agent thread the usual scope rules apply.
+ */
+export async function taskThreadRefusal(
+  ctx: Pick<QueryCtx | MutationCtx, 'db'>,
+  args: { conversation: Doc<'conversations'>; agent: Doc<'workspaceAgentDefinitions'>; agentPrincipalId: string },
+): Promise<'thread_room' | 'thread_agent' | null> {
+  const participant = await ctx.db.query('conversationParticipants')
+    .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', args.conversation._id).eq('principalId', args.agentPrincipalId))
+    .unique()
+  if (participant?.status === 'active') return null
+  if (!args.conversation.agentId) return 'thread_room'
+  return await agentJoinRefusal(ctx, args) ? 'thread_agent' : null
+}
+
+/** Whether anyone besides this person is in the thread, so what is posted there is no longer theirs alone. */
+export async function threadHasOtherPeople(
+  ctx: Pick<QueryCtx | MutationCtx, 'db'>,
+  args: { conversation: Doc<'conversations'>; principalId: string },
+): Promise<boolean> {
+  const active = await ctx.db.query('conversationParticipants')
+    .withIndex('by_conversationId_status', (q) => q.eq('conversationId', args.conversation._id).eq('status', 'active'))
+    .collect()
+  return active.some((participant) => participant.principalType === 'human' && participant.principalId !== args.principalId)
+}
