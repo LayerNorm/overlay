@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Removed the shared agent threads plan and mockup now that the feature has shipped.
 - Threads with Workspace agents are now shared with the whole workspace, like impromptu channels. Everyone can find and read them, sees who wrote each message, and joins by replying; a member can leave and still read. Threads with Personal agents, and threads a Personal task starts, stay private. Only the person who started a thread, or an admin, can delete it. Existing Workspace-agent threads become visible too. The iPhone app shows the same, from its next build.
 - A Workspace task can continue in a thread again when everyone in the workspace can read it (a shared agent thread or a public channel). It still never runs in a thread some members cannot see, and an email task never posts into a shared thread.
 - The secret scan no longer fails on the made-up App Store token in a billing test, so required CI can pass again. The iPhone app's App Store billing route now has its sign-in policy and API docs entry, which the docs and policy checks require. A workspace handle test now expects the name-derived address flag main sends. The workspace billing summary is split into smaller pieces so the complexity check passes.
