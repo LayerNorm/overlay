@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import type { WorkspaceSummary } from '@overlay/workspace-contracts'
@@ -55,7 +56,7 @@ export function WorkspaceProvider({
 }): React.ReactElement {
   const { isAuthenticated, isLoading: authLoading } = useAuth()
   const nativeReady = useNativeDataReady()
-  const { isLoading: sessionLoading, isInitialized, error: bootstrapError, refresh: refreshSession } = useAppSession()
+  const { isLoading: sessionLoading, isInitialized, isRefreshing: sessionRefreshing, bootstrapWorkspaceId, error: bootstrapError, refresh: refreshSession } = useAppSession()
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -63,6 +64,7 @@ export function WorkspaceProvider({
   const [error, setError] = useState<string | null>(null)
 
   const workspacesEnabled = true
+  const reloadedFor = useRef<string | null>(null)
 
   const applyActiveWorkspace = useCallback((workspaceId: string | null) => {
     setActiveWorkspaceId(workspaceId)
@@ -158,6 +160,16 @@ export function WorkspaceProvider({
     workspacesEnabled,
   ])
 
+  // The active workspace can change without a switch here: creating one, joining one, or switching on the web.
+  // Whenever it differs from the workspace the plan and models were loaded for, load them again, so a new Teams
+  // workspace never keeps the free plan's locked models.
+  useEffect(() => {
+    if (!isAuthenticated || !isInitialized || isSwitching || sessionRefreshing || !activeWorkspaceId) return
+    if (activeWorkspaceId === bootstrapWorkspaceId || reloadedFor.current === activeWorkspaceId) return
+    reloadedFor.current = activeWorkspaceId
+    void refreshSession({ forceRefresh: true })
+  }, [activeWorkspaceId, bootstrapWorkspaceId, isAuthenticated, isInitialized, isSwitching, sessionRefreshing, refreshSession])
+
   const switchWorkspace = useCallback(
     async (workspaceId: string) => {
       if (workspaceId === activeWorkspaceId) {
@@ -168,10 +180,9 @@ export function WorkspaceProvider({
       const previous = activeWorkspaceId
       try {
         await activateWorkspace(workspaceId)
-        // Entitlements/bootstrap are workspace-scoped (billing payer) — pull
-        // fresh session data so plan gates reflect the new workspace.
-        await refreshSession({ forceRefresh: true })
         applyActiveWorkspace(workspaceId)
+        // Plans, models and settings belong to the workspace: load them for the new one before the switch finishes.
+        await refreshSession({ forceRefresh: true })
       } catch (nextError) {
         applyActiveWorkspace(previous)
         setError(nextError instanceof Error ? nextError.message : 'Failed to switch workspace')

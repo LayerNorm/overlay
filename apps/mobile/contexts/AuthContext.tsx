@@ -17,7 +17,7 @@ import {
   consumeTransferToken,
   extractTransferToken,
   loadAuthSession,
-  refreshAuthSession,
+  refreshAuthSessionIfNeeded,
   saveAuthSession,
   saveNativeAuthSession,
   saveRefreshedAuthSessionIfCurrent,
@@ -90,7 +90,7 @@ export function AuthProvider({
     }
 
     try {
-      const nextSession = await refreshAuthSession(storedSession)
+      const nextSession = await refreshAuthSessionIfNeeded(storedSession)
       if (generation !== authGenerationRef.current) return
       const currentSession = await saveRefreshedAuthSessionIfCurrent(nextSession, storedSession)
       if (generation !== authGenerationRef.current) return
@@ -127,7 +127,7 @@ export function AuthProvider({
     }
 
     try {
-      const nextSession = await refreshAuthSession(storedSession)
+      const nextSession = await refreshAuthSessionIfNeeded(storedSession)
       if (generation !== authGenerationRef.current) return
       const currentSession = await saveRefreshedAuthSessionIfCurrent(nextSession, storedSession)
       if (generation !== authGenerationRef.current) return
@@ -238,7 +238,7 @@ export function AuthProvider({
     }
 
     try {
-      const nextSession = await refreshAuthSession(storedSession)
+      const nextSession = await refreshAuthSessionIfNeeded(storedSession)
       if (generation !== authGenerationRef.current || sessionRef.current?.user.id !== ownerId) return
       const currentSession = await saveRefreshedAuthSessionIfCurrent(nextSession, storedSession)
       if (generation !== authGenerationRef.current || sessionRef.current?.user.id !== ownerId) return

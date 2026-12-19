@@ -38,6 +38,11 @@ export function useTabRootOptions(title: string): NativeStackNavigationOptions {
   return {
     title: '',
     headerLargeTitle: false,
+    // A solid bar in the page color: over a see-through bar, rows scrolled under
+    // the title stayed visible behind it.
+    headerTransparent: false,
+    headerStyle: { backgroundColor: theme.background },
+    scrollEdgeEffects: { top: 'hidden' },
     unstable_headerLeftItems: () => [
       {
         type: 'custom',

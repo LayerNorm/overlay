@@ -52,7 +52,9 @@ import type {
   WorkspaceSharingPolicy,
 } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
-import { WorkspaceLogo } from '../identity/IdentityAvatar'
+import { MemberAvatar, WorkspaceLogo } from '../identity/IdentityAvatar'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { useAgentDirectory, type DirectoryAgent } from '../../hooks/useAgentDirectory'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -79,7 +81,8 @@ import {
 } from '../../services/workspaceManagementService'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
-import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { useOpenPlans } from '../billing/AppStorePlans'
+import { agentModelName } from '../../lib/agentModelName'
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
 const rowButton = [buttonStyle('borderless')]
@@ -176,14 +179,36 @@ function Empty({ title, systemImage, description }: { title: string; systemImage
   )
 }
 
-/** Icon, name and a secondary line, with an optional trailing value. */
-function RowLabel({ icon, title, subtitle, trailing }: { icon: SymbolName; title: string; subtitle?: string; trailing?: React.ReactNode }) {
+/**
+ * Icon (or a person's photo or agent's creature), name and up to two secondary
+ * lines, with an optional trailing value.
+ */
+function RowLabel({
+  icon,
+  leading,
+  title,
+  subtitle,
+  detail,
+  trailing,
+}: {
+  icon?: SymbolName
+  leading?: React.ReactElement
+  title: string
+  subtitle?: string
+  detail?: string
+  trailing?: React.ReactNode
+}) {
   return (
     <HStack spacing={12} modifiers={[rowShape]}>
-      <Symbol systemName={icon} size={17} modifiers={[frame({ width: 30 }), secondary]} />
+      {leading ? (
+        <RNHostView matchContents>{leading}</RNHostView>
+      ) : icon ? (
+        <Symbol systemName={icon} size={17} modifiers={[frame({ width: 30 }), secondary]} />
+      ) : null}
       <VStack alignment="leading" spacing={2}>
         <Text modifiers={[lineLimit(1)]}>{title}</Text>
         {subtitle ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{subtitle}</Text> : null}
+        {detail ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{detail}</Text> : null}
       </VStack>
       <Spacer />
       {trailing}
@@ -197,15 +222,36 @@ function itemIcon(item: WorkspaceManagementItem): SymbolName {
   return item.principalType === 'agent' ? 'sparkles' : 'person.crop.circle'
 }
 
-function itemSubtitle(item: WorkspaceManagementItem) {
+/** The server's filler for an agent without a description; it says nothing, so it isn't shown. */
+const AGENT_DESCRIPTION_FILLER = 'Named workspace agent'
+
+function itemSubtitle(item: WorkspaceManagementItem, agent?: DirectoryAgent) {
   if (item.kind === 'invitation') return `Invited as ${item.role ?? 'member'}`
+  if (item.principalType === 'agent') {
+    if (agent?.agentRole === 'workspace_chief' || (item.isDefault && agent?.agentRole !== 'personal_chief'))
+      return 'Workspace chief of staff'
+    const description = item.description?.trim()
+    return description && description !== AGENT_DESCRIPTION_FILLER ? description : undefined
+  }
   return item.description || undefined
 }
 
-/** Role on the right; a non-active status or a type badge when there's no role. */
+/** An agent's model and who made it, from its directory record. */
+function agentDetail(agent: DirectoryAgent | undefined, modelName: (id: string) => string, viewerPrincipalId: string | null) {
+  if (!agent) return undefined
+  const parts = [modelName(agent.modelId ?? '')]
+  if (agent.agentRole !== 'workspace_chief' && !agent.isDefault) {
+    if (agent.createdByPrincipalId === viewerPrincipalId) parts.push('Made by you')
+    else if (agent.createdByDisplayName) parts.push(`Made by ${agent.createdByDisplayName}`)
+  }
+  return parts.join(' · ')
+}
+
+/** Role on the right; a non-active status or a type badge when there's no role. Agents have no role to show. */
 function itemTrailing(item: WorkspaceManagementItem) {
   if (item.kind === 'invitation') return item.status && item.status !== 'pending' ? sentence(item.status) : undefined
   const status = item.status && item.status !== 'active' ? sentence(item.status) : null
+  if (item.principalType === 'agent') return status ?? (item.personal ? 'Only me' : undefined)
   if (item.role) return [sentence(item.role), status].filter(Boolean).join(' · ')
   return item.badge && item.badge !== 'active' && item.badge !== 'agent' ? sentence(item.badge) : undefined
 }
@@ -222,6 +268,17 @@ function WorkspaceHome() {
   const role = people.data?.currentRole ?? activeWorkspace?.role
   const memberCount = people.data?.items.filter((item) => item.kind === 'member').length
   const open = (section: SectionKey) => router.push({ pathname: '/workspace', params: { section } })
+  // The plan sits on the workspace's front page, with an upgrade right there, so it isn't three screens deep.
+  const ready = useNativeDataReady()
+  const billing = useLiveResource(
+    api.billing.browse.workspaceSummary,
+    ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
+  )
+  const openPlans = useOpenPlans()
+  const subscription = billing.data?.subscription
+  const livePlan = subscription?.planKind === 'paid' && subscription.status !== 'canceled'
+  const planName = livePlan ? (subscription?.planTier === 'teams' ? 'Teams' : 'Personal') : 'No plan'
+  const manager = role === 'owner' || role === 'admin'
 
   const confirmArchive = () =>
     setConfirmation({
@@ -256,16 +313,24 @@ function WorkspaceHome() {
           </HStack>
         </Section>
       ) : null}
+      {/* Every row is there from the first frame (values fill in), so nothing moves under a finger while it loads. */}
       <Section>
-        {role ? (
-          <LabeledContent label="Your role">
-            <Text>{sentence(role)}</Text>
-          </LabeledContent>
-        ) : null}
-        {memberCount !== undefined ? (
-          <LabeledContent label="Members">
-            <Text>{String(memberCount)}</Text>
-          </LabeledContent>
+        <LabeledContent label="Your role">
+          <Text>{role ? sentence(role) : ' '}</Text>
+        </LabeledContent>
+        <LabeledContent label="Members">
+          <Text>{memberCount !== undefined ? String(memberCount) : ' '}</Text>
+        </LabeledContent>
+        {isOrganization ? (
+          manager ? (
+            <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
+              <RowLabel title="Plan" trailing={<HStack spacing={8}><Text modifiers={[secondary]}>{billing.data !== undefined ? planName : ' '}</Text><Symbol systemName="chevron.right" size={13} modifiers={[secondary]} /></HStack>} />
+            </Button>
+          ) : (
+            <LabeledContent label="Plan">
+              <Text>{billing.data !== undefined ? planName : ' '}</Text>
+            </LabeledContent>
+          )
         ) : null}
       </Section>
       <Section>
@@ -282,6 +347,21 @@ function WorkspaceHome() {
           </Button>
         ))}
       </Section>
+      {/* A new team workspace's first steps, until it has a plan and other people. Below the menu, so it never pushes rows down when it appears. */}
+      {isOrganization && manager && billing.data !== undefined && (!livePlan || (memberCount ?? 0) <= 1) ? (
+        <Section title="Get started">
+          {!livePlan ? (
+            <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
+              <RowLabel icon="creditcard" title="Choose a plan" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            </Button>
+          ) : null}
+          {(memberCount ?? 0) <= 1 ? (
+            <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })} modifiers={rowButton}>
+              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            </Button>
+          ) : null}
+        </Section>
+      ) : null}
       {isOrganization && role === 'owner' ? (
         <Section footer={<Text>Archived workspaces stop accepting new work.</Text>}>
           <Button role="destructive" label="Archive workspace" onPress={confirmArchive} />
@@ -390,9 +470,15 @@ const EMPTY: Record<string, [string, SymbolName, string]> = {
 
 function MembersPage({ section }: { section: 'people' | 'agents' }) {
   const router = useRouter()
-  const { activeWorkspace } = useWorkspace()
+  const { theme, isDark } = useTheme()
+  const { chatModels } = useAppSession()
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace()
   const meta = SECTIONS.find((candidate) => candidate.key === section)!
   const result = useManagementView(meta.view)
+  // The management view carries each agent's avatar; its model and maker come from the agent directory.
+  const directory = useAgentDirectory(section === 'agents' ? activeWorkspaceId : null)
+  const agentsByPrincipal = new Map((directory.agents ?? []).map((agent) => [agent.principalId, agent]))
+  const modelName = (id: string) => agentModelName(id, chatModels)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const data = result.data
   const canInvite = section !== 'agents' && data?.canManage === true
@@ -424,11 +510,31 @@ function MembersPage({ section }: { section: 'people' | 'agents' }) {
 
   const row = (item: WorkspaceManagementItem) => {
     const self = item.principalId === data?.currentPrincipalId
+    const agent = item.principalType === 'agent' && item.principalId ? agentsByPrincipal.get(item.principalId) : undefined
+    const leading =
+      item.kind !== 'member' ? undefined : item.principalType === 'agent' ? (
+        <AgentAvatar
+          agent={{
+            name: item.name,
+            agentRole: agent?.agentRole,
+            isDefault: item.isDefault,
+            avatarShape: item.avatarShape,
+            avatarColor: item.avatarColor,
+          }}
+          dark={isDark}
+          foreground={theme.foreground as string}
+          size={34}
+        />
+      ) : (
+        <MemberAvatar name={item.name} photoUrl={item.photoUrl} size={34} />
+      )
     const label = (
       <RowLabel
         icon={itemIcon(item)}
+        leading={leading}
         title={`${item.name}${self ? ' (you)' : ''}`}
-        subtitle={itemSubtitle(item)}
+        subtitle={itemSubtitle(item, agent)}
+        detail={item.principalType === 'agent' ? agentDetail(agent, modelName, directory.viewerPrincipalId) : undefined}
         trailing={itemTrailing(item) ? <Text modifiers={[secondary]}>{itemTrailing(item)!}</Text> : undefined}
       />
     )
@@ -716,7 +822,7 @@ function BillingPage() {
     api.billing.browse.workspaceSummary,
     ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
   )
-  const [plansOpen, setPlansOpen] = useState(false)
+  const openPlans = useOpenPlans()
   if (!isOrganization) {
     return (
       <Page title="Billing">
@@ -732,8 +838,9 @@ function BillingPage() {
   const credits = (value: number) => Math.round(value).toLocaleString('en-US')
   const appStore = data?.subscription.billedBy === 'app_store'
   const livePlan = data?.subscription.planKind === 'paid' && data.subscription.status !== 'canceled'
-  const plansRow = data && (appStore || !livePlan) ? (
-    <Button onPress={() => setPlansOpen(true)} modifiers={rowButton}>
+  // A new workspace has no billing record yet (null): it can still choose a plan.
+  const plansRow = data !== undefined && (appStore || !livePlan) ? (
+    <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
       <RowLabel icon="creditcard" title={appStore ? 'Change plan' : 'Choose a plan'} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
     </Button>
   ) : null
@@ -784,12 +891,6 @@ function BillingPage() {
           </Section>
         </>
       )}
-      <AppStorePlansSheet
-        visible={plansOpen}
-        workspaceId={activeWorkspaceId}
-        workspaceName={activeWorkspace?.name}
-        onClose={() => setPlansOpen(false)}
-      />
     </Page>
   )
 }

@@ -25,6 +25,7 @@
     "./note-edits": "./src/note-edits.ts",
     "./note-markdown": "./src/note-markdown.ts",
     "./notes": "./src/notes.ts",
+    "./onboarding": "./src/onboarding.ts",
     "./settings-account": "./src/settings-account.ts",
     "./theme": "./src/theme.ts"
   },

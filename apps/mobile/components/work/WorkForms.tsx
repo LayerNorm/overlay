@@ -1,9 +1,8 @@
 import React, { useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { Link, Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Button,
-  ContextMenu,
   DatePicker,
   Form,
   HStack,
@@ -412,45 +411,45 @@ export function WorkTaskMenu({
   onMove: (move: Omit<MoveWorkItemRequest, 'id'>) => void
   onSchedule: () => void
 }) {
-  const { isDark } = useTheme()
   const column = (status: WorkStatus) => sortByRank(items.filter((task) => task.id !== item.id && task.status === status))
   const end = (status: WorkStatus) => onMove({ status, afterId: column(status).at(-1)?.id ?? null, beforeId: null })
   const top = (status: WorkStatus) => onMove({ status, afterId: null, beforeId: column(status)[0]?.id ?? null })
+  // The system menu sits on the React Native row itself. A SwiftUI host per row
+  // (with the row drawn back inside it) went blank when the list was flung fast,
+  // and needed its height passed across by hand.
   return (
-    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'}>
-      <ContextMenu>
-        <ContextMenu.Items>
-          <Menu label="Move to" systemImage="arrow.right.circle">
-            {/* Only agents propose, so nothing moves into Proposed. Moving a proposal out of it approves it. */}
-            {WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed').map((status) => (
-              <Button key={status} label={WORK_STATUS_LABELS[status]} onPress={() => end(status)} />
-            ))}
-          </Menu>
-          <Button label="Move to top" systemImage="arrow.up.to.line" onPress={() => top(item.status)} />
-          <Button label="Move to bottom" systemImage="arrow.down.to.line" onPress={() => end(item.status)} />
-          <Button label="Schedule" systemImage="calendar" onPress={onSchedule} />
-        </ContextMenu.Items>
-        <ContextMenu.Trigger>
-          <RNHostView matchContents>
-            <View style={{ width }}>
-              {swipe ? (
-                <SwipeRow
-                  leading={[
-                    item.status === 'done'
-                      ? { label: 'Reopen', icon: 'arrow.uturn.backward', onPress: () => end('todo') }
-                      : { label: 'Done', icon: 'checkmark', onPress: () => end('done') },
-                  ]}
-                  trailing={[{ label: 'Schedule', icon: 'calendar', onPress: onSchedule }]}
-                >
-                  {children}
-                </SwipeRow>
-              ) : (
-                children
-              )}
-            </View>
-          </RNHostView>
-        </ContextMenu.Trigger>
-      </ContextMenu>
-    </Host>
+    <Link href={`/work/${item.id}` as never} asChild>
+      <Link.Trigger>
+        <View style={{ width }}>
+          {swipe ? (
+            <SwipeRow
+              leading={[
+                item.status === 'done'
+                  ? { label: 'Reopen', icon: 'arrow.uturn.backward', onPress: () => end('todo') }
+                  : { label: 'Done', icon: 'checkmark', onPress: () => end('done') },
+              ]}
+              trailing={[{ label: 'Schedule', icon: 'calendar', onPress: onSchedule }]}
+            >
+              {children}
+            </SwipeRow>
+          ) : (
+            children
+          )}
+        </View>
+      </Link.Trigger>
+      <Link.Menu>
+        <Link.Menu title="Move to" icon="arrow.right.circle">
+          {/* Only agents propose, so nothing moves into Proposed. Moving a proposal out of it approves it. */}
+          {WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed').map((status) => (
+            <Link.MenuAction key={status} onPress={() => end(status)}>
+              {WORK_STATUS_LABELS[status]}
+            </Link.MenuAction>
+          ))}
+        </Link.Menu>
+        <Link.MenuAction icon="arrow.up.to.line" onPress={() => top(item.status)}>Move to top</Link.MenuAction>
+        <Link.MenuAction icon="arrow.down.to.line" onPress={() => end(item.status)}>Move to bottom</Link.MenuAction>
+        <Link.MenuAction icon="calendar" onPress={onSchedule}>Schedule</Link.MenuAction>
+      </Link.Menu>
+    </Link>
   )
 }

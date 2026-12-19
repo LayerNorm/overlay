@@ -44,6 +44,8 @@ interface Props {
   onAction: (request: NativeTranscriptActionRequest) => Promise<NativeTranscriptActionResult>
   onReady: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>) => void | Promise<void>
   onPage?: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>, request: TranscriptPageRequest) => Promise<void>
+  /** A downward drag on the transcript: the app closes the keyboard, as in Messages. */
+  onDragDown?: () => Promise<void>
   dom?: DOMProps
 }
 
@@ -429,7 +431,7 @@ function NativeMediaRows({
   onReply: (result?: NativeTranscriptPresentationMediaResult) => void
 }) {
   if (!media.results.length) {
-    return <div className="flex items-center justify-between gap-2" data-native-media-empty="true"><span className="text-sm text-(--muted)">No media results available</span>{canReply ? <NativeMediaReplyButton label="Reply to prompt" onReply={() => onReply()} /> : null}</div>
+    return <div className="flex items-center justify-between gap-2" data-native-media-empty="true"><span className="text-sm text-(--muted)">This couldn’t be created. Try again.</span>{canReply ? <NativeMediaReplyButton label="Reply to prompt" onReply={() => onReply()} /> : null}</div>
   }
   return (
     <div className="space-y-3" aria-label="Media results">
@@ -533,12 +535,15 @@ export default function NativeSharedTranscript(props: Props) {
   return <ScopedNativeSharedTranscript key={key} {...props} />
 }
 
-function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: Props) {
+function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage, onDragDown }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const scrollerRef = useRef<Scroller | null>(null)
   const processedIntents = useRef<string[]>([])
   const pointerDrag = useRef<{ id: number; y: number; fired: boolean } | null>(null)
-  const touchScrollStart = useRef<{ x: number; y: number; rearmed: boolean } | null>(null)
+  const touchScrollStart = useRef<{ x: number; y: number; rearmed: boolean; dismissed?: boolean } | null>(null)
+  // A ref, so a new bridge copy of the callback never restarts the touch handlers.
+  const dragDownRef = useRef(onDragDown)
+  dragDownRef.current = onDragDown
   const suppressFollowOnScrollRef = useRef(false)
   const scrollPosition = useRef(0)
   const place = useRef<ReadingPlace | null>(null)
@@ -1123,6 +1128,10 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage }: P
     const deltaY = touch.clientY - start.y
     suppressFollowOnScrollRef.current = false
     if (deltaY > 8 && Math.abs(deltaY) >= Math.abs(deltaX)) {
+      if (deltaY > 24 && !start.dismissed) {
+        start.dismissed = true
+        void dragDownRef.current?.()
+      }
       const hold = pendingTextSelectionHold.current
       if (hold?.scopeKey === scopeKey) hold.awayIntent = true
       pauseLatestFollow()

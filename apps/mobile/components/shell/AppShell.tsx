@@ -7,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useTheme } from '../../hooks/useTheme'
 import { mobileEntryState } from '../../lib/mobileEntryState'
+import { useCreateWorkspace } from '../../hooks/useCreateWorkspace'
 import { BootScreen, OfflineBanner, WorkspaceGate } from './EntryScreens'
 import { Button, T } from './primitives'
 
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme } = useTheme()
   const { isAuthenticated, isLoading: authLoading, signOut } = useAuth()
   const workspace = useWorkspace()
+  const { creating, promptCreate } = useCreateWorkspace()
   const insets = useSafeAreaInsets()
   const network = useNetInfo()
   const offline = network.isConnected === false || network.isInternetReachable === false
@@ -72,7 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Button>
       </View>
     ) : entry === 'workspace-required' && !accountAccess ? (
-      <WorkspaceGate theme={theme} onSignOut={doSignOut} onAccount={() => router.push('/settings?section=account')} />
+      <WorkspaceGate theme={theme} creating={creating} onCreate={promptCreate} onSignOut={doSignOut} onAccount={() => router.push('/settings?section=account')} />
     ) : null
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>

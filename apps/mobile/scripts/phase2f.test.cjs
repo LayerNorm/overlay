@@ -452,6 +452,11 @@ function views(h) {
     '../knowledge/ResourceViews': { ResourceState: 'State' },
     '../shell/AgentAvatar': { AgentAvatar: 'AgentAvatar' },
     '../identity/IdentityAvatar': { MemberAvatar: 'MemberAvatar' },
+    '../identity/ProviderLogo': { ProviderLogo: 'ProviderLogo' },
+    '../../../../src/shared/ai/gateway/subscription-providers': {
+      SUBSCRIPTION_PROVIDERS: [{ id: 'codex', label: 'ChatGPT/Codex' }, { id: 'devin', label: 'Devin' }],
+      byokPresetLogo: () => undefined,
+    },
     '../ui/Skeleton': { GroupedListSkeleton: 'GroupedListSkeleton' },
     './SettingsPrompts': { PushPrePrompt: 'PushPrePrompt' },
     '../../lib/nativeControls': { useSwitchTint: () => [] },
@@ -497,6 +502,29 @@ test('Settings views cover all ten pages, empty/error states and billing has no 
     false,
   )
   assert.doesNotMatch(JSON.stringify(billing), /checkout|portal|purchase|Manage on/)
+  // Connections show the provider's logo, the provider as the title and the account beneath it.
+  const models = h.render(SettingsView, {
+    ...props,
+    page: 'models',
+    data: {
+      providers: [
+        { _id: 'a', displayName: 'me@example.com', status: 'active', authKind: 'subscription', subscriptionProvider: 'codex', providerId: 'subscription:codex' },
+        { _id: 'b', displayName: 'Devin', status: 'error', authKind: 'subscription', subscriptionProvider: 'devin', providerId: 'subscription:devin' },
+        { _id: 'c', displayName: 'Work key', status: 'active', authKind: 'api_key', providerId: 'openai' },
+      ],
+    },
+  })
+  const rendered = nodes(models)
+    .filter((node) => typeof node.type === 'function' && node.type.name === 'ConnectionRow')
+    .flatMap((node) => nodes(node.type(node.props)))
+  const logos = rendered.filter((node) => node.type === 'ProviderLogo').map((node) => node.props.provider)
+  assert.deepEqual(logos, ['codex', 'devin', 'openai'])
+  const rows = text(rendered)
+  assert.match(rows, /ChatGPT\/Codex/)
+  assert.match(rows, /me@example\.com/)
+  assert.match(rows, /"Error"/)
+  assert.doesNotMatch(rows, /"Active"/)
+  assert.equal(rendered.some((node) => node.props.systemName === 'bolt' || node.props.systemName === 'key'), false)
 })
 const swiftUi = new Proxy({}, { get: (_, key) => key })
 const swiftModifiers = new Proxy({}, { get: (_, key) => (...args) => ({ modifier: key, args }) })

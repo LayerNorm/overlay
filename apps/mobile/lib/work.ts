@@ -1,8 +1,25 @@
 import type { CreateWorkItemRequest, WorkItem, WorkPerson } from '@overlay/app-core'
 import { validateWorkDates, validateWorkTitle, WORK_LIMITS } from '../../../src/shared/work/status'
 
+import { assignedToViewer, needsViewer, type WorkViewer } from '../../../src/shared/work/query'
+
 export { filterWork, groupByStatus } from '../../../src/shared/work/query'
 export type { WorkFilter } from '../../../src/shared/work/query'
+
+/**
+ * iPhone shows two filters, not web's three: Needs you folds in what web's
+ * "Assigned to me" lists, as long as the task is still open.
+ */
+export type MobileWorkFilter = 'needs-you' | 'all'
+
+export function needsYouOnMobile(item: WorkItem, viewer: WorkViewer): boolean {
+  if (needsViewer(item, viewer)) return true
+  return item.archivedAt === null && item.status !== 'done' && assignedToViewer(item, viewer)
+}
+
+export function filterMobileWork(items: readonly WorkItem[], filter: MobileWorkFilter, viewer: WorkViewer): WorkItem[] {
+  return filter === 'all' ? [...items] : items.filter((item) => needsYouOnMobile(item, viewer))
+}
 export { WORK_STATUS_LABELS, WORK_STATUSES } from '../../../src/shared/work/status'
 export { formatWorkDate, toWorkDate, addDays } from '../../../src/shared/work/dates'
 export {

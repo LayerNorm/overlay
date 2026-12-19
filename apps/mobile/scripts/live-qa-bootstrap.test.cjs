@@ -60,6 +60,7 @@ function session() {
       getAppBootstrap: options => { calls.push(options); const request = pending(); requests.push(request); return request.promise },
     },
     '../services/settingsService': { DEFAULT_UI_SETTINGS: {}, subscribeUiSettings: () => () => {}, loadCachedUiSettings: async () => null, persistUiSettings: async () => {} },
+    '../services/appApi': { getRequestWorkspaceId: () => null },
   })
   return { calls, requests, user: next => { user = next }, loading: value => { authLoading = value }, render: () => hook.render(() => api.AppSessionProvider({ children: 'shell' })).props.value }
 }
@@ -74,7 +75,7 @@ test('initial bootstrap waits while stored authentication is hydrating and refre
   assert.equal(state.calls.length, 1)
 })
 
-test('cached bootstrap cannot open native shell; sign-in and workspace refresh each await fresh bootstrap', async () => {
+test('cached bootstrap cannot open native shell; a workspace refresh keeps the open shell while it fetches', async () => {
   const state = session()
   assert.equal(state.render().isInitialized, false)
   assert.equal(state.calls.length, 1)
@@ -86,7 +87,9 @@ test('cached bootstrap cannot open native shell; sign-in and workspace refresh e
   assert.equal(state.calls.length, 1)
   const refresh = value.refresh({ forceRefresh: true })
   value = state.render()
-  assert.equal(value.isInitialized, false)
+  // Tearing the shell down here remounted every screen on a workspace switch, so nothing appeared to load.
+  assert.equal(value.isInitialized, true)
+  assert.equal(value.isRefreshing, true)
   assert.equal(state.calls.length, 2)
   state.requests[1].resolve({ user: { id: 'native-user' }, uiSettings: {} })
   await refresh
@@ -156,6 +159,7 @@ test('session gate hides query children while bootstrapping and retains Retry an
     '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, signOut: async () => calls.push('sign-out') }) },
     '../../contexts/AppSessionContext': { useAppSession: () => ({ isInitialized: initialized, error, refresh: async options => calls.push(options.forceRefresh) }) },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
+    '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
     './primitives': { Button: 'Button', T: 'Text' },
     './EntryScreens': { WorkspaceGate: 'WorkspaceGate' },
   })

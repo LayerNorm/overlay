@@ -25,6 +25,7 @@ import {
 } from '@overlay/app-core'
 import { useAuth } from './AuthContext'
 import { isWorkspaceSetupRequired } from '../services/workspaceSetup'
+import { getRequestWorkspaceId } from '../services/appApi'
 import {
   clearBootstrapCache,
   getAppBootstrap,
@@ -63,6 +64,8 @@ type AppSessionContextValue = {
   workspaceSetupRequired: boolean
   isRefreshing: boolean
   error: string | null
+  /** The workspace the current plan, models and settings were loaded for. */
+  bootstrapWorkspaceId: string | null
   refresh: (options?: { forceRefresh?: boolean }) => Promise<void>
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
 }
@@ -103,6 +106,7 @@ export function AppSessionProvider({
   const refreshGeneration = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [workspaceSetupRequired, setWorkspaceSetupRequired] = useState(false)
+  const [bootstrapWorkspaceId, setBootstrapWorkspaceId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -139,17 +143,20 @@ export function AppSessionProvider({
         return
       }
 
+      // The app stays mounted while a refresh runs (switching workspaces, after a purchase): only the first load for a
+      // person shows the loading gate. Clearing this here used to tear down every screen on each workspace switch.
       setIsRefreshing(true)
-      setInitializedUserId(null)
       setError(null)
       setWorkspaceSetupRequired(false)
       const generation = ++refreshGeneration.current
+      const requestedWorkspaceId = getRequestWorkspaceId()
 
       try {
         const next = await getAppBootstrap({
           forceRefresh: options.forceRefresh ?? true,
         })
         if (generation !== refreshGeneration.current) return
+        setBootstrapWorkspaceId(requestedWorkspaceId)
         await applyBootstrap(next)
         if (generation === refreshGeneration.current) setInitializedUserId(authUser?.id ?? null)
       } catch (nextError) {
@@ -246,12 +253,14 @@ export function AppSessionProvider({
       isRefreshing,
       isInitialized: isAuthenticated && initializedUserId === authUser?.id,
       workspaceSetupRequired,
+      bootstrapWorkspaceId,
       error,
       refresh,
       updateSettings: handleUpdateSettings,
     }),
     [
       workspaceSetupRequired,
+      bootstrapWorkspaceId,
       authLoading,
       authUser,
       bootstrap,

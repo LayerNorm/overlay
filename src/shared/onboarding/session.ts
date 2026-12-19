@@ -1,15 +1,22 @@
 import { z } from 'zod/v3'
+import {
+  ONBOARDING_HELP_AREA_NAMES,
+  type OnboardingEmployee,
+  type OnboardingProfile,
+  type OnboardingReply,
+  type OnboardingSession,
+  type OnboardingStep,
+} from '@overlay/app-core/onboarding'
 
-export const onboardingSteps = ['heard', 'name', 'about', 'team', 'website', 'daily', 'employees', 'connections', 'external', 'memories', 'teammates', 'task', 'complete'] as const
-export type OnboardingStep = typeof onboardingSteps[number]
-export type OnboardingProfile = { name: string; about: string; daily: string; team?: string; website?: string; heardFrom?: string }
-export type OnboardingEmployee = { name: string; role: string }
-export type OnboardingReply = {
-  message: string
-  employees?: OnboardingEmployee[]
-  suggestions?: string[]
-  mode: 'prepared' | 'live'
-}
+// The session shape and its question rules are shared with the iPhone app through @overlay/app-core.
+export {
+  onboardingSteps, onboardingThread, onboardingProfileSteps, onboardingChoices,
+  ONBOARDING_INTRO, ONBOARDING_INTRO_V4, ONBOARDING_HEARD_FROM, ONBOARDING_TEAM_CHOICES, ONBOARDING_ROLES, ONBOARDING_TEAMS,
+} from '@overlay/app-core/onboarding'
+export type {
+  OnboardingStep, OnboardingProfile, OnboardingEmployee, OnboardingReply, OnboardingWorkspaceContext,
+  OnboardingSession, OnboardingSessionResponse,
+} from '@overlay/app-core/onboarding'
 export const OnboardingWorkspaceContextSchema = z.object({
   workspaceName: z.string().min(1).max(200),
   personal: z.boolean(),
@@ -17,40 +24,7 @@ export const OnboardingWorkspaceContextSchema = z.object({
   inviterName: z.string().max(200).nullable(),
   billingContactName: z.string().max(200).nullable(),
 }).strict()
-export type OnboardingWorkspaceContext = z.infer<typeof OnboardingWorkspaceContextSchema>
 
-export type OnboardingSession = {
-  workspaceContext?: OnboardingWorkspaceContext
-  version: 1
-  /** 4: up to four questions, the first task, then a plan if the workspace needs one (see workspace-billing.md). */
-  flowVersion?: 2 | 3 | 4
-  member?: boolean
-  runId: string
-  revision: number
-  workspaceId: string
-  conversationId: string
-  agentId: string
-  agentPrincipalId: string
-  step: OnboardingStep
-  profile: OnboardingProfile
-  aiEnabled: boolean
-  reply: OnboardingReply
-  employees: OnboardingEmployee[]
-  suggestions: string[]
-  createdAgentIds: string[]
-  taskId?: string
-  taskDraft?: string
-  /** Flow 4: the chief the first task runs with (the personal chief when solo, else Overlay) and its thread. */
-  taskAgentId?: string
-  taskAgentPrincipalId?: string
-  taskConversationId?: string
-}
-export type OnboardingSessionResponse = {
-  completed: boolean
-  session: OnboardingSession | null
-  /** A new account's first setup on Overlay Desktop (internal/plans/DESKTOP_ONBOARDING_PLAN.md). */
-  desktopSetup?: boolean
-}
 /** Answers Overlay Desktop's setup collected before the conversation starts. */
 export const OnboardingPrefillSchema = z.object({
   name: z.string().trim().min(1).max(200),
@@ -73,21 +47,9 @@ export const OnboardingActionSchema = z.discriminatedUnion('action', [
 ])
 export type OnboardingAction = z.infer<typeof OnboardingActionSchema>
 
-export const ONBOARDING_INTRO = "Hi, I'm Overlay, your chief of staff. I'll run your AI employees and keep your work moving."
-
-export const ONBOARDING_INTRO_V4 = "Hi, I'm Overlay, your AI chief of staff. A few quick questions, then I'll get to work on something for you."
-export const ONBOARDING_HEARD_FROM = ['X', 'LinkedIn', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else'] as const
-export const ONBOARDING_TEAM_CHOICES = ['Just me', 'With a team'] as const
 /** The profile field each flow 4 question fills. */
 export function onboardingProfileKey(step: OnboardingStep): keyof OnboardingProfile {
   return step === 'heard' ? 'heardFrom' : step as keyof OnboardingProfile
-}
-
-/** The thread onboarding opens when it ends: the first task's once it has started, else the one setup ran in. */
-export function onboardingThread(session: OnboardingSession): { agentId: string; conversationId: string; scope: 'personal' | 'workspace' } {
-  if (!session.taskConversationId) return { agentId: session.agentId, conversationId: session.conversationId, scope: 'workspace' }
-  const agentId = session.taskAgentId ?? session.agentId
-  return { agentId, conversationId: session.taskConversationId, scope: agentId === session.agentId ? 'workspace' : 'personal' }
 }
 
 /** Solo people run their first task with their personal chief; teams (and invited members) with Overlay. */
@@ -95,8 +57,6 @@ export function onboardingSolo(session: Pick<OnboardingSession, 'member' | 'prof
   return !session.member && /^(just me|solo|on my own|by myself)[.!]?$/i.test(session.profile.team?.trim() ?? '')
 }
 
-export const ONBOARDING_ROLES = ['Founder or exec', 'Engineering', 'Product', 'Design', 'Marketing & sales', 'Operations'] as const
-export const ONBOARDING_TEAMS = ['Just me', 'A small team', 'A larger company'] as const
 /** Each help area maps to one suggested employee and one starter task, so the same answers always give the same setup. */
 export const ONBOARDING_HELP_AREAS = {
   'Research & summaries': { employee: { name: 'Scout', role: 'Researches questions and turns long reads into short, sourced briefs.' }, task: 'Research my top three competitors and write a one-page brief' },
@@ -105,7 +65,7 @@ export const ONBOARDING_HELP_AREAS = {
   'Writing & content': { employee: { name: 'Quill', role: 'Drafts docs, posts, and updates in your voice for review.' }, task: 'Draft an update on what I am working on' },
   'Coding & reviews': { employee: { name: 'Spec', role: 'Writes specs, reviews pull requests, and keeps docs current.' }, task: 'Write a spec for the next feature I am building' },
   'Reporting & analysis': { employee: { name: 'Ledger', role: 'Pulls numbers together into a clear weekly report.' }, task: 'Outline a weekly report for the numbers I track' },
-} as const satisfies Record<string, { employee: OnboardingEmployee; task: string }>
+} as const satisfies Record<typeof ONBOARDING_HELP_AREA_NAMES[number], { employee: OnboardingEmployee; task: string }>
 type HelpArea = keyof typeof ONBOARDING_HELP_AREAS
 const ROLE_HELP_DEFAULTS: Record<string, HelpArea[]> = {
   engineering: ['Coding & reviews', 'Research & summaries'],
@@ -187,22 +147,4 @@ function preparedOnboardingReplyV4(step: OnboardingStep, profile: OnboardingProf
     message: messages[step] ?? preparedOnboardingReply(step, profile).message, mode: 'prepared',
     ...(step === 'task' ? { suggestions: onboardingTasksFor(profile) } : {}),
   }
-}
-
-export function onboardingProfileSteps(session: Pick<OnboardingSession, 'flowVersion' | 'member'>): OnboardingStep[] {
-  if (session.flowVersion === 4) return session.member ? ['heard', 'name', 'about'] : ['heard', 'name', 'about', 'team']
-  if (session.flowVersion === 3) return session.member ? ['name', 'about', 'daily'] : ['name', 'about', 'team', 'daily']
-  return session.flowVersion === 2 && !session.member ? ['name', 'about', 'team', 'website', 'daily'] : ['name', 'about', 'daily']
-}
-
-export function onboardingChoices(session: Pick<OnboardingSession, 'step' | 'suggestions'> & { flowVersion?: OnboardingSession['flowVersion'] }): { id: string; label: string }[] {
-  const choices: Partial<Record<OnboardingStep, readonly string[]>> = {
-    heard: ONBOARDING_HEARD_FROM,
-    about: ONBOARDING_ROLES,
-    team: session.flowVersion === 4 ? ONBOARDING_TEAM_CHOICES : ONBOARDING_TEAMS,
-    website: ["I'll add it later", "I don't have one"],
-    daily: Object.keys(ONBOARDING_HELP_AREAS),
-    task: session.suggestions,
-  }
-  return (choices[session.step] ?? []).map((label, index) => ({ id: `${session.step}:${index}`, label }))
 }

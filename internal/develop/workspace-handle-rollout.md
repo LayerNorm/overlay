@@ -39,6 +39,8 @@ Run these production commands only from clean canonical `main` with explicitly s
 
 ## Enable and rollback
 
+Workspace creation always sends `handleExplicit` and `handleSuffixes`, whatever the flag. Without them the backend treated an address made from the name as typed and failed with `WORKSPACE_HANDLE_ALREADY_EXISTS` when another workspace had it, instead of adding a suffix. The backend claims the address either way, so this turns on no new writes.
+
 Deploy the web resolver/routing before enabling `OVERLAY_WORKSPACE_HANDLE_WRITES_ENABLED=true`. New web code works with the additive backend while the flag remains false; old web code continues using workspace IDs and ordinary workspace APIs. Enable the environment flag only after the full scan is ready and verified.
 
 On rollback, disable handle writes in the web environment, but keep the additive schema, resolver, and all registry claims. Do not release aliases or revert the registry migration: already-shared `/w/:handle` links must continue resolving safely. No production migration or deployment is part of this change.

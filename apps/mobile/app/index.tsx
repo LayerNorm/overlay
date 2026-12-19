@@ -17,7 +17,7 @@ function destinationPath(
 export default function AppEntryScreen(): React.ReactElement | null {
   const router = useRouter()
   const { isAuthenticated, isLoading, user } = useAuth()
-  const { isLoading: workspaceLoading, workspaces, error } = useWorkspace()
+  const { isLoading: workspaceLoading, workspaces, error, activeWorkspaceId } = useWorkspace()
 
   useEffect(() => {
     if (isLoading) {
@@ -31,7 +31,7 @@ export default function AppEntryScreen(): React.ReactElement | null {
 
     if (workspaceLoading || error || !workspaces.length) return
     let cancelled = false
-    void Promise.all([loadMobilePreferences(), needsOnboarding(user.id)]).then(([preferences, onboard]) => {
+    void Promise.all([loadMobilePreferences(), needsOnboarding(user.id, activeWorkspaceId)]).then(([preferences, onboard]) => {
       if (cancelled) return
       if (onboard) {
         router.replace('/onboarding')
@@ -44,7 +44,7 @@ export default function AppEntryScreen(): React.ReactElement | null {
     return () => {
       cancelled = true
     }
-  }, [isAuthenticated, isLoading, router, user?.id, workspaceLoading, workspaces.length, error])
+  }, [isAuthenticated, isLoading, router, user?.id, workspaceLoading, workspaces.length, error, activeWorkspaceId])
 
   return null
 }

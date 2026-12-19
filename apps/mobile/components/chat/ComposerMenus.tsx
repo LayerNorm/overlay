@@ -14,7 +14,8 @@ function MenuChip({ symbol, count = 0, label, chipStyle, children }: { symbol: s
   const width = count > 0 ? 52 : 34
   return (
     <View accessibilityLabel={label} style={[chipStyle, { width, paddingHorizontal: 0, overflow: 'hidden', borderColor: count > 0 ? theme.text : theme.border }]}>
-      <Host style={{ width, height: 34 }} colorScheme={isDark ? 'dark' : 'light'}>
+      {/* Without this, SwiftUI lifts the icon away from the keyboard and it slides out of its circle while typing. */}
+      <Host style={{ width, height: 34 }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">
         <Menu
           label={
             count > 0 ? (

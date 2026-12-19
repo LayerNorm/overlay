@@ -144,7 +144,7 @@ export function FileContextMenu({
 }) {
   const { theme, isDark } = useTheme()
   return (
-    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'}>
+    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">
       <ContextMenu>
         <ContextMenu.Items>
           <MenuItems file={file} files={files} actions={actions} onOpen={onOpen} />

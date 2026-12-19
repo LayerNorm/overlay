@@ -330,6 +330,23 @@ test('web Needs you and Assigned to me semantics are reused, including reviewer 
   assert.equal(work.filterWork([], { ...options, filter: 'all' }).length, 0)
   assert.equal(work.filterWork(items, { query: '', filter: 'needs-you', viewer: null }).length, 0)
 })
+test('iPhone Needs you folds in open tasks assigned to or reviewed by the viewer', () => {
+  const viewer = { userId: 'viewer', principalId: 'principal' }
+  const items = [
+    item,
+    { ...item, id: 'mine', status: 'progress', assigneePrincipalId: 'principal', createdBy: 'someone' },
+    { ...item, id: 'reviewer', status: 'todo', createdBy: 'someone', reviewerUserId: 'viewer' },
+    { ...item, id: 'blocked', status: 'todo', blocked: true },
+    { ...item, id: 'mine-done', status: 'done', assigneePrincipalId: 'principal' },
+    { ...item, id: 'mine-archived', status: 'todo', assigneePrincipalId: 'principal', archivedAt: 1 },
+    { ...item, id: 'other', status: 'todo', createdBy: 'someone' },
+  ]
+  assert.deepEqual(
+    Array.from(work.filterMobileWork(items, 'needs-you', viewer), (value) => value.id),
+    ['task', 'mine', 'reviewer', 'blocked'],
+  )
+  assert.equal(work.filterMobileWork(items, 'all', viewer).length, items.length)
+})
 test('web status groups preserve rank order, no duplicate rows or invented blocked status', () => {
   const groups = work.groupByStatus([
     { ...item, id: 'b', rank: 'B' },

@@ -33,6 +33,7 @@ import { ChatActionsSheet } from './ChatActionsSheet'
 import { NewDirectMessageSheet } from './NewDirectMessageSheet'
 import { NewChannelSheet } from './NewChannelSheet'
 import { subscribeNotifications } from '../../services/collaborationService'
+import { AUTH_BASE_URL } from '../../services/appConfig'
 import { subscribeChats } from '../../services/chatStorage'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
@@ -321,10 +322,8 @@ function DrawerContent({
   const [unreadActivityCount, setUnreadActivityCount] = useState(0)
 
   useEffect(() => {
-    setUnreadByConversation({})
-    setUnreadActivityCount(0)
     if (!nativeReady || !activeWorkspaceId) return
-    return subscribeNotifications(items => {
+    const unsubscribe = subscribeNotifications(items => {
       const counts: Record<string, number> = {}
       for (const item of items) {
         if (item.readAt || !item.conversationId) continue
@@ -333,12 +332,21 @@ function DrawerContent({
       setUnreadByConversation(counts)
       setUnreadActivityCount(items.filter(item => !item.readAt).length)
     })
+    // Clear on the way out so another workspace never shows this one's counts.
+    return () => {
+      unsubscribe()
+      setUnreadByConversation({})
+      setUnreadActivityCount(0)
+    }
   }, [nativeReady, activeWorkspaceId])
 
   useEffect(() => {
-    setCollabChats([])
     if (!nativeReady || !activeWorkspaceId || chatFilter === 'personal') return
-    return subscribeChats(chatFilter, setCollabChats)
+    const unsubscribe = subscribeChats(chatFilter, setCollabChats)
+    return () => {
+      unsubscribe()
+      setCollabChats([])
+    }
   }, [nativeReady, activeWorkspaceId, chatFilter])
 
   const handleChatsChanged = useCallback(
@@ -498,7 +506,7 @@ function DrawerContent({
             activeOpacity={0.65}
             onPress={() => {
               closeDrawer()
-              void Linking.openURL('https://getoverlay.io')
+              void Linking.openURL(AUTH_BASE_URL)
             }}
           >
             <Feather name="globe" size={18} color={theme.muted} />

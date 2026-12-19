@@ -77,7 +77,7 @@ function RoomSheet({
     </HStack>
   )
   return (
-    <Host matchContents style={{ position: 'absolute' }} colorScheme={isDark ? 'dark' : 'light'}>
+    <Host matchContents style={{ position: 'absolute' }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">
       <BottomSheet isPresented={open} onIsPresentedChange={(presented) => { if (!presented) onClose() }}>
         <Group modifiers={[presentationDetents(['medium', 'large']), presentationDragIndicator('visible'), tint(theme.foreground)]}>
           <ConfirmationDialog
@@ -292,7 +292,7 @@ export function RoomConfirmDialog({ request, onClose }: { request: RoomConfirmat
   const { isDark } = useTheme()
   // The dialog points at its anchor, so keep the invisible anchor mid-screen.
   return (
-    <Host matchContents style={{ position: 'absolute', left: '50%', top: '42%' }} colorScheme={isDark ? 'dark' : 'light'}>
+    <Host matchContents style={{ position: 'absolute', left: '50%', top: '42%' }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">
       <ConfirmationDialog
         title={request?.title ?? ''}
         titleVisibility="visible"

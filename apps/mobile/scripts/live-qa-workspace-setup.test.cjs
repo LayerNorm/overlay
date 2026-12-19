@@ -32,6 +32,7 @@ test('session gate renders the approved WorkspaceGate only for setup-required se
     '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, signOut: async () => {} }) },
     '../../contexts/AppSessionContext': { useAppSession: () => session },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
+    '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
     './primitives': { Button: 'Button', T: 'T' }, './EntryScreens': { WorkspaceGate },
   })
   assert.equal(SessionGate({ children: 'app' }).type, WorkspaceGate)

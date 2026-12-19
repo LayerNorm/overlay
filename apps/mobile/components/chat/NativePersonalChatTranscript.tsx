@@ -549,6 +549,7 @@ function NativePersonalChatTranscriptScope({
         onAction={onAction}
         onReady={onReady}
         onPage={onPageRequest}
+        onDragDown={dismissKeyboard}
       />
       {!ready ? (
         <View pointerEvents="auto" style={[styles.cover, { backgroundColor: theme.background }]}>
@@ -565,6 +566,9 @@ function NativePersonalChatTranscriptScope({
     </View>
   )
 }
+
+/** Closes the keyboard when the reader drags the transcript down. */
+const dismissKeyboard = async () => { Keyboard.dismiss() }
 
 const styles = StyleSheet.create({
   surface: { flex: 1, minHeight: 0, overflow: 'hidden' },

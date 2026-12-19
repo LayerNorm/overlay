@@ -5,7 +5,6 @@ import { useConvexAuth, useMutation, useQuery } from 'convex/react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { api } from '../../convex/_generated/api'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
-import { useSavedPanelScope } from '@/hooks/use-panel-scope'
 
 export type AgentDirectory = {
   workspaceId: string | null
@@ -32,17 +31,15 @@ export function useAgentDirectory(options: { includeArchived?: boolean; enabled?
     canQuery ? { workspaceId: workspaceId!, ...(options.includeArchived ? { includeArchived: true } : {}) } : 'skip',
   )
   const ensureChiefs = useMutation(api.agents.directory.ensureChiefs)
-  // Personal (and its chief) is created the first time someone is in Personal mode; Workspace only needs Overlay.
-  // The remembered mode follows the URL's (see usePanelScopeState), so a shared Personal link counts too.
-  const includePersonal = useSavedPanelScope() === 'personal'
+  // Every member gets the workspace's Overlay agent and their own personal chief as soon as the workspace opens.
   useEffect(() => {
     if (!canQuery || !workspaceId) return
-    const key = `${workspaceId}:${includePersonal ? 'personal' : 'workspace'}`
+    const key = `${workspaceId}:personal`
     if (chiefsEnsured.has(key)) return
     chiefsEnsured.add(key)
-    void ensureChiefs({ workspaceId, ...(includePersonal ? { includePersonal: true } : {}) })
+    void ensureChiefs({ workspaceId, includePersonal: true })
       .catch(() => chiefsEnsured.delete(key))
-  }, [canQuery, ensureChiefs, includePersonal, workspaceId])
+  }, [canQuery, ensureChiefs, workspaceId])
 
   return directoryResult(workspaceId, canQuery, result)
 }

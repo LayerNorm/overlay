@@ -14,7 +14,7 @@ export function RowMenu({ actions, children }: { actions: RowAction[]; children:
   const { width } = useWindowDimensions()
   if (!actions.length) return <>{children}</>
   return (
-    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'}>
+    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">
       <ContextMenu>
         <ContextMenu.Items>
           {actions.map((action) => (

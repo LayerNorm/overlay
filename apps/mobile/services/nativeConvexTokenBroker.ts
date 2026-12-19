@@ -28,7 +28,11 @@ export function createNativeConvexTokenFetcher(
       let session = await dependencies.load()
       if (!dependencies.isCurrent() || session?.user.id !== userId) return null
       if (forceRefreshToken) {
-        const refreshed = await dependencies.refresh(session)
+        // A failed refresh (rate limit, flaky network) keeps live data working while the current token is still valid.
+        const refreshed = await dependencies.refresh(session).catch((error: unknown) => {
+          if (session && typeof session.expiresAt === 'number' && session.expiresAt > Date.now() + 30_000) return session
+          throw error
+        })
         const current = await dependencies.load()
         if (!dependencies.isCurrent() || current?.user.id !== userId || refreshed.user.id !== userId) return null
         await dependencies.save(refreshed, session)

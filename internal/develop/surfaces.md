@@ -195,10 +195,27 @@ In the desktop workspace, Command+T starts a thread with the active agent and Co
 
 Update the availability table in the root `README.md` when a surface is released or withdrawn.
 
-Mobile is a companion for workspaces that already exist (owner decision, 2026-11-27). It
-does not create workspaces, run the setup conversation or offer paid features: no plan
-picker, prices or checkout. A paid workspace keeps its entitlements on mobile, and people
-set up and pay on web or desktop. Accepting an invitation to an existing workspace is fine.
+Mobile can create a workspace (owner decision, 2026-12-18, replacing the 2026-11-27
+companion-only rule): Create workspace in the account sheet, and on the screen shown to
+someone with no workspace, calls `POST /api/v1/account/workspaces` and switches to the new
+workspace. Plans are sold through Apple In-App Purchase (below).
+
+iPhone runs the first-run setup natively (`apps/mobile/app/onboarding.tsx`,
+`components/onboarding/OnboardingSetup.tsx`) on the same server session as the web
+(`/api/v1/onboarding/session`), so setup started on one surface continues on the other. It
+opens when that session is not completed: at launch, and after creating a workspace. Setup is
+per person, so someone who already finished or skipped it elsewhere doesn't see it again in a
+new workspace; instead the new workspace's page opens with Get started (Choose a plan, Invite
+people) until it has a plan and other people. Account → Run setup again resets setup
+(`POST /api/v1/onboarding/reset`) and opens it. The phone asks the same questions and drafts the first task; a workspace without
+a plan subscribes through `AppStorePlansSheet`, a member asks an admin, and Start later finishes
+with the task saved. Steps from older web flows (agents, apps, memories, invitations) get a
+Continue. Finish sends `finish`; Skip calls `POST /api/v1/onboarding/complete`. Once setup is
+done, opening `/onboarding` replays the short intro instead. The question rules
+and session types live in `@overlay/app-core/onboarding` for both surfaces. Accepting an invitation to an existing workspace is fine.
+
+Work on iPhone has two filters, Needs you and Everything; its Needs you also covers open tasks
+assigned to you or that you review (web's separate "Assigned to me"). Owner request, 2026-12-18.
 
 Update this table when a feature lands on, or is removed from, any surface. "Web" means
 the desktop app too: it renders the web app, adding only the native rows marked below. The
@@ -223,10 +240,11 @@ open in a new tab there.
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
-| This Mac (local computer), private threads, first-run setup | Desktop only | No | Start and resume private threads with Desktop connected on macOS. Setup stays in Desktop. |
+| This Mac (local computer), private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected on macOS. Setup stays in Desktop. |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
-| Create a workspace, first-run setup conversation, plans and checkout | Yes | No (companion) | Yes (checkout in a new tab) |
+| Create a workspace | Yes | Yes | Yes |
+| First-run setup conversation, plans and checkout | Yes | Yes, native; plans through Apple In-App Purchase | Yes (checkout in a new tab) |
 
 The iPhone app sells the Personal and Teams plans through Apple In-App Purchase (Settings → Billing, Workspace → Billing, and the premium-model prompt), never web checkout or a link to it (App Review guideline 3.1.1). A workspace billed on the web shows its plan with no purchase or link; one billed by Apple hides web checkout, the portal and top-ups on the web.
 

@@ -1,48 +1,143 @@
-import { NativeSegmented } from '../navigation/NativeSegmented'
-/* eslint-disable @typescript-eslint/no-require-imports */
-import React, { useMemo, useRef, useState } from 'react'
-import { Image, Pressable, ScrollView, TextInput, View } from 'react-native'
-import { Check, Lock, ScanEye, Search, Sparkles, Star } from 'lucide-react-native'
+import React, { useMemo, useState } from 'react'
+import { Pressable, ScrollView, TextInput, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
+import { Image } from 'expo-image'
 import type { ChatModel, ImageModel, VideoModel } from '@overlay/app-core'
+import { DEFAULT_CURATED_CHAT_MODEL_IDS } from '../../../../packages/overlay-llm-gateway/src/model-sorting'
+import { canonicalLogoProvider, PROVIDER_MARKS } from '../../../../packages/overlay-ui/src/components/ui/provider-marks'
 import type { Theme } from '../../constants/theme'
-import { modelSections, type ModelItem } from '../../lib/chatModels'
+import { providerLabel, sortChatModels, type ModelItem } from '../../lib/chatModels'
+import { NativeSegmented } from '../navigation/NativeSegmented'
 import { T } from '../shell/primitives'
 
 export type ModelMode = 'text' | 'image' | 'video'
-const logos = {
-  openai: require('../../assets/model-logos/openai.png'), anthropic: require('../../assets/model-logos/anthropic.png'), google: require('../../assets/model-logos/google.png'), xai: require('../../assets/model-logos/xai.png'), deepseek: require('../../assets/model-logos/deepseek.png'), groq: require('../../assets/model-logos/groq.png'), nvidia: require('../../assets/model-logos/nvidia.png'), meta: require('../../assets/model-logos/meta.png'), mistral: require('../../assets/model-logos/mistral.png'), minimax: require('../../assets/model-logos/minimax-color.png'), moonshotai: require('../../assets/model-logos/moonshot.png'), zai: require('../../assets/model-logos/zai-actual.png'), alibaba: require('../../assets/model-logos/qwen.png'),
-}
-function ProviderLogo({ provider, theme }: { provider: string; theme: Theme }) {
-  const logo = logos[provider.replace('z-ai', 'zai') as keyof typeof logos]
-  return logo ? <Image source={logo} alt="" resizeMode="contain" style={{ width: 15, height: 15, tintColor: ['openai', 'anthropic', 'xai', 'moonshotai'].includes(provider) ? theme.foreground : undefined }} /> : <T style={{ color: theme.muted, fontSize: 11 }}>{provider.slice(0, 1).toUpperCase()}</T>
+const MODES = (['text', 'image', 'video'] as const).map((value) => ({ label: value[0].toUpperCase() + value.slice(1), value }))
+
+/** The same one-color provider marks as web's `ProviderLogo`, in the text color; an initial when there is no mark. */
+export function ProviderLogo({ provider, theme, size }: { provider: string; theme: Theme; size: number }) {
+  const mark = PROVIDER_MARKS[canonicalLogoProvider(provider)]
+  if (!mark) {
+    return <View style={{ width: size, height: size, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceMuted }}>
+      <T style={{ fontSize: Math.round(size * 0.62), fontWeight: '600', color: theme.foreground }}>{providerLabel(provider).charAt(0).toUpperCase()}</T>
+    </View>
+  }
+  return <Svg width={size} height={size} viewBox={mark.viewBox ?? '0 0 24 24'}>
+    {mark.paths.map((path, index) => <Path key={index} d={path.d} opacity={path.opacity} fill={theme.foreground as string} fillRule={mark.fillRule ?? 'evenodd'} />)}
+  </Svg>
 }
 
-export function ModelPicker({ theme, models, imageModels = [], videoModels = [], selectedId, favoriteIds, onFavorite, onSelect, onAuto, autoSelected = false, mode: initialMode = 'text', isLocked = () => false, fill = false }: { /** Fill the parent's height (inside a sheet) instead of a fixed 500pt list. */ fill?: boolean; theme: Theme; models: readonly ChatModel[]; imageModels?: readonly ImageModel[]; videoModels?: readonly VideoModel[]; selectedId?: string; favoriteIds: readonly string[]; onFavorite: (id: string) => void; onSelect: (mode: ModelMode, id: string) => void; onAuto: () => void; autoSelected?: boolean; mode?: ModelMode; isLocked?: (model: ModelItem) => boolean }) {
+function Symbol({ name, size, color }: { name: string; size: number; color: string }) {
+  return <Image alt="" source={`sf:${name}`} style={{ width: size, height: size }} contentFit="contain" tintColor={color} />
+}
+
+type Section = { id: string; label: string; provider?: string; models: ModelItem[] }
+
+/** The same groups as web's `groupModelsByProvider`: Recommended, Favorites, then one per provider by its best model. */
+export function pickerSections(models: readonly ModelItem[], favoriteIds: readonly string[], recommendedIds: readonly string[]): Section[] {
+  const ordered = sortChatModels(models)
+  const recommended = new Set(recommendedIds)
+  const favorites = new Set(favoriteIds)
+  const sections: Section[] = [
+    { id: 'recommended', label: 'Recommended', models: ordered.filter(model => recommended.has(model.id)) },
+    { id: 'favorites', label: 'Favorites', models: ordered.filter(model => favorites.has(model.id)) },
+  ]
+  for (const model of ordered) {
+    const id = `provider:${model.provider}`
+    const existing = sections.find(section => section.id === id)
+    if (existing) existing.models.push(model)
+    else sections.push({ id, label: providerLabel(model.provider), provider: model.provider, models: [model] })
+  }
+  return sections
+}
+
+/**
+ * The model menu, laid out like web's `ModelSelector`: Text / Image / Video,
+ * a search field, then a rail (Recommended, Favorites, one logo per provider)
+ * beside the chosen group's models. Plain React Native rows, so it opens at once.
+ */
+export function ModelPicker({ theme, models, imageModels = [], videoModels = [], selectedId, favoriteIds, onFavorite, onSelect, onAuto, autoSelected = false, mode: initialMode = 'text', isLocked = () => false, fill = false }: { /** Fill the parent's height (inside a sheet) instead of a fixed-height list. */ fill?: boolean; theme: Theme; models: readonly ChatModel[]; imageModels?: readonly ImageModel[]; videoModels?: readonly VideoModel[]; selectedId?: string; favoriteIds: readonly string[]; onFavorite: (id: string) => void; onSelect: (mode: ModelMode, id: string) => void; onAuto: () => void; autoSelected?: boolean; mode?: ModelMode; isLocked?: (model: ModelItem) => boolean }) {
   const [mode, setMode] = useState(initialMode)
   const [query, setQuery] = useState('')
-  const scroll = useRef<ScrollView>(null)
-  const positions = useRef<Record<string, number>>({})
+  const [chosen, setChosen] = useState<string | null>(null)
   const catalog: readonly ModelItem[] = mode === 'text' ? models : mode === 'image' ? imageModels : videoModels
-  const sections = useMemo(() => modelSections(catalog, favoriteIds, query), [catalog, favoriteIds, query])
-  return <View style={{ gap: 14, ...(fill ? { flex: 1 } : null) }}>
-    <NativeSegmented value={mode} onChange={(value) => { setMode(value); scroll.current?.scrollTo({ y: 0 }) }} options={(['text', 'image', 'video'] as const).map((value) => ({ label: value[0].toUpperCase() + value.slice(1), value }))} />
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.surfaceSubtle, paddingHorizontal: 12, borderRadius: 8 }}><Search size={15} color={theme.muted} /><TextInput accessibilityLabel="Search models" placeholder="Search models" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} style={{ flex: 1, paddingVertical: 11, color: theme.foreground, fontFamily: 'Geist', fontSize: 13 }} /></View>
-    {mode === 'text' ? <Pressable accessibilityRole="button" accessibilityLabel="Auto" disabled={!models.length} accessibilityState={{ selected: autoSelected, disabled: !models.length }} onPress={onAuto} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38, paddingHorizontal: 10 }}><Sparkles size={15} color={theme.muted} /><T style={{ flex: 1, color: theme.foreground, fontSize: 13 }}>Auto</T>{autoSelected ? <Check size={14} color={theme.foreground} /> : null}</Pressable> : null}
-    <View style={{ flexDirection: 'row', ...(fill ? { flex: 1 } : { height: 500 }) }}>
-      <ScrollView style={{ width: 38, flexGrow: 0, borderRightWidth: 1, borderRightColor: theme.border }}>{sections.map(section => <Pressable key={section.id} accessibilityRole="button" accessibilityLabel={`Jump to ${section.label}`} onPress={() => scroll.current?.scrollTo({ y: positions.current[section.id] ?? 0, animated: true })} style={{ height: 40, alignItems: 'center', justifyContent: 'center' }}>{section.provider ? <ProviderLogo provider={section.provider} theme={theme} /> : <Star size={15} color={theme.muted} />}</Pressable>)}</ScrollView>
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ paddingLeft: 12, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-        {!sections.length ? <T accessibilityRole="text" style={{ color: theme.muted, padding: 12 }}>{query ? 'No models found.' : 'No models available in this mode.'}</T> : null}
-        {sections.map(section => <View key={section.id} onLayout={event => { positions.current[section.id] = event.nativeEvent.layout.y }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10 }}>{section.provider ? <ProviderLogo provider={section.provider} theme={theme} /> : null}<T style={{ fontSize: 11, color: theme.muted }}>{section.label}</T></View>{section.models.map(model => {
-          const selected = selectedId === model.id && (mode !== 'text' || !autoSelected)
-          return <View key={model.id} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${favoriteIds.includes(model.id) ? 'Unfavorite' : 'Favorite'} ${model.name}`} accessibilityState={{ selected: favoriteIds.includes(model.id) }} hitSlop={6} onPress={() => onFavorite(model.id)} style={{ minHeight: 40, width: 24, justifyContent: 'center' }}><Star size={12} color={theme.muted} fill={favoriteIds.includes(model.id) ? theme.muted : 'none'} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={model.name} accessibilityState={{ selected }} onPress={() => onSelect(mode, model.id)} style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {selected ? <Check size={13} color={theme.foreground} /> : null}<T style={{ flex: 1, fontSize: 12, color: theme.foreground }}>{model.name}</T>{isLocked(model) ? <Lock size={12} color={theme.muted} /> : null}
-              {model.supportsVision ? <View style={{ backgroundColor: theme.surfaceSubtle, borderRadius: 3, padding: 3 }}><ScanEye size={11} color={theme.muted} accessibilityLabel="Vision" /></View> : null}
-              {model.supportsReasoning ? <View style={{ backgroundColor: theme.surfaceSubtle, borderRadius: 3, padding: 3 }}><Sparkles size={11} color={theme.muted} accessibilityLabel="Reasoning" /></View> : null}
+  const recommendedIds = useMemo(() => mode === 'text' ? DEFAULT_CURATED_CHAT_MODEL_IDS as readonly string[] : catalog.map(model => model.id), [catalog, mode])
+  const sections = useMemo(() => pickerSections(catalog, favoriteIds, recommendedIds), [catalog, favoriteIds, recommendedIds])
+  const selectedGroup = sections.find(section => section.provider && section.models.some(model => model.id === selectedId))
+  const current = sections.find(section => section.id === chosen)
+    ?? (sections[0].models.length ? sections[0] : selectedGroup ?? sections.find(section => section.models.length) ?? sections[0])
+  const needle = query.trim().toLowerCase()
+  const searching = needle.length > 0
+  const rows = searching
+    ? sortChatModels(catalog).filter(model => [model.name, model.id, providerLabel(model.provider)].some(value => value.toLowerCase().includes(needle)))
+    : current.models
+  const showAuto = mode === 'text' && models.length > 0 && (searching ? 'auto'.includes(needle) : current.id === 'recommended' || current.id === sections[0].id && !sections[0].models.length)
+  const rail = sections.filter(section => section.models.length || section.id === 'favorites')
+  const chooseMode = (next: ModelMode) => { setMode(next); setChosen(null); setQuery('') }
+
+  const row = (key: string, label: string, leading: React.ReactNode, selected: boolean, onPress: () => void, trailing?: React.ReactNode) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 4, borderRadius: 12, borderCurve: 'continuous', backgroundColor: pressed ? theme.surfaceMuted : selected ? theme.surfaceSubtle : 'transparent' })}
+    >
+      {leading}
+      <T numberOfLines={1} style={{ flex: 1, fontSize: 16, color: theme.foreground, fontWeight: selected ? '600' : '400' }}>{label}</T>
+      {trailing}
+    </Pressable>
+  )
+
+  return <View style={{ gap: 10, ...(fill ? { flex: 1 } : { height: 600 }) }}>
+    <NativeSegmented value={mode} onChange={chooseMode} options={MODES} />
+    <View style={{ height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
+      <Symbol name="magnifyingglass" size={15} color={theme.muted as string} />
+      {/* overlay:raw-control — the search field sits inside a filled pill, like web's model search. */}
+      <TextInput accessibilityLabel="Search models" placeholder="Search models" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" returnKeyType="search" style={{ flex: 1, height: 40, color: theme.foreground, fontSize: 16, fontFamily: 'Geist' }} />
+      {query ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={8} onPress={() => setQuery('')}><Symbol name="xmark.circle.fill" size={16} color={theme.muted as string} /></Pressable> : null}
+    </View>
+    <View style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 0 }}>
+      <ScrollView style={{ width: 44, flexGrow: 0 }} contentContainerStyle={{ gap: 4, paddingVertical: 2 }} showsVerticalScrollIndicator={false} accessibilityLabel="Model groups">
+        {rail.map(section => {
+          const active = !searching && section.id === current.id
+          return (
+            <Pressable
+              key={section.id}
+              accessibilityRole="button"
+              accessibilityLabel={section.label}
+              accessibilityState={{ selected: active }}
+              onPress={() => { setQuery(''); setChosen(section.id) }}
+              style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: active ? theme.surfaceMuted : pressed ? theme.surfaceSubtle : 'transparent' })}
+            >
+              {section.provider
+                ? <ProviderLogo provider={section.provider} theme={theme} size={20} />
+                : <Symbol name={section.id === 'recommended' ? 'square.grid.2x2' : 'star.fill'} size={section.id === 'recommended' ? 18 : 16} color={(active ? theme.foreground : theme.muted) as string} />}
             </Pressable>
-          </View>
-        })}</View>)}
+          )
+        })}
+      </ScrollView>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <T style={{ fontSize: 13, color: theme.muted, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 }}>{searching ? 'Results' : current.label}</T>
+        {showAuto ? row('auto', 'Auto', <Symbol name="sparkles" size={18} color={theme.foreground as string} />, autoSelected, onAuto, autoSelected ? <View style={{ width: 24, alignItems: 'center' }}><Symbol name="checkmark" size={15} color={theme.foreground as string} /></View> : null) : null}
+        {rows.map(model => {
+          const selected = selectedId === model.id && (mode !== 'text' || !autoSelected)
+          const favorite = favoriteIds.includes(model.id)
+          const locked = !selected && isLocked(model)
+          return row(`${current.id}:${model.id}`, model.name, <ProviderLogo provider={model.provider} theme={theme} size={20} />, selected, () => onSelect(mode, model.id), <>
+            <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `Remove ${model.name} from favorites` : `Add ${model.name} to favorites`} hitSlop={6} onPress={() => onFavorite(model.id)} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+              <Symbol name={favorite ? 'star.fill' : 'star'} size={15} color={(favorite ? theme.foreground : theme.mutedLight) as string} />
+            </Pressable>
+            <View style={{ width: 24, alignItems: 'center' }}>
+              {selected ? <Symbol name="checkmark" size={15} color={theme.foreground as string} /> : locked ? <Symbol name="lock.fill" size={13} color={theme.muted as string} /> : null}
+            </View>
+          </>)
+        })}
+        {!rows.length && !showAuto ? (
+          <T style={{ fontSize: 15, color: theme.muted, paddingHorizontal: 12, paddingVertical: 16 }}>
+            {searching ? 'No models match.' : current.id === 'favorites' ? 'Tap the star on a model to keep it here.' : 'No models available in this mode.'}
+          </T>
+        ) : null}
       </ScrollView>
     </View>
   </View>

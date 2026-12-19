@@ -58,20 +58,30 @@ test('model ordering follows shared web quality rather than names or provider al
   assert.equal(resolveAutoModel([], 'missing'), undefined)
 })
 
-test('picker pins Auto, exposes mode tabs, supported chips only and independent favorite actions', () => {
-  const { ModelPicker } = load('components/chat/ModelPicker.tsx', ui)
-  const calls = [], props = { theme: {}, models: [{ id: 'm', name: 'Plain', provider: 'openai' }], favoriteIds: [], onFavorite: id => calls.push(id), onSelect: (...args) => calls.push(args), onAuto: () => calls.push('auto') }
-  const tree = ModelPicker(props), all = nodes(tree)
+test('picker matches web: mode tabs, Recommended with Auto, rail of groups, star and check per row, locked rows', () => {
+  const states = []
+  const reactWithState = { ...react, useState: value => { states.push(value); return [value, () => {}] } }
+  const mocks = { ...ui, react: reactWithState, 'react-native-svg': { default: 'Svg', Path: 'Path' }, '../shell/primitives': { T: 'T' }, '../../../../packages/overlay-llm-gateway/src/model-sorting': { DEFAULT_CURATED_CHAT_MODEL_IDS: ['m'] } }
+  const { ModelPicker, pickerSections } = load('components/chat/ModelPicker.tsx', mocks)
+  const calls = [], props = { theme: {}, models: [{ id: 'm', name: 'Plain', provider: 'openai' }, { id: 'n', name: 'Paid', provider: 'google', cost: 2 }], favoriteIds: [], selectedId: 'm', onFavorite: id => calls.push(id), onSelect: (...args) => calls.push(args), onAuto: () => calls.push('auto'), isLocked: model => (model.cost ?? 0) > 0 }
+  assert.deepEqual(clean(pickerSections(props.models, ['n'], ['m']).map(section => [section.label, section.models.map(model => model.id)])), [['Recommended', ['m']], ['Favorites', ['n']], ['OpenAI', ['m']], ['Google', ['n']]])
+  const all = nodes(ModelPicker(props))
   assert.equal(JSON.stringify(all.find(node => node.type === 'NativeSegmented').props.options.map(option => option.value)), '["text","image","video"]')
-  assert.equal(all.filter(node => ['Vision', 'Reasoning'].includes(node.props.accessibilityLabel)).length, 0)
-  all.find(node => node.props.accessibilityLabel === 'Auto').props.onPress()
-  all.find(node => node.props.accessibilityLabel === 'Favorite Plain').props.onPress()
-  all.find(node => node.props.accessibilityLabel === 'Plain').props.onPress()
+  const buttons = all.filter(node => node.props?.accessibilityRole === 'button')
+  const byLabel = label => buttons.find(node => node.props.accessibilityLabel === label)
+  assert.deepEqual(clean(['Recommended', 'Favorites', 'OpenAI', 'Google'].map(label => Boolean(byLabel(label)))), [true, true, true, true])
+  byLabel('Auto').props.onPress()
+  byLabel('Add Plain to favorites').props.onPress()
+  byLabel('Plain').props.onPress()
   assert.deepEqual(calls, ['auto', 'm', ['text', 'm']])
-  const capable = nodes(ModelPicker({ ...props, models: [{ ...props.models[0], supportsVision: true, supportsReasoning: true }] }))
-  assert.equal(capable.filter(node => ['Vision', 'Reasoning'].includes(node.props.accessibilityLabel)).length, 2)
-  assert.match(texts(ModelPicker({ ...props, mode: 'image' })), /No models available/)
-  assert.match(texts(ModelPicker({ ...props, mode: 'video' })), /No models available/)
+  assert.ok(nodes(byLabel('Plain')).some(node => node.props?.name === 'checkmark'))
+  const google = nodes(ModelPicker(props)).find(node => node.props?.accessibilityLabel === 'Google')
+  assert.ok(google, 'Google group is on the rail')
+  for (const mode of ['image', 'video']) {
+    const empty = nodes(ModelPicker({ ...props, mode }))
+    assert.ok(empty.some(node => node.type === 'T' && texts(node).includes('No models available in this mode.')))
+  }
+  assert.ok(states.length > 0)
 })
 
 test('favorites tolerate corrupt/empty storage and discard non-string values', () => {

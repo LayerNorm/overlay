@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Alert } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { Button, Form, HStack, Host, Image, RNHostView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui'
-import { foregroundStyle, lineLimit, tint } from '@expo/ui/swift-ui/modifiers'
+import { foregroundStyle, lineLimit, listSectionSpacing, tint } from '@expo/ui/swift-ui/modifiers'
 import { useAccountIdentity } from '../hooks/useAccountIdentity'
 import { UserAvatar, WorkspaceLogo } from '../components/identity/IdentityAvatar'
 import { useAuth } from '../contexts/AuthContext'
@@ -10,6 +10,8 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAppSession } from '../contexts/AppSessionContext'
 import { useTheme } from '../hooks/useTheme'
 import { showShellExtensions } from '../lib/shellNavigation'
+import { useCreateWorkspace } from '../hooks/useCreateWorkspace'
+import { needsOnboarding, resetOnboarding } from '../services/onboardingService'
 
 /**
  * Account sheet (opened from the person button in every tab's header):
@@ -18,7 +20,7 @@ import { showShellExtensions } from '../lib/shellNavigation'
 export default function AccountSheet(): React.ReactElement {
   const router = useRouter()
   const { theme, isDark } = useTheme()
-  const { signOut } = useAuth()
+  const { signOut, user } = useAuth()
   const workspace = useWorkspace()
   const { bootstrap, isFeatureEnabled } = useAppSession()
   const [pendingId, setPendingId] = useState<string | null>(null)
@@ -45,6 +47,22 @@ export default function AccountSheet(): React.ReactElement {
       },
     ])
 
+  // A new workspace opens setup when the person hasn't done it yet, as it does on the web.
+  const { creating, promptCreate } = useCreateWorkspace((workspaceId) => {
+    if (router.canDismiss()) router.dismiss()
+    if (!user?.id) return
+    // Someone who has done setup still gets the new workspace's own first steps: plan, people, first task.
+    void needsOnboarding(user.id, workspaceId).then((needed) => router.push(needed ? '/onboarding' : '/workspace'))
+  })
+
+  const runSetupAgain = () => {
+    if (!user?.id) return
+    const userId = user.id
+    void resetOnboarding(userId)
+      .then(() => go('/onboarding'))
+      .catch(() => Alert.alert('Could not start setup', 'Please try again.'))
+  }
+
   const selectedWorkspace = pendingId ?? workspace.activeWorkspaceId ?? ''
   return (
     <>
@@ -52,7 +70,7 @@ export default function AccountSheet(): React.ReactElement {
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>
+        <Form modifiers={[tint(theme.foreground as string), listSectionSpacing('compact')]}>
           <Section>
             <Button onPress={() => go('/settings?section=account')}>
               <HStack spacing={12}>
@@ -77,9 +95,10 @@ export default function AccountSheet(): React.ReactElement {
                   onPress={() => {
                     if (item.id === workspace.activeWorkspaceId || workspace.isSwitching) return
                     setPendingId(item.id)
+                    // Close straight away: the app stays usable while the new workspace loads behind the sheet.
+                    if (router.canDismiss()) router.dismiss()
                     void workspace
                       .switchWorkspace(item.id)
-                      .then(() => { if (router.canDismiss()) router.dismiss() })
                       .catch(() => Alert.alert('Could not switch workspace', 'Check your connection and try again.'))
                       .finally(() => setPendingId(null))
                   }}
@@ -96,6 +115,7 @@ export default function AccountSheet(): React.ReactElement {
                   </HStack>
                 </Button>
               ))}
+              <Button onPress={promptCreate} systemImage="plus" label={creating ? 'Creating workspace…' : 'Create workspace'} />
               <Button onPress={() => go('/workspace')} systemImage="building.2" label="Manage workspace" />
             </Section>
           ) : null}
@@ -111,7 +131,7 @@ export default function AccountSheet(): React.ReactElement {
           </Section>
           <Section>
             <Button onPress={() => go('/settings')} systemImage="gearshape" label="Settings" />
-            <Button onPress={() => go('/onboarding')} systemImage="sparkles" label="See the intro" />
+            <Button onPress={runSetupAgain} systemImage="sparkles" label="Run setup again" />
           </Section>
           <Section>
             <Button role="destructive" onPress={confirmSignOut} label="Sign Out" />
