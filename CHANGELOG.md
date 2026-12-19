@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- A long reply in a thread on this computer now reads as one reply, with one "Worked for" and one Copy, instead of a finished-looking reply for each saved part.
 - The standalone CLI now lives in `apps/cli` and finds older replies in long conversations. Harbor runs the compiled executable directly.
 - Preview builds can recover after Stripe caches a full test webhook quota and a slot later becomes available.
 

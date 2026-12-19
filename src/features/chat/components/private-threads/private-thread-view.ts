@@ -69,9 +69,11 @@ export function createAnswerContinuation() {
 
 export type PrivateThreadRow = {
   key: string
-  message: UIMessage
-  /** Goes on from the reply above it: a long reply is saved as several messages but reads as one. */
-  continues: boolean
+  /**
+   * One message, or every message of one reply. A long reply is saved as several messages (the agent host saves each
+   * part of it as it goes), but it is one reply: one "Worked for", one copy button, working until the last part ends.
+   */
+  messages: UIMessage[]
 }
 
 /**
@@ -83,12 +85,51 @@ export function privateThreadWindowRows(
   pages: readonly UIMessage[], tail: readonly UIMessage[], options: { running: boolean; hasGap: boolean },
 ): { rows: PrivateThreadRow[]; gapBefore: number } {
   const older = pages.filter(message => message.role !== 'system').map(message => ({ key: message.id, message }))
-  const gapBefore = options.hasGap ? older.length : -1
-  const rows = [...older, ...privateThreadRows(tail, options.running)].map((row, index, all) => ({
-    ...row,
-    continues: index !== gapBefore && row.message.role === 'assistant' && all[index - 1]?.message.role === 'assistant',
-  }))
+  const rows: PrivateThreadRow[] = []
+  let gapBefore = -1
+  ;[...older, ...privateThreadRows(tail, options.running)].forEach(({ key, message }, index) => {
+    const atGap = options.hasGap && index === older.length
+    if (atGap) gapBefore = rows.length
+    const previous = rows.at(-1)
+    if (!atGap && continuesReply(previous?.messages, message)) previous!.messages.push(message)
+    else rows.push({ key, messages: [message] })
+  })
   return { rows, gapBefore }
+}
+
+/** Messages in order, each reply's messages together. */
+export function replyGroups(messages: readonly UIMessage[]): UIMessage[][] {
+  const groups: UIMessage[][] = []
+  for (const message of messages) {
+    if (message.role === 'system') continue
+    const previous = groups.at(-1)
+    if (continuesReply(previous, message)) previous!.push(message)
+    else groups.push([message])
+  }
+  return groups
+}
+
+function continuesReply(previous: readonly UIMessage[] | undefined, message: UIMessage): boolean {
+  return message.role === 'assistant' && previous?.[0]?.role === 'assistant'
+}
+
+const joined = new WeakMap<UIMessage, { pieces: readonly UIMessage[]; message: UIMessage }>()
+
+/**
+ * One reply's messages as one message, with the first one's id. The same object while no part changes, so a finished
+ * reply isn't laid out again on every update of the live one.
+ */
+export function joinedReply(pieces: readonly UIMessage[]): UIMessage {
+  const first = pieces[0]!
+  if (pieces.length === 1) return first
+  const last = pieces.at(-1)!
+  const saved = joined.get(last)
+  if (saved && saved.pieces.length === pieces.length && saved.pieces.every((piece, index) => piece === pieces[index])) {
+    return saved.message
+  }
+  const message = { ...first, parts: pieces.flatMap(piece => piece.parts) }
+  joined.set(last, { pieces: [...pieces], message })
+  return message
 }
 
 /**

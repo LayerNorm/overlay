@@ -8,6 +8,7 @@ import type { Id } from '../../../../../convex/_generated/dataModel'
 import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import type { ReplyAgent } from './PrivateThreadRows'
 import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
+import { joinedReply, replyGroups } from './private-thread-view'
 
 /**
  * The earlier part of a thread that moved between the cloud and the person's computer
@@ -49,10 +50,10 @@ function EarlierRows({ messages, agent, status, onLoad }: {
 }) {
   return (
     <div data-earlier-thread="" className="flex flex-col gap-4">
-      {messages.map((message, index) => (
+      {replyGroups(messages).map(joinedReply).map((message, index) => (
         <div key={`${message.id}:${index}`}>
           {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
-            <PrivateAgentMessage message={message} agent={agent} continues={messages[index - 1]?.role === 'assistant'}
+            <PrivateAgentMessage message={message} agent={agent}
               streaming={false} latest={false} onApprove={NOOP} onAnswer={NOOP} />
           )}
         </div>

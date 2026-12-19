@@ -36,7 +36,7 @@ import { SyncedThreadCopy } from './SyncedThreadCopy'
 import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
-import { createAnswerContinuation, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
+import { createAnswerContinuation, joinedReply, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
 import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
 import { privateThreadSearch } from './search-private-thread'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
@@ -226,15 +226,19 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
   }), [messages, owner.workspaceId, pages, running, threadId])
   const { rows, gapBefore } = privateThreadWindowRows(pages, messages, { running, hasGap })
   const shownRows = rows.map((row) => {
-    const rest = shortened.rest(row.message.id)
+    const more = row.messages.flatMap((message) => {
+      const rest = shortened.rest(message.id)
+      return rest ? [{ before: rest.before, node: (
+        <ShowMore key={message.id} bytes={rest.bytes} loading={shortened.loading === message.id}
+          onLoad={() => void shortened.loadMore(message.id)} />
+      ) }] : []
+    })
     return {
-      ...row,
-      message: shortened.view(row.message),
-      rest,
-      more: rest ? (
-        <ShowMore bytes={rest.bytes} loading={shortened.loading === row.message.id}
-          onLoad={() => void shortened.loadMore(row.message.id)} />
-      ) : null,
+      key: row.key,
+      ids: row.messages.map((message) => message.id),
+      message: joinedReply(row.messages.map((message) => shortened.view(message))),
+      before: more.filter((item) => item.before).map((item) => item.node),
+      after: more.filter((item) => !item.before).map((item) => item.node),
     }
   })
   const started = threadStarted(rows.length, thread)
@@ -345,13 +349,13 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                 )}
                 {hasOlder ? <LoadMessages label="earlier" loading={loading === 'older'} onLoad={() => load('older')} /> : null}
                 <NearbyRows scrollerRef={listRef}>
-                {shownRows.map(({ key, message, continues, rest, more }, index) => (
+                {shownRows.map(({ key, ids, message, before, after }, index) => (
                   <Fragment key={key}>
                     {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
-                    <PrivateRow message={message} keep={index >= rows.length - 2} highlighted={message.id === highlighted}>
-                      {rest?.before ? more : null}
+                    <PrivateRow message={message} ids={ids} keep={index >= rows.length - 2} highlighted={highlighted !== null && ids.includes(highlighted)}>
+                      {before}
                       {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
-                        <PrivateAgentMessage message={message} agent={agent} continues={continues}
+                        <PrivateAgentMessage message={message} agent={agent}
                           streaming={running && index === rows.length - 1}
                           latest={index === rows.length - 1}
                           onApprove={(id, approved) => { continuation.answered(); void addToolApprovalResponse({ id, approved }) }}
@@ -360,7 +364,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
                               void addToolOutput({ tool: 'harness_report_blocker', toolCallId, output: { answer } })
                             }} />
                       )}
-                      {rest?.before ? null : more}
+                      {after}
                     </PrivateRow>
                   </Fragment>
                 ))}

@@ -209,7 +209,9 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   become errors or denials. Otherwise a model refuses the thread, because a call has no result.
 - **Long replies are saved in parts.** A reply closes at the first step past 256 KB (or 4 MB of screenshots) and goes on
   in a new message, with its own `start` chunk and a fresh agent loop that continues from the same model messages. The page
-  shows the parts as one reply. This bounds what each step saves, what the page copies and what the loop keeps in
+  joins the parts into one row and one message (`privateThreadWindowRows`, `replyGroups`, `joinedReply`), so the reply has
+  one "Worked for", one Copy and keeps working until the last part ends. Rendering each part on its own settled every
+  earlier part mid-reply. The row keeps an anchor for each part's id, so search can still jump to it. This bounds what each step saves, what the page copies and what the loop keeps in
   memory. `useChat` reads one message from one stream, so `PrivateTurnStream` gives each part its own, and
   `continueReply` starts the next only once the last request is cleared. Starting sooner makes `useChat` abort that
   request, which would stop the turn.
