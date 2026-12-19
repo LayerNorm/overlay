@@ -28,6 +28,10 @@ const AGENTS: Record<AgentId, Agent> = {
   inbox: { name: 'Inbox', role: 'Your email', shape: 'pill', color: '#5f9ea0', scope: 'personal' },
 }
 
+
+let messageSeq = 0
+const nextId = () => String(++messageSeq)
+
 function Avatar({ id, size = 22, working = false }: { id: AgentId; size?: number; working?: boolean }) {
   const a = AGENTS[id]
   return a.isDefault ? <OverlayMark size={size} /> : <Creature size={size} shape={a.shape} color={a.color} animated={false} working={working} />
@@ -188,10 +192,10 @@ function App() {
     const mentioned = scopedAgents.filter(id => text.includes('@' + AGENTS[id].name))
     const newcomers = mentioned.filter(id => !team.includes(id))
     const now = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    const added: Msg[] = [{ id: 'x' + Date.now(), kind: 'user', time: now, text }]
-    newcomers.forEach(id => added.push({ id: 'j' + id + Date.now(), kind: 'system', icon: 'join', text: `${AGENTS[id].name} joined this thread` }))
+    const added: Msg[] = [{ id: 'x' + nextId(), kind: 'user', time: now, text }]
+    newcomers.forEach(id => added.push({ id: 'j' + id + nextId(), kind: 'system', icon: 'join', text: `${AGENTS[id].name} joined this thread` }))
     const responder = mentioned[0] ?? chief
-    added.push({ id: 'r' + Date.now(), kind: 'agent', author: responder, time: now, text: mentioned.length ? `On it. I’ll work on this here and post what I find in this thread.` : 'Got it. I’ll fold that into the plan and hand it to whoever owns it.' })
+    added.push({ id: 'r' + nextId(), kind: 'agent', author: responder, time: now, text: mentioned.length ? `On it. I’ll work on this here and post what I find in this thread.` : 'Got it. I’ll fold that into the plan and hand it to whoever owns it.' })
     setExtra(e => ({ ...e, [scope]: [...e[scope], ...added.map(msg => ({ at: day, msg }))] }))
     if (newcomers.length) setJoined(j => ({ ...j, [scope]: [...j[scope], ...newcomers] }))
     setDraft(''); setMentionOpen(false)
