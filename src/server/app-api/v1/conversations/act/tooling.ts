@@ -291,6 +291,7 @@ export async function prepareActTooling(params: {
         memoryOwnerId: params.memoryOwnerId,
         agentId: params.agentId,
         agentPrincipalId: params.agentPrincipalId,
+        callerModelId: params.effectiveModelId,
         sharedRoom: params.sharedRoom,
         ...(params.directRequestAt === undefined ? {} : { directRequestAt: params.directRequestAt }),
         ...(params.includedItemIds?.length ? { includedItemIds: params.includedItemIds } : {}),

@@ -563,7 +563,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('create_agent')) {
     tools.create_agent = tool({
       description:
-        'Create a new workspace agent after the user explicitly asks for one. Collect a name and what outcome the agent should own first. Leave modelId out unless the person names a model; the default is used.',
+        'Create a durable agent: when the person asks for one, or when recurring work needs a specialist and list_agents shows no agent that owns it. Give it a name, a description and instructions that state the outcome it owns. Leave modelId out unless the person names a model: it then runs on your own model. Leave visibility out to put it in your own scope.',
       inputSchema: z.object({
         name: z.string().min(1),
         description: z.string().optional(),

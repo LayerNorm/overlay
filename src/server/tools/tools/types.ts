@@ -59,6 +59,8 @@ export interface OverlayToolsOptions {
    * so this exists to attribute the work, not to authorize it.
    */
   agentId?: string
+  /** The model this turn runs on. Agents and automations an agent creates default to it. */
+  callerModelId?: string
   agentPrincipalId?: string
   /**
    * Set when the turn is in a room others can read (internal/develop/tool-catalog.md, "Rooms others can read"): searches return only what the

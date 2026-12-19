@@ -1,5 +1,8 @@
 import 'server-only'
 
+import { agentScope } from '@/shared/agents/agent-scope'
+import { DEFAULT_AGENT_TOOL_GROUP_IDS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
+
 import { randomUUID } from 'node:crypto'
 import type {
   WorkspaceAgentBundle,
@@ -151,6 +154,8 @@ export class WorkspaceAgentService {
     actorUserId: string
     workspaceId: string
     input: WorkspaceAgentCreateInput
+    /** The agent creating this one, from a server-authenticated tool call. Its agents share its model and scope. */
+    createdByAgentId?: string
   }): Promise<WorkspaceAgentDirectoryItem> {
     const access = await this.workspaces.resolveActiveWorkspace(args.actorUserId, args.workspaceId)
     // Workspace policy can restrict agent creation to owners and admins, and can
@@ -166,7 +171,13 @@ export class WorkspaceAgentService {
     const harness = args.input.harness ?? 'overlay'
     assertSupportedWorkspaceAgentHarness(harness)
     assertSupportedAgentConfiguration(modelId, harness)
-    await this.assertModelSelectable(modelId, args.actorUserId, access.workspace.id, normalizeVisibility(args.input.visibility))
+    const creator = args.createdByAgentId
+      ? await this.get({ actorUserId: args.actorUserId, workspaceId: access.workspace.id, agentId: args.createdByAgentId })
+      : undefined
+    // An agent's own agents work in its scope and run on its model, whatever that model is: the check is only that the
+    // person can use it. Agents that people create keep the rule that workspace agents use workspace models.
+    const visibility = args.input.visibility ?? (creator && agentScope(creator) === 'personal' ? 'creator' : undefined)
+    await this.assertModelSelectable(modelId, args.actorUserId, access.workspace.id, creator ? 'creator' : normalizeVisibility(visibility))
     assertValidOverlayPermissionMode(harness, args.input.permissionMode)
     await this.workspaces.assertAgentHarnessAllowed({
       actorUserId: args.actorUserId,
@@ -197,9 +208,11 @@ export class WorkspaceAgentService {
         ...(args.input.effort === undefined ? {} : { effort: required(args.input.effort, 'Effort', 200) }),
         avatarColor: color(args.input.avatarColor),
         avatarShape: shape(args.input.avatarShape),
-        allowedToolIds: unique(args.input.allowedToolIds ?? []),
+        allowedToolIds: args.input.allowedToolIds?.length || !creator
+          ? unique(args.input.allowedToolIds ?? [])
+          : toolIdsForEnabledGroups(new Set(DEFAULT_AGENT_TOOL_GROUP_IDS)),
         teamIds,
-        visibility: normalizeVisibility(args.input.visibility),
+        visibility: normalizeVisibility(visibility),
         createdByPrincipalId: access.principal.id,
         now: this.now(),
       })

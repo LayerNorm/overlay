@@ -48,6 +48,9 @@ export async function POST(_request: Request, context: AppApiRouteContext) {
         teamIds: strings(body.teamIds),
         visibility: visibility(body.visibility),
       },
+      // Only a tool call inside an agent's own turn (service auth) names the agent creating this one.
+      ...(context.auth.authType === 'service' && typeof (body as { createdByAgentId?: unknown }).createdByAgentId === 'string'
+        ? { createdByAgentId: (body as { createdByAgentId: string }).createdByAgentId } : {}),
     })
     return NextResponse.json({ agent }, { status: 201 })
   } catch (error) {

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { fallbackChatTitle } from '@/shared/chat/chat-title'
+import { agentScope, sameAgentScope } from '@/shared/agents/agent-scope'
 import { createHash } from 'node:crypto'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import {
@@ -46,6 +47,7 @@ export class AgentAskError extends Error {
  */
 const ACTIONABLE_REFUSAL_CODES = new Set([
   'agent_not_found',
+  'agent_other_scope',
   'agent_not_in_conversation',
   'not_found',
   'not_in_conversation',
@@ -168,8 +170,10 @@ export class AgentAskService {
   }
 
   async list(args: { actorUserId: string; workspaceId: string; callerAgentId?: string }) {
-    const directory = (await this.dependencies.directory(args.actorUserId, args.workspaceId))
-      .filter((agent) => !agent.archivedAt && agent.id !== args.callerAgentId)
+    const all = (await this.dependencies.directory(args.actorUserId, args.workspaceId)).filter((agent) => !agent.archivedAt)
+    const caller = args.callerAgentId ? all.find((agent) => agent.id === args.callerAgentId) : undefined
+    // An agent works with colleagues in its own scope: personal agents with personal agents, workspace with workspace.
+    const directory = all.filter((agent) => agent.id !== args.callerAgentId && (!caller || sameAgentScope(agent, caller)))
     const outside = directory.filter((agent) => agent.harness === 'mcp').map((agent) => agent.id)
     const availability = outside.length > 0 && this.dependencies.availability
       ? await this.dependencies.availability(args.workspaceId, outside).catch((_error) => new Map<string, 'online' | 'away' | 'paused'>())
@@ -206,6 +210,7 @@ export class AgentAskService {
     const target = this.findAgent(visible, args.target)
     if (!target) throw new AgentAskError(`No agent called "${args.target.trim()}" that you can ask. Use list_agents to see who is available.`, 404, 'agent_not_found')
     await this.refusePrivateTargetFromWorkspace(args, target)
+    this.refuseOtherScope(visible, args.caller, target)
     assertAssignmentContext(args, target)
     if (!args.caller) return await this.askAsPerson({ ...args, message, target })
 
@@ -317,6 +322,7 @@ export class AgentAskService {
     const targets = args.mentions.map((mention) => {
       const agent = this.findAgent(visible, mention)
       if (!agent) throw new AgentAskError(`No agent called "${mention.trim()}" that you can mention.`, 404, 'agent_not_found')
+      this.refuseOtherScope(visible, args.caller, agent)
       if (!inRoom.has(agent.principalId)) throw new AgentAskError(`${agent.name} is not in that conversation, so a mention would not reach them.`, 409, 'agent_not_in_conversation')
       return agent
     })
@@ -405,6 +411,14 @@ export class AgentAskService {
         HARNESS_DISPATCH_REQUIRED_CODE,
       )
     }
+  }
+
+  /** An agent asks and mentions only agents in its own scope; a person (no caller) may reach any agent they can see. */
+  private refuseOtherScope(visible: WorkspaceAgentDirectoryItem[], caller: Caller | undefined, target: WorkspaceAgentDirectoryItem) {
+    const asking = caller ? visible.find((agent) => agent.id === caller.agentId) : undefined
+    if (!asking || sameAgentScope(asking, target)) return
+    const scope = agentScope(asking) === 'personal' ? 'personal' : 'workspace'
+    throw new AgentAskError(`${target.name} works in the other scope. As a ${scope} agent you can only work with ${scope} agents; use list_agents to see them.`, 403, 'agent_other_scope')
   }
 
   private async visibleAgents(args: { actorUserId: string; workspaceId: string }) {

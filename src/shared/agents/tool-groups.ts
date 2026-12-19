@@ -195,6 +195,12 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
 ]
 
 /**
+ * Every agent works with its colleagues: these tools are added to each workspace agent's own grant at run time, whatever
+ * groups were saved. Creating and editing agents (`create_agent`, `update_agent`) stays with the Agents group.
+ */
+export const AGENT_COLLEAGUE_TOOL_IDS = ['list_agents', 'ask_agent', 'read_agent_reply', 'resolve_assignment', 'post_message'] as const
+
+/**
  * Capability groups are stored in `allowedToolIds` under a reserved id, since
  * that is the only field an agent definition has for its grant. The prefix
  * keeps them from ever colliding with a real overlay tool id.
