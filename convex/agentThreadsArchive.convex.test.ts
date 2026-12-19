@@ -84,15 +84,24 @@ describe('live agent thread activity', () => {
     expect(await read()).toEqual([{ conversationId, status: 'completed' }])
   })
 
-  test('excludes archived, deleted, automation-owned, and another user’s threads', async () => {
+  test('excludes archived, deleted, automation-owned threads, and shared threads the caller is not in', async () => {
     const t = await seed()
     const main = await t.resolveMain()
     const archived = await t.createThread('Archived')
     await t.setArchived(archived.conversationId, true)
-    for (const patch of [{ deletedAt: now }, { isAutomation: true }, { userId: 'someone-else' }]) {
+    for (const patch of [{ deletedAt: now }, { isAutomation: true }]) {
       const thread = await t.createThread('Hidden')
       await t.convex.run(ctx => ctx.db.patch(thread.conversationId as Id<'conversations'>, patch))
     }
+    // Someone else's thread the caller has left: listed as shared, but with no activity for them.
+    const left = await t.createThread('Left')
+    await t.convex.run(async ctx => {
+      const id = left.conversationId as Id<'conversations'>
+      await ctx.db.patch(id, { userId: 'someone-else' })
+      const participant = await ctx.db.query('conversationParticipants')
+        .withIndex('by_conversationId_principalId', q => q.eq('conversationId', id).eq('principalId', humanPrincipal)).unique()
+      await ctx.db.patch(participant!._id, { status: 'removed', removedAt: now })
+    })
     expect(await t.convex.withIdentity({ subject: userId }).query(api.agents.threads.activity, queryArgs))
       .toEqual([{ conversationId: main.conversationId, status: 'idle' }])
   })

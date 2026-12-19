@@ -1,4 +1,5 @@
 import type { Doc, Id } from '../_generated/dataModel'
+import { isSharedAgentThread } from '../lib/threadAgents'
 import type { MutationCtx } from '../_generated/server'
 import { internal } from '../_generated/api'
 import { assertNativeThreadWritable } from '../lib/nativeThreadCompatibility'
@@ -113,6 +114,8 @@ export async function branchAgentThread(ctx: MutationCtx, args: TurnArgs) {
     agentId: args.agentId,
     userId: args.userId,
     title: `${conversation.title.trim() || 'Thread'} branch`,
+    // A branch of a thread the workspace cannot read stays private: copying it never widens who reads the transcript.
+    ...(await isSharedAgentThread(ctx, conversation) ? {} : { privateToStarter: true as const }),
   })
   const now = Date.now()
   await copyBranchPage(ctx, {

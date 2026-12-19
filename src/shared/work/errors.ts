@@ -40,7 +40,7 @@ const WORK_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   comment_required: 'Write a comment first.',
   comment_too_long: 'That comment is too long.',
   thread: 'That thread is not available. Pick a thread you are in.',
-  thread_scope: 'Only a Personal task can continue in a thread. Leave the thread out, and a Workspace task starts its own thread.',
+  thread_scope: 'A Workspace task can only continue in a thread everyone in the workspace can read. Leave the thread out, and it starts its own thread.',
   thread_room: 'An agent can join that thread only if it is already in it. Leave the thread out to start a new one.',
   email_scope: 'A task that waits for your email stays Personal.',
   email_thread: 'A task that waits for your email can only continue in a thread that is yours alone.',

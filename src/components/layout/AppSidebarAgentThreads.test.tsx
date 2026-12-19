@@ -193,3 +193,16 @@ test('both kinds of local thread offer archive beside the device slot and keep w
     assert.match(html, /group-hover\/menu-sub-item:opacity-100/)
   }
 })
+
+test("someone else's shared thread shows who started it, and only a joined one offers archive", () => {
+  const html = render({
+    threads: [
+      { conversationId: 'c_read', title: 'Move billing webhooks', isMain: false, startedBy: { principalId: 'p_priya', displayName: 'Priya Shah' }, joined: false },
+      { conversationId: 'c_joined', title: 'App Store review', isMain: false, startedBy: { principalId: 'p_priya', displayName: 'Priya Shah' }, joined: true },
+      { conversationId: 'c_mine', title: 'Fix sign-in', isMain: true },
+    ],
+    automations: [],
+  } as unknown as WorkspaceAgentBundle)
+  assert.equal(html.match(/title="Started by Priya Shah"/g)?.length, 2)
+  assert.equal(html.match(/aria-label="Archive thread"/g)?.length, 2)
+})

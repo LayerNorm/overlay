@@ -2,6 +2,7 @@ import 'server-only'
 
 import type { WorkContext, WorkEvent, WorkItem, WorkPerson, WorkContextRef, WorkDoneWhen } from '@overlay/app-core'
 import { WORK_CONTEXT_TYPES, WORK_DATE_PATTERN, WORK_STATUSES, isWorkDate } from '@/shared/work/status'
+import { workErrorMessage } from '@/shared/work/errors'
 import { refusesRoomItem, roomCreateScope, roomListScope, ROOM_PERSONAL_ITEM_ERROR } from './room-scope'
 import { callInternalApi, callInternalApiGet, toolAuthBody } from './internal-api'
 import type { OverlayToolsOptions } from './types'
@@ -307,22 +308,27 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
     // A follow-up keeps its thread's context: it continues here unless the agent asks for a new thread.
     const followUp = input.assignee?.trim().toLowerCase() === 'self' || Boolean(input.startAt) || Boolean(startOnEmail)
     const scope = roomCreateScope(options, input.scope)
-    // Only a Personal task continues here: others can edit a Workspace task, so it never runs with this thread's history.
-    const threadId = options.conversationId && input.status !== 'proposed' && scope === 'personal' && (continueInThisThread ?? followUp)
+    const threadId = options.conversationId && input.status !== 'proposed' && (continueInThisThread ?? followUp)
       ? options.conversationId : undefined
     for (const key of ['startDate', 'dueDate', 'startAt'] as const) if (fields[key] === null) delete fields[key]
-    const response = await sendJson<{ item?: WorkItem }>(options, WORK_PATH, {
+    const create = (withThread: boolean) => sendJson<{ item?: WorkItem }>(options, WORK_PATH, {
       ...fields,
       title: input.title,
       scope,
       ...(input.status ? { status: input.status } : {}),
-      ...(threadId ? { threadId } : {}),
+      ...(threadId && withThread ? { threadId } : {}),
       ...(startOnEmail ? { startOnEmail } : {}),
       ...(input.status === 'proposed' ? {
         proposalReason: input.proposalReason,
         ...(options.conversationId ? { proposalConversationId: options.conversationId } : {}),
       } : {}),
     })
+    let response = await create(true)
+    // A Workspace task continues only in a thread everyone in the workspace can read. When this one is not, an implied
+    // follow-up starts its own thread instead; one the agent asked to keep here is refused.
+    if (!response.ok && threadId && continueInThisThread === undefined && response.error === workErrorMessage('thread_scope')) {
+      response = await create(false)
+    }
     if (!response.ok) return { success: false, error: response.error }
     const item = response.data.item
     return {

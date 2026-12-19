@@ -56,7 +56,7 @@ before a later schema contraction.
 
 Use the shared Copy action beneath sent text, including private messages and media prompts. Keep the generated result actions separate so the user can open a completed image or video in the side panel independently of the prompt.
 
-Agent threads are chats with one agent, not channels. Each agent reply shows the
+Agent threads are chats with an agent, with the chat actions below rather than a channel's. Each agent reply shows the
 same action row as a personal chat reply (`ExchangeActions`): copy, retry,
 delete, reply and branch. Like a chat reply, the row shows only while the
 reply is hovered or focused, and is absent while the reply streams. The member's own
@@ -245,3 +245,34 @@ Render the entire program in a keyboard-scrollable preview. Preserve indentation
 Each delivery has a distinct assistant turn in the original private agent DM. The visible receipt includes the outcome, a brief explanation, the proposed text when available and a link to the Gmail conversation. Quote external mail fields and reply text literally. Do not expose private reasoning or post into a shared thread.
 
 New agent keeps the creation request in the route until the dialog closes. Setup instructions configure the agent. Only an explicit send should submit a user prompt.
+
+## Shared agent threads
+
+A thread with a Workspace agent belongs to the workspace, like an impromptu channel. `isSharedAgentThread`
+(`convex/lib/threadAgents.ts`) is the one test: a `dm` with an `agentId` whose agent is Workspace-scoped, not deleted,
+not moved to a computer, not an automation thread and not `privateToStarter`. Personal agents' threads stay private.
+
+- **Reading.** Any active member reads a shared thread (`requireConversationRead`, the `readable` half of `canAccess`).
+  Room queries, search, reactions, pins and run steps use the read check; every mutation keeps the participant check.
+  A reader has no participant row, so no unread state, notifications or presence (`onlyReadsSharedThread` turns
+  `updateMyState` and `heartbeat` into no-ops).
+- **Agent turns.** A shared thread is a shared room even with one person in it (`conversationAudienceIsShared`,
+  `resolveSharedRoom`): no personal memories, files, skills or connected accounts, no shared browser tab, and what the
+  agent learns there is workspace knowledge.
+- **Search.** Members' chat search also reads the latest 20 threads of each Workspace agent they have not joined.
+- **Joining.** Sending joins (`joinSharedAgentThread`, from `insertCollaborationMessage`, `addParticipantFor` and the
+  message route's `joinSharedThread`), as a `member`, and records a `participant.joined` event. Leaving is
+  `removeParticipant` for yourself; you can still read and reply to rejoin.
+- **Listing.** `agents/threads:bundle` lists every member's threads for a Workspace agent, with `startedBy` (name and
+  photo) and `joined` on threads someone else started. The sidebar shows the starter's 16px photo and offers Archive
+  only on threads you are in. The main-thread marker and the agent's landing thread are always your own or joined.
+- **Replies.** A message that names nobody goes to the thread's agent, however many people are in it; naming only a
+  person addresses them, and no agent answers (`resolveMentionFirstInvocations`).
+- **Header and details.** Room state's `audience` drives the header line ("Everyone in <workspace>" with `UsersRound`,
+  or "Only you" with `Lock`), the "<name> started this thread. Reply to join it." note, and Leave thread in the menu.
+  People's messages show their name and photo (`RoomMessageItem` already does this for received rows).
+- **Delete.** Only the person who started the thread or a workspace owner or admin deletes it; rename stays with the
+  starter.
+- **Tasks.** A Workspace task continues only in a thread everyone can read (`openToWorkspace`: a shared agent thread or
+  a public Workspace channel); a Personal task's new thread is `privateToStarter`, so it stays private even with a
+  Workspace agent. An email task treats any open thread as one others can read (`threadHasOtherPeople`).

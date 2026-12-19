@@ -1,5 +1,5 @@
 import { initialAgentThreadTitle, isPlaceholderChatTitle } from '../../src/shared/chat/chat-title'
-import { ensureAgentInThread } from '../lib/threadAgents'
+import { ensureAgentInThread, isSharedAgentThread } from '../lib/threadAgents'
 import { hydrateRemoteMessages, hydrateRemoteMessage, prepareRemoteMessageText } from '../lib/remoteMessageText'
 import { insertPushNotification } from '../lib/mobilePush'
 import { v } from 'convex/values'
@@ -121,22 +121,45 @@ async function canAccess(
   const actor = await requireActor(ctx, args)
   const conversation = await ctx.db.get(args.conversationId)
   if (!conversation || conversation.deletedAt || conversation.workspaceId !== args.workspaceId) {
-    return { actor, allowed: false, conversation: null }
+    return { actor, allowed: false, readable: false, conversation: null }
   }
   if ((conversation.conversationType ?? 'personal') === 'personal') {
-    return { actor, allowed: conversation.userId === args.actorUserId, conversation }
+    const allowed = conversation.userId === args.actorUserId
+    return { actor, allowed, readable: allowed, conversation }
   }
   const participant = await ctx.db.query('conversationParticipants')
     .withIndex('by_conversationId_principalId', (q) => (
       q.eq('conversationId', args.conversationId).eq('principalId', actor.principalId)
     ))
     .unique()
+  const allowed = participant?.status === 'active'
   return {
     actor,
-    allowed: participant?.status === 'active',
+    allowed,
+    // A shared agent thread is readable by every active member; writing still needs a participant row (replying joins).
+    readable: allowed || await isSharedAgentThread(ctx, conversation),
     conversation,
     participant,
   }
+}
+
+/**
+ * Read access to a conversation: its participants, plus any active member for a shared agent thread. Use this for
+ * queries that show a room; mutations keep `requireConversationAccess`, which only participants pass.
+ */
+export async function requireConversationRead(
+  ctx: CollaborationCtx,
+  args: ActorProof & { conversationId: Id<'conversations'> },
+) {
+  const access = await canAccess(ctx, args)
+  if (!access.readable || !access.conversation) throw new Error('CONVERSATION_ACCESS_DENIED')
+  return access
+}
+
+/** Whether the actor reads a shared agent thread without being in it, so there is no read state or presence to keep. */
+export async function onlyReadsSharedThread(ctx: CollaborationCtx, args: ActorProof & { conversationId: Id<'conversations'> }) {
+  const access = await canAccess(ctx, args)
+  return access.readable && !access.allowed
 }
 
 export async function requireConversationAccess(
@@ -160,17 +183,18 @@ async function getMessageForThread(
   return hydrateRemoteMessage(ctx, message)
 }
 
-function participantView(
-  participant: Doc<'conversationParticipants'>,
+/** A person's (or agent's) name and photo as rooms show them. */
+function identityView(
   principal: Doc<'workspacePrincipals'>,
-  account?: Doc<'subscriptions'> | null,
+  account: Doc<'subscriptions'> | null | undefined,
+  workspaceId: string,
 ) {
   const providerName = [account?.firstName, account?.lastName].filter(Boolean).join(' ').trim()
     || account?.name
   const photoUrl = principal.type === 'human'
     ? principal.photoObjectKey
       ? versionedIdentityUrl(
-          `/api/v1/workspaces/${encodeURIComponent(participant.workspaceId)}/profile/photo?principalId=${encodeURIComponent(principal.principalId)}`,
+          `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/profile/photo?principalId=${encodeURIComponent(principal.principalId)}`,
           principal.photoObjectKey,
         )
       : account?.photoObjectKey
@@ -180,20 +204,42 @@ function participantView(
           )
         : account?.profilePictureUrl
     : undefined
+  const displayName = principal.type === 'human'
+    ? resolveIdentityDisplayName({
+        workspaceOverride: principal.displayNameOverride,
+        accountOverride: account?.displayNameOverride,
+        providerName,
+        legacyDisplayName: principal.displayName,
+        email: account?.email ?? principal.email,
+      })
+    : principal.displayName
+  return { displayName, ...(photoUrl ? { photoUrl } : {}) }
+}
+
+/** Who a principal is, by id: name and photo, or null when the principal is gone. For lists that name a person. */
+export async function principalIdentity(ctx: Pick<QueryCtx, 'db'>, args: { principalId: string; workspaceId: string }) {
+  const principal = await ctx.db.query('workspacePrincipals')
+    .withIndex('by_principalId', (q) => q.eq('principalId', args.principalId))
+    .unique()
+  if (!principal) return null
+  const account = principal.type === 'human' && principal.userId
+    ? await ctx.db.query('subscriptions').withIndex('by_userId', (q) => q.eq('userId', principal.userId!)).first()
+    : null
+  return { principalId: principal.principalId, ...identityView(principal, account, args.workspaceId) }
+}
+
+function participantView(
+  participant: Doc<'conversationParticipants'>,
+  principal: Doc<'workspacePrincipals'>,
+  account?: Doc<'subscriptions'> | null,
+) {
+  const { displayName, photoUrl } = identityView(principal, account, participant.workspaceId)
   return {
     conversationId: participant.conversationId,
     workspaceId: participant.workspaceId,
     principalId: participant.principalId,
     principalType: participant.principalType,
-    displayName: principal.type === 'human'
-      ? resolveIdentityDisplayName({
-          workspaceOverride: principal.displayNameOverride,
-          accountOverride: account?.displayNameOverride,
-          providerName,
-          legacyDisplayName: principal.displayName,
-          email: account?.email ?? principal.email,
-        })
-      : principal.displayName,
+    displayName,
     ...(photoUrl ? { photoUrl } : {}),
     email: principal.email,
     role: participant.role,
@@ -310,6 +356,23 @@ export async function otherParticipantPrincipalIds(
     .slice(0, limit)
     .map((row) => row.principalId)
 }
+
+/**
+ * Joins the caller to a shared agent thread they can read but are not in, right before they send to it. Returns whether
+ * they are a participant now. Any other room is left as it is.
+ */
+export const joinSharedThread = mutation({
+  args: {
+    actorUserId: v.string(),
+    conversationId: v.id('conversations'),
+    workspaceId: v.string(),
+    serverSecret: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await joinSharedAgentThread(ctx, args)
+    return (await canAccess(ctx, args)).allowed
+  },
+})
 
 export const getAccessibleConversation = query({
   args: {
@@ -483,7 +546,7 @@ export const listMessages = query({
     serverSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireConversationAccess(ctx, args)
+    await requireConversationRead(ctx, args)
     const limit = Math.max(1, Math.min(100, Math.floor(args.limit)))
     const before = args.beforeCreatedAt ?? Infinity
     if (args.messageId !== undefined) {
@@ -598,6 +661,42 @@ async function initialAgentTitle(ctx: MutationCtx, room: Doc<'conversations'>, c
   return previous ? {} : { title: initialAgentThreadTitle(content) }
 }
 
+/**
+ * Replying joins a shared agent thread: a member who can read it but is not in it (or left it) becomes a participant,
+ * so the turn runs as them and they get its unread state from now on. Does nothing for anyone already in the thread or
+ * for any other room.
+ */
+async function joinSharedAgentThread(ctx: MutationCtx, args: ActorProof & { conversationId: Id<'conversations'> }) {
+  const access = await canAccess(ctx, args)
+  if (access.allowed || !access.readable || !access.conversation) return
+  const now = Date.now()
+  if (access.participant) {
+    await ctx.db.patch(access.participant._id, {
+      status: 'active', removedAt: undefined, archivedAt: undefined, updatedAt: now, lastReadAt: now,
+    })
+  } else {
+    await ctx.db.insert('conversationParticipants', {
+      conversationId: args.conversationId,
+      workspaceId: args.workspaceId,
+      principalId: access.actor.principalId,
+      principalType: 'human',
+      role: 'member',
+      status: 'active',
+      notificationLevel: 'all',
+      joinedAt: now,
+      updatedAt: now,
+      lastReadAt: now,
+    })
+  }
+  await recordConversationEvent(ctx, {
+    conversationId: args.conversationId,
+    workspaceId: args.workspaceId,
+    userId: args.actorUserId,
+    type: 'participant.joined',
+    payload: { principalId: access.actor.principalId },
+  })
+}
+
 export async function insertCollaborationMessage(
   ctx: MutationCtx,
   args: {
@@ -616,6 +715,7 @@ export async function insertCollaborationMessage(
     currentTab?: Doc<'conversationMessages'>['currentTab']
   },
 ) {
+  await joinSharedAgentThread(ctx, args)
   const access = await requireConversationAccess(ctx, args)
   if ((access.conversation.conversationType ?? 'personal') === 'personal') {
     throw new Error('COLLABORATION_CONVERSATION_REQUIRED')
@@ -1663,7 +1763,7 @@ const listParticipantsArgs = {
   }
 
 export async function listParticipantsFor(ctx: QueryCtx, args: ObjectType<typeof listParticipantsArgs> & { native?: true }) {
-  await requireConversationAccess(ctx, args)
+  await requireConversationRead(ctx, args)
   return await participantViews(ctx, args.conversationId)
 }
 
@@ -1681,6 +1781,8 @@ const addParticipantArgs = {
   }
 
 export async function addParticipantFor(ctx: MutationCtx, args: ObjectType<typeof addParticipantArgs> & { native?: true }) {
+  // Bringing an agent into a shared agent thread is taking part in it, so a reader joins first (the @mention send path).
+  await joinSharedAgentThread(ctx, args)
   const access = await requireConversationAccess(ctx, args)
   if (access.conversation?.conversationType === 'dm' && access.conversation.agentId) {
     return await addAgentToAgentThread(ctx, { conversation: access.conversation, actor: access.actor, principalId: args.principalId })
@@ -2017,7 +2119,7 @@ const listPresenceArgs = {
   }
 
 export async function listPresenceFor(ctx: QueryCtx, args: ObjectType<typeof listPresenceArgs> & { native?: true }) {
-  await requireConversationAccess(ctx, args)
+  await requireConversationRead(ctx, args)
   return await computePresence(ctx, args.conversationId, args.workspaceId)
 }
 
@@ -2436,7 +2538,7 @@ const listThreadFollowsArgs = {
   }
 
 export async function listThreadFollowsFor(ctx: QueryCtx, args: ObjectType<typeof listThreadFollowsArgs> & { native?: true }) {
-  const access = await requireConversationAccess(ctx, args)
+  const access = await requireConversationRead(ctx, args)
   const rows = await ctx.db.query('conversationThreadFollows')
     .withIndex('by_conversationId_threadRootMessageId_principalId', (q) => {
       const scoped = q.eq('conversationId', args.conversationId)

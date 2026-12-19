@@ -69,10 +69,13 @@ test('opening an agent resolves one main thread, even when asked twice', async (
   const threads = (await as('alice').query(bundle, shared) as Bundle)!.threads
   expect(threads).toHaveLength(1)
   expect(threads[0]).toMatchObject({ conversationId: first!.conversationId, isMain: true })
-  // Bob gets his own main thread with the same agent, and never sees Alice's.
+  // Bob gets his own main thread with the same agent; Alice's is listed too (a Workspace agent's threads are shared),
+  // but it is never his main thread.
   const bobs = await as('bob').mutation(resolveMain, shared) as { conversationId: string }
   expect(bobs.conversationId).not.toBe(first!.conversationId)
-  expect((await as('bob').query(bundle, shared) as Bundle)!.threads.map(row => row.conversationId)).toEqual([bobs.conversationId])
+  const bobThreads = (await as('bob').query(bundle, shared) as Bundle)!.threads
+  expect(bobThreads.map(row => row.conversationId).sort()).toEqual([bobs.conversationId, first!.conversationId].sort())
+  expect(bobThreads.find(row => row.isMain)?.conversationId).toBe(bobs.conversationId)
 })
 
 test('implicit Agents landing selects latest activity without changing main-thread ordering', async () => {

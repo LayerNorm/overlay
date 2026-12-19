@@ -2,7 +2,7 @@ import { paginationOptsValidator } from 'convex/server'
 import { schedulePush } from '../lib/mobilePush'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import type { Doc, Id } from '../_generated/dataModel'
-import { requireConversationAccess } from '../collaboration/directMessages'
+import { requireConversationAccess, requireConversationRead } from '../collaboration/directMessages'
 import { bindAssignmentAttempt, settleAssignmentAttempt } from '../collaboration/assignmentResults'
 import { assignmentCompletionIssues, cancelPendingAssignmentLaunches } from '../collaboration/assignmentObligations'
 import { claimNativeLaunch } from '../collaboration/assignmentLaunchOwnership'
@@ -1896,7 +1896,7 @@ export const listMessageTranscriptSteps = query({
     const id = ctx.db.normalizeId('conversationMessages', args.messageId)
     const message = id ? await ctx.db.get(id) : null
     if (!message || message.deletedAt || message.role !== 'assistant') return null
-    await requireConversationAccess(ctx, { ...args, conversationId: message.conversationId })
+    await requireConversationRead(ctx, { ...args, conversationId: message.conversationId })
     const delivery = await ctx.db.query('conversationAgentRuns')
       .withIndex('by_assistantMessageId', q => q.eq('assistantMessageId', message._id)).unique()
     if (!delivery?.harnessRunId || delivery.conversationId !== message.conversationId) return null

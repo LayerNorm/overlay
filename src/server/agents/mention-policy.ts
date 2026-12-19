@@ -25,8 +25,9 @@ export function resolveMentionFirstInvocations(args: {
   }
   const explicit = new Set(args.mentionedPrincipalIds ?? [])
   if (args.repliedToAgentPrincipalId) explicit.add(args.repliedToAgentPrincipalId)
-  // Other agents joined this agent's thread: a message that names nobody still goes to the thread's own agent.
-  if (args.conversationType === 'dm' && humans.length === 1 && explicit.size === 0 && args.threadAgentPrincipalId
+  // An agent thread answers through its own agent when a message names nobody, even after other agents or other people
+  // joined it (a shared agent thread). Naming only a person is talking to them, so no agent answers.
+  if (args.conversationType === 'dm' && explicit.size === 0 && args.threadAgentPrincipalId
     && activeAgents.includes(args.threadAgentPrincipalId)) return [args.threadAgentPrincipalId]
   return activeAgents.filter((principalId) => explicit.has(principalId))
 }

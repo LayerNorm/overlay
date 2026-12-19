@@ -9,6 +9,7 @@ import {
   Bell,
   BellOff,
   Hash,
+  LogOut,
   MoreHorizontal,
   Search,
   PanelRight,
@@ -46,6 +47,7 @@ import { NewDirectMessageDialog } from './NewDirectMessageDialog'
 import { AddChannelAgentsDialog } from './ChannelAgentPicker'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { RoomMessageItem } from './collaboration/RoomMessageItem'
+import { useLeaveSharedThread } from './collaboration/SharedAgentThread'
 import { RoomViewTabs, isRoomView, type RoomViewKind } from './collaboration/RoomViewTabs'
 import { AssignmentsPanel, useAssignmentCount } from './AssignmentsPanel'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
@@ -226,6 +228,8 @@ export function RoomHeaderActions({
 }) {
   const { currentParticipant } = vm
   const { updateState: onUpdateState, archiveMenuAction: onArchive } = roomActions
+  const leaveSharedThread = useLeaveSharedThread(currentParticipant)
+  const canLeave = collab.audience?.kind === 'workspace' && Boolean(currentParticipant)
   return (
     <div className="relative flex items-center gap-1">
       <FloatingMenu
@@ -317,6 +321,17 @@ export function RoomHeaderActions({
           label={currentParticipant?.archivedAt ? 'Restore' : 'Archive'}
           onClick={onArchive}
         />
+        {/* A shared agent thread stays readable after leaving it; replying joins it again. */}
+        {canLeave ? (
+          <MenuButton
+            icon={LogOut}
+            label="Leave thread"
+            onClick={() => {
+              setMenuOpen(false)
+              leaveSharedThread()
+            }}
+          />
+        ) : null}
       </FloatingMenu>
       {roomSidebar ? <Button
         variant="ghost"

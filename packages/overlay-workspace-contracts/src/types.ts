@@ -743,6 +743,13 @@ export type WorkspaceAgentThread = {
   origin?: { platform: 'slack'; kind: 'channel' | 'dm' }
   /** A thread on someone's computer whose Sync is on, so it can be read on any device. */
   synced?: boolean
+  /**
+   * Set on a shared thread someone else started (a Workspace agent's threads belong to the workspace): who started it,
+   * or null when that person is gone. Absent on the caller's own threads.
+   */
+  startedBy?: { principalId: string; displayName: string; photoUrl?: string } | null
+  /** On someone else's shared thread: whether the caller has joined it by replying. Readers who have not get no unread state. */
+  joined?: boolean
 }
 
 /** An automation created inside an agent thread; runs append to its own thread. */

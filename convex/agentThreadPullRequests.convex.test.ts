@@ -133,8 +133,8 @@ test('server-authorized agent tool output appears only in the caller-owned threa
   const bobBundle = await as('bob').query(bundle, shared) as {
     threads: Array<{ conversationId: string; pullRequests?: unknown[] }>
   }
-  expect(bobBundle.threads).toMatchObject([{ conversationId: bobThread.conversationId }])
-  expect(bobBundle.threads[0]?.pullRequests).toBeUndefined()
+  // Alice's shared thread is listed for Bob with its pull requests; Bob's own thread has none.
+  expect(bobBundle.threads.find(row => row.conversationId === bobThread.conversationId)?.pullRequests).toBeUndefined()
 
   const forgedMessageId = await t.run(ctx => ctx.db.insert('conversationMessages', {
     conversationId: aliceConversationId as never,

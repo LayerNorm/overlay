@@ -77,7 +77,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
       conversationId: asConversationId(body.conversationId),
       userId: auth.userId,
       workspaceId,
-    }) ?? await server.appData.repositories.conversationCollaboration.getAccessibleConversation({
+    }) ?? await accessibleRoom(server.appData.repositories.conversationCollaboration, {
       actorUserId: auth.userId,
       conversationId: body.conversationId,
       workspaceId,
@@ -333,4 +333,13 @@ export async function PATCH(request: NextRequest, context: AppApiRouteContext) {
     logger.error('[conversations/message PATCH]', e)
     return NextResponse.json({ error: 'Failed to update generated UI part' }, { status: 500 })
   }
+}
+
+/** A room the sender may write to. Sending to a shared agent thread they only read joins them to it first. */
+async function accessibleRoom(
+  collaboration: ReturnType<typeof getOverlayServerContext>['appData']['repositories']['conversationCollaboration'],
+  args: { actorUserId: string; conversationId: string; workspaceId: string },
+) {
+  return await collaboration.getAccessibleConversation(args)
+    ?? (await collaboration.joinSharedThread(args) ? await collaboration.getAccessibleConversation(args) : null)
 }

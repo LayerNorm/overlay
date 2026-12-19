@@ -29,6 +29,7 @@ import type {
   AgentRecord,
 } from '../../services/agentThreadService'
 import type { RoomMessageRecord } from '../../lib/roomMessages'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { TranscriptList, type TranscriptTarget } from '../chat/TranscriptList'
 import {
@@ -618,8 +619,17 @@ export function AgentThreadView({
   foldWork = true,
   colleagues,
   mentionable = [],
+  people,
+  currentPrincipalId,
+  notice,
 }: {
   foldWork?: boolean
+  /** People by principal id, so in a shared thread someone else's message shows who wrote it. */
+  people?: ReadonlyMap<string, { name: string; photoUrl?: string }>
+  /** The signed-in member's principal: their messages are the right-hand bubbles. */
+  currentPrincipalId?: string
+  /** A quiet line above the composer, such as how to join a shared thread you are reading. */
+  notice?: string
   /** Agents by principal id, so a reply from an agent brought into the thread shows who wrote it. */
   colleagues?: ReadonlyMap<string, AgentIdentity>
   /** Agents the composer can @mention into this thread. */
@@ -659,9 +669,34 @@ export function AgentThreadView({
   // Deleted messages keep an empty row, so a page of them still has a place.
   const renderRow = useCallback((message: RoomMessageRecord) => {
     if (message.deletedAt) return null
+    // In a shared thread, someone else's message sits on the left under their name.
+    const other = message.authorKind === 'human' && currentPrincipalId && message.authorPrincipalId
+      && message.authorPrincipalId !== currentPrincipalId && !message.delivery
+      ? people?.get(message.authorPrincipalId) ?? { name: 'Someone' }
+      : null
     return (
       <View style={{ paddingBottom: 26 }}>
-        {message.authorKind === 'human' ? (
+        {other ? (
+          <View style={{ alignSelf: 'flex-start', maxWidth: '82%', gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <MemberAvatar name={other.name} photoUrl={other.photoUrl} size={18} />
+              <T style={{ color: theme.muted, fontSize: 13, fontFamily: 'GeistMedium' }}>{other.name}</T>
+            </View>
+            <View
+              style={{
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                backgroundColor: theme.surfaceSubtle,
+                borderRadius: 22,
+                borderCurve: 'continuous',
+              }}
+            >
+              <T selectable style={{ color: theme.foreground, fontSize: 16, lineHeight: 22 }}>
+                {message.content}
+              </T>
+            </View>
+          </View>
+        ) : message.authorKind === 'human' ? (
           <View
             style={{
               alignSelf: 'flex-end',
@@ -693,7 +728,7 @@ export function AgentThreadView({
         )}
       </View>
     )
-  }, [actions, agent, bubbleColor, bubbleText, canSend, colleagues, dark, foldWork, reducedMotion, theme, userId])
+  }, [actions, agent, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, foldWork, people, reducedMotion, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )
@@ -767,6 +802,11 @@ export function AgentThreadView({
           </View>
         }
       />
+      {notice && !(error || failure) ? (
+        <T style={{ paddingHorizontal: 20, paddingVertical: 8, color: theme.muted, fontSize: 13, textAlign: 'center' }}>
+          {notice}
+        </T>
+      ) : null}
       {error || failure ? (
         <T
           accessibilityRole="alert"
