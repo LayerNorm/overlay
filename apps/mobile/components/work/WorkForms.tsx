@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, PixelRatio, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Button,
@@ -389,6 +389,13 @@ function ScheduleForm({ workspaceId, item }: { workspaceId: string; item: WorkIt
 }
 
 /**
+ * The last measured height of each task row, so a row that remounts (a filter
+ * or layout switch) starts at its real height instead of the estimate.
+ */
+const rowHeights = new Map<string, number>()
+const ESTIMATED_ROW_HEIGHT = 46
+
+/**
  * Touch and hold a task row or board card for the system context menu:
  * move it to another column, to the top or bottom of its own, or schedule it.
  * With `swipe`, a list row also swipes right for Done (Reopen once done) and
@@ -416,8 +423,14 @@ export function WorkTaskMenu({
   const column = (status: WorkStatus) => sortByRank(items.filter((task) => task.id !== item.id && task.status === status))
   const end = (status: WorkStatus) => onMove({ status, afterId: column(status).at(-1)?.id ?? null, beforeId: null })
   const top = (status: WorkStatus) => onMove({ status, afterId: null, beforeId: column(status)[0]?.id ?? null })
+  // The row is sized by React Native, not SwiftUI. matchContents chained two
+  // asynchronous size reports (RN bounds -> SwiftUI frame -> Yoga style), and
+  // the host's height went stale as rows changed, so rows overlapped or left
+  // gaps. Instead the RN row reports its own height and the host takes it.
+  const key = `${swipe ? 'row' : 'card'}:${item.id}`
+  const [height, setHeight] = useState(() => rowHeights.get(key) ?? ESTIMATED_ROW_HEIGHT)
   return (
-    <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'}>
+    <Host style={{ width, height }} colorScheme={isDark ? 'dark' : 'light'}>
       <ContextMenu>
         <ContextMenu.Items>
           <Menu label="Move to" systemImage="arrow.right.circle">
@@ -431,8 +444,16 @@ export function WorkTaskMenu({
           <Button label="Schedule" systemImage="calendar" onPress={onSchedule} />
         </ContextMenu.Items>
         <ContextMenu.Trigger>
-          <RNHostView matchContents>
-            <View style={{ width }}>
+          <RNHostView>
+            <View
+              style={{ width }}
+              onLayout={({ nativeEvent }) => {
+                const next = PixelRatio.roundToNearestPixel(nativeEvent.layout.height)
+                if (next <= 0) return
+                rowHeights.set(key, next)
+                setHeight((current) => (current === next ? current : next))
+              }}
+            >
               {swipe ? (
                 <SwipeRow
                   leading={[

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Alert } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { Button, Form, HStack, Host, Image, RNHostView, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui'
-import { foregroundStyle, lineLimit, tint } from '@expo/ui/swift-ui/modifiers'
+import { foregroundStyle, lineLimit, listSectionSpacing, tint } from '@expo/ui/swift-ui/modifiers'
 import { useAccountIdentity } from '../hooks/useAccountIdentity'
 import { UserAvatar, WorkspaceLogo } from '../components/identity/IdentityAvatar'
 import { useAuth } from '../contexts/AuthContext'
@@ -10,6 +10,7 @@ import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAppSession } from '../contexts/AppSessionContext'
 import { useTheme } from '../hooks/useTheme'
 import { showShellExtensions } from '../lib/shellNavigation'
+import { useCreateWorkspace } from '../hooks/useCreateWorkspace'
 
 /**
  * Account sheet (opened from the person button in every tab's header):
@@ -45,6 +46,8 @@ export default function AccountSheet(): React.ReactElement {
       },
     ])
 
+  const { creating, promptCreate } = useCreateWorkspace(() => { if (router.canDismiss()) router.dismiss() })
+
   const selectedWorkspace = pendingId ?? workspace.activeWorkspaceId ?? ''
   return (
     <>
@@ -52,7 +55,7 @@ export default function AccountSheet(): React.ReactElement {
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>
+        <Form modifiers={[tint(theme.foreground as string), listSectionSpacing('compact')]}>
           <Section>
             <Button onPress={() => go('/settings?section=account')}>
               <HStack spacing={12}>
@@ -96,6 +99,7 @@ export default function AccountSheet(): React.ReactElement {
                   </HStack>
                 </Button>
               ))}
+              <Button onPress={promptCreate} systemImage="plus" label={creating ? 'Creating workspace…' : 'Create workspace'} />
               <Button onPress={() => go('/workspace')} systemImage="building.2" label="Manage workspace" />
             </Section>
           ) : null}

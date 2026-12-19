@@ -359,9 +359,9 @@ function SettingsScope() {
             void run(() =>
               Linking.openURL(
                 kind === 'docs'
-                  ? 'https://www.getoverlay.io/docs'
+                  ? `${AUTH_BASE_URL}/docs`
                   : kind === 'email'
-                    ? 'mailto:support@getoverlay.io'
+                    ? 'mailto:support@overlay.works'
                     : `${AUTH_BASE_URL}/home`,
               ),
             ),

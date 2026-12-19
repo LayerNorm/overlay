@@ -50,7 +50,7 @@ import {
   commentBody,
   dependencyChoices,
   describeEvent,
-  filterWork,
+  filterMobileWork,
   formatAgo,
   formatWorkDate,
   groupByStatus,
@@ -58,7 +58,7 @@ import {
   toggleDependency,
   toWorkDate,
   WORK_STATUS_LABELS,
-  type WorkFilter,
+  type MobileWorkFilter,
 } from '../../lib/work'
 import { columnsByStatus, sortByRank } from '../../../../src/shared/work/query'
 import { hapticImpact } from '../../lib/haptics'
@@ -214,17 +214,16 @@ export function WorkListView({
   onMove: (item: WorkItem, move: Omit<MoveWorkItemRequest, 'id'>) => Promise<boolean>
   onSchedule: (item: WorkItem) => void
   canCreate?: boolean
-  filter?: WorkFilter
+  filter?: MobileWorkFilter
   /** Set when the screen owns the native navigation bar (title, create, layout menu). */
   layout?: WorkLayout
 }) {
   const { width } = useWindowDimensions()
-  const [filter, setFilter] = useState<WorkFilter>(initialFilter)
+  const [filter, setFilter] = useState<MobileWorkFilter>(initialFilter)
   const [inlineLayout, setLayout] = useState<WorkLayout>('List')
   const layout = nativeLayout ?? inlineLayout
-  const labels: Record<WorkFilter, string> = {
+  const labels: Record<MobileWorkFilter, string> = {
     'needs-you': 'Needs you',
-    mine: 'Assigned to me',
     all: 'Everything',
   }
   // A moved task shows its new status at once; the override lasts until the
@@ -246,11 +245,7 @@ export function WorkListView({
         })
     })
   }
-  const visibleItems = filterWork(shown, {
-    filter,
-    query: '',
-    viewer: { userId, principalId: context.principalId },
-  })
+  const visibleItems = filterMobileWork(shown, filter, { userId, principalId: context.principalId })
   const groups = layout === 'Board' ? columnsByStatus(visibleItems) : groupByStatus(visibleItems)
   const people = new Map(context.people.map((person) => [person.principalId, person]))
   const today = toWorkDate(new Date(useWorkClock()))
@@ -409,7 +404,6 @@ export function WorkListView({
             onChange={setFilter}
             options={[
               { label: 'Needs you', value: 'needs-you' },
-              { label: 'Mine', value: 'mine' },
               { label: 'Everything', value: 'all' },
             ]}
           />
@@ -439,7 +433,7 @@ export function WorkListView({
           values={Object.values(labels)}
           value={labels[filter]}
           onChange={(label) =>
-            setFilter((Object.keys(labels) as WorkFilter[]).find((key) => labels[key] === label)!)
+            setFilter((Object.keys(labels) as MobileWorkFilter[]).find((key) => labels[key] === label)!)
           }
           theme={theme}
         />
@@ -469,7 +463,7 @@ export function WorkListView({
           title={filter === 'needs-you' ? 'Nothing needs you' : 'No tasks yet'}
           detail={
             filter === 'needs-you'
-              ? 'When an agent needs a decision or review, it shows up here.'
+              ? 'Your open tasks, and anything an agent needs you to decide or review, show up here.'
               : 'Hand a task to an agent and track it here.'
           }
           action={canCreate ? 'New task' : undefined}
@@ -602,8 +596,13 @@ export function WorkDetailView({
       </Button>
     )
   const blockedTitles = item.blockedBy.map((id) => items.find((task) => task.id === id)?.title ?? 'Another task')
+  const proposal = editable && item.status === 'proposed' && !item.archivedAt
   return (
     <>
+      {/* iOS 26 pops a screen on a rightward drag anywhere in it, which took
+          the slide-to-approve drag. While the slider shows, only the edge
+          swipe goes back; undefined restores the system default. */}
+      <Stack.Screen options={{ fullScreenGestureEnabled: proposal ? false : undefined }} />
       {editing ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button
@@ -628,7 +627,7 @@ export function WorkDetailView({
           <Section>
             {editableField('title')}
             {editableField('description')}
-            {editable && item.status === 'proposed' && !item.archivedAt ? (
+            {proposal ? (
               <VStack spacing={12}>
                 {item.proposal?.reason ? <SwiftText modifiers={[secondary]}>{item.proposal.reason}</SwiftText> : null}
                 <HStack modifiers={[swiftFrame({ height: 52 })]}>

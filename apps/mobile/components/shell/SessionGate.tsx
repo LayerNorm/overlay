@@ -5,14 +5,16 @@ import { useAppSession } from '../../contexts/AppSessionContext'
 import { useTheme } from '../../hooks/useTheme'
 import { Button, T } from './primitives'
 import { WorkspaceGate } from './EntryScreens'
+import { useCreateWorkspace } from '../../hooks/useCreateWorkspace'
 
 export function SessionGate({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, signOut } = useAuth()
   const { isInitialized, workspaceSetupRequired, error, refresh } = useAppSession()
   const { theme } = useTheme()
   const [signOutError, setSignOutError] = useState<string | null>(null)
+  const { creating, promptCreate } = useCreateWorkspace()
   if (!isAuthenticated || isInitialized) return <>{children}</>
-  if (workspaceSetupRequired) return <WorkspaceGate theme={theme} onSignOut={() => {
+  if (workspaceSetupRequired) return <WorkspaceGate theme={theme} creating={creating} onCreate={promptCreate} onSignOut={() => {
     void signOut().catch(() => setSignOutError('Unable to sign out. Please try again.'))
   }} />
   return (

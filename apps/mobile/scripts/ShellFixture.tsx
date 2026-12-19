@@ -87,7 +87,7 @@ export function ShellFixture({
             onSignIn={() => action('Sign in')}
           />
         ) : screen === 'workspace-gate' ? (
-          <WorkspaceGate theme={theme} onSignOut={() => setScreen('sign-in')} />
+          <WorkspaceGate theme={theme} onCreate={() => undefined} onSignOut={() => setScreen('sign-in')} />
         ) : drawer ? (
           <SidebarView
             theme={theme}

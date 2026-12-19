@@ -3,10 +3,9 @@ import {
   AccessibilityInfo,
   ActivityIndicator,
   Animated,
-  Linking,
   View,
 } from 'react-native'
-import { ExternalLink, WifiOff } from 'lucide-react-native'
+import { Plus, WifiOff } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import { BrandWordmark, OverlayMark } from './Brand'
 import { Button, T } from './primitives'
@@ -51,7 +50,7 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
     <View
       style={{
         flex: 1,
-        backgroundColor: theme.sidebarSurface,
+        backgroundColor: theme.background,
         justifyContent: 'center',
         alignItems: 'center',
         paddingBottom: 100,
@@ -118,12 +117,24 @@ export function SignInScreen({
   )
 }
 
-export function WorkspaceGate({ theme, onSignOut, onAccount }: { theme: Theme; onSignOut: () => void; onAccount?: () => void }) {
+export function WorkspaceGate({
+  theme,
+  creating,
+  onCreate,
+  onSignOut,
+  onAccount,
+}: {
+  theme: Theme
+  creating?: boolean
+  onCreate: () => void
+  onSignOut: () => void
+  onAccount?: () => void
+}) {
   return (
     <View
       style={{
         flex: 1,
-        backgroundColor: theme.sidebarSurface,
+        backgroundColor: theme.background,
         justifyContent: 'center',
         padding: 28,
         gap: 24,
@@ -131,18 +142,13 @@ export function WorkspaceGate({ theme, onSignOut, onAccount }: { theme: Theme; o
     >
       <OverlayMark size={36} color={theme.foreground} />
       <T style={{ color: theme.foreground, fontSize: 24, lineHeight: 30, letterSpacing: -0.7 }}>
-        Bring your workspace{'\n'}with you.
+        Create your{'\n'}workspace.
       </T>
       <T style={{ color: theme.muted, lineHeight: 25 }}>
-        Set up your workspace on getoverlay.io, then come back and sign in.
+        A shared space for your people and agents. If someone invited you, accept the invitation from your email.
       </T>
-      <Button
-        theme={theme}
-        secondary
-        icon={ExternalLink}
-        onPress={() => void Linking.openURL('https://getoverlay.io')}
-      >
-        Open getoverlay.io
+      <Button theme={theme} secondary icon={Plus} disabled={creating} onPress={onCreate}>
+        {creating ? 'Creating workspace…' : 'Create workspace'}
       </Button>
       <Button theme={theme} onPress={onSignOut}>
         Use another account

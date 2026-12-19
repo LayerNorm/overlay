@@ -33,6 +33,7 @@ import { ChatActionsSheet } from './ChatActionsSheet'
 import { NewDirectMessageSheet } from './NewDirectMessageSheet'
 import { NewChannelSheet } from './NewChannelSheet'
 import { subscribeNotifications } from '../../services/collaborationService'
+import { AUTH_BASE_URL } from '../../services/appConfig'
 import { subscribeChats } from '../../services/chatStorage'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
@@ -498,7 +499,7 @@ function DrawerContent({
             activeOpacity={0.65}
             onPress={() => {
               closeDrawer()
-              void Linking.openURL('https://getoverlay.io')
+              void Linking.openURL(AUTH_BASE_URL)
             }}
           >
             <Feather name="globe" size={18} color={theme.muted} />

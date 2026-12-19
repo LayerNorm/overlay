@@ -16,8 +16,10 @@ import {
   Text,
   TextField,
   Toggle,
+  VStack,
 } from '@expo/ui/swift-ui'
 import {
+  font,
   foregroundStyle,
   frame,
   lineLimit,
@@ -31,6 +33,8 @@ import type { SFSymbol } from 'sf-symbols-typescript'
 import type { Theme } from '../../constants/theme'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { MemberAvatar } from '../identity/IdentityAvatar'
+import { ProviderLogo, providerLogoFromLabel } from '../identity/ProviderLogo'
+import { SUBSCRIPTION_PROVIDERS, byokPresetLogo } from '../../../../src/shared/ai/gateway/subscription-providers'
 import { PushPrePrompt } from './SettingsPrompts'
 import type { MemoryRow } from '@overlay/app-core'
 import type {
@@ -73,6 +77,7 @@ export type SettingsViewData = {
     _id: string
     displayName: string
     status: string
+    providerId?: string
     authKind?: string
     subscriptionProvider?: string
     isDeletable?: boolean
@@ -156,6 +161,57 @@ export function ActionRow({ title, icon, onPress }: { title: string; icon: SFSym
         <Symbol systemName={icon} size={17} modifiers={[frame({ width: 26 })]} />
         <Text>{title}</Text>
         <Spacer />
+      </HStack>
+    </Button>
+  )
+}
+
+type Connection = NonNullable<SettingsViewData['providers']>[number]
+
+/** Provider names for API-key connections whose display name is the account or key label. */
+const API_KEY_PROVIDERS: Record<string, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  google: 'Google',
+  xai: 'xAI',
+  deepseek: 'DeepSeek',
+  groq: 'Groq',
+  mistral: 'Mistral',
+  openrouter: 'OpenRouter',
+  'opencode-go': 'OpenCode Go',
+  'opencode-zen': 'OpenCode Zen',
+}
+
+/**
+ * One subscription or API key, as web `ProviderConnectionRow`: the provider's
+ * logo, the provider as the title and the account (or key name) beneath it,
+ * each on one line. The status shows only when it needs attention.
+ */
+function ConnectionRow({ item, onPress }: { item: Connection; onPress: () => void }) {
+  const subscription = item.authKind === 'subscription'
+  const providerId = item.providerId ?? ''
+  const logo = subscription
+    ? (item.subscriptionProvider ?? providerId)
+    : (byokPresetLogo(providerId) ?? (providerId in API_KEY_PROVIDERS ? providerId : providerLogoFromLabel(item.displayName) ?? providerId))
+  const provider = subscription
+    ? SUBSCRIPTION_PROVIDERS.find((row) => row.id === item.subscriptionProvider)?.label
+    : API_KEY_PROVIDERS[providerId]
+  const title = provider ?? item.displayName
+  const account = provider && item.displayName.trim() !== provider ? item.displayName : undefined
+  const status = item.status && item.status !== 'active' ? sentence(item.status) : undefined
+  return (
+    <Button onPress={onPress}>
+      <HStack spacing={12}>
+        <RNHostView matchContents>
+          <ProviderLogo provider={logo} label={title} size={24} />
+        </RNHostView>
+        <VStack alignment="leading" spacing={2}>
+          <Text modifiers={[lineLimit(1)]}>{title}</Text>
+          {account ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{account}</Text> : null}
+        </VStack>
+        <Spacer />
+        {status ? <Text modifiers={[secondary, lineLimit(1)]}>{status}</Text> : null}
+        <Symbol systemName="chevron.right" size={12} modifiers={[secondary]} />
       </HStack>
     </Button>
   )
@@ -382,13 +438,13 @@ export function SettingsView({
                 footer={<Text>Use a ChatGPT or other AI subscription you already pay for.</Text>}
               >
                 {subscriptions.map((item) => (
-                  <NavRow key={item._id} title={item.displayName} icon="bolt" value={sentence(item.status)} onPress={() => actions.connection(item._id)} />
+                  <ConnectionRow key={item._id} item={item} onPress={() => actions.connection(item._id)} />
                 ))}
                 <ActionRow title="Connect a subscription" icon="plus" onPress={() => actions.connection()} />
               </Section>
               <Section title="API keys">
                 {apiConnections.map((item) => (
-                  <NavRow key={item._id} title={item.displayName} icon="key" value={sentence(item.status)} onPress={() => actions.connection(item._id)} />
+                  <ConnectionRow key={item._id} item={item} onPress={() => actions.connection(item._id)} />
                 ))}
                 <ActionRow title="Add an API key" icon="plus" onPress={() => actions.connection('new-api')} />
               </Section>

@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The iPhone app fixes what TestFlight testers reported: you can create a workspace in the app, Work has just Needs you and Everything, task rows no longer overlap, slide to approve no longer goes back a page, and members, agents and connections show their real pictures, logos and readable model names. Agent questions and the model picker were redesigned, and agents only show a status when they have something to report.
 - Links in replies to files on this computer now open in the desktop app: videos, images and documents open in their app, folders in Finder, and anything that could run a program is only shown in Finder. Needs the next desktop release.
 - The iPhone app now sells the Personal and Teams plans through Apple In-App Purchase, as App Review requires. A plan bought on iPhone funds the workspace like a web plan, Apple bills and cancels it, and the iPhone app no longer tells people to manage billing on the web.
 - A long reply in a thread on this computer now reads as one reply, with one "Worked for" and one Copy, instead of a finished-looking reply for each saved part.

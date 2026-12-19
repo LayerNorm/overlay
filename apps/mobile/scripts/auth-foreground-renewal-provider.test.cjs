@@ -162,6 +162,7 @@ Module._load = function loadProviderTestDependencies(request, parent, isMain) {
   if (filename.endsWith('/components/shell/SessionGate.tsx')) {
     const mocks = {
       '../../hooks/useTheme': { useTheme: () => ({ theme: { background: '#111', foreground: '#eee', muted: '#aaa' } }) },
+      '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
       './primitives': {
         Button: props => React.createElement('Button', props),
         T: props => React.createElement('Text', props),

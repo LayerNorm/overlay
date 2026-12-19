@@ -148,6 +148,7 @@ Module._load = function (request, parent, isMain) {
       '../../hooks/useShellData': { useShellAgents: () => ({ agents: [], loading: false, error: null }), useShellChats: () => ({ chats: [], loading: false, error: null }) },
       '../../services/shellService': { openAgentThread: async () => null },
       '../../lib/mobileEntryState': { mobileEntryState: () => 'ready' },
+      '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
       './AccountSheet': { AccountSheet: () => null },
       './EntryScreens': { BootScreen: () => null, OfflineBanner: () => null, WorkspaceGate: () => null },
       './primitives': { Button: () => null, T: () => null },

@@ -1,4 +1,5 @@
 import { NativeSegmented } from '../navigation/NativeSegmented'
+import { agentRoleLine } from '../../lib/agentRoleLine'
 import { useHeaderHeight } from '@react-navigation/elements'
 import * as Clipboard from 'expo-clipboard'
 import { Image } from 'expo-image'
@@ -11,7 +12,6 @@ import {
   Pressable,
   ScrollView,
   Share,
-  TextInput,
   View,
 } from 'react-native'
 import {
@@ -43,15 +43,14 @@ import {
   type AssistantVisualSegment,
   type ToolGroupItem,
 } from '@overlay/chat-core'
-import {
-  agentMessageProjection,
-  decodeRunQuestions,
-  formatRunAnswers,
-} from '../../lib/agentThread'
+import { agentMessageProjection } from '../../lib/agentThread'
+import { AgentQuestionCard } from './AgentQuestionCard'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { contrastTextColor, hexToRgb, themeCreatureFills } from '../../lib/agentCreature'
 import { Button, IconButton, T } from '../shell/primitives'
 import { WorkMarkdown } from '../work/WorkMarkdown'
+import { useAppSession } from '../../contexts/AppSessionContext'
+import { agentModelName } from '../../lib/agentModelName'
 
 export type AgentIdentity = Pick<
   AgentRecord,
@@ -389,146 +388,13 @@ function AgentQuestion({
   theme: Theme
   onAnswer: AgentActions['answer']
 }) {
-  const questions = decodeRunQuestions(request.question)
-  const [answers, setAnswers] = useState<Record<number, string[]>>({})
-  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle')
-  const [error, setError] = useState('')
-  const lock = useRef(false)
-  const valid = questions.every(
-    (question, index) =>
-      question.optional || answers[index]?.some((answer) => answer.trim()),
-  )
-  async function submit() {
-    if (lock.current || !valid || state === 'sent') return
-    lock.current = true
-    setState('busy')
-    setError('')
-    try {
-      await onAnswer(
-        request,
-        formatRunAnswers(
-          questions,
-          questions.map((_, index) => answers[index]),
-        ),
-      )
-      setState('sent')
-    } catch (reason) {
-      setState('idle')
-      setError(
-        reason instanceof Error ? reason.message : 'Unable to send answer.',
-      )
-    } finally {
-      lock.current = false
-    }
-  }
-  if (state === 'sent')
-    return (
-      <T style={{ color: theme.muted, marginVertical: 12 }}>
-        Answer sent. Continuing…
-      </T>
-    )
   return (
-    <View style={{ gap: 12, paddingVertical: 12 }}>
-      <T style={{ color: theme.foreground, fontWeight: '600' }}>One question</T>
-      {questions.map((question, index) => (
-        <View key={index} style={{ gap: 10 }}>
-          <T style={{ color: theme.foreground, lineHeight: 22 }}>
-            {question.prompt}
-          </T>
-          {question.description ? (
-            <T style={{ color: theme.muted }}>{question.description}</T>
-          ) : null}
-          {userId === request.userId ? (
-            <>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {question.choices?.map((choice) => (
-                  <Button
-                    key={choice.label}
-                    theme={theme}
-                    secondary={answers[index]?.includes(choice.label)}
-                    disabled={state === 'busy'}
-                    onPress={() =>
-                      setAnswers((old) => ({
-                        ...old,
-                        [index]: question.multiple
-                          ? old[index]?.includes(choice.label)
-                            ? old[index].filter(
-                                (value) => value !== choice.label,
-                              )
-                            : [...(old[index] ?? []), choice.label]
-                          : [choice.label],
-                      }))
-                    }
-                  >
-                    {choice.label}
-                  </Button>
-                ))}
-              </View>
-              {!question.choices?.length || question.allowCustomAnswer ? (
-                <TextInput
-                  accessibilityLabel={`Answer: ${question.prompt}`}
-                  editable={state !== 'busy'}
-                  placeholder="Your answer"
-                  placeholderTextColor={theme.muted}
-                  value={
-                    answers[index]
-                      ?.filter(
-                        (value) =>
-                          !question.choices?.some(
-                            (choice) => choice.label === value,
-                          ),
-                      )
-                      .join(', ') ?? ''
-                  }
-                  onChangeText={(text) =>
-                    setAnswers((old) => ({
-                      ...old,
-                      [index]: [
-                        ...(old[index]?.filter((value) =>
-                          question.choices?.some(
-                            (choice) => choice.label === value,
-                          ),
-                        ) ?? []),
-                        text,
-                      ],
-                    }))
-                  }
-                  style={{
-                    color: theme.foreground,
-                    fontFamily: 'Geist',
-                    padding: 12,
-                    borderRadius: 8,
-                    borderColor: theme.border,
-                    borderWidth: 1,
-                  }}
-                />
-              ) : null}
-            </>
-          ) : null}
-        </View>
-      ))}
-      {error ? (
-        <T accessibilityRole="alert" style={{ color: theme.foreground }}>
-          {error}
-        </T>
-      ) : null}
-      {userId === request.userId ? (
-        <View style={{ alignItems: 'flex-start' }}>
-          <Button
-            theme={theme}
-            secondary
-            disabled={!valid || state === 'busy'}
-            onPress={() => void submit()}
-          >
-            Send answer
-          </Button>
-        </View>
-      ) : (
-        <T style={{ color: theme.muted }}>
-          Waiting for the person who started this run.
-        </T>
-      )}
-    </View>
+    <AgentQuestionCard
+      question={request.question}
+      canAnswer={userId === request.userId}
+      theme={theme}
+      onAnswer={(text) => onAnswer(request, text)}
+    />
   )
 }
 
@@ -930,6 +796,7 @@ export function AgentDetailsView({
   onClose: () => void
 }) {
   const [tab, setTab] = useState('Details')
+  const { chatModels } = useAppSession()
   return (
     <View
       style={{
@@ -972,7 +839,7 @@ export function AgentDetailsView({
             {agent.name}
           </T>
           <T style={{ color: theme.muted, fontSize: 12 }}>
-            {agent.isDefault ? 'Your AI Chief of Staff.' : agent.description}
+            {agentRoleLine(agent)}
           </T>
         </View>
         <IconButton
@@ -994,7 +861,7 @@ export function AgentDetailsView({
               'Keeps work moving, connects the dots, and brings you in when it matters.'}
           </T>
           {[
-            ['Model', agent.modelId || 'Auto'],
+            ['Model', agentModelName(agent.modelId, chatModels)],
             [
               'Access',
               agent.visibility === 'creator' ? 'Only me' : 'Workspace',

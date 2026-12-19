@@ -156,6 +156,7 @@ test('session gate hides query children while bootstrapping and retains Retry an
     '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, signOut: async () => calls.push('sign-out') }) },
     '../../contexts/AppSessionContext': { useAppSession: () => ({ isInitialized: initialized, error, refresh: async options => calls.push(options.forceRefresh) }) },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
+    '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
     './primitives': { Button: 'Button', T: 'Text' },
     './EntryScreens': { WorkspaceGate: 'WorkspaceGate' },
   })

@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { WorkspaceSummary } from '@overlay/workspace-contracts'
 import { mobileOverlayAppClient } from './overlayClient'
-import { setRequestWorkspaceId } from './appApi'
+import * as Crypto from 'expo-crypto'
+import type { WorkspaceCreateResponse } from '@overlay/workspace-contracts'
+import { appJson, setRequestWorkspaceId } from './appApi'
 import { api, queryConvex, subscribeConvex } from './convexClient'
 
 const ACTIVE_WORKSPACE_STORAGE_KEY = 'overlay_mobile_active_workspace_id'
@@ -63,6 +65,16 @@ export async function activateWorkspace(workspaceId: string): Promise<void> {
   await mobileOverlayAppClient.workspaces.activate(workspaceId)
   setRequestWorkspaceId(workspaceId)
   await persistWorkspaceId(workspaceId)
+}
+
+/** Creates an organization workspace owned by the signed-in person; the server also makes it their active workspace. */
+export async function createWorkspace(name: string): Promise<WorkspaceSummary> {
+  const response = await appJson<WorkspaceCreateResponse>('/api/v1/account/workspaces', {
+    method: 'POST',
+    headers: { 'idempotency-key': Crypto.randomUUID() },
+    json: { name: name.trim() },
+  })
+  return response.workspace
 }
 
 /** Applies a workspace selection locally without a server round-trip. */

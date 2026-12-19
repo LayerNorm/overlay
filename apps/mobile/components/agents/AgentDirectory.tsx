@@ -5,12 +5,13 @@ import { Image } from 'expo-image'
 import { List } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import type { AgentRecord } from '../../services/agentThreadService'
+import { agentRoleLine } from '../../lib/agentRoleLine'
 import { api, subscribeConvex } from '../../services/convexClient'
 import { hapticSelect } from '../../lib/haptics'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
 
-type Status = 'needs' | 'working' | 'ready' | null
+type Status = 'needs' | 'failed' | 'working' | 'ready' | null
 
 const QUICK_COUNT = 4
 const recentKey = (workspaceId: string) => `overlay_recent_agents:${workspaceId}`
@@ -41,8 +42,9 @@ function useRecentAgents(workspaceId: string | null) {
 }
 
 /**
- * The most urgent state across the agent's threads (needs you, working, then
- * ready to review) and how many threads wait on you (needing you or ready).
+ * The most urgent state across the agent's threads (needs you, failed, working,
+ * then ready to review) and how many threads wait on you (needing you, failed
+ * or ready). Null when no thread has anything to show.
  */
 function useAgentStatus(workspaceId: string | null, agentId: string): { status: Status; waiting: number } {
   const [state, setState] = useState<{ status: Status; waiting: number }>({ status: null, waiting: 0 })
@@ -56,8 +58,16 @@ function useAgentStatus(workspaceId: string | null, agentId: string): { status: 
           const items = value ?? []
           const states = new Set(items.map((item) => item.status))
           setState({
-            status: states.has('needs_input') ? 'needs' : states.has('working') ? 'working' : states.has('ready') ? 'ready' : null,
-            waiting: items.filter((item) => item.status === 'needs_input' || item.status === 'ready').length,
+            status: states.has('needs_input')
+              ? 'needs'
+              : states.has('failed')
+                ? 'failed'
+                : states.has('working')
+                  ? 'working'
+                  : states.has('ready')
+                    ? 'ready'
+                    : null,
+            waiting: items.filter((item) => item.status === 'needs_input' || item.status === 'failed' || item.status === 'ready').length,
           })
         },
         () => setState({ status: null, waiting: 0 }),
@@ -69,14 +79,17 @@ function useAgentStatus(workspaceId: string | null, agentId: string): { status: 
   return state
 }
 
-function describe(agent: AgentRecord, short = false) {
-  if (agent.isDefault) return short ? 'Chief of Staff' : 'Your AI Chief of Staff'
-  return agent.description?.trim() || 'Ready when you are'
-}
+/**
+ * What an agent is, under its name: the workspace's Overlay agent and your
+ * personal chief say so; other agents show their description, or nothing.
+ */
+export { agentRoleLine }
 
-const STATUS_LABEL: Record<Exclude<Status, null>, string> = {
+// A working agent says so with its moving eyes, not words: a status line only reports
+// something to act on (needs you, failed, finished).
+const STATUS_LABEL: Record<Exclude<Status, null | 'working'>, string> = {
   needs: 'Needs you',
-  working: 'Working…',
+  failed: 'Task failed',
   ready: 'Ready to review',
 }
 
@@ -85,7 +98,7 @@ function QuickAgent({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowP
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open ${agent.name}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
+      accessibilityLabel={`Open ${agent.name}${status ? `, ${status === 'working' ? 'working' : STATUS_LABEL[status]}` : ''}`}
       accessibilityHint={onThreads ? 'Touch and hold to see its threads' : undefined}
       onPress={() => onOpen(agent)}
       onLongPress={onThreads ? () => onThreads(agent) : undefined}
@@ -121,9 +134,11 @@ function QuickAgent({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowP
         <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 13, fontFamily: 'GeistMedium' }}>
           {agent.name}
         </T>
-        <T numberOfLines={1} style={{ color: theme.muted, fontSize: 12 }}>
-          {describe(agent, true)}
-        </T>
+        {status && status !== 'working' ? (
+          <T numberOfLines={1} style={{ color: theme.muted, fontSize: 12 }}>
+            {STATUS_LABEL[status]}
+          </T>
+        ) : null}
       </View>
     </Pressable>
   )
@@ -140,6 +155,7 @@ type RowProps = {
 
 function AgentRow({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowProps) {
   const { status } = useAgentStatus(workspaceId, agent.id)
+  const role = agentRoleLine(agent)
   return (
     <Pressable
       accessibilityRole="button"
@@ -160,15 +176,17 @@ function AgentRow({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowPro
         <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 16, fontFamily: 'GeistMedium' }}>
           {agent.name}
         </T>
-        <T numberOfLines={1} style={{ color: theme.muted, fontSize: 14 }}>
-          {describe(agent)}
-        </T>
-        {status ? (
+        {role ? (
+          <T numberOfLines={1} style={{ color: theme.muted, fontSize: 14 }}>
+            {role}
+          </T>
+        ) : null}
+        {status && status !== 'working' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-            {status === 'needs' ? (
+            {status === 'needs' || status === 'failed' ? (
               <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: theme.foreground }} />
             ) : null}
-            <T style={{ color: theme.foreground, fontSize: 13, fontFamily: status === 'needs' ? 'GeistMedium' : 'Geist' }}>
+            <T style={{ color: theme.foreground, fontSize: 13, fontFamily: status === 'needs' || status === 'failed' ? 'GeistMedium' : 'Geist' }}>
               {STATUS_LABEL[status]}
             </T>
           </View>
@@ -199,7 +217,8 @@ function AgentRow({ agent, workspaceId, theme, dark, onOpen, onThreads }: RowPro
 /**
  * Agents tab: a quick-access row (the default agent and the ones opened most
  * recently on this device) above the full list. Each agent shows what it is for
- * and, live, whether it is working, needs you, or has something to review.
+ * and, live and only when there is something to show, whether it needs you,
+ * is working, failed or has finished work to review.
  */
 export function AgentDirectoryView({
   agents,

@@ -52,7 +52,9 @@ import type {
   WorkspaceSharingPolicy,
 } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
-import { WorkspaceLogo } from '../identity/IdentityAvatar'
+import { MemberAvatar, WorkspaceLogo } from '../identity/IdentityAvatar'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { useAgentDirectory, type DirectoryAgent } from '../../hooks/useAgentDirectory'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -80,6 +82,7 @@ import {
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
 import { AppStorePlansSheet } from '../billing/AppStorePlansSheet'
+import { agentModelName } from '../../lib/agentModelName'
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
 const rowButton = [buttonStyle('borderless')]
@@ -176,14 +179,36 @@ function Empty({ title, systemImage, description }: { title: string; systemImage
   )
 }
 
-/** Icon, name and a secondary line, with an optional trailing value. */
-function RowLabel({ icon, title, subtitle, trailing }: { icon: SymbolName; title: string; subtitle?: string; trailing?: React.ReactNode }) {
+/**
+ * Icon (or a person's photo or agent's creature), name and up to two secondary
+ * lines, with an optional trailing value.
+ */
+function RowLabel({
+  icon,
+  leading,
+  title,
+  subtitle,
+  detail,
+  trailing,
+}: {
+  icon?: SymbolName
+  leading?: React.ReactElement
+  title: string
+  subtitle?: string
+  detail?: string
+  trailing?: React.ReactNode
+}) {
   return (
     <HStack spacing={12} modifiers={[rowShape]}>
-      <Symbol systemName={icon} size={17} modifiers={[frame({ width: 30 }), secondary]} />
+      {leading ? (
+        <RNHostView matchContents>{leading}</RNHostView>
+      ) : icon ? (
+        <Symbol systemName={icon} size={17} modifiers={[frame({ width: 30 }), secondary]} />
+      ) : null}
       <VStack alignment="leading" spacing={2}>
         <Text modifiers={[lineLimit(1)]}>{title}</Text>
         {subtitle ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{subtitle}</Text> : null}
+        {detail ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{detail}</Text> : null}
       </VStack>
       <Spacer />
       {trailing}
@@ -197,15 +222,36 @@ function itemIcon(item: WorkspaceManagementItem): SymbolName {
   return item.principalType === 'agent' ? 'sparkles' : 'person.crop.circle'
 }
 
-function itemSubtitle(item: WorkspaceManagementItem) {
+/** The server's filler for an agent without a description; it says nothing, so it isn't shown. */
+const AGENT_DESCRIPTION_FILLER = 'Named workspace agent'
+
+function itemSubtitle(item: WorkspaceManagementItem, agent?: DirectoryAgent) {
   if (item.kind === 'invitation') return `Invited as ${item.role ?? 'member'}`
+  if (item.principalType === 'agent') {
+    if (agent?.agentRole === 'workspace_chief' || (item.isDefault && agent?.agentRole !== 'personal_chief'))
+      return 'Workspace chief of staff'
+    const description = item.description?.trim()
+    return description && description !== AGENT_DESCRIPTION_FILLER ? description : undefined
+  }
   return item.description || undefined
 }
 
-/** Role on the right; a non-active status or a type badge when there's no role. */
+/** An agent's model and who made it, from its directory record. */
+function agentDetail(agent: DirectoryAgent | undefined, modelName: (id: string) => string, viewerPrincipalId: string | null) {
+  if (!agent) return undefined
+  const parts = [modelName(agent.modelId ?? '')]
+  if (agent.agentRole !== 'workspace_chief' && !agent.isDefault) {
+    if (agent.createdByPrincipalId === viewerPrincipalId) parts.push('Made by you')
+    else if (agent.createdByDisplayName) parts.push(`Made by ${agent.createdByDisplayName}`)
+  }
+  return parts.join(' · ')
+}
+
+/** Role on the right; a non-active status or a type badge when there's no role. Agents have no role to show. */
 function itemTrailing(item: WorkspaceManagementItem) {
   if (item.kind === 'invitation') return item.status && item.status !== 'pending' ? sentence(item.status) : undefined
   const status = item.status && item.status !== 'active' ? sentence(item.status) : null
+  if (item.principalType === 'agent') return status ?? (item.personal ? 'Only me' : undefined)
   if (item.role) return [sentence(item.role), status].filter(Boolean).join(' · ')
   return item.badge && item.badge !== 'active' && item.badge !== 'agent' ? sentence(item.badge) : undefined
 }
@@ -390,9 +436,15 @@ const EMPTY: Record<string, [string, SymbolName, string]> = {
 
 function MembersPage({ section }: { section: 'people' | 'agents' }) {
   const router = useRouter()
-  const { activeWorkspace } = useWorkspace()
+  const { theme, isDark } = useTheme()
+  const { chatModels } = useAppSession()
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace()
   const meta = SECTIONS.find((candidate) => candidate.key === section)!
   const result = useManagementView(meta.view)
+  // The management view carries each agent's avatar; its model and maker come from the agent directory.
+  const directory = useAgentDirectory(section === 'agents' ? activeWorkspaceId : null)
+  const agentsByPrincipal = new Map((directory.agents ?? []).map((agent) => [agent.principalId, agent]))
+  const modelName = (id: string) => agentModelName(id, chatModels)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const data = result.data
   const canInvite = section !== 'agents' && data?.canManage === true
@@ -424,11 +476,31 @@ function MembersPage({ section }: { section: 'people' | 'agents' }) {
 
   const row = (item: WorkspaceManagementItem) => {
     const self = item.principalId === data?.currentPrincipalId
+    const agent = item.principalType === 'agent' && item.principalId ? agentsByPrincipal.get(item.principalId) : undefined
+    const leading =
+      item.kind !== 'member' ? undefined : item.principalType === 'agent' ? (
+        <AgentAvatar
+          agent={{
+            name: item.name,
+            agentRole: agent?.agentRole,
+            isDefault: item.isDefault,
+            avatarShape: item.avatarShape,
+            avatarColor: item.avatarColor,
+          }}
+          dark={isDark}
+          foreground={theme.foreground as string}
+          size={34}
+        />
+      ) : (
+        <MemberAvatar name={item.name} photoUrl={item.photoUrl} size={34} />
+      )
     const label = (
       <RowLabel
         icon={itemIcon(item)}
+        leading={leading}
         title={`${item.name}${self ? ' (you)' : ''}`}
-        subtitle={itemSubtitle(item)}
+        subtitle={itemSubtitle(item, agent)}
+        detail={item.principalType === 'agent' ? agentDetail(agent, modelName, directory.viewerPrincipalId) : undefined}
         trailing={itemTrailing(item) ? <Text modifiers={[secondary]}>{itemTrailing(item)!}</Text> : undefined}
       />
     )

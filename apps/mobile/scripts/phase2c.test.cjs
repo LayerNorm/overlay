@@ -185,7 +185,8 @@ test('Computer tab renders only status and Open on web with accurate loading/emp
     'react-native': { ...Object.fromEntries(['View', 'Pressable', 'ScrollView', 'TextInput', 'Switch', 'KeyboardAvoidingView', 'Share'].map(key => [key, key])), Platform: { OS: 'ios' } },
     'lucide-react-native': {}, '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' }, '../shell/AgentAvatar': {}, '../work/WorkMarkdown': {},
     '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' }, '@react-navigation/elements': {}, 'expo-clipboard': {}, 'expo-image': {},
-    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {},
+    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {}, './AgentQuestionCard': {},
+    '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: [] }) },
   }
   const { AgentDetailsView } = load('components/agents/AgentThreadViews.tsx', dependencies)
   const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []
@@ -196,4 +197,52 @@ test('Computer tab renders only status and Open on web with accurate loading/emp
     const buttons = tree.filter(node => node.type === 'Button'); assert.equal(buttons.length, 1); assert.deepEqual(buttons[0].children, ['Open on web'])
     assert.ok(!tree.some(node => ['WebView', 'Image', 'Video'].includes(node.type)))
   }
+})
+
+test('question card: choices pick like web, Other replaces a single choice, Send waits for an answer and sends formatRunAnswers', async () => {
+  const element = (type, props, ...children) => ({ type, props: props ?? {}, children })
+  const runQuestions = load('../../packages/overlay-agent-bridge-protocol/src/run-questions.ts')
+  const card = drafts => load('components/agents/AgentQuestionCard.tsx', {
+    react: { default: { createElement: element, Fragment: 'Fragment' }, useRef: value => ({ current: value }), useState: value => [value === undefined || typeof value === 'object' && !Array.isArray(value) && value !== null && !Object.keys(value).length ? drafts : value, () => {}] },
+    'react-native': { ...Object.fromEntries(['View', 'Pressable', 'TextInput', 'ActivityIndicator'].map(key => [key, key])), StyleSheet: { hairlineWidth: 1 } },
+    'expo-image': { Image: 'Image' }, '../shell/primitives': { T: 'T' }, '../../lib/haptics': { hapticSelect() {} },
+    '../../lib/agentThread': { decodeRunQuestions: runQuestions.decodeRunQuestions, formatRunAnswers: runQuestions.formatRunAnswers },
+  })
+  const { draftAnswer, pickChoice, writeAnswer } = card({})
+  const empty = { chosen: [], written: '' }
+  assert.deepEqual(clean(pickChoice(pickChoice(empty, 'A', false), 'B', false)), { chosen: ['B'], written: '' })
+  assert.deepEqual(clean(pickChoice(pickChoice(empty, 'A', true), 'B', true)), { chosen: ['A', 'B'], written: '' })
+  assert.deepEqual(clean(pickChoice({ chosen: ['A', 'B'], written: '' }, 'A', true)), { chosen: ['B'], written: '' })
+  assert.deepEqual(clean(writeAnswer({ chosen: ['A'], written: '' }, 'mine', false)), { chosen: [], written: 'mine' })
+  assert.deepEqual(clean(writeAnswer({ chosen: ['A'], written: '' }, 'mine', true)), { chosen: ['A'], written: 'mine' })
+  assert.deepEqual(clean(pickChoice({ chosen: [], written: 'mine' }, 'A', false)), { chosen: ['A'], written: '' })
+  assert.deepEqual(clean(draftAnswer({ chosen: ['A'], written: '  own  ' })), ['A', 'own'])
+  assert.deepEqual(clean(draftAnswer(undefined)), [])
+
+  const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []
+  const render = (drafts, props) => {
+    const { AgentQuestionCard } = card(drafts)
+    const tree = nodes(AgentQuestionCard(props))
+    return tree.flatMap(node => typeof node.type === 'function' ? nodes(node.type(node.props)) : [node]).concat(tree)
+  }
+  const question = runQuestions.encodeRunQuestions([{ prompt: 'Send the paid test?', choices: [{ label: 'Create the inbox and send the test' }, { label: 'Skip the paid test' }] }])
+  const sent = []
+  const props = { question, canAnswer: true, theme: {}, onAnswer: async text => { sent.push(text) } }
+  const unanswered = render({}, props)
+  const send = unanswered.find(node => node.props.accessibilityLabel === 'Send answer')
+  assert.equal(send.props.disabled, true)
+  const radios = unanswered.filter(node => node.props.accessibilityRole === 'radio')
+  assert.deepEqual(radios.map(node => node.props.accessibilityLabel), ['Create the inbox and send the test', 'Skip the paid test'])
+  assert.ok(!unanswered.some(node => node.type === 'TextInput'))
+  const answered = render({ 0: { chosen: ['Skip the paid test'], written: '' } }, props)
+  const ready = answered.find(node => node.props.accessibilityLabel === 'Send answer')
+  assert.equal(ready.props.disabled, false)
+  ready.props.onPress(); await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(sent, ['Skip the paid test'])
+  const waiting = render({}, { ...props, canAnswer: false })
+  assert.ok(!waiting.some(node => node.props.accessibilityRole === 'radio' || node.props.accessibilityLabel === 'Send answer'))
+  assert.ok(waiting.some(node => node.type === 'T' && node.children.includes('Waiting for the person who started this run.')))
+  const optional = render({}, { ...props, question: runQuestions.encodeRunQuestions([{ prompt: 'Anything else to add?', optional: true }]) })
+  assert.ok(optional.some(node => node.type === 'TextInput'))
+  assert.equal(optional.find(node => node.props.accessibilityLabel === 'Skip').props.disabled, false)
 })

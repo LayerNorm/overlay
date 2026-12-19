@@ -4,6 +4,8 @@ import { Image } from 'expo-image'
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { AgentAvatar } from '../shell/AgentAvatar'
+import { agentRoleLine } from './AgentDirectory'
+import { agentModelName } from '../../lib/agentModelName'
 import type { AgentComputer, AgentFiles, AgentRecord } from '../../services/agentThreadService'
 
 type Row = {
@@ -54,7 +56,8 @@ export function AgentProfileSheet({
   const { theme, isDark } = useTheme()
   const { chatModels } = useAppSession()
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const modelName = chatModels.find((model) => model.id === agent.modelId)?.name ?? (agent.modelId || 'Auto')
+  const role = agentRoleLine(agent)
+  const modelName = agentModelName(agent.modelId, chatModels)
   const computerValue = computerError
     ? 'Unavailable'
     : computer === undefined
@@ -76,9 +79,11 @@ export function AgentProfileSheet({
             <Text selectable style={{ fontFamily: 'GeistSemibold', fontSize: 26, letterSpacing: -0.6, color: theme.foreground, textAlign: 'center' }}>
               {agent.name}
             </Text>
-            <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.muted, textAlign: 'center', maxWidth: 320 }}>
-              {agent.isDefault ? 'Your AI Chief of Staff.' : agent.description || 'Ready when you are.'}
-            </Text>
+            {role ? (
+              <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.muted, textAlign: 'center', maxWidth: 320 }}>
+                {role}
+              </Text>
+            ) : null}
             {agent.canEdit ? (
               <Pressable
                 accessibilityRole="button"
