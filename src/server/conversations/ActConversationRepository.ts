@@ -88,6 +88,8 @@ export type ConversationListRow = {
   externalChannelId?: string
   externalThreadId?: string
   surfaceBindingId?: string
+  /** The agent an agent thread belongs to. */
+  agentId?: string
 }
 
 export type ConversationMessageRow = {

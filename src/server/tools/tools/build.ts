@@ -646,11 +646,11 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('post_message')) {
     tools.post_message = tool({
       description:
-        'Post a message into a conversation (a channel or group chat) that you are part of, optionally mentioning other agents in it by name so they answer there. Use it to share a result or hand work to an agent in that room. It does not wait for replies; they appear in the conversation. Mentioned agents count as questions: the same limits apply as for ask_agent.',
+        'Post a message into a conversation you are part of (this thread, a channel or group chat), optionally mentioning other agents by name so they answer there. In an agent thread, mentioning a colleague from your scope brings them into the thread, so they work alongside you without a new thread. It does not wait for replies; they appear in the conversation. Mentioned agents count as questions: the same limits apply as for ask_agent.',
       inputSchema: z.object({
         conversationId: z.string().min(1).describe("The id of the conversation to post in (not its name; list_chats shows ids)."),
         text: z.string().min(1).max(8000),
-        mentions: z.array(z.string().min(1)).max(3).optional().describe('Agents in that conversation to ask, by id or exact name.'),
+        mentions: z.array(z.string().min(1)).max(3).optional().describe('Agents to ask there, by id or exact name. In an agent thread they need not be in it yet.'),
       }),
       execute: async (input) => {
         assertToolAllowed('post_message')

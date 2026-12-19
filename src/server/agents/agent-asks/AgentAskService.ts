@@ -69,7 +69,7 @@ export function agentAskRefusalResult(error: unknown): { success: false; refused
 }
 
 type Collaboration = Pick<ConversationCollaborationRepository,
-  'createDirectMessage' | 'createAgentAssignment' | 'readAgentAssignmentResult' | 'addAgentMessage' | 'addMessage' | 'listMessages' | 'listParticipants' | 'getAccessibleConversation'>
+  'createDirectMessage' | 'createAgentAssignment' | 'readAgentAssignmentResult' | 'addAgentMessage' | 'addMessage' | 'listMessages' | 'listParticipants' | 'getAccessibleConversation' | 'addParticipant'>
 
 export type AgentAskStatus = 'completed' | 'working' | 'failed'
 export type AgentAskResult = {
@@ -323,7 +323,7 @@ export class AgentAskService {
       const agent = this.findAgent(visible, mention)
       if (!agent) throw new AgentAskError(`No agent called "${mention.trim()}" that you can mention.`, 404, 'agent_not_found')
       this.refuseOtherScope(visible, args.caller, agent)
-      if (!inRoom.has(agent.principalId)) throw new AgentAskError(`${agent.name} is not in that conversation, so a mention would not reach them.`, 409, 'agent_not_in_conversation')
+      if (!inRoom.has(agent.principalId) && !conversation.agentId) throw new AgentAskError(`${agent.name} is not in that conversation, so a mention would not reach them.`, 409, 'agent_not_in_conversation')
       return agent
     })
     const next = targets.length > 0
@@ -333,6 +333,14 @@ export class AgentAskService {
         })
       : null
     if (next && !next.ok) throw new AgentAskError(ASK_REFUSAL_MESSAGE[next.refusal], 409, `ask_${next.refusal}`)
+    // In an agent thread, mentioning a colleague brings them into this same thread.
+    for (const target of targets.filter((agent) => !inRoom.has(agent.principalId))) {
+      await this.dependencies.collaboration.addParticipant({
+        actorUserId: args.actorUserId, conversationId: args.conversationId, principalId: target.principalId, workspaceId: args.workspaceId,
+      }).catch((error: unknown) => {
+        throw new AgentAskError(`${target.name} could not join this thread: ${String((error as Error)?.message ?? error).includes('SCOPE') ? 'it works in the other scope' : 'it is not available here'}.`, 409, 'agent_not_in_conversation')
+      })
+    }
 
     // Posting spends the post budget; mentioning agents spends the ask budget too, one question per agent.
     const spent: Array<{ workspaceId: string; rootKey: string; turnKey: string }> = []
