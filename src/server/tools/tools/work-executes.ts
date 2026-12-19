@@ -306,13 +306,15 @@ export async function executeCreateTask(options: OverlayToolsOptions, input: {
     delete fields.status
     // A follow-up keeps its thread's context: it continues here unless the agent asks for a new thread.
     const followUp = input.assignee?.trim().toLowerCase() === 'self' || Boolean(input.startAt) || Boolean(startOnEmail)
-    const threadId = options.conversationId && input.status !== 'proposed' && (continueInThisThread ?? followUp)
+    const scope = roomCreateScope(options, input.scope)
+    // Only a Personal task continues here: others can edit a Workspace task, so it never runs with this thread's history.
+    const threadId = options.conversationId && input.status !== 'proposed' && scope === 'personal' && (continueInThisThread ?? followUp)
       ? options.conversationId : undefined
     for (const key of ['startDate', 'dueDate', 'startAt'] as const) if (fields[key] === null) delete fields[key]
     const response = await sendJson<{ item?: WorkItem }>(options, WORK_PATH, {
       ...fields,
       title: input.title,
-      scope: roomCreateScope(options, input.scope),
+      scope,
       ...(input.status ? { status: input.status } : {}),
       ...(threadId ? { threadId } : {}),
       ...(startOnEmail ? { startOnEmail } : {}),

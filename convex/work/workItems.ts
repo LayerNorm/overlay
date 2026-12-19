@@ -263,6 +263,8 @@ async function tidyLinksAfterMove(ctx: MutationCtx, args: { movedIds: string[]; 
     if (task.parentId !== undefined && !moved.has(String(task.parentId)) && (await scopeOf(task.parentId)) !== args.to) patch.parentId = undefined
     // A wait on the mover's own Gmail never becomes something the workspace can see or fire.
     if (task.startOnEmail) patch.startOnEmail = undefined
+    // Nor does the mover's private thread: others can edit a Workspace task, so it starts its own thread instead.
+    if (task.threadId) patch.threadId = undefined
     if (task.blockedBy?.length) {
       const kept: Id<'workItems'>[] = []
       for (const blockerId of task.blockedBy) {
@@ -659,6 +661,8 @@ export async function createWorkFor(ctx: MutationCtx, args: Omit<ObjectType<type
     ? await readableTaskThread(ctx, { workspaceId: args.workspaceId, principalId: viewer.principalId, threadId: args.threadId! })
     : null
   if (continues && !thread) throw new Error('WORK_INVALID:thread')
+  // Other members can edit a Workspace task, so its instructions must never run with someone's private thread history.
+  if (thread && scope !== 'personal') throw new Error('WORK_INVALID:thread_scope')
   // A wait on someone's own Gmail stays theirs: a personal task, never posting what arrives where others can read it.
   if (startOnEmail && scope !== 'personal') throw new Error('WORK_INVALID:email_scope')
   if (startOnEmail && thread && await threadHasOtherPeople(ctx, { conversation: thread, principalId: viewer.principalId })) {
@@ -966,7 +970,9 @@ export const prepareAssignment = mutation({
       .unique()
     if (!actorPrincipal || actorPrincipal.type !== 'human') throw new Error('Unauthorized')
     // A follow-up continues in its thread, bringing the agent in if it is not there yet; otherwise a new thread.
-    const readable = row.threadId
+    // Only a Personal task, which only its creator edits, continues in a thread; a Workspace task never runs with
+    // someone's private thread history, since other members can change what it says.
+    const readable = row.threadId && rowScope(row) === 'personal'
       ? await readableTaskThread(ctx, { workspaceId: row.workspaceId, principalId: viewer.principalId, threadId: row.threadId })
       : null
     // An email task posts the private sender and subject, so it never continues in a thread that others can now read

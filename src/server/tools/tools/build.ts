@@ -1570,7 +1570,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   }
   if (shouldExposeTool('create_task')) {
     tools.create_task = tool({
-      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. A follow-up (assignee "self", or a task with a startAt or startOnEmail) continues in this thread with its context; set continueInThisThread false to start a new thread instead. To wait for something like an App Store review, use startOnEmail so the task starts when the email arrives. To check back later, create a follow-up without asking when the work came from the person. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
+      description: 'Create a task in Work. Assigning an agent starts it right away, or at startAt when given. A Personal follow-up (assignee "self", or a task with a startAt or startOnEmail) continues in this thread with its context; set continueInThisThread false to start a new thread instead. A Workspace task always starts its own thread, since other members can edit it. To wait for something like an App Store review, use startOnEmail so the task starts when the email arrives. To check back later, create a follow-up without asking when the work came from the person. To suggest work nobody asked for, use status "proposed" with a proposalReason; it starts only after a person approves it.',
       inputSchema: z.object({
         title: z.string().min(1),
         scope: z.enum(['personal', 'workspace']).optional(),
@@ -1582,7 +1582,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         startDate: taskDateSchema.nullable().optional(),
         dueDate: taskDateSchema.nullable().optional(),
         startAt: taskStartAtSchema.optional(),
-        continueInThisThread: z.boolean().optional().describe('When the task starts, continue in this thread instead of a new one. Defaults to true for a follow-up (assignee "self", a startAt or startOnEmail).'),
+        continueInThisThread: z.boolean().optional().describe('When a Personal task starts, continue in this thread instead of a new one. Defaults to true for a follow-up (assignee "self", a startAt or startOnEmail). Workspace tasks always start their own thread.'),
         startOnEmail: z.object({
           from: z.string().max(200).optional().describe('Only emails whose sender contains this, like "App Store Connect" or "@apple.com".'),
           subject: z.string().max(200).optional().describe('Only emails whose subject contains this.'),

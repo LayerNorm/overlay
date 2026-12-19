@@ -582,18 +582,25 @@ describe('fields, assignees and validation', () => {
     await addAgent(convex, { principalId: 'p-writer', agentId: 'writer', creatorPrincipalId: 'p-owner', visibility: 'workspace' })
     await addAgent(convex, { principalId: 'p-private', agentId: 'private', creatorPrincipalId: 'p-alice', visibility: 'creator' })
     const work = api(convex)
-    const first = await work.create('alice', { title: 'Ship', scope: 'workspace', assigneePrincipalId: 'p-agent' })
+    const first = await work.create('alice', { title: 'Ship', scope: 'personal', assigneePrincipalId: 'p-agent' })
     const started = await work.prepareAssignment('alice', first._id, 'p-agent', first.assignmentExecution!.generation, 'Start')
     const threadId = started!.execution.conversationId!
 
-    const followUp = await work.create('alice', { title: 'Check review', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId })
+    const followUp = await work.create('alice', { title: 'Check review', scope: 'personal', assigneePrincipalId: 'p-writer', threadId })
     const continued = await work.prepareAssignment('alice', followUp._id, 'p-writer', followUp.assignmentExecution!.generation, 'Check the review')
     expect(continued!.execution.conversationId).toBe(threadId)
     const participants = await convex.run(async (ctx) => ctx.db.query('conversationParticipants')
       .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', threadId as never)).collect())
     expect(participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent', 'p-writer']))
 
-    await expect(work.create('bob', { title: 'Not mine', scope: 'workspace', threadId })).rejects.toThrow(/WORK_INVALID:thread/)
+    await expect(work.create('bob', { title: 'Not mine', scope: 'personal', threadId })).rejects.toThrow(/WORK_INVALID:thread/)
+    // Others can edit a Workspace task, so it never continues in someone's thread, even one stored before this rule.
+    await expect(work.create('alice', { title: 'Shared follow-up', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId }))
+      .rejects.toThrow(/WORK_INVALID:thread_scope/)
+    const shared = await work.create('alice', { title: 'Shared', scope: 'workspace', assigneePrincipalId: 'p-writer' })
+    await convex.run(async (ctx) => { await ctx.db.patch(shared._id as never, { threadId } as never) })
+    const fresh = await work.prepareAssignment('alice', shared._id, 'p-writer', shared.assignmentExecution!.generation, 'Go')
+    expect(fresh!.execution.conversationId).not.toBe(threadId)
     await expect(work.create('alice', { title: 'Wrong scope', scope: 'personal', assigneePrincipalId: 'p-private', threadId }))
       .rejects.toThrow(/WORK_INVALID:thread_agent/)
 
@@ -611,7 +618,7 @@ describe('fields, assignees and validation', () => {
       }
       return String(id)
     })
-    await expect(work.create('alice', { title: 'Into the channel', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId: room }))
+    await expect(work.create('alice', { title: 'Into the channel', scope: 'personal', assigneePrincipalId: 'p-writer', threadId: room }))
       .rejects.toThrow(/WORK_INVALID:thread_room/)
     // A wait on Alice's Gmail stays Personal and never posts where Bob can read it.
     const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', every: false, until: Date.now() + 86_400_000 }
