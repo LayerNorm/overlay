@@ -67,6 +67,8 @@ const base: WorkItem = {
   createdAt: Date.now() - 3600000,
   updatedAt: Date.now() - 480000,
   startAt: null,
+  threadId: null,
+  startOnEmail: null,
   proposal: null,
 }
 const fixtures: WorkItem[] = [

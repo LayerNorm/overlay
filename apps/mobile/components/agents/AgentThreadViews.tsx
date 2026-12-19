@@ -45,6 +45,7 @@ import {
 } from '@overlay/chat-core'
 import { agentMessageProjection } from '../../lib/agentThread'
 import { AgentQuestionCard } from './AgentQuestionCard'
+import { AgentMentionList, insertMention, mentionedAgents, trailingMention, type MentionableAgent } from './AgentMentions'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { contrastTextColor, hexToRgb, themeCreatureFills } from '../../lib/agentCreature'
 import { Button, IconButton, T } from '../shell/primitives'
@@ -424,9 +425,12 @@ const AgentReply = memo(function AgentReply({
   reducedMotion,
   readOnly,
   foldWork = true,
+  author,
 }: {
   message: RoomMessageRecord
   agent: AgentIdentity
+  /** The agent that wrote this reply, when it is not the thread's own agent. */
+  author?: AgentIdentity
   theme: Theme
   dark: boolean
   userId: string
@@ -455,8 +459,18 @@ const AgentReply = memo(function AgentReply({
     .map((block) => block.text)
     .join('\n\n')
     .trim()
+  const guest = author && author.id !== agent.id ? author : undefined
+  const writer = guest ?? agent
   return (
     <View style={{ gap: 4 }}>
+      {guest ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 2 }}>
+          <AgentAvatar agent={guest} dark={dark} foreground={theme.foreground} size={20} />
+          <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13, fontFamily: 'GeistMedium' }}>
+            {guest.name}
+          </T>
+        </View>
+      ) : null}
       {collapse && collapse.collapsedIndexes.length ? (
         <WorkedForRow
           theme={theme}
@@ -476,7 +490,7 @@ const AgentReply = memo(function AgentReply({
       {working ? (
         <View style={{ paddingTop: 6 }}>
           <AgentAvatar
-            agent={agent}
+            agent={writer}
             dark={dark}
             foreground={theme.foreground}
             size={24}
@@ -602,15 +616,21 @@ export function AgentThreadView({
   pageActions = NO_PAGE_ACTIONS,
   target,
   foldWork = true,
+  colleagues,
+  mentionable = [],
 }: {
   foldWork?: boolean
+  /** Agents by principal id, so a reply from an agent brought into the thread shows who wrote it. */
+  colleagues?: ReadonlyMap<string, AgentIdentity>
+  /** Agents the composer can @mention into this thread. */
+  mentionable?: readonly MentionableAgent[]
   agent: AgentIdentity
   messages: RoomMessageRecord[]
   theme: Theme
   dark: boolean
   userId: string
   actions: AgentActions
-  onSend: (text: string, nonce: string) => Promise<unknown>
+  onSend: (text: string, nonce: string, mentioned: readonly MentionableAgent[]) => Promise<unknown>
   onStop: (id: string) => Promise<unknown>
   canSend?: boolean
   error?: string
@@ -626,6 +646,8 @@ export function AgentThreadView({
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   const lock = useRef(false)
+  // Agents the person picked from the @ list: only these are added or addressed, never a guess from the text.
+  const picked = useRef<MentionableAgent[]>([])
   const nonce = useRef<string | null>(null)
   /** Goes up with each message sent from here, which takes the reader to the newest messages. */
   const [sentCount, setSentCount] = useState(0)
@@ -660,6 +682,7 @@ export function AgentThreadView({
             readOnly={!canSend}
             message={message}
             agent={agent}
+            author={message.authorPrincipalId ? colleagues?.get(message.authorPrincipalId) : undefined}
             theme={theme}
             dark={dark}
             userId={userId}
@@ -670,10 +693,11 @@ export function AgentThreadView({
         )}
       </View>
     )
-  }, [actions, agent, bubbleColor, bubbleText, canSend, dark, foldWork, reducedMotion, theme, userId])
+  }, [actions, agent, bubbleColor, bubbleText, canSend, colleagues, dark, foldWork, reducedMotion, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )
+  const mentionQuery = mentionable.length ? trailingMention(draft) : null
   async function send() {
     if (!draft.trim() || lock.current || !canSend) return
     lock.current = true
@@ -685,7 +709,8 @@ export function AgentThreadView({
     setDraft('')
     setSentCount((count) => count + 1)
     try {
-      await onSend(text, nonce.current)
+      await onSend(text, nonce.current, mentionedAgents(text, picked.current))
+      picked.current = []
       nonce.current = null
     } catch (reason) {
       setDraft((current) => current || text)
@@ -753,6 +778,19 @@ export function AgentThreadView({
         >
           {failure || error}
         </T>
+      ) : null}
+      {canSend && mentionQuery !== null ? (
+        <AgentMentionList
+          query={mentionQuery}
+          candidates={mentionable}
+          theme={theme}
+          dark={dark}
+          onPick={(candidate) => {
+            picked.current = [...picked.current.filter((item) => item.principalId !== candidate.principalId), candidate]
+            setDraft((current) => insertMention(current, candidate.agent.name))
+            nonce.current = null
+          }}
+        />
       ) : null}
       {canSend ? (
         <MessageCapsule

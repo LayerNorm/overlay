@@ -1082,6 +1082,24 @@ export default defineSchema({
     dueDate: v.optional(v.string()),
     /** When an assigned agent starts (epoch ms); the assignment stays pending until then. */
     startAt: v.optional(v.number()),
+    /** The thread the assigned agent continues in, instead of starting a new one (a follow-up). */
+    threadId: v.optional(v.id('conversations')),
+    /**
+     * The assignment waits for an email to the creator's Gmail (matching `from` and `subject` when set) until `until`.
+     * `every` starts it again on each match, in the same thread; `arrived` is the match waiting to start, `queued` the
+     * matches that came while a run was starting, and `seen` the latest message ids, so a redelivered email never reruns.
+     */
+    startOnEmail: v.optional(v.object({
+      connectionId: v.string(),
+      triggerId: v.string(),
+      from: v.optional(v.string()),
+      subject: v.optional(v.string()),
+      every: v.boolean(),
+      until: v.number(),
+      seen: v.optional(v.array(v.string())),
+      arrived: v.optional(v.object({ messageId: v.string(), sender: v.string(), subject: v.string(), at: v.number() })),
+      queued: v.optional(v.array(v.object({ messageId: v.string(), sender: v.string(), subject: v.string(), at: v.number() }))),
+    })),
     /** Set when an agent proposed the task: why, which agent, and the thread it came from. */
     proposal: v.optional(v.object({ reason: v.string(), agentPrincipalId: v.string(), conversationId: v.optional(v.string()) })),
     parentId: v.optional(v.id('workItems')),
@@ -1100,7 +1118,8 @@ export default defineSchema({
     .index('by_parentId', ['parentId'])
     .index('by_workspaceId_assignee', ['workspaceId', 'assigneePrincipalId'])
     .index('by_workspaceId_status_rank', ['workspaceId', 'status', 'rank'])
-    .index('by_proposal_conversationId', ['proposal.conversationId']),
+    .index('by_proposal_conversationId', ['proposal.conversationId'])
+    .index('by_startOnEmail_triggerId', ['startOnEmail.triggerId']),
 
   // The activity log and comments of a task. Agent runs will write here later.
   workItemEvents: defineTable({

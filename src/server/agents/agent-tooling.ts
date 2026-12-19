@@ -5,7 +5,7 @@ import { prepareActTooling, preloadActExternalToolTasks } from '@/server/app-api
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { getInternalApiBaseUrl } from '@/server/web/app-url'
 import { logger } from '@/server/observability/logger'
-import { COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
+import { AGENT_COLLEAGUE_TOOL_IDS, COMPUTER_TOOL_IDS } from '@/shared/agents/tool-groups'
 import { eventTools } from './event-tools'
 import { publicTurnTools } from './public-code'
 import { askBeforeFirstComputerUse } from '@/server/agents/ask-before-computer'
@@ -45,16 +45,18 @@ export type WorkspaceAgentToolingResult = {
 }
 
 /** The effective grant for an agent: the master agent holds everything. */
-export function resolveAgentGrant(grant: WorkspaceAgentToolGrant): {
+export function resolveAgentGrant(grant: WorkspaceAgentToolGrant, options: { colleagues?: boolean } = {}): {
   capabilities: Set<AgentToolCapability>
   overlayToolIds: string[]
 } {
   const allowed = grant.isDefaultMaster && grant.allowedToolIds.length === 0
     ? allAgentToolGrantIds()
     : normalizeAgentToolGrant(grant.allowedToolIds)
+  // A workspace agent always works with its colleagues; outside apps get only what they were granted.
+  const withColleagues = options.colleagues ? [...new Set([...allowed, ...AGENT_COLLEAGUE_TOOL_IDS])] : allowed
   return {
-    capabilities: agentToolCapabilities(allowed),
-    overlayToolIds: overlayToolIdsFromGrant(allowed),
+    capabilities: agentToolCapabilities(withColleagues),
+    overlayToolIds: overlayToolIdsFromGrant(withColleagues),
   }
 }
 
@@ -193,7 +195,7 @@ export async function buildWorkspaceAgentTooling(args: {
   turnId: string
   workspaceId: string
 }): Promise<WorkspaceAgentToolingResult> {
-  const { capabilities, overlayToolIds } = resolveAgentGrant(args.grant)
+  const { capabilities, overlayToolIds } = resolveAgentGrant(args.grant, { colleagues: true })
   // The room rule: in a room others can read, the summoner's private reach is withheld (see `prepareActTooling`).
   const [localSharedRoom, assignedTaskId] = await Promise.all([
     resolveSharedRoom({

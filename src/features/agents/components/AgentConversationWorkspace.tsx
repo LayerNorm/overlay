@@ -12,8 +12,9 @@ import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
 import { ChatSurfaceEmptyState } from '@/features/chat/components/ChatSurfaceEmptyState'
 import { ConversationRouteSkeleton } from '@/features/chat/components/ChatSkeletons'
-import { ThreadHandoffs } from '@/features/chat/components/ThreadHandoffs'
+import { ThreadHandoffs, type ThreadSubagent } from '@/features/chat/components/ThreadHandoffs'
 import { NewAgentDialog, replaceThreadAddress } from './AgentConversationWorkspace.lazy'
+import { KeepAgentDialog } from './KeepAgentDialog'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { ChatFilesProvider, useChatFilesHost, type ChatFilesHost } from '@overlay/chat-react'
@@ -344,6 +345,7 @@ function AgentConversationWorkspaceContent() {
     workspaceId: activeWorkspaceId, agentId, conversationId, directory,
   })
   const requestedAgent = directory?.find((agent) => agent.id === agentId) ?? null
+  const [keeping, setKeeping] = useState<ThreadSubagent | null>(null)
   const requestedScope = requestedAgentScope(requestedAgent, viewerPrincipalId)
   useAgentThreadCreation(activeWorkspaceId, requestedAgent, scope, requestedThreadId)
 
@@ -389,13 +391,17 @@ function AgentConversationWorkspaceContent() {
   const sideEditor = panelMode === 'side' ? editor : null
   const dialogEditor = panelMode === 'dialog' ? editor : null
   const createDialog = (
-    <NewAgentDialog
-      open={createOpen}
-      workspaceId={activeWorkspaceId}
-      mode={scope}
-      onClose={() => setCreateOpen(false)}
-      onCreated={openCreatedAgent}
-    />
+    <>
+      <NewAgentDialog
+        open={createOpen}
+        workspaceId={activeWorkspaceId}
+        mode={scope}
+        onClose={() => setCreateOpen(false)}
+        onCreated={openCreatedAgent}
+      />
+      <KeepAgentDialog subagent={keeping} workspaceId={activeWorkspaceId} mode={scope} modelId={requestedAgent?.modelId}
+        onClose={() => setKeeping(null)} onCreated={openCreatedAgent} />
+    </>
   )
 
   const settingsButton = (
@@ -442,7 +448,7 @@ function AgentConversationWorkspaceContent() {
       onToggleExpanded={panel.toggleExpanded}
       onClose={closeRightSidebar}
       pullRequests={threadScope.pullRequests}
-      handoffs={(emptyState) => <ThreadHandoffs emptyState={emptyState} />}
+      handoffs={(emptyState) => <ThreadHandoffs emptyState={emptyState} onKeep={setKeeping} />}
       editor={sidebarEditor}
       controlled={Boolean(computerControl)}
       computerAccess={computerAccess}

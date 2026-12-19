@@ -231,6 +231,9 @@ export async function resolveWorkspaceAgentInvocations(args: {
     repliedToAgentPrincipalId: threadRoot?.authorKind === 'agent'
       ? threadRoot.authorPrincipalId
       : undefined,
+    threadAgentPrincipalId: conversation.agentId
+      ? directory.agents.find((agent) => agent.id === conversation.agentId)?.principalId
+      : undefined,
   })
   if (principalIds.length === 0) {
     logger.warn('[workspace-agent] no agent participant resolved', {

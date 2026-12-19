@@ -185,7 +185,7 @@ test('Computer tab renders only status and Open on web with accurate loading/emp
     'react-native': { ...Object.fromEntries(['View', 'Pressable', 'ScrollView', 'TextInput', 'Switch', 'KeyboardAvoidingView', 'Share'].map(key => [key, key])), Platform: { OS: 'ios' } },
     'lucide-react-native': {}, '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' }, '../shell/AgentAvatar': {}, '../work/WorkMarkdown': {},
     '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' }, '@react-navigation/elements': {}, 'expo-clipboard': {}, 'expo-image': {},
-    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {}, './AgentQuestionCard': {},
+    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {}, './AgentQuestionCard': {}, './AgentMentions': {},
     '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: [] }) },
   }
   const { AgentDetailsView } = load('components/agents/AgentThreadViews.tsx', dependencies)

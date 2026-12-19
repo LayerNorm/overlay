@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import { agentScope } from '@/shared/agents/agent-scope'
 import type { Doc, Id } from '../_generated/dataModel'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireConversationAccess } from './directMessages'
@@ -199,10 +200,6 @@ async function visibleAgentForViewer(
     || (agent.visibility === 'creator' && agent.createdByPrincipalId !== viewer.principal.principalId)
     || (agent.agentRole === 'personal_chief' && agent.chiefOwnerUserId !== viewer.userId)) return null
   return agent
-}
-
-function agentScope(agent: Doc<'workspaceAgentDefinitions'>): 'workspace' | 'personal' {
-  return agent.agentRole === 'personal_chief' || agent.visibility === 'creator' ? 'personal' : 'workspace'
 }
 
 /** How many of a thread's assignments its assignment list shows. */

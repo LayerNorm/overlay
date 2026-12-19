@@ -1,4 +1,5 @@
 import { initialAgentThreadTitle, isPlaceholderChatTitle } from '../../src/shared/chat/chat-title'
+import { ensureAgentInThread } from '../lib/threadAgents'
 import { hydrateRemoteMessages, hydrateRemoteMessage, prepareRemoteMessageText } from '../lib/remoteMessageText'
 import { insertPushNotification } from '../lib/mobilePush'
 import { v } from 'convex/values'
@@ -347,6 +348,8 @@ export const getAccessibleConversation = query({
       externalChannelId: conversation.externalChannelId,
       externalThreadId: conversation.externalThreadId,
       surfaceBindingId: conversation.surfaceBindingId,
+      // An agent thread's own agent: it answers messages that mention nobody, however many agents joined.
+      agentId: conversation.agentId,
     }
   },
 })
@@ -1679,6 +1682,9 @@ const addParticipantArgs = {
 
 export async function addParticipantFor(ctx: MutationCtx, args: ObjectType<typeof addParticipantArgs> & { native?: true }) {
   const access = await requireConversationAccess(ctx, args)
+  if (access.conversation?.conversationType === 'dm' && access.conversation.agentId) {
+    return await addAgentToAgentThread(ctx, { conversation: access.conversation, actor: access.actor, principalId: args.principalId })
+  }
   if (access.participant?.role !== 'moderator') throw new Error('CONVERSATION_MODERATOR_REQUIRED')
   if (access.conversation?.conversationType === 'dm') {
     throw new Error('DIRECT_MESSAGE_REQUIRES_NEW_GROUP')
@@ -1751,6 +1757,28 @@ export async function addParticipantFor(ctx: MutationCtx, args: ObjectType<typeo
     createdAt: now,
   })
   return await participantViewById(ctx, participant)
+}
+
+/**
+ * Anyone in an agent thread may bring another agent of the thread's scope into it, by @mention or from the thread's
+ * agent list; the thread stays where it is. People are never added to an agent thread.
+ */
+async function addAgentToAgentThread(
+  ctx: MutationCtx,
+  args: { conversation: Doc<'conversations'>; actor: Doc<'workspacePrincipals'>; principalId: string },
+) {
+  const principal = await ctx.db.query('workspacePrincipals')
+    .withIndex('by_principalId', (q) => q.eq('principalId', args.principalId)).unique()
+  if (!principal || principal.workspaceId !== args.conversation.workspaceId || principal.archivedAt) throw new Error('Participant is not eligible')
+  if (principal.type !== 'agent' || !principal.agentId) throw new Error('DIRECT_MESSAGE_REQUIRES_NEW_GROUP')
+  const agentId = principal.agentId
+  const agent = await ctx.db.query('workspaceAgentDefinitions').withIndex('by_agentId', (q) => q.eq('agentId', agentId)).unique()
+  if (!agent) throw new Error('Participant is not eligible')
+  await ensureAgentInThread(ctx, { conversation: args.conversation, agent, agentPrincipal: principal })
+  const participant = await ctx.db.query('conversationParticipants')
+    .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', args.conversation._id).eq('principalId', principal.principalId))
+    .unique()
+  return await participantViewById(ctx, participant!)
 }
 
 export const addParticipant = mutation({

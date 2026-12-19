@@ -68,6 +68,7 @@ import { NativeSegmented } from '../navigation/NativeSegmented'
 import { WorkTimeline } from './WorkTimeline'
 import { useTheme } from '../../hooks/useTheme'
 import { validateWorkDates } from '../../../../src/shared/work/status'
+import { describeWorkEmailStart } from '../../../../src/shared/work/dates'
 import {
   secondary,
   WorkAssigneePicker,
@@ -689,11 +690,21 @@ export function WorkDetailView({
                 <LabeledContent label="Depends on"><SwiftText>{blockedTitles.join(', ') || 'Nothing'}</SwiftText></LabeledContent>
               </>
             )}
+            {item.startOnEmail ? (
+              <LabeledContent label="Email">
+                <SwiftText>
+                  {item.startOnEmail.arrived
+                    ? `Arrived from ${item.startOnEmail.arrived.sender || 'Gmail'}, starting now`
+                    : describeWorkEmailStart(item.startOnEmail)}
+                </SwiftText>
+              </LabeledContent>
+            ) : null}
           </Section>
           {(editable && item.status !== 'done') || thread?.visible ? (
             <Section
               footer={
                 thread && !thread.visible ? <SwiftText>In the assigner’s thread.</SwiftText>
+                : !thread && item.threadId ? <SwiftText>Continues in the thread it came from.</SwiftText>
                 : item.assignmentExecution?.status === 'failed' ? <SwiftText>Agent assignment failed. Reassign to try again.</SwiftText>
                 : undefined
               }

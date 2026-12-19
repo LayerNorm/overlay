@@ -204,6 +204,7 @@ export async function sendAgentMessage(
   conversationId: string,
   content: string,
   nonce: string,
+  mentionedPrincipalIds: readonly string[] = [],
 ) {
   if (!content.trim()) throw new Error('Write a message first.')
   const result = await mobileOverlayAppClient.conversations.addMessage(
@@ -215,7 +216,7 @@ export async function sendAgentMessage(
       role: 'user',
       mode: 'act',
       contentType: 'text',
-      mentionedPrincipalIds: [],
+      mentionedPrincipalIds: [...mentionedPrincipalIds],
       memoryEnabled: true,
     },
     { ...currentWorkspace(workspaceId), idempotencyKey: `agent:${nonce}` },

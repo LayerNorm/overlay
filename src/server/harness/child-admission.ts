@@ -39,7 +39,14 @@ export async function admitHarnessChildOnce(input: {
         actorUserId: access.actorUserId, runId: access.runId, workflowRunId: access.workflowRunId,
         executionGeneration: access.executionGeneration ?? 0,
         operationId: `delegate:${id}`, expectedRevision: state.revision,
-        operation: { type: 'admit_child', child, goal: delegation.goal, constraints: delegation.constraints },
+        operation: {
+          type: 'admit_child', child, goal: delegation.goal,
+          // A temporary agent knows its name and role; the person sees both in the thread.
+          constraints: delegation.name?.trim()
+            ? [`You are ${delegation.name.trim()}, a temporary agent${delegation.role?.trim() ? `: ${delegation.role.trim()}` : ''}.`, ...delegation.constraints]
+            : delegation.constraints,
+          ...(delegation.name?.trim() ? { persona: { name: delegation.name.trim(), role: delegation.role?.trim() ?? '' } } : {}),
+        },
       })
     } catch (error) {
       // A rule the model can fix (unknown step, unmet dependency, extra tools)

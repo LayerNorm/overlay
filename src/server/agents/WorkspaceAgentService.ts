@@ -1,5 +1,6 @@
 import 'server-only'
 
+
 import { randomUUID } from 'node:crypto'
 import type {
   WorkspaceAgentBundle,
@@ -19,7 +20,7 @@ import {
   withAgentDirectoryMetadata,
 } from './WorkspaceAgentService.helpers'
 import { applyChiefIdentityUpdate } from './WorkspaceAgentService.identity'
-import { WorkspaceAgentServiceError, assertSupportedWorkspaceAgentHarness, assertSupportedAgentConfiguration, assertValidOverlayPermissionMode, normalizeVisibility, required, optional, color, shape, unique, workspaceAgentCreateModelFields, workspaceAgentUpdateModelFields } from './workspace-agent-validation'
+import { WorkspaceAgentServiceError, createdAgentDefaults, assertSupportedWorkspaceAgentHarness, assertSupportedAgentConfiguration, assertValidOverlayPermissionMode, normalizeVisibility, required, optional, color, shape, unique, workspaceAgentCreateModelFields, workspaceAgentUpdateModelFields } from './workspace-agent-validation'
 export { WorkspaceAgentServiceError } from './workspace-agent-validation'
 export { canSeeAgent } from './WorkspaceAgentService.helpers'
 
@@ -151,6 +152,8 @@ export class WorkspaceAgentService {
     actorUserId: string
     workspaceId: string
     input: WorkspaceAgentCreateInput
+    /** The agent creating this one, from a server-authenticated tool call. Its agents share its model and scope. */
+    createdByAgentId?: string
   }): Promise<WorkspaceAgentDirectoryItem> {
     const access = await this.workspaces.resolveActiveWorkspace(args.actorUserId, args.workspaceId)
     // Workspace policy can restrict agent creation to owners and admins, and can
@@ -166,7 +169,11 @@ export class WorkspaceAgentService {
     const harness = args.input.harness ?? 'overlay'
     assertSupportedWorkspaceAgentHarness(harness)
     assertSupportedAgentConfiguration(modelId, harness)
-    await this.assertModelSelectable(modelId, args.actorUserId, access.workspace.id, normalizeVisibility(args.input.visibility))
+    const creator = args.createdByAgentId
+      ? await this.get({ actorUserId: args.actorUserId, workspaceId: access.workspace.id, agentId: args.createdByAgentId })
+      : undefined
+    const inherited = createdAgentDefaults(creator, args.input)
+    await this.assertModelSelectable(modelId, args.actorUserId, access.workspace.id, inherited.modelVisibility)
     assertValidOverlayPermissionMode(harness, args.input.permissionMode)
     await this.workspaces.assertAgentHarnessAllowed({
       actorUserId: args.actorUserId,
@@ -197,9 +204,9 @@ export class WorkspaceAgentService {
         ...(args.input.effort === undefined ? {} : { effort: required(args.input.effort, 'Effort', 200) }),
         avatarColor: color(args.input.avatarColor),
         avatarShape: shape(args.input.avatarShape),
-        allowedToolIds: unique(args.input.allowedToolIds ?? []),
+        allowedToolIds: inherited.allowedToolIds,
         teamIds,
-        visibility: normalizeVisibility(args.input.visibility),
+        visibility: inherited.visibility,
         createdByPrincipalId: access.principal.id,
         now: this.now(),
       })

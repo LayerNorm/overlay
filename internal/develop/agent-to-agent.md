@@ -4,10 +4,40 @@ An agent can ask another agent in the workspace for help and read its answer. It
 
 ## Tools (group `agents`, "Agents", shared with `create_agent` / `update_agent`)
 
-- `list_agents`: the agents the person can see, except the caller.
+Every workspace agent has these five tools at run time (`AGENT_COLLEAGUE_TOOL_IDS`, added in `resolveAgentGrant` with
+`colleagues: true`), whatever groups were saved: agents are employees who work with colleagues. `create_agent` and
+`update_agent` stay with the Agents group. Outside apps get only what they were granted.
+
+- `list_agents`: the agents the person can see, except the caller, and only those in the caller's own scope.
 - `ask_agent(agent, message, wait?)`: `agent` is an id or exact name. With `wait` (default) it returns the reply, or a handle (`conversationId`, `turnId`) if the agent is still working after about 80 seconds. The message must stand alone: the asked agent does not see the asker's conversation.
 - `read_agent_reply(conversationId, turnId)`: the reply to an earlier ask that was still working.
-- `post_message(conversationId, text, mentions?)`: post into a channel or group chat the person can see and the agent is part of, optionally mentioning up to 20 agents who are in it; they answer there. It does not wait. A mention is a question: the same chain limits and budgets apply, and the message carries the lineage. A post that mentions nobody starts nothing. Refused for a personal chat, a conversation the person cannot see, a room the agent is not in, or a mention of someone not in the room.
+- `post_message(conversationId, text, mentions?)`: post into a thread, channel or group chat the person can see and the agent is part of, optionally mentioning up to 20 agents; they answer there. It does not wait. A mention is a question: the same chain limits and budgets apply, and the message carries the lineage. A post that mentions nobody starts nothing. In an agent thread a mentioned agent of the same scope that is not in it yet is added first (see "Bringing agents into a thread"). Refused for a personal chat, a conversation the person cannot see, a room the agent is not in, or, outside agent threads, a mention of someone not in the room.
+
+## Same scope only
+
+An agent reaches only colleagues in its own scope (`agentScope` in `src/shared/agents/agent-scope.ts`): a Personal
+Chief and creator-only agents are Personal; every other agent is Workspace. `list_agents` hides the other scope;
+`ask_agent` and mentions refuse it with `agent_other_scope`, a refusal the asking agent can relay. A person (no calling
+agent) still reaches every agent they can see.
+
+## Bringing agents into a thread
+
+Anyone in an agent thread, person or agent, can @mention another agent of the thread's scope; it joins that same
+thread (`ensureAgentInThread` in `convex/lib/threadAgents.ts`, through `addParticipant`) and answers there. Nothing is
+created on its side. People are never added to an agent thread, other scope agents are refused (`AGENT_OTHER_SCOPE`),
+and a personal thread takes only its owner's personal agents (`PERSONAL_AGENT_NOT_YOURS`). The thread's own agent
+(`conversations.agentId`) stays its face in the header and answers messages that mention nobody
+(`threadAgentPrincipalId` in `resolveMentionFirstInvocations`). The web composer lists the thread's agents and then
+other agents of its scope marked "Add to this thread".
+
+## Agents an agent creates
+
+`create_agent` and `create_automation` default to the calling turn's model (`callerModelId` on the tool options), so an
+agent's own agents run on the same Overlay model, workspace provider or personal subscription. The agents route accepts
+`createdByAgentId` only from service auth: the new agent then takes its creator's scope and the default tool groups, and
+the save-time model check only asks whether the person can use that model. Temporary agents are `harness_delegate`
+children with a `name` and `role` (kept in the child's admission); the thread's Handed off list shows them as
+"Temporary" with **Keep as agent**, which opens New agent with their name, brief and the thread agent's model.
 
 All four call one route, `POST /api/v1/agent-asks` (`list`, `ask`, `post`, `read`), through `executeListAgents` / `executeAskAgent` / `executePostMessage` / `executeReadAgentReply`. Registered in `OVERLAY_TOOL_IDS`, the `agents` group, and (for `post_message`, like `create_agent` / `update_agent`) the outside-app withheld list. The route's actions and the boundary schema's action list are tied by a test. Agents that hold the whole toolbox (automations, video, browser) read as holding these too (`LATER_GROUP_MEMBERS`); narrower grants do not get them.
 
@@ -51,7 +81,7 @@ The question shows "Agent question · step N · see where it came from" in the r
 
 ## Not built yet
 
-Posting into a conversation the agent is not already part of (an agent must be a participant today).
+Posting into a channel the agent is not already part of (agent threads take mentioned agents; channels do not).
 
 Native Harness `ask_agent` and `post_message` requests use shared-root
 named-child dispatch for Overlay agents; external and remote agents remain
