@@ -38,7 +38,7 @@ import { AgentDirectoryView } from './AgentDirectory'
 import { RoomScreen } from '../chat/RoomScreen'
 import { ThreadSearchSheet } from '../chat/ThreadSearchSheet'
 import type { TranscriptTarget } from '../chat/TranscriptList'
-import { addRoomParticipant, subscribeRoomState, type NativeRoomState } from '../../services/collaborationService'
+import { addRoomParticipant, removeRoomParticipant, subscribeRoomState, type NativeRoomState } from '../../services/collaborationService'
 import { agentScope } from '@overlay/workspace-contracts/agent-scope'
 import type { MentionableAgent } from './AgentMentions'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
@@ -494,6 +494,19 @@ function ConnectedAgentThread({
       setBusy(false)
     }
   }
+  // A Workspace agent's thread is shared: anyone in the workspace reads it, and replying joins it.
+  const shared = room?.audience?.kind === 'workspace'
+  const me = room?.participants.find((person) => person.principalId === room.currentPrincipalId && person.status === 'active')
+  const people = new Map((room?.participants ?? [])
+    .filter((person) => person.principalType === 'human')
+    .map((person) => [person.principalId, { name: person.displayName, photoUrl: person.photoUrl }]))
+  const starterName = shared && room?.audience?.kind === 'workspace' && room.audience.startedByPrincipalId
+    ? people.get(room.audience.startedByPrincipalId)?.name
+    : undefined
+  const joinNotice = shared && room && !me
+    ? `${starterName ? `${starterName} started this thread.` : 'Someone in the workspace started this thread.'} Reply to join it.`
+    : undefined
+  const startedByOther = Boolean(thread?.startedBy)
   return (
     <View style={{ flex: 1, backgroundColor: theme.background, paddingBottom: insets.bottom }}>
       <ConversationHeader
@@ -525,8 +538,18 @@ function ConnectedAgentThread({
           <Stack.Toolbar.MenuAction icon="info.circle" onPress={() => setDetails(true)}>
             Agent details
           </Stack.Toolbar.MenuAction>
+          {shared && me ? (
+            <Stack.Toolbar.MenuAction
+              icon="rectangle.portrait.and.arrow.right"
+              disabled={busy}
+              onPress={() => void command(() => removeRoomParticipant(conversationId, me.principalId))}
+            >
+              Leave thread
+            </Stack.Toolbar.MenuAction>
+          ) : null}
           <Stack.Toolbar.MenuAction
             icon={thread?.archivedAt ? 'tray.and.arrow.up' : 'archivebox'}
+            hidden={startedByOther && !thread?.joined}
             disabled={busy}
             onPress={() =>
               void command(
@@ -540,6 +563,7 @@ function ConnectedAgentThread({
           <Stack.Toolbar.MenuAction
             icon="trash"
             destructive
+            hidden={startedByOther}
             disabled={busy}
             onPress={() =>
               Alert.alert('Delete thread?', 'This cannot be undone.', [
@@ -576,6 +600,9 @@ function ConnectedAgentThread({
         }
         colleagues={colleagues}
         mentionable={mentionable}
+        people={people}
+        currentPrincipalId={room?.currentPrincipalId}
+        notice={joinNotice}
         onSend={async (text, nonce, mentioned) => {
           // Agents @mentioned from "Add to this thread" join it first, so they answer here.
           await Promise.all(mentioned.filter((item) => !item.inThread)

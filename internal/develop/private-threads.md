@@ -6,7 +6,7 @@ Archiving a local thread hides its ID on this device for the current user and wo
 
 An agent thread runs in one of two places, chosen in the composer's **Runs on** menu (and changeable later, see
 **Moving a thread**): the
-**cloud** (a Convex conversation, readable on any device) or **this computer** (the desktop app's own agent loop,
+**cloud** (a Convex conversation, readable on any device; with a Workspace agent, readable by the whole workspace, see `agent-thread-ui.md`) or **this computer** (the desktop app's own agent loop,
 described here). A thread on this computer has most of a cloud thread's tools, memory, attachments, @mentions and + menu
 (the gaps are listed under **Not yet like a cloud thread**), and its transcript is stored only on the computer until the person turns **Sync** on. It calls the agent's own model from
 a key saved on the computer or through Overlay's servers: the agent's provider connection (a subscription or API key

@@ -1,4 +1,5 @@
 'use client'
+import type { AgentThreadAudience } from './collaboration/SharedAgentThread'
 import { humanThreadMessage } from '@/shared/agents/thread-message'
 import { agentScope } from '@/shared/agents/agent-scope'
 import { useSwitchDraft } from '@/components/desktop/ThreadSwitchBoundary'
@@ -289,6 +290,7 @@ export function useRoomCollaboration({ room }: { room: RoomStateApi }) {
   const state = room.state
   return {
     channel: (state?.channel as ChannelSummary | null | undefined) ?? null,
+    audience: (state?.audience as AgentThreadAudience | null | undefined) ?? null,
     reactions: (state?.reactions as MessageReaction[] | undefined) ?? NO_REACTIONS,
     pins: (state?.pins as ConversationPin[] | undefined) ?? NO_PINS,
     savedMessages: (state?.saved as ConversationSavedMessage[] | undefined) ?? NO_SAVED,
@@ -739,9 +741,9 @@ function resolveRoomIdentity({
   // message avatar read from the same map. Falls back to neutral while
   // loading; chat-list rows keep their Lucide icons because they carry no
   // agent identity data.
-  // An agent thread keeps its own agent as its face when other agents join it by @mention.
+  // An agent thread keeps its own agent as its face when other agents join it by @mention, or other people join a shared
+  // agent thread by replying.
   const threadAgent = conversationType === 'dm' && threadAgentId
-    && otherParticipants.every((participant) => participant.principalType === 'agent')
     ? otherParticipants.find((participant) => directoryAgentsByPrincipal.get(participant.principalId)?.id === threadAgentId)
     : undefined
   const soloAgentParticipant = threadAgent ?? (conversationType !== 'channel'

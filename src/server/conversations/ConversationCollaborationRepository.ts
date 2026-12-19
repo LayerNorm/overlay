@@ -20,6 +20,8 @@ import type {
 } from './ActConversationRepository'
 
 export interface ConversationCollaborationRepository {
+  /** Joins a shared agent thread the actor can read before they send to it; true when they are in it now. */
+  joinSharedThread(args: { actorUserId: string; conversationId: string; workspaceId: string }): Promise<boolean>
   getAccessibleConversation(args: {
     actorUserId: string
     conversationId: string

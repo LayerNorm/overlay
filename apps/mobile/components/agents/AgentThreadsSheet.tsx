@@ -10,6 +10,7 @@ import {
 } from '../../../../src/shared/agents/thread-activity'
 import type { AgentRecord, ThreadActivity, ThreadBundle } from '../../services/agentThreadService'
 import { AgentAvatar } from '../shell/AgentAvatar'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { SkeletonRows } from '../ui/Skeleton'
 
 type Thread = NonNullable<ThreadBundle>['threads'][number]
@@ -97,11 +98,11 @@ export function AgentThreadsSheet({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: current }}
-          accessibilityLabel={
-            status && status !== 'idle' && status !== 'completed'
-              ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}`
-              : thread.title
-          }
+          accessibilityLabel={[
+            thread.title,
+            status && status !== 'idle' && status !== 'completed' ? THREAD_ACTIVITY_LABELS[status] : null,
+            thread.startedBy ? `started by ${thread.startedBy.displayName}` : null,
+          ].filter(Boolean).join(', ')}
           onPress={() => {
             hapticSelect()
             onOpen(thread.conversationId)
@@ -127,6 +128,8 @@ export function AgentThreadsSheet({
             {thread.title || 'Untitled thread'}
           </Text>
           <ThreadStatus status={status} />
+          {/* Someone else's shared thread shows who started it. */}
+          {thread.startedBy ? <MemberAvatar name={thread.startedBy.displayName} photoUrl={thread.startedBy.photoUrl} size={18} /> : null}
           <Text style={{ fontFamily: 'Geist', fontSize: 13, color: theme.mutedLight, fontVariant: ['tabular-nums'] }}>
             {relativeTime(thread.lastModified, now)}
           </Text>

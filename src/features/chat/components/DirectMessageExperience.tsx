@@ -1,5 +1,6 @@
 "use client";
 
+import { AgentThreadAudienceLabel, SharedThreadJoinNote } from './collaboration/SharedAgentThread'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
@@ -428,7 +429,9 @@ export function DirectMessageExperience({
           <AppScreenHeader
             title={header.title}
             breadcrumbs={header.breadcrumbs}
-            subtitle={slackOrigin ? <SlackThreadOriginLabel origin={slackOrigin} /> : roomSubtitle(Boolean(guided), roster.participants.length, vm.online)}
+            subtitle={slackOrigin ? <SlackThreadOriginLabel origin={slackOrigin} />
+              : <AgentThreadAudienceLabel audience={vm.headerAgent && !guided ? collab.audience : null} participants={roster.participants}
+                  fallback={roomSubtitle(Boolean(guided), roster.participants.length, vm.online)} />}
             leading={header.leading}
             actions={guided ? guided.headerActions : (
               <RoomHeaderActions
@@ -462,6 +465,7 @@ export function DirectMessageExperience({
                 <AgentAssignmentSubscription />
                 <GuidedPendingMessage pending={pendingMessage} messages={vm.mainMessages} />
                 {guided?.footer}
+                <SharedThreadJoinNote audience={collab.audience} ready={roster.ready} joined={Boolean(vm.currentParticipant)} participants={roster.participants} />
               </>}
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}

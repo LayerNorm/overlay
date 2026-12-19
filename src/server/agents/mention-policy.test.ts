@@ -86,3 +86,15 @@ test('an agent thread with more agents still answers through its own agent unles
   assert.deepEqual(resolveMentionFirstInvocations({ ...base, mentionedPrincipalIds: ['joined'] }), ['joined'])
   assert.deepEqual(resolveMentionFirstInvocations({ ...base, threadAgentPrincipalId: undefined }), [])
 })
+
+test('a shared agent thread with several people answers through its own agent unless someone is named', () => {
+  const participants = [
+    { principalId: 'alice', principalType: 'human' as const },
+    { principalId: 'bob', principalType: 'human' as const },
+    { principalId: 'owner', principalType: 'agent' as const },
+  ]
+  const base = { authorKind: 'human' as const, conversationType: 'dm' as const, participants, threadAgentPrincipalId: 'owner' }
+  assert.deepEqual(resolveMentionFirstInvocations(base), ['owner'])
+  assert.deepEqual(resolveMentionFirstInvocations({ ...base, mentionedPrincipalIds: ['bob'] }), [])
+  assert.deepEqual(resolveMentionFirstInvocations({ ...base, mentionedPrincipalIds: ['owner', 'bob'] }), ['owner'])
+})

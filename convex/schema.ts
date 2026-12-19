@@ -1497,6 +1497,11 @@ export default defineSchema({
      * runs no more cloud turns; its messages stay, as the start of the thread.
      */
     movedToComputer: v.optional(v.object({ at: v.number(), environmentId: v.optional(v.string()), computerName: v.optional(v.string()) })),
+    /**
+     * A Workspace agent's thread that stays with the person who started it instead of being shared with the workspace:
+     * set on threads a Personal task starts (internal/develop/agent-thread-ui.md, "Shared agent threads").
+     */
+    privateToStarter: v.optional(v.literal(true)),
     /** One of the person's computers they let this cloud thread use, when the agent first asked. */
     allowedComputerId: v.optional(v.string()),
     dmIdentityKey: v.optional(v.string()),
