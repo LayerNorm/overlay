@@ -256,6 +256,10 @@ not moved to a computer, not an automation thread and not `privateToStarter`. Pe
   Room queries, search, reactions, pins and run steps use the read check; every mutation keeps the participant check.
   A reader has no participant row, so no unread state, notifications or presence (`onlyReadsSharedThread` turns
   `updateMyState` and `heartbeat` into no-ops).
+- **Agent turns.** A shared thread is a shared room even with one person in it (`conversationAudienceIsShared`,
+  `resolveSharedRoom`): no personal memories, files, skills or connected accounts, no shared browser tab, and what the
+  agent learns there is workspace knowledge.
+- **Search.** Members' chat search also reads the latest 20 threads of each Workspace agent they have not joined.
 - **Joining.** Sending joins (`joinSharedAgentThread`, from `insertCollaborationMessage`, `addParticipantFor` and the
   message route's `joinSharedThread`), as a `member`, and records a `participant.joined` event. Leaving is
   `removeParticipant` for yourself; you can still read and reply to rejoin.

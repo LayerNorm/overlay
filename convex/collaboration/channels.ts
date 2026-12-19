@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import { agentScope } from '@/shared/agents/agent-scope'
 import { isSharedAgentThread } from '../lib/threadAgents'
 import { insertPushNotification } from '../lib/mobilePush'
 import type { ObjectType } from 'convex/values'
@@ -37,6 +38,9 @@ async function requireActor(
   if (!membership || membership.status !== 'active') throw new Error('WORKSPACE_ACCESS_DENIED')
   return { principal, membership }
 }
+
+/** How many of each Workspace agent's latest threads a member's search reads, when they have not joined them. */
+const SHARED_THREADS_SEARCHED_PER_AGENT = 20
 
 async function requireAccess(
   ctx: Ctx,
@@ -484,9 +488,22 @@ export const searchWorkspaceChats = query({
     const readable = (c: (typeof titleMatches)[number]) => memberOf.has(c._id) || sharedThreads.has(c._id)
       || ((c.conversationType ?? 'personal') === 'personal' && c.userId === args.actorUserId)
       || (c.conversationType === 'channel' && c.channelVisibility === 'public' && c.scope !== 'personal')
+    // Shared agent threads the actor has not joined are readable too, so their messages are searched as well: the most
+    // recent ones of each Workspace agent, bounded.
+    const workspaceAgents = (await ctx.db.query('workspaceAgentDefinitions')
+      .withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId)).collect())
+      .filter((agent) => agent.deletedAt === undefined && agentScope(agent) === 'workspace')
+    const sharedByAgent = await Promise.all(workspaceAgents.map(async (agent) => {
+      const rows = await ctx.db.query('conversations')
+        .withIndex('by_workspaceId_agentId', (q) => q.eq('workspaceId', args.workspaceId).eq('agentId', agent.agentId))
+        .order('desc').take(SHARED_THREADS_SEARCHED_PER_AGENT)
+      const open = await Promise.all(rows.map(async (row) => !memberOf.has(row._id) && await isSharedAgentThread(ctx, row)))
+      return rows.filter((_, index) => open[index]).map((row) => row._id)
+    }))
     const accessibleIds = new Set<Id<'conversations'>>([
       ...memberOf,
       ...titleMatches.filter(readable).map((c) => c._id),
+      ...sharedByAgent.flat(),
     ])
 
     const results: Array<Record<string, unknown> & { createdAt: number }> = []
