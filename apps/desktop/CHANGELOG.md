@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Agent questions, tool approvals and tasks waiting for your review float over every app in a small card, with a count in the menu bar. It appears without taking focus, and Answer later keeps it in the count.
+
 ## [0.13.1] - 2026-12-19
 
 - Bundles Agent Host 0.13.2, so a cloud thread can move to this computer. 0.13.0 asked people to update Overlay instead.

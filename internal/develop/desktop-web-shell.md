@@ -171,6 +171,27 @@ the cookie-authenticated cloud endpoint, then pastes into the prior app. Screen 
 microphone permissions remain OS-controlled. Downloaded updates install only after
 an explicit restart action and stable increasing-version validation.
 
+## The question card over every app
+
+On Mac, the `attention` capability puts the question and review card (see
+"Questions and reviews come to the person" in `interface-design.md`) over every
+app. `attention-panel.ts` owns one frameless, transparent, always-on-top `panel`
+window at `/app/attention?surface=panel`, in the bottom-right of the screen under
+the pointer and on every Space. It appears with `showInactive()`, so it never
+takes focus from what the person is typing; clicking into it focuses it.
+
+The main window's `NeedsYouHost` watches the live list. It sets the menu-bar
+count (`attention.setCount`; a Tray ring with the number, gone at zero) and calls
+`attention.show` only when something new arrives. The card window's page renders
+only the card on a clear background, sizes the window to it (`attention.fit`) and
+hides it (`attention.hide`) once nothing is left to show. Opening a thread or task
+from the card (`attention.open`, `/app` routes only) brings the main window
+forward on that route and leaves the card where it is. Clicking the menu-bar
+count shows the card again with cards closed for later (`attention.reopen`).
+Floating panels never follow `notifications.click`; only the main window
+navigates. Sign-out closes the window and removes the count. Windows and Linux
+keep the in-app card.
+
 ## Local data and feature decisions
 
 The first web-shell launch exports the old file-origin transcripts and allowed

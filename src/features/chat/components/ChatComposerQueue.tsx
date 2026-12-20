@@ -6,7 +6,7 @@ import type { QueuedMessage } from '@/shared/chat/conversation-queue'
 import { DelayedTooltip } from './DelayedTooltip'
 
 export type ChatComposerQueueControls = {
-  /** A response is running, so Enter queues and Cmd/Ctrl+Enter steers. */
+  /** A response is running, so Enter steers and Cmd/Ctrl+Enter queues. */
   running: boolean
   items: QueuedMessage[]
   paused: boolean

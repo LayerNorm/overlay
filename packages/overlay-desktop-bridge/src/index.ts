@@ -63,6 +63,13 @@ export const capabilities = [
   "diagnostics",
   /** `auth.signIn` takes `signUp`, which opens the browser on the sign-up page instead of sign-in. */
   "authSignUp",
+  /**
+   * The question card floats over every app: `attention.show` opens it without taking focus, `attention.fit` sizes it
+   * to its content, `attention.hide` puts it away and `attention.setCount` shows what still needs the person in the
+   * menu bar. Clicking the count opens the card again and sends `attention.reopen`. `attention.open` opens a thread
+   * or task in the main window, leaving the card where it is.
+   */
+  "attention",
 ] as const;
 export type Capability = (typeof capabilities)[number];
 const empty = z.undefined();
@@ -106,6 +113,13 @@ export const methodSchemas = {
     .strict(),
   "hotkeys.reset": z
     .object({ id: z.enum(["dictation", "chat", "notes"]) })
+    .strict(),
+  "attention.show": empty,
+  "attention.hide": empty,
+  "attention.fit": z.object({ height: z.number().int().min(80).max(900) }).strict(),
+  "attention.setCount": z.object({ count: z.number().int().min(0).max(999) }).strict(),
+  "attention.open": z
+    .object({ route: z.string().min(4).max(2048).refine((value) => value.startsWith("/app") && !value.includes("\\")) })
     .strict(),
   "panels.show": panel,
   "panels.hide": panel,
@@ -298,6 +312,11 @@ export type Results = LocalThreadResults & {
   "window.openExternal": void;
   "localFiles.open": { shown: "opened" | "revealed" };
   "window.setBadgeCount": void;
+  "attention.show": void;
+  "attention.hide": void;
+  "attention.fit": void;
+  "attention.setCount": void;
+  "attention.open": void;
   "auth.signIn": void;
   "auth.signedOut": void;
   "hotkeys.list": Record<"dictation" | "chat" | "notes", string>;
@@ -341,6 +360,8 @@ export type Results = LocalThreadResults & {
 export type Events = LocalThreadEvents & {
   "window.focus": boolean;
   "notifications.click": string;
+  /** The person opened the question card from the menu bar: show everything again, closed cards included. */
+  "attention.reopen": undefined;
   "agentHost.status": HostStatus;
   "updates.status": UpdateStatus;
   "transcription.start": { target: "composer" | "system"; model: string };

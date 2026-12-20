@@ -42,6 +42,7 @@ import {
 } from './web-shell'
 import { emitDesktopEvent } from './desktop-events'
 import { desktopPanels } from './desktop-panels'
+import { attentionPanel } from './attention-panel'
 import { embeddedHostService } from './embedded-host-service'
 import {
   LocalComputerPreference,
@@ -162,6 +163,7 @@ export function clearNativeSession(): void {
   // Signing out stops this computer serving tools until the user turns it on again.
   try { localComputerPreference().keepAvailable = false } catch { /* best effort */ }
   desktopPanels.closeAll()
+  attentionPanel.closeAll()
   clearNotifications()
   setUnreadBadge(0)
 }
@@ -474,6 +476,21 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'hotkeys.list': () => ({ ...keys }),
   'hotkeys.set': ({ id, accelerator }) => registerShortcut(id, accelerator),
   'hotkeys.reset': ({ id }) => registerShortcut(id, defaults[id]),
+  'attention.show': async () => {
+    await authenticated()
+    attentionPanel.show()
+  },
+  'attention.hide': () => attentionPanel.hide(),
+  'attention.fit': ({ height }) => attentionPanel.fit(height),
+  'attention.setCount': ({ count }) => attentionPanel.setCount(count),
+  'attention.open': async ({ route }) => {
+    await authenticated()
+    const main = getMainWindow()
+    if (main?.isMinimized()) main.restore()
+    main?.show()
+    main?.focus()
+    emitDesktopEvent('notifications.click', route)
+  },
   'panels.show': async ({ kind }) => {
     await authenticated()
     desktopPanels.show(kind)
@@ -956,6 +973,7 @@ export function registerDesktopRuntime(): void {
     phase = 'copied'
   })
   app.on('before-quit', () => {
+    attentionPanel.quitting()
     cancelRecording()
     clearNotifications()
     embeddedHostService.stopImmediately()

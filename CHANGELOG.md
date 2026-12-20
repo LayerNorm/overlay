@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- While an agent replies, Enter now steers: your message goes straight into the thread, the reply stops and a new one starts. Cmd/Ctrl+Enter queues it for after the reply. On iPhone, tap Send to steer (and hold Send in agent threads to queue), from the next build.
+- Agent questions, tool approvals and tasks waiting for your review now come to you in a card you answer without leaving the page. In the Mac app the card floats over every app, with a count in the menu bar, from the next desktop release.
 - Added a mockup for Enter to steer and Cmd+Enter to queue while an agent replies, and for agent questions and finished tasks that you can answer from anywhere, including over other apps on the Mac.
 - The desktop local-file test uses the allowed example home folder, so signed desktop releases pass the public source scan again.
 - Overlay Desktop 0.13.1 bundles Agent Host 0.13.2, so moving a thread to this computer works.

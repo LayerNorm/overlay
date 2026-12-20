@@ -22,6 +22,14 @@ test('external protocol, panel, enrollment and native input boundaries fail clos
   assert.equal(methodSchemas['transcription.transcribe'].safeParse({ audio: new Uint8Array(), mime: 'audio/wav', model: 'parakeet_v2' }).success, false)
   assert.equal(methodSchemas['notifications.show'].safeParse({ title: 'Test', body: '', route: '/app\\evil' }).success, false)
 })
+test('the floating question card opens only app routes and sizes within bounds', () => {
+  assert.equal(methodSchemas['attention.open'].safeParse({ route: '/app/w/ws/work?task=t1' }).success, true)
+  for (const route of ['https://evil.test', '//evil.test/app', '/app\\evil', '/settings']) assert.equal(methodSchemas['attention.open'].safeParse({ route }).success, false, route)
+  for (const height of [0, 79, 901, 120.5]) assert.equal(methodSchemas['attention.fit'].safeParse({ height }).success, false)
+  assert.equal(methodSchemas['attention.fit'].safeParse({ height: 320 }).success, true)
+  assert.equal(methodSchemas['attention.setCount'].safeParse({ count: 1000 }).success, false)
+  assert.equal(methodSchemas['attention.show'].safeParse({ route: '/app' }).success, false)
+})
 
 test('sign-out outside the shell checks the capability and awaits native cleanup', async () => {
   let hasAuth = false

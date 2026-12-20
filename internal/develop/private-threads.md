@@ -157,8 +157,9 @@ Synced-copy subscriptions wait for authenticated access. A sidebar lookup failur
 The sidebar joins the desktop list's running IDs to this person's threads in the workspace. A running thread counts
 as working for its agent and appears in Activity, whether or not Sync is on. Synced copies alone provide no live status.
 
-Enter queues text and mentions. Cmd/Ctrl+Enter moves the draft ahead of other messages and stops the local turn.
-Dispatch waits for the host and the page to finish, including any transcript refresh after stopping. Pending questions
+Enter steers and Cmd/Ctrl+Enter queues text and mentions. A steered draft stops the local turn and is held out of the
+queue, then sends ahead of other messages as soon as the host has stopped (the host refuses a second turn while one
+runs). Dispatch waits for the host and the page to finish, including any transcript refresh after stopping. Pending questions
 and approvals hold the queue. Manual Stop pauses it. The queue stays in browser storage scoped to the workspace,
 person and thread, and drains when the thread is open.
 

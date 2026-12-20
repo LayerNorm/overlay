@@ -18,9 +18,10 @@ function questionItem(question: RunQuestion, index: number): QuestionnairePanelI
 }
 
 /** An agent's questions, in synced and private threads. The answers come back as one text. */
-export function RunQuestions({ questions, disabled, onAnswer }: {
+export function RunQuestions({ questions, disabled, submitLabel, onAnswer }: {
   questions: readonly RunQuestion[]
   disabled?: boolean
+  submitLabel?: string
   onAnswer(text: string): void
 }) {
   const items = questions.map(questionItem)
@@ -29,6 +30,7 @@ export function RunQuestions({ questions, disabled, onAnswer }: {
       <QuestionnairePanel
         items={items}
         disabled={disabled}
+        submitLabel={submitLabel}
         onAnswers={(answers) => onAnswer(formatRunAnswers(questions, items.map(item => answers[item.name])).trim())}
       />
     </div>

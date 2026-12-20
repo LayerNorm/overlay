@@ -41,6 +41,9 @@ export function OnboardingShell(props: ShellProps) {
   const desktop = useDesktopBridge();
   const search = useSearchParams();
   const path = usePathname();
+  // The desktop's floating question card is only the card, over other apps.
+  if (desktop?.info.surface === "panel" && /\/attention$/.test(path ?? ""))
+    return <main data-desktop-panel className="min-w-0 flex-1">{props.children}</main>;
   if (
     desktop &&
     (desktop.info.surface === "panel" || search?.get("surface") === "panel") &&

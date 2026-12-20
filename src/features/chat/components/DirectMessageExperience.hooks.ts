@@ -1691,8 +1691,10 @@ export function useRoomComposer({
 
 /**
  * Queue and steer for an agent room's main composer. A response counts as
- * running while an agent reply in the main transcript is pending or generating;
- * steering stops those replies, including one that appears after the request.
+ * running while an agent reply in the main transcript is pending or generating.
+ * Stop stops those replies, including one that appears after the request.
+ * Steering stops every run this person started here (one that has not written
+ * a reply yet included), then sends the message at once, so it never waits in the queue.
  */
 export function useRoomComposerQueue({
   activeWorkspaceId,
@@ -1704,6 +1706,7 @@ export function useRoomComposerQueue({
   messages,
   agentResponding,
   stopAgentResponse,
+  stopAllAgentResponses,
   disabled,
 }: {
   activeWorkspaceId: string | null | undefined
@@ -1715,6 +1718,7 @@ export function useRoomComposerQueue({
   messages: OptimisticMessage[]
   agentResponding: string | null
   stopAgentResponse: (messageId: string) => Promise<void>
+  stopAllAgentResponses: () => Promise<void>
   disabled: boolean
 }) {
   const mainMessages = messages.filter((message) => !message.threadRootMessageId)
@@ -1768,11 +1772,18 @@ export function useRoomComposerQueue({
     return result.accepted
   }, [sendMessage])
 
+  const steerNow = useCallback(async (item: QueuedMessage) => {
+    // The stop lands before the send, so it can never cancel the reply this message starts.
+    await stopAllAgentResponses()
+    return sendQueued(item)
+  }, [sendQueued, stopAllAgentResponses])
+
   const queue = useComposerQueue({
     scope: disabled ? null : { workspaceId: activeWorkspaceId, conversationId },
     running,
     send: sendQueued,
     stop: requestStop,
+    steerNow,
   })
   const controls = useComposerQueueControls({
     queue,
@@ -1817,7 +1828,16 @@ export function useRemoteAgentControls({ conversationId }: { conversationId: str
     }
   }
 
-  return { stopAgentResponse }
+  /** Stops every reply this person started in the conversation, including one still starting. */
+  async function stopAllAgentResponses() {
+    try {
+      await overlayAppClient.conversations.stopResponse({ conversationId })
+    } catch {
+      // Nothing may be running anymore; the message is sent either way.
+    }
+  }
+
+  return { stopAgentResponse, stopAllAgentResponses }
 }
 
 export function useMessageActions({
@@ -2551,6 +2571,7 @@ export function useDirectMessageRoom({
     messages: transcript.messages,
     agentResponding,
     stopAgentResponse: remoteControls.stopAgentResponse,
+    stopAllAgentResponses: remoteControls.stopAllAgentResponses,
     disabled: Boolean(transcript.surfacePlatform) || nativeThreadSafety.readOnly,
   })
   const isReadOnlyMessage = (messageId: string) => {

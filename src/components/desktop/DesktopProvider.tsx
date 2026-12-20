@@ -77,7 +77,8 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
     if (!desktop) return
     const offClick = desktop.info.capabilities.includes('notifications')
       ? desktop.bridge.on('notifications.click', (route) => {
-          if (route.startsWith('/app') && !route.includes('\\'))
+          // Only the main window follows a link; floating panels stay where they are.
+          if (desktop.info.surface !== 'panel' && route.startsWith('/app') && !route.includes('\\'))
             router.push(route)
         })
       : () => {}

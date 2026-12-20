@@ -19,7 +19,7 @@ export type ComposerQueue = {
   paused: boolean
   /** Holds a message until the running response settles. */
   enqueue: (text: string, mentions: MentionItem[]) => void
-  /** Interrupts the running response and sends this message next. */
+  /** Interrupts the running response and sends this message straight into the thread, never through the queue. */
   steer: (text: string, mentions: MentionItem[]) => void
   steerItem: (id: string) => void
   remove: (id: string) => void
@@ -29,7 +29,7 @@ export type ComposerQueue = {
   pause: () => void
 }
 
-type QueueState = { key: string | null; items: QueuedMessage[]; paused: boolean }
+type QueueState = { key: string | null; items: QueuedMessage[]; paused: boolean; steering: QueuedMessage | null }
 
 function scopeKey(scope: QueueScope | null): string | null {
   return scope ? `${scope.workspaceId ?? 'personal'}:${scope.conversationId}` : null
@@ -40,7 +40,9 @@ function newQueuedMessage(text: string, mentions: MentionItem[]): QueuedMessage 
 }
 
 /**
- * Queue and steer for one conversation composer. `running` must stay true from
+ * Queue and steer for one conversation composer. Steering never shows the message in the queue: with `steerNow` the
+ * surface stops its running response and sends at once; without it the message is held out of sight and sent the
+ * moment `running` turns false, ahead of anything queued. `running` must stay true from
  * the moment a send is accepted until its response settles; `send` resolves
  * true once the message was accepted. `ready` holds the queue while the
  * surface cannot yet send into this conversation, such as a new chat whose
@@ -54,31 +56,36 @@ export function useComposerQueue({
   ready = true,
   send,
   stop,
+  steerNow,
 }: {
   scope: QueueScope | null
   running: boolean
   ready?: boolean
   send: (message: QueuedMessage) => Promise<boolean>
   stop: () => void | Promise<void>
+  /** Stops what is running and sends this message right away; resolves true once the message was accepted. */
+  steerNow?: (message: QueuedMessage) => Promise<boolean>
 }): ComposerQueue {
   const key = scopeKey(scope)
-  const [state, setState] = useState<QueueState>(() => ({ key, items: scope ? readQueuedMessages(scope) : [], paused: false }))
+  const [state, setState] = useState<QueueState>(() => ({ key, items: scope ? readQueuedMessages(scope) : [], paused: false, steering: null }))
   if (state.key !== key) {
     // A new chat gets its id while its first response runs; keep what was queued meanwhile.
     const carried = state.key === null ? state.items : []
     const stored = scope ? readQueuedMessages(scope) : []
-    setState({ key, items: [...stored, ...carried], paused: false })
+    setState({ key, items: [...stored, ...carried], paused: false, steering: state.key === null ? state.steering : null })
   }
 
   const scopeRef = useRef(scope)
   const sendRef = useRef(send)
   const stopRef = useRef(stop)
+  const steerNowRef = useRef(steerNow)
   const runningRef = useRef(running)
   const stateRef = useRef(state)
   useLayoutEffect(() => {
     scopeRef.current = scope
     sendRef.current = send
     stopRef.current = stop
+    steerNowRef.current = steerNow
     runningRef.current = running
     stateRef.current = state
   })
@@ -101,8 +108,32 @@ export function useComposerQueue({
     if (running) startDeadlineRef.current = 0
   }, [running])
 
+  /** Sends a steered message; one that is not accepted goes to the front of the queue, paused, so it is never lost. */
+  const deliverSteer = useCallback((message: QueuedMessage, steerKey: string | null, deliver: () => Promise<boolean>) => {
+    sendingRef.current = true
+    void deliver().catch(() => false).then(accepted => {
+      sendingRef.current = false
+      if (accepted) startDeadlineRef.current = Date.now() + QUEUE_RUN_START_GRACE_MS
+      else {
+        setState(current => current.key === steerKey
+          ? { ...current, paused: true, items: [message, ...current.items.filter(item => item.id !== message.id)] }
+          : current)
+      }
+      setRecheck(value => value + 1)
+    })
+  }, [])
+
   useEffect(() => {
-    if (running || !ready || state.paused || sendingRef.current || state.items.length === 0) return
+    const steering = state.steering
+    if (!steering || running || !ready || sendingRef.current) return
+    const steerKey = state.key
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the held message leaves as soon as the interrupted response settles
+    setState(current => current.key === steerKey ? { ...current, steering: null } : current)
+    deliverSteer(steering, steerKey, () => sendRef.current(steering))
+  }, [deliverSteer, running, ready, state.steering, state.key])
+
+  useEffect(() => {
+    if (running || !ready || state.paused || state.steering || sendingRef.current || state.items.length === 0) return
     const wait = startDeadlineRef.current - Date.now()
     if (wait > 0) {
       const timer = window.setTimeout(() => setRecheck(value => value + 1), wait)
@@ -128,7 +159,7 @@ export function useComposerQueue({
       }
       setRecheck(value => value + 1)
     })
-  }, [running, ready, state.items, state.key, state.paused, recheck])
+  }, [running, ready, state.items, state.key, state.paused, state.steering, recheck])
 
   const interrupt = useCallback(() => {
     if (runningRef.current) void stopRef.current()
@@ -138,19 +169,27 @@ export function useComposerQueue({
     setState(current => ({ ...current, paused: false, items: [...current.items, newQueuedMessage(text, mentions)] }))
   }, [])
 
-  const steer = useCallback((text: string, mentions: MentionItem[]) => {
-    setState(current => ({ ...current, paused: false, items: [newQueuedMessage(text, mentions), ...current.items] }))
+  const steerMessage = useCallback((message: QueuedMessage) => {
+    const now = steerNowRef.current
+    if (now && runningRef.current) {
+      setState(current => ({ ...current, paused: false }))
+      deliverSteer(message, stateRef.current.key, () => now(message))
+      return
+    }
+    setState(current => ({ ...current, paused: false, steering: message }))
     interrupt()
-  }, [interrupt])
+  }, [deliverSteer, interrupt])
+
+  const steer = useCallback((text: string, mentions: MentionItem[]) => {
+    steerMessage(newQueuedMessage(text, mentions))
+  }, [steerMessage])
 
   const steerItem = useCallback((id: string) => {
-    setState(current => {
-      const item = current.items.find(candidate => candidate.id === id)
-      if (!item) return current
-      return { ...current, paused: false, items: [item, ...current.items.filter(candidate => candidate.id !== id)] }
-    })
-    interrupt()
-  }, [interrupt])
+    const item = stateRef.current.items.find(candidate => candidate.id === id)
+    if (!item) return
+    setState(current => ({ ...current, items: current.items.filter(candidate => candidate.id !== id) }))
+    steerMessage(item)
+  }, [steerMessage])
 
   const remove = useCallback((id: string) => {
     setState(current => ({ ...current, items: current.items.filter(item => item.id !== id) }))

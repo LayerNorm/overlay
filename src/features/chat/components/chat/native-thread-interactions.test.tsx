@@ -396,7 +396,7 @@ async function roomComposerQueue(t: TestContext, props: {
     return useRoomComposerQueue({
       activeWorkspaceId: 'workspace', conversationId: 'room', composer: {} as never,
       sendMessage: async () => ({ accepted: true }), mentions, setMentions,
-      messages: messages as never[], agentResponding, stopAgentResponse, disabled: false,
+      messages: messages as never[], agentResponding, stopAgentResponse, stopAllAgentResponses: async () => {}, disabled: false,
     })
   }, props)
 }
@@ -440,14 +440,13 @@ test('room Stop can retry a generating reply after its previous cancellation fai
   assert.deepEqual(stopped, ['reply', 'reply'])
 })
 
-test('room steer retries cancellation and sends its queued draft after the reply settles', async t => {
+test('room steer stops this person\'s runs first, then sends at once while the old reply still shows', async t => {
   browser(t)
-  const stopped: string[] = []
-  const sent: string[] = []
-  const draft = { current: 'First steer' }
+  const order: string[] = []
+  const draft = { current: 'Change course' }
   const composer = {
     inputRef: draft,
-    input: 'First steer',
+    input: 'Change course',
     setInput: (value: string) => { draft.current = value },
     composerRef: { current: null },
     attachedImages: [],
@@ -455,39 +454,23 @@ test('room steer retries cancellation and sends its queued draft after the reply
     replyContext: null,
     setAttachmentError: noop,
   }
-  let stopAttempts = 0
-  const props = {
-    messages: [{ id: 'reply', authorKind: 'agent', status: 'generating' }],
-    agentResponding: null,
-    stopAgentResponse: async (messageId: string) => {
-      stopped.push(messageId)
-      stopAttempts++
-      if (stopAttempts === 1) throw new Error('Cancellation request failed')
-    },
-  }
-  const hook = await mount(t, (input: typeof props) => {
+  const hook = await mount(t, () => {
     const [mentions, setMentions] = useState<MentionItem[]>([])
     return useRoomComposerQueue({
       activeWorkspaceId: 'workspace', conversationId: 'room', composer: composer as never,
-      sendMessage: async text => { sent.push(text); return { accepted: true } },
-      mentions, setMentions, messages: input.messages as never[],
-      agentResponding: input.agentResponding, stopAgentResponse: input.stopAgentResponse, disabled: false,
+      sendMessage: async text => { order.push(`send:${text}`); return { accepted: true } },
+      mentions, setMentions, messages: [{ id: 'reply', authorKind: 'agent', status: 'generating' }] as never[],
+      agentResponding: null,
+      stopAgentResponse: async (messageId: string) => { order.push(`stop:${messageId}`) },
+      stopAllAgentResponses: async () => { order.push('stop-all') },
+      disabled: false,
     })
-  }, props)
+  }, {})
 
-  await act(() => { hook.value.controls.onSteerDraft() })
-  draft.current = 'Retry steer'
-  await act(() => { hook.value.controls.onSteerDraft() })
-  assert.deepEqual(stopped, ['reply', 'reply'])
-
-  await act(async () => {
-    await hook.update({
-      ...props,
-      messages: [{ id: 'reply', authorKind: 'agent', status: 'completed' }],
-    })
-  })
+  await act(async () => { hook.value.controls.onSteerDraft() })
   await act(async () => { await Promise.resolve(); await Promise.resolve() })
-  assert.deepEqual(sent, ['Retry steer'])
+  assert.deepEqual(order, ['stop-all', 'send:Change course'])
+  assert.equal(hook.value.controls.items.length, 0)
 })
 
 test('a failed optimistic room send restores its text, attachments, reply and stored draft', async t => {
