@@ -65,6 +65,18 @@ export class OnboardingServiceError extends Error {
   }
 }
 
+/** Flows 4 and 5 save the first task during the conversation and show it as it's saved. */
+function taskFlow(session: Pick<OnboardingSession, 'flowVersion'>) {
+  return (session.flowVersion ?? 0) >= 4
+}
+
+/** Where a session goes once its profile questions are answered. */
+function stepAfterProfile(session: Pick<OnboardingSession, 'flowVersion' | 'member'>): OnboardingStep {
+  if (session.flowVersion === 5) return 'connections'
+  if (session.flowVersion === 4) return 'task'
+  return session.member ? 'connections' : 'employees'
+}
+
 export class ConversationalOnboardingService {
   private readonly reply: OnboardingReplyFactory
 
@@ -186,7 +198,7 @@ export class ConversationalOnboardingService {
       const current = state.session
       if (current.step !== 'task') throw new OnboardingServiceError('Drafts are only accepted at the task step', 409, 'invalid_step')
       const revision = current.revision + 1
-      const chief = (current.flowVersion ?? 0) >= 4 ? await this.taskChief(current, userId) : null
+      const chief = taskFlow(current) ? await this.taskChief(current, userId) : null
       const message = await this.deps.taskReply?.({
         userId, workspaceId: current.workspaceId, flowVersion: current.flowVersion,
         workspaceName: current.workspaceContext?.workspaceName ?? 'Your workspace',
@@ -226,11 +238,11 @@ export class ConversationalOnboardingService {
     const steps = onboardingProfileSteps(current)
     let nextIndex = steps.indexOf(current.step) + 1
     // Overlay Desktop's setup may already have answered later questions; flow 4 asks only what's missing.
-    const answered = (next: OnboardingStep) => (current.flowVersion ?? 0) >= 4
+    const answered = (next: OnboardingStep) => taskFlow(current)
       ? Boolean(profile[onboardingProfileKey(next)])
       : (next === 'team' && Boolean(profile.team)) || (next === 'website' && Boolean(profile.website))
     while (steps[nextIndex] && answered(steps[nextIndex]!)) nextIndex++
-    const step: OnboardingStep = steps[nextIndex] ?? (current.flowVersion === 5 ? 'connections' : current.flowVersion === 4 ? 'task' : current.member ? 'connections' : 'employees')
+    const step: OnboardingStep = steps[nextIndex] ?? stepAfterProfile(current)
     const reply = await this.makeReply(step, profile, current.aiEnabled, { flowVersion: current.flowVersion })
     const revision = current.revision + 1
     return {
@@ -365,10 +377,10 @@ export class ConversationalOnboardingService {
       state: {
         ...state,
         session: { ...current, revision, step: 'complete' as const, reply, taskId: task.id,
-          ...((current.flowVersion ?? 0) >= 4 && task.assignmentExecution?.conversationId ? { taskConversationId: task.assignmentExecution.conversationId } : {}) },
+          ...(taskFlow(current) && task.assignmentExecution?.conversationId ? { taskConversationId: task.assignmentExecution.conversationId } : {}) },
         outbox: [
           // Flows 4 and 5 already showed the task when it was saved.
-          ...((current.flowVersion ?? 0) >= 4 ? [] : [{ clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: task.title.trim(), kind: 'user' as const }]),
+          ...(taskFlow(current) ? [] : [{ clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: task.title.trim(), kind: 'user' as const }]),
           { clientNonce: this.nonce(userId, current.runId, revision, 'assistant'), content: reply.message, kind: 'assistant' as const },
         ],
       },

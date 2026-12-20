@@ -1,22 +1,23 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowRight, ArrowUp, Bot, Check, FileText, ListChecks, Loader2, Puzzle, Workflow, type LucideIcon } from 'lucide-react'
-import { Button, Checkbox, Input } from '@overlay/ui/primitives'
+import { ArrowRight, ArrowUp, Check, Loader2 } from 'lucide-react'
+import { Button, Input } from '@overlay/ui/primitives'
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
 import { OverlayMark } from '@/components/brand/OverlayMark'
 import { Creature } from '@/components/orb/Creature'
 import { useAuth } from '@/contexts/AuthContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { PLAN_TIER_MIN_AMOUNT_CENTS, type PaidPlanTier } from '@/shared/billing/billing-pricing'
-import { currentLegalAcceptancePayload, LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
+import { PLAN_TIER_MIN_AMOUNT_CENTS } from '@/shared/billing/billing-pricing'
+import { currentLegalAcceptancePayload } from '@/shared/legal/legal-documents'
 import { ONBOARDING_ROLES, ONBOARDING_TOOL_LABELS, onboardingChoices, type OnboardingAction, type OnboardingSession, type OnboardingSessionResponse } from '@/shared/onboarding/session'
 import { onboardingRequestInit, requestOnboarding } from '../onboarding-client'
-import { BrandMark } from '../onboarding-logos'
 import { OnboardingPaymentState } from '../OnboardingPayment'
-import { useOnboardingConnections, type ToolSlug } from '../OnboardingTools'
+import { useOnboardingConnections } from '../OnboardingTools'
 import { navigateToOnboardingCheckout } from '../checkout-navigation'
 import { trackOnboarding } from '../onboarding-analytics'
+import { chapterFor, CREW, RAIL, readInvites, STOP, STORY_APPS, writeInvites, type Control, type Item, type Plan, type RailKey, type Waiting } from './story-content'
+import { StoryApps, StoryPlans } from './StoryControls'
 import styles from './story.module.css'
 
 /**
@@ -31,52 +32,6 @@ type Props = {
   personal: boolean
   onChange(result: OnboardingSessionResponse): void
   onSkip(): void
-}
-
-type RailKey = 'agents' | 'work' | 'files' | 'extensions' | 'automations'
-const RAIL: Array<{ key: RailKey; label: string; Icon: LucideIcon; line: ReactNode }> = [
-  { key: 'agents', label: 'Agents', Icon: Bot, line: <>You can chat with me and the other employees in <b>Agents</b>.</> },
-  { key: 'work', label: 'Work', Icon: ListChecks, line: <>You can assign me tasks on the <b>Work</b> page.</> },
-  { key: 'files', label: 'Files', Icon: FileText, line: <>All of the files we make together will be in <b>Files</b>.</> },
-  { key: 'extensions', label: 'Extensions', Icon: Puzzle, line: <>You can connect any of your apps to me in <b>Extensions</b>.</> },
-  { key: 'automations', label: 'Automations', Icon: Workflow, line: <>Any automations we set up will be in <b>Automations</b>.</> },
-]
-const CREW = [['cloud', '#7c3aed'], ['hexagon', '#16a34a'], ['blob', '#db2777'], ['squircle', '#ea580c'], ['triangle', '#0d9488'], ['droplet', '#2563eb']] as const
-type Plan = 'free' | PaidPlanTier
-const PLANS: Array<{ id: Plan; name: string; price: string; detail: string }> = [
-  { id: 'free', name: 'Free', price: '$0', detail: 'Just you, with your own model keys.' },
-  { id: 'personal', name: 'Personal', price: '$8+ / month', detail: 'Just you, with Overlay’s models and cloud computers.' },
-  { id: 'teams', name: 'Teams', price: '$50+ / month', detail: 'Invite people to work with you and your AI employees.' },
-]
-const STORY_APPS: ToolSlug[] = ['gmail', 'googlecalendar', 'slack', 'notion', 'github']
-const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
-
-type Control = 'name' | 'role' | 'uses' | 'apps' | 'show' | 'task' | 'plan' | 'payment' | 'retry'
-type Item = { id: number; kind: 'overlay' | 'user' | 'typing' | 'control'; body?: ReactNode; control?: Control; wide?: boolean }
-type Waiting = { control: Control; run: number; resolve(value: string): void; reject(reason: unknown): void }
-const STOP = Symbol('stop')
-
-function invitesKey(workspaceId: string) { return `overlay:onboarding-invites:${workspaceId}` }
-function readInvites(workspaceId: string): string[] {
-  try { return JSON.parse(window.sessionStorage.getItem(invitesKey(workspaceId)) ?? '[]') as string[] } catch { return [] }
-}
-function writeInvites(workspaceId: string, emails: string[]) {
-  try {
-    if (emails.length) window.sessionStorage.setItem(invitesKey(workspaceId), JSON.stringify(emails))
-    else window.sessionStorage.removeItem(invitesKey(workspaceId))
-  } catch { /* Blocked storage only loses the invites; the person can send them from Settings. */ }
-}
-
-/** Where a saved session picks the story back up. */
-function chapterFor(session: OnboardingSession, checkoutReturn: boolean): number {
-  switch (session.step) {
-    case 'name': return 0
-    case 'about': case 'daily': return 1
-    case 'connections': return 2
-    case 'tour': return 3
-    case 'task': return session.taskId && (session.taskDraft || checkoutReturn) ? 6 : 5
-    default: return 7
-  }
 }
 
 export function OnboardingStory({ session, billingSummary, workspaceName, personal, onChange, onSkip }: Props) {
@@ -422,8 +377,6 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   }, [initial])
   useEffect(() => { if (landing) { const timer = window.setTimeout(() => setLanding(null), 520); return () => window.clearTimeout(timer) } }, [landing])
 
-  const emails = invites.split(/[\s,;]+/).filter(Boolean)
-  const badEmail = emails.find((email) => !EMAIL.test(email))
   const control = (kind: Control): ReactNode => {
     switch (kind) {
       case 'name': return <>
@@ -445,26 +398,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
           <Button variant="primary" size="sm" style={{ animationDelay: `${choices.length * 50}ms` }} disabled={uses.size === 0} onClick={() => answerWith('uses', [...uses].join(', '))}>Continue</Button>
         </div>
       }
-      case 'apps': return <div className="flex flex-col gap-3">
-        <div className={styles.apps}>
-          {STORY_APPS.map((slug, index) => {
-            const connected = connections.apps instanceof Set && connections.apps.has(slug)
-            return <div key={slug} className={styles.app} style={{ animationDelay: `${index * 60}ms` }}>
-              <span className={styles.logo}><BrandMark id={slug} size={16} /></span>
-              <b className="text-[13px] font-medium">{ONBOARDING_TOOL_LABELS[slug]}</b>
-              {connected ? <span className="flex h-6 items-center gap-1 text-xs text-muted-foreground"><Check size={13} />Connected</span>
-                : <Button variant="outline" size="xs" disabled={connections.apps === null || Boolean(connections.connecting)} onClick={() => void connections.connect(slug)}>
-                  {connections.connecting === slug ? <><Loader2 className="size-3 animate-spin" />Connecting</> : 'Connect'}
-                </Button>}
-            </div>
-          })}
-        </div>
-        {connections.error ? <p role="alert" className="text-xs text-destructive">{connections.error}</p> : null}
-        <div className="flex items-center gap-2">
-          <Button variant="primary" size="sm" disabled={Boolean(connections.connecting)} onClick={() => answerWith('apps', 'done')}>Continue</Button>
-          <Button variant="ghost" size="sm" disabled={Boolean(connections.connecting)} onClick={() => answerWith('apps', 'skip')}>Skip for now</Button>
-        </div>
-      </div>
+      case 'apps': return <StoryApps connections={connections} onAnswer={(value) => answerWith('apps', value)} />
       case 'show': return <Button variant="primary" size="sm" onClick={() => answerWith('show', 'show')}>Show me<ArrowRight className="size-3.5" /></Button>
       case 'retry': return <Button variant="outline" size="sm" disabled={busy} onClick={() => answerWith('retry', 'retry')}>Try again</Button>
       case 'task': return <div className="flex flex-col gap-2.5">
@@ -482,31 +416,8 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
           {session.suggestions.map((suggestion, index) => <Button key={suggestion} variant="outline" size="sm" className="h-auto min-h-8 rounded-full py-1.5 text-left whitespace-normal" style={{ animationDelay: `${200 + index * 60}ms` }} disabled={busy} onClick={() => setTask(suggestion)}>{suggestion}</Button>)}
         </div>
       </div>
-      case 'plan': {
-        const label = plan === 'free' ? 'Continue free' : `Continue with ${plan === 'teams' ? 'Teams' : 'Personal'}`
-        return <div className="flex flex-col gap-3">
-          <div className={styles.plans}>
-            {PLANS.map((option, index) => <Button key={option.id} variant="outline" aria-pressed={plan === option.id} className={`${styles.plan} h-auto items-start justify-start whitespace-normal`} style={{ animationDelay: `${index * 80}ms` }} onClick={() => setPlan(option.id)}>
-              <b className="text-sm font-semibold">{option.name}</b>
-              <span className="text-[13px]">{option.price}</span>
-              <small className="text-xs font-normal text-muted-foreground">{option.detail}</small>
-            </Button>)}
-          </div>
-          {plan === 'teams' ? <Input value={invites} onChange={(event) => setInvites(event.target.value)} placeholder="Invite by email: alex@company.com, sam@company.com" aria-label="Invite by email" autoComplete="off" aria-invalid={Boolean(badEmail)} /> : null}
-          {badEmail ? <p role="alert" className="text-xs text-destructive">“{badEmail}” isn’t an email address.</p> : null}
-          {plan !== 'free' ? <label className="flex items-start gap-2 text-xs text-muted-foreground">
-            <Checkbox checked={accepted} onCheckedChange={(value) => setAccepted(value === true)} aria-label="Accept terms and privacy policy" />
-            <span>I agree to the <a className="underline" href={LEGAL_DOCUMENTS.terms.href} target="_blank" rel="noreferrer">Terms of Service</a> and <a className="underline" href={LEGAL_DOCUMENTS.privacy.href} target="_blank" rel="noreferrer">Privacy Policy</a>. Your monthly amount becomes usage credit and renews monthly.</span>
-          </label> : null}
-          <div className="flex items-center gap-2">
-            <Button variant="primary" size="sm" disabled={busy || (plan !== 'free' && !accepted) || Boolean(badEmail)} onClick={() => {
-              writeInvites(session.workspaceId, plan === 'teams' ? emails : [])
-              answerWith('plan', plan)
-            }}>{label}<ArrowRight className="size-3.5" /></Button>
-          </div>
-          <p className="text-xs text-muted-foreground">Choose <b>Teams</b> to invite people to work with you and your AI employees. Change plans anytime in Settings.</p>
-        </div>
-      }
+      case 'plan': return <StoryPlans plan={plan} onPlan={setPlan} invites={invites} onInvites={setInvites} accepted={accepted} onAccepted={setAccepted} busy={busy}
+        onContinue={(emails) => { writeInvites(session.workspaceId, plan === 'teams' ? emails : []); answerWith('plan', plan) }} />
       case 'payment': return <OnboardingPaymentState
         workspaceId={session.workspaceId}
         workspaceName={workspaceName}
