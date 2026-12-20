@@ -1,10 +1,12 @@
 /* The onboarding story (internal/plans/ONBOARDING_STORY_PLAN.md). Motion follows the approved mockup,
    internal/plans/mockups/onboarding-by-surface.html (Proposed → Newcomers). */
-.stage { position: relative; display: flex; height: 100%; min-height: 0; overflow: hidden; background: var(--sidebar-surface); transition: opacity 400ms ease; }
+/* Covers the shell, so the story's sidebar and frame sit where the real ones do. */
+.stage { position: fixed; inset: 0; z-index: 30; display: flex; min-height: 0; overflow: hidden; background: var(--sidebar-surface); transition: opacity 400ms ease; }
 .stage[data-gone='true'] { opacity: 0; }
 
 .rail { display: flex; width: 0; flex: none; flex-direction: column; align-items: center; gap: 6px; overflow: hidden; padding-top: 10px; transition: width 600ms cubic-bezier(.65,0,.25,1); }
-.stage[data-rail='true'] .rail { width: 56px; }
+.stage[data-rail='true'] .rail { width: 60px; }
+.railMark { display: grid; flex: none; width: 36px; height: 36px; margin-bottom: 4px; place-items: center; }
 .slot { position: relative; display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 9px; color: var(--muted-foreground); transition: background 300ms, color 300ms; }
 .slot::before { content: ''; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--border); transition: opacity 200ms; }
 .slot svg { opacity: 0; transform: scale(.4); transition: opacity 200ms, transform 350ms cubic-bezier(.3,1.5,.5,1); }
@@ -15,8 +17,8 @@
 .badge { position: absolute; top: 0; right: 0; display: grid; min-width: 14px; height: 14px; place-items: center; padding: 0 3px; border-radius: 7px; background: var(--button-primary-bg); color: var(--button-primary-text); font-size: 9px; font-weight: 600; animation: land 500ms cubic-bezier(.3,1.5,.5,1); }
 .avatar { display: grid; flex: none; width: 28px; height: 28px; margin: auto 0 12px; place-items: center; border-radius: 50%; background: var(--surface-subtle); font-size: 12px; font-weight: 600; }
 
-.main { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; background: var(--background); transition: margin 600ms cubic-bezier(.65,0,.25,1), border-radius 600ms, box-shadow 600ms; }
-.stage[data-rail='true'] .main { margin: 8px 8px 8px 0; border-radius: 12px; box-shadow: 0 0 0 1px var(--border); }
+.main { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; background: var(--background); margin: 8px; border-radius: 12px; box-shadow: 0 0 0 1px var(--border); transition: margin 600ms cubic-bezier(.65,0,.25,1); }
+.stage[data-rail='true'] .main { margin-left: 0; }
 .head { position: absolute; top: 10px; right: 12px; z-index: 2; }
 .scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 28px 24px; }
 .column { display: flex; max-width: 560px; margin: 0 auto; flex-direction: column; gap: 8px; }

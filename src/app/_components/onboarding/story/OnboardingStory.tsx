@@ -357,9 +357,10 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         await flyAway()
         setItems((list) => list.filter((item) => item.control !== 'task'))
         setBadge(true); setLanding(null); await sleep(30); setLanding('work')
-        await say('Saved on Work, and assigned to me.')
+        const canRun = billing.current.executionAccess?.canExecute
+        await say(canRun ? 'Saved on Work, and assigned to me.' : 'Saved on Work. I’ll pick it up as soon as you’re set up.')
         await sleep(700)
-        if (billing.current.executionAccess?.canExecute) return 7
+        if (canRun) return 7
       },
       async () => {
         await clear()
@@ -525,6 +526,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   return (
     <div ref={stage} className={styles.stage} data-rail={rail} data-gone={gone}>
       <nav className={styles.rail} aria-hidden>
+        <span className={styles.railMark}><OverlayMark size={22} label="" /></span>
         {RAIL.map(({ key, Icon }) => <span key={key} ref={(node) => { if (node) slots.current.set(key, node); else slots.current.delete(key) }}
           className={styles.slot} data-on={lit.has(key)} data-land={landing === key} data-current={current === key && lit.has(key)}>
           <Icon size={16} aria-hidden />{key === 'work' && badge ? <b className={styles.badge}>1</b> : null}
