@@ -6,8 +6,6 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
-- Prepare Desktop 0.11.0 with Agent Host 0.12.0, which is now on npm, so private threads on a Mac get Undo, `explore`, file checks and bundled ripgrep and fd.
-- Only Personal tasks continue in an existing thread now. Other members can edit a Workspace task, so a Workspace task always starts its own thread and never runs with someone's private thread history, which the Vercel Security Review flagged as High.
 - Added a mockup for Enter to steer and Cmd+Enter to queue while an agent replies, and for agent questions and finished tasks that you can answer from anywhere, including over other apps on the Mac.
 - The desktop local-file test uses the allowed example home folder, so signed desktop releases pass the public source scan again.
 - Overlay Desktop 0.13.1 bundles Agent Host 0.13.2, so moving a thread to this computer works.
