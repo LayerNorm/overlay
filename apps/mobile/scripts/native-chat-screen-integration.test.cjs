@@ -164,6 +164,9 @@ Module._load = function (request, parent, isMain) {
     }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
+  if (filename.endsWith('/app/chat/index.tsx') && request === '../../components/navigation/DeferredScreen') {
+    return { DeferredScreen: p => p.children }
+  }
   if (filename.endsWith('/components/chat/ChatScreen.tsx')) {
     if (request === './NativePersonalChatTranscript') {
       const nativeHost = originalLoad.call(this, request, parent, isMain)
@@ -212,7 +215,7 @@ Module._load = function (request, parent, isMain) {
       '../ui/ScreenWithDrawer': { ScreenWithDrawer: p => React.createElement(React.Fragment, null, p.drawer, p.children) }, '../ui/FeatureGate': { FeatureGate: () => null }, '../../contexts/DrawerContext': { useDrawer: () => ({ openDrawer() {}, drawerVisible: false }) },
       '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) }, '../ui/FloatingSearchBar': { FloatingSearchBar: MockSearch },
       '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: state.models, imageModels: imageModelCatalog, videoModels: videoModelCatalog, uiSettings: {}, entitlements: { tier: 'free' }, capabilities: { chat: true }, memoryEnabled: false, setMemoryEnabled() {} }) },
-      '../auth/UpgradePrompt': { UpgradePrompt: () => null }, '../../contexts/AuthContext': { useAuth: () => ({ user: state.user, isAuthenticated: true, isLoading: false }) },
+      '../auth/UpgradePrompt': { UpgradePrompt: () => null }, '../billing/AppStorePlans': { useOpenPlans: () => () => {} }, '../../contexts/AuthContext': { useAuth: () => ({ user: state.user, isAuthenticated: true, isLoading: false }) },
       '../../contexts/ConvexAuthProvider': { useNativeDataReady: () => state.nativeReady }, '../../contexts/WorkspaceContext': { useWorkspace: () => ({ activeWorkspaceId: state.workspaceId }) },
     }
     if (Object.hasOwn(mocks, request)) return mocks[request]

@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The iPhone chat screen test loads again: it stands in for the App Store plans hook and the deferred screen wrapper, which pulled native modules into Node.
+
 - The steer-and-ask mockup's source passes lint again, so the required lint lane on `main` is green.
 - While an agent replies, Enter now steers: your message goes straight into the thread, the reply stops and a new one starts. Cmd/Ctrl+Enter queues it for after the reply. On iPhone, tap Send to steer (and hold Send in agent threads to queue), from the next build.
 - Agent questions, tool approvals and tasks waiting for your review now come to you in a card (only from threads you can still read; answering resumes the run over HTTP like the thread does) you answer without leaving the page. In the Mac app the card floats over every app, with a count in the menu bar, from the next desktop release.
