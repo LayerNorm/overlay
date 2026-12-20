@@ -861,20 +861,31 @@ export function useRoomViewModels({
     threadTeasers,
   } = useRoomMessageDerivations({ messages, unreadBoundarySequence, threadRootId, hideDeleted: Boolean(soloAgentParticipant) })
 
-  const participantMentions = useMemo(() => participants.map((participant) => {
+  // Every workspace agent the person can see gets a chip, not only those in the room: naming an agent brings it in,
+  // and the sent message must keep its chip. Agents use their live directory name, which a rename keeps current.
+  const participantMentions = useMemo(() => [...participants.map((participant) => {
     const agent = participant.principalType === 'agent'
       ? directoryAgentsByPrincipal.get(participant.principalId)
       : undefined
     return {
       type: (participant.principalType === 'agent' ? 'agent' : 'person') as 'agent' | 'person',
       id: participant.principalId,
-      name: participant.displayName,
+      name: agent?.name ?? participant.displayName,
       avatarColor: agent?.avatarColor,
       avatarShape: agent?.avatarShape,
       isDefault: agent?.isDefault,
       ...(participant.principalType === 'human' && participant.photoUrl ? { photoUrl: participant.photoUrl } : {}),
     }
-  }), [directoryAgentsByPrincipal, participants])
+  }), ...[...directoryAgentsByPrincipal]
+    .filter(([principalId]) => !participants.some((participant) => participant.principalId === principalId))
+    .map(([principalId, agent]) => ({
+      type: 'agent' as const,
+      id: principalId,
+      name: agent.name,
+      avatarColor: agent.avatarColor,
+      avatarShape: agent.avatarShape,
+      isDefault: agent.isDefault,
+    }))], [directoryAgentsByPrincipal, participants])
 
   const mentionCategories: MentionCategory[] = useMemo(() => {
     const threadAgentEntry = soloAgentParticipant && threadAgentId ? directoryAgentsByPrincipal.get(soloAgentParticipant.principalId) : undefined
@@ -1099,9 +1110,11 @@ export function useSendMessage({
     return Array.from(new Set([...fromChips, ...fromText]))
   }
 
-  function getInvokedAgents(mentionedPrincipalIds: string[], threadRootMessageId?: string) {
-    const agentParticipants = participants.filter((participant) => participant.principalType === 'agent')
-    const humanParticipants = participants.filter((participant) => participant.principalType === 'human')
+  /** `joined` are agents this message brings into the thread: they count as participants, so naming one doesn't also wake the thread's own agent. */
+  function getInvokedAgents(mentionedPrincipalIds: string[], threadRootMessageId: string | undefined, joined: ConversationParticipant[]) {
+    const roomParticipants = [...participants.filter((participant) => !joined.some((agent) => agent.principalId === participant.principalId)), ...joined]
+    const agentParticipants = roomParticipants.filter((participant) => participant.principalType === 'agent')
+    const humanParticipants = roomParticipants.filter((participant) => participant.principalType === 'human')
     const threadAgentId = threadRootMessageId
       ? messages.find((message) => message.id === threadRootMessageId && message.authorKind === 'agent')?.authorPrincipalId
       : undefined
@@ -1306,7 +1319,7 @@ export function useSendMessage({
         threadRenameRequestedRef.current = conversationId
       }
       const joined = await joinMentionedAgents({ mentionedPrincipalIds, participants, addAgentToThread, agentThread: conversationType === 'dm' && Boolean(soloAgentParticipantRef.current) })
-      const invokedAgents = [...getInvokedAgents(mentionedPrincipalIds, threadRootMessageId), ...joined]
+      const invokedAgents = getInvokedAgents(mentionedPrincipalIds, threadRootMessageId, joined)
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
       const saved = await overlayAppClient.conversations.addMessage({
         ...humanThreadMessage({ conversationId, turnId, content: text, clientNonce, mentionedPrincipalIds, memoryEnabled }),

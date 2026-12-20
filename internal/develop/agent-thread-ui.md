@@ -259,6 +259,9 @@ not moved to a computer, not an automation thread and not `privateToStarter`. Pe
 - **Agent turns.** A shared thread is a shared room even with one person in it (`conversationAudienceIsShared`,
   `resolveSharedRoom`): no personal memories, files, skills or connected accounts, no shared browser tab, and what the
   agent learns there is workspace knowledge.
+- **Mentions.** Naming an agent brings it in before the send, and the web client counts it as a participant when it
+  picks who answers, so the thread's own agent stays quiet. Mention chips cover every workspace agent the person can
+  see, under its live directory name, so a chip survives the agent joining mid-send.
 - **Search.** Members' chat search also reads the latest 20 threads of each Workspace agent they have not joined.
 - **Joining.** Sending joins (`joinSharedAgentThread`, from `insertCollaborationMessage`, `addParticipantFor` and the
   message route's `joinSharedThread`), as a `member`, and records a `participant.joined` event. Leaving is
