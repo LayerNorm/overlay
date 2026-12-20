@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- New accounts on the web and in the Chrome side panel now get onboarding as a story: Overlay introduces itself, asks three questions, connects apps, tours the app by flying each place into the sidebar, creates the first task and ends on Work. The iPhone app passes over the tour, and Overlay Desktop keeps its own setup for now.
+- Added a mockup of onboarding on web, desktop, iPhone and Chrome: how it works today, and the story for newcomers with returning people choosing a workspace.
 - Added a mockup for Enter to steer and Cmd+Enter to queue while an agent replies, and for agent questions and finished tasks that you can answer from anywhere, including over other apps on the Mac.
 - The desktop local-file test uses the allowed example home folder, so signed desktop releases pass the public source scan again.
 - Overlay Desktop 0.13.1 bundles Agent Host 0.13.2, so moving a thread to this computer works.

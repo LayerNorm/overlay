@@ -19,8 +19,8 @@ export function shouldShowOnboarding(result: Pick<OnboardingSessionResponse, 'co
 /** Profile questions the person answers by typing or by picking a suggestion. */
 const TYPED_STEPS: readonly OnboardingStep[] = ['heard', 'name', 'about', 'team', 'website', 'daily', 'task']
 
-/** Steps from older web flows (agents, apps, memories, invitations) that the phone passes over with Continue. */
-const DESKTOP_STEPS: readonly OnboardingStep[] = ['employees', 'connections', 'external', 'memories', 'teammates']
+/** Steps the phone passes over with Continue: older web flows' agents, apps, memories and invitations, and the web story's tour. */
+const DESKTOP_STEPS: readonly OnboardingStep[] = ['employees', 'connections', 'external', 'memories', 'teammates', 'tour']
 
 export type OnboardingStepView =
   | { kind: 'question'; multiple: boolean }

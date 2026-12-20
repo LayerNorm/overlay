@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onboarding by surface</title>
+<style>
+/* Tokens copied from packages/overlay-ui/src/styles.css (as in desktop-first-run.html) */
+:root{
+  --background:#fafafa;--foreground:#0a0a0a;--muted:#71717a;--muted-light:#a1a1aa;--border:#e4e4e7;
+  --surface:#ffffff;--surface-hover:#f4f4f5;--surface-subtle:#f0f0f0;--chip:#f4f4f5;
+  --btn-primary-bg:#dcdce1;--btn-primary-hover:#ccccd3;--btn-primary-text:#27272a;
+  --ok:#16a34a;--warn:#b45309;--warn-bg:#fef3c7;--desk:#e9e9ec;
+  --chrome-shadow:0 24px 60px rgba(0,0,0,.14),0 0 0 1px rgba(0,0,0,.08);
+  --browser-chrome:#ececef;--browser-field:#ffffff;--phone:#1c1c1e;
+}
+:root[data-theme="dark"]{
+  --background:#09090b;--foreground:#f5f5f5;--muted:#a1a1aa;--muted-light:#71717a;--border:#27272a;
+  --surface:#111113;--surface-hover:#1f1f23;--surface-subtle:#1c1c20;--chip:#232327;
+  --btn-primary-bg:#3b3b42;--btn-primary-hover:#484850;--btn-primary-text:#ededf0;
+  --ok:#22c55e;--warn:#fbbf24;--warn-bg:#2a2210;--desk:#141416;
+  --chrome-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08);
+  --browser-chrome:#202023;--browser-field:#2a2a2e;--phone:#000;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{background:var(--desk);color:var(--foreground);font-family:Geist,ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;font-size:14px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.mark{display:inline-flex;color:var(--foreground)}
+.mark svg{width:100%;height:100%}
+
+/* Page chrome (the mockup, not the app) */
+.top{position:sticky;top:0;z-index:5;background:var(--desk);border-bottom:1px solid var(--border)}
+.top-in{max-width:1240px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.top h1{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.top .sub{font-size:12px;color:var(--muted)}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);gap:2px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:7px;font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.spacer{flex:1}
+.wrap{max-width:1240px;margin:0 auto;padding:24px}
+
+/* Compare view */
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.col{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.col h2{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.col .what{font-size:12.5px;color:var(--muted);line-height:18px;min-height:54px}
+.flow{list-style:none;display:flex;flex-direction:column;gap:4px}
+.flow li button{width:100%;text-align:left;border:1px solid transparent;background:none;border-radius:8px;padding:7px 8px;display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:18px}
+.flow li button:hover{background:var(--surface-hover)}
+.flow .n{flex:none;width:18px;height:18px;border-radius:50%;background:var(--chip);font-size:11px;display:grid;place-items:center;color:var(--muted);margin-top:0}
+.tag{display:inline-block;margin-left:6px;font-size:10.5px;padding:1px 6px;border-radius:999px;background:var(--chip);color:var(--muted);vertical-align:1px;white-space:nowrap}
+.tag.own{background:transparent;border:1px solid var(--border)}
+.open{margin-top:auto;border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:7px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.open:hover{background:var(--surface-hover)}
+.gaps{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px}
+.gaps h2{font-size:14px;font-weight:600;margin-bottom:10px}
+.gaps ol{padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;line-height:20px}
+.gaps ol b{font-weight:600}
+.gaps .src{color:var(--muted);font-size:12px}
+
+/* Walkthrough */
+.walk{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px;align-items:start}
+.side{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;position:sticky;top:76px}
+.side h2{font-size:14px;font-weight:600;margin:2px 4px 4px}
+.side .what{font-size:12.5px;color:var(--muted);line-height:18px;margin:0 4px 10px}
+.side .flow li button[aria-current="step"]{background:var(--surface-subtle);border-color:var(--border)}
+.side .flow li button[aria-current="step"] .n{background:var(--foreground);color:var(--background)}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+.note{width:100%;max-width:980px;display:flex;align-items:flex-start;gap:12px}
+.note p{flex:1;font-size:13px;line-height:19px;color:var(--muted)}
+.note p b{color:var(--foreground);font-weight:600}
+.note .warn{color:var(--warn)}
+.pager{display:flex;gap:6px;flex:none}
+.pager button{border:1px solid var(--border);background:var(--surface);border-radius:8px;height:32px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.pager button:disabled{opacity:.4;cursor:default}
+
+/* Device frames */
+.win{width:100%;max-width:980px;height:640px;border-radius:12px;background:var(--background);box-shadow:var(--chrome-shadow);overflow:hidden;display:flex;flex-direction:column}
+.bar{flex:none;height:40px;display:flex;align-items:center;gap:10px;padding:0 12px 0 14px;background:var(--browser-chrome);border-bottom:1px solid var(--border)}
+.bar.mac{background:var(--background);border-bottom:0}
+.lights{display:flex;gap:8px;flex:none}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}
+.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.url{flex:1;max-width:520px;margin:0 auto;height:26px;border-radius:7px;background:var(--browser-field);display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;color:var(--muted)}
+.wtitle{flex:1;text-align:center;font-size:12px;color:var(--muted-light);margin-right:52px}
+.body{flex:1;min-height:0;display:flex;position:relative}
+.page{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
+.dots{display:flex;justify-content:center;gap:6px;padding:12px 0 18px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--border)}
+.dots i.on{background:var(--muted)}
+
+.phone{width:340px;height:700px;border-radius:52px;background:var(--phone);padding:12px;box-shadow:var(--chrome-shadow)}
+.screen{width:100%;height:100%;border-radius:41px;background:var(--background);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.status{flex:none;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 28px 0 32px;font-size:14px;font-weight:600}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:100px;height:28px;border-radius:20px;background:#000}
+
+/* App: guided conversation (DirectMessageExperience, guided) */
+.dm{flex:1;min-height:0;display:flex;flex-direction:column}
+.dm-head{flex:none;height:52px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--border);font-size:14px;font-weight:500}
+.dm-head .spacer{flex:1}
+.ghost{border:0;background:none;border-radius:8px;padding:6px 10px;font-size:13px;color:var(--foreground)}
+.ghost:hover{background:var(--surface-hover)}
+.msgs{flex:1;min-height:0;overflow:auto;padding:24px 20px 8px}
+.col-text{max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.m{display:flex;gap:10px}
+.m .av{flex:none;width:26px;height:26px}
+.m .who{font-size:13px;font-weight:600;margin-bottom:3px}
+.m .txt{font-size:14.5px;line-height:22px;white-space:pre-line}
+.me{align-self:flex-end;max-width:75%;background:var(--surface-subtle);border-radius:18px;padding:8px 14px;font-size:14.5px;line-height:22px}
+.choices{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pill{border:1px solid var(--border);background:var(--background);border-radius:999px;padding:6px 12px;font-size:13px}
+.pill:hover{background:var(--surface-hover)}
+.composer{flex:none;padding:8px 20px 18px}
+.composer .box{max-width:680px;margin:0 auto;border:1px solid var(--border);background:var(--surface);border-radius:22px;min-height:52px;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;font-size:14px;color:var(--muted-light)}
+.composer .box span{flex:1}
+.send{width:32px;height:32px;border-radius:50%;background:var(--btn-primary-bg);color:var(--btn-primary-text);display:grid;place-items:center;border:0}
+.card{background:var(--surface-subtle);border-radius:12px;padding:14px 16px;margin-top:10px}
+.card .k{font-size:11px;color:var(--muted)}
+.card .t{font-size:14px;font-weight:500;margin-top:3px}
+.card .by{margin-top:10px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.tabs2{display:inline-flex;padding:3px;border-radius:9px;background:var(--surface-subtle);gap:2px;margin-top:12px}
+.tabs2 span{padding:5px 12px;border-radius:6px;font-size:13px;color:var(--muted)}
+.tabs2 span.on{background:var(--surface);color:var(--foreground);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.fine{font-size:12px;color:var(--muted);line-height:17px;margin-top:8px}
+.agree{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--muted);margin-top:10px}
+.cb{width:14px;height:14px;border:1px solid var(--muted-light);border-radius:3px;flex:none;margin-top:1px}
+.btns{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.btn{border:0;background:var(--btn-primary-bg);color:var(--btn-primary-text);border-radius:8px;padding:7px 12px;font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:var(--btn-primary-hover)}
+.btn.outline{background:var(--background);border:1px solid var(--border);font-weight:400;color:var(--foreground)}
+
+/* App: desktop setup (DesktopOnboarding) */
+.setup{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:0 24px}
+.setup .inner{margin:auto 0;width:100%;padding:24px 0}
+.setup .w520{max-width:520px}.setup .w640{max-width:640px}
+.hd .mk{width:36px;height:36px;margin-bottom:16px}
+.hd h3{font-size:22px;font-weight:600;line-height:28px;letter-spacing:-.01em}
+.hd p{margin-top:6px;font-size:14px;color:var(--muted);line-height:20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:24px}
+.choice{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:14px;display:flex;gap:12px;align-items:flex-start;text-align:left}
+.choice[aria-pressed="true"]{border-color:var(--muted-light);background:var(--surface-subtle)}
+.choice .ic{width:32px;height:32px;border-radius:8px;background:var(--chip);display:grid;place-items:center;flex:none}
+.choice b{display:block;font-size:14px;font-weight:500}
+.choice small{display:block;margin-top:2px;font-size:13px;color:var(--muted);line-height:18px}
+.lbl{display:block;font-size:13px;font-weight:500;margin:18px 0 6px}
+.input{width:100%;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:0 12px;font-size:14px;display:flex;align-items:center}
+.input.ph{color:var(--muted-light)}
+.rolepills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rolepills .pill[aria-pressed="true"]{background:var(--surface-subtle);border-color:var(--muted-light)}
+.actions{display:flex;align-items:center;gap:6px;margin-top:28px}
+.actions .spacer{flex:1}
+.list{margin-top:20px;border:1px solid var(--border);border-radius:10px;background:var(--surface);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:11px 14px}
+.row+.row{border-top:1px solid var(--border)}
+.row .ic{width:28px;height:28px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex:none}
+.row .ic img{width:16px;height:16px}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-size:14px;font-weight:500}
+.row .tx small{display:block;font-size:12px;color:var(--muted);margin-top:1px;line-height:17px}
+.done{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}
+.sw{width:32px;height:18px;border-radius:999px;background:var(--foreground);position:relative;flex:none}
+.sw::after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--background)}
+.cbx{width:16px;height:16px;border-radius:4px;background:var(--foreground);color:var(--background);display:grid;place-items:center;flex:none}
+.cbx svg{width:12px;height:12px;stroke-width:2.5}
+.sect{font-size:12px;color:var(--muted);margin:18px 0 -10px 2px}
+.plan{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.plan[aria-pressed="true"]{border-color:var(--muted-light)}
+.plan .h{display:flex;justify-content:space-between;font-size:14px;font-weight:500}
+.radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--muted-light);display:grid;place-items:center}
+.plan[aria-pressed="true"] .radio{border-color:var(--foreground)}
+.plan[aria-pressed="true"] .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--foreground)}
+.price{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.price span{font-size:13px;font-weight:400;color:var(--muted)}
+.plan ul{list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.plan li{display:flex;gap:8px;align-items:flex-start;line-height:18px}
+.plan li svg{width:14px;height:14px;margin-top:2px;color:var(--muted)}
+
+/* App: iPhone onboarding (apps/mobile OnboardingFlow) */
+.mob{flex:1;display:flex;flex-direction:column;padding-bottom:16px}
+.mob-top{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.circle{width:44px;height:44px;border-radius:50%;background:var(--surface-subtle);display:grid;place-items:center;border:0}
+.skip{font-size:16px;font-weight:500;color:var(--muted);border:0;background:none}
+.mob h3{margin-top:28px;padding:0 24px;text-align:center;font-size:30px;line-height:36px;font-weight:500;letter-spacing:-.8px}
+.mob .ill{flex:1;display:flex;align-items:center;justify-content:center;padding:0 22px}
+.mob .cta{padding:0 22px;display:flex;flex-direction:column;gap:6px}
+.big{height:52px;border-radius:26px;border:0;background:var(--foreground);color:var(--background);font-size:17px;font-weight:500}
+.big.plain{background:none;color:var(--foreground)}
+.fakecomp{width:100%;height:56px;border-radius:28px;border:.5px solid var(--border);background:var(--surface-subtle);display:flex;align-items:center;gap:10px;padding:0 8px;font-size:16px}
+.fakecomp .c{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--chip);flex:none}
+.fakecomp .c.go{background:var(--foreground);color:var(--background)}
+.fakecomp span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mwin{position:absolute;border-radius:12px;background:var(--surface);border:.5px solid var(--border);overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.mwin .b{height:24px;display:flex;gap:6px;align-items:center;padding:0 10px;background:var(--chip)}
+.mwin .b i{width:9px;height:9px;border-radius:50%;background:#ef4444}.mwin .b i:nth-child(2){background:#f59e0b}.mwin .b i:nth-child(3){background:#22c55e}
+.mwin .l{height:8px;border-radius:4px;background:var(--chip);margin:8px 12px 0}
+.team{position:absolute;display:flex;flex-direction:column;align-items:center;gap:8px}
+.team > span:last-child{padding:6px 12px;border-radius:14px;background:var(--surface-subtle);font-size:13px;font-weight:500;white-space:nowrap}
+.mchat-head{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:.5px solid var(--border);font-size:16px;font-weight:600}
+.mchat{flex:1;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.mchat .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:14px;text-align:center}
+
+/* Chrome: page + side panel */
+.cpage{flex:1;min-width:0;background:var(--surface-subtle);padding:28px;display:flex;flex-direction:column;gap:10px}
+.cpage .l{height:10px;border-radius:5px;background:var(--border)}
+.cpanel{width:380px;flex:none;border-left:1px solid var(--border);background:var(--background);display:flex;flex-direction:column;min-height:0}
+.cpanel-h{flex:none;height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted)}
+.consent{flex:1;overflow:auto;padding:28px 22px;display:flex;flex-direction:column;gap:14px}
+.consent h3{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.consent p{font-size:13px;line-height:19px;color:var(--muted)}
+.crow{display:flex;gap:10px;align-items:flex-start}
+.crow .ic{width:28px;height:28px;border-radius:7px;background:var(--chip);display:grid;place-items:center;flex:none}
+.crow b{display:block;font-size:13.5px;font-weight:500}
+.crow small{display:block;font-size:12.5px;color:var(--muted);line-height:18px;margin-top:2px}
+.consent .btn{justify-content:center;padding:9px}
+.auth{flex:1;display:flex;flex-direction:column;justify-content:center;padding:28px 24px;gap:10px}
+.lg-d{display:none}
+:root[data-theme="dark"] .lg-l{display:none}
+:root[data-theme="dark"] .lg-d{display:inline}
+.sso img{width:18px;height:18px}
+.auth .serif{font-family:"Libre Baskerville",Georgia,serif;font-size:22px;line-height:30px}
+.sso{display:flex;align-items:center;justify-content:center;gap:10px;height:42px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font-size:14px;font-weight:500}
+.cpanel .msgs{padding:18px 14px 8px}
+.cpanel .composer{padding:8px 12px 14px}
+
+
+/* Welcome (DesktopHome / ChromeHome) */
+.welcome{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}
+.welcome .lk{color:var(--foreground)}
+.welcome .lk svg{height:100%;width:auto;display:block}
+.welcome .wl{margin-top:30px;min-height:21px;font-size:14px;color:var(--muted);display:flex;align-items:center;gap:8px;text-align:center}
+.welcome .wa{margin-top:28px;width:260px;max-width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
+.welcome .wa p{margin-top:8px;font-size:12px;color:var(--muted-light);text-align:center;width:340px;max-width:100%}
+.welcome .wf{position:absolute;left:0;right:0;bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.welcome .wf u{color:var(--foreground);text-underline-offset:3px}
+.welcome .wf small{font-size:12px;color:var(--muted-light)}
+.btn.full,.ghost.full{width:100%;justify-content:center;height:36px}
+.btn.sec{background:var(--surface-subtle);color:var(--foreground);font-weight:400}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--muted);animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.phone .mob .welcome .wa{width:100%}
+.phone .mob .welcome .wa .btn{height:52px;border-radius:26px;background:var(--foreground);color:var(--background);font-size:17px}
+.phone .mob .welcome .wa .btn.sec{background:var(--surface-subtle);color:var(--foreground)}
+.phone .msgs{padding:16px 12px 8px}.phone .composer{padding:8px 12px 14px}.phone .dm-head{padding:0 12px}
+.phone .me{max-width:85%}
+/* Website auth page */
+.authp{flex:1;display:flex;min-height:100%}
+.authp aside{width:42%;border-right:1px solid var(--border);background:var(--surface-subtle);padding:40px;display:flex;flex-direction:column;justify-content:space-between}
+.authp .big{font-family:"Libre Baskerville",Georgia,serif;font-size:26px;line-height:1.4;max-width:340px}
+.authp .legal{display:flex;gap:18px;font-size:12px;color:var(--muted-light)}
+.authp main{flex:1;display:flex;align-items:center;justify-content:center;padding:32px}
+.authp .col{width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px}
+.authp .serif{font-family:"Libre Baskerville",Georgia,serif;font-size:24px;line-height:32px}
+.authp .lead{font-size:14px;color:var(--muted);margin-bottom:14px}
+.or{display:flex;align-items:center;gap:12px;margin:8px 0;font-size:12px;color:var(--muted-light)}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--border)}
+.list.inl{margin-top:10px}
+/* Proposed compare */
+.matrix{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.matrix table{width:100%;border-collapse:collapse;font-size:13.5px;table-layout:fixed}
+.matrix th,.matrix td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--border);vertical-align:top}
+.matrix tbody tr:last-child th,.matrix tbody tr:last-child td{border-bottom:0}
+.matrix thead th{background:var(--surface-subtle);font-weight:500}
+.matrix thead th button{border:0;background:none;display:inline-flex;align-items:center;gap:6px;font-weight:500;padding:4px 8px;margin:-4px -8px;border-radius:6px}
+.matrix thead th button:hover{background:var(--surface-hover)}
+.matrix tbody th{font-weight:500;width:200px}
+.matrix td.same{color:var(--muted)}
+.matrix td.same svg{vertical-align:-2px;margin-right:2px}
+.matrix td.none{color:var(--muted-light)}
+.matrix tr.own td,.matrix tr.own th{background:var(--surface-subtle)}
+
+.crew{display:flex;align-items:flex-end;justify-content:center;gap:14px}
+.c{display:inline-flex}.c svg{overflow:visible}
+.eyes{transform-box:fill-box;transform-origin:center}
+.blink .eyes{animation:creature-blink 5.4s ease-in-out infinite}
+.look .eyes{animation:creature-look 3.5s ease-in-out infinite}
+.c:nth-child(3) .eyes{animation-delay:-1.1s}.c:nth-child(4) .eyes{animation-delay:-2.6s}
+@keyframes creature-blink{0%,91%{transform:scaleY(1)}93.5%,95.5%{transform:scaleY(.1)}98%,100%{transform:scaleY(1)}}
+@keyframes creature-look{0%,100%{transform:translateX(0)}30%,45%{transform:translateX(-22%)}65%,80%{transform:translateX(22%)}}
+.welcome .wt{margin-top:28px;font-size:24px;font-weight:600;letter-spacing:-.01em;text-align:center}
+.welcome .wlead{margin-top:8px;font-size:14px;line-height:20px;color:var(--muted);text-align:center;max-width:440px;text-wrap:balance}
+.welcome .wl{margin-top:24px}
+.phone .welcome .wt{font-size:23px}.phone .welcome .wlead{font-size:16px;line-height:22px}
+.btn.pb{height:52px;border-radius:26px;background:var(--foreground);color:var(--background);font-size:17px}
+.phone .mob .welcome .wa{margin-top:auto;padding-top:28px}
+.ini{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--chip)}
+.row .ic:has(.ini){background:none}
+@media (max-width:1000px){.cols{grid-template-columns:1fr 1fr}.walk{grid-template-columns:1fr}.side{position:static}}
+@media (max-width:640px){.cols{grid-template-columns:1fr}}
+/* Proposed newcomer story */
+.st{flex:1;min-height:0;display:flex;position:relative;background:var(--background);overflow:hidden}
+.st-rail{width:0;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:10px;overflow:hidden;transition:width .6s cubic-bezier(.65,0,.25,1)}
+.st.has-rail .st-rail{width:60px}
+.slot{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:var(--muted);position:relative;flex:none;transition:background .3s,color .3s}
+.slot::before{content:'';position:absolute;width:5px;height:5px;border-radius:50%;background:var(--border);transition:opacity .2s}
+.slot svg.i{opacity:0;transform:scale(.4);transition:opacity .2s,transform .35s cubic-bezier(.3,1.5,.5,1)}
+.slot.on::before{opacity:0}
+.slot.on svg.i{opacity:1;transform:none}
+.slot.cur{background:var(--surface-subtle);color:var(--foreground)}
+.slot.land{animation:land .5s cubic-bezier(.3,1.5,.5,1)}
+@keyframes land{0%{transform:scale(.8)}55%{transform:scale(1.12)}100%{transform:none}}
+.slot .badge{position:absolute;right:0;top:0;min-width:14px;height:14px;border-radius:7px;background:var(--btn-primary-bg);color:var(--btn-primary-text);font-size:9px;font-weight:600;display:grid;place-items:center;padding:0 3px;animation:land .5s cubic-bezier(.3,1.5,.5,1)}
+.st-rail .avatar{margin-top:auto;margin-bottom:12px;width:28px;height:28px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.st-main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--background);transition:margin .6s cubic-bezier(.65,0,.25,1),border-radius .6s,background .6s,box-shadow .6s}
+.st.has-rail .st-main{margin:8px 8px 8px 0;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--border)}
+.layer{position:absolute;inset:0;pointer-events:none;z-index:4}
+.fly{position:absolute;left:0;top:0;width:84px;height:84px;border-radius:22px;background:var(--surface);color:var(--foreground);box-shadow:0 14px 36px rgba(0,0,0,.14),0 0 0 1px var(--border);display:grid;place-items:center;opacity:0}
+.scrim{position:absolute;border-radius:12px;background:color-mix(in srgb,var(--surface) 72%,transparent);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:fadein .35s ease both;transition:opacity .4s}
+.flycap{position:absolute;transform:translateX(-50%);font-size:15px;font-weight:600;animation:bin .4s .15s cubic-bezier(.2,.8,.2,1) both;transition:opacity .3s}
+.gone{opacity:0}
+@keyframes fadein{from{opacity:0}}
+.tip{position:absolute;background:var(--btn-primary-bg);color:var(--btn-primary-text);font-size:12px;font-weight:500;padding:4px 9px;border-radius:7px;white-space:nowrap;animation:tip 1.7s ease forwards}
+@keyframes tip{0%{opacity:0;transform:translate(-6px,-50%)}12%,78%{opacity:1;transform:translate(0,-50%)}100%{opacity:0;transform:translate(0,-50%)}}
+
+.sc{flex:1;min-height:0;overflow:auto;padding:28px 24px 28px}
+.sc-in{max-width:540px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.hero{align-self:center;width:56px;height:56px;margin:0 0 10px;flex:none;transition:width .7s cubic-bezier(.65,0,.25,1),height .7s cubic-bezier(.65,0,.25,1),margin .7s cubic-bezier(.65,0,.25,1),opacity .5s,transform .7s cubic-bezier(.3,1.5,.5,1)}
+.hero .c{width:100%!important;height:100%!important;color:var(--foreground)}
+.hero .c svg{width:100%;height:100%}
+.hero.lg{width:112px;height:112px;margin-top:190px}
+.hero.hidden{opacity:0;transform:scale(.4)}
+.b{max-width:82%;padding:9px 14px;border-radius:18px;font-size:14.5px;line-height:21px;animation:bin .42s cubic-bezier(.2,.8,.2,1) both}
+.b.o{align-self:flex-start;background:var(--surface-subtle);border-bottom-left-radius:6px}
+.b.u{align-self:flex-end;background:var(--btn-primary-bg);color:var(--btn-primary-text);border-bottom-right-radius:6px;margin:4px 0}
+.b.wide{max-width:100%}
+.b.typing{display:flex;gap:4px;padding:14px 16px}
+.b.typing i{width:6px;height:6px;border-radius:50%;background:var(--muted-light);animation:dot 1s ease-in-out infinite}
+.b.typing i:nth-child(2){animation-delay:.15s}.b.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes bin{from{opacity:0;transform:translateY(10px) scale(.97)}}
+.out{animation:bout .28s ease forwards!important}
+@keyframes bout{to{opacity:0;transform:translateY(-14px)}}
+.pl{display:flex;align-items:center;gap:9px;margin-top:7px;animation:bin .42s cubic-bezier(.2,.8,.2,1) both}
+.pl:nth-of-type(1){animation-delay:.35s}.pl:nth-of-type(2){animation-delay:.9s}
+.pl span{width:20px;height:20px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--border);display:grid;place-items:center;font-size:11px;font-weight:600;flex:none}
+.ub{align-self:flex-end;display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:4px 4px 4px 16px;animation:bin .42s cubic-bezier(.2,.8,.2,1) both;margin-top:4px}
+.ub input{border:0;background:none;outline:none;width:170px;font-size:14.5px}
+.cap{align-self:flex-end;font-size:11.5px;color:var(--muted);margin-right:12px;animation:bin .42s .1s cubic-bezier(.2,.8,.2,1) both}
+.ch{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;margin:2px 0 4px}
+.ch.wide{align-self:stretch;flex-direction:column;flex-wrap:nowrap;gap:10px}
+.ch .pill,.ch .btn,.app,.pc{animation:bin .42s cubic-bezier(.2,.8,.2,1) both}
+.pill[aria-pressed="true"]{background:var(--btn-primary-bg);color:var(--btn-primary-text);border-color:transparent}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{padding:5px 10px;font-size:12.5px}
+.crewrow{display:flex;align-items:flex-end;gap:10px;margin-top:10px}
+.pop{display:inline-flex;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.3)}}
+.apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.app{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.app img{width:22px;height:22px}
+.app b{font-size:13px;font-weight:500}
+.app .btn{margin-top:2px}
+.okc{border:0;background:none;color:var(--ok);font-size:12.5px;display:inline-flex;align-items:center;gap:5px;padding:5px 0}
+.app .btn .spin{width:11px;height:11px;border-width:1.5px;margin-right:2px}
+.tk{border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:14px;box-shadow:0 6px 20px rgba(0,0,0,.05);animation:bin .42s cubic-bezier(.2,.8,.2,1) both}
+.tk-t{width:100%;border:0;background:none;outline:none;font-size:15px;font-weight:500}
+.tk-m{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12.5px;color:var(--muted)}
+.asg{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 5px;border-radius:999px;background:var(--surface-subtle);color:var(--foreground);font-size:12.5px}
+.tk-s{display:inline-flex;align-items:center;gap:5px}
+.sug{display:flex;flex-wrap:wrap;gap:6px}
+.sug .pill{text-align:left}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pc{border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:12px 12px 14px;text-align:left;display:flex;flex-direction:column;gap:4px;transition:border-color .2s,box-shadow .2s}
+.pc[aria-pressed="true"]{border-color:var(--muted);box-shadow:0 0 0 1px var(--muted)}
+.pc b{font-size:13.5px;font-weight:600}
+.pc .pr{font-size:13px}
+.pc small{font-size:12px;line-height:17px;color:var(--muted);margin-top:2px}
+.inv{animation:bin .35s cubic-bezier(.2,.8,.2,1) both}
+.inv input{width:100%;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:0 12px;outline:none;font-size:13.5px}
+.wk{flex:1;display:flex;flex-direction:column;padding:16px 20px;animation:bin .5s cubic-bezier(.2,.8,.2,1) both}
+.wk-h{display:flex;align-items:center;gap:8px;font-size:15px}
+.wk-h b{font-weight:600}
+.wk-tabs{display:flex;gap:4px;margin:14px 0 10px;font-size:13px;color:var(--muted)}
+.wk-tabs span{padding:4px 10px;border-radius:7px}.wk-tabs .on{background:var(--surface-subtle);color:var(--foreground)}
+.wk-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:12px;font-size:14px;animation:bin .5s .5s cubic-bezier(.2,.8,.2,1) both}
+.wk-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shim{font-size:12.5px;background:linear-gradient(90deg,var(--muted) 0%,var(--foreground) 50%,var(--muted) 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shim 1.8s linear infinite}
+@keyframes shim{from{background-position:100% 0}to{background-position:-100% 0}}
+.toast{position:absolute;right:16px;bottom:16px;max-width:330px;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:0 12px 32px rgba(0,0,0,.12),0 0 0 1px var(--border);font-size:13.5px;line-height:19px;animation:bin .45s cubic-bezier(.2,.8,.2,1) both}
+.toast .mark{flex:none;margin-top:1px}
+.note .pager .rp{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <div><h1 id="title"></h1><div class="sub" id="sub"></div></div>
+  <div class="seg" id="modes"></div>
+  <div class="seg" id="views" role="tablist"></div>
+  <div class="spacer"></div>
+  <div class="seg" id="themes"><button data-theme="light">Light</button><button data-theme="dark">Dark</button></div>
+</div></div>
+<div class="wrap" id="main"></div>
+
+<script>
+const MARK = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"20 40 906 906\" fill=\"currentColor\" role=\"img\" aria-label=\"Overlay\"><g transform=\"translate(0 50.0)\"><g data-brand-icon=\"\" transform=\"translate(473.0 840) scale(1.05) translate(-473.0 -840)\"><path data-glyph=\"O\" d=\"M473.0 50Q561.0 50 636.5 80.5Q712.0 111 768.5 165.5Q825.0 220 857.0 293.0Q889.0 366 889.0 451Q889.0 532 857.0 603.0Q825.0 674 768.0 727.0Q711.0 780 635.5 810.0Q560.0 840 473.0 840Q386.0 840 310.5 810.0Q235.0 780 178.0 727.0Q121.0 674 89.0 603.0Q57.0 532 57.0 451Q57.0 366 89.0 293.0Q121.0 220 177.5 165.5Q234.0 111 309.5 80.5Q385.0 50 473.0 50ZM473.0 785Q561.0 785 625.0 744.5Q689.0 704 724.0 629.5Q759.0 555 759.0 454Q759.0 347 724.0 268.5Q689.0 190 625.0 147.5Q561.0 105 473.0 105Q385.0 105 321.0 147.5Q257.0 190 222.0 268.5Q187.0 347 187.0 454Q187.0 555 222.0 629.5Q257.0 704 321.0 744.5Q385.0 785 473.0 785Z\"/><g class=\"brand-eyes\"><path data-eyes=\"\" transform=\"translate(0 830)\" d=\"M347.0 -447.0A46.0 46.0 0 0 1 439.0 -447.0L439.0 -363.0A46.0 46.0 0 0 1 347.0 -363.0ZM507.0 -447.0A46.0 46.0 0 0 1 599.0 -447.0L599.0 -363.0A46.0 46.0 0 0 1 507.0 -363.0Z\"/></g></g></g></svg>"
+const LOGOS = {"claude":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNTYiIGhlaWdodD0iMjU3IiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWlkWU1pZCIgdmlld0JveD0iMCAwIDI1NiAyNTciPjxwYXRoIGZpbGw9IiNEOTc3NTciIGQ9Im01MC4yMjggMTcwLjMyMSA1MC4zNTctMjguMjU3Ljg0My0yLjQ2My0uODQzLTEuMzYxaC0yLjQ2MmwtOC40MjYtLjUxOC0yOC43NzUtLjc3OC0yNC45NTItMS4wMzctMjQuMTc1LTEuMjk2LTYuMDkyLTEuMjk3TDAgMTI1Ljc5NmwuNTgzLTMuNzU5IDUuMTItMy40MzQgNy4zMjQuNjQ4IDE2LjIwMiAxLjEwMSAyNC4zMDQgMS42ODUgMTcuNjI5IDEuMDM3IDI2LjExOCAyLjcyMmg0LjE0OGwuNTgzLTEuNjg1LTEuNDI2LTEuMDM3LTEuMTAxLTEuMDM3LTI1LjE0Ny0xNy4wNDUtMjcuMjItMTguMDE3LTE0LjI1OC0xMC4zNy03LjcxMy01LjI1LTMuODg4LTQuOTI1LTEuNjg1LTEwLjc1OCA3LTcuNzEzIDkuMzk3LjY0OSAyLjM5OC42NDggOS41MjcgNy4zMjMgMjAuMzUgMTUuNzVMOTQuODE3IDkxLjlsMy44ODkgMy4yNCAxLjU1NS0xLjEwMi4xOTUtLjc3Ny0xLjc1LTIuOTE3LTE0LjQ1My0yNi4xMTgtMTUuNDI1LTI2LjU3Mi02Ljg3LTExLjAxOC0xLjgxNC02LjYxYy0uNjQ4LTIuNzIzLTEuMTAyLTQuOTkxLTEuMTAyLTcuNzc4bDcuOTcyLTEwLjgyM0w3MS40MiAwIDgyLjA1IDEuNDI2bDQuNDcyIDMuODg4IDYuNjEgMTUuMTAxIDEwLjY5NCAyMy43ODYgMTYuNTkxIDMyLjM0IDQuODYxIDkuNTkyIDIuNTkyIDguODc5Ljk3MyAyLjcyMmgxLjY4NXYtMS41NTZsMS4zNi0xOC4yMTEgMi41MjgtMjIuMzYgMi40NjMtMjguNzc2Ljg0My04LjEgNC4wMTgtOS43MjIgNy45NzEtNS4yNSA2LjIyMiAyLjk4MSA1LjEyIDcuMzI0LS43MTMgNC43My0zLjA0NiAxOS43NjgtNS45NjIgMzAuOTgtMy44ODkgMjAuNzM5aDIuMjY4bDIuNTkzLTIuNTkzIDEwLjQ5OS0xMy45MzQgMTcuNjI4LTIyLjAzNiA3Ljc3OC04Ljc0OSA5LjA3My05LjY1NyA1LjgzMy00LjYwMWgxMS4wMThsOC4xIDEyLjA1NS0zLjYyOCAxMi40NDMtMTEuMzQyIDE0LjM4OC05LjM5OCAxMi4xODQtMTMuNDggMTguMTQ3LTguNDI2IDE0LjUxOC43NzggMS4xNjYgMi4wMS0uMTk0IDMwLjQ2LTYuNDgxIDE2LjQ2Mi0yLjk4MiAxOS42MzctMy4zNyA4Ljg4IDQuMTQ4Ljk3MSA0LjIxMy0zLjUgOC42Mi0yMC45OTggNS4xODQtMjQuNjI4IDQuOTI2LTM2LjY4MiA4LjY4NS0uNDU0LjMyNC41MTkuNjQ4IDE2LjUyNiAxLjU1NSA3LjA2NS4zODloMTcuMzA0bDMyLjIxIDIuMzk4IDguNDI2IDUuNTc0IDUuMDU1IDYuODA1LS44NDMgNS4xODQtMTIuOTYyIDYuNjExLTE3LjQ5OC00LjE0OC00MC44My05LjcyMS0xNC0zLjVoLTEuOTQ0djEuMTY3bDExLjY2NiAxMS40MDYgMjEuMzg3IDE5LjMxNCAyNi43NjcgMjQuODg3IDEuMzYgNi4xNTctMy40MzQgNC44Ni0zLjYzLS41MTgtMjMuNTI2LTE3LjY5My05LjA3My03Ljk3Mi0yMC41NDUtMTcuMzA0aC0xLjM2djEuODE0bDQuNzMgNi45MzUgMjUuMDE3IDM3LjU5IDEuMjk2IDExLjUzNi0xLjgxNCAzLjc2LTYuNDgxIDIuMjY4LTcuMTMtMS4yOTctMTQuNjQ3LTIwLjU0NC0xNS4xLTIzLjEzOC0xMi4xODUtMjAuNzM5LTEuNDkuODQzLTcuMTk0IDc3LjQ0OC0zLjM3IDMuOTUzLTcuNzc4IDIuOTgxLTYuNDgtNC45MjUtMy40MzYtNy45NzIgMy40MzUtMTUuNzQ5IDQuMTQ4LTIwLjU0NCAzLjM3LTE2LjMzMyAzLjA0Ni0yMC4yODUgMS44MTUtNi43NC0uMTMtLjQ1NC0xLjQ5LjE5NC0xNS4yOTUgMjAuOTk5LTIzLjI2NyAzMS40MzMtMTguNDA2IDE5LjcwMi00LjQwNyAxLjc1LTcuNjQ4LTMuOTU0LjcxMy03LjA2NCA0LjI3Ny02LjI4NiAyNS40Ny0zMi40MDUgMTUuMzYtMjAuMDkyIDkuOTE3LTExLjYtLjA2NS0xLjY4NmgtLjU4M0w0NC4wNyAxOTguMTI1bC0xMi4wNTUgMS41NTUtNS4xODUtNC44Ni42NDgtNy45NzIgMi40NjMtMi41OTMgMjAuMzUtMTMuOTk5LS4wNjQuMDY1WiIvPjwvc3ZnPg==","openai":"data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjExIiBoZWlnaHQ9IjYxMSIgdmlld0JveD0iMCAwIDYxMSA2MTEiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGZpbGwtcnVsZT0iZXZlbm9kZCIgY2xpcC1ydWxlPSJldmVub2RkIiBkPSJNMjUyLjc5NCAxMDguODAyQzI4OS4xOTEgOTkuMDQ4NCAzMjYuMjY1IDExMC4zMDUgMzUxLjE0OCAxMzUuMTM1QzM4NS4xMTMgMTI2LjA3MiA0MjIuODUgMTM0Ljg2MiA0NDkuNDkyIDE2MS41MDVDNDc2LjEzNiAxODguMTQ5IDQ4NC45MjUgMjI1Ljg4OCA0NzUuODYyIDI1OS44NVYyNTkuODU0QzUwMC42OTYgMjg0LjczNSA1MTEuOTUgMzIxLjgxIDUwMi4xOTggMzU4LjIwN0M0OTIuNDQ3IDM5NC42MDIgNDY0LjE2MSA0MjEuMDg0IDQzMC4yMTUgNDMwLjIxN0M0MjEuMDgzIDQ2NC4xNjIgMzk0LjYwMyA0OTIuNDQ4IDM1OC4yMDYgNTAyLjE5OUMzMjEuODEyIDUxMS45NTEgMjg0LjczNCA1MDAuNjkzIDI1OS44NTIgNDc1Ljg2NEMyMjUuODg3IDQ4NC45MjcgMTg4LjE1IDQ3Ni4xMzcgMTYxLjUwNyA0NDkuNDk1QzEzNC44NjQgNDIyLjg1MSAxMjYuMDczIDM4NS4xMTEgMTM1LjEzNiAzNTEuMTQ5QzExMC4zMDQgMzI2LjI2NiA5OS4wNDk2IDI4OS4xOTIgMTA4LjgwMSAyNTIuNzk1QzExOC41NTIgMjE2LjQgMTQ2Ljg0IDE4OS45MTggMTgwLjc4NCAxODAuNzg1QzE4OS45MTcgMTQ2Ljg0MSAyMTYuMzk2IDExOC41NTMgMjUyLjc5NCAxMDguODAyWk0zNzQuMjkyIDQwNy4xNDVDMzc0LjI5MiA0MTEuMjcxIDM3Mi4wOTIgNDE1LjA4NiAzNjguNTE3IDQxNy4xNDhMMjgzLjcyMyA0NjYuMTAyQzMwMi40ODcgNDgwLjU4NSAzMjcuNTU1IDQ4Ni40NTkgMzUyLjIxNyA0NzkuODUyQzM4Ni45OTcgNDcwLjUzMiA0MTAuMDY4IDQzOS4zMTIgNDEwLjU1NSA0MDUuMDA2VjMxNy43MTdDNDEwLjU1NSAzMTUuMDggNDA5LjEyNSAzMTIuNjIxIDQwNi44NDMgMzExLjMwM0wzNzQuMjkyIDI5Mi41MDlWNDA3LjE0NVpNMjUxLjg2OCA0MTUuODk3QzI0OC4yOTYgNDE3Ljk1OSAyNDMuODkzIDQxNy45NTkgMjQwLjMxNyA0MTUuODk3TDE1NS41MjYgMzY2Ljk0MkMxNTIuMzY2IDM5MC40MzYgMTU5LjgxMSA0MTUuMDggMTc3Ljg2NiA0MzMuMTM2SDE3Ny44NjNDMjAzLjMyNSA0NTguNTk0IDI0MS44OTYgNDYyLjk2MiAyNzEuODUgNDQ2LjIzMkwzNDcuNDQ5IDQwMi41ODZDMzQ5LjczNSA0MDEuMjY4IDM1MS4xNDggMzk4LjggMzUxLjE0OCAzOTYuMTYzVjM1OC41NzlMMjUxLjg2OCA0MTUuODk3Wk0zNjguNjAyIDIyMC42MjhDMzY2LjMxOSAyMTkuMzA5IDM2My40NzQgMjE5LjMxOCAzNjEuMTkxIDIyMC42MzdMMzI4LjY0MSAyMzkuNDMxTDQyNy45MjEgMjk2Ljc0OUM0MzEuNDk2IDI5OC44MTEgNDMzLjY5NyAzMDIuNjI3IDQzMy42OTcgMzA2Ljc1MlY0MDQuNjYxQzQ1NS42MjIgMzk1LjY1NCA0NzMuMjQ0IDM3Ni44ODEgNDc5Ljg1MSAzNTIuMjE4QzQ4OS4xNjkgMzE3LjQ0MiA0NzMuNjY4IDI4MS44NSA0NDQuMjAxIDI2NC4yNzRMMzY4LjYwMiAyMjAuNjI4Wk0xNzcuMzAzIDIwNi4zNEMxNTUuMzc3IDIxNS4zNDggMTM3Ljc1NiAyMzQuMTIyIDEzMS4xNDggMjU4Ljc4M0MxMjEuODMyIDI5My41NjEgMTM3LjMzMSAzMjkuMTUzIDE2Ni43OTkgMzQ2LjcyN0wyNDIuMzk4IDM5MC4zNzNDMjQ0LjY4IDM5MS42OTIgMjQ3LjUyNSAzOTEuNjg0IDI0OS44MDcgMzkwLjM2NkwyODIuMzU3IDM3MS41NzJMMTgzLjA3OCAzMTQuMjUzQzE3OS41MDQgMzEyLjE4OSAxNzcuMzAzIDMwOC4zNzUgMTc3LjMwMyAzMDQuMjUxVjIwNi4zNFpNMjU5Ljg0OSAyNzkuMTQ1VjMzMS44NThMMzA1LjUgMzU4LjIxM0wzNTEuMTUgMzMxLjg1OFYyNzkuMTQ1TDMwNS41IDI1Mi43ODlMMjU5Ljg0OSAyNzkuMTQ1Wk0zMjcuMjc2IDE0NC45QzMwOC41MTIgMTMwLjQxOCAyODMuNDQ1IDEyNC41NDMgMjU4Ljc4MiAxMzEuMTVDMjI0LjAwMiAxNDAuNDcxIDIwMC45MzEgMTcxLjY5MSAyMDAuNDQ1IDIwNS45OTVWMjkzLjI4NkMyMDAuNDQ1IDI5NS45MjMgMjAxLjg3NSAyOTguMzgxIDIwNC4xNTggMjk5LjdMMjM2LjcwNyAzMTguNDkzVjIwMy44NTZDMjM2LjcwNyAxOTkuNzMxIDIzOC45MDkgMTk1LjkxNiAyNDIuNDgzIDE5My44NTNMMzI3LjI3NiAxNDQuOVpNNDMzLjEzNyAxNzcuODY3QzQwNy42NzUgMTUyLjQwNyAzNjkuMTAzIDE0OC4wMzggMzM5LjE0OSAxNjQuNzY5TDI2My41NSAyMDguNDE1QzI2MS4yNjUgMjA5LjczNCAyNTkuODUyIDIxMi4yMDIgMjU5Ljg1MiAyMTQuODM4VjI1Mi40MjNMMzU5LjEzMiAxOTUuMTA1QzM2Mi43MDMgMTkzLjA0MSAzNjcuMTA4IDE5My4wNDEgMzcwLjY4MiAxOTUuMTA1TDQ1NS40NzMgMjQ0LjA2QzQ1OC42MzUgMjIwLjU2NyA0NTEuMTg5IDE5NS45MjIgNDMzLjEzNSAxNzcuODY3SDQzMy4xMzdaIiBmaWxsPSJibGFjayIvPgo8L3N2Zz4K","openai_dark":"data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjExIiBoZWlnaHQ9IjYxMSIgdmlld0JveD0iMCAwIDYxMSA2MTEiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxwYXRoIGZpbGwtcnVsZT0iZXZlbm9kZCIgY2xpcC1ydWxlPSJldmVub2RkIiBkPSJNMjUyLjc5NCAxMDguODAyQzI4OS4xOTEgOTkuMDQ4NCAzMjYuMjY1IDExMC4zMDUgMzUxLjE0OCAxMzUuMTM1QzM4NS4xMTMgMTI2LjA3MiA0MjIuODUgMTM0Ljg2MiA0NDkuNDkyIDE2MS41MDVDNDc2LjEzNiAxODguMTQ5IDQ4NC45MjUgMjI1Ljg4OCA0NzUuODYyIDI1OS44NVYyNTkuODU0QzUwMC42OTYgMjg0LjczNSA1MTEuOTUgMzIxLjgxIDUwMi4xOTggMzU4LjIwN0M0OTIuNDQ3IDM5NC42MDIgNDY0LjE2MSA0MjEuMDg0IDQzMC4yMTUgNDMwLjIxN0M0MjEuMDgzIDQ2NC4xNjIgMzk0LjYwMyA0OTIuNDQ4IDM1OC4yMDYgNTAyLjE5OUMzMjEuODEyIDUxMS45NTEgMjg0LjczNCA1MDAuNjkzIDI1OS44NTIgNDc1Ljg2NEMyMjUuODg3IDQ4NC45MjcgMTg4LjE1IDQ3Ni4xMzcgMTYxLjUwNyA0NDkuNDk1QzEzNC44NjQgNDIyLjg1MSAxMjYuMDczIDM4NS4xMTEgMTM1LjEzNiAzNTEuMTQ5QzExMC4zMDQgMzI2LjI2NiA5OS4wNDk2IDI4OS4xOTIgMTA4LjgwMSAyNTIuNzk1QzExOC41NTIgMjE2LjQgMTQ2Ljg0IDE4OS45MTggMTgwLjc4NCAxODAuNzg1QzE4OS45MTcgMTQ2Ljg0MSAyMTYuMzk2IDExOC41NTMgMjUyLjc5NCAxMDguODAyWk0zNzQuMjkyIDQwNy4xNDVDMzc0LjI5MiA0MTEuMjcxIDM3Mi4wOTIgNDE1LjA4NiAzNjguNTE3IDQxNy4xNDhMMjgzLjcyMyA0NjYuMTAyQzMwMi40ODcgNDgwLjU4NSAzMjcuNTU1IDQ4Ni40NTkgMzUyLjIxNyA0NzkuODUyQzM4Ni45OTcgNDcwLjUzMiA0MTAuMDY4IDQzOS4zMTIgNDEwLjU1NSA0MDUuMDA2VjMxNy43MTdDNDEwLjU1NSAzMTUuMDggNDA5LjEyNSAzMTIuNjIxIDQwNi44NDMgMzExLjMwM0wzNzQuMjkyIDI5Mi41MDlWNDA3LjE0NVpNMjUxLjg2OCA0MTUuODk3QzI0OC4yOTYgNDE3Ljk1OSAyNDMuODkzIDQxNy45NTkgMjQwLjMxNyA0MTUuODk3TDE1NS41MjYgMzY2Ljk0MkMxNTIuMzY2IDM5MC40MzYgMTU5LjgxMSA0MTUuMDggMTc3Ljg2NiA0MzMuMTM2SDE3Ny44NjNDMjAzLjMyNSA0NTguNTk0IDI0MS44OTYgNDYyLjk2MiAyNzEuODUgNDQ2LjIzMkwzNDcuNDQ5IDQwMi41ODZDMzQ5LjczNSA0MDEuMjY4IDM1MS4xNDggMzk4LjggMzUxLjE0OCAzOTYuMTYzVjM1OC41NzlMMjUxLjg2OCA0MTUuODk3Wk0zNjguNjAyIDIyMC42MjhDMzY2LjMxOSAyMTkuMzA5IDM2My40NzQgMjE5LjMxOCAzNjEuMTkxIDIyMC42MzdMMzI4LjY0MSAyMzkuNDMxTDQyNy45MjEgMjk2Ljc0OUM0MzEuNDk2IDI5OC44MTEgNDMzLjY5NyAzMDIuNjI3IDQzMy42OTcgMzA2Ljc1MlY0MDQuNjYxQzQ1NS42MjIgMzk1LjY1NCA0NzMuMjQ0IDM3Ni44ODEgNDc5Ljg1MSAzNTIuMjE4QzQ4OS4xNjkgMzE3LjQ0MiA0NzMuNjY4IDI4MS44NSA0NDQuMjAxIDI2NC4yNzRMMzY4LjYwMiAyMjAuNjI4Wk0xNzcuMzAzIDIwNi4zNEMxNTUuMzc3IDIxNS4zNDggMTM3Ljc1NiAyMzQuMTIyIDEzMS4xNDggMjU4Ljc4M0MxMjEuODMyIDI5My41NjEgMTM3LjMzMSAzMjkuMTUzIDE2Ni43OTkgMzQ2LjcyN0wyNDIuMzk4IDM5MC4zNzNDMjQ0LjY4IDM5MS42OTIgMjQ3LjUyNSAzOTEuNjg0IDI0OS44MDcgMzkwLjM2NkwyODIuMzU3IDM3MS41NzJMMTgzLjA3OCAzMTQuMjUzQzE3OS41MDQgMzEyLjE4OSAxNzcuMzAzIDMwOC4zNzUgMTc3LjMwMyAzMDQuMjUxVjIwNi4zNFpNMjU5Ljg0OSAyNzkuMTQ1VjMzMS44NThMMzA1LjUgMzU4LjIxM0wzNTEuMTUgMzMxLjg1OFYyNzkuMTQ1TDMwNS41IDI1Mi43ODlMMjU5Ljg0OSAyNzkuMTQ1Wk0zMjcuMjc2IDE0NC45QzMwOC41MTIgMTMwLjQxOCAyODMuNDQ1IDEyNC41NDMgMjU4Ljc4MiAxMzEuMTVDMjI0LjAwMiAxNDAuNDcxIDIwMC45MzEgMTcxLjY5MSAyMDAuNDQ1IDIwNS45OTVWMjkzLjI4NkMyMDAuNDQ1IDI5NS45MjMgMjAxLjg3NSAyOTguMzgxIDIwNC4xNTggMjk5LjdMMjM2LjcwNyAzMTguNDkzVjIwMy44NTZDMjM2LjcwNyAxOTkuNzMxIDIzOC45MDkgMTk1LjkxNiAyNDIuNDgzIDE5My44NTNMMzI3LjI3NiAxNDQuOVpNNDMzLjEzNyAxNzcuODY3QzQwNy42NzUgMTUyLjQwNyAzNjkuMTAzIDE0OC4wMzggMzM5LjE0OSAxNjQuNzY5TDI2My41NSAyMDguNDE1QzI2MS4yNjUgMjA5LjczNCAyNTkuODUyIDIxMi4yMDIgMjU5Ljg1MiAyMTQuODM4VjI1Mi40MjNMMzU5LjEzMiAxOTUuMTA1QzM2Mi43MDMgMTkzLjA0MSAzNjcuMTA4IDE5My4wNDEgMzcwLjY4MiAxOTUuMTA1TDQ1NS40NzMgMjQ0LjA2QzQ1OC42MzUgMjIwLjU2NyA0NTEuMTg5IDE5NS45MjIgNDMzLjEzNSAxNzcuODY3SDQzMy4xMzdaIiBmaWxsPSJ3aGl0ZSIvPgo8L3N2Zz4K","cursor":"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iRWJlbmVfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCA0NjYuNzMgNTMyLjA5Ij4KICA8IS0tIEdlbmVyYXRvcjogQWRvYmUgSWxsdXN0cmF0b3IgMjkuNi4xLCBTVkcgRXhwb3J0IFBsdWctSW4gLiBTVkcgVmVyc2lvbjogMi4xLjEgQnVpbGQgOSkgIC0tPgogIDxkZWZzPgogICAgPHN0eWxlPgogICAgICAuc3QwIHsKICAgICAgICBmaWxsOiAjMjYyNTFlOwogICAgICB9CiAgICA8L3N0eWxlPgogIDwvZGVmcz4KICA8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNDU3LjQzLDEyNS45NEwyNDQuNDIsMi45NmMtNi44NC0zLjk1LTE1LjI4LTMuOTUtMjIuMTIsMEw5LjMsMTI1Ljk0Yy01Ljc1LDMuMzItOS4zLDkuNDYtOS4zLDE2LjExdjI0Ny45OWMwLDYuNjUsMy41NSwxMi43OSw5LjMsMTYuMTFsMjEzLjAxLDEyMi45OGM2Ljg0LDMuOTUsMTUuMjgsMy45NSwyMi4xMiwwbDIxMy4wMS0xMjIuOThjNS43NS0zLjMyLDkuMy05LjQ2LDkuMy0xNi4xMXYtMjQ3Ljk5YzAtNi42NS0zLjU1LTEyLjc5LTkuMy0xNi4xMWgtLjAxWk00NDQuMDUsMTUxLjk5bC0yMDUuNjMsMzU2LjE2Yy0xLjM5LDIuNC01LjA2LDEuNDItNS4wNi0xLjM2di0yMzMuMjFjMC00LjY2LTIuNDktOC45Ny02LjUzLTExLjMxTDI0Ljg3LDE0NS42N2MtMi40LTEuMzktMS40Mi01LjA2LDEuMzYtNS4wNmg0MTEuMjZjNS44NCwwLDkuNDksNi4zMyw2LjU3LDExLjM5aC0uMDFaIi8+Cjwvc3ZnPg==","cursor_dark":"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyBpZD0iRWJlbmVfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCA0NjYuNzMgNTMyLjA5Ij4KICA8IS0tIEdlbmVyYXRvcjogQWRvYmUgSWxsdXN0cmF0b3IgMjkuNi4xLCBTVkcgRXhwb3J0IFBsdWctSW4gLiBTVkcgVmVyc2lvbjogMi4xLjEgQnVpbGQgOSkgIC0tPgogIDxkZWZzPgogICAgPHN0eWxlPgogICAgICAuc3QwIHsKICAgICAgICBmaWxsOiAjZWRlY2VjOwogICAgICB9CiAgICA8L3N0eWxlPgogIDwvZGVmcz4KICA8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNDU3LjQzLDEyNS45NEwyNDQuNDIsMi45NmMtNi44NC0zLjk1LTE1LjI4LTMuOTUtMjIuMTIsMEw5LjMsMTI1Ljk0Yy01Ljc1LDMuMzItOS4zLDkuNDYtOS4zLDE2LjExdjI0Ny45OWMwLDYuNjUsMy41NSwxMi43OSw5LjMsMTYuMTFsMjEzLjAxLDEyMi45OGM2Ljg0LDMuOTUsMTUuMjgsMy45NSwyMi4xMiwwbDIxMy4wMS0xMjIuOThjNS43NS0zLjMyLDkuMy05LjQ2LDkuMy0xNi4xMXYtMjQ3Ljk5YzAtNi42NS0zLjU1LTEyLjc5LTkuMy0xNi4xMWgtLjAxWk00NDQuMDUsMTUxLjk5bC0yMDUuNjMsMzU2LjE2Yy0xLjM5LDIuNC01LjA2LDEuNDItNS4wNi0xLjM2di0yMzMuMjFjMC00LjY2LTIuNDktOC45Ny02LjUzLTExLjMxTDI0Ljg3LDE0NS42N2MtMi40LTEuMzktMS40Mi01LjA2LDEuMzYtNS4wNmg0MTEuMjZjNS44NCwwLDkuNDksNi4zMyw2LjU3LDExLjM5aC0uMDFaIi8+Cjwvc3ZnPg==","apple":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbDpzcGFjZT0icHJlc2VydmUiIHdpZHRoPSIyMDkiIGhlaWdodD0iMjU2IiB2aWV3Qm94PSIwIDAgODE0IDEwMDAiPjxwYXRoIGQ9Ik03ODguMSAzNDAuOWMtNS44IDQuNS0xMDguMiA2Mi4yLTEwOC4yIDE5MC41IDAgMTQ4LjQgMTMwLjMgMjAwLjkgMTM0LjIgMjAyLjItLjYgMy4yLTIwLjcgNzEuOS02OC43IDE0MS45LTQyLjggNjEuNi04Ny41IDEyMy4xLTE1NS41IDEyMy4xcy04NS41LTM5LjUtMTY0LTM5LjVjLTc2LjUgMC0xMDMuNyA0MC44LTE2NS45IDQwLjhzLTEwNS42LTU3LTE1NS41LTEyN0M0Ni43IDc5MC43IDAgNjYzIDAgNTQxLjhjMC0xOTQuNCAxMjYuNC0yOTcuNSAyNTAuOC0yOTcuNSA2Ni4xIDAgMTIxLjIgNDMuNCAxNjIuNyA0My40IDM5LjUgMCAxMDEuMS00NiAxNzYuMy00NiAyOC41IDAgMTMwLjkgMi42IDE5OC4zIDk5LjJ6bS0yMzQtMTgxLjVjMzEuMS0zNi45IDUzLjEtODguMSA1My4xLTEzOS4zIDAtNy4xLS42LTE0LjMtMS45LTIwLjEtNTAuNiAxLjktMTEwLjggMzMuNy0xNDcuMSA3NS44LTI4LjUgMzIuNC01NS4xIDgzLjYtNTUuMSAxMzUuNSAwIDcuOCAxLjMgMTUuNiAxLjkgMTguMSAzLjIuNiA4LjQgMS4zIDEzLjYgMS4zIDQ1LjQgMCAxMDIuNS0zMC40IDEzNS41LTcxLjN6Ii8+PC9zdmc+","apple_dark":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbDpzcGFjZT0icHJlc2VydmUiIHdpZHRoPSIyMDkiIGhlaWdodD0iMjU2IiB2aWV3Qm94PSIwIDAgODE0IDEwMDAiPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik03ODguMSAzNDAuOWMtNS44IDQuNS0xMDguMiA2Mi4yLTEwOC4yIDE5MC41IDAgMTQ4LjQgMTMwLjMgMjAwLjkgMTM0LjIgMjAyLjItLjYgMy4yLTIwLjcgNzEuOS02OC43IDE0MS45LTQyLjggNjEuNi04Ny41IDEyMy4xLTE1NS41IDEyMy4xcy04NS41LTM5LjUtMTY0LTM5LjVjLTc2LjUgMC0xMDMuNyA0MC44LTE2NS45IDQwLjhzLTEwNS42LTU3LTE1NS41LTEyN0M0Ni43IDc5MC43IDAgNjYzIDAgNTQxLjhjMC0xOTQuNCAxMjYuNC0yOTcuNSAyNTAuOC0yOTcuNSA2Ni4xIDAgMTIxLjIgNDMuNCAxNjIuNyA0My40IDM5LjUgMCAxMDEuMS00NiAxNzYuMy00NiAyOC41IDAgMTMwLjkgMi42IDE5OC4zIDk5LjJ6bS0yMzQtMTgxLjVjMzEuMS0zNi45IDUzLjEtODguMSA1My4xLTEzOS4zIDAtNy4xLS42LTE0LjMtMS45LTIwLjEtNTAuNiAxLjktMTEwLjggMzMuNy0xNDcuMSA3NS44LTI4LjUgMzIuNC01NS4xIDgzLjYtNTUuMSAxMzUuNSAwIDcuOCAxLjMgMTUuNiAxLjkgMTguMSAzLjIuNiA4LjQgMS4zIDEzLjYgMS4zIDQ1LjQgMCAxMDIuNS0zMC40IDEzNS41LTcxLjN6Ii8+PC9zdmc+","gmail":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgNDkuNCA1MTIgMzk5LjQyIj4KICA8ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgPGcgZmlsbC1ydWxlPSJub256ZXJvIj4KICAgICAgPHBhdGggZmlsbD0iIzQyODVmNCIgZD0iTTM0LjkxIDQ0OC44MThoODEuNDU0VjI1MUwwIDE2My43MjdWNDEzLjkxYzAgMTkuMjg3IDE1LjYyMiAzNC45MSAzNC45MSAzNC45MXoiLz4KICAgICAgPHBhdGggZmlsbD0iIzM0YTg1MyIgZD0iTTM5NS42MzYgNDQ4LjgxOGg4MS40NTVjMTkuMjg3IDAgMzQuOTA5LTE1LjYyMiAzNC45MDktMzQuOTA5VjE2My43MjdMMzk1LjYzNiAyNTF6Ii8+CiAgICAgIDxwYXRoIGZpbGw9IiNmYmJjMDQiIGQ9Ik0zOTUuNjM2IDk5LjcyN1YyNTFMNTEyIDE2My43Mjd2LTQ2LjU0NWMwLTQzLjE0Mi00OS4yNS02Ny43ODItODMuNzgyLTQxLjg5MXoiLz4KICAgIDwvZz4KICAgIDxwYXRoIGZpbGw9IiNlYTQzMzUiIGQ9Ik0xMTYuMzY0IDI1MVY5OS43MjdMMjU2IDIwNC40NTUgMzk1LjYzNiA5OS43MjdWMjUxTDI1NiAzNTUuNzI3eiIvPgogICAgPHBhdGggZmlsbD0iI2M1MjIxZiIgZmlsbC1ydWxlPSJub256ZXJvIiBkPSJNMCAxMTcuMTgydjQ2LjU0NUwxMTYuMzY0IDI1MVY5OS43MjdMODMuNzgyIDc1LjI5MUM0OS4yNSA0OS40IDAgNzQuMDQgMCAxMTcuMTh6Ii8+CiAgPC9nPgo8L3N2Zz4K","google-calendar":"data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgdmlld0JveD0iMCAwIDUxMiA1MTIiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMF81MDcyXzM3NjYpIj4KPHBhdGggZD0iTTM5MC43MzYgMTIxLjI2NEgxMjEuMjY0VjM5MC43MzZIMzkwLjczNlYxMjEuMjY0WiIgZmlsbD0id2hpdGUiLz4KPHBhdGggZD0iTTM5MC43MzYgNTEyTDUxMiAzOTAuNzM2TDQ1MS4zNjggMzgwLjM5MkwzOTAuNzM2IDM5MC43MzZMMzc5LjY3IDQ0Ni4xOTZMMzkwLjczNiA1MTJaIiBmaWxsPSIjRUE0MzM1Ii8+CjxwYXRoIGQ9Ik0wIDM5MC43MzZWNDcxLjU3OEMwIDQ5My45MTIgMTguMDg4IDUxMiA0MC40MiA1MTJIMTIxLjI2NEwxMzMuNzE0IDQ1MS4zNjhMMTIxLjI2NCAzOTAuNzM2TDU1LjE5OCAzODAuMzkyTDAgMzkwLjczNloiIGZpbGw9IiMxODgwMzgiLz4KPHBhdGggZD0iTTUxMiAxMjEuMjY0VjQwLjQyQzUxMiAxOC4wODggNDkzLjkxMiAwIDQ3MS41OCAwSDM5MC43MzZDMzgzLjM2IDMwLjA3MiAzNzkuNjcxIDUyLjIwMjcgMzc5LjY3IDY2LjM5MkMzNzkuNjcgODAuNTggMzgzLjM1OSA5OC44NzA3IDM5MC43MzYgMTIxLjI2NEM0MTcuNTU2IDEyOC45NDQgNDM3Ljc2NyAxMzIuNzg0IDQ1MS4zNjggMTMyLjc4NEM0NjQuOTY5IDEzMi43ODQgNDg1LjE4IDEyOC45NDUgNTEyIDEyMS4yNjRaIiBmaWxsPSIjMTk2N0QyIi8+CjxwYXRoIGQ9Ik01MTIgMTIxLjI2NEgzOTAuNzM2VjM5MC43MzZINTEyVjEyMS4yNjRaIiBmaWxsPSIjRkJCQzA0Ii8+CjxwYXRoIGQ9Ik0zOTAuNzM2IDM5MC43MzZIMTIxLjI2NFY1MTJIMzkwLjczNlYzOTAuNzM2WiIgZmlsbD0iIzM0QTg1MyIvPgo8cGF0aCBkPSJNMzkwLjczNiAwSDQwLjQyMkMxOC4wODggMCAwIDE4LjA4OCAwIDQwLjQyVjM5MC43MzZIMTIxLjI2NFYxMjEuMjY0SDM5MC43MzZWMFoiIGZpbGw9IiM0Mjg1RjQiLz4KPHBhdGggZD0iTTE3Ni41NCAzMzAuMzA4QzE2Ni40NjggMzIzLjUwNCAxNTkuNDk0IDMxMy41NjggMTU1LjY4OCAzMDAuNDI4TDE3OS4wNjYgMjkwLjc5NkMxODEuMTg2IDI5OC44OCAxODQuODkxIDMwNS4xNDUgMTkwLjE4MiAzMDkuNTkyQzE5NS40MzYgMzE0LjAzOCAyMDEuODM2IDMxNi4yMjggMjA5LjMxNCAzMTYuMjI4QzIxNi45NTkgMzE2LjIyOCAyMjMuNTI3IDMxMy45MDMgMjI5LjAxOCAzMDkuMjU0QzIzNC41MSAzMDQuNjA2IDIzNy4yNzIgMjk4LjY3OCAyMzcuMjcyIDI5MS41MDRDMjM3LjI3MiAyODQuMTYgMjM0LjM3NSAyNzguMTY0IDIyOC41ODIgMjczLjUxNkMyMjIuNzg4IDI2OC44NjggMjE1LjUxMiAyNjYuNTQ0IDIwNi44MjIgMjY2LjU0NEgxOTMuMzE0VjI0My40MDRIMjA1LjQ0QzIxMi45MTcgMjQzLjQwNCAyMTkuMjE2IDI0MS4zODIgMjI0LjMzNiAyMzcuMzM4QzIyOS40NTYgMjMzLjI5OCAyMzIuMDE2IDIyNy43NzIgMjMyLjAxNiAyMjAuNzMyQzIzMi4wMTYgMjE0LjQ2OCAyMjkuNzI2IDIwOS40ODIgMjI1LjE0NiAyMDUuNzQ0QzIyMC41NjYgMjAyLjAwNCAyMTQuNzcgMjAwLjExOCAyMDcuNzMgMjAwLjExOEMyMDAuODU4IDIwMC4xMTggMTk1LjQwMiAyMDEuOTM4IDE5MS4zNiAyMDUuNjA4QzE4Ny4zMTkgMjA5LjI4OSAxODQuMjgyIDIxMy45MzcgMTgyLjUzNCAyMTkuMTE2TDE1OS4zOTQgMjA5LjQ4MkMxNjIuNDU4IDIwMC43OTIgMTY4LjA4NCAxOTMuMTEyIDE3Ni4zMzYgMTg2LjQ3NkMxODQuNTg4IDE3OS44NCAxOTUuMTMyIDE3Ni41MDYgMjA3LjkzMiAxNzYuNTA2QzIxNy4zOTggMTc2LjUwNiAyMjUuOTIgMTc4LjMyNiAyMzMuNDY2IDE4MS45OTZDMjQxLjAxIDE4NS42NjggMjQ2LjkzOCAxOTAuNzU0IDI1MS4yMTYgMTk3LjIyMkMyNTUuNDk2IDIwMy43MjIgMjU3LjYxNiAyMTAuOTk4IDI1Ny42MTYgMjE5LjA4MkMyNTcuNjE2IDIyNy4zMzQgMjU1LjYzIDIzNC4zMDggMjUxLjY1NiAyNDAuMDM0QzI0Ny42ODIgMjQ1Ljc2IDI0Mi43OTYgMjUwLjEzOCAyMzcuMDAyIDI1My4yMDRWMjU0LjU4NEMyNDQuNDgzIDI1Ny42NjkgMjUwLjk4MiAyNjIuNzM1IDI1NS43OTggMjY5LjIzOEMyNjAuNjgyIDI3NS44MDYgMjYzLjE0MiAyODMuNjU0IDI2My4xNDIgMjkyLjgxOEMyNjMuMTQyIDMwMS45NzggMjYwLjgxNiAzMTAuMTY0IDI1Ni4xNjggMzE3LjMzOEMyNTEuNTIgMzI0LjUxNCAyNDUuMDg4IDMzMC4xNzIgMjM2LjkzNCAzMzQuMjgyQzIyOC43NSAzMzguMzkyIDIxOS41NTQgMzQwLjQ4MiAyMDkuMzQ4IDM0MC40ODJDMTk3LjUyNCAzNDAuNTE0IDE4Ni42MTIgMzM3LjExMiAxNzYuNTQgMzMwLjMwOFpNMzIwLjEzMiAyMTQuMjk4TDI5NC40NjYgMjMyLjg1OEwyODEuNjMyIDIxMy4zOUwzMjcuNjc4IDE4MC4xNzZIMzQ1LjMyOFYzMzYuODQySDMyMC4xMzJWMjE0LjI5OFoiIGZpbGw9IiM0Mjg1RjQiLz4KPC9nPgo8ZGVmcz4KPGNsaXBQYXRoIGlkPSJjbGlwMF81MDcyXzM3NjYiPgo8cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0id2hpdGUiLz4KPC9jbGlwUGF0aD4KPC9kZWZzPgo8L3N2Zz4K","slack":"data:image/svg+xml;base64,PHN2ZwogIGVuYWJsZS1iYWNrZ3JvdW5kPSJuZXcgMCAwIDI0NDcuNiAyNDUyLjUiCiAgdmlld0JveD0iMCAwIDI0NDcuNiAyNDUyLjUiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgo+CiAgPGcgY2xpcC1ydWxlPSJldmVub2RkIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgPHBhdGgKICAgICAgZD0ibTg5Ny40IDBjLTEzNS4zLjEtMjQ0LjggMTA5LjktMjQ0LjcgMjQ1LjItLjEgMTM1LjMgMTA5LjUgMjQ1LjEgMjQ0LjggMjQ1LjJoMjQ0Ljh2LTI0NS4xYy4xLTEzNS4zLTEwOS41LTI0NS4xLTI0NC45LTI0NS4zLjEgMCAuMSAwIDAgMG0wIDY1NGgtNjUyLjZjLTEzNS4zLjEtMjQ0LjkgMTA5LjktMjQ0LjggMjQ1LjItLjIgMTM1LjMgMTA5LjQgMjQ1LjEgMjQ0LjcgMjQ1LjNoNjUyLjdjMTM1LjMtLjEgMjQ0LjktMTA5LjkgMjQ0LjgtMjQ1LjIuMS0xMzUuNC0xMDkuNS0yNDUuMi0yNDQuOC0yNDUuM3oiCiAgICAgIGZpbGw9IiMzNmM1ZjAiCiAgICAvPgogICAgPHBhdGgKICAgICAgZD0ibTI0NDcuNiA4OTkuMmMuMS0xMzUuMy0xMDkuNS0yNDUuMS0yNDQuOC0yNDUuMi0xMzUuMy4xLTI0NC45IDEwOS45LTI0NC44IDI0NS4ydjI0NS4zaDI0NC44YzEzNS4zLS4xIDI0NC45LTEwOS45IDI0NC44LTI0NS4zem0tNjUyLjcgMHYtNjU0Yy4xLTEzNS4yLTEwOS40LTI0NS0yNDQuNy0yNDUuMi0xMzUuMy4xLTI0NC45IDEwOS45LTI0NC44IDI0NS4ydjY1NGMtLjIgMTM1LjMgMTA5LjQgMjQ1LjEgMjQ0LjcgMjQ1LjMgMTM1LjMtLjEgMjQ0LjktMTA5LjkgMjQ0LjgtMjQ1LjN6IgogICAgICBmaWxsPSIjMmViNjdkIgogICAgLz4KICAgIDxwYXRoCiAgICAgIGQ9Im0xNTUwLjEgMjQ1Mi41YzEzNS4zLS4xIDI0NC45LTEwOS45IDI0NC44LTI0NS4yLjEtMTM1LjMtMTA5LjUtMjQ1LjEtMjQ0LjgtMjQ1LjJoLTI0NC44djI0NS4yYy0uMSAxMzUuMiAxMDkuNSAyNDUgMjQ0LjggMjQ1LjJ6bTAtNjU0LjFoNjUyLjdjMTM1LjMtLjEgMjQ0LjktMTA5LjkgMjQ0LjgtMjQ1LjIuMi0xMzUuMy0xMDkuNC0yNDUuMS0yNDQuNy0yNDUuM2gtNjUyLjdjLTEzNS4zLjEtMjQ0LjkgMTA5LjktMjQ0LjggMjQ1LjItLjEgMTM1LjQgMTA5LjQgMjQ1LjIgMjQ0LjcgMjQ1LjN6IgogICAgICBmaWxsPSIjZWNiMjJlIgogICAgLz4KICAgIDxwYXRoCiAgICAgIGQ9Im0wIDE1NTMuMmMtLjEgMTM1LjMgMTA5LjUgMjQ1LjEgMjQ0LjggMjQ1LjIgMTM1LjMtLjEgMjQ0LjktMTA5LjkgMjQ0LjgtMjQ1LjJ2LTI0NS4yaC0yNDQuOGMtMTM1LjMuMS0yNDQuOSAxMDkuOS0yNDQuOCAyNDUuMnptNjUyLjcgMHY2NTRjLS4yIDEzNS4zIDEwOS40IDI0NS4xIDI0NC43IDI0NS4zIDEzNS4zLS4xIDI0NC45LTEwOS45IDI0NC44LTI0NS4ydi02NTMuOWMuMi0xMzUuMy0xMDkuNC0yNDUuMS0yNDQuNy0yNDUuMy0xMzUuNCAwLTI0NC45IDEwOS44LTI0NC44IDI0NS4xIDAgMCAwIC4xIDAgMCIKICAgICAgZmlsbD0iI2UwMWU1YSIKICAgIC8+CiAgPC9nPgo8L3N2Zz4K","notion":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNTYiIGhlaWdodD0iMjY4IiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWlkWU1pZCIgdmlld0JveD0iMCAwIDI1NiAyNjgiPjxwYXRoIGZpbGw9IiNGRkYiIGQ9Ik0xNi4wOTIgMTEuNTM4IDE2NC4wOS42MDhjMTguMTc5LTEuNTYgMjIuODUtLjUwOCAzNC4yOCA3LjgwMWw0Ny4yNDMgMzMuMjgyQzI1My40MDYgNDcuNDE0IDI1NiA0OC45NzUgMjU2IDU1LjIwN3YxODIuNTI3YzAgMTEuNDM5LTQuMTU1IDE4LjIwNS0xOC42OTYgMTkuMjRMNjUuNDQgMjY3LjM3OGMtMTAuOTEzLjUxNy0xNi4xMS0xLjA0My0yMS44MjUtOC4zMjdMOC44MjYgMjEzLjgxNEMyLjU4NiAyMDUuNDg3IDAgMTk5LjI1NCAwIDE5MS45N1YyOS43MjZjMC05LjM1MiA0LjE1NS0xNy4xNTMgMTYuMDkyLTE4LjE4OFoiLz48cGF0aCBkPSJNMTY0LjA5LjYwOCAxNi4wOTIgMTEuNTM4QzQuMTU1IDEyLjU3MyAwIDIwLjM3NCAwIDI5LjcyNnYxNjIuMjQ1YzAgNy4yODQgMi41ODUgMTMuNTE2IDguODI2IDIxLjg0M2wzNC43ODkgNDUuMjM3YzUuNzE1IDcuMjg0IDEwLjkxMiA4Ljg0NCAyMS44MjUgOC4zMjdsMTcxLjg2NC0xMC40MDRjMTQuNTMyLTEuMDM1IDE4LjY5Ni03LjgwMSAxOC42OTYtMTkuMjRWNTUuMjA3YzAtNS45MTEtMi4zMzYtNy42MTQtOS4yMS0xMi42NmwtMS4xODUtLjg1NkwxOTguMzcgOC40MDlDMTg2Ljk0LjEgMTgyLjI3LS45NTIgMTY0LjA5LjYwOFpNNjkuMzI3IDUyLjIyYy0xNC4wMzMuOTQ1LTE3LjIxNiAxLjE1OS0yNS4xODYtNS4zMjNMMjMuODc2IDMwLjc3OGMtMi4wNi0yLjA4Ni0xLjAyNi00LjY5IDQuMTYzLTUuMjA3bDE0Mi4yNzQtMTAuMzk1YzExLjk0Ny0xLjA0MyAxOC4xNyAzLjEyIDIyLjg0MiA2Ljc1OGwyNC40MDEgMTcuNjhjMS4wNDMuNTI1IDMuNjM4IDMuNjM3LjUxNyAzLjYzN0w3MS4xNDYgNTIuMDk1bC0xLjgxOS4xMjVabS0xNi4zNiAxODMuOTU0VjgxLjIyMmMwLTYuNzY3IDIuMDc3LTkuODg3IDguMy0xMC40MTNMMjMwLjAyIDYwLjkzYzUuNzI0LS41MTcgOC4zMSAzLjEyIDguMzEgOS44Nzl2MTUzLjkxN2MwIDYuNzY3LTEuMDQ0IDEyLjQ5LTEwLjM4NyAxMy4wMDhsLTE2MS40ODcgOS4zNjFjLTkuMzQzLjUxNy0xMy40ODktMi41OTQtMTMuNDg5LTEwLjkyMVpNMjEyLjM3NyA4OS41M2MxLjAzNCA0LjY4MSAwIDkuMzYyLTQuNjgxIDkuODk3bC03Ljc4MyAxLjU0MnYxMTQuNDA0Yy02Ljc1OCAzLjYzNy0xMi45ODEgNS43MTUtMTguMTggNS43MTUtOC4zMDggMC0xMC4zODYtMi42MDQtMTYuNjA5LTEwLjM5NmwtNTAuODk4LTgwLjA3OXY3Ny40NzZsMTYuMSAzLjY0NnMwIDkuMzYyLTEyLjk4OSA5LjM2MmwtMzUuODE0IDIuMDc3Yy0xLjA0My0yLjA4NiAwLTcuMjg0IDMuNjMtOC4zMThsOS4zNTEtMi41OTVWMTA5LjgyM2wtMTIuOTgtMS4wNTJjLTEuMDQ0LTQuNjggMS41NS0xMS40MzkgOC44MjYtMTEuOTY1bDM4LjQyNi0yLjU4NSA1Mi45NTggODEuMTEzdi03MS43NmwtMTMuNDk4LTEuNTUyYy0xLjA0My01LjczMyAzLjExMS05Ljg5NiA4LjMtMTAuNDA0bDM1Ljg0LTIuMDg3WiIvPjwvc3ZnPg==","github":"data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAyNCAxMDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9Im5vbmUiPjxwYXRoIGZpbGw9IiMxYjFmMjMiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTUxMiAwQzIyOS4xMiAwIDAgMjI5LjEyIDAgNTEyYzAgMjI2LjU2IDE0Ni41NiA0MTcuOTIgMzUwLjA4IDQ4NS43NiAyNS42IDQuNDggMzUuMi0xMC44OCAzNS4yLTI0LjMyIDAtMTIuMTYtLjY0LTUyLjQ4LS42NC05NS4zNi0xMjguNjQgMjMuNjgtMTYxLjkyLTMxLjM2LTE3Mi4xNi02MC4xNi01Ljc2LTE0LjcyLTMwLjcyLTYwLjE2LTUyLjQ4LTcyLjMyLTE3LjkyLTkuNi00My41Mi0zMy4yOC0uNjQtMzMuOTIgNDAuMzItLjY0IDY5LjEyIDM3LjEyIDc4LjcyIDUyLjQ4IDQ2LjA4IDc3LjQ0IDExOS42OCA1NS42OCAxNDkuMTIgNDIuMjQgNC40OC0zMy4yOCAxNy45Mi01NS42OCAzMi42NC02OC40OC0xMTMuOTItMTIuOC0yMzIuOTYtNTYuOTYtMjMyLjk2LTI1Mi44IDAtNTUuNjggMTkuODQtMTAxLjc2IDUyLjQ4LTEzNy42LTUuMTItMTIuOC0yMy4wNC02NS4yOCA1LjEyLTEzNS42OCAwIDAgNDIuODgtMTMuNDQgMTQwLjggNTIuNDggNDAuOTYtMTEuNTIgODQuNDgtMTcuMjggMTI4LTE3LjI4czg3LjA0IDUuNzYgMTI4IDE3LjI4Yzk3LjkyLTY2LjU2IDE0MC44LTUyLjQ4IDE0MC44LTUyLjQ4IDI4LjE2IDcwLjQgMTAuMjQgMTIyLjg4IDUuMTIgMTM1LjY4IDMyLjY0IDM1Ljg0IDUyLjQ4IDgxLjI4IDUyLjQ4IDEzNy42IDAgMTk2LjQ4LTExOS42OCAyNDAtMjMzLjYgMjUyLjggMTguNTYgMTYgMzQuNTYgNDYuNzIgMzQuNTYgOTQuNzIgMCA2OC40OC0uNjQgMTIzLjUyLS42NCAxNDAuOCAwIDEzLjQ0IDkuNiAyOS40NCAzNS4yIDI0LjMyQzg3Ny40NCA5MjkuOTIgMTAyNCA3MzcuOTIgMTAyNCA1MTIgMTAyNCAyMjkuMTIgNzk0Ljg4IDAgNTEyIDAiIGNsaXAtcnVsZT0iZXZlbm9kZCIvPjwvc3ZnPg==","github_dark":"data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAyNCAxMDI0IiBmaWxsPSJub25lIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZD0iTTggMEMzLjU4IDAgMCAzLjU4IDAgOEMwIDExLjU0IDIuMjkgMTQuNTMgNS40NyAxNS41OUM1Ljg3IDE1LjY2IDYuMDIgMTUuNDIgNi4wMiAxNS4yMUM2LjAyIDE1LjAyIDYuMDEgMTQuMzkgNi4wMSAxMy43MkM0IDE0LjA5IDMuNDggMTMuMjMgMy4zMiAxMi43OEMzLjIzIDEyLjU1IDIuODQgMTEuODQgMi41IDExLjY1QzIuMjIgMTEuNSAxLjgyIDExLjEzIDIuNDkgMTEuMTJDMy4xMiAxMS4xMSAzLjU3IDExLjcgMy43MiAxMS45NEM0LjQ0IDEzLjE1IDUuNTkgMTIuODEgNi4wNSAxMi42QzYuMTIgMTIuMDggNi4zMyAxMS43MyA2LjU2IDExLjUzQzQuNzggMTEuMzMgMi45MiAxMC42NCAyLjkyIDcuNThDMi45MiA2LjcxIDMuMjMgNS45OSAzLjc0IDUuNDNDMy42NiA1LjIzIDMuMzggNC40MSAzLjgyIDMuMzFDMy44MiAzLjMxIDQuNDkgMy4xIDYuMDIgNC4xM0M2LjY2IDMuOTUgNy4zNCAzLjg2IDguMDIgMy44NkM4LjcgMy44NiA5LjM4IDMuOTUgMTAuMDIgNC4xM0MxMS41NSAzLjA5IDEyLjIyIDMuMzEgMTIuMjIgMy4zMUMxMi42NiA0LjQxIDEyLjM4IDUuMjMgMTIuMyA1LjQzQzEyLjgxIDUuOTkgMTMuMTIgNi43IDEzLjEyIDcuNThDMTMuMTIgMTAuNjUgMTEuMjUgMTEuMzMgOS40NyAxMS41M0M5Ljc2IDExLjc4IDEwLjAxIDEyLjI2IDEwLjAxIDEzLjAxQzEwLjAxIDE0LjA4IDEwIDE0Ljk0IDEwIDE1LjIxQzEwIDE1LjQyIDEwLjE1IDE1LjY3IDEwLjU1IDE1LjU5QzEzLjcxIDE0LjUzIDE2IDExLjUzIDE2IDhDMTYgMy41OCAxMi40MiAwIDggMFoiIHRyYW5zZm9ybT0ic2NhbGUoNjQpIiBmaWxsPSIjZmZmZiIvPgo8L3N2Zz4K","linear":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMjAwIiBmaWxsPSJub25lIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+PHBhdGggZmlsbD0iIzVFNkFEMiIgZD0iTTEuMjI1IDYxLjUyM2MtLjIyMi0uOTQ5LjkwOC0xLjU0NiAxLjU5Ny0uODU3bDM2LjUxMiAzNi41MTJjLjY5LjY5LjA5MiAxLjgyLS44NTcgMS41OTctMTguNDI1LTQuMzIzLTMyLjkzLTE4LjgyNy0zNy4yNTItMzcuMjUyWk0uMDAyIDQ2Ljg4OWEuOTkuOTkgMCAwIDAgLjI5Ljc2TDUyLjM1IDk5LjcxYy4yMDEuMi40NzguMzA3Ljc2LjI5IDIuMzctLjE0OSA0LjY5NS0uNDYgNi45NjMtLjkyNy43NjUtLjE1NyAxLjAzLTEuMDk2LjQ3OC0xLjY0OEwyLjU3NiAzOS40NDhjLS41NTItLjU1MS0xLjQ5MS0uMjg2LTEuNjQ4LjQ3OWE1MC4wNjcgNTAuMDY3IDAgMCAwLS45MjYgNi45NjJaTTQuMjEgMjkuNzA1YS45ODguOTg4IDAgMCAwIC4yMDggMS4xbDY0Ljc3NiA2NC43NzZjLjI4OS4yOS43MjYuMzc1IDEuMS4yMDhhNDkuOTA4IDQ5LjkwOCAwIDAgMCA1LjE4NS0yLjY4NC45ODEuOTgxIDAgMCAwIC4xODMtMS41NEw4LjQzNiAyNC4zMzZhLjk4MS45ODEgMCAwIDAtMS41NDEuMTgzIDQ5Ljg5NiA0OS44OTYgMCAwIDAtMi42ODQgNS4xODVabTguNDQ4LTExLjYzMWEuOTg2Ljk4NiAwIDAgMS0uMDQ1LTEuMzU0QzIxLjc4IDYuNDYgMzUuMTExIDAgNDkuOTUyIDAgNzcuNTkyIDAgMTAwIDIyLjQwNyAxMDAgNTAuMDQ4YzAgMTQuODQtNi40NiAyOC4xNzItMTYuNzIgMzcuMzM4YS45ODYuOTg2IDAgMCAxLTEuMzU0LS4wNDVMMTIuNjU5IDE4LjA3NFoiLz48L3N2Zz4=","anthropic":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzI3MjcyYSIgZD0iTTEzLjgyNyAzLjUyaDMuNjAzTDI0IDIwaC0zLjYwM2wtNi41Ny0xNi40OHptLTcuMjU4IDBoMy43NjdMMTYuOTA2IDIwaC0zLjY3NGwtMS4zNDMtMy40NjFINS4wMTdsLTEuMzQ0IDMuNDZIMEw2LjU3IDMuNTIyem00LjEzMiA5Ljk1OUw4LjQ1MyA3LjY4NyA2LjIwNSAxMy40OEgxMC43eiIvPjwvc3ZnPg==","anthropic_dark":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2VkZWRmMCIgZD0iTTEzLjgyNyAzLjUyaDMuNjAzTDI0IDIwaC0zLjYwM2wtNi41Ny0xNi40OHptLTcuMjU4IDBoMy43NjdMMTYuOTA2IDIwaC0zLjY3NGwtMS4zNDMtMy40NjFINS4wMTdsLTEuMzQ0IDMuNDZIMEw2LjU3IDMuNTIyem00LjEzMiA5Ljk1OUw4LjQ1MyA3LjY4NyA2LjIwNSAxMy40OEgxMC43eiIvPjwvc3ZnPg==","google":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzI3MjcyYSIgZD0iTTIwLjYxNiAxMC44MzVhMTQuMTQ3IDE0LjE0NyAwIDAxLTQuNDUtMy4wMDEgMTQuMTExIDE0LjExMSAwIDAxLTMuNjc4LTYuNDUyLjUwMy41MDMgMCAwMC0uOTc1IDAgMTQuMTM0IDE0LjEzNCAwIDAxLTMuNjc5IDYuNDUyIDE0LjE1NSAxNC4xNTUgMCAwMS00LjQ1IDMuMDAxYy0uNjUuMjgtMS4zMTguNTA1LTIuMDAyLjY3OGEuNTAyLjUwMiAwIDAwMCAuOTc1Yy42ODQuMTcyIDEuMzUuMzk3IDIuMDAyLjY3N2ExNC4xNDcgMTQuMTQ3IDAgMDE0LjQ1IDMuMDAxIDE0LjExMiAxNC4xMTIgMCAwMTMuNjc5IDYuNDUzLjUwMi41MDIgMCAwMC45NzUgMGMuMTcyLS42ODUuMzk3LTEuMzUxLjY3Ny0yLjAwM2ExNC4xNDUgMTQuMTQ1IDAgMDEzLjAwMS00LjQ1IDE0LjExMyAxNC4xMTMgMCAwMTYuNDUzLTMuNjc4LjUwMy41MDMgMCAwMDAtLjk3NSAxMy4yNDUgMTMuMjQ1IDAgMDEtMi4wMDMtLjY3OHoiLz48L3N2Zz4=","google_dark":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2VkZWRmMCIgZD0iTTIwLjYxNiAxMC44MzVhMTQuMTQ3IDE0LjE0NyAwIDAxLTQuNDUtMy4wMDEgMTQuMTExIDE0LjExMSAwIDAxLTMuNjc4LTYuNDUyLjUwMy41MDMgMCAwMC0uOTc1IDAgMTQuMTM0IDE0LjEzNCAwIDAxLTMuNjc5IDYuNDUyIDE0LjE1NSAxNC4xNTUgMCAwMS00LjQ1IDMuMDAxYy0uNjUuMjgtMS4zMTguNTA1LTIuMDAyLjY3OGEuNTAyLjUwMiAwIDAwMCAuOTc1Yy42ODQuMTcyIDEuMzUuMzk3IDIuMDAyLjY3N2ExNC4xNDcgMTQuMTQ3IDAgMDE0LjQ1IDMuMDAxIDE0LjExMiAxNC4xMTIgMCAwMTMuNjc5IDYuNDUzLjUwMi41MDIgMCAwMC45NzUgMGMuMTcyLS42ODUuMzk3LTEuMzUxLjY3Ny0yLjAwM2ExNC4xNDUgMTQuMTQ1IDAgMDEzLjAwMS00LjQ1IDE0LjExMyAxNC4xMTMgMCAwMTYuNDUzLTMuNjc4LjUwMy41MDMgMCAwMDAtLjk3NSAxMy4yNDUgMTMuMjQ1IDAgMDEtMi4wMDMtLjY3OHoiLz48L3N2Zz4="}
+
+/* Lucide icons */
+const P = {
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  building:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
+  laptop:'<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  folderPlus:'<path d="M12 10v6M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  monitor:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  pointer:'<path d="M14 4.1 12 6M5.1 8l-2.9-.8M6 12l-1.9 2M7.2 2.2 8 5.1M9.04 9.04a.5.5 0 0 1 .65-.65l11 4.5a.5.5 0 0 1-.07.95l-4.2 1.1a2 2 0 0 0-1.45 1.45l-1.1 4.2a.5.5 0 0 1-.95.07z"/>',
+  key:'<path d="M2.6 18.4A2 2 0 0 0 2 19.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.17a2 2 0 0 0 1.42-.59l.81-.81a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  right:'<path d="M5 12h14M12 5l7 7-7 7"/>',
+  left:'<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  chevL:'<path d="m15 18-6-6 6-6"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>',
+  up:'<path d="m5 12 7-7 7 7M12 19V5"/>',
+  globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+  file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  phone:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+  chrome:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M21.17 8H12M3.95 6.06 8.54 14M10.88 21.94 15.46 14"/>',
+  bell:'<path d="M10.27 21a2 2 0 0 0 3.46 0M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  arrowUpRight:'<path d="M7 7h10v10M7 17 17 7"/>',
+  layers:'<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m2 12 8.58 3.91a2 2 0 0 0 1.66 0L21 12M2 17l8.58 3.91a2 2 0 0 0 1.66 0L21 17"/>',
+}
+Object.assign(P, {
+  bot:'<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+  listChecks:'<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
+  fileText:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+  puzzle:'<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>',
+  workflow:'<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  replay:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  sparkles:'<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0L14.06 8.5A2 2 0 0 0 15.5 9.94l6.14 1.58a.5.5 0 0 1 0 .96L15.5 14.06a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+  logIn:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/>',
+})
+const ic = (n, s = 16) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${P[n]}</svg>`
+const mark = (s) => `<span class="mark" style="width:${s}px;height:${s}px">${MARK}</span>`
+const logo = (n) => LOGOS[n + '_dark'] ? `<img alt="" class="lg-l" src="${LOGOS[n]}"><img alt="" class="lg-d" src="${LOGOS[n + '_dark']}">` : `<img alt="" src="${LOGOS[n]}">`
+
+/* Creatures (src/components/orb/Creature.tsx shapes) */
+const SHAPES = {
+  cloud:'<g fill="currentColor"><circle cx="34" cy="61" r="16"/><circle cx="50" cy="49" r="20"/><circle cx="67" cy="61" r="16"/><rect x="21" y="58" width="59" height="23" rx="11.5"/></g>',
+  hexagon:'<path d="M50 12 L84 31 L84 71 L50 90 L16 71 L16 31 Z" fill="currentColor" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/>',
+  droplet:'<path d="M50 10 C50 10 79 45 79 64 A29 29 0 1 1 21 64 C21 45 50 10 50 10 Z" fill="currentColor"/>',
+  circle:'<circle cx="50" cy="53" r="40" fill="currentColor"/>',
+  blob:'<path d="M50 12 C70 12 90 28 89 55 C88 80 70 93 50 93 C30 93 11 80 12 54 C13 29 30 12 50 12 Z" fill="currentColor"/>',
+  squircle:'<rect x="12" y="14" width="76" height="78" rx="24" fill="currentColor"/>',
+  triangle:'<path d="M50 16 L86 82 Q89 90 81 90 L19 90 Q11 90 14 82 Z" fill="currentColor" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/>',
+}
+const creature = (shape, color, size) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" style="color:${color};overflow:visible">${SHAPES[shape]}<g fill="#fff"><rect x="36" y="45" width="9.5" height="17" rx="4.75"/><rect x="54.5" y="45" width="9.5" height="17" rx="4.75"/></g></svg>`
+
+/* Shared pieces */
+const NAME = 'Sam'
+const ovl = (text, extra = '') => `<div class="m"><div class="av">${mark(26)}</div><div style="flex:1;min-width:0"><div class="who">Overlay</div><div class="txt">${text}</div>${extra}</div></div>`
+const me = (text) => `<div class="me">${text}</div>`
+const pills = (list) => `<div class="choices">${list.map((t) => `<button class="pill">${t}</button>`).join('')}</div>`
+const composer = (ph, locked) => `<div class="composer"><div class="box"><span>${locked ? 'Choose above to continue' : ph}</span><button class="send" aria-label="Send">${ic('up', 15)}</button></div></div>`
+const dm = (rows, ph, { locked = false, skip = true } = {}) => `<div class="dm"><div class="dm-head">${mark(20)}Overlay<span class="spacer"></span>${skip ? '<button class="ghost">Skip setup</button>' : ''}</div><div class="msgs"><div class="col-text">${rows.join('')}</div></div>${ph === null ? '' : composer(ph, locked)}</div>`
+
+const INTRO = "Hi, I'm Overlay, your AI chief of staff. A few quick questions, then I'll get to work on something for you."
+const HEARD = ['X', 'LinkedIn', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else']
+const ROLES = ['Founder or exec', 'Engineering', 'Product', 'Design', 'Marketing &amp; sales', 'Operations']
+const TASKS = ['Research my top three competitors and write a one-page brief', 'Make a prioritized plan for my week', 'Draft an update on what I am working on']
+const TASK = TASKS[0]
+const taskCard = `<div class="card"><div class="k">First task</div><div class="t">${TASK}</div><div class="by">${mark(16)}Overlay<span style="margin-left:6px">Personal</span></div></div>`
+const planOffer = `${taskCard}
+  <div class="tabs2"><span class="on">Personal</span><span>Teams</span></div>
+  <div class="fine" style="max-width:520px">For one person. Hosted models and Overlay Cloud computers from monthly credit, and 10 GB of storage for every $8.</div>
+  <div class="input" style="max-width:180px;margin-top:10px">$8 / month</div>
+  <div class="fine">Your monthly amount becomes usage credit for models, computers and tools. Renews monthly. Unused credit expires at renewal. Cancel in billing settings.</div>
+  <div class="agree"><span class="cb"></span><span>I agree to the <u>Terms of Service</u> and <u>Privacy Policy</u>.</span></div>
+  <div class="btns"><button class="btn">Continue to payment ${ic('right', 14)}</button><button class="ghost">Edit task</button></div>`
+
+const web = {
+  heard: dm([ovl(`${INTRO}\n\nFirst, how did you hear about Overlay?`, pills(HEARD))], 'Or tell me where'),
+  name: dm([ovl(`${INTRO}\n\nFirst, how did you hear about Overlay?`), me('A friend or colleague'), ovl('Thanks. What should I call you?', pills([NAME]))], 'Your name'),
+  about: dm([me('A friend or colleague'), ovl('Thanks. What should I call you?'), me(NAME), ovl(`Nice to meet you, ${NAME}.\n\nWhat kind of work do you do?`, pills(ROLES))], 'Or describe it in your own words'),
+  team: dm([me(NAME), ovl(`Nice to meet you, ${NAME}.\n\nWhat kind of work do you do?`), me('Founder or exec'), ovl('Will you use Overlay on your own or with a team?', pills(['Just me', 'With a team']))], 'Or tell me about your team'),
+  task: dm([me('Founder or exec'), ovl('Will you use Overlay on your own or with a team?'), me('Just me'), ovl("What's one task I can take off your plate?", pills(TASKS))], 'Or describe a task'),
+  plan: dm([ovl("What's one task I can take off your plate?"), me(TASK), ovl("I've saved your first task. Choose a plan and I'll be ready to work on it.", planOffer)], '', { locked: true }),
+  done: dm([me(TASK), ovl("I'm on it. I'll work on this in our thread and ask there if I need access to anything.")], null, { skip: false }),
+}
+const splash = `<div style="flex:1;display:grid;place-items:center;text-align:center"><div><div style="display:flex;align-items:center;gap:12px;justify-content:center">${mark(44)}<span style="font-size:34px;font-weight:600;letter-spacing:-.02em">Overlay</span></div><p style="margin-top:14px;color:var(--muted);font-size:15px">Your AI Chief of Staff.</p></div></div>`
+
+/* Frames */
+const browser = (url, inner) => `<div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div><div class="url">${ic('lock', 12)}${url}</div></div><div class="body"><div class="page">${inner}</div></div></div>`
+const mac = (inner, dotsAt) => `<div class="win"><div class="bar mac"><div class="lights"><i></i><i></i><i></i></div><div class="wtitle">Overlay</div></div><div class="body"><div class="page">${inner}${dotsAt === undefined ? '' : `<div class="dots">${[0,1,2,3,4,5].map((i) => `<i class="${i === dotsAt ? 'on' : ''}"></i>`).join('')}</div>`}</div></div></div>`
+const phone = (inner) => `<div class="phone"><div class="screen"><div class="island"></div><div class="status"><span>9:41</span><span style="font-size:12px">●●● ▮</span></div>${inner}</div></div>`
+const chrome = (panel) => `<div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div><div class="url">${ic('lock', 12)}news.example.com/article</div></div><div class="body"><div class="cpage"><div class="l" style="width:60%;height:18px"></div><div class="l" style="width:90%"></div><div class="l" style="width:84%"></div><div class="l" style="width:88%"></div><div class="l" style="width:40%"></div></div><div class="cpanel"><div class="cpanel-h">${mark(14)}Overlay<span class="spacer" style="flex:1"></span>Side panel</div>${panel}</div></div></div>`
+
+/* Desktop setup screens */
+const hd = (title, detail, withMark) => `<div class="hd">${withMark ? `<div class="mk">${mark(36)}</div>` : ''}<h3>${title}</h3><p>${detail}</p></div>`
+const acts = (next = 'Continue', back = true, skip = false) => `<div class="actions">${back ? `<button class="ghost">${ic('left')} Back</button>` : ''}<span class="spacer"></span>${skip ? '<button class="ghost">Skip</button>' : ''}<button class="btn">${next}</button></div>`
+const row = (icon, title, detail, end) => `<div class="row"><div class="ic">${icon}</div><div class="tx"><b>${title}</b>${detail ? `<small>${detail}</small>` : ''}</div>${end ?? ''}</div>`
+const okDone = (t) => `<span class="done">${ic('check', 13)}${t}</span>`
+const smallBtn = (t, ghost) => `<button class="btn ${ghost ? 'outline' : ''}" style="padding:5px 10px;font-size:12.5px">${t}</button>`
+const setup = (w, inner) => `<div class="setup"><div class="inner ${w}">${inner}</div></div>`
+const feature = (t) => `<li>${ic('check', 14)}<span>${t}</span></li>`
+const planCard = (title, price, unit, items, on) => `<div class="plan" aria-pressed="${on}"><div class="h">${title}<span class="radio"></span></div><div class="price">${price} <span>${unit}</span></div><ul>${items.map(feature).join('')}</ul></div>`
+const desk = {
+  who: setup('w520', hd('Who is this workspace for?', 'You can invite people later either way', true) + `<div class="grid2"><button class="choice" aria-pressed="true"><span class="ic">${ic('user')}</span><span><b>Just me</b><small>Your agents, files and notes</small></span></button><button class="choice"><span class="ic">${ic('building')}</span><span><b>My team</b><small>Shared agents, channels and work</small></span></button></div>` + acts('Continue', false)),
+  about: setup('w520', hd('About you', 'Overlay uses this to suggest agents and a first task') + `<span class="lbl">Your name</span><div class="input">${NAME} Rivera</div><span class="lbl">What kind of work do you do?</span><div class="rolepills">${ROLES.map((r, i) => `<button class="pill" aria-pressed="${i === 0}">${r}</button>`).join('')}</div><div class="input ph" style="margin-top:10px">Or describe it in your own words</div>` + acts()),
+  setup: setup('w640', hd('Bring your setup', 'We found AI tools on this computer. Choose what Overlay should bring in.') + `<div class="list">${row(logo('claude'), 'Claude Code', '3 skills, 2 subagents, 4 MCP servers, instructions', '<span class="cbx">' + ic('check') + '</span>')}${row(logo('openai'), 'Codex', '1 skill, instructions', '<span class="cbx">' + ic('check') + '</span>')}${row(logo('cursor'), 'Cursor', '2 MCP servers, rules', '<span class="cbx">' + ic('check') + '</span>')}</div>` + acts('Bring them in', true, true)),
+  models: setup('w640', hd('How private threads think', 'Private threads can use a model key saved on this computer, or your own connected ChatGPT, Claude or API key through Overlay’s servers, which don’t store the messages. Paid plans can also use Overlay’s models.') + `<div class="list">${row(logo('anthropic'), 'Anthropic', 'Found in your shell', smallBtn('Use this key'))}${row(logo('openai'), 'OpenAI', null, `<button class="ghost">${ic('key', 14)} Add key</button>`)}${row(logo('google'), 'Google', null, `<button class="ghost">${ic('key', 14)} Add key</button>`)}</div>` + acts('Continue', true, true)),
+  computer: setup('w640', hd('This computer', 'Agents can work here: read and write files in the folders you choose and run commands, asking first') + `<div class="list">${row(ic('laptop'), 'Sam’s MacBook Pro', 'Connected to this workspace', okDone('Connected'))}</div><div class="sect">Folders</div><div class="list">${row(ic('folder'), 'Overlay Files', 'Where agents save what they make')}${row(ic('folderPlus'), 'Choose a folder…', 'Opens the system folder picker', '<button class="ghost">Choose</button>')}</div><div class="sect">Permissions</div><div class="list">${row(ic('monitor'), 'Screen Recording', 'Lets agents take screenshots', '<button class="ghost">Allow</button>')}${row(ic('pointer'), 'Accessibility', 'Lets agents click and type, always asking first', '<button class="ghost">Allow</button>')}${row(ic('laptop'), 'Keep available when Overlay is closed', 'Agents can still reach this computer while it’s awake', '<span class="sw"></span>')}</div>` + acts()),
+  plan: setup('w640', hd('Pick a plan', 'Start free on this computer. Upgrade any time in Settings.') + `<div class="grid3">${planCard('Free', '$0', 'forever', ['Overlay Desktop with your own models', 'Your own ChatGPT, Claude or API key', '1 GB of storage', '500 memories', '100 synced threads'], true)}${planCard('Personal', '$8', '/ month', ['Everything in Free', 'Your monthly amount as usage credit', 'Overlay’s models and Cloud computers', 'Gmail, Calendar, Slack, Notion and more'], false)}${planCard('Teams', '$50', '/ month', ['Everything in Personal', 'Invite your team', 'A shared workspace for people and agents', 'Shared credit, no seat fee'], false)}</div>` + acts('Continue free')),
+  convo: dm([ovl(`${INTRO}\n\nWhat's one task I can take off your plate?`, pills(TASKS))], 'Or describe a task'),
+}
+
+/* iPhone screens */
+const mobTop = (back, skip) => `<div class="mob-top">${back ? `<button class="circle" aria-label="Back">${ic('chevL')}</button>` : '<span style="width:44px"></span>'}${skip ? '<button class="skip">Skip</button>' : ''}</div>`
+const mobPage = (title, ill, cta, back, skip = true) => `<div class="mob">${mobTop(back, skip)}<h3>${title}</h3><div class="ill">${ill}</div><div class="cta">${cta}</div></div>`
+const next = '<button class="big">Next</button>'
+const teamIll = [['Invoice chaser', 'circle', '#dc2626', 30, 0], ['Sales forecast', 'blob', '#ea580c', 58, 30], ['Weekly standup', 'squircle', '#14b8a6', 2, 36], ['Chief of Staff', 'overlay', '', 30, 66]]
+const mob = {
+  meet: mobPage('Meet Overlay', `<div style="display:flex;flex-direction:column;align-items:center;gap:48px;width:100%">${mark(130)}<div class="fakecomp"><span class="c">${ic('plus', 15)}</span><span>Hand any task to your agents<span style="color:var(--muted)">|</span></span><span class="c go">${ic('up', 15)}</span></div></div>`, next, false),
+  computer: mobPage('Agents work on their own computer', `<div style="position:relative;width:100%;aspect-ratio:1.45;border-radius:24px;background:var(--surface-subtle)"><div class="mwin" style="left:9%;top:12%;width:62%;height:58%"><div class="b"><i></i><i></i><i></i></div><div class="l" style="width:60%"></div><div class="l" style="width:80%"></div><div class="l" style="width:45%"></div></div><div class="mwin" style="right:8%;bottom:10%;width:60%;height:56%"><div class="b"><i></i><i></i><i></i></div><div class="l" style="width:75%"></div><div class="l" style="width:55%"></div><div class="l" style="width:85%"></div></div><div style="position:absolute;left:46%;top:30%">${creature('circle', '#14b8a6', 54)}</div></div>`, next, true),
+  handoff: mobPage('Delegate work, now or on a schedule', `<div style="position:relative;width:100%;aspect-ratio:.95">${teamIll.map(([n, s, c, x, y]) => `<div class="team" style="left:${x}%;top:${y}%">${s === 'overlay' ? mark(62) : creature(s, c, 62)}<span>${n}</span></div>`).join('')}</div>`, next, true),
+  notify: mobPage('Turn on notifications', `<div style="display:flex;flex-direction:column;align-items:center;gap:26px"><div style="display:flex;flex-direction:column;align-items:center"><span style="padding:7px 14px;border-radius:16px;background:var(--surface-subtle);font-size:14px;font-weight:500;margin-bottom:-6px;z-index:1">Your report is ready</span><div style="width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,#db2777 16%,var(--background))">${creature('triangle', '#db2777', 68)}</div></div><p style="font-size:16px;line-height:23px;text-align:center;color:var(--muted);max-width:290px">Your agents tell you when something needs your attention or is ready for review.</p></div>`, '<button class="big">Turn on</button><button class="big plain">Not now</button>', true, false),
+  chat: `<div class="mchat-head"><button class="circle" style="width:34px;height:34px">${ic('chevL', 15)}</button>${mark(24)}Overlay</div><div class="mchat"><div class="empty">${mark(56)}<span>Ask Overlay anything,<br>or hand it a task.</span></div><div class="fakecomp" style="height:50px"><span class="c" style="width:36px;height:36px">${ic('plus', 14)}</span><span style="color:var(--muted-light);font-size:15px">Message Overlay</span><span class="c go" style="width:36px;height:36px">${ic('up', 14)}</span></div></div>`,
+}
+
+/* Chrome screens */
+const consentRow = (i, t, d) => `<div class="crow"><span class="ic">${ic(i, 15)}</span><span><b>${t}</b><small>${d}</small></span></div>`
+const chromeScreens = {
+  consent: `<div class="consent">${mark(28)}<h3>What Overlay can see in Chrome</h3><p>If you agree, Overlay and the AI and tool providers used for your requests can get the information below. It can include private details.</p>${consentRow('globe', 'The tab you’re on', 'Its title and address, when you send a message in your own chats or one-to-one agent threads. You’ll see them first and can remove them.')}${consentRow('file', 'Pages you add', 'Their title, address, text and any selection, uploaded as soon as you choose Add this page.')}${consentRow('pointer', 'Sites agents use', 'Pages agents open and use, only on sites you allow. This stays off until you turn it on.')}<button class="btn">Agree and share my tab</button><button class="btn outline" style="justify-content:center;padding:9px">Not now</button><p style="font-size:12px">Not now keeps all three off. Change this anytime in Settings → Browser. <u>Privacy Policy</u></p></div>`,
+  signin: `<div class="auth"><div class="serif">Create your account</div><p style="font-size:13px;color:var(--muted);margin-bottom:12px">The website’s sign-up, inside the side panel.</p><div class="sso">${logo('google')} Continue with Google</div><div class="sso">${logo('apple')} Continue with Apple</div><div class="input ph" style="margin-top:8px;height:42px;border-radius:12px">Email</div><button class="btn" style="justify-content:center;height:42px;border-radius:12px">Continue</button></div>`,
+  convo: web.heard,
+}
+
+/* Welcome (src/app/auth/desktop/DesktopHome.tsx, auth/chrome/ChromeHome.tsx) */
+const LOCKUP = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"57.0 0 3938.0 1090\" overflow=\"visible\" fill=\"currentColor\" role=\"img\" aria-label=\"Overlay\"><g transform=\"translate(0 50.0)\"><g data-brand-icon=\"\" transform=\"translate(473.0 840) scale(1.05) translate(-473.0 -840)\"><path data-glyph=\"O\" d=\"M473.0 50Q561.0 50 636.5 80.5Q712.0 111 768.5 165.5Q825.0 220 857.0 293.0Q889.0 366 889.0 451Q889.0 532 857.0 603.0Q825.0 674 768.0 727.0Q711.0 780 635.5 810.0Q560.0 840 473.0 840Q386.0 840 310.5 810.0Q235.0 780 178.0 727.0Q121.0 674 89.0 603.0Q57.0 532 57.0 451Q57.0 366 89.0 293.0Q121.0 220 177.5 165.5Q234.0 111 309.5 80.5Q385.0 50 473.0 50ZM473.0 785Q561.0 785 625.0 744.5Q689.0 704 724.0 629.5Q759.0 555 759.0 454Q759.0 347 724.0 268.5Q689.0 190 625.0 147.5Q561.0 105 473.0 105Q385.0 105 321.0 147.5Q257.0 190 222.0 268.5Q187.0 347 187.0 454Q187.0 555 222.0 629.5Q257.0 704 321.0 744.5Q385.0 785 473.0 785Z\"/><g class=\"brand-eyes\"><path data-eyes=\"\" transform=\"translate(0 830)\" d=\"M347.0 -447.0A46.0 46.0 0 0 1 439.0 -447.0L439.0 -363.0A46.0 46.0 0 0 1 347.0 -363.0ZM507.0 -447.0A46.0 46.0 0 0 1 599.0 -447.0L599.0 -363.0A46.0 46.0 0 0 1 507.0 -363.0Z\"/></g></g></g><path data-glyph=\"v\" d=\"M1269.0 841 1100.0 424Q1084.0 383 1071.5 365.0Q1059.0 347 1043.0 341.5Q1027.0 336 1001.0 335V300H1266.0V335Q1240.0 336 1225.0 338.0Q1210.0 340 1204.5 347.0Q1199.0 354 1199.0 370Q1199.0 386 1203.5 401.5Q1208.0 417 1213.0 432L1319.0 722H1323.0L1414.0 507Q1435.0 457 1444.0 426.5Q1453.0 396 1453.0 374Q1453.0 351 1441.0 343.0Q1429.0 335 1389.0 335V300H1588.0V335Q1572.0 335 1559.0 343.0Q1546.0 351 1536.0 363Q1526.0 377 1514.0 404.0Q1502.0 431 1492.0 458.0Q1482.0 485 1474.0 502L1327.0 841Z\"/><path data-glyph=\"e\" d=\"M2050.0 709 2081.0 737Q1996.0 840 1870.0 840Q1792.0 840 1733.0 806.0Q1674.0 772 1641.0 711.5Q1608.0 651 1608.0 571Q1608.0 489 1643.0 425.5Q1678.0 362 1739.5 326.0Q1801.0 290 1882.0 290Q1978.0 290 2031.5 342.5Q2085.0 395 2085.0 493Q2085.0 506 2079.5 509.5Q2074.0 513 2054.0 513H1725.0Q1723.0 521 1722.0 532.5Q1721.0 544 1721.0 558Q1721.0 627 1743.0 679.0Q1765.0 731 1805.0 759.5Q1845.0 788 1898.0 788Q1939.0 788 1976.0 769.0Q2013.0 750 2050.0 709ZM1732.0 467H1916.0Q1957.0 467 1966.5 462.0Q1976.0 457 1976.0 439Q1976.0 393 1946.0 365.5Q1916.0 338 1866.0 338Q1813.0 338 1779.0 370.5Q1745.0 403 1732.0 467Z\"/><path data-glyph=\"r\" d=\"M2329.0 637V671Q2329.0 726 2333.5 751.5Q2338.0 777 2355.5 784.5Q2373.0 792 2411.0 795V830H2145.0V795Q2184.0 793 2202.0 785.0Q2220.0 777 2225.5 752.5Q2231.0 728 2231.0 678V561Q2231.0 493 2229.0 454.5Q2227.0 416 2219.0 399.0Q2211.0 382 2193.0 378.0Q2175.0 374 2143.0 374V339L2318.0 301L2332.0 425H2336.0Q2363.0 365 2411.0 327.5Q2459.0 290 2510.0 290Q2542.0 290 2560.5 305.5Q2579.0 321 2579.0 347Q2579.0 371 2564.0 384.5Q2549.0 398 2521.0 398Q2500.0 398 2487.0 391.5Q2474.0 385 2464.0 379.0Q2454.0 373 2442.0 373Q2415.0 373 2388.0 407.5Q2361.0 442 2346.0 495Q2338.0 523 2333.5 560.0Q2329.0 597 2329.0 637Z\"/><path data-glyph=\"l\" d=\"M2768.0 0V674Q2768.0 724 2774.0 749.5Q2780.0 775 2799.5 784.0Q2819.0 793 2857.0 795V830H2581.0V795Q2621.0 793 2641.0 784.0Q2661.0 775 2668.0 751.0Q2675.0 727 2675.0 681V250Q2675.0 196 2673.5 159.5Q2672.0 123 2669.0 110Q2664.0 87 2645.5 79.0Q2627.0 71 2579.0 71V37Z\"/><path data-glyph=\"a\" d=\"M3303.0 840Q3260.0 840 3238.0 812.0Q3216.0 784 3216.0 733H3211.0Q3184.0 782 3138.0 810.5Q3092.0 839 3036.0 839Q2995.0 839 2965.0 824.0Q2935.0 809 2918.5 782.5Q2902.0 756 2902.0 720Q2902.0 673 2937.0 633.5Q2972.0 594 3064.0 554L3208.0 491V450Q3208.0 387 3182.5 357.5Q3157.0 328 3102.0 328Q3070.0 328 3055.5 341.0Q3041.0 354 3028.0 393Q3017.0 421 3006.5 431.0Q2996.0 441 2976.0 441Q2952.0 441 2939.0 428.0Q2926.0 415 2926.0 391Q2926.0 343 2977.0 316.5Q3028.0 290 3122.0 290Q3223.0 290 3264.5 325.0Q3306.0 360 3306.0 446V670Q3306.0 732 3318.0 758.0Q3330.0 784 3356.0 784Q3366.0 784 3379.5 779.5Q3393.0 775 3400.0 762L3414.0 786Q3402.0 809 3370.0 824.5Q3338.0 840 3303.0 840ZM3081.0 779Q3117.0 779 3146.0 756.5Q3175.0 734 3191.5 696.0Q3208.0 658 3208.0 613V534Q3132.0 563 3087.0 591.0Q3042.0 619 3022.5 646.5Q3003.0 674 3003.0 703Q3003.0 737 3025.0 758.0Q3047.0 779 3081.0 779Z\"/><path data-glyph=\"y\" d=\"M3866.0 502 3648.0 987Q3626.0 1037 3589.0 1063.5Q3552.0 1090 3505.0 1090Q3474.0 1090 3458.0 1078.5Q3442.0 1067 3442.0 1043Q3442.0 1018 3459.5 1006.0Q3477.0 994 3524.0 987Q3565.0 980 3586.5 964.0Q3608.0 948 3627.0 911L3662.0 841L3470.0 424Q3453.0 387 3440.5 368.5Q3428.0 350 3413.0 343.5Q3398.0 337 3371.0 335V300H3636.0V335Q3602.0 335 3585.5 343.0Q3569.0 351 3569.0 368Q3569.0 381 3577.0 409.0Q3585.0 437 3597.0 466L3707.0 732H3712.0L3803.0 507Q3821.0 463 3830.0 439.5Q3839.0 416 3842.0 403.0Q3845.0 390 3845.0 379Q3845.0 353 3830.5 344.0Q3816.0 335 3775.0 335V300H3995.0V335Q3976.0 335 3962.5 340.5Q3949.0 346 3936.0 362.5Q3923.0 379 3906.5 412.5Q3890.0 446 3866.0 502Z\"/></svg>"
+const welcome = ({ line = 'Your AI Chief of Staff.', primary = 'Sign in', note = 'Opens in your browser, then brings you back here.', foot = true, waiting = null, version = null, lockH = 44 } = {}) => `<div class="welcome"><div class="lk" style="height:${lockH}px">${LOCKUP}</div><div class="wl">${waiting ? `<span class="spin"></span>${waiting}` : line}</div>${waiting ? `<div class="wa"><button class="btn sec full">${ic('arrowUpRight', 14)} Open browser again</button><button class="ghost full">Cancel</button></div>` : primary ? `<div class="wa"><button class="btn full">${primary}</button>${note ? `<p>${note}</p>` : ''}</div>` : ''}${foot && !waiting ? `<div class="wf"><span>New to Overlay? <u>Create an account</u></span>${version ? `<small>Overlay ${version}</small>` : ''}</div>` : ''}</div>`
+const authPage = (title = 'Create your account', lead = 'Get started with Overlay') => `<div class="authp"><aside><div class="big">Hand work to agents that keep it moving.</div><div class="legal"><span>Terms</span><span>Privacy</span></div></aside><main><div class="col"><div class="serif">${title}</div><p class="lead">${lead}</p><div class="sso">${logo('google')} Continue with Google</div><div class="sso">${logo('apple')} Continue with Apple</div><div class="or">or</div><div class="input ph" style="height:42px;border-radius:12px">Email</div><button class="btn full" style="height:42px;border-radius:12px;margin-top:12px">Create account</button></div></main></div>`
+
+/* First-launch welcome with agents (internal/plans/mockups/desktop-home.html) */
+const markLook = (size) => `<span class="c look" style="width:${size}px;height:${size}px;display:inline-flex">${MARK.replace('<g class="brand-eyes">', '<g class="brand-eyes eyes">')}</span>`
+const crewBody = (shape, color, size) => `<span class="c blink"><svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g style="color:${color}">${SHAPES[shape]}</g><g class="eyes" fill="#fafaf9"><rect x="36" y="45" width="9.5" height="17" rx="4.75"/><rect x="54.5" y="45" width="9.5" height="17" rx="4.75"/></g></svg></span>`
+const crew = (scale = 1) => `<div class="crew" style="gap:${18 * scale}px">${crewBody('cloud', '#7c3aed', 30 * scale)}${crewBody('hexagon', '#16a34a', 34 * scale)}${crewBody('blob', '#db2777', 38 * scale)}${markLook(60 * scale)}${crewBody('squircle', '#ea580c', 38 * scale)}${crewBody('triangle', '#0d9488', 34 * scale)}${crewBody('droplet', '#2563eb', 30 * scale)}</div>`
+const hello = ({ note = 'Opens your browser, then brings you back here.', waiting = null, scale = 1, phoneBtn = false } = {}) => `<div class="welcome">${crew(scale)}<h3 class="wt">Welcome to Overlay</h3><p class="wlead">Your AI chief of staff, and the team of agents it runs for you.</p>${waiting ? `<div class="wl"><span class="spin"></span>${waiting}</div><div class="wa"><button class="btn sec full">${ic('arrowUpRight', 14)} Open it again</button><button class="ghost full">Cancel</button></div>` : `<div class="wa"><button class="btn full ${phoneBtn ? 'pb' : ''}">Continue</button>${note ? `<p>${note}</p>` : ''}</div>`}</div>`
+const picker = `<div class="setup"><div class="inner w520">${hd('Choose a workspace', 'Signed in as sam@example.com', true)}<div class="list">${row('<b class="ini">S</b>', 'Sam’s workspace', 'Personal')}${row('<b class="ini">N</b>', 'Northwind', 'Team · 6 people')}${row(ic('plus', 15), 'Create a workspace', null)}</div></div></div>`
+
+/* Today */
+const TODAY = {
+  web: {
+    name: 'Web', icon: 'globe',
+    what: 'The sign-up page, then one guided conversation with Overlay.',
+    steps: [
+      { t: 'Create your account', tag: 'Web only', s: () => browser('overlay.works/auth/sign-up', authPage()), n: 'The website’s own sign-up page.' },
+      { t: 'Welcome', tag: 'Shared', s: () => browser('overlay.works/app', splash), n: 'The welcome screen, shown for two seconds before the conversation starts. Skipped when reduced motion is on.' },
+      { t: 'How did you hear about Overlay?', tag: 'Shared', s: () => browser('overlay.works/app', web.heard), n: 'The sidebar is hidden until setup ends. <b>Skip setup</b> opens Agents.' },
+      { t: 'What should I call you?', tag: 'Shared', s: () => browser('overlay.works/app', web.name), n: 'The name from sign-up is offered as a one-tap answer.' },
+      { t: 'What kind of work do you do?', tag: 'Shared', s: () => browser('overlay.works/app', web.about) },
+      { t: 'On your own or with a team?', tag: 'Shared', s: () => browser('overlay.works/app', web.team), n: 'Invited members skip this. “Just me” runs the first task with the personal chief, and a team runs it with Overlay.' },
+      { t: 'First task', tag: 'Shared', s: () => browser('overlay.works/app', web.task), n: 'Suggestions come from the role picked earlier.' },
+      { t: 'Plan, if the workspace needs one', tag: 'Shared', s: () => browser('overlay.works/app', web.plan), n: 'Shown only when the workspace can’t run tasks yet. If it can, there’s a <b>Start my task</b> button and an optional “Bring your AI subscription”.' },
+      { t: 'The first task starts', tag: 'Shared', s: () => browser('overlay.works/app/agents', web.done), n: 'Setup ends in the first task’s thread on Agents, and a checklist appears.' },
+    ],
+  },
+  desktop: {
+    name: 'Desktop', icon: 'laptop',
+    what: 'The welcome screen, sign-up in the browser, six setup screens, then the web conversation.',
+    steps: [
+      { t: 'Welcome', tag: 'Shared', s: () => mac(welcome({ version: '0.7.1' })), n: 'The signed-out home: the wordmark looks around, then <b>Sign in</b> and <b>Create an account</b> appear.' },
+      { t: 'Finish in your browser', tag: 'Desktop only', s: () => mac(welcome({ waiting: 'Finish creating your account in your browser…' })), n: 'Sign-up happens on the website, then the browser hands back to the app.' },
+      { t: 'Who is this workspace for?', tag: 'Desktop only', s: () => mac(desk.who, 0), n: 'Asks the same thing as the conversation’s team question, but on its own screen.', warn: true },
+      { t: 'About you', tag: 'Desktop only', s: () => mac(desk.about, 1), n: 'Asks the same as the conversation’s name and work questions, on a form instead.', warn: true },
+      { t: 'Bring your setup', tag: 'Desktop only', s: () => mac(desk.setup, 2), n: 'Brings in Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI settings found on this computer.' },
+      { t: 'How private threads think', tag: 'Desktop only', s: () => mac(desk.models, 3) },
+      { t: 'This computer', tag: 'Desktop only', s: () => mac(desk.computer, 4) },
+      { t: 'Pick a plan', tag: 'Desktop only', s: () => mac(desk.plan, 5), n: 'This plan picker is not the one the conversation uses. It offers Free, which web never does.', warn: true },
+      { t: 'Conversation: first task', tag: 'Shared', s: () => mac(desk.convo), n: 'The conversation starts with the answers already filled in. It never asks <b>How did you hear about Overlay?</b> After this, it continues like web.' },
+    ],
+  },
+  iphone: {
+    name: 'iPhone', icon: 'phone',
+    what: 'A welcome screen, then a separate intro of four pages. It never starts the shared conversation.',
+    steps: [
+      { t: 'Welcome', tag: 'iPhone only', s: () => phone(`<div class="mob" style="padding-bottom:12px">${welcome({ primary: 'Continue', note: 'Sign in securely with email, Google, Apple or SSO.', foot: false, lockH: 40 })}</div>`), n: 'Close to the desktop welcome, but <b>Continue</b> replaces Sign in and Create an account.' },
+      { t: 'Meet Overlay', tag: 'iPhone only', s: () => phone(mob.meet) },
+      { t: 'Agents work on their own computer', tag: 'iPhone only', s: () => phone(mob.computer) },
+      { t: 'Delegate work, now or on a schedule', tag: 'iPhone only', s: () => phone(mob.handoff) },
+      { t: 'Turn on notifications', tag: 'iPhone only', s: () => phone(mob.notify), n: 'This is the only part of the iPhone intro that is actually about the phone.' },
+      { t: 'Opens the Overlay chat', tag: 'iPhone only', s: () => phone(mob.chat), n: '<b>Finishing or skipping here marks onboarding done for the whole account.</b> The web and desktop conversation then never runs: no questions, no first task and no plan.', warn: true },
+    ],
+  },
+  chrome: {
+    name: 'Chrome', icon: 'chrome',
+    what: 'A consent screen, the same welcome screen as desktop, then the web conversation in a narrow panel.',
+    steps: [
+      { t: 'What Overlay can see in Chrome', tag: 'Chrome only', s: () => chrome(chromeScreens.consent), n: 'Asked once, before anything else, even before the welcome screen. Either answer opens the app.' },
+      { t: 'Welcome', tag: 'Shared', s: () => chrome(welcome({ note: 'Opens in a new tab, then comes back here.', lockH: 34 })), n: 'The same signed-out home as desktop.' },
+      { t: 'Finish in the new tab', tag: 'Chrome only', s: () => chrome(welcome({ waiting: 'Finish signing in in the new tab…', lockH: 34 }).replace('Open browser again', 'Open sign-in again')), n: 'Sign-up can’t run inside the panel, so it opens a normal tab. The panel opens the app once that tab is signed in.' },
+      { t: 'The web conversation', tag: 'Shared', s: () => chrome(chromeScreens.convo), n: 'The same steps as web, from the welcome to the first task, in a 380px panel. Nothing introduces <b>Add this page</b> or agents using sites.', warn: true },
+    ],
+  },
+}
+
+/* Proposed: newcomers get a story told by Overlay; returning people choose a workspace */
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches
+const USES = ['Research', 'Email and inbox', 'Meetings and calendar', 'Writing and docs', 'Planning my week', 'Sales and outreach', 'Coding']
+const APPS = [['gmail', 'Gmail'], ['google-calendar', 'Google Calendar'], ['slack', 'Slack'], ['notion', 'Notion'], ['github', 'GitHub'], ['linear', 'Linear']]
+const RAIL = [
+  ['agents', 'Agents', 'bot', 'You can chat with me and the other employees in <b>Agents</b>.'],
+  ['work', 'Work', 'listChecks', 'You can assign me tasks on the <b>Work</b> page.'],
+  ['files', 'Files', 'fileText', 'All of the files we make together will be in <b>Files</b>.'],
+  ['extensions', 'Extensions', 'puzzle', 'You can connect any of your apps to me in <b>Extensions</b>.'],
+  ['automations', 'Automations', 'workflow', 'Any automations we set up will be in <b>Automations</b>.'],
+]
+const PLANS = [
+  ['Free', '$0', 'Just you, with your own model keys.'],
+  ['Personal', '$8+ / month', 'Just you, with Overlay’s models and cloud computers.'],
+  ['Teams', '$50+ / month', 'Invite people to work with you and your AI employees.'],
+]
+const STOP = Symbol('stop')
+const story = { run: 0, st: null, ans: null }
+const freshAnswers = () => ({ name: NAME, role: 'Founder or exec', uses: ['Research'], apps: [], task: TASK, plan: 'Personal' })
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const S$ = (q) => story.st.querySelector(q)
+const node = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild }
+const sleep = (ms) => { const id = story.run; return new Promise((res, rej) => setTimeout(() => (id === story.run ? res() : rej(STOP)), RM ? Math.min(ms, 120) : ms)) }
+const until = (el, sel, evt = 'click') => {
+  const id = story.run
+  return new Promise((res, rej) => {
+    const h = (e) => {
+      if (evt === 'submit') e.preventDefault()
+      const t = sel ? e.target.closest(sel) : el
+      if (!t || !el.contains(t)) return
+      el.removeEventListener(evt, h)
+      id === story.run ? res(t) : rej(STOP)
+    }
+    el.addEventListener(evt, h)
+  })
+}
+function put(html) {
+  const n = node(html)
+  S$('.sc-in').append(n)
+  const sc = S$('.sc')
+  requestAnimationFrame(() => sc.scrollTo({ top: sc.scrollHeight, behavior: RM ? 'auto' : 'smooth' }))
+  return n
+}
+async function say(html, wide = false) {
+  const t = put('<div class="b o typing" aria-label="Overlay is typing"><i></i><i></i><i></i></div>')
+  await sleep(480 + Math.min(String(html).replace(/<[^>]+>/g, '').length * 9, 640))
+  t.remove()
+  put(`<div class="b o${wide ? ' wide' : ''}">${html}</div>`)
+  await sleep(420)
+}
+const reply = (text) => put(`<div class="b u">${esc(text)}</div>`)
+async function drop(n) { n.classList.add('out'); await sleep(240); n.remove() }
+async function clearChat() {
+  const old = [...S$('.sc-in').children].filter((c) => !c.classList.contains('hero'))
+  if (!old.length) return
+  old.forEach((c) => c.classList.add('out'))
+  await sleep(300)
+  old.forEach((c) => c.remove())
+}
+function tip(slot, label) {
+  const box = story.st.getBoundingClientRect(), r = slot.getBoundingClientRect()
+  const t = node(`<div class="tip">${label}</div>`)
+  t.style.left = `${r.right - box.left + 10}px`; t.style.top = `${r.top - box.top + r.height / 2}px`
+  S$('.layer').append(t)
+  setTimeout(() => t.remove(), 1800)
+}
+async function fly(k) {
+  const [, label, icon] = RAIL.find((r) => r[0] === k)
+  const slot = S$(`.slot[data-k="${k}"]`), box = story.st.getBoundingClientRect(), main = S$('.st-main').getBoundingClientRect()
+  if (!RM) {
+    const x = main.left - box.left + main.width / 2 - 42, y = box.height * 0.44 - 42, at = `translate(${x}px,${y}px)`
+    const scrim = node('<div class="scrim"></div>'), cap = node(`<div class="flycap">${label}</div>`)
+    Object.assign(scrim.style, { left: `${main.left - box.left}px`, top: `${main.top - box.top}px`, width: `${main.width}px`, height: `${main.height}px` })
+    Object.assign(cap.style, { left: `${x + 42}px`, top: `${y + 98}px` })
+    const tile = node(`<div class="fly">${ic(icon, 34)}</div>`)
+    S$('.layer').append(scrim, tile, cap)
+    tile.animate([{ opacity: 0, transform: `${at} scale(.4)` }, { opacity: 1, transform: `${at} scale(1)` }], { duration: 480, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'forwards' })
+    await sleep(1250)
+    scrim.classList.add('gone'); cap.classList.add('gone')
+    setTimeout(() => { scrim.remove(); cap.remove() }, 500)
+    const r = slot.getBoundingClientRect()
+    const to = `translate(${r.left - box.left + r.width / 2 - 42}px,${r.top - box.top + r.height / 2 - 42}px) scale(${36 / 84})`
+    tile.animate([{ opacity: 1, transform: `${at} scale(1)` }, { opacity: 1, transform: to }], { duration: 720, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' })
+    await sleep(700)
+    tile.remove()
+  }
+  slot.classList.add('on', 'land')
+  tip(slot, label)
+  await sleep(600)
+}
+async function flyAway(n, k) {
+  if (RM) return
+  const box = story.st.getBoundingClientRect(), r = n.getBoundingClientRect(), s = S$(`.slot[data-k="${k}"]`).getBoundingClientRect()
+  const ghost = n.cloneNode(true)
+  ghost.querySelectorAll('input').forEach((g, i) => { g.value = n.querySelectorAll('input')[i].value })
+  Object.assign(ghost.style, { position: 'absolute', left: `${r.left - box.left}px`, top: `${r.top - box.top}px`, width: `${r.width}px`, margin: '0', animation: 'none' })
+  S$('.layer').append(ghost)
+  n.style.visibility = 'hidden'
+  const dx = s.left + s.width / 2 - (r.left + r.width / 2), dy = s.top + s.height / 2 - (r.top + r.height / 2)
+  ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.06)`, opacity: 0.2 }], { duration: 680, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' })
+  await sleep(660)
+  ghost.remove()
+}
+const setCur = (k) => story.st.querySelectorAll('.slot').forEach((s) => s.classList.toggle('cur', s.dataset.k === k))
+const workPage = (A) => `<div class="wk"><div class="wk-h"><b>Work</b><span class="spacer"></span><button class="btn outline sm">${ic('plus', 13)} New task</button></div><div class="wk-tabs"><span class="on">Active</span><span>Done</span></div><div class="wk-row"><span class="spin"></span><span class="wk-t">${esc(A.task)}</span><span class="asg">${mark(14)} Overlay</span><span class="shim">Working</span></div></div>`
+
+const CH = [
+  {
+    t: 'Hi, I’m Overlay',
+    n: 'Right after <b>Continue</b> on the welcome screen, for a new account. The O appears, then Overlay introduces itself. The name is filled in from Google or Apple sign-in and can be changed.',
+    async play(A) {
+      const hero = S$('.hero')
+      if (hero.classList.contains('hidden')) {
+        await sleep(300); hero.classList.remove('hidden')
+        await sleep(1200); hero.classList.remove('lg')
+        await sleep(700)
+      } else await clearChat()
+      await say('Hi! I’m Overlay.')
+      await say('I’m here to:<div class="pl"><span>1</span>Take things off your plate</div><div class="pl"><span>2</span>Make your work self-driving</div>')
+      await sleep(600)
+      await say('What can I call you?')
+      const f = put(`<form class="ub"><input value="${esc(A.name)}" aria-label="Your name" autocomplete="off"><button class="send" aria-label="Send">${ic('up', 15)}</button></form>`)
+      const cap = put('<div class="cap">From your Google account</div>')
+      f.querySelector('input').focus({ preventScroll: true })
+      await until(f, null, 'submit')
+      A.name = f.querySelector('input').value.trim() || NAME
+      S$('.avatar').textContent = A.name[0].toUpperCase()
+      f.remove(); cap.remove(); reply(A.name)
+      await say(`Nice to meet you, ${esc(A.name)}!`)
+      await sleep(700); advance()
+    },
+  },
+  {
+    t: 'Help me learn about you',
+    n: 'Two questions. The answers shape the first-task suggestions and which agents Overlay suggests later. Pick one or more uses.',
+    async play(A) {
+      await clearChat()
+      await say(`Help me learn more about you, ${esc(A.name)}.`)
+      await say('What do you do?')
+      const p = put(`<div class="ch">${ROLES.map((r, i) => `<button class="pill" style="animation-delay:${i * 50}ms">${r}</button>`).join('')}</div>`)
+      A.role = (await until(p, '.pill')).textContent
+      await drop(p); reply(A.role)
+      await say('And what do you want to use me for? Pick as many as you like.')
+      const u = put(`<div class="ch">${USES.map((r, i) => `<button class="pill" aria-pressed="false" style="animation-delay:${i * 50}ms">${r}</button>`).join('')}<button class="btn" disabled style="animation-delay:${USES.length * 50}ms">Continue</button></div>`)
+      u.addEventListener('click', (e) => {
+        const t = e.target.closest('.pill'); if (!t) return
+        t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true'))
+        u.querySelector('.btn').disabled = !u.querySelector('.pill[aria-pressed="true"]')
+      })
+      await until(u, '.btn')
+      A.uses = [...u.querySelectorAll('.pill[aria-pressed="true"]')].map((t) => t.textContent)
+      await drop(u); reply(A.uses.join(', '))
+      await say('Got it.')
+      await sleep(600); advance()
+    },
+  },
+  {
+    t: 'Connect your apps',
+    n: 'Real connections, through the same flow as Extensions. Skipping is fine: every app can be connected later in Extensions.',
+    async play(A) {
+      await clearChat()
+      await say('Help me get more context.')
+      await say('Connect your apps, and I’ll know what you’re working on.')
+      const g = put(`<div class="ch wide"><div class="apps">${APPS.map(([k, l], i) => `<div class="app" style="animation-delay:${i * 60}ms">${logo(k)}<b>${l}</b><button class="btn outline sm" data-app="${l}">Connect</button></div>`).join('')}</div><div class="btns" style="margin-top:0"><button class="btn" data-done>Continue</button><button class="ghost" data-done>Skip for now</button></div></div>`)
+      g.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-app]'); if (!b || b.dataset.state) return
+        b.dataset.state = 'wait'; b.innerHTML = '<span class="spin"></span>Connecting'
+        setTimeout(() => { b.dataset.state = 'on'; b.className = 'okc'; b.innerHTML = `${ic('check', 13)} Connected` }, RM ? 100 : 900)
+      })
+      await until(g, '[data-done]')
+      A.apps = [...g.querySelectorAll('[data-state="on"]')].map((b) => b.dataset.app)
+      await drop(g); reply(A.apps.length ? `Connected ${A.apps.join(', ')}` : 'Skip for now')
+      await say(A.apps.length ? 'Thanks, that helps a lot.' : 'No problem. You can connect them anytime.')
+      await sleep(600); advance()
+    },
+  },
+  {
+    t: 'Let me show you around',
+    n: 'The sidebar is hidden until here. It slides in empty, so the tour can fill it.',
+    async play() {
+      await clearChat()
+      await say('Amazing! Let me take you through a tour of the app and tell you what I can do.')
+      const b = put(`<div class="ch"><button class="btn">Show me ${ic('right', 14)}</button></div>`)
+      await until(b, '.btn')
+      await drop(b); reply('Show me')
+      await sleep(500); story.st.classList.add('has-rail')
+      await sleep(900); advance()
+    },
+  },
+  {
+    t: 'I’m your Chief of Staff',
+    n: 'Each icon appears in the middle, then flies to its place in the sidebar and its name shows beside it. The tour plays by itself.',
+    async play() {
+      await clearChat()
+      await say('I’m your Chief of Staff.')
+      const kids = [['cloud', '#7c3aed'], ['hexagon', '#16a34a'], ['blob', '#db2777'], ['squircle', '#ea580c'], ['triangle', '#0d9488'], ['droplet', '#2563eb']]
+      await say(`I can orchestrate many AI employees to tackle your most ambitious tasks.<div class="crewrow">${kids.map(([s, c], i) => `<span class="pop" style="animation-delay:${300 + i * 110}ms">${crewBody(s, c, 30)}</span>`).join('')}</div>`)
+      await sleep(900)
+      for (const [k, , , line] of RAIL) { await say(line); await fly(k); await sleep(300) }
+      await sleep(800); advance()
+    },
+  },
+  {
+    t: 'Your first task',
+    n: 'The task is real: it’s saved on Work, assigned to Overlay, and flies to Work when it’s made. Suggestions come from the earlier answers.',
+    async play(A) {
+      await clearChat()
+      setCur('work')
+      await say('Let’s get to work!')
+      await say('Let’s create your first task and assign it to me.')
+      const c = put(`<div class="ch wide"><div class="tk"><input class="tk-t" placeholder="What should I work on?" aria-label="Task" autocomplete="off"><div class="tk-m"><span>Assigned to</span><span class="asg">${mark(16)} Overlay</span><span class="spacer"></span><button class="btn" data-create disabled>Create task</button></div></div><div class="sug">${TASKS.map((t, i) => `<button class="pill" style="animation-delay:${200 + i * 60}ms">${t}</button>`).join('')}</div></div>`)
+      const inp = c.querySelector('.tk-t'), cb = c.querySelector('[data-create]')
+      const sync = () => { cb.disabled = !inp.value.trim() }
+      inp.addEventListener('input', sync)
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !cb.disabled) cb.click() })
+      c.addEventListener('click', (e) => { const s = e.target.closest('.sug .pill'); if (s) { inp.value = s.textContent; sync() } })
+      await until(c, '[data-create]')
+      A.task = inp.value.trim()
+      c.querySelector('.sug').remove()
+      await flyAway(c.querySelector('.tk'), 'work')
+      c.remove()
+      const w = S$('.slot[data-k="work"]'); w.classList.remove('land'); void w.offsetWidth; w.classList.add('land')
+      w.insertAdjacentHTML('beforeend', '<b class="badge">1</b>')
+      await say('Saved on Work, and assigned to me.')
+      await sleep(700); advance()
+    },
+  },
+  {
+    t: 'Just you, or a team?',
+    n: 'The workspace is settled here. Free and Personal are just you; Teams turns it into a team workspace and asks who to invite. Paid plans go to checkout, then come back.',
+    async play(A) {
+      await clearChat()
+      await say('Do you work in a team, or by yourself?')
+      const label = (p) => (p === 'Free' ? 'Continue free' : `Continue with ${p}`)
+      const p = put(`<div class="ch wide"><div class="plans">${PLANS.map(([n, price, d], i) => `<button class="pc" aria-pressed="${n === A.plan}" data-plan="${n}" style="animation-delay:${i * 80}ms"><b>${n}</b><span class="pr">${price}</span><small>${d}</small></button>`).join('')}</div><div class="inv" hidden><input placeholder="Invite by email: alex@northwind.com, …" aria-label="Invite by email"></div><div class="btns" style="margin-top:0"><button class="btn" data-pick>${label(A.plan)}</button></div><p class="fine" style="margin-top:0">Choose <b>Teams</b> to invite people to work with you and your AI employees. Change plans anytime in Settings.</p></div>`)
+      p.addEventListener('click', (e) => {
+        const c = e.target.closest('.pc'); if (!c) return
+        p.querySelectorAll('.pc').forEach((x) => x.setAttribute('aria-pressed', String(x === c)))
+        p.querySelector('.inv').hidden = c.dataset.plan !== 'Teams'
+        p.querySelector('[data-pick]').textContent = label(c.dataset.plan)
+      })
+      await until(p, '[data-pick]')
+      A.plan = p.querySelector('.pc[aria-pressed="true"]').dataset.plan
+      await drop(p); reply(A.plan === 'Teams' ? 'Teams, with my team' : A.plan === 'Free' ? 'Free, just me' : 'Personal, just me')
+      await say(A.plan === 'Teams' ? 'Great. I’ll send the invites.' : 'Perfect.')
+      await sleep(600); advance()
+    },
+  },
+  {
+    t: 'Let’s get started',
+    n: 'The conversation gives way to the app, on Work, with the first task already running. Only this marks onboarding done for the account.',
+    async play(A) {
+      await clearChat()
+      await say(`Let’s get started, ${esc(A.name)}!`)
+      await sleep(1000)
+      S$('.sc').classList.add('out')
+      await sleep(320)
+      setCur('work')
+      S$('.st-main').innerHTML = workPage(A)
+      await sleep(1600)
+      S$('.st-main').insertAdjacentHTML('beforeend', `<div class="toast">${mark(20)}<span>I’m on it, ${esc(A.name)}. I’ll message you in Agents if I need anything.</span></div>`)
+    },
+  },
+]
+
+const stageHtml = (A) => `<div class="st"><nav class="st-rail">${RAIL.map(([k, l, i]) => `<span class="slot" data-k="${k}">${ic(i, 16)}</span>`).join('')}<span class="avatar">${esc(A.name[0].toUpperCase())}</span></nav><div class="st-main"><div class="sc"><div class="sc-in"><div class="hero">${markLook(56)}</div></div></div></div><div class="layer"></div></div>`
+function prepare(n) {
+  if (n === 0 || !story.ans) story.ans = freshAnswers()
+  const host = document.getElementById('story')
+  host.innerHTML = stageHtml(story.ans)
+  story.st = host.firstElementChild
+  story.st.classList.toggle('has-rail', n >= 4)
+  story.st.querySelectorAll('.slot').forEach((s) => s.classList.toggle('on', n >= 5))
+  if (n >= 6) S$('.slot[data-k="work"]').insertAdjacentHTML('beforeend', '<b class="badge">1</b>')
+  if (n >= 5) setCur('work')
+  if (n === 0) S$('.hero').classList.add('lg', 'hidden')
+}
+function play(n, jump) {
+  story.run++
+  if (jump) prepare(n)
+  CH[n].play(story.ans).catch((e) => { if (e !== STOP) throw e })
+}
+const storyNote = () => `<p><b>${state.step + 1}. ${CH[state.step].t}${/[?!.]$/.test(CH[state.step].t) ? '' : '.'}</b> ${CH[state.step].n}</p><div class="pager"><button data-replay class="rp">${ic('replay', 14)} Replay</button><button data-go="proposed/story/${state.step - 1}" ${state.step === 0 ? 'disabled' : ''}>${ic('left', 14)} Back</button><button data-go="proposed/story/${state.step + 1}" ${state.step === CH.length - 1 ? 'disabled' : ''}>Next ${ic('right', 14)}</button></div>`
+function storyGo(n, jump = true) {
+  state.step = n
+  history.pushState(null, '', location.pathname + location.search + (n ? `#proposed/story/${n}` : ''))
+  document.querySelectorAll('.side .flow li button').forEach((b, i) => (i === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')))
+  document.querySelector('.stage .note').innerHTML = storyNote()
+  play(n, jump)
+}
+const advance = () => { if (state.step < CH.length - 1) storyGo(state.step + 1, false) }
+
+const ONEWAY = 'One way in. If you already have an account you’re signed in; if not, you make one with email, Google, Apple or SSO. Nobody chooses between Sign in and Create account.'
+const PROPOSED = {
+  story: {
+    name: 'Newcomers', icon: 'sparkles',
+    what: 'For a new account, after Continue on the welcome screen. Overlay tells the story and builds the app around you as it goes. Answer in the window; Back and Next jump between chapters.',
+    steps: CH,
+  },
+  returning: {
+    name: 'Returning', icon: 'logIn',
+    what: 'For an existing account: the same welcome, Continue, then choose a workspace. No questions and no tour.',
+    steps: [
+      { t: 'Welcome', tag: 'Shared', s: () => mac(hello()), n: 'The first-launch welcome, the same one newcomers see.' },
+      { t: 'Continue', tag: 'Shared', s: () => mac(hello({ waiting: 'Continue in your browser…' })), n: ONEWAY },
+      { t: 'Choose a workspace', tag: 'Returning', s: () => mac(picker), n: 'Someone with an account picks a workspace and the app opens.' },
+    ],
+  },
+}
+const ORDER = ['web', 'desktop', 'iphone', 'chrome']
+const MODES = { proposed: PROPOSED, today: TODAY }
+const VIEWS = { proposed: ['story', 'returning'], today: ['compare', ...ORDER] }
+const HOME = { proposed: 'story', today: 'compare' }
+
+/* Render */
+const state = { mode: 'proposed', view: 'story', step: 0 }
+function readHash() {
+  const [mode, view, step] = location.hash.slice(1).split('/')
+  state.mode = MODES[mode] ? mode : 'proposed'
+  const S = MODES[state.mode]
+  state.view = VIEWS[state.mode].includes(view) ? view : HOME[state.mode]
+  state.step = Math.max(0, Math.min(Number(step) || 0, (S[state.view]?.steps.length ?? 1) - 1))
+}
+function go(mode, view, step = 0) {
+  Object.assign(state, { mode, view, step })
+  const home = view === HOME[mode] && !step && (mode === 'proposed' || view === 'compare')
+  history.pushState(null, '', location.pathname + location.search + (mode === 'proposed' && home ? '' : `#${mode}/${view}${view === 'compare' ? '' : `/${step}`}`))
+  render(); window.scrollTo(0, 0)
+}
+function flowList(S, key, current) {
+  return `<ol class="flow">${S[key].steps.map((st, i) => `<li><button data-go="${state.mode}/${key}/${i}" ${current === i ? 'aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${st.t}${st.tag ? `<span class="tag ${st.tag === 'Shared' ? '' : 'own'}">${st.tag}</span>` : ''}</span></button></li>`).join('')}</ol>`
+}
+function compareToday(S) {
+  return `<div class="cols">${ORDER.map((k) => `<section class="col"><h2>${ic(S[k].icon)}${S[k].name}</h2><p class="what">${S[k].what}</p>${flowList(S, k, -1)}<button class="open" data-go="today/${k}/0">Walk through ${S[k].name} ${ic('right', 14)}</button></section>`).join('')}</div>
+    <section class="gaps"><h2>Where the surfaces differ</h2><ol>
+      <li><b>iPhone skips onboarding everywhere.</b> Its intro marks onboarding done for the whole account, so someone who signs up on iPhone never gets the questions, the first task or the plan on web or desktop either. <span class="src">apps/mobile/services/onboardingService.ts → /api/v1/onboarding/complete</span></li>
+      <li><b>iPhone has its own content.</b> After its welcome screen it shows three slides about the product, not the shared questions. Notifications is its only phone-specific step.</li>
+      <li><b>Desktop asks the shared questions on its own screens.</b> Desktop asks about the team, name and role in its own forms and picks a plan with its own picker (which includes Free). It never asks “How did you hear about Overlay?”</li>
+      <li><b>Chrome asks for consent before anything else.</b> Then it shows the same welcome screen as desktop, and the web conversation runs in a narrow panel. Nothing introduces Chrome’s own features.</li>
+    </ol></section>`
+}
+function render() {
+  story.run++
+  const S = MODES[state.mode]
+  document.getElementById('modes').innerHTML = [['proposed', 'Proposed'], ['today', 'Today']].map(([m, l]) => `<button data-go="${m}/${HOME[m]}" aria-pressed="${state.mode === m}">${l}</button>`).join('')
+  document.getElementById('views').innerHTML = VIEWS[state.mode].map((k) => (k === 'compare' ? ['compare', 'Compare', 'layers'] : [k, S[k].name, S[k].icon])).map(([k, label, i]) => `<button role="tab" data-go="${state.mode}/${k}/0" aria-pressed="${state.view === k}">${ic(i, 14)}${label}</button>`).join('')
+  document.getElementById('title').textContent = state.mode === 'proposed' ? 'Onboarding, proposed' : 'Onboarding today, by surface'
+  document.getElementById('sub').textContent = state.mode === 'proposed' ? 'Newcomers: a story told by Overlay. Returning: choose a workspace. The same on every surface for now.' : 'What a new person sees first on each surface, from the code on main, 19 December 2026'
+  const main = document.getElementById('main')
+  if (state.view === 'compare') main.innerHTML = compareToday(S)
+  else if (state.view === 'story') {
+    main.innerHTML = `<div class="walk"><aside class="side"><h2>Newcomers <span class="tag">Proposed</span></h2><p class="what">${S.story.what}</p>${flowList(S, 'story', state.step)}</aside><div class="stage"><div class="win"><div class="bar mac"><div class="lights"><i></i><i></i><i></i></div><div class="wtitle">Overlay</div></div><div class="body" id="story"></div></div><div class="note">${storyNote()}</div></div></div>`
+    play(state.step, true)
+  } else {
+    const s = S[state.view], st = s.steps[state.step]
+    main.innerHTML = `<div class="walk"><aside class="side"><h2>${s.name} <span class="tag">${state.mode === 'proposed' ? 'Proposed' : 'Today'}</span></h2><p class="what">${s.what}</p>${flowList(S, state.view, state.step)}</aside>
+      <div class="stage">${st.s()}<div class="note"><p>${st.warn ? `<span class="warn">${ic('alert', 14)}</span> ` : ''}<b>${state.step + 1}. ${st.t}${/[?.]$/.test(st.t) ? '' : '.'}</b> ${st.n ?? ''}</p><div class="pager"><button data-go="${state.mode}/${state.view}/${state.step - 1}" ${state.step === 0 ? 'disabled' : ''}>${ic('left', 14)} Back</button><button data-go="${state.mode}/${state.view}/${state.step + 1}" ${state.step === s.steps.length - 1 ? 'disabled' : ''}>Next ${ic('right', 14)}</button></div></div></div></div>`
+  }
+  document.querySelectorAll('.msgs').forEach((m) => { m.scrollTop = m.scrollHeight })
+  syncTheme()
+}
+const syncTheme = () => document.querySelectorAll('#themes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.theme === (document.documentElement.dataset.theme || 'light'))))
+const inStory = () => state.mode === 'proposed' && state.view === 'story'
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-go],[data-theme],[data-replay]')
+  if (!t) return
+  if (t.dataset.theme) { document.documentElement.dataset.theme = t.dataset.theme; syncTheme(); return }
+  if (t.hasAttribute('data-replay')) { storyGo(state.step); return }
+  const [m, v, i] = t.dataset.go.split('/')
+  if (inStory() && m === 'proposed' && v === 'story') { storyGo(Number(i) || 0); return }
+  go(m, v, Number(i) || 0)
+})
+document.addEventListener('keydown', (e) => {
+  if (state.view === 'compare' || e.target.closest('input,textarea')) return
+  const max = MODES[state.mode][state.view].steps.length - 1
+  const to = e.key === 'ArrowRight' ? state.step + 1 : e.key === 'ArrowLeft' ? state.step - 1 : -1
+  if (to < 0 || to > max) return
+  inStory() ? storyGo(to) : go(state.mode, state.view, to)
+})
+window.addEventListener('popstate', () => { readHash(); render() })
+if (new URLSearchParams(location.search).get('theme') === 'dark') document.documentElement.dataset.theme = 'dark'
+readHash(); render()
+
+</script>
+</body>
+</html>

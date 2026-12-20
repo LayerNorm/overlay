@@ -15,10 +15,12 @@ import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 function service() {
   const server = getOverlayServerContext()
   return new ConversationalOnboardingService({
+    // New accounts get the story (internal/plans/ONBOARDING_STORY_PLAN.md); Overlay Desktop's prefilled start stays on flow 4.
+    flowVersion: 5,
     repository: new ConvexOnboardingStateRepository(),
     taskReply: async ({ userId, workspaceId, workspaceName, flowVersion }) => {
       const summary = await workspaceBillingService.summary({ actorUserId: userId, workspaceId })
-      return flowVersion === 4 ? onboardingFirstTaskMessage(summary, workspaceName) : onboardingTaskMessage(summary, workspaceName)
+      return (flowVersion ?? 0) >= 4 ? onboardingFirstTaskMessage(summary, workspaceName) : onboardingTaskMessage(summary, workspaceName)
     },
     effects: {
       agents: server.workspaceAgentService,

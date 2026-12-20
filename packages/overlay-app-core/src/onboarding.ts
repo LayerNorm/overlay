@@ -4,7 +4,7 @@
  * iPhone app both read it through these definitions so they ask the same questions.
  */
 
-export const onboardingSteps = ['heard', 'name', 'about', 'team', 'website', 'daily', 'employees', 'connections', 'external', 'memories', 'teammates', 'task', 'complete'] as const
+export const onboardingSteps = ['heard', 'name', 'about', 'team', 'website', 'daily', 'employees', 'connections', 'external', 'memories', 'teammates', 'tour', 'task', 'complete'] as const
 export type OnboardingStep = typeof onboardingSteps[number]
 export type OnboardingProfile = { name: string; about: string; daily: string; team?: string; website?: string; heardFrom?: string }
 export type OnboardingEmployee = { name: string; role: string }
@@ -25,8 +25,9 @@ export type OnboardingWorkspaceContext = {
 export type OnboardingSession = {
   workspaceContext?: OnboardingWorkspaceContext
   version: 1
-  /** 4: up to four questions, the first task, then a plan if the workspace needs one (see workspace-billing.md). */
-  flowVersion?: 2 | 3 | 4
+  /** 4: up to four questions, the first task, then a plan if the workspace needs one (see workspace-billing.md).
+   * 5: the story (internal/plans/ONBOARDING_STORY_PLAN.md): three questions, apps, a tour, the first task, then a plan. */
+  flowVersion?: 2 | 3 | 4 | 5
   member?: boolean
   runId: string
   revision: number
@@ -57,6 +58,7 @@ export type OnboardingSessionResponse = {
 
 export const ONBOARDING_INTRO = "Hi, I'm Overlay, your chief of staff. I'll run your AI employees and keep your work moving."
 export const ONBOARDING_INTRO_V4 = "Hi, I'm Overlay, your AI chief of staff. A few quick questions, then I'll get to work on something for you."
+export const ONBOARDING_INTRO_V5 = "Hi! I'm Overlay. I'm here to take things off your plate and make your work self-driving."
 export const ONBOARDING_HEARD_FROM = ['X', 'LinkedIn', 'A friend or colleague', 'Search', 'YouTube', 'Somewhere else'] as const
 export const ONBOARDING_TEAM_CHOICES = ['Just me', 'With a team'] as const
 export const ONBOARDING_ROLES = ['Founder or exec', 'Engineering', 'Product', 'Design', 'Marketing & sales', 'Operations'] as const
@@ -71,6 +73,7 @@ export function onboardingThread(session: OnboardingSession): { agentId: string;
 }
 
 export function onboardingProfileSteps(session: Pick<OnboardingSession, 'flowVersion' | 'member'>): OnboardingStep[] {
+  if (session.flowVersion === 5) return ['name', 'about', 'daily']
   if (session.flowVersion === 4) return session.member ? ['heard', 'name', 'about'] : ['heard', 'name', 'about', 'team']
   if (session.flowVersion === 3) return session.member ? ['name', 'about', 'daily'] : ['name', 'about', 'team', 'daily']
   return session.flowVersion === 2 && !session.member ? ['name', 'about', 'team', 'website', 'daily'] : ['name', 'about', 'daily']
