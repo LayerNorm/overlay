@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Added a mockup for Enter to steer and Cmd+Enter to queue while an agent replies, and for agent questions and finished tasks that you can answer from anywhere, including over other apps on the Mac.
 - The desktop local-file test uses the allowed example home folder, so signed desktop releases pass the public source scan again.
 - Overlay Desktop 0.13.1 bundles Agent Host 0.13.2, so moving a thread to this computer works.
 - Agent Host 0.13.2 includes moving a cloud thread to this computer. Desktop 0.13.0 bundled 0.13.1, which was published before moves landed, so every move asked people to update Overlay.
