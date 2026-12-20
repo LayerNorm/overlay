@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Overlay Desktop 0.13.1 bundles Agent Host 0.13.2, so moving a thread to this computer works.
 - Agent Host 0.13.2 includes moving a cloud thread to this computer. Desktop 0.13.0 bundled 0.13.1, which was published before moves landed, so every move asked people to update Overlay.
 - Mentioning another agent in an agent thread no longer makes the thread's own agent answer too, and the mention keeps its chip in the sent message.
 - Removed the shared agent threads plan and mockup now that the feature has shipped.
