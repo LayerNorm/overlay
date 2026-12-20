@@ -139,7 +139,6 @@ function App() {
   React.useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
   React.useEffect(() => { history.replaceState(null, '', '#' + view) }, [view])
   React.useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight }) }, [msgs, view])
-  React.useEffect(() => { reset() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // One sentence at a time; a slow first reply leaves room to steer it.
   React.useEffect(() => {
@@ -148,13 +147,6 @@ function App() {
     return () => clearTimeout(t)
   }, [streaming])
 
-  // A queued message sends when the response finishes.
-  React.useEffect(() => {
-    if (running || queue.length === 0) return
-    const [next, ...rest] = queue
-    const t = setTimeout(() => { setQueue(rest); sendNow(next.text, false) }, 600)
-    return () => clearTimeout(t)
-  }, [running, queue]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function reset() {
     setMsgs([
@@ -309,6 +301,15 @@ function App() {
     <main className="app-main"><div data-slot="app-screen-shell" className="screen-shell"><div data-slot="app-screen-layout" className="screen-layout">{view === 'steer' ? threadMain : workMain}</div></div></main>
   </div>
 
+
+  // A queued message sends when the response finishes.
+  React.useEffect(() => {
+    if (running || queue.length === 0) return
+    const [next, ...rest] = queue
+    const t = setTimeout(() => { setQueue(rest); sendNow(next.text, false) }, 600)
+    return () => clearTimeout(t)
+  }, [running, queue]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { reset() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return <ShellAdapterProvider value={{ Link: (p) => <a {...p} />, rememberScope: () => undefined }}>
     <div className="preview-bar"><span>Design preview <span className="preview-muted">/ {view === 'steer' ? `Enter steers a running reply, ${MOD}+Enter queues` : view === 'ask' ? 'Questions and finished work come to you, wherever you are in Overlay' : 'The same card floats over other apps on your Mac'}</span></span><div>
       <span className="day-switch" role="group" aria-label="Screen">
