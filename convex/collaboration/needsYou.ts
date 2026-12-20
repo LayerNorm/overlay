@@ -4,6 +4,7 @@ import type { Doc } from '../_generated/dataModel'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireNativeCapability } from '../lib/nativeCapabilities'
 import { getReadableRow } from '../lib/resourceScope'
+import { requireConversationRead } from './directMessages'
 import { NEEDS_YOU_LIMIT, type NeedsYouItem, type NeedsYouThread } from '../../src/shared/attention/needs-you'
 
 /** How many tasks in review one read looks through. */
@@ -30,6 +31,12 @@ async function blockedRuns(ctx: QueryCtx, userId: string, workspaceId: string): 
     for (const run of runs) {
       const conversation = await ctx.db.get(run.conversationId)
       if (!conversation || conversation.deletedAt !== undefined || conversation.workspaceId !== workspaceId) continue
+      // The person must still be able to read the thread: someone removed from a channel keeps their old runs.
+      try {
+        await requireConversationRead(ctx, { actorUserId: userId, workspaceId, conversationId: conversation._id, native: true })
+      } catch {
+        continue
+      }
       const thread = threadOf(conversation)
       if (status === 'waiting_for_input' && run.inputRequest) {
         items.push({ kind: 'question', id: run._id, runId: run._id, token: run.inputRequest.token,

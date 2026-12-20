@@ -43,10 +43,18 @@ async function fixture() {
         mode: 'room', runner: 'workflow', createdAt: 1, updatedAt: 1, ...fields } as never)
     }
     const agentThread = await thread('ws', 'Launch copy', { agentId: 'quill', conversationType: 'dm' })
+    await ctx.db.insert('conversationParticipants', { conversationId: agentThread, workspaceId: 'ws', principalId: 'p-ws-alice',
+      principalType: 'human', role: 'member', status: 'active', notificationLevel: 'all', joinedAt: 1, updatedAt: 1 })
     await run(agentThread, 'asks', { status: 'waiting_for_input', inputRequest: { token: 't1', requestedAt: 10, question: 'Which tone?' } })
     await run(await thread('ws', 'Deploy'), 'approves', { status: 'waiting_for_approval',
       approval: { token: 't2', requestedAt: 5, requests: [{ approvalId: 'a', toolCallId: 'c', toolName: 'deploy', input: {} }] } })
     await run(await thread('ws', 'Finished'), 'done', { status: 'completed' })
+    // Alice was removed from this private channel; her old run there must not show.
+    const channel = await thread('ws', 'Private channel', { conversationType: 'channel', scope: 'workspace' })
+    await ctx.db.insert('conversationParticipants', { conversationId: channel, workspaceId: 'ws', principalId: 'p-ws-alice',
+      principalType: 'human', role: 'member', status: 'removed', notificationLevel: 'all', joinedAt: 1, updatedAt: 2, removedAt: 2, archivedAt: 2 })
+    await run(channel, 'removed', { status: 'waiting_for_approval',
+      approval: { token: 't5', requestedAt: 2, requests: [{ approvalId: 'b', toolCallId: 'd', toolName: 'secret', input: { key: 'x' } }] } })
     await run(await thread('other', 'Elsewhere'), 'elsewhere', { status: 'waiting_for_input', inputRequest: { token: 't3', requestedAt: 1, question: 'Q' } })
     await run(await thread('ws', 'Deleted', { deletedAt: 2 }), 'deleted', { status: 'waiting_for_input', inputRequest: { token: 't4', requestedAt: 1, question: 'Q' } })
     const task = { workspaceId: 'ws', scope: 'workspace' as const, blocked: false, priority: 0, rank: 'a', createdAt: 1 }
