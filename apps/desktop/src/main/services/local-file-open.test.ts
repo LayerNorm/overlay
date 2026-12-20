@@ -6,9 +6,9 @@ import { localFileAction, openLocalFile } from './local-file-open'
 
 describe('localFileAction', () => {
   it('opens plain folders, media and documents', () => {
-    expect(localFileAction('/Users/me/Ads/Output', true)).toBe('open')
-    expect(localFileAction('/Users/me/Ads/B-Story-Vertical.MP4', false)).toBe('open')
-    expect(localFileAction('/Users/me/report.pdf', false)).toBe('open')
+    expect(localFileAction('/Users/you/Ads/Output', true)).toBe('open')
+    expect(localFileAction('/Users/you/Ads/B-Story-Vertical.MP4', false)).toBe('open')
+    expect(localFileAction('/Users/you/report.pdf', false)).toBe('open')
   })
 
   it('only shows anything that could run a program', () => {
