@@ -1,6 +1,6 @@
 # Onboarding story
 
-Status: Phase 1 (web and the Chrome side panel) is built and on a PR Preview for testing. The iPhone app passes over the tour with Continue. Phases 2 and 3 are not started.
+Status: Phase 1 (web and the Chrome side panel) is built and tested on its PR Preview in light and dark: Free, a paid workspace, Teams opening Stripe sandbox checkout, and Skip setup. The iPhone app passes over the tour with Continue. Phases 2 and 3 are not started.
 
 New accounts get an animated story told by Overlay instead of a question-and-answer chat. The
 approved design is the Proposed → Newcomers view of
@@ -45,5 +45,6 @@ saved to the Overlay thread. The animation and copy live in the client.
 
 ## Not tested yet
 
-- Stripe Checkout's return into the plan chapter on a PR Preview.
+- Finishing a Stripe sandbox payment and returning into the plan chapter.
+- Reduced motion and a workspace member's run.
 - Phases 2 and 3.
