@@ -1,4 +1,5 @@
 import { hydrateRemoteMessage } from '../lib/remoteMessageText'
+import { isSharedAgentThread } from '../lib/threadAgents'
 import { v } from 'convex/values'
 import {
   action,
@@ -664,7 +665,7 @@ async function memoryPlaceOwner(
   const conversation = conversationId ? await ctx.db.get(conversationId) : null
   if (!conversation) return null
   if (conversation.externalPlatform !== undefined || conversation.surfaceBindingId !== undefined
-    || conversation.origin?.kind === 'channel') return null
+    || conversation.origin?.kind === 'channel' || await isSharedAgentThread(ctx, conversation)) return null
   const humans = (await ctx.db.query('conversationParticipants')
     .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', conversation._id))
     .collect()).filter((participant) => participant.status === 'active' && participant.principalType === 'human')

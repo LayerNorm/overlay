@@ -25,7 +25,8 @@ export async function resolveSharedRoom(args: {
         args.collaboration.listParticipants(lookup),
       ])
       if (!conversation) return true
-      return isSharedRoom({
+      // An agent thread can be shared with the whole workspace with one person in it; Convex decides that below.
+      if (!(conversation.conversationType === 'dm' && conversation.agentId)) return isSharedRoom({
         conversationType: conversation.conversationType ?? 'personal',
         channelVisibility: conversation.channelVisibility,
         humanParticipants: participants.filter((participant) => participant.principalType === 'human').length,

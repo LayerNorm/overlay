@@ -104,6 +104,9 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 - `agent-swarm.*` and `build-agent-swarm.cjs`: the agent swarm design for
   `AGENT_SWARM_PLAN.md` (the Chief handing work out, agents joining a thread by
   @mention, temporary agents and follow-up tasks). Delete them when the plan completes.
+- `steer-and-ask.*` and `build-steer-and-ask.cjs`: Enter steers a running reply and Cmd/Ctrl+Enter queues; a
+  steered message goes straight into the thread and starts a new reply. Agent questions and finished tasks come to
+  you as one card in the app and floating over other apps on the Mac. Delete them when the feature ships.
 - `landing-self-driving-companies.html`: an earlier landing page, kept as the
   base for new landing page mockups.
 - Brand source: `build-aligned-brand.py` generates `aligned-brand.*`,

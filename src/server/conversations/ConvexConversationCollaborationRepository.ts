@@ -26,6 +26,14 @@ implements ConversationCollaborationRepository {
     return getInternalApiSecret()
   }
 
+  async joinSharedThread(args: { actorUserId: string; conversationId: string; workspaceId: string }) {
+    return await convex.mutation<boolean>('collaboration/directMessages:joinSharedThread', {
+      ...args,
+      conversationId: args.conversationId as Id<'conversations'>,
+      serverSecret: this.serverSecret,
+    }, { throwOnError: true }) === true
+  }
+
   async getAccessibleConversation(args: {
     actorUserId: string
     conversationId: string
@@ -440,7 +448,7 @@ implements ConversationCollaborationRepository {
       ...args,
       conversationId: args.conversationId as Id<'conversations'>,
       serverSecret: this.serverSecret,
-    }, { throwOnError: true }) ?? false
+    }, { throwOnError: true }) === true
   }
 
   async updateParticipantState(args: {
@@ -482,7 +490,7 @@ implements ConversationCollaborationRepository {
       ...args,
       conversationId: args.conversationId as Id<'conversations'>,
       serverSecret: this.serverSecret,
-    }, { throwOnError: true }) ?? false
+    }, { throwOnError: true }) === true
   }
 
   async deleteAllConversations(args: {
@@ -526,7 +534,7 @@ implements ConversationCollaborationRepository {
       conversationId: args.conversationId as Id<'conversations'>,
       messageId: args.messageId as Id<'conversationMessages'>,
       serverSecret: this.serverSecret,
-    }, { throwOnError: true }) ?? false
+    }, { throwOnError: true }) === true
   }
 
   async setReaction(args: {
@@ -557,7 +565,7 @@ implements ConversationCollaborationRepository {
       conversationId: args.conversationId as Id<'conversations'>,
       messageId: args.messageId as Id<'conversationMessages'>,
       serverSecret: this.serverSecret,
-    }, { throwOnError: true }) ?? false
+    }, { throwOnError: true }) === true
   }
 
   async setSaved(args: {
@@ -572,7 +580,7 @@ implements ConversationCollaborationRepository {
       conversationId: args.conversationId as Id<'conversations'>,
       messageId: args.messageId as Id<'conversationMessages'>,
       serverSecret: this.serverSecret,
-    }, { throwOnError: true }) ?? false
+    }, { throwOnError: true }) === true
   }
 
   async searchWorkspaceChats(args: {

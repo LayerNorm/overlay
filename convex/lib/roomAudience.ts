@@ -1,6 +1,7 @@
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { isSharedRoom } from '../../src/shared/agents/room-access'
+import { isSharedAgentThread } from './threadAgents'
 
 /**
  * The workspace automation this conversation is the thread of, if any (internal/develop/workspace-and-personal.md). An archived automation keeps the scope it was archived from, so its thread stays a workspace context.
@@ -21,7 +22,8 @@ export async function workspaceAutomationForThread(
  * Whether this conversation is a workspace context: people other than the asker can read it (`isSharedRoom`: an
  * external surface such as Slack, a channel, or a room with more than one active person), or it is a workspace
  * automation's thread. Either way the turn uses only workspace reach (connectors, MCP servers, provider keys, memories,
- * skills and files), and what an agent learns there is workspace knowledge.
+ * skills and files), and what an agent learns there is workspace knowledge. A shared agent thread (a Workspace agent's,
+ * which every member can read) is shared even while one person is in it.
  */
 export async function conversationAudienceIsShared(ctx: MutationCtx | QueryCtx, conversationId: string): Promise<boolean> {
   const id = ctx.db.normalizeId('conversations', conversationId)
@@ -30,6 +32,7 @@ export async function conversationAudienceIsShared(ctx: MutationCtx | QueryCtx, 
   if (conversation.externalPlatform !== undefined || conversation.surfaceBindingId !== undefined) return true
   if (conversation.origin?.kind === 'channel') return true
   if (await workspaceAutomationForThread(ctx, conversation._id)) return true
+  if (await isSharedAgentThread(ctx, conversation)) return true
   const participants = await ctx.db.query('conversationParticipants')
     .withIndex('by_conversationId_principalId', q => q.eq('conversationId', conversation._id))
     .collect()

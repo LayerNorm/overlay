@@ -82,10 +82,13 @@ describe('bringing agents into an agent thread', () => {
     await expect(add(t, 'alice', id, 'p-bob-inbox')).rejects.toThrow(/PERSONAL_AGENT_NOT_YOURS/)
   })
 
-  test('only someone in the thread can bring an agent in', async () => {
+  test("bringing an agent into someone's shared thread joins you; a personal thread stays closed", async () => {
     const t = await seed()
     const id = await thread(t, 'alice', 'atlas')
-    await expect(add(t, 'bob', id, 'p-postbox')).rejects.toThrow(/CONVERSATION_ACCESS_DENIED/)
+    await add(t, 'bob', id, 'p-postbox')
+    expect(await members(t, id)).toEqual(['p-alice', 'p-atlas', 'p-bob', 'p-postbox'])
+    const personal = await thread(t, 'alice', 'alice-chief')
+    await expect(add(t, 'bob', personal, 'p-postbox')).rejects.toThrow(/CONVERSATION_ACCESS_DENIED/)
   })
 })
 
@@ -97,6 +100,7 @@ describe('the web composer', () => {
     await t.withIdentity({ subject: 'alice' }).mutation(roomAdd, { workspaceId: W, conversationId, principalId: 'p-postbox' } as never)
     expect(await members(t, conversationId)).toContain('p-postbox')
     await expect(t.withIdentity({ subject: 'alice' }).mutation(roomAdd, { workspaceId: W, conversationId, principalId: 'p-alice-inbox' } as never)).rejects.toThrow()
-    await expect(t.withIdentity({ subject: 'bob' }).mutation(roomAdd, { workspaceId: W, conversationId, principalId: 'p-postbox' } as never)).rejects.toThrow()
+    const personal = await thread(t, 'alice', 'alice-chief')
+    await expect(t.withIdentity({ subject: 'bob' }).mutation(roomAdd, { workspaceId: W, conversationId: personal, principalId: 'p-alice-inbox' } as never)).rejects.toThrow()
   })
 })

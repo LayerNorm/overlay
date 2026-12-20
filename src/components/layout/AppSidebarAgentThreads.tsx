@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from 'react'
 import { Archive, CloudOff, Laptop, Workflow } from 'lucide-react'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
+import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { ThreadActivityIndicator } from './sidebar/ThreadActivityIndicator'
@@ -96,13 +97,16 @@ export function AgentThreadRows({
         // Idle and reviewed threads are plain rows: no icon, and no status in their label.
         const raw = statuses.get(thread.conversationId)
         const status = raw === 'idle' || raw === 'completed' ? undefined : raw
+        // Someone else's shared thread shows who started it; one you only read has nothing of yours to archive.
+        const starter = thread.startedBy
+        const canArchive = thread.joined !== false
         return (
           <SidebarMenuSubItem key={thread.conversationId} className="flex items-center">
             <ThreadButton
               isActive={active}
               aria-current={active ? 'page' : undefined}
               aria-label={status ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}` : thread.title}
-              title={[thread.title, status && THREAD_ACTIVITY_LABELS[status], location].filter(Boolean).join(' · ')}
+              title={[thread.title, status && THREAD_ACTIVITY_LABELS[status], location, starter && `Started by ${starter.displayName}`].filter(Boolean).join(' · ')}
               onClick={() => onOpenThread(agent, thread.conversationId)}
               onPointerEnter={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
               onPointerLeave={prefetch.cancel}
@@ -114,7 +118,7 @@ export function AgentThreadRows({
               <span className="flex-1 truncate">{thread.title}</span>
               {thread.origin?.platform === 'slack' ? <SlackMark size={11} className="shrink-0 text-(--muted-light)" /> : null}
             </ThreadButton>
-            <SidebarMenuAction
+            {canArchive ? <SidebarMenuAction
               aria-label="Archive thread"
               title="Archive thread"
               // Shown by hovering or focusing this thread only, not the agent that contains it.
@@ -125,7 +129,12 @@ export function AgentThreadRows({
               }}
             >
               <Archive aria-hidden />
-            </SidebarMenuAction>
+            </SidebarMenuAction> : null}
+            {starter ? (
+              <span className="mr-1 flex shrink-0" title={`Started by ${starter.displayName}`}>
+                <PrincipalAvatar principal={{ name: starter.displayName, photoUrl: starter.photoUrl }} size={16} />
+              </span>
+            ) : null}
             {location ? (
               <DelayedTooltip label={location} side="right" className="mr-1 shrink-0">
                 <span className="flex items-center gap-2 text-(--muted-light)">

@@ -10,6 +10,8 @@ import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
 import { resolveThreadActivity } from '../../src/shared/agents/thread-activity'
 import { deleteEarlierPlaces } from './threadChain'
+import { isSharedAgentThread } from '../lib/threadAgents'
+import { principalIdentity } from '../collaboration/directMessages'
 
 type Ctx = Pick<QueryCtx, 'db'> | Pick<MutationCtx, 'db'>
 
@@ -22,6 +24,8 @@ const threadView = v.object({
   pullRequests: v.optional(v.array(threadPullRequestValidator)),
   isMain: v.boolean(),
   origin: v.optional(v.object({ platform: v.literal('slack'), kind: v.union(v.literal('channel'), v.literal('dm')) })),
+  startedBy: v.optional(v.union(v.null(), v.object({ principalId: v.string(), displayName: v.string(), photoUrl: v.optional(v.string()) }))),
+  joined: v.optional(v.boolean()),
 })
 
 const agentAutomationView = v.object({
@@ -46,7 +50,7 @@ export const watchThreadActivity = query({
       .withIndex('by_agentId', q => q.eq('agentId', args.agentId)).unique()
     if (!agent || agent.workspaceId !== args.workspaceId || agent.deletedAt || agent.archivedAt
       || (agent.visibility === 'creator' && agent.createdByPrincipalId !== actor.principalId)) return []
-    const threads = await listThreadDocs(ctx, { ...args, userId: viewer.userId })
+    const threads = await listThreadDocs(ctx, { ...args, userId: viewer.userId, shared: true })
     const activity = await Promise.all(threads.map(async thread => {
       const participant = await ctx.db.query('conversationParticipants')
         .withIndex('by_conversationId_principalId', q => q.eq('conversationId', thread._id).eq('principalId', actor.principalId))
@@ -99,7 +103,7 @@ async function requireAgentDefinition(
 
 async function listThreadDocs(
   ctx: Ctx,
-  args: { workspaceId: string; agentId: string; userId: string },
+  args: { workspaceId: string; agentId: string; userId: string; shared?: boolean },
 ): Promise<Doc<'conversations'>[]> {
   const rows = await ctx.db
     .query('conversations')
@@ -107,11 +111,17 @@ async function listThreadDocs(
       q.eq('workspaceId', args.workspaceId).eq('agentId', args.agentId),
     )
     .collect()
-  // Threads are per-user DM conversations: callers only ever see their own.
   // Automation-owned threads can carry agentId when the automation was
   // drafted inside an agent thread (attach marks them isAutomation). They
   // render as automation items under the agent, not as chat threads.
-  return rows.filter((row) => !row.deletedAt && !row.isAutomation && row.userId === args.userId)
+  const live = rows.filter((row) => !row.deletedAt && !row.isAutomation)
+  // With `shared`, a Workspace agent's threads are everyone's (shared agent threads); otherwise, and always for a
+  // Personal agent, callers see only the threads they started.
+  if (args.shared) {
+    const shared = await Promise.all(live.map(async (row) => row.userId === args.userId || await isSharedAgentThread(ctx, row)))
+    return live.filter((_, index) => shared[index])
+  }
+  return live.filter((row) => row.userId === args.userId)
 }
 
 async function callerArchivedAt(
@@ -130,7 +140,7 @@ async function callerArchivedAt(
 
 export async function insertThread(
   ctx: MutationCtx,
-  args: { workspaceId: string; userId: string; title: string; dmIdentityKey?: string },
+  args: { workspaceId: string; userId: string; title: string; dmIdentityKey?: string; privateToStarter?: true },
   actor: Doc<'workspacePrincipals'>,
   agent: Doc<'workspaceAgentDefinitions'>,
   agentPrincipal: Doc<'workspacePrincipals'>,
@@ -150,6 +160,7 @@ export async function insertThread(
     actModelId: DEFAULT_MODEL_ID,
     agentId: agent.agentId,
     dmIdentityKey: args.dmIdentityKey,
+    ...(args.privateToStarter ? { privateToStarter: true as const } : {}),
   })
   const participants = [
     { principal: actor, role: 'moderator' as const },
@@ -327,13 +338,13 @@ export const deleteThreadByServer = mutation({
   },
 })
 
-export async function createAgentThread(ctx: MutationCtx, args: { workspaceId: string; agentId: string; userId: string; title?: string }) {
+export async function createAgentThread(ctx: MutationCtx, args: { workspaceId: string; agentId: string; userId: string; title?: string; privateToStarter?: true }) {
   const actor = await requireActorMembership(ctx, args)
   const { agent, agentPrincipal } = await requireLiveAgent(ctx, args)
   const title = args.title?.trim().slice(0, 120) || 'New thread'
   const conversationId = await insertThread(
     ctx,
-    { workspaceId: args.workspaceId, userId: args.userId, title },
+    { workspaceId: args.workspaceId, userId: args.userId, title, ...(args.privateToStarter ? { privateToStarter: true as const } : {}) },
     actor,
     agent,
     agentPrincipal,
@@ -406,26 +417,41 @@ export async function resolveMainAgentThread(ctx: MutationCtx, args: { workspace
 export async function listAgentThreads(ctx: Ctx, args: { workspaceId: string; agentId: string; userId: string }) {
   const actor = await requireActorMembership(ctx, args)
   // A thread that moved to the person's computer is listed there, as its private thread or synced copy.
-  const threads = (await listThreadDocs(ctx, args)).filter((thread) => !thread.movedToComputer)
-  const withArchive = await Promise.all(threads.map(async (thread) => ({
-    thread,
-    archivedAt: await callerArchivedAt(ctx, thread._id, actor.principalId),
-  })))
-  // The main-thread marker remains oldest-first; implicit landing uses activity ordering.
+  const threads = (await listThreadDocs(ctx, { ...args, shared: true })).filter((thread) => !thread.movedToComputer)
+  const withArchive = await Promise.all(threads.map(async (thread) => {
+    const participant = await ctx.db.query('conversationParticipants')
+      .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', thread._id).eq('principalId', actor.principalId))
+      .unique()
+    const joined = participant?.status === 'active'
+    return { thread, joined, archivedAt: joined ? participant.archivedAt : undefined }
+  }))
+  // The main-thread marker is the oldest of the caller's own threads; implicit landing uses activity ordering.
   const mainThreadId = withArchive
-    .filter((item) => !item.archivedAt)
+    .filter((item) => !item.archivedAt && item.thread.userId === args.userId)
     .map((item) => item.thread)
     .sort((a, b) => a.createdAt - b.createdAt || String(a._id).localeCompare(String(b._id)))[0]?._id
-  const views = withArchive.map(({ thread, archivedAt }) => ({
-    conversationId: thread._id,
-    title: thread.title,
-    lastModified: thread.lastModified,
-    createdAt: thread.createdAt,
-    archivedAt,
-    ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
-    isMain: thread._id === mainThreadId,
-    ...(thread.origin ? { origin: { platform: thread.origin.platform, kind: thread.origin.kind } } : {}),
-  }))
+  // Someone else's shared thread names who started it, and whether the caller has joined it.
+  const starters = new Map<string, Awaited<ReturnType<typeof principalIdentity>>>()
+  for (const { thread } of withArchive) {
+    const startedBy = thread.createdByPrincipalId
+    if (thread.userId !== args.userId && startedBy && !starters.has(startedBy)) {
+      starters.set(startedBy, await principalIdentity(ctx, { principalId: startedBy, workspaceId: args.workspaceId }))
+    }
+  }
+  const views = withArchive.map(({ thread, joined, archivedAt }) => {
+    const starter = thread.userId !== args.userId && thread.createdByPrincipalId ? starters.get(thread.createdByPrincipalId) : null
+    return {
+      conversationId: thread._id,
+      title: thread.title,
+      lastModified: thread.lastModified,
+      createdAt: thread.createdAt,
+      archivedAt,
+      ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
+      isMain: thread._id === mainThreadId,
+      ...(thread.origin ? { origin: { platform: thread.origin.platform, kind: thread.origin.kind } } : {}),
+      ...(thread.userId !== args.userId ? { startedBy: starter ?? null, joined } : {}),
+    }
+  })
   return views.sort((a, b) => b.lastModified - a.lastModified)
 }
 
@@ -433,8 +459,9 @@ export async function resolveLatestActivityAgentThread(
   ctx: MutationCtx,
   args: { workspaceId: string; agentId: string; userId: string },
 ) {
+  // Lands on a thread the caller is in: their own or one they joined, never someone else's they only read.
   const latest = (await listAgentThreads(ctx, args))
-    .filter((thread) => !thread.archivedAt)
+    .filter((thread) => !thread.archivedAt && (!('startedBy' in thread) || thread.joined))
     .sort((a, b) =>
       b.lastModified - a.lastModified
       || b.createdAt - a.createdAt
@@ -559,11 +586,19 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
     )
     .unique()
   if (!participant && conversation.userId !== args.userId) throw new Error('THREAD_ACCESS_DENIED')
+  // A shared thread is everyone's: only the person who started it or a workspace admin deletes it. Others archive or
+  // leave it.
+  if (conversation.userId !== args.userId) {
+    const membership = await ctx.db.query('workspaceMemberships')
+      .withIndex('by_workspaceId_principalId', (q) => q.eq('workspaceId', workspaceId).eq('principalId', actor.principalId))
+      .unique()
+    if (membership?.role !== 'owner' && membership?.role !== 'admin') throw new Error('THREAD_ACCESS_DENIED')
+  }
 
   // A thread already in the Archived page can always be deleted, even if it is the agent's only one: the agent
   // stays as it is, and opening it starts a fresh thread. Only an active thread is protected as the last one.
   const alreadyArchived = Boolean(participant?.archivedAt)
-  if (!alreadyArchived) {
+  if (!alreadyArchived && conversation.userId === args.userId) {
     const siblings = await listThreadDocs(ctx, {
       workspaceId,
       agentId: conversation.agentId,

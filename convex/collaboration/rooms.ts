@@ -6,6 +6,7 @@ import type { Id } from '../_generated/dataModel'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
 import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
 import { searchThread } from '../lib/threadSearch'
+import { isSharedAgentThread } from '../lib/threadAgents'
 import { nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import {
   addParticipantFor,
@@ -15,8 +16,9 @@ import {
   listPresenceFor,
   listThreadFollowsFor,
   nativeRoomActor,
+  onlyReadsSharedThread,
   removeParticipantFor,
-  requireConversationAccess,
+  requireConversationRead,
   roomMessageView,
   setThreadFollowFor,
   updateParticipantStateFor,
@@ -39,7 +41,7 @@ const DENIED = new Set(['Unauthorized', 'WORKSPACE_ACCESS_DENIED', 'CONVERSATION
 async function readableRoom(ctx: QueryCtx, args: { workspaceId: string; conversationId: Id<'conversations'> }) {
   try {
     const actor = await nativeRoomActor(ctx, args.workspaceId)
-    const access = await requireConversationAccess(ctx, { ...actor, conversationId: args.conversationId })
+    const access = await requireConversationRead(ctx, { ...actor, conversationId: args.conversationId })
     const type = access.conversation.conversationType ?? 'personal'
     return type === 'dm' || type === 'channel' ? access : null
   } catch (error) {
@@ -69,7 +71,7 @@ export const compatibility = query({
   handler: async (ctx, args) => {
     try {
       const actor = await nativeRoomActor(ctx, args.workspaceId)
-      const access = await requireConversationAccess(ctx, { ...actor, conversationId: args.conversationId })
+      const access = await requireConversationRead(ctx, { ...actor, conversationId: args.conversationId })
       return {
         compatibility: await nativeThreadCompatibility(ctx, access.conversation, args.threadRootMessageId),
         agentId: access.conversation.agentId ?? null,
@@ -278,8 +280,20 @@ export const state = query({
       listPresenceFor(ctx, proof),
     ])
     const conversation = room.conversation
+    const workspace = conversation.agentId
+      ? await ctx.db.query('workspaces').withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId)).unique()
+      : null
     return {
       currentPrincipalId: room.actor.principalId,
+      /**
+       * Who can read an agent thread: the workspace (a shared agent thread, which members read and join by replying) or
+       * only its participants. Null for any other room.
+       */
+      audience: conversation.agentId
+        ? await isSharedAgentThread(ctx, conversation)
+          ? { kind: 'workspace' as const, workspaceName: workspace?.name ?? 'the workspace', startedByPrincipalId: conversation.createdByPrincipalId ?? null }
+          : { kind: 'participants' as const }
+        : null,
       channel: conversation.conversationType === 'channel'
         ? {
             conversationId: conversation._id,
@@ -339,7 +353,12 @@ export const updateMyState = mutation({
     readSequence: v.optional(v.number()),
     notificationLevel: v.optional(v.union(v.literal('all'), v.literal('mentions'), v.literal('muted'))),
   },
-  handler: async (ctx, args) => await updateParticipantStateFor(ctx, { ...args, ...await nativeRoomActor(ctx, args.workspaceId) }),
+  handler: async (ctx, args) => {
+    const proof = { ...args, ...await nativeRoomActor(ctx, args.workspaceId) }
+    // Reading a shared agent thread you have not joined keeps no read state of yours.
+    if (await onlyReadsSharedThread(ctx, proof)) return null
+    return await updateParticipantStateFor(ctx, proof)
+  },
 })
 
 export const addParticipant = mutation({
@@ -361,7 +380,9 @@ export const heartbeat = mutation({
     typing: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await upsertPresenceFor(ctx, { ...args, ...await nativeRoomActor(ctx, args.workspaceId) })
+    const proof = { ...args, ...await nativeRoomActor(ctx, args.workspaceId) }
+    if (await onlyReadsSharedThread(ctx, proof)) return null
+    await upsertPresenceFor(ctx, proof)
     return null
   },
 })

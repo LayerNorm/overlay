@@ -1,4 +1,6 @@
 import { v } from 'convex/values'
+import { agentScope } from '@/shared/agents/agent-scope'
+import { isSharedAgentThread } from '../lib/threadAgents'
 import { insertPushNotification } from '../lib/mobilePush'
 import type { ObjectType } from 'convex/values'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
@@ -37,6 +39,9 @@ async function requireActor(
   return { principal, membership }
 }
 
+/** How many of each Workspace agent's latest threads a member's search reads, when they have not joined them. */
+const SHARED_THREADS_SEARCHED_PER_AGENT = 20
+
 async function requireAccess(
   ctx: Ctx,
   args: {
@@ -46,6 +51,8 @@ async function requireAccess(
     serverSecret?: string
     native?: true
   },
+  /** Reading also admits any active member to a shared agent thread; writing needs a participant. */
+  mode: 'read' | 'write' = 'write',
 ) {
   const { principal } = await requireActor(ctx, args)
   const conversation = await ctx.db.get(args.conversationId)
@@ -60,7 +67,9 @@ async function requireAccess(
     .withIndex('by_conversationId_principalId', (q) => (
       q.eq('conversationId', args.conversationId).eq('principalId', principal.principalId)
     )).unique()
-  if (participant?.status !== 'active') throw new Error('CONVERSATION_ACCESS_DENIED')
+  if (participant?.status !== 'active' && !(mode === 'read' && await isSharedAgentThread(ctx, conversation))) {
+    throw new Error('CONVERSATION_ACCESS_DENIED')
+  }
   return { actor: principal, conversation, participant }
 }
 
@@ -262,7 +271,7 @@ const listReactionsArgs = {
   }
 
 export async function listReactionsFor(ctx: QueryCtx, args: ObjectType<typeof listReactionsArgs> & { native?: true }) {
-  const { actor } = await requireAccess(ctx, args)
+  const { actor } = await requireAccess(ctx, args, 'read')
   const rows = await ctx.db.query('conversationMessageReactions')
     .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', args.conversationId))
     .collect()
@@ -341,7 +350,7 @@ const listPinsArgs = {
   }
 
 export async function listPinsFor(ctx: QueryCtx, args: ObjectType<typeof listPinsArgs> & { native?: true }) {
-  await requireAccess(ctx, args)
+  await requireAccess(ctx, args, 'read')
   const rows = await ctx.db.query('conversationPins')
     .withIndex('by_conversationId_createdAt', (q) => q.eq('conversationId', args.conversationId))
     .collect()
@@ -471,14 +480,30 @@ export const searchWorkspaceChats = query({
         q.eq('workspaceId', args.workspaceId).eq('principalId', principal.principalId).eq('status', 'active')
       )).collect()
     const memberOf = new Set(participants.map((row) => row.conversationId))
-    // Readable: rooms the actor is in, their own AI chats, and public workspace channels anyone can join. Private and
-    // personal channels the actor is not in never match, by title or by message.
-    const readable = (c: (typeof titleMatches)[number]) => memberOf.has(c._id)
+    const sharedThreads = new Set((await Promise.all(titleMatches.map(async (c) => (
+      !memberOf.has(c._id) && await isSharedAgentThread(ctx, c) ? c._id : null
+    )))).filter((id): id is Id<'conversations'> => id !== null))
+    // Readable: rooms the actor is in, their own AI chats, public workspace channels anyone can join, and shared agent
+    // threads. Private and personal channels the actor is not in never match, by title or by message.
+    const readable = (c: (typeof titleMatches)[number]) => memberOf.has(c._id) || sharedThreads.has(c._id)
       || ((c.conversationType ?? 'personal') === 'personal' && c.userId === args.actorUserId)
       || (c.conversationType === 'channel' && c.channelVisibility === 'public' && c.scope !== 'personal')
+    // Shared agent threads the actor has not joined are readable too, so their messages are searched as well: the most
+    // recent ones of each Workspace agent, bounded.
+    const workspaceAgents = (await ctx.db.query('workspaceAgentDefinitions')
+      .withIndex('by_workspaceId', (q) => q.eq('workspaceId', args.workspaceId)).collect())
+      .filter((agent) => agent.deletedAt === undefined && agentScope(agent) === 'workspace')
+    const sharedByAgent = await Promise.all(workspaceAgents.map(async (agent) => {
+      const rows = await ctx.db.query('conversations')
+        .withIndex('by_workspaceId_agentId', (q) => q.eq('workspaceId', args.workspaceId).eq('agentId', agent.agentId))
+        .order('desc').take(SHARED_THREADS_SEARCHED_PER_AGENT)
+      const open = await Promise.all(rows.map(async (row) => !memberOf.has(row._id) && await isSharedAgentThread(ctx, row)))
+      return rows.filter((_, index) => open[index]).map((row) => row._id)
+    }))
     const accessibleIds = new Set<Id<'conversations'>>([
       ...memberOf,
       ...titleMatches.filter(readable).map((c) => c._id),
+      ...sharedByAgent.flat(),
     ])
 
     const results: Array<Record<string, unknown> & { createdAt: number }> = []

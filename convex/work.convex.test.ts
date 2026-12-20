@@ -576,13 +576,19 @@ describe('fields, assignees and validation', () => {
     expect(stored.participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent']))
   })
 
-  test('a follow-up continues in its thread, brings the agent in, and refuses threads the creator is not in', async () => {
+  test('a follow-up continues in its thread, brings the agent in, and refuses threads the creator cannot read', async () => {
     const convex = convexTest(schema, modules)
     await seed(convex)
     await addAgent(convex, { principalId: 'p-writer', agentId: 'writer', creatorPrincipalId: 'p-owner', visibility: 'workspace' })
     await addAgent(convex, { principalId: 'p-private', agentId: 'private', creatorPrincipalId: 'p-alice', visibility: 'creator' })
     const work = api(convex)
-    const first = await work.create('alice', { title: 'Ship', scope: 'personal', assigneePrincipalId: 'p-agent' })
+    // A Personal task's thread stays with its creator, even with a Workspace agent, so a Workspace task never continues
+    // there.
+    const mine = await work.create('alice', { title: 'Mine', scope: 'personal', assigneePrincipalId: 'p-agent' })
+    const mineRun = await work.prepareAssignment('alice', mine._id, 'p-agent', mine.assignmentExecution!.generation, 'Start')
+    await expect(work.create('alice', { title: 'Into a private thread', scope: 'workspace', threadId: mineRun!.execution.conversationId! }))
+      .rejects.toThrow(/WORK_INVALID:thread_scope/)
+    const first = await work.create('alice', { title: 'Ship', scope: 'workspace', assigneePrincipalId: 'p-agent' })
     const started = await work.prepareAssignment('alice', first._id, 'p-agent', first.assignmentExecution!.generation, 'Start')
     const threadId = started!.execution.conversationId!
 
@@ -593,14 +599,10 @@ describe('fields, assignees and validation', () => {
       .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', threadId as never)).collect())
     expect(participants.map((participant) => participant.principalId)).toEqual(expect.arrayContaining(['p-alice', 'p-agent', 'p-writer']))
 
-    await expect(work.create('bob', { title: 'Not mine', scope: 'personal', threadId })).rejects.toThrow(/WORK_INVALID:thread/)
-    // Others can edit a Workspace task, so it never continues in someone's thread, even one stored before this rule.
-    await expect(work.create('alice', { title: 'Shared follow-up', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId }))
-      .rejects.toThrow(/WORK_INVALID:thread_scope/)
-    const shared = await work.create('alice', { title: 'Shared', scope: 'workspace', assigneePrincipalId: 'p-writer' })
-    await convex.run(async (ctx) => { await ctx.db.patch(shared._id as never, { threadId } as never) })
-    const fresh = await work.prepareAssignment('alice', shared._id, 'p-writer', shared.assignmentExecution!.generation, 'Go')
-    expect(fresh!.execution.conversationId).not.toBe(threadId)
+    // A Workspace agent's thread is open to the workspace, so a Workspace task, which any member can edit, continues there.
+    const sharedFollowUp = await work.create('alice', { title: 'Shared follow-up', scope: 'workspace', assigneePrincipalId: 'p-writer', threadId })
+    const sharedRun = await work.prepareAssignment('alice', sharedFollowUp._id, 'p-writer', sharedFollowUp.assignmentExecution!.generation, 'Go on')
+    expect(sharedRun!.execution.conversationId).toBe(threadId)
     await expect(work.create('alice', { title: 'Wrong scope', scope: 'personal', assigneePrincipalId: 'p-private', threadId }))
       .rejects.toThrow(/WORK_INVALID:thread_agent/)
 
@@ -620,11 +622,34 @@ describe('fields, assignees and validation', () => {
     })
     await expect(work.create('alice', { title: 'Into the channel', scope: 'personal', assigneePrincipalId: 'p-writer', threadId: room }))
       .rejects.toThrow(/WORK_INVALID:thread_room/)
+    // A private room is not open to everyone who can edit a Workspace task: it never continues there, even when stored.
+    await expect(work.create('alice', { title: 'Into a private room', scope: 'workspace', threadId: room }))
+      .rejects.toThrow(/WORK_INVALID:thread_scope/)
+    const stored = await work.create('alice', { title: 'Stored', scope: 'workspace', assigneePrincipalId: 'p-agent' })
+    await convex.run(async (ctx) => { await ctx.db.patch(stored._id as never, { threadId: room } as never) })
+    const fresh = await work.prepareAssignment('alice', stored._id, 'p-agent', stored.assignmentExecution!.generation, 'Go')
+    expect(fresh!.execution.conversationId).not.toBe(room)
+    // Someone who is not in a private room cannot point a task at it.
+    const aliceOnly = await convex.run(async (ctx) => {
+      const id = await ctx.db.insert('conversations', {
+        userId: 'alice', workspaceId, conversationType: 'channel', createdByPrincipalId: 'p-alice', title: 'Private',
+        lastModified: now, createdAt: now, lastMode: 'act', askModelIds: [], actModelId: 'test-model',
+      } as never)
+      await ctx.db.insert('conversationParticipants', {
+        conversationId: id, workspaceId, principalId: 'p-alice', principalType: 'human', role: 'moderator', status: 'active',
+        notificationLevel: 'all', joinedAt: now, updatedAt: now,
+      } as never)
+      return String(id)
+    })
+    await expect(work.create('bob', { title: 'Not mine', scope: 'personal', threadId: aliceOnly })).rejects.toThrow(/WORK_INVALID:thread/)
     // A wait on Alice's Gmail stays Personal and never posts where Bob can read it.
     const wait = { connectionId: 'gmail-1', triggerId: 'trigger-1', every: false, until: Date.now() + 86_400_000 }
     await expect(work.create('alice', { title: 'Shared wait', scope: 'workspace', assigneePrincipalId: 'p-agent', startOnEmail: wait }))
       .rejects.toThrow(/WORK_INVALID:email_scope/)
     await expect(work.create('alice', { title: 'Wait in a room', scope: 'personal', assigneePrincipalId: 'p-agent', threadId: room, startOnEmail: wait }))
+      .rejects.toThrow(/WORK_INVALID:email_thread/)
+    // Nor in a shared agent thread, which everyone can read even before anyone else joins it.
+    await expect(work.create('alice', { title: 'Wait in a shared thread', scope: 'personal', assigneePrincipalId: 'p-agent', threadId, startOnEmail: wait }))
       .rejects.toThrow(/WORK_INVALID:email_thread/)
     // Bob left the room, but he could reopen it and read what was posted while he was away.
     await convex.run(async (ctx) => {

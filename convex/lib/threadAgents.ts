@@ -20,6 +20,25 @@ export async function threadScope(
 }
 
 /**
+ * Whether this is a shared agent thread: a thread with a Workspace agent, which belongs to the workspace like a public
+ * channel. Every active member may read it, and replying joins it. Threads with a Personal Chief or an only-me agent,
+ * threads moved to a computer, automation threads and threads a Personal task started stay with their participants
+ * (internal/develop/agent-thread-ui.md, "Shared agent threads").
+ */
+export async function isSharedAgentThread(
+  ctx: Pick<QueryCtx | MutationCtx, 'db'>,
+  conversation: Doc<'conversations'>,
+): Promise<boolean> {
+  if (conversation.conversationType !== 'dm' || !conversation.agentId || conversation.deletedAt
+    || conversation.movedToComputer || conversation.isAutomation || conversation.privateToStarter
+    || conversation.scope === 'personal') return false
+  const agent = await ctx.db.query('workspaceAgentDefinitions')
+    .withIndex('by_agentId', (q) => q.eq('agentId', conversation.agentId!)).unique()
+  return Boolean(agent && agent.workspaceId === conversation.workspaceId && agent.deletedAt === undefined
+    && agentScope(agent) === 'workspace')
+}
+
+/**
  * Adds an agent to a thread so it can work there, or does nothing when it is already in it. The thread stays where it
  * is: nothing is created on the joining agent's side. Refuses an agent from the other scope, and another person's
  * personal agent.
@@ -90,7 +109,20 @@ export async function readableTaskThread(
   const participant = await ctx.db.query('conversationParticipants')
     .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', conversation._id).eq('principalId', args.principalId))
     .unique()
-  return participant?.status === 'active' ? conversation : null
+  // Any member reads a shared agent thread; starting the task there joins whoever posts its message.
+  return participant?.status === 'active' || await isSharedAgentThread(ctx, conversation) ? conversation : null
+}
+
+/**
+ * Whether everyone in the workspace can read the thread: a shared agent thread or a public Workspace channel. Only such
+ * a thread may carry a Workspace task, which any member can edit, so its instructions never run with history some of
+ * them cannot see.
+ */
+export async function openToWorkspace(ctx: Pick<QueryCtx | MutationCtx, 'db'>, conversation: Doc<'conversations'>): Promise<boolean> {
+  if (conversation.conversationType === 'channel') {
+    return conversation.channelVisibility === 'public' && conversation.scope !== 'personal' && !conversation.deletedAt
+  }
+  return await isSharedAgentThread(ctx, conversation)
 }
 
 /**
@@ -111,13 +143,14 @@ export async function taskThreadRefusal(
 }
 
 /**
- * Whether any other person is or was in the thread, so what is posted there is not theirs alone: someone who left a DM
- * can reopen it and read what was posted while they were away.
+ * Whether anyone else can read what is posted in the thread: everyone can read a thread open to the workspace, and
+ * someone who is or was in it can (a person who left a DM can reopen it and read what was posted while they were away).
  */
 export async function threadHasOtherPeople(
   ctx: Pick<QueryCtx | MutationCtx, 'db'>,
   args: { conversation: Doc<'conversations'>; principalId: string },
 ): Promise<boolean> {
+  if (await openToWorkspace(ctx, args.conversation)) return true
   const everyone = await ctx.db.query('conversationParticipants')
     .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', args.conversation._id))
     .collect()

@@ -91,3 +91,14 @@ test('branching copies the transcript up to the chosen reply into a new thread w
     ['agent', 'Re: Fix the table', 'completed'],
   ])
 })
+
+test('a branch of a private thread stays private; a branch of a shared thread is shared', async () => {
+  const { t, as, conversationId, exchange } = await fixture()
+  const first = await exchange(10, 'Fix the table')
+  const open = await as('alice').mutation(branch, { ...shared, conversationId, messageId: first.reply }) as { conversationId: Id<'conversations'> }
+  await t.run(async ctx => { await ctx.db.patch(conversationId, { privateToStarter: true }) })
+  const closed = await as('alice').mutation(branch, { ...shared, conversationId, messageId: first.reply }) as { conversationId: Id<'conversations'> }
+  const [openRow, closedRow] = await t.run(async ctx => [await ctx.db.get(open.conversationId), await ctx.db.get(closed.conversationId)])
+  expect(openRow?.privateToStarter).toBeUndefined()
+  expect(closedRow?.privateToStarter).toBe(true)
+})

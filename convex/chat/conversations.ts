@@ -14,7 +14,7 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireAccessToken, validateServerSecret } from '../lib/auth'
 import { messagePageArgs, readMessagePage } from '../lib/messagePages'
 import { recordConversationEvent } from '../collaboration/events'
-import { requireConversationAccess } from '../collaboration/directMessages'
+import { requireConversationAccess, requireConversationRead } from '../collaboration/directMessages'
 import { cancelHarnessDelivery } from '../harness/runs'
 import { deleteChunksForSource } from '../knowledge/knowledge'
 import { INTERRUPTED_RESPONSE_NOTICE } from '../../src/shared/chat/agent-assistant-text'
@@ -1352,7 +1352,7 @@ export const getLatestAgentRun = query({
       if (conversation.userId !== args.userId) throw new Error('Unauthorized')
     } else {
       if (!conversation.workspaceId) throw new Error('Unauthorized')
-      await requireConversationAccess(ctx, {actorUserId: args.userId, conversationId: args.conversationId,
+      await requireConversationRead(ctx, {actorUserId: args.userId, conversationId: args.conversationId,
         workspaceId: conversation.workspaceId, serverSecret: args.serverSecret})
     }
     if (args.remoteRunId) {
@@ -2179,7 +2179,7 @@ export const getNativeThreadCompatibility = query({
       }
     } else {
       if (!args.workspaceId) throw new Error('Unauthorized')
-      await requireConversationAccess(ctx, {
+      await requireConversationRead(ctx, {
         actorUserId: args.userId,
         accessToken: args.accessToken,
         conversationId: args.conversationId,
