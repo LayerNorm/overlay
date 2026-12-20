@@ -439,6 +439,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       case 'uses': {
         const choices = onboardingChoices({ ...session, step: 'daily' }).map((choice) => choice.label)
         return <div className={styles.chips}>
+          {/* overlay:button-style: Toggle with a selected state, like the onboarding choice chips. */}
           {choices.map((label, index) => <Button key={label} variant="outline" size="sm" className="rounded-full aria-pressed:border-(--muted-light) aria-pressed:bg-(--surface-subtle)" style={{ animationDelay: `${index * 50}ms` }} aria-pressed={uses.has(label)}
             onClick={() => setUses((set) => { const next = new Set(set); if (!next.delete(label)) next.add(label); return next })}>{label}{uses.has(label) ? <Check className="size-3.5" aria-hidden /> : null}</Button>)}
           <Button variant="primary" size="sm" style={{ animationDelay: `${choices.length * 50}ms` }} disabled={uses.size === 0} onClick={() => answerWith('uses', [...uses].join(', '))}>Continue</Button>
