@@ -139,7 +139,6 @@ function App() {
   React.useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
   React.useEffect(() => { history.replaceState(null, '', '#' + view) }, [view])
   React.useEffect(() => { bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight }) }, [msgs, view])
-  React.useEffect(() => { reset() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // One sentence at a time; a slow first reply leaves room to steer it.
   React.useEffect(() => {
@@ -147,14 +146,6 @@ function App() {
     const t = setTimeout(() => setMsgs(list => list.map(m => m.id === streaming.id && m.kind === 'agent' ? { ...m, shown: m.shown + 1 } : m)), streaming.shown === 0 ? 1200 : streaming.id === 'a0' ? 3500 : 1400)
     return () => clearTimeout(t)
   }, [streaming])
-
-  // A queued message sends when the response finishes.
-  React.useEffect(() => {
-    if (running || queue.length === 0) return
-    const [next, ...rest] = queue
-    const t = setTimeout(() => { setQueue(rest); sendNow(next.text, false) }, 600)
-    return () => clearTimeout(t)
-  }, [running, queue]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function reset() {
     setMsgs([
@@ -192,6 +183,16 @@ function App() {
     else toast(`Sent to ${agent}`, { description: `${agent} is back on “${ask.title}”.` })
     setAsks(list => { const next = list.filter(a => a.id !== ask.id); setAskIndex(i => Math.min(i, Math.max(next.length - 1, 0))); return next })
   }
+
+  React.useEffect(() => { reset() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A queued message sends when the response finishes.
+  React.useEffect(() => {
+    if (running || queue.length === 0) return
+    const [next, ...rest] = queue
+    const t = setTimeout(() => { setQueue(rest); sendNow(next.text, false) }, 600)
+    return () => clearTimeout(t)
+  }, [running, queue]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const narrow = () => window.innerWidth < 768
   const toggleSidebar = () => { if (narrow()) { setCollapsed(false); setSidebarOpen(!sidebarOpen) } else setCollapsed(!collapsed) }

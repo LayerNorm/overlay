@@ -211,12 +211,14 @@ Module._load = function (request, parent, isMain) {
       },
       '../ui/ScreenWithDrawer': { ScreenWithDrawer: p => React.createElement(React.Fragment, null, p.drawer, p.children) }, '../ui/FeatureGate': { FeatureGate: () => null }, '../../contexts/DrawerContext': { useDrawer: () => ({ openDrawer() {}, drawerVisible: false }) },
       '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) }, '../ui/FloatingSearchBar': { FloatingSearchBar: MockSearch },
-      '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: state.models, imageModels: imageModelCatalog, videoModels: videoModelCatalog, uiSettings: {}, entitlements: { tier: 'free' }, capabilities: { chat: true }, memoryEnabled: false, setMemoryEnabled() {} }) },
-      '../auth/UpgradePrompt': { UpgradePrompt: () => null }, '../../contexts/AuthContext': { useAuth: () => ({ user: state.user, isAuthenticated: true, isLoading: false }) },
+      '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: state.models, imageModels: imageModelCatalog, videoModels: videoModelCatalog, uiSettings: {}, entitlements: { tier: 'free', planKind: 'paid' }, capabilities: { chat: true }, memoryEnabled: false, setMemoryEnabled() {} }) },
+      '../auth/UpgradePrompt': { UpgradePrompt: () => null }, '../billing/AppStorePlans': { useOpenPlans: () => () => {} }, '../../contexts/AuthContext': { useAuth: () => ({ user: state.user, isAuthenticated: true, isLoading: false }) },
       '../../contexts/ConvexAuthProvider': { useNativeDataReady: () => state.nativeReady }, '../../contexts/WorkspaceContext': { useWorkspace: () => ({ activeWorkspaceId: state.workspaceId }) },
     }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
+  // The Chats tab defers mounting until navigation settles; render it at once here.
+  if (filename.endsWith('/app/chat/index.tsx') && request === '../../components/navigation/DeferredScreen') return { DeferredScreen: (props) => props.children }
   if (filename.endsWith('/components/chat/NativePersonalChatTranscript.tsx')) {
     const mocks = { 'expo-clipboard': { setStringAsync: async () => {} }, 'expo-crypto': { randomUUID: () => 'native-transcript-' + String(++uuid).padStart(16, '0') }, 'expo-web-browser': { openBrowserAsync: async () => {} }, '../../hooks/useTheme': { useTheme }, '../../lib/nativeTranscriptShareCache': { nativeTranscriptShareAdapters: { isAvailable: async () => false }, shareNativeTranscriptText: async () => false }, './NativeSharedTranscript.dom': MockDom, './DraftReviewSheet': { DraftReviewSheet: props => { state.draftReviewProps = props; return null } }, '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) } }
     if (Object.hasOwn(mocks, request)) return mocks[request]

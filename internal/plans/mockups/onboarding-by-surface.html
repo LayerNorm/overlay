@@ -643,7 +643,7 @@ function put(html) {
 }
 async function say(html, wide = false) {
   const t = put('<div class="b o typing" aria-label="Overlay is typing"><i></i><i></i><i></i></div>')
-  await sleep(480 + Math.min(String(html).replace(/<[^>]+>/g, '').length * 9, 640))
+  await sleep(480 + Math.min(String(html).length * 6, 640))
   t.remove()
   put(`<div class="b o${wide ? ' wide' : ''}">${html}</div>`)
   await sleep(420)
