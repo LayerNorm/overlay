@@ -915,7 +915,7 @@ card's corner on the web once every card is closed. The thread or task link open
 
 The list is the live `collaboration/needsYou:list` query for the active
 workspace. In a browser the card docks in the bottom-right of every app page, above the
-message box where they would overlap. In
+message box so it never covers Send. In
 the desktop app it floats over every app in its own window instead (see
 `desktop-web-shell.md`). Private threads on this computer still ask in the thread.
 

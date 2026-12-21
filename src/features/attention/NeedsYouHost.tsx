@@ -21,7 +21,7 @@ export class NeedsYouBoundary extends Component<{ children: ReactNode }, { faile
 
 /**
  * Brings what needs the person to them, wherever they are. In a browser the card docks in the bottom-right corner of
- * every app page, above the message box where the two would overlap; what the person closed for later stays one click
+ * every app page, above the message box so it never covers Send; what the person closed for later stays one click
  * away as "N waiting". In the desktop app it floats over every app instead, in its own window, with a count in the menu
  * bar; this (main) window only tells that window when something new arrives.
  */
@@ -47,13 +47,13 @@ export function NeedsYouHost() {
   if (needs.open.length === 0) {
     return (
       <Button variant="secondary" size="sm" onClick={needs.reopenAll}
-        className="fixed right-4 bottom-4 z-40 rounded-full shadow-md max-xl:bottom-28 max-sm:right-2">
+        className="fixed right-4 bottom-4 z-40 rounded-full shadow-md max-[1500px]:bottom-36 max-sm:right-2">
         {needs.items.length} waiting
       </Button>
     )
   }
   return (
-    <div className="fixed right-4 bottom-4 z-50 w-[min(400px,calc(100vw-32px))] max-[1700px]:bottom-28 max-sm:right-2 max-sm:w-[calc(100vw-16px)]">
+    <div className="fixed right-4 bottom-36 z-50 w-[min(400px,calc(100vw-32px))] max-sm:right-2 max-sm:w-[calc(100vw-16px)]">
       <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onOpen={(route) => router.push(route)} />
     </div>
   )
