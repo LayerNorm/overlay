@@ -4,9 +4,15 @@ import { homedir } from 'node:os'
 const SHELL_TIMEOUT_MS = 5_000
 const ENV_MARKER = '__OVERLAY_ENV__'
 
-/** The login shell's environment, where people keep model keys; the app itself starts without it on macOS. */
+/**
+ * The login shell's environment, where people keep model keys. An app opened from the Dock or a Linux launcher starts
+ * without it. Windows gives every app the person's environment, so there it is this process's own.
+ */
 export function readLoginShellEnvironment(home = homedir()): Promise<Record<string, string>> {
-  const shell = process.env.SHELL || '/bin/zsh'
+  if (process.platform === 'win32') {
+    return Promise.resolve(Object.fromEntries(Object.entries(process.env).flatMap(([key, value]) => value === undefined ? [] : [[key.toUpperCase() === 'PATH' ? 'PATH' : key, value]])))
+  }
+  const shell = process.env.SHELL || (process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash')
   return new Promise((resolve) => {
     execFile(shell, ['-ilc', `printf '${ENV_MARKER}'; env -0`], { timeout: SHELL_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, HOME: home } }, (_error, stdout) => {
       const text = String(stdout ?? '')

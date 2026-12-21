@@ -1,6 +1,16 @@
-name: Desktop preview installers
+name: Desktop Windows and Linux installers
+
+# Builds each installer on its own system, installs it, and drives the installed app before anything is uploaded.
+# Run by hand it bundles this commit's Agent Host, to try changes before the host is published. The desktop release
+# calls it with the published host, so a release with a host that doesn't work on Windows or Linux fails here.
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_sha:
+        description: Full commit to build with the published Agent Host
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -25,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -35,9 +46,11 @@ jobs:
           bun-version-file: package.json
       - name: Install dependencies
         working-directory: .
-        run: bun install --frozen-lockfile --filter overlay-desktop --filter '@overlay/desktop-bridge'
+        run: bun install --frozen-lockfile --filter overlay-desktop --filter '@overlay/desktop-bridge' --filter '@layernorm/overlay-agent-host'
       - run: bun run build
-      - run: bunx vitest run src/main/services/platform-support.test.ts src/main/services/security/native-auth-service.test.ts
+      - run: bunx vitest run
+      - name: Bundle the Agent Host
+        run: bun run ${{ inputs.source_sha && 'build:agent-host' || 'build:agent-host:source' }}
       - name: Build and install Linux package
         if: runner.os == 'Linux'
         run: |
@@ -53,17 +66,24 @@ jobs:
           bun run package:windows
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./scripts/smoke-windows.ps1
+      # The updater on each system reads its own feed file from the release.
+      - name: Check update feed
+        shell: bash
+        run: test -s dist/${{ runner.os == 'Windows' && 'latest.yml' || 'latest-linux.yml' }}
       - name: Attest tested installer
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
           subject-path: |
             apps/desktop/dist/*.exe
             apps/desktop/dist/*.deb
+            apps/desktop/dist/latest*.yml
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: overlay-${{ runner.os }}-${{ github.sha }}
+          name: overlay-${{ runner.os }}-${{ inputs.source_sha || github.sha }}
           path: |
             apps/desktop/dist/*.exe
             apps/desktop/dist/*.deb
+            apps/desktop/dist/*.blockmap
+            apps/desktop/dist/latest*.yml
           if-no-files-found: error
           retention-days: 7

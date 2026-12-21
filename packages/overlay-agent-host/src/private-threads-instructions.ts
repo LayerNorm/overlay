@@ -1,4 +1,5 @@
 import { homedir, platform } from 'node:os'
+import { shellGuidance } from './local-shell.js'
 import type { ParsedPrivateRequest } from './private-threads-protocol.js'
 import type { OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import type { LocalMcpTurn } from './private-threads-local-mcp.js'
@@ -52,6 +53,7 @@ function thisComputer(roots: readonly string[], tools: readonly string[]): strin
   return [
     'This thread runs on the person\'s own computer and is stored there. It reaches Overlay\'s cloud only if they turn on Sync.',
     `You work on this ${os} computer with the computer tools, in these folders: ${roots.join(', ')}.`,
+    shellGuidance(platform()),
     `The person's home folder is ${homedir()}. Use absolute paths.`,
     `Today is ${new Date().toDateString()}.`,
     'Calls you make in one step all run at once, so put changes that depend on each other, or touch the same file, in separate steps.',

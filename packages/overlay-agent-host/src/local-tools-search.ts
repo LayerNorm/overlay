@@ -106,5 +106,5 @@ function collectLines(rg: string, args: string[], wanted: number, signal?: Abort
 
 /** The rg binary to use: the pinned one when installed, else whatever `rg` is on PATH. */
 export function ripgrepBinary(toolsDirectory: string | null): string {
-  return toolsDirectory ? join(toolsDirectory, 'rg') : 'rg'
+  return toolsDirectory ? join(toolsDirectory, process.platform === 'win32' ? 'rg.exe' : 'rg') : 'rg'
 }

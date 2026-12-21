@@ -28,6 +28,13 @@ export interface LatestReleaseInfo {
   /** The installer's file name, as it lands in the Downloads folder. */
   fileName: string;
   sizeBytes: number | null;
+  /** The Windows and Linux installers, when this release has them. */
+  windowsUrl: string | null;
+  linuxUrl: string | null;
+}
+
+function assetUrl(release: GitHubRelease, suffix: string): string | null {
+  return release.assets?.find((asset) => asset.name.endsWith(suffix))?.browser_download_url ?? null;
 }
 
 export async function fetchLatestReleaseInfo(): Promise<LatestReleaseInfo> {
@@ -60,6 +67,8 @@ export async function fetchLatestReleaseInfo(): Promise<LatestReleaseInfo> {
     releaseName: release.name,
     publishedAt: release.published_at,
     fileName: dmgAsset.name,
+    windowsUrl: assetUrl(release, "-windows-x64.exe"),
+    linuxUrl: assetUrl(release, "-linux-amd64.deb"),
     sizeBytes: typeof dmgAsset.size === "number" ? dmgAsset.size : null,
   };
 }

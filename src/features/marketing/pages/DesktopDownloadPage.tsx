@@ -97,6 +97,22 @@ function ReleaseHead({ release }: { release: LatestReleaseInfo }) {
 
   if (platform === 'windows' || platform === 'linux') {
     const windows = platform === 'windows'
+    const current = windows ? release.windowsUrl : release.linuxUrl
+    if (current) {
+      return (
+        <MarketingPageHead
+          label="Desktop"
+          title={windows ? 'Overlay for Windows' : 'Overlay for Linux'}
+          lead="Run agents on your own computer, in the folders you choose."
+        >
+          <div className="actions">
+            <a className="btn primary" href={current}>{windows ? 'Download for Windows' : 'Download for Linux'}</a>
+            <ReleaseNotes />
+          </div>
+          <p className="meta-line">Version {release.version.replace(/^v/, '')} · {windows ? 'Windows x64 · Windows may show a warning the first time you install it' : 'Debian or Ubuntu x64 · Needs an unlocked desktop keyring'}</p>
+        </MarketingPageHead>
+      )
+    }
     return (
       <MarketingPageHead
         label="Desktop preview"
@@ -190,11 +206,14 @@ const previewNotes = `${RELEASES_URL}/tag/${previewTag}`
 
 function PlatformDownloads({ release }: { release: LatestReleaseInfo | null }) {
   const platform = useVisitorPlatform()
+  const current = Boolean(release?.windowsUrl && release.linuxUrl)
   return (
     <section className="sec">
       <div className="head">
         <h2 className="h2">Choose your download</h2>
-        <p className="lead">Windows and Linux previews support cloud workspaces. Install updates manually. Local agents and private threads are available on Mac.</p>
+        <p className="lead">{current
+          ? 'Run agents on your own computer and get updates automatically. Agents can also use your screen and other apps on Mac.'
+          : 'Windows and Linux previews support cloud workspaces. Install updates manually. Local agents and private threads are available on Mac.'}</p>
       </div>
       <div className="grid3 downloads">
         <div className="cell">
@@ -205,21 +224,21 @@ function PlatformDownloads({ release }: { release: LatestReleaseInfo | null }) {
           </div>
         </div>
         <div className="cell">
-          <h3 className="h3">Windows · Preview</h3>
+          <h3 className="h3">{current ? 'Windows' : 'Windows · Preview'}</h3>
           <p className="body">Windows x64. This installer is unsigned and may trigger a SmartScreen warning.</p>
           <div className="actions left">
-            <a className={platform === 'windows' ? 'btn primary' : 'btn ghost'} href={windowsDownload}>Download EXE</a>
+            <a className={platform === 'windows' ? 'btn primary' : 'btn ghost'} href={release?.windowsUrl ?? windowsDownload}>Download EXE</a>
           </div>
         </div>
         <div className="cell">
-          <h3 className="h3">Linux · Preview</h3>
+          <h3 className="h3">{current ? 'Linux' : 'Linux · Preview'}</h3>
           <p className="body">Debian or Ubuntu x64. Sign-in requires an unlocked desktop keyring.</p>
           <div className="actions left">
-            <a className={platform === 'linux' ? 'btn primary' : 'btn ghost'} href={linuxDownload}>Download DEB</a>
+            <a className={platform === 'linux' ? 'btn primary' : 'btn ghost'} href={release?.linuxUrl ?? linuxDownload}>Download DEB</a>
           </div>
         </div>
       </div>
-      <p className="meta-line"><a href={previewNotes}>Preview {previewVersion} · Installation, checksums and build provenance <ArrowUpRight className="i" /></a></p>
+      {current ? null : <p className="meta-line"><a href={previewNotes}>Preview {previewVersion} · Installation, checksums and build provenance <ArrowUpRight className="i" /></a></p>}
     </section>
   )
 }

@@ -57,6 +57,12 @@ publish:
   releaseType: release
 
 win:
+  extraResources:
+    - from: agent-host-bundle/runtime
+      to: agent-host
+      filter:
+        - '**/*'
+        - '!.bundle-stamp'
   target: nsis
   icon: resources/icon.png
   artifactName: Overlay-${version}-windows-${arch}.exe
@@ -66,6 +72,12 @@ nsis:
   allowElevation: false
   runAfterFinish: false
 linux:
+  extraResources:
+    - from: agent-host-bundle/runtime
+      to: agent-host
+      filter:
+        - '**/*'
+        - '!.bundle-stamp'
   target: deb
   executableName: overlay
   icon: resources/icon.png

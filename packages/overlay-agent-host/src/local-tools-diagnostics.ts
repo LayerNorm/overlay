@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { FilesystemGrant } from '@layernorm/overlay-agent-bridge-protocol'
+import { stopWindowsTree } from './local-shell.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { resolveLocalToolPath } from './local-tools-paths.js'
 
@@ -161,7 +162,8 @@ function runNode(node: string, args: string[], cwd: string, options: { environme
     let timedOut = false
     const kill = () => {
       try {
-        if (process.platform === 'win32' || child.pid === undefined) child.kill('SIGKILL')
+        if (child.pid === undefined) child.kill('SIGKILL')
+        else if (process.platform === 'win32') void stopWindowsTree(child.pid)
         else process.kill(-child.pid, 'SIGKILL')
       } catch { /* gone */ }
     }

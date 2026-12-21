@@ -51,6 +51,7 @@ import { diagnosticLine, DIAGNOSTICS_MAX_FILES } from './local-tools-diagnostics
 import { SEARCH_RESULT_DEFAULT, SEARCH_RESULT_MAX } from './local-tools-search.js'
 import type { TurnCheckpoint } from './private-threads-checkpoints.js'
 import { exploreTool } from './private-threads-explore.js'
+import { shellGuidance } from './local-shell.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { sha256 } from './local-tools-exec.js'
 
@@ -66,7 +67,7 @@ export function privateTurnTools(options: Parameters<typeof privateComputerTools
  * calls run in this process through the same LocalToolExecutor that serves synced threads on this computer.
  *
  * Screen control (screenshots and input) is macOS only, like the host's driver; the browser needs Chrome, Chromium,
- * Brave or Edge on macOS or Linux.
+ * Brave or Edge.
  */
 export function privateComputerTools(options: {
   executor: LocalToolExecutor
@@ -136,7 +137,7 @@ export function privateComputerTools(options: {
     computer_exec: tool({
       description:
         'Run a shell command on this computer, in the thread\'s folder unless cwd says otherwise. ' +
-        'Use for builds, scripts, tests, git and package installs. ' + COMMAND_OUTPUT_DESCRIPTION,
+        'Use for builds, scripts, tests, git and package installs. ' + (shellGuidance(platform) && `${shellGuidance(platform)} `) + COMMAND_OUTPUT_DESCRIPTION,
       inputSchema: z.object({
         command: z.string().min(1).max(100_000).describe('Full shell command to run'),
         cwd: z.string().max(4096).optional().describe('Absolute working directory for the command'),
@@ -279,7 +280,7 @@ export function privateComputerTools(options: {
     }),
   }
 
-  if (platform === 'darwin' || platform === 'linux') {
+  if (platform === 'darwin' || platform === 'linux' || platform === 'win32') {
     tools.computer_open_url = tool({
       description:
         'Open a URL in the browser on this computer, where the person can see it. ' +

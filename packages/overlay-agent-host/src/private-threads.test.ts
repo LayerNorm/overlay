@@ -420,8 +420,9 @@ test('computer tools follow the platform and the shared approval rules', async (
   const tools = (platform: NodeJS.Platform, approvalMode: 'ask' | 'auto' = 'ask') =>
     privateComputerTools({ executor, approvalMode, abortSignal: new AbortController().signal, platform })
   const base = ['computer_check', 'computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_search', 'computer_terminal', 'computer_view_image', 'computer_write_file', 'harness_wait']
-  assert.deepEqual(Object.keys(tools('win32')).sort(), base)
-  assert.deepEqual(Object.keys(tools('linux')).sort(), [...base, 'computer_browser', 'computer_open_url'].sort())
+  for (const platform of ['win32', 'linux'] as const) assert.deepEqual(Object.keys(tools(platform)).sort(), [...base, 'computer_browser', 'computer_open_url'].sort())
+  assert.match(tools('win32').computer_exec!.description as string, /PowerShell/)
+  assert.doesNotMatch(tools('linux').computer_exec!.description as string, /PowerShell/)
   assert.deepEqual(Object.keys(tools('darwin')).sort(),
     [...base, 'computer_browser', 'computer_input', 'computer_open_url', 'computer_screenshot', 'computer_ui'].sort())
   const asks = async (set: ReturnType<typeof tools>, name: string, input: unknown) => {

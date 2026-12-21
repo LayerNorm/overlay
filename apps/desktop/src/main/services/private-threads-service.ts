@@ -15,6 +15,7 @@ import {
 import { emitDesktopEvent } from './desktop-events'
 import { resolveEmbeddedHostRuntime } from './embedded-host-config'
 import { createLocalHelperEnvironment } from './security/local-helper-process'
+import { stopHostProcess } from './stop-host'
 import { safeStorageService } from './security/safe-storage-service'
 import { ensureLocalComputerWorkFolder } from './local-computer'
 import { LocalMcpStore, type LocalMcpInput, type LocalMcpLaunch } from './local-mcp-servers'
@@ -212,7 +213,7 @@ class PrivateThreadsService {
       }
     })
     this.ready.catch(() => {
-      if (this.child === child) { child.kill('SIGTERM'); this.child = null; this.ready = null }
+      if (this.child === child) { stopHostProcess(child, 'SIGTERM'); this.child = null; this.ready = null }
     })
     return this.ready
   }
@@ -503,7 +504,7 @@ class PrivateThreadsService {
     this.child = null
     this.ready = null
     if (child.connected) child.disconnect()
-    setTimeout(() => { if (child.exitCode === null) child.kill('SIGTERM') }, 3_000).unref()
+    setTimeout(() => { if (child.exitCode === null) stopHostProcess(child, 'SIGTERM') }, 3_000).unref()
   }
 }
 

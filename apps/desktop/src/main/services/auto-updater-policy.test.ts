@@ -8,6 +8,13 @@ describe('desktop updater version policy', () => {
     expect(isAllowedStableUpgrade('v1.2.3', 'v1.3.0')).toBe(true)
   })
 
+  it('moves a preview to a stable release of its version or later, never earlier', () => {
+    expect(isAllowedStableUpgrade('1.2.3-preview.1', '1.2.3')).toBe(true)
+    expect(isAllowedStableUpgrade('1.2.3-preview.1', '1.3.0')).toBe(true)
+    expect(isAllowedStableUpgrade('1.2.3-preview.1', '1.2.2')).toBe(false)
+    expect(isAllowedStableUpgrade('1.2.3-preview.1', '1.2.3-preview.2')).toBe(false)
+  })
+
   it('rejects replays, downgrades, prereleases, builds, and malformed values', () => {
     expect(isAllowedStableUpgrade('1.2.3', '1.2.3')).toBe(false)
     expect(isAllowedStableUpgrade('1.2.3', '1.2.2')).toBe(false)

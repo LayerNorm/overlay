@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localMcpEnvName, type LocalMcpServer } from "./local-mcp";
+import { isLocalPath } from "./local-paths";
 import {
   localModelProviders,
   localThreadSchemas,
@@ -10,6 +11,7 @@ import {
 } from "./local-threads";
 
 export * from "./local-threads";
+export { isLocalPath } from "./local-paths";
 export { localMcpEnvName, parseEnvironmentLines, splitCommandLine, type LocalMcpServer } from "./local-mcp";
 
 export const BRIDGE_VERSION = 1 as const;
@@ -53,7 +55,7 @@ export const capabilities = [
   "threadMoves",
   /**
    * `localFiles.open` opens a file or folder on this computer that a reply links to (`file://`). Folders and media or
-   * document files open in their app; anything else is shown in Finder, so a link can never run a program.
+   * document files open in their app; anything else is shown in its folder, so a link can never run a program.
    */
   "localFiles",
   "updates",
@@ -86,7 +88,7 @@ export const methodSchemas = {
     })
     .strict(),
   "localFiles.open": z
-    .object({ path: z.string().min(1).max(4096).refine((value) => value.startsWith("/")) })
+    .object({ path: z.string().min(1).max(4096).refine(isLocalPath) })
     .strict(),
   "window.setBadgeCount": z
     .object({ count: z.number().int().min(0).max(99999) })

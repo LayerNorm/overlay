@@ -122,7 +122,7 @@ export function DesktopSettings() {
           {can("notifications") ? (
             <DesktopRow
               title="Notifications"
-              description="If nothing appears, allow Overlay in System Settings → Notifications."
+              description="If nothing appears, allow Overlay notifications in your computer’s system settings."
               control={
                 <Button
                   variant="secondary"

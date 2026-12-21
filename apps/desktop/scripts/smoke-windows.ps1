@@ -15,8 +15,12 @@ try {
   if ($app.MainWindowTitle -notlike '*Overlay*') { throw 'No visible Overlay window' }
   $command = (Get-Item 'HKCU:\Software\Classes\overlay\shell\open\command').GetValue('')
   if (!$command.Contains($exe.FullName) -or !$command.Contains('"%1"')) { throw 'Missing Overlay protocol handler' }
-  bunx playwright test web-shell.e2e.ts
+  bunx playwright test web-shell.e2e.ts bridge.e2e.ts
   if ($LASTEXITCODE) { throw 'Sign-in smoke failed' }
 } finally {
   if (!$app.HasExited) { Stop-Process -Id $app.Id }
 }
+# The installed app, with the host it ships: a thread, a local MCP server and an import.
+$env:OVERLAY_DESKTOP_EXECUTABLE = $exe.FullName
+bunx playwright test this-computer.e2e.ts
+if ($LASTEXITCODE) { throw 'The installed app could not run threads on this computer' }

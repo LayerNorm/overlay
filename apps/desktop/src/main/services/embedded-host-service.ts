@@ -5,6 +5,7 @@ import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { emitDesktopEvent } from './desktop-events'
 import { serverProfileService } from './security/server-profile-service'
+import { stopHostProcess } from './stop-host'
 import { createLocalHelperEnvironment } from './security/local-helper-process'
 import {
   ENROLLMENT_CODE_PATTERN,
@@ -205,11 +206,11 @@ class EmbeddedHostService {
     }
     this.state = 'stopping'
     this.broadcast()
-    child.kill('SIGTERM')
+    stopHostProcess(child, 'SIGTERM')
     await new Promise<void>((resolve) => {
       this.stopTimer = setTimeout(() => {
         try {
-          child.kill('SIGKILL')
+          stopHostProcess(child, 'SIGKILL')
         } catch {
           // Already gone.
         }
@@ -234,7 +235,7 @@ class EmbeddedHostService {
     this.child = null
     if (child && child.exitCode === null && !child.killed) {
       try {
-        child.kill('SIGKILL')
+        stopHostProcess(child, 'SIGKILL')
       } catch {
         // Already gone.
       }

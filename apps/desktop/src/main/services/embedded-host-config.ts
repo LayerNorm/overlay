@@ -41,14 +41,15 @@ export function isValidServerOrigin(value: string): boolean {
 export function resolveEmbeddedHostRuntime(
   input: { packaged: boolean; resourcesPath: string; appPath: string },
   env: NodeJS.ProcessEnv = process.env,
-  exists: (path: string) => boolean = existsSync
+  exists: (path: string) => boolean = existsSync,
+  platform: NodeJS.Platform = process.platform
 ): EmbeddedHostRuntime | null {
   const directory = input.packaged
     ? join(input.resourcesPath, 'agent-host')
     : join(input.appPath, 'agent-host-bundle', 'runtime')
   const override = env.OVERLAY_DESKTOP_DEV_HOST_CLI?.trim()
   const runtime = {
-    nodePath: join(directory, 'node'),
+    nodePath: join(directory, platform === 'win32' ? 'node.exe' : 'node'),
     cliPath: !input.packaged && override && /^\/[^\0\n]+\/cli\.mjs$/.test(override) ? override : join(directory, HOST_CLI)
   }
   return exists(runtime.nodePath) && exists(runtime.cliPath) ? runtime : null

@@ -154,11 +154,11 @@ const LOCAL_COMPUTER_WATCH_MS = 10_000
 let localComputerWatch: NodeJS.Timeout | null = null
 
 /**
- * While Overlay is open and signed in, a Mac connected earlier always serves local tools:
+ * While Overlay is open and signed in, a computer connected earlier always serves local tools:
  * the saved host starts, and restarts if it exits, after sleep, or after a network change.
  */
 export async function resumeLocalComputer(): Promise<void> {
-  if (process.platform !== 'darwin' || localComputerStoppedByUser) return
+  if (localComputerStoppedByUser) return
   if (!embeddedHostService.savedLocalToolsConfig()) return
   const state = embeddedHostService.getStatus().state
   if (state === 'running' || state === 'starting' || state === 'stopping') return
@@ -172,7 +172,7 @@ export async function resumeLocalComputer(): Promise<void> {
 
 /** Starts the host now and keeps checking it while the app runs. */
 export function watchLocalComputer(): void {
-  if (process.platform !== 'darwin' || localComputerWatch) return
+  if (localComputerWatch) return
   void resumeLocalComputer()
   localComputerWatch = setInterval(() => void resumeLocalComputer(), LOCAL_COMPUTER_WATCH_MS)
   localComputerWatch.unref()
@@ -188,9 +188,10 @@ export function initializeUpdates(): void {
   if (!app.isPackaged || !supportsCapability(process.platform, 'updates')) return
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = false
-  autoUpdater.allowDowngrade = false
   autoUpdater.allowPrerelease = false
   autoUpdater.channel = 'latest'
+  // Setting the channel turns downgrades on, so this comes after it.
+  autoUpdater.allowDowngrade = false
   autoUpdater.on('checking-for-update', () => updateStatus({ state: 'checking' }))
   autoUpdater.on('update-not-available', () => updateStatus({ state: 'current' }))
   autoUpdater.on('update-available', (info) => {
@@ -225,18 +226,15 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
       (capability) =>
         supportsCapability(process.platform, capability) &&
         (capability !== 'diagnostics' || Boolean(process.env.SENTRY_DSN)) &&
-        (capability !== 'localComputer' || process.platform === 'darwin') &&
-        (capability !== 'localFiles' || process.platform === 'darwin') &&
-        (capability !== 'localThreads' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
-        (capability !== 'localSetup' || process.platform === 'darwin') &&
+        (capability !== 'localThreads' || privateThreadsService.isSupported()) &&
         (capability !== 'chromeLocal' || Boolean(chromeLocal)) &&
-        (capability !== 'localMcp' || (process.platform === 'darwin' && privateThreadsService.supportsLocalMcp())) &&
-        (capability !== 'localThreadPages' || (process.platform === 'darwin' && privateThreadsService.supportsPages())) &&
-        (capability !== 'modelRelay' || (process.platform === 'darwin' && privateThreadsService.isSupported())) &&
-        (capability !== 'threadQuestions' || (process.platform === 'darwin' && privateThreadsService.supportsQuestions())) &&
-        (capability !== 'threadUndo' || (process.platform === 'darwin' && privateThreadsService.supportsUndo())) &&
-        (capability !== 'threadComposer' || (process.platform === 'darwin' && privateThreadsService.supportsComposer())) &&
-        (capability !== 'threadMoves' || (process.platform === 'darwin' && privateThreadsService.supportsMoves()))
+        (capability !== 'localMcp' || privateThreadsService.supportsLocalMcp()) &&
+        (capability !== 'localThreadPages' || privateThreadsService.supportsPages()) &&
+        (capability !== 'modelRelay' || privateThreadsService.isSupported()) &&
+        (capability !== 'threadQuestions' || privateThreadsService.supportsQuestions()) &&
+        (capability !== 'threadUndo' || privateThreadsService.supportsUndo()) &&
+        (capability !== 'threadComposer' || privateThreadsService.supportsComposer()) &&
+        (capability !== 'threadMoves' || privateThreadsService.supportsMoves())
     )
   }),
   'window.openDataFolder': async () => {
@@ -302,7 +300,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         notification.close()
         reject(
           new Error(
-            'Could not show the notification. Check notification permissions in System Settings.'
+            'Could not show the notification. Check notification permissions in your system settings.'
           )
         )
       }, 5000)
@@ -313,7 +311,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
       notification.once('failed', () => {
         clearTimeout(timer)
         deliveredNotifications.delete(notification)
-        reject(new Error('Allow Overlay notifications in System Settings to receive alerts.'))
+        reject(new Error('Allow Overlay notifications in your system settings to receive alerts.'))
       })
       notification.show()
     })
@@ -321,7 +319,6 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'agentHost.status': () => embeddedHostService.getStatus(),
   'agentHost.start': async ({ enrollmentCode }) => {
     await authenticated()
-    if (process.platform !== 'darwin') throw new Error('Working on this computer is available on macOS only.')
     // The host needs somewhere to run before any folder is chosen.
     ensureLocalComputerWorkFolder()
     localComputerStoppedByUser = false

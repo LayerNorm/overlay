@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { joinLocalPath } from '@/shared/agents/local-paths'
 import { createHash } from 'node:crypto'
 import { toCanonicalNoteMarkdown } from '@overlay/app-core/note-markdown'
 import { isExcludedWorkPath, workDirectoryName } from '@/shared/agents/thread-work'
@@ -18,6 +19,8 @@ import type { FolderCopyEntry, FolderCopyRecord, ThreadWorkRepository } from './
 export type WorkMachine = {
   target: 'cloud' | 'mac'
   environmentId?: string
+  /** A Windows computer runs PowerShell scripts; every other one runs POSIX sh. */
+  windows?: boolean
   /** Copies of Overlay folders go in folders inside this one. */
   base: string
   maxFileBytes: number
@@ -140,7 +143,7 @@ export async function copyFolderIn(args: {
   directoryName: string
 }): Promise<CopyInResult> {
   const { repository, files, machine, run, folder } = args
-  const root = join(machine.base, args.directoryName)
+  const root = joinLocalPath(machine.base, args.directoryName)
   const copyId = `${run.agentRunId}:${folder.fileId}`
   const base = { folderId: folder.fileId, folderName: folder.name, root }
   const started = await repository.startCopy({
@@ -156,20 +159,19 @@ export async function copyFolderIn(args: {
     const subtree = await repository.subtree({ userId: run.userId, workspaceId: run.workspaceId, folderId: folder.fileId })
     if (subtree.truncated) throw new Error('The folder has more than 2,000 files and folders. Choose a smaller folder.')
     const plan = planFolderCopy(subtree.rows, folder.fileId, machine)
-    const directories = plan.folders.map(entry => join(root, entry.path))
+    const directories = plan.folders.map(entry => joinLocalPath(root, entry.path))
     // Start from an empty folder, so files left by an earlier run are never mistaken for the agent's new files.
     if (!args.directoryName || args.directoryName.includes('/') || args.directoryName.startsWith('.')) {
       throw new Error('The folder name can\'t be used on the computer.')
     }
-    const prepare = `rm -rf -- ${quote(root)} && mkdir -p -- ${directories.map(quote).join(' ')}`
-    const prepared = await machine.run(prepare)
+    const prepared = await machine.run(emptyFolderScript(root, directories, machine.windows))
     if (prepared.exitCode !== 0) throw new Error(`Couldn't create the folder on the computer: ${prepared.stderr.trim().slice(0, 300)}`)
     const entries: FolderCopyEntry[] = []
     const skipped = [...plan.skipped]
     await inBatches(plan.files, 6, async (file) => {
       const contents = await readOverlayFile(files, run, file).catch((_error) => null)
       if (!contents) { skipped.push(file.path); return }
-      await machine.write([{ path: join(root, file.path), contents }])
+      await machine.write([{ path: joinLocalPath(root, file.path), contents }])
       entries.push({ path: file.path, fileId: file.fileId, parentId: file.parentId, kind: file.kind, updatedAt: file.updatedAt, sha256: sha256(contents) })
     })
     await repository.updateCopy({ copyId, status: 'copied', entries, folders: plan.folders, skipped })
@@ -181,9 +183,61 @@ export async function copyFolderIn(args: {
   }
 }
 
+const psQuote = (value: string) => `'${value.replaceAll("'", "''")}'`
+const psCreate = (paths: string[]) => paths.map(path => `[void][IO.Directory]::CreateDirectory(${psQuote(path)})`)
+
+/** Makes `root` an empty folder with these folders in it. */
+export function emptyFolderScript(root: string, directories: string[], windows = false): string {
+  if (!windows) return `rm -rf -- ${quote(root)} && ${makeFoldersScript(directories)}`
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `if (Test-Path -LiteralPath ${psQuote(root)}) { Remove-Item -LiteralPath ${psQuote(root)} -Recurse -Force }`,
+    ...psCreate(directories),
+  ].join('\n')
+}
+
+export function makeFoldersScript(directories: string[], windows = false): string {
+  return windows ? ["$ErrorActionPreference = 'Stop'", ...psCreate(directories)].join('\n') : `mkdir -p -- ${directories.map(quote).join(' ')}`
+}
+
+/** Makes a new folder with the first free name (`Work`, `Work 2`, …) and prints its path. */
+export function newFolderScript(wanted: string, windows = false): string {
+  if (!windows) return `d=${quote(wanted)}; n=1; while [ -e "$d" ]; do n=$((n+1)); d=${quote(wanted)}" $n"; done; mkdir -p -- "$d" && printf '%s' "$d"`
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$wanted = ${psQuote(wanted)}; $path = $wanted; $n = 1`,
+    'while (Test-Path -LiteralPath $path) { $n++; $path = "$wanted $n" }',
+    '[void][IO.Directory]::CreateDirectory($path)',
+    '[Console]::Out.Write($path)',
+  ].join('\n')
+}
+
+const LISTING_END = '__overlay_listing_end__'
+const LISTING_SKIPPED = ['node_modules', '.git', '.next', '.turbo', '.venv', 'venv', '__pycache__', '.cache', 'dist', 'build']
+
+/** Like the sh listing: one `size, SHA-256, path` line per file with `/` separators, never following links. */
+function windowsListingScript(): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    `$skipped = @(${LISTING_SKIPPED.map(psQuote).join(', ')})`,
+    'function Show-Files([string]$folder, [string]$prefix) {',
+    '  foreach ($item in Get-ChildItem -LiteralPath $folder -Force) {',
+    // OneDrive marks its files as reparse points too, so only real links are left out.
+    "    if ($item.LinkType -eq 'SymbolicLink' -or $item.LinkType -eq 'Junction' -or $skipped -ccontains $item.Name) { continue }",
+    '    if ($item.PSIsContainer) { Show-Files $item.FullName ($prefix + $item.Name + "/"); continue }',
+    '    $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()',
+    '    [Console]::Out.Write("$($item.Length)`t$hash`t$prefix$($item.Name)`n")',
+    '  }',
+    '}',
+    "Show-Files (Get-Location).ProviderPath ''",
+    `[Console]::Out.Write("${LISTING_END}\`n")`,
+  ].join('\n')
+}
+
 /** Lists every file under the copy with its size and SHA-256, skipping dependency and secret folders. */
-export function listingScript(): string {
-  const pruned = ['node_modules', '.git', '.next', '.turbo', '.venv', 'venv', '__pycache__', '.cache', 'dist', 'build']
+export function listingScript(windows = false): string {
+  if (windows) return windowsListingScript()
+  const pruned = LISTING_SKIPPED
     .map(name => `-name ${quote(name)}`).join(' -o ')
   return [
     'if command -v sha256sum >/dev/null 2>&1; then H="sha256sum"; else H="shasum -a 256"; fi',
@@ -195,8 +249,6 @@ export function listingScript(): string {
     `printf '%s\\n' ${LISTING_END}`,
   ].join('\n')
 }
-
-const LISTING_END = '__overlay_listing_end__'
 
 /** True only when the listing arrived in full. An incomplete listing must never be read as files being deleted. */
 export function isCompleteListing({ stdout, truncated }: { stdout: string; truncated?: boolean }): boolean {
@@ -337,7 +389,7 @@ async function ensureFolder(context: SaveContext, directory: string): Promise<st
 }
 
 async function readCopied(context: SaveContext, path: string): Promise<Uint8Array | null> {
-  const bytes = await context.machine.read(join(context.copy.root, path))
+  const bytes = await context.machine.read(joinLocalPath(context.copy.root, path))
   if (!bytes) context.summary.failed.push({ path, reason: 'The file couldn’t be read on the computer.' })
   return bytes
 }
@@ -428,7 +480,7 @@ export async function saveFolderBack(args: {
     handled: { count: 0 },
   }
   try {
-    const listed = await machine.run(listingScript(), copy.root)
+    const listed = await machine.run(listingScript(machine.windows), copy.root)
     if (listed.exitCode !== 0) throw new Error(`Couldn't read the folder on the computer: ${listed.stderr.trim().slice(0, 300)}`)
     const changes = diffFolderCopy(copy.entries, parseListing(listed.stdout))
     for (const { entry, size } of changes.changed) await saveChanged(context, entry, size)

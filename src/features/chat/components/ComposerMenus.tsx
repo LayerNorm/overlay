@@ -1,5 +1,6 @@
 'use client'
 
+import { isWindowsPath } from '@/shared/agents/local-paths'
 import { createContext, use, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import {
   AtSign, Brain, Check, ChevronDown, Cloud, Folder, FolderPlus, Github, Info, Laptop, Paperclip, Plus, Settings,
@@ -186,7 +187,7 @@ export function RunsOnMenu({ label, local, disabled, computerName, canRunHere, h
 
 /** Where a folder is, in a word or two, and its full path for the tooltip. */
 export function folderPlace(folder: { source: string; path?: string; repository?: string; name?: string }) {
-  if (folder.source === 'mac') return { note: folder.path?.split('/').filter(Boolean).at(-2), path: folder.path }
+  if (folder.source === 'mac') return { note: folder.path?.split(isWindowsPath(folder.path) ? /[\\/]/ : '/').filter(Boolean).at(-2), path: folder.path }
   if (folder.source === 'github') return { note: folder.repository?.split('/')[0], path: folder.repository }
   return { note: 'Overlay Files', path: folder.name }
 }

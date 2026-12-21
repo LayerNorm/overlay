@@ -85,7 +85,7 @@ else {
     registerDesktopRuntime()
     createMain()
     initializeUpdates()
-    // While Overlay is open, a Mac connected earlier keeps its local-tools host running.
+    // While Overlay is open, a computer connected earlier keeps its local-tools host running.
     watchLocalComputer()
     app.on('activate', () => {
       createMain().show()

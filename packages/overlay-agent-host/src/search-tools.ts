@@ -105,7 +105,7 @@ async function installed(directory: string, archives: SearchToolArchive[]): Prom
   const verified = await readFile(join(directory, '.verified'), 'utf8').catch(() => null)
   if (verified !== marker(archives)) return false
   for (const archive of archives) {
-    try { await access(join(directory, archive.tool), constants.X_OK) } catch { return false }
+    try { await access(join(directory, archive.binary), constants.X_OK) } catch { return false }
   }
   return true
 }
@@ -117,13 +117,15 @@ async function unpack(archive: SearchToolArchive, work: string, fetcher: typeof 
   if (bytes.length > MAX_ARCHIVE_BYTES) throw new Error(`The ${archive.tool} download is larger than expected.`)
   const digest = createHash('sha256').update(bytes).digest('hex')
   if (digest !== archive.sha256) throw new Error(`The ${archive.tool} download doesn't match its pinned checksum.`)
-  const file = join(work, `${archive.tool}.tar.gz`)
+  const file = join(work, `${archive.tool}.archive`)
   await writeFile(file, bytes, { mode: 0o600 })
   // Only the binary and its licenses are taken out of the archive.
-  const members = [archive.tool, ...archive.licenses].map(name => `${archive.folder}/${name}`)
-  await run('tar', ['-xzf', file, '-C', work, ...members], { timeout: 30_000 })
-  const binary = join(work, 'out', archive.tool)
-  await copyFile(join(work, archive.folder, archive.tool), binary)
+  const members = [archive.binary, ...archive.licenses].map(name => `${archive.folder}/${name}`)
+  // Windows' own tar reads zip files; another one first on PATH, such as Git's, doesn't.
+  const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  await run(tar, ['-xf', file, '-C', work, ...members], { timeout: 30_000 })
+  const binary = join(work, 'out', archive.binary)
+  await copyFile(join(work, archive.folder, archive.binary), binary)
   await chmod(binary, 0o755)
   await mkdir(join(work, 'out', 'licenses', archive.tool), { recursive: true })
   for (const license of archive.licenses) {

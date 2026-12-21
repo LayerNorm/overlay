@@ -11,7 +11,7 @@ import {
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { withKeyedLock } from './keyed-lock.js'
 import { LocalToolFailure } from './local-tools-errors.js'
-import { localShell } from './local-tools-exec.js'
+import { posixShell, shellCommand, stopWindowsTree } from './local-shell.js'
 import { resolveLocalWorkingDirectory } from './local-tools-paths.js'
 import { groupStartTimes, processIdentity, type ProcessIdentity } from './process-identity.js'
 
@@ -34,6 +34,8 @@ export function localTerminalsRoot(stateDirectory: string): string {
 
 export class LocalTerminals {
   private starting: Promise<unknown> = Promise.resolve()
+  /** Windows sessions this process started and that haven't saved their exit code yet. They end with this process. */
+  private readonly windowsSessions = new Set<string>()
 
   /** `environment` gives each started command its environment; stopping and reading sessions needs none. */
   constructor(private readonly root: string, private readonly environment: () => Promise<NodeJS.ProcessEnv> = async () => process.env) {}
@@ -58,12 +60,14 @@ export class LocalTerminals {
     return value
   }
 
-  private static groupRunning(pid: number): boolean {
+  private alive(directory: string, pid: number): boolean {
+    // A process number is reused quickly on Windows, so only sessions this process started count.
+    if (process.platform === 'win32') return this.windowsSessions.has(directory)
     try { process.kill(-pid, 0); return true } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM' }
   }
 
   private async running(directory: string, pid: number): Promise<boolean> {
-    return await this.exitCode(directory) === null && LocalTerminals.groupRunning(pid)
+    return await this.exitCode(directory) === null && this.alive(directory, pid)
   }
 
   private async ids(): Promise<string[]> {
@@ -94,8 +98,8 @@ export class LocalTerminals {
       await writeFile(join(directory, 'started_at'), String(Date.now() / 1000), { mode: 0o600 })
       await writeFile(join(directory, 'command'), command, { mode: 0o600 })
       const output = await open(join(directory, 'out.log'), 'a', 0o600)
-      const shell = localShell()
-      const wrapper = `${shell.command} -l -c "$1"; status=$?; printf "%s\\n" "$status" > "$2/exit.tmp" && mv "$2/exit.tmp" "$2/exit"`
+      const wrapper = `${posixShell()} -l -c "$1"; status=$?; printf "%s\\n" "$status" > "$2/exit.tmp" && mv "$2/exit.tmp" "$2/exit"`
+      if (process.platform === 'win32') return await this.startWindows({ id, directory, command, cwd, output })
       let input: Awaited<ReturnType<typeof open>> | undefined
       try {
         if (interactive) {
@@ -124,6 +128,33 @@ export class LocalTerminals {
     })
     this.starting = work.catch(() => undefined)
     return await work
+  }
+
+  /** The host saves the exit code itself on Windows, because the session is its own child and ends with it. */
+  private async startWindows({ id, directory, command, cwd, output }: {
+    id: string; directory: string; command: string; cwd: string; output: Awaited<ReturnType<typeof open>>
+  }): Promise<Record<string, unknown>> {
+    try {
+      const shell = await shellCommand(command, await this.environment())
+      const child = spawn(shell.command, shell.args, {
+        cwd, stdio: ['ignore', output.fd, output.fd], env: shell.environment, windowsHide: true,
+      })
+      const pid = await new Promise<number>((resolvePromise, reject) => {
+        child.once('error', reject)
+        child.once('spawn', () => resolvePromise(child.pid!))
+      })
+      this.windowsSessions.add(directory)
+      child.once('exit', (code) => {
+        void writeFile(join(directory, 'exit'), `${code ?? 1}\n`).catch(() => undefined).finally(() => this.windowsSessions.delete(directory))
+      })
+      child.unref()
+      await writeFile(join(directory, 'pid'), String(pid))
+      return { id, pid }
+    } catch (_error) {
+      await output.close()
+      await rm(directory, { recursive: true, force: true })
+      throw new LocalToolFailure('terminal_start_failed', 'The terminal command could not be started.')
+    } finally { await output.close().catch(() => undefined) }
   }
 
   async read(request: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -221,13 +252,14 @@ export class LocalTerminals {
     if (typeof requested !== 'string' || !(order as readonly string[]).includes(requested)) throw new LocalToolFailure('invalid_input', 'signal must be INT, TERM, or KILL.')
     let last = requested as (typeof order)[number]
     for (const name of order.slice(order.indexOf(last))) {
-      if (!LocalTerminals.groupRunning(pid)) break
+      if (!this.alive(directory, pid)) break
       last = name
-      try { process.kill(-pid, `SIG${name}`) } catch (_error) { break }
+      if (process.platform === 'win32') await stopWindowsTree(pid)
+      else try { process.kill(-pid, `SIG${name}`) } catch (_error) { break }
       const deadline = Date.now() + CANCEL_WAIT_MS
-      while (Date.now() < deadline && LocalTerminals.groupRunning(pid)) await new Promise((resolvePromise) => setTimeout(resolvePromise, 25))
+      while (Date.now() < deadline && this.alive(directory, pid)) await new Promise((resolvePromise) => setTimeout(resolvePromise, 25))
     }
-    const running = LocalTerminals.groupRunning(pid)
+    const running = this.alive(directory, pid)
     let exitCode = await this.exitCode(directory)
     if (!running && exitCode === null) {
       exitCode = 128 + ({ INT: 2, TERM: 15, KILL: 9 } as const)[last]
@@ -262,7 +294,8 @@ export class LocalTerminals {
    */
   private async stillOwned(id: string, named: boolean): Promise<boolean> {
     const { directory, pid } = await this.load(id)
-    if (!LocalTerminals.groupRunning(pid)) return false
+    if (!this.alive(directory, pid)) return false
+    if (process.platform === 'win32') return true
     const saved = await readFile(join(directory, 'identity'), 'utf8').then(text => JSON.parse(text) as ProcessIdentity).catch(() => null)
     const current = await processIdentity(pid)
     if (saved?.boot && current.boot && saved.boot !== current.boot) return false

@@ -64,13 +64,9 @@ test('the actual sandboxed preload exposes a versioned bridge and no Node or leg
   }))
   expect(result.info.bridgeVersion).toBe(1)
   expect(result.info.platform).toBe(process.platform)
-  if (isMac) {
-    expect(result.info.capabilities).toContain('agentHost')
-  } else {
-    const expected = ['auth', 'authSignUp', 'notifications', 'window']
-    if (process.env.SENTRY_DSN) expected.push('diagnostics')
-    expect([...result.info.capabilities].sort()).toEqual(expected.sort())
-  }
+  for (const capability of ['agentHost', 'localComputer', 'localSetup', 'updates'] as const)
+    expect(result.info.capabilities).toContain(capability)
+  expect(result.info.capabilities.includes('capture')).toBe(isMac)
   expect(result.node).toBe('undefined')
   expect(result.legacy).toBe(false)
   const child = page.frames().find((frame) => frame !== page.mainFrame())!
@@ -97,14 +93,11 @@ test('unknown methods and invalid native arguments are rejected in the main proc
   })
   expect(failures).toEqual([true, true, true])
 })
-test('cloud previews accept badge updates and reject Mac-only bridge calls', async () => {
-  test.skip(isMac, 'Cloud preview restrictions apply to Windows and Linux')
+test('Windows and Linux refuse the Mac-only bridge calls', async () => {
+  test.skip(isMac, 'These calls exist on macOS')
   await page.evaluate(() => window.overlayDesktop.call('window.setBadgeCount', { count: 0 }))
-  for (const method of ['agentHost.status', 'localComputer.status', 'localMcp.list'] as const) {
-    await expect(
-      page.evaluate((name) => window.overlayDesktop.call(name, undefined), method)
-    ).rejects.toThrow('Unsupported desktop capability.')
-  }
+  await expect(page.evaluate(() => window.overlayDesktop.call('capture.screenshot', {}))).rejects.toThrow('Unsupported desktop capability.')
+  await expect(page.evaluate(() => window.overlayDesktop.call('localComputer.requestPermission', { permission: 'accessibility' }))).rejects.toThrow('Unsupported desktop capability.')
 })
 test('offline fallback has no bridge and retries the pinned server', async () => {
   const port = (server.address() as { port: number }).port

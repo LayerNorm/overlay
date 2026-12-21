@@ -2,18 +2,25 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FileServiceError } from '@/server/files/FileServiceErrors'
 import type { FolderCopyRecord, FolderSubtree, ThreadWorkRepository } from './ConvexThreadWorkRepository'
 import {
-  copyFolderIn, diffFolderCopy, isCompleteListing, listingScript, parseListing, planFolderCopy, saveFolderBack,
+  copyFolderIn, diffFolderCopy, emptyFolderScript, isCompleteListing, listingScript, makeFoldersScript, newFolderScript, parseListing, planFolderCopy, saveFolderBack,
   type FolderFiles, type WorkMachine,
 } from './folder-copy'
 
 const encoder = new TextEncoder()
 const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+/** Runs a script the way a connected computer does: PowerShell on Windows, sh elsewhere. */
+const windows = process.platform === 'win32'
+function runScript(script: string, cwd: string): string {
+  return windows
+    ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false\n$ProgressPreference = 'SilentlyContinue'\n${script}`, 'utf16le').toString('base64')], { cwd, encoding: 'utf8' })
+    : execFileSync('sh', ['-c', script], { cwd, encoding: 'utf8' })
+}
 const limits = { maxFileBytes: 1_000, maxTotalBytes: 5_000, maxFiles: 50 }
 
 test('the listing script reports size, hash and path, and skips dependency folders', () => {
@@ -24,7 +31,7 @@ test('the listing script reports size, hash and path, and skips dependency folde
     writeFileSync(join(root, 'notes', 'Launch FAQ.md'), '# FAQ\n')
     writeFileSync(join(root, 'node_modules', 'x', 'index.js'), 'ignored')
     writeFileSync(join(root, 'with space.txt'), 'hi')
-    const stdout = execFileSync('sh', ['-c', listingScript()], { cwd: root, encoding: 'utf8' })
+    const stdout = runScript(listingScript(windows), root)
     const listing = parseListing(stdout)
     assert.deepEqual([...listing.keys()].sort(), ['notes/Launch FAQ.md', 'with space.txt'])
     assert.deepEqual(listing.get('notes/Launch FAQ.md'), { size: 6, sha256: sha('# FAQ\n') })
@@ -36,6 +43,24 @@ test('the listing script reports size, hash and path, and skips dependency folde
     assert.ok(![...parseListing(cut).keys()].some(path => path.startsWith('with')))
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('the folder scripts empty a copy, make folders and pick a free name', () => {
+  const base = mkdtempSync(join(tmpdir(), "overlay-folders-it's-"))
+  try {
+    const root = join(base, 'Client [A] été')
+    mkdirSync(root)
+    writeFileSync(join(root, 'old.txt'), 'old')
+    runScript(emptyFolderScript(root, [root, join(root, 'notes')], windows), base)
+    assert.equal(existsSync(join(root, 'old.txt')), false)
+    assert.equal(existsSync(join(root, 'notes')), true)
+    assert.equal(runScript(newFolderScript(root, windows), base).trim(), `${root} 2`)
+    assert.equal(existsSync(`${root} 2`), true)
+    runScript(makeFoldersScript([join(root, 'a', 'b')], windows), base)
+    assert.equal(existsSync(join(root, 'a', 'b')), true)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
   }
 })
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button, Input, Textarea } from "@overlay/ui/primitives";
 import { SettingsGroup } from "@overlay/modules-react/settings";
 import { parseEnvironmentLines, splitCommandLine, type DesktopBridge, type LocalMcpServer } from "@overlay/desktop-bridge";
+import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
 import { DesktopRow, DesktopSection } from "./DesktopSettingsParts";
 
 /**
@@ -107,6 +108,7 @@ function AddServerForm({ bridge, onCancel, onSaved }: {
   onCancel(): void;
   onSaved(servers: LocalMcpServer[]): void;
 }) {
+  const windows = useDesktopBridge()?.info.platform === "win32";
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [env, setEnv] = useState("");
@@ -116,7 +118,7 @@ function AddServerForm({ bridge, onCancel, onSaved }: {
   const save = async () => {
     setError("");
     try {
-      const [program, ...args] = splitCommandLine(command.trim());
+      const [program, ...args] = splitCommandLine(command.trim(), windows);
       if (!program) throw new Error("Enter the command that starts the server.");
       setBusy(true);
       const { servers } = await bridge.call("localMcp.add", {

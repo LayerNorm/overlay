@@ -47,14 +47,19 @@ describe('embedded-host-config', () => {
   const locations = { resourcesPath: '/Applications/Overlay.app/Contents/Resources', appPath: '/repo' }
 
   it('runs the host and Node.js that ship inside a packaged app', () => {
-    expect(resolveEmbeddedHostRuntime({ packaged: true, ...locations }, { PATH: '' }, () => true)).toEqual({
+    expect(resolveEmbeddedHostRuntime({ packaged: true, ...locations }, { PATH: '' }, () => true, 'darwin')).toEqual({
       nodePath: join(locations.resourcesPath, 'agent-host', 'node'),
       cliPath: join(locations.resourcesPath, 'agent-host', cli)
     })
   })
 
+  it('runs node.exe on Windows', () => {
+    const runtime = resolveEmbeddedHostRuntime({ packaged: true, ...locations }, {}, () => true, 'win32')
+    expect(runtime?.nodePath).toBe(join(locations.resourcesPath, 'agent-host', 'node.exe'))
+  })
+
   it('uses the built bundle in a checkout', () => {
-    expect(resolveEmbeddedHostRuntime({ packaged: false, ...locations }, {}, () => true)).toEqual({
+    expect(resolveEmbeddedHostRuntime({ packaged: false, ...locations }, {}, () => true, 'darwin')).toEqual({
       nodePath: join(locations.appPath, 'agent-host-bundle', 'runtime', 'node'),
       cliPath: join(locations.appPath, 'agent-host-bundle', 'runtime', cli)
     })

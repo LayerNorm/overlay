@@ -36,8 +36,8 @@ function call(request: LocalToolRequest, overrides: Partial<LocalToolCall> = {})
   })
 }
 
-// Local tools are Mac-first. These tests use a POSIX shell (pwd, LF output); Windows shells are not supported yet.
-const posixShellOnly = process.platform === 'win32' ? 'POSIX shell tests; Windows local tools are not supported yet' : false
+// These use a POSIX shell (pwd, LF output). `local-windows.test.ts` covers Windows PowerShell.
+const posixShellOnly = process.platform === 'win32' ? 'POSIX shell tests' : false
 
 test('paths resolve against the first root and cannot leave the approved folders, including through a symlink', async () => {
   const f = await fixture()

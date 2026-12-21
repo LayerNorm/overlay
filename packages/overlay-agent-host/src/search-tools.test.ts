@@ -42,12 +42,13 @@ function fakePins(files: Map<string, Buffer>) {
   return searchToolArchives('linux-x64').map(archive => ({ ...archive, sha256: createHash('sha256').update(files.get(archive.url)!).digest('hex') }))
 }
 
-test('pins cover macOS and Linux on both architectures, and nothing else', () => {
+test('pins cover macOS and Linux on both architectures, and Windows on x64', () => {
   assert.equal(searchToolTarget('darwin', 'arm64'), 'darwin-arm64')
   assert.equal(searchToolTarget('linux', 'x64'), 'linux-x64')
-  assert.equal(searchToolTarget('win32', 'x64'), null)
+  assert.equal(searchToolTarget('win32', 'x64'), 'win32-x64')
+  assert.equal(searchToolTarget('win32', 'arm64'), null)
   assert.equal(searchToolTarget('linux', 'ia32'), null)
-  for (const target of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64'] as const) {
+  for (const target of ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'] as const) {
     const archives = searchToolArchives(target)
     assert.deepEqual(archives.map(archive => archive.tool), ['rg', 'fd'])
     for (const archive of archives) {

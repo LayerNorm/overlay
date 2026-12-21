@@ -126,6 +126,7 @@ test('a typed command line splits like a shell would, without running one', () =
     ['npx', '-y', '@modelcontextprotocol/server-filesystem', '/Users/me/My Files'])
   assert.deepEqual(splitCommandLine(`uvx  mcp-server --name='a b' --x=\\"q\\" ""`), ['uvx', 'mcp-server', '--name=a b', '--x="q"', ''])
   assert.deepEqual(splitCommandLine('echo $HOME | cat'), ['echo', '$HOME', '|', 'cat'])
+  assert.deepEqual(splitCommandLine('C:\\tools\\run.cmd --dir "C:\\My Files" --say \\"hi\\"', true), ['C:\\tools\\run.cmd', '--dir', 'C:\\My Files', '--say', '"hi"'])
   assert.throws(() => splitCommandLine('npx "unclosed'), /not closed/)
 })
 
@@ -143,4 +144,10 @@ test('a private turn can say that its page shows questions', () => {
   assert.equal(schema.safeParse(turn).success, true)
   assert.equal(schema.safeParse({ ...turn, questions: true }).success, true)
   assert.equal(schema.safeParse({ ...turn, questions: 'yes' }).success, false)
+})
+
+test('folders and files need a full path on this computer, never a network path', () => {
+  const open = methodSchemas['localFiles.open']
+  for (const path of ['/Users/me/a.md', 'C:\\Users\\me\\a.md', 'd:/a.md']) assert.equal(open.safeParse({ path }).success, true, path)
+  for (const path of ['a.md', '//server/a.md', '\\\\server\\a.md', '/\\server\\a.md', 'file:///a.md']) assert.equal(open.safeParse({ path }).success, false, path)
 })

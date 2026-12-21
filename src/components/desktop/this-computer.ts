@@ -1,5 +1,6 @@
 import type { DesktopBridge, LocalComputerStatus } from '@overlay/desktop-bridge'
 import type { AgentEnvironmentResource, AgentEnvironmentsClient } from '@overlay/api-client'
+import { isInsideLocalPath, localPathName, trimLocalPath } from '@/shared/agents/local-paths'
 
 /**
  * The computer the desktop app is open on, as a place agent threads can run (internal/develop/thread-folders.md).
@@ -38,7 +39,7 @@ export function chosenFolders(roots: string[], workFolder: string | null | undef
 }
 
 export function folderName(path: string): string {
-  return path.split('/').filter(Boolean).pop() ?? path
+  return localPathName(path)
 }
 
 async function findEnvironment(deps: ThisComputerDeps, environmentId: string): Promise<AgentEnvironmentResource | null> {
@@ -95,7 +96,7 @@ export async function ensureThisComputer(deps: ThisComputerDeps, status?: LocalC
 export async function chooseThisComputerFolder(deps: ThisComputerDeps): Promise<{ environment: AgentEnvironmentResource; path: string } | null> {
   const picked = await deps.call('localComputer.chooseFolder', undefined)
   if (!picked) return null
-  const path = picked.path.replace(/\/+$/, '') || '/'
+  const path = trimLocalPath(picked.path)
   const status = await deps.call('localComputer.status', undefined)
   const environment = await ensureThisComputer(deps, status)
   const roots = approvedRoots(environment)
@@ -109,7 +110,7 @@ export async function chooseThisComputerFolder(deps: ThisComputerDeps): Promise<
 /** True when agents may already reach `path` on this computer: it is an approved folder or inside one. */
 export function folderApproved(environment: Pick<AgentEnvironmentResource, 'filesystemGrant'>, path: string): boolean {
   if (environment.filesystemGrant?.mode === 'all_user_files') return true
-  return approvedRoots(environment).some((root) => path === root || path.startsWith(`${root.replace(/\/+$/, '')}/`))
+  return approvedRoots(environment).some((root) => isInsideLocalPath(root, path))
 }
 
 /**

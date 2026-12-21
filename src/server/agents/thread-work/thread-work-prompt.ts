@@ -4,6 +4,8 @@ import { folderLabel, localWorkBase, type ThreadWork } from '@/shared/agents/thr
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { directoryNames, folderLocation } from './thread-work-service'
 
+const WINDOWS_SHELL = 'It runs Windows: commands run in Windows PowerShell 5.1, not bash. Join commands with `;` or new lines, because `&&` and `||` don’t work there.'
+
 /**
  * Tells the agent where its thread runs and where each chosen folder is (internal/develop/thread-folders.md).
  * Returns an empty string for a thread that chose neither a computer nor folders.
@@ -19,7 +21,7 @@ export async function threadWorkInstructions(args: { work: ThreadWork | undefine
       workspaceId: args.workspaceId, userId: args.actorUserId, environmentId: computer.environmentId, includeOffline: true,
     }).catch((_error) => null)
     computerLine = mac
-      ? `This thread runs on the user's own computer “${mac.name}”. Computer tools run there by default.`
+      ? `This thread runs on the user's own computer “${mac.name}”. Computer tools run there by default.${mac.capability.os === 'win32' ? ` ${WINDOWS_SHELL}` : ''}`
       : 'This thread runs on a computer that only the person who connected it can use. If computer tools fail, tell the user to open Overlay on that computer.'
     if (mac) macBase = localWorkBase(mac.roots?.[0], mac.capability.homeDirectory)
   }

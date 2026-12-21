@@ -19,5 +19,7 @@ xdg-mime query default x-scheme-handler/overlay | grep -Fx overlay.desktop
   grep -q -- '--password-store=basic' "$loader"
   sed -i.overlay-backup 's/--password-store=basic/--password-store=gnome-libsecret/' "$loader"
   trap 'mv "$loader.overlay-backup" "$loader"' EXIT
-  bunx playwright test web-shell.e2e.ts
+  bunx playwright test web-shell.e2e.ts bridge.e2e.ts
 )
+# The installed app, with the host it ships: a thread, a local MCP server and an import.
+OVERLAY_DESKTOP_EXECUTABLE=/opt/Overlay/overlay bunx playwright test this-computer.e2e.ts

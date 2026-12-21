@@ -1,3 +1,4 @@
+import { isLocalPath } from "./local-paths";
 import { z } from "zod";
 
 /** Private threads: what the page may ask for, and what it gets back. */
@@ -60,7 +61,7 @@ export const localMessageFile = z
     url: z.string().startsWith("data:image/").max(MAX_LOCAL_FILE_CHARACTERS),
   })
   .strict();
-const localFolder = z.string().trim().min(1).max(4096).startsWith("/");
+const localFolder = z.string().trim().min(1).max(4096).refine(isLocalPath);
 
 export const localThreadSchemas = {
   /** Without `page`, the newest 500 threads. With it (`localThreadPages`), one page. */
