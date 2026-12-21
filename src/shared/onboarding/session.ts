@@ -11,7 +11,7 @@ import {
 // The session shape and its question rules are shared with the iPhone app through @overlay/app-core.
 export {
   onboardingSteps, onboardingThread, onboardingProfileSteps, onboardingChoices,
-  ONBOARDING_INTRO, ONBOARDING_INTRO_V4, ONBOARDING_HEARD_FROM, ONBOARDING_TEAM_CHOICES, ONBOARDING_ROLES, ONBOARDING_TEAMS,
+  ONBOARDING_INTRO, ONBOARDING_INTRO_V4, ONBOARDING_INTRO_V5, ONBOARDING_HEARD_FROM, ONBOARDING_TEAM_CHOICES, ONBOARDING_ROLES, ONBOARDING_TEAMS,
 } from '@overlay/app-core/onboarding'
 export type {
   OnboardingStep, OnboardingProfile, OnboardingEmployee, OnboardingReply, OnboardingWorkspaceContext,
@@ -53,7 +53,9 @@ export function onboardingProfileKey(step: OnboardingStep): keyof OnboardingProf
 }
 
 /** Solo people run their first task with their personal chief; teams (and invited members) with Overlay. */
-export function onboardingSolo(session: Pick<OnboardingSession, 'member' | 'profile'>): boolean {
+export function onboardingSolo(session: Pick<OnboardingSession, 'member' | 'profile'> & Partial<Pick<OnboardingSession, 'flowVersion'>>): boolean {
+  // In the story Overlay asks to be assigned the first task, so it always runs with Overlay.
+  if (session.flowVersion === 5) return false
   return !session.member && /^(just me|solo|on my own|by myself)[.!]?$/i.test(session.profile.team?.trim() ?? '')
 }
 
@@ -111,6 +113,7 @@ export function extractOnboardingName(raw: string): string {
 }
 
 export function preparedOnboardingReply(step: OnboardingStep, profile: OnboardingProfile, flowVersion?: number): OnboardingReply {
+  if (flowVersion === 5) return preparedOnboardingReplyV5(step, profile)
   if (flowVersion === 4) return preparedOnboardingReplyV4(step, profile)
   const messages: Record<OnboardingStep, string> = {
     heard: 'How did you hear about Overlay?',
@@ -124,12 +127,30 @@ export function preparedOnboardingReply(step: OnboardingStep, profile: Onboardin
     external: 'Bring an agent you already use? Native Overlay employees do not need an external connection.',
     memories: 'Do you use another AI assistant? I can pick up what it already knows about your work.',
     teammates: "Want to bring in anyone you work with? They'll join this workspace and can bring their own agents.",
+    tour: 'Let me take you through a tour of the app and tell you what I can do.',
     task: "Last thing. What's one task we can start on?",
     complete: "Your first task is running. You can follow it in Work, and ask me anything here.",
   }
   return {
     message: messages[step], mode: 'prepared',
     ...(step === 'employees' ? { employees: onboardingEmployeesFor(profile) } : {}),
+    ...(step === 'task' ? { suggestions: onboardingTasksFor(profile) } : {}),
+  }
+}
+
+/** The story's words, saved to the Overlay thread as the transcript; the client animates its own copy of them. */
+function preparedOnboardingReplyV5(step: OnboardingStep, profile: OnboardingProfile): OnboardingReply {
+  const messages: Partial<Record<OnboardingStep, string>> = {
+    name: 'What can I call you?',
+    about: `Help me learn more about you, ${profile.name}.\n\nWhat do you do?`,
+    daily: 'And what do you want to use me for?',
+    connections: "Help me get more context. Connect your apps, and I'll know what you're working on.",
+    tour: 'Amazing! Let me take you through a tour of the app and tell you what I can do.',
+    task: "Let's get to work! Let's create your first task and assign it to me.",
+    complete: "Let's get started! I'm on it, and I'll message you here if I need anything.",
+  }
+  return {
+    message: messages[step] ?? preparedOnboardingReply(step, profile).message, mode: 'prepared',
     ...(step === 'task' ? { suggestions: onboardingTasksFor(profile) } : {}),
   }
 }

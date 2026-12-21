@@ -22,7 +22,7 @@ function Page({ pathname, replace, scopeKnownAtOnce }: { pathname: string; repla
   return null
 }
 
-async function leaveFrom(start: string, scopeKnownAtOnce: boolean) {
+async function leaveFrom(start: string, scopeKnownAtOnce: boolean, target = AGENTS) {
   let location = start
   let pending: string | null = null
   const navigations: string[] = []
@@ -50,7 +50,7 @@ async function leaveFrom(start: string, scopeKnownAtOnce: boolean) {
     }
     assert.equal(pending, null, 'navigation never settled')
   }
-  await act(async () => { leave(AGENTS); reveal() })
+  await act(async () => { leave(target); reveal() })
   await settle()
   return {
     location: () => location,
@@ -71,3 +71,11 @@ for (const scopeKnownAtOnce of [true, false]) {
     await run.end()
   })
 }
+
+test('leaving setup for Work reaches Work, then lets people go anywhere', async () => {
+  const run = await leaveFrom('/app/w/workspace-1/agents', true, '/w/acme/workspace/work')
+  assert.equal(run.location(), '/w/acme/workspace/work')
+  await run.visit('/w/acme/workspace/files')
+  assert.equal(run.location(), '/w/acme/workspace/files')
+  await run.end()
+})

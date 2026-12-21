@@ -12,7 +12,7 @@ import { ONBOARDING_TOOL_LABELS, type OnboardingSession } from '@/shared/onboard
 import { BrandMark } from './onboarding-logos'
 import { OnboardingSubscriptions } from './OnboardingSubscriptions'
 
-type ToolSlug = keyof typeof ONBOARDING_TOOL_LABELS
+export type ToolSlug = keyof typeof ONBOARDING_TOOL_LABELS
 
 const APPS: { slug: ToolSlug; detail: string; technical?: boolean }[] = [
   { slug: 'gmail', detail: 'Email and follow-ups' },
@@ -43,11 +43,8 @@ function useAvailability(workspaceId: string) {
   return { apps, refreshApps }
 }
 
-export function OnboardingTools({ session, disabled, onContinue }: {
-  session: OnboardingSession
-  disabled: boolean
-  onContinue(result: { tools: ToolSlug[]; agentIds: string[] }): void
-}) {
+/** The apps onboarding offers, whether each is connected, and how to connect one (the same flow as Extensions). */
+export function useOnboardingConnections(session: OnboardingSession, options: { allApps?: boolean } = {}) {
   const { apps, refreshApps } = useAvailability(session.workspaceId)
   const [connecting, setConnecting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -57,10 +54,8 @@ export function OnboardingTools({ session, disabled, onContinue }: {
     onFailed: (slug) => setError(`Could not connect ${ONBOARDING_TOOL_LABELS[slug as ToolSlug] ?? 'the app'}. Try again.`),
   })
   const technical = /engineer|code|software/i.test(`${session.profile.about} ${session.profile.daily}`)
-  const visibleApps = APPS.filter((app) => !app.technical || technical)
+  const visibleApps = APPS.filter((app) => options.allApps || !app.technical || technical)
   const connectedApps = apps instanceof Set ? visibleApps.filter((app) => apps.has(app.slug)).map((app) => app.slug) : []
-  const anyConnected = connectedApps.length > 0
-  const nothingAvailable = !(apps instanceof Set)
   const connect = async (slug: ToolSlug) => {
     const attemptId = window.crypto.randomUUID()
     let tab = window.open('about:blank', '_blank')
@@ -89,6 +84,17 @@ export function OnboardingTools({ session, disabled, onContinue }: {
       setError(value instanceof Error ? value.message : `Could not connect ${ONBOARDING_TOOL_LABELS[slug]}.`)
     } finally { setConnecting(null) }
   }
+  return { apps, visibleApps, connectedApps, connecting, error, connect }
+}
+
+export function OnboardingTools({ session, disabled, onContinue }: {
+  session: OnboardingSession
+  disabled: boolean
+  onContinue(result: { tools: ToolSlug[]; agentIds: string[] }): void
+}) {
+  const { apps, visibleApps, connectedApps, connecting, error, connect } = useOnboardingConnections(session)
+  const anyConnected = connectedApps.length > 0
+  const nothingAvailable = !(apps instanceof Set)
   if (apps === null) return <div><OnboardingSubscriptions disabled={disabled} /><p className="text-[13px] text-muted-foreground">Checking other connections...</p></div>
   return (
     <div>

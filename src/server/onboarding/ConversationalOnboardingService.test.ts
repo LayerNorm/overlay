@@ -642,3 +642,44 @@ test('flow 4 asks only what Overlay Desktop setup did not', async () => {
   result = await g.service.act('user-1', 'workspace-1', { action: 'answer', runId: result.session!.runId, revision: result.session!.revision, value: 'With a team' })
   assert.equal(result.session?.step, 'task')
 })
+
+function v5Fixture() {
+  const f = v4Fixture()
+  const service = new ConversationalOnboardingService({ repository: f.repository, effects: f.effects, flowVersion: 5,
+    taskReply: async ({ flowVersion }) => `reply for flow ${flowVersion}`,
+    requireExecution: async ({ workspaceId }) => ({ billingEnabled: true, canManage: true, workspaceId: workspaceId!, access: { state: 'ready', canExecute: true } }),
+  })
+  return { ...f, service }
+}
+
+test('flow 5 tells the story: name, work, uses, apps, the tour, then the task', async () => {
+  const f = v5Fixture()
+  let result = await f.service.start('user-1', 'workspace-1')
+  assert.equal(result.session?.flowVersion, 5)
+  assert.equal(result.session?.step, 'name')
+  assert.match(f.messages[0].content, /take things off your plate/)
+  const steps: string[] = [result.session!.step]
+  for (const value of ['call me ada', 'Engineering', 'Coding & reviews, Research & summaries']) {
+    result = await f.service.act('user-1', 'workspace-1', { action: 'answer', runId: result.session!.runId, revision: result.session!.revision, value })
+    steps.push(result.session!.step)
+  }
+  assert.deepEqual(steps, ['name', 'about', 'daily', 'connections'])
+  assert.equal(result.session?.profile.name, 'Ada')
+  result = await f.service.act('user-1', 'workspace-1', { action: 'advance', runId: result.session!.runId, revision: result.session!.revision, connectedTools: ['gmail'] })
+  assert.equal(result.session?.step, 'tour')
+  assert.equal(f.messages.at(-2)!.content, 'Connected Gmail.')
+  result = await f.service.act('user-1', 'workspace-1', { action: 'advance', runId: result.session!.runId, revision: result.session!.revision })
+  assert.equal(result.session?.step, 'task')
+  assert.equal(f.messages.at(-2)!.content, 'Show me.')
+  assert.ok(result.session?.suggestions.includes('Write a spec for the next feature I am building'))
+  // Overlay asks for the first task, so it runs with Overlay even in a personal workspace.
+  result = await f.service.act('user-1', 'workspace-1', { action: 'draft_task', runId: result.session!.runId, revision: result.session!.revision, value: 'Plan my week' })
+  assert.equal(result.session?.taskAgentId, 'overlay')
+})
+
+test('Overlay Desktop setup keeps flow 4 even where new accounts get the story', async () => {
+  const f = v5Fixture()
+  const result = await f.service.start('user-1', 'workspace-1', { prefill: { name: 'Ada', about: 'Engineering', team: 'Just me' } })
+  assert.equal(result.session?.flowVersion, 4)
+  assert.equal(result.session?.step, 'task')
+})

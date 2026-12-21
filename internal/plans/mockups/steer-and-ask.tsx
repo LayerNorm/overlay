@@ -147,7 +147,6 @@ function App() {
     return () => clearTimeout(t)
   }, [streaming])
 
-
   function reset() {
     setMsgs([
       { id: 'u0', kind: 'user', time: '10:02 AM', text: 'Plan the iOS launch for next week. Use the team.' },
@@ -184,6 +183,16 @@ function App() {
     else toast(`Sent to ${agent}`, { description: `${agent} is back on “${ask.title}”.` })
     setAsks(list => { const next = list.filter(a => a.id !== ask.id); setAskIndex(i => Math.min(i, Math.max(next.length - 1, 0))); return next })
   }
+
+  React.useEffect(() => { reset() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A queued message sends when the response finishes.
+  React.useEffect(() => {
+    if (running || queue.length === 0) return
+    const [next, ...rest] = queue
+    const t = setTimeout(() => { setQueue(rest); sendNow(next.text, false) }, 600)
+    return () => clearTimeout(t)
+  }, [running, queue]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const narrow = () => window.innerWidth < 768
   const toggleSidebar = () => { if (narrow()) { setCollapsed(false); setSidebarOpen(!sidebarOpen) } else setCollapsed(!collapsed) }
@@ -301,15 +310,6 @@ function App() {
     <main className="app-main"><div data-slot="app-screen-shell" className="screen-shell"><div data-slot="app-screen-layout" className="screen-layout">{view === 'steer' ? threadMain : workMain}</div></div></main>
   </div>
 
-
-  // A queued message sends when the response finishes.
-  React.useEffect(() => {
-    if (running || queue.length === 0) return
-    const [next, ...rest] = queue
-    const t = setTimeout(() => { setQueue(rest); sendNow(next.text, false) }, 600)
-    return () => clearTimeout(t)
-  }, [running, queue]) // eslint-disable-line react-hooks/exhaustive-deps
-  React.useEffect(() => { reset() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return <ShellAdapterProvider value={{ Link: (p) => <a {...p} />, rememberScope: () => undefined }}>
     <div className="preview-bar"><span>Design preview <span className="preview-muted">/ {view === 'steer' ? `Enter steers a running reply, ${MOD}+Enter queues` : view === 'ask' ? 'Questions and finished work come to you, wherever you are in Overlay' : 'The same card floats over other apps on your Mac'}</span></span><div>
       <span className="day-switch" role="group" aria-label="Screen">
