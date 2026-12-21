@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Overlay Desktop 0.14.0 bundles Agent Host 0.14.0 and ships for Mac, Windows and Linux in one release, so all three update themselves from here on.
 - Agent Host 0.14.0 runs threads and local MCP servers on Windows and Linux as well as Mac, ready for the Desktop release that bundles it.
 - Overlay Desktop on Windows and Linux can run threads on the computer, start local MCP servers, import from other AI tools and update itself, like the Mac app. It arrives with the next Desktop release; people on a Windows or Linux preview install that version by hand once.
 - A backlog of tasks in review no longer hides new agent questions from the question card, which now shows questions first and then the newest reviews. Closing the card sets the whole stack aside until something newer arrives, instead of revealing the next old task each time.
