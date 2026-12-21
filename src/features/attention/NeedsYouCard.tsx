@@ -37,10 +37,10 @@ export function needsYouRoute(item: NeedsYouItem, workspaceId: string): string {
   }))
 }
 
-function headline(item: NeedsYouItem): string {
+function headline(item: NeedsYouItem, agent: Agent | null): string {
   if (item.kind === 'question') return 'needs an answer'
   if (item.kind === 'approval') return 'wants your approval'
-  return 'finished a task'
+  return agent ? 'finished a task' : 'is ready for review'
 }
 
 /**
@@ -69,12 +69,12 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = f
   return (
     <section
       role="dialog"
-      aria-label={`${name} ${headline(current)}`}
+      aria-label={`${name} ${headline(current, agent)}`}
       className={`w-full rounded-[14px] border border-(--border) bg-(--surface-elevated) px-3 pt-2.5 pb-2.5 text-(--foreground) shadow-[0_16px_48px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.15)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 ${floating ? 'shadow-none' : ''}`}
     >
       <header className="flex min-h-7 items-center gap-2">
         {agent ? <AgentCreature agent={agent} isDefault={agent.isDefault} size={20} /> : <CheckCircle2 size={18} className="text-(--muted)" />}
-        <span className="min-w-0 truncate text-[13px] text-(--muted)"><strong className="font-medium text-(--foreground)">{name}</strong> {headline(current)}</span>
+        <span className="min-w-0 truncate text-[13px] text-(--muted)"><strong className="font-medium text-(--foreground)">{name}</strong> {headline(current, agent)}</span>
         <span className="flex-1" />
         {visible.length > 1 ? (
           <span className="inline-flex items-center text-[11px] whitespace-nowrap text-(--muted-light)">
@@ -98,7 +98,7 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = f
       <NeedsYouBody key={needsYouKey(current)} item={current} name={name} workspaceId={workspaceId} onDone={() => done(current)}
         onOpen={() => onOpen(needsYouRoute(current, workspaceId))} />
       <p className="mt-2.5 border-t border-(--border) pt-2 text-[11px] text-(--muted-light)">
-        {floating ? 'Stays here until you answer or close it' : 'Answers go to the thread · You stay on this page'}
+        {floating ? 'Stays here until you answer or close it' : current.kind === 'review' ? 'You stay on this page' : 'Answers go to the thread · You stay on this page'}
       </p>
     </section>
   )

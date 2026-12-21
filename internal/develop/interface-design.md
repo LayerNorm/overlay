@@ -910,10 +910,12 @@ approval, or a task it worked on reaches Review with this person as reviewer,
 Deny for tools, and Approve, Request changes (an inline reply left as a task
 comment, then the task goes back to In progress) and Open for tasks. Several stack
 as "1 of N", oldest first. Closing one (Answer later) hides it in this browser and
-keeps it in the count. The thread or task link opens it without losing the card.
+keeps it in the count: the menu bar on desktop, and an "N waiting" button in the
+card's corner on the web once every card is closed. The thread or task link opens it without losing the card.
 
 The list is the live `collaboration/needsYou:list` query for the active
-workspace. In a browser the card docks in the bottom-right of every app page. In
+workspace. In a browser the card docks in the bottom-right of every app page, above the
+message box where they would overlap. In
 the desktop app it floats over every app in its own window instead (see
 `desktop-web-shell.md`). Private threads on this computer still ask in the thread.
 

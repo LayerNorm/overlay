@@ -2,6 +2,7 @@
 
 import { Component, useEffect, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@overlay/ui/primitives'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { needsYouKey } from '@/shared/attention/needs-you'
 import { NeedsYouCard } from './NeedsYouCard'
@@ -20,7 +21,8 @@ export class NeedsYouBoundary extends Component<{ children: ReactNode }, { faile
 
 /**
  * Brings what needs the person to them, wherever they are. In a browser the card docks in the bottom-right corner of
- * every app page. In the desktop app it floats over every app instead, in its own window, with a count in the menu
+ * every app page, above the message box where the two would overlap; what the person closed for later stays one click
+ * away as "N waiting". In the desktop app it floats over every app instead, in its own window, with a count in the menu
  * bar; this (main) window only tells that window when something new arrives.
  */
 export function NeedsYouHost() {
@@ -41,9 +43,17 @@ export function NeedsYouHost() {
     announced.current = { workspaceId: needs.workspaceId, keys: new Set(needs.items.map(needsYouKey)) }
   }, [desktop, floating, needs.items, needs.open, needs.ready, needs.workspaceId, panel])
 
-  if (floating || panel || !needs.workspaceId || needs.open.length === 0) return null
+  if (floating || panel || !needs.workspaceId || needs.items.length === 0) return null
+  if (needs.open.length === 0) {
+    return (
+      <Button variant="secondary" size="sm" onClick={needs.reopenAll}
+        className="fixed right-4 bottom-4 z-40 rounded-full shadow-md max-xl:bottom-28 max-sm:right-2">
+        {needs.items.length} waiting
+      </Button>
+    )
+  }
   return (
-    <div className="fixed right-4 bottom-4 z-50 w-[min(400px,calc(100vw-32px))] max-sm:right-2 max-sm:bottom-2 max-sm:w-[calc(100vw-16px)]">
+    <div className="fixed right-4 bottom-4 z-50 w-[min(400px,calc(100vw-32px))] max-[1700px]:bottom-28 max-sm:right-2 max-sm:w-[calc(100vw-16px)]">
       <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onOpen={(route) => router.push(route)} />
     </div>
   )

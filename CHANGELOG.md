@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- If onboarding was finished or skipped in another tab, the tab still showing it now opens the app instead of failing with “Cannot read properties of null”.
 - While an agent replies, Enter now steers: your message goes straight into the thread, the reply stops and a new one starts. Cmd/Ctrl+Enter queues it for after the reply. On iPhone, tap Send to steer (and hold Send in agent threads to queue), from the next build.
 - Agent questions, tool approvals and tasks waiting for your review now come to you in a card (only from threads you can still read, with chat read access; answering resumes the run over HTTP like the thread does) you answer without leaving the page. In the Mac app the card floats over every app, with a count in the menu bar, from the next desktop release.
 - Agents now get the same instructions in cloud threads, personal chat, automations, threads on your computer and the CLI, from one shared source with a short add-on for each. Threads on your computer can also propose tasks and take follow-ups, which start in the cloud, after the next Desktop release.

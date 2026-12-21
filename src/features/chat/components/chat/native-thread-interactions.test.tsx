@@ -440,7 +440,7 @@ test('room Stop can retry a generating reply after its previous cancellation fai
   assert.deepEqual(stopped, ['reply', 'reply'])
 })
 
-test('room steer stops this person\'s runs first, then sends at once while the old reply still shows', async t => {
+test('room steer shows the message at once, then stops this person\'s runs before saving it', async t => {
   browser(t)
   const order: string[] = []
   const draft = { current: 'Change course' }
@@ -458,7 +458,12 @@ test('room steer stops this person\'s runs first, then sends at once while the o
     const [mentions, setMentions] = useState<MentionItem[]>([])
     return useRoomComposerQueue({
       activeWorkspaceId: 'workspace', conversationId: 'room', composer: composer as never,
-      sendMessage: async text => { order.push(`send:${text}`); return { accepted: true } },
+      sendMessage: async (text, options) => {
+        order.push(`show:${text}`)
+        await options?.beforeSave?.()
+        order.push('save')
+        return { accepted: true }
+      },
       mentions, setMentions, messages: [{ id: 'reply', authorKind: 'agent', status: 'generating' }] as never[],
       agentResponding: null,
       stopAgentResponse: async (messageId: string) => { order.push(`stop:${messageId}`) },
@@ -469,7 +474,7 @@ test('room steer stops this person\'s runs first, then sends at once while the o
 
   await act(async () => { hook.value.controls.onSteerDraft() })
   await act(async () => { await Promise.resolve(); await Promise.resolve() })
-  assert.deepEqual(order, ['stop-all', 'send:Change course'])
+  assert.deepEqual(order, ['show:Change course', 'stop-all', 'save'])
   assert.equal(hook.value.controls.items.length, 0)
 })
 

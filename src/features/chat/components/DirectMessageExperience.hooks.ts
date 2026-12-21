@@ -1321,6 +1321,7 @@ export function useSendMessage({
       const joined = await joinMentionedAgents({ mentionedPrincipalIds, participants, addAgentToThread, agentThread: conversationType === 'dm' && Boolean(soloAgentParticipantRef.current) })
       const invokedAgents = getInvokedAgents(mentionedPrincipalIds, threadRootMessageId, joined)
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
+      await options?.beforeSave?.()
       const saved = await overlayAppClient.conversations.addMessage({
         ...humanThreadMessage({ conversationId, turnId, content: text, clientNonce, mentionedPrincipalIds, memoryEnabled }),
         // Chosen in the main message box, so a reply in a side thread doesn't use them.
@@ -1753,7 +1754,7 @@ export function useRoomComposerQueue({
     setStopRequestId(id => id + 1)
   }, [])
 
-  const sendQueued = useCallback(async (item: QueuedMessage) => {
+  const deliver = useCallback(async (item: QueuedMessage, beforeSave?: () => Promise<void>) => {
     const turnId = `human_${crypto.randomUUID()}`
     const payload = buildTextTurnPayload({
       text: item.text,
@@ -1768,15 +1769,14 @@ export function useRoomComposerQueue({
       parts: payload.partsForModel,
       attachmentNames: [],
       includedItems: parseIncludedItems(item.mentions),
+      ...(beforeSave ? { beforeSave } : {}),
     })
     return result.accepted
   }, [sendMessage])
+  const sendQueued = useCallback((item: QueuedMessage) => deliver(item), [deliver])
 
-  const steerNow = useCallback(async (item: QueuedMessage) => {
-    // The stop lands before the send, so it can never cancel the reply this message starts.
-    await stopAllAgentResponses()
-    return sendQueued(item)
-  }, [sendQueued, stopAllAgentResponses])
+  // The message shows at once. The stop lands before it is saved, so it can never cancel the reply this message starts.
+  const steerNow = useCallback((item: QueuedMessage) => deliver(item, stopAllAgentResponses), [deliver, stopAllAgentResponses])
 
   const queue = useComposerQueue({
     scope: disabled ? null : { workspaceId: activeWorkspaceId, conversationId },
@@ -2305,6 +2305,8 @@ export type SendMessage = (content: string, options?: {
   requireCurrentThread?: boolean
   /** Called with the optimistic bubble, after admission and before the save response. */
   onSubmitted?: () => void
+  /** Runs with the bubble already in the thread, right before the message is saved: a steer stops the running reply here. */
+  beforeSave?: () => Promise<void>
   parts?: RoomMessageRecord['parts']
   attachmentNames?: string[]
   reply?: { replyToTurnId?: string; snippet: string } | null
