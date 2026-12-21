@@ -51,12 +51,15 @@ export function posixShell(): string {
 
 export async function shellCommand(command: string, environment: NodeJS.ProcessEnv): Promise<ShellCommand> {
   if (process.platform !== 'win32') return { command: posixShell(), args: ['-l', '-c', command], environment }
+  // Started from PowerShell 7, this names that version's modules, which hide this one's own commands. Without it
+  // Windows PowerShell uses the person's normal module folders.
+  const inherited = Object.fromEntries(Object.entries(environment).filter(([name]) => name.toLowerCase() !== 'psmodulepath'))
   const file = join(tmpdir(), `overlay-command-${randomUUID()}.txt`)
   await writeFile(file, windowsScript(command), { mode: 0o600 })
   return {
     command: windowsPowerShell(),
     args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_LOADER],
-    environment: { ...environment, [SCRIPT_VARIABLE]: file },
+    environment: { ...inherited, [SCRIPT_VARIABLE]: file },
   }
 }
 

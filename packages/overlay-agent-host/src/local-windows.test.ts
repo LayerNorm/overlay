@@ -46,6 +46,7 @@ test('commands keep quotes, new lines and Unicode, and return their exit code', 
     const missing = await f.exec('Get-Item no-such-file')
     assert.equal(missing.exitCode, 1)
     assert.match(missing.stderr, /no-such-file/)
+    assert.match((await f.exec('(Get-FileHash -LiteralPath "out file.txt").Hash')).stdout.trim(), /^[0-9A-F]{64}$/, 'commands from modules load')
     assert.equal((await f.exec('$env:AI_AGENT + $env:OVERLAY_COMMAND_FILE')).stdout.trim(), 'overlay')
     assert.equal((await f.exec(`# ${'x'.repeat(60_000)}\nWrite-Output long`)).stdout.trim(), 'long')
   } finally { await f.cleanup() }

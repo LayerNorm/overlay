@@ -330,7 +330,7 @@ export async function copyMacFolderToFiles(args: {
   scope: 'personal' | 'workspace'
 }, dependencies = defaults()): Promise<{ folderId: string; copied: number; skipped: string[]; manifest: FolderMirrorManifest }> {
   const path = trimLocalPath(args.path)
-  if (!isFullLocalPath(path) || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
+  if (!isFullLocalPath(path) || path === '/' || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
   const access = await machineFor({ actorUserId: args.userId, workspaceId: args.workspaceId, agentId: '' }, { kind: 'mac', environmentId: args.environmentId })
   // The tool-facing reason is written for the agent; people get plain words.
   if (!access.ok) throw new ThreadWorkError('mac_unavailable', 'That computer is offline. Open Overlay on it and try again.')
@@ -396,7 +396,7 @@ export async function mirrorMacFolderToFiles(args: {
     return { ...await copyMacFolderToFiles({ ...args, scope: 'personal' }, dependencies), removed: 0 }
   }
   const path = trimLocalPath(args.path)
-  if (!isFullLocalPath(path) || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
+  if (!isFullLocalPath(path) || path === '/' || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
   const subtree = await dependencies.repository.subtree({ userId: args.userId, workspaceId: args.workspaceId, folderId: args.folderId })
     .catch((_error: unknown) => null)
   // The mirrored folder was deleted in Overlay Files: start a new one.

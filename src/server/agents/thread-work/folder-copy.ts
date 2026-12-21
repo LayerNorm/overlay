@@ -220,12 +220,14 @@ function windowsListingScript(): string {
   return [
     "$ErrorActionPreference = 'Stop'",
     `$skipped = @(${LISTING_SKIPPED.map(psQuote).join(', ')})`,
+    '$sha = [Security.Cryptography.SHA256]::Create()',
     'function Show-Files([string]$folder, [string]$prefix) {',
     '  foreach ($item in Get-ChildItem -LiteralPath $folder -Force) {',
     // OneDrive marks its files as reparse points too, so only real links are left out.
     "    if ($item.LinkType -eq 'SymbolicLink' -or $item.LinkType -eq 'Junction' -or $skipped -ccontains $item.Name) { continue }",
     '    if ($item.PSIsContainer) { Show-Files $item.FullName ($prefix + $item.Name + "/"); continue }',
-    '    $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()',
+    '    $stream = [IO.File]::Open($item.FullName, "Open", "Read", "ReadWrite")',
+    '    try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace("-", "").ToLowerInvariant() } finally { $stream.Dispose() }',
     '    [Console]::Out.Write("$($item.Length)`t$hash`t$prefix$($item.Name)`n")',
     '  }',
     '}',
