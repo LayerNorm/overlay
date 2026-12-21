@@ -151,9 +151,9 @@ async function buildNativeWorkflowInput(
     agentRole: prepared.agent.agentRole,
     contextBlock: prepared.turnContext.contextBlock,
     exposedToolIds: prepared.toolDefinitions.map(definition => definition.name),
-    hasTools: prepared.toolDefinitions.length > 0,
     instructions: prepared.agent.instructions,
     isDefaultMaster: Boolean(prepared.agent.isDefault),
+    memoryEnabled: args.memoryEnabled,
     personWaiting: personAwaitsReply(room.triggeringMessage, Boolean(args.parentRunId)),
   }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : '')
   const messages = await loadNativeRoomHistory(run, prepared, instructions)

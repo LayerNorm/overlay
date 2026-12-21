@@ -172,7 +172,7 @@ test('room memory ingestion is owner-scoped and gated by the message toggle', as
 
 test('every workspace agent is told it is an employee, with follow-ups and proposals when it has the tools', async () => {
   const { buildAgentSystemPrompt } = await import('./workspace-agent-invocation')
-  const base = { agentName: 'Scout', contextBlock: '', hasTools: true, instructions: 'Research customers.', isDefaultMaster: false }
+  const base = { agentName: 'Scout', contextBlock: '', instructions: 'Research customers.', isDefaultMaster: false }
   const withTasks = buildAgentSystemPrompt({ ...base, exposedToolIds: ['create_task', 'create_automation'] })
   assert.match(withTasks, /^You are Scout, an AI employee in this Overlay workspace\. Your instructions below are your job\./)
   assert.match(withTasks, /assigned to "self" with a startAt/)
@@ -191,7 +191,7 @@ test('every workspace agent is told it is an employee, with follow-ups and propo
 test('an agent proposes next steps, a thread choice and automations only when a person can answer', async () => {
   const { buildAgentSystemPrompt } = await import('./workspace-agent-invocation')
   const { personAwaitsReply } = await import('@/shared/agents/person-awaits-reply')
-  const base = { agentName: 'Scout', contextBlock: '', hasTools: true, instructions: 'Research customers.', isDefaultMaster: false }
+  const base = { agentName: 'Scout', contextBlock: '', instructions: 'Research customers.', isDefaultMaster: false }
   const exposedToolIds = ['create_task', 'create_automation', 'list_automations']
   const waiting = buildAgentSystemPrompt({ ...base, exposedToolIds, personWaiting: true })
   assert.match(waiting, /one to three specific next steps/)

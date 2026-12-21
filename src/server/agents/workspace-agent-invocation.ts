@@ -8,9 +8,7 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { logger } from '@/server/observability/logger'
 import type { ConversationCollaborationRepository } from '@/server/conversations/ConversationCollaborationRepository'
 import { resolveMentionFirstInvocations, resolveInvocableAgents } from './mention-policy'
-import { agentEmployeeNote, agentFormattingNote, apiToolsNote, chromeBrowserNote, computerCapabilityNote, generatedUiNote, knowledgeNote } from '@/server/agent/shared-agent-instructions'
-import { SHARED_AGENT_BEHAVIOR_CONSTANTS } from '@/server/agent/shared-agent-instruction-constants'
-import { chiefOrchestrationInstructions } from './chief-orchestration'
+import { agentInstructions } from '@layernorm/overlay-agent-bridge-protocol'
 
 /**
  * Each mentioned agent gets its own durable run, so an uncapped mass-mention
@@ -291,66 +289,32 @@ export async function resolveWorkspaceAgentInvocations(args: {
 
 
 /**
- * Overlay shows an agent's reply with its working details (tool calls and the text written between them) folded
- * away, so what remains visible is what the agent writes last. Asking for a closing summary makes that the answer.
- */
-export const AGENT_CLOSING_SUMMARY_INSTRUCTION =
-  'When you used tools or worked in several steps, finish your reply with a short summary of what you did and the result (for example: "Created the note X with Y"). Keep any text you write between steps brief; the closing summary is what the person reads first.'
-
-/**
- * The agent's standing instructions plus everything loaded for this turn.
- *
- * The harness adds its control tools to every run. They are named here too: a model told to use only the listed
- * names believes the list over the tools it was given.
+ * A cloud agent's instructions: the shared ones every surface gets (`agent-instructions.ts` in the bridge package) with
+ * what was loaded for this turn. The harness adds how to run the turn (`buildHarnessInstructions`).
  *
  * Kept separate from the transcript: the room history is `messages`, so the
  * model can tell what it said from what it was told.
  */
 export function buildAgentSystemPrompt(args: {
   agentName: string
-  agentRole?: Parameters<typeof chiefOrchestrationInstructions>[0]
+  agentRole?: string
   contextBlock: string
   exposedToolIds: readonly string[]
-  hasTools: boolean
   instructions: string
   isDefaultMaster: boolean
   memoryEnabled?: boolean
   /** A person sent this turn's request and can answer the reply (`personAwaitsReply`). */
   personWaiting?: boolean
 }): string {
-  // Only promise recall when recall is actually on the table. Telling an agent
-  // to search a memory it cannot reach is how it ends up narrating tool calls
-  // that never happened.
-  const canRecall = args.exposedToolIds.includes('search_memory')
-  return [
-    agentEmployeeNote({ name: args.agentName, availableTools: new Set(args.exposedToolIds), personWaiting: args.personWaiting }),
-    args.instructions,
-    chiefOrchestrationInstructions(args.agentRole),
-    args.isDefaultMaster
-      ? 'You are the default Overlay workspace agent. Use only the context, files, skills and tools authorized for this run and its audience.'
-      : 'Respond as this agent, not as a generic assistant.',
-    args.hasTools
-      ? [
-          'Use your available tools when they genuinely help, and prefer checking over guessing.',
-          `The exact tool names available in this turn are: ${JSON.stringify([...args.exposedToolIds, ...HARNESS_CONTROL_TOOLS])}. Use only these names and their declared input schemas, never invented aliases.`,
-          canRecall && args.memoryEnabled !== false
-            ? 'Before answering a question about the user, the workspace, or past work, call search_memory rather than assuming you know nothing.' +
-              (args.exposedToolIds.includes('search_messages')
-                ? ' When you need exact wording, a date, or who said something, call search_messages for the verbatim record.'
-                : '')
-            : '',
-          'Never claim to have used a tool or changed a resource unless the tool call actually ran and returned success. If a requested action has no available tool, say that plainly and offer the result as a draft instead.',
-        ].filter(Boolean).join(' ')
-      : 'You have no tools or resource access in this turn. Never claim that you used or changed a resource, created or saved a note, sent a message, edited a document, or completed any other external action. Say the capability is unavailable and provide a draft when useful. '
-        + `You can still use the tools that manage this run: ${HARNESS_CONTROL_TOOLS.join(', ')}.`,
-    'Be concise, useful, and explicit when context is insufficient.',
-    args.hasTools ? AGENT_CLOSING_SUMMARY_INSTRUCTION : '',
-    computerCapabilityNote(new Set(args.exposedToolIds)),
-    generatedUiNote(new Set(args.exposedToolIds)),
-    chromeBrowserNote(new Set(args.exposedToolIds)),
-    apiToolsNote(new Set(args.exposedToolIds)),
-    knowledgeNote({ constants: SHARED_AGENT_BEHAVIOR_CONSTANTS, memoryEnabled: args.memoryEnabled }, new Set(args.exposedToolIds)),
-    args.contextBlock,
-    agentFormattingNote(SHARED_AGENT_BEHAVIOR_CONSTANTS),
-  ].filter((section) => section && section.trim()).join('\n')
+  return agentInstructions({
+    name: args.agentName,
+    instructions: args.instructions,
+    role: args.agentRole,
+    isDefault: args.isDefaultMaster,
+    tools: args.exposedToolIds,
+    runTools: HARNESS_CONTROL_TOOLS,
+    memoryEnabled: args.memoryEnabled,
+    personWaiting: args.personWaiting,
+    context: args.contextBlock,
+  })
 }

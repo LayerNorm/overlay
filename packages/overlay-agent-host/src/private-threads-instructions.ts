@@ -2,31 +2,61 @@ import { homedir, platform } from 'node:os'
 import type { ParsedPrivateRequest } from './private-threads-protocol.js'
 import type { OverlayToolsConnection } from './private-threads-overlay-tools.js'
 import type { LocalMcpTurn } from './private-threads-local-mcp.js'
-import { HARNESS_PROGRESS_UPDATES } from '@layernorm/overlay-agent-bridge-protocol'
+import { agentInstructions, agentRunInstructions } from '@layernorm/overlay-agent-bridge-protocol'
+import { RECALL_TOOLS } from './private-threads-messages.js'
 import { RECALL_INSTRUCTIONS } from './private-threads-recall.js'
 
 type SendRequest = Extract<ParsedPrivateRequest, { method: 'send' }>
 
-/** The model's instructions for one turn of a thread on this computer. */
-export function instructionsFor(request: Pick<SendRequest, 'agent' | 'roots'>, overlay: OverlayToolsConnection | null, localMcp: LocalMcpTurn | null, project: string): string {
+/**
+ * One turn's instructions for a thread on this computer: the shared ones every Overlay agent gets (`agent-instructions.ts`
+ * in the bridge package) and what only this computer knows. Write a rule here only when it is about this computer.
+ *
+ * The server knows the agent's role and memory, so it sends that part with its tools (`overlay.instructions`).
+ */
+export function instructionsFor(options: {
+  request: Pick<SendRequest, 'agent' | 'roots'>
+  overlay: OverlayToolsConnection | null
+  localMcp: LocalMcpTurn | null
+  project: string
+  /** The names of the agent's own tools this turn. */
+  tools: readonly string[]
+  /** The tools that manage the run: plan, questions, waiting. */
+  runTools: readonly string[]
+  /** The caller's runner adds the run instructions itself (the CLI uses the cloud runner). */
+  runnerAddsRunInstructions?: boolean
+}): string {
+  const { request, overlay, localMcp } = options
+  return [
+    agentInstructions({
+      name: request.agent.name,
+      instructions: request.agent.instructions,
+      surface: 'computer',
+      tools: options.tools,
+      runTools: options.runTools,
+      personWaiting: true,
+      context: [
+        '',
+        thisComputer(request.roots, options.tools),
+        options.project,
+        overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
+        localMcp?.instructions ?? '',
+      ].filter((part, index) => index === 0 || part).join('\n\n'),
+    }),
+    options.runnerAddsRunInstructions ? '' : agentRunInstructions(options.runTools),
+  ].filter(Boolean).join('\n\n')
+}
+
+function thisComputer(roots: readonly string[], tools: readonly string[]): string {
   const os = platform() === 'darwin' ? 'macOS' : platform() === 'win32' ? 'Windows' : 'Linux'
   return [
-    `You are ${request.agent.name}, an agent in Overlay.`,
-    request.agent.instructions?.trim() ?? '',
-    [
-      'This thread runs on the person\'s own computer and is stored there. It reaches Overlay\'s cloud only if they turn on Sync.',
-      `You work on this ${os} computer with the computer tools, in these folders: ${request.roots.join(', ')}.`,
-      `The person's home folder is ${homedir()}. Use absolute paths.`,
-      `Today is ${new Date().toDateString()}.`,
-      RECALL_INSTRUCTIONS,
-      'Work step by step, check your results, and finish with a short summary of what you did.',
-      HARNESS_PROGRESS_UPDATES,
-      'Group ready plan updates. Before asking for input, verify what is missing and finish any work that does not depend on it.',
-    ].join('\n'),
-    project,
-    overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
-    localMcp?.instructions ?? '',
-  ].filter(Boolean).join('\n\n')
+    'This thread runs on the person\'s own computer and is stored there. It reaches Overlay\'s cloud only if they turn on Sync.',
+    `You work on this ${os} computer with the computer tools, in these folders: ${roots.join(', ')}.`,
+    `The person's home folder is ${homedir()}. Use absolute paths.`,
+    `Today is ${new Date().toDateString()}.`,
+    'Calls you make in one step all run at once, so put changes that depend on each other, or touch the same file, in separate steps.',
+    tools.includes(RECALL_TOOLS.search) ? RECALL_INSTRUCTIONS : '',
+  ].filter(Boolean).join('\n')
 }
 
 /** Provider errors can echo request details; keep the message and drop anything that looks like a key. */

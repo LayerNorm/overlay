@@ -1,4 +1,4 @@
-import { HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS, HARNESS_COMPLETION_VERIFICATION } from '@layernorm/overlay-agent-bridge-protocol'
+import { HARNESS_COMPLETION_CHECK_MIN_TOOL_CALLS, HARNESS_COMPLETION_VERIFICATION, RUN_WAIT_TOOL } from '@layernorm/overlay-agent-bridge-protocol'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { setImmediate, setTimeout as wait } from 'node:timers/promises'
@@ -318,11 +318,16 @@ export class PrivateThreadService {
       const plan = new PrivatePlan(store.plan(threadId), steps => store.savePlan(threadId, steps))
       const controls = privateControlTools({ plan, questions: request.questions === true })
       const ownTools = { ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }
+      // Controls last, so no other tool can take their names.
+      const tools = { ...withLocalMcpTools(withOverlayTools(ownTools, overlay), localMcp), ...controls }
+      const runTools = Object.keys(tools).filter(name => name in controls || name === RUN_WAIT_TOOL)
       await this.reply({
         threadId, contextWindow, signal, plan, model,
-        instructions: instructionsFor(request, overlay, localMcp, project),
-        // Last, so no other tool can take their names.
-        tools: { ...withLocalMcpTools(withOverlayTools(ownTools, overlay), localMcp), ...controls },
+        instructions: instructionsFor({
+          request, overlay, localMcp, project, runTools,
+          tools: Object.keys(tools).filter(name => !runTools.includes(name)),
+        }),
+        tools,
         emit: (chunk) => {
           if (chunk.type === 'error') failure ??= chunk.errorText
           emit({ kind: 'chunk', threadId, turnId, chunk })

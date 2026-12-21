@@ -107,7 +107,10 @@ export async function localTurn(instruction: string, timeoutSeconds: number, ask
   if (!process.env.OPENAI_API_KEY) throw new CliError('Local execution requires OPENAI_API_KEY.')
   const { instructionsFor } = await import('../../../packages/overlay-agent-host/src/private-threads-instructions')
   const { runIsolated } = await import('../../../benchmarks/harness/isolated')
+  const { benchmarkTools } = await import('../../../benchmarks/harness/tools')
+  const { HARNESS_CONTROL_TOOLS } = await import('@overlay/agent-runtime/harness-store')
   const root = await realpath(process.cwd())
+  const access = localAccess(root, ask)
   const usage = {
     inputTokens: 0,
     outputTokens: 0,
@@ -119,7 +122,7 @@ export async function localTurn(instruction: string, timeoutSeconds: number, ask
   }
   const result = await runIsolated(
     { instruction, modelId: 'gpt-6.2-sol', timeoutSeconds, effort: 'medium' },
-    localAccess(root, ask),
+    access,
     (event) => {
       if (event.type !== 'model') return
       usage.calls++
@@ -141,7 +144,10 @@ export async function localTurn(instruction: string, timeoutSeconds: number, ask
         Math.ceil(((fresh * 20 + written * 25 + read) * (input > 272000 ? 2 : 1)) / 10) +
         Number(event.outputTokens) * (input > 272000 ? 15 : 10)
     },
-    instructionsFor({ agent: { name: 'Overlay' }, roots: [root] }, null, null, ''),
+    instructionsFor({
+      request: { agent: { name: 'Overlay' }, roots: [root] }, overlay: null, localMcp: null, project: '',
+      tools: Object.keys(benchmarkTools(access, true)), runTools: HARNESS_CONTROL_TOOLS, runnerAddsRunInstructions: true,
+    }),
     undefined,
     { ask },
   )
