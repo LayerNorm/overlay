@@ -18,12 +18,6 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
-  - '!whisperkit-bundle'
-  - '!whisperkit-bundle/**/*'
-  - '!parakeet-bundle'
-  - '!parakeet-bundle/**/*'
-  - '!ParakeetServer'
-  - '!ParakeetServer/**/*'
   - '!agent-host-bundle'
   - '!agent-host-bundle/**/*'
   - '!scripts'
@@ -37,15 +31,6 @@ extraResources:
       - '**/*'
 mac:
   extraResources:
-    - from: whisperkit-bundle
-      to: whisperkit
-      filter:
-        - 'whisperkit-cli'
-        - '!Models/**'
-    - from: parakeet-bundle
-      to: parakeet
-      filter:
-        - '**/*'
     - from: agent-host-bundle/runtime
       to: agent-host
       filter:
@@ -56,8 +41,6 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: true
@@ -66,7 +49,7 @@ mac:
     - zip
 dmg:
   artifactName: overlay-${version}.${ext}
-npmRebuild: true
+npmRebuild: false
 publish:
   provider: github
   owner: LayerNorm

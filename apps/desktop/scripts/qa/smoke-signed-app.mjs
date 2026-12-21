@@ -104,7 +104,7 @@ async function launch(profile, upgrade = false) {
 async function close(launched) {
   const exited = once(launched.child, 'exit')
   // Closing the CDP connection/windows is not Quit on macOS. Exercise the
-  // signed app's normal application Quit event, including open-panel cleanup.
+  // signed app's normal application Quit event.
   execFileSync('/usr/bin/osascript', ['-e', 'tell application "Overlay" to quit'], { stdio: 'ignore', timeout: 10_000 })
   await launched.browser.close().catch(() => {})
   await Promise.race([exited, delay(10_000).then(() => { throw new Error('Signed app did not quit') })])
@@ -117,12 +117,11 @@ try {
     let launched
     try {
       launched = await launch(profile, kind === 'upgrade')
-      const { page, browser } = launched
+      const { page } = launched
       const identity = await page.evaluate(async () => ({
         handshake: await window.overlayDesktop.handshake(), node: typeof window.require,
       }))
       assert.equal(identity.handshake.bridgeVersion, 1)
-      assert.equal(identity.handshake.surface, 'main')
       assert.equal(identity.node, 'undefined')
       const frame = page.frames().find(frame => frame !== page.mainFrame())
       assert.equal(await frame.evaluate(() => 'overlayDesktop' in window), false)
@@ -132,13 +131,8 @@ try {
       }), true)
       await page.goto(origin + '/login')
       await page.goto(origin + '/app/work')
-      for (const kind of ['chat', 'notes'])
-        await page.evaluate(kind => window.overlayDesktop.call('panels.show', { kind }), kind)
-      await poll(async () => browser.contexts().flatMap(context => context.pages()).filter(page => page.url().includes('surface=panel')).length === 2, 'both signed panels')
       await page.screenshot({ path: join(evidence, `${kind}.png`) })
       await page.evaluate(() => window.overlayDesktop.call('auth.signedOut', undefined))
-      await poll(async () => !browser.contexts().flatMap(context => context.pages()).some(page => page.url().includes('surface=panel')), 'signed sign-out closes panels')
-      assert.equal((await page.evaluate(() => window.overlayDesktop.call('transcription.status'))).recording, false)
       if (kind === 'upgrade') {
         const exported = join(profile, 'legacy-desktop-export/transcripts-and-settings.json')
         assert.deepEqual(JSON.parse(await readFile(exported, 'utf8')), {
@@ -149,13 +143,12 @@ try {
         assert.equal(await readFile(join(profile, 'recordings/old.wav'), 'utf8'), 'retained recording fixture')
         assert.equal(await readFile(join(profile, 'knowledge-journal.json'), 'utf8'), 'retained journal fixture')
       }
-      await page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
       await close(launched)
       launched = await launch(profile)
       cookieRetained = false
       await launched.page.goto(origin + '/cookie-check')
       assert.ok(cookieRetained, 'The signed web partition must retain its persistent session cookie across Quit/restart')
-      result.profiles.push({ kind, sandbox: true, panels: true, signOut: true, restart: true, migration: kind === 'upgrade' })
+      result.profiles.push({ kind, sandbox: true, signOut: true, restart: true, migration: kind === 'upgrade' })
     } finally {
       if (launched && launched.child.exitCode === null) {
         await launched.browser.close().catch(() => {})

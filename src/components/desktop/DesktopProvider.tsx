@@ -71,7 +71,7 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
       return
     void desktop.bridge.call('auth.signedOut', undefined).catch(() => {})
     // A signed-out main window shows the desktop's own home, not the guest app.
-    if (desktop.info.surface !== 'panel') router.replace(DESKTOP_HOME_PATH)
+    router.replace(DESKTOP_HOME_PATH)
   }, [desktop, isAuthenticated, isLoading, router])
   useEffect(() => {
     if (!desktop) return

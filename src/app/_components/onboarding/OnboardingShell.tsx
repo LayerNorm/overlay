@@ -8,8 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
-import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@overlay/ui/primitives";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
@@ -43,26 +42,6 @@ type ShellProps = { sidebar: ReactNode; children: ReactNode };
 export function OnboardingShell(props: ShellProps) {
   const { user } = useAuth();
   const { activeWorkspaceId } = useWorkspace();
-  const desktop = useDesktopBridge();
-  const search = useSearchParams();
-  const path = usePathname();
-  if (
-    desktop &&
-    (desktop.info.surface === "panel" || search?.get("surface") === "panel") &&
-    /\/(chat|notes)$/.test(path ?? "")
-  )
-    return (
-      <main
-        data-desktop-panel
-        className="app-main min-w-0 flex-1 overflow-hidden rounded-xl border bg-background pt-8"
-      >
-        <div
-          data-desktop-drag
-          className="fixed inset-x-0 top-0 h-8 border-b bg-background"
-        />
-        {props.children}
-      </main>
-    );
   if (!user || !activeWorkspaceId)
     return (
       <>

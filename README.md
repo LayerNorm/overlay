@@ -84,7 +84,7 @@ Give a task to a person or an agent. See it as a list, board or timeline, and sp
 | Where | What it's for | Status |
 | --- | --- | --- |
 | **Web** | The full workspace, in your browser | [Available](https://overlay.works) |
-| **Mac** | The full workspace, plus agents on your Mac, private threads and dictation | [Available](https://overlay.works/download) for Apple silicon |
+| **Mac** | The full workspace, plus agents on your Mac and private threads | [Available](https://overlay.works/download) for Apple silicon |
 | **ChatGPT, Claude, Cursor and other MCP apps** | Work with your Overlay workspace from another AI app | [Available](https://overlay.works/docs/help/connect-other-apps) |
 | **iPhone** | Agents, chats, work and files, with notifications | [In this repo](apps/mobile), no public download yet |
 | **Chrome** | The workspace beside any page, and agents that can use your browser | [In this repo](apps/chrome), not in the Chrome Web Store yet |

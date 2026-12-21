@@ -18,20 +18,12 @@ declare global {
 }
 let server: Server, app: ElectronApplication, page: Page, profile: string, origin: string
 const isMac = process.platform === 'darwin'
-let signedIn = true
-let transcriptionReferer: string | undefined
 
 test.beforeAll(async () => {
   server = createServer((request, response) => {
     if (request.url === '/api/auth/session') {
       response.setHeader('Content-Type', 'application/json')
-      response.end(JSON.stringify({ authenticated: signedIn }))
-      return
-    }
-    if (request.url === '/api/v1/transcribe') {
-      transcriptionReferer = request.headers.referer
-      response.setHeader('Content-Type', 'application/json')
-      response.end(JSON.stringify({ text: 'Fixture transcript' }))
+      response.end(JSON.stringify({ authenticated: true }))
       return
     }
     response.setHeader('Content-Type', 'text/html')
@@ -68,12 +60,10 @@ test('the actual sandboxed preload exposes a versioned bridge and no Node or leg
   const result = await page.evaluate(async () => ({
     info: await window.overlayDesktop.handshake(),
     node: typeof (window as unknown as { require?: unknown }).require,
-    legacy: 'overlay' in window || 'electron' in window,
-    recorder: 'recorder' in window
+    legacy: 'overlay' in window || 'electron' in window || 'recorder' in window
   }))
   expect(result.info.bridgeVersion).toBe(1)
   expect(result.info.platform).toBe(process.platform)
-  expect(result.info.surface).toBe('main')
   if (isMac) {
     expect(result.info.capabilities).toContain('agentHost')
   } else {
@@ -83,7 +73,6 @@ test('the actual sandboxed preload exposes a versioned bridge and no Node or leg
   }
   expect(result.node).toBe('undefined')
   expect(result.legacy).toBe(false)
-  expect(result.recorder).toBe(false)
   const child = page.frames().find((frame) => frame !== page.mainFrame())!
   expect(await child.evaluate(() => 'overlayDesktop' in window)).toBe(false)
 })
@@ -93,8 +82,7 @@ test('unknown methods and invalid native arguments are rejected in the main proc
     const requests = [
       ['unknown', undefined],
       ['window.setBadgeCount', { count: -1 }],
-      ['window.openExternal', { url: 'file:///etc/passwd' }],
-      ['panels.show', { kind: 'browser' }]
+      ['window.openExternal', { url: 'file:///etc/passwd' }]
     ] as const
     return Promise.all(
       requests.map(async ([method, input]) => {
@@ -107,77 +95,16 @@ test('unknown methods and invalid native arguments are rejected in the main proc
       })
     )
   })
-  expect(failures).toEqual([true, true, true, true])
-})
-test('dictation respects platform support and retains the calling workspace on Mac', async () => {
-  await page.goto(origin + '/w/paid-qa/personal/chat')
-  const transcription = page.evaluate(() =>
-    window.overlayDesktop.call('transcription.transcribe', {
-      audio: new Uint8Array([1, 2, 3]),
-      mime: 'audio/wav',
-      model: 'cloud'
-    })
-  )
-  if (isMac) {
-    expect((await transcription).text).toBe('Fixture transcript')
-    expect(transcriptionReferer).toBe(origin + '/w/paid-qa/personal/chat')
-  } else {
-    await expect(transcription).rejects.toThrow('Unsupported desktop capability.')
-    expect(transcriptionReferer).toBeUndefined()
-  }
-  await page.goto(origin + '/app/work')
+  expect(failures).toEqual([true, true, true])
 })
 test('cloud previews accept badge updates and reject Mac-only bridge calls', async () => {
   test.skip(isMac, 'Cloud preview restrictions apply to Windows and Linux')
   await page.evaluate(() => window.overlayDesktop.call('window.setBadgeCount', { count: 0 }))
-  for (const method of ['agentHost.status', 'localComputer.status', 'hotkeys.list'] as const) {
+  for (const method of ['agentHost.status', 'localComputer.status', 'localMcp.list'] as const) {
     await expect(
       page.evaluate((name) => window.overlayDesktop.call(name, undefined), method)
     ).rejects.toThrow('Unsupported desktop capability.')
   }
-  await expect(
-    page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
-  ).rejects.toThrow('Unsupported desktop capability.')
-  expect(app.windows().some((win) => win.url().includes('surface=panel'))).toBe(false)
-})
-test('panels load web routes with the same cookie partition, and sign-out stops native state', async () => {
-  test.skip(!isMac, 'Floating panels require macOS')
-  await app.evaluate(async ({ session }) => {
-    await session
-      .fromPartition('persist:overlay')
-      .cookies.set({ url: process.env.APP_SERVER_URL!, name: 'qa-partition', value: 'shared' })
-  })
-  await page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
-  await expect
-    .poll(() =>
-      app
-        .windows()
-        .find((win) => win.url().includes('surface=panel'))
-        ?.url()
-    )
-    .toContain('/app/chat?surface=panel')
-  const panel = app.windows().find((win) => win.url().includes('surface=panel'))!
-  expect(await panel.evaluate(() => document.cookie)).toContain('qa-partition=shared')
-  expect((await panel.evaluate(() => window.overlayDesktop.handshake())).surface).toBe('panel')
-  // Chat replaces its URL after creating a conversation. Surface identity survives
-  // both that navigation and reload, independently of the URL query string.
-  await panel.goto(origin + '/app/chat?id=fixture-conversation')
-  expect((await panel.evaluate(() => window.overlayDesktop.handshake())).surface).toBe('panel')
-  await panel.evaluate(() =>
-    window.overlayDesktop.call('panels.setDocked', { kind: 'chat', edge: 'right' })
-  )
-  await page.evaluate(() => window.overlayDesktop.call('auth.signedOut', undefined))
-  expect(panel.isClosed()).toBe(true)
-  signedIn = false
-  const denied = await page.evaluate(async () => {
-    try {
-      await window.overlayDesktop.call('panels.show', { kind: 'chat' })
-      return false
-    } catch {
-      return true
-    }
-  })
-  expect(denied).toBe(true)
 })
 test('offline fallback has no bridge and retries the pinned server', async () => {
   const port = (server.address() as { port: number }).port
@@ -185,24 +112,10 @@ test('offline fallback has no bridge and retries the pinned server', async () =>
   await page.reload().catch(() => {})
   await expect(page.getByRole('heading', { name: "Can't reach Overlay" })).toBeVisible()
   expect(await page.evaluate(() => 'overlayDesktop' in window)).toBe(false)
-  expect(await page.evaluate(() => 'recorder' in window)).toBe(false)
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
   await page.getByRole('link', { name: 'Retry' }).click()
   await expect(page.getByRole('heading', { name: 'Bridge fixture' })).toBeVisible()
   expect((await page.evaluate(() => window.overlayDesktop.handshake())).bridgeVersion).toBe(1)
-})
-test('sign-out delivers cancellation once and unsubscribe detaches the listener', async () => {
-  const received = await page.evaluate(async () => {
-    let cancelled = 0
-    const off = window.overlayDesktop.on('transcription.cancel', () => cancelled++)
-    await window.overlayDesktop.call('auth.signedOut', undefined)
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    off()
-    await window.overlayDesktop.call('auth.signedOut', undefined)
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    return cancelled
-  })
-  expect(received).toBe(1)
 })
 test('event unsubscribe stops delivery and a foreign top frame receives no bridge', async () => {
   const count = await page.evaluate(async () => {
@@ -217,15 +130,8 @@ test('event unsubscribe stops delivery and a foreign top frame receives no bridg
   expect(await page.evaluate(() => 'overlayDesktop' in window)).toBe(false)
 })
 
-test('quitting exits the native app, including any open Mac panel', async () => {
-  signedIn = true
+test('quitting exits the native app', async () => {
   await page.goto(origin + '/app/work')
-  if (isMac) {
-    await page.evaluate(() => window.overlayDesktop.call('panels.show', { kind: 'chat' }))
-    await expect
-      .poll(() => app.windows().some((win) => win.url().includes('surface=panel')))
-      .toBe(true)
-  }
   const closed = app.waitForEvent('close', { timeout: 10_000 })
   await app.evaluate(({ app: nativeApp }) => nativeApp.quit())
   await closed

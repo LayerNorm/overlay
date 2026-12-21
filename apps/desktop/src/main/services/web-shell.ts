@@ -5,7 +5,6 @@ import { startNativeSignIn } from './security/native-auth-service'
 
 export const WEB_SHELL_PARTITION = 'persist:overlay'
 export const remoteWindows = new Set<WebContents>()
-export const remoteWindowSurfaces = new WeakMap<WebContents, 'main' | 'panel'>()
 let mainWindow: BrowserWindow | null = null
 export function getMainWindow(): BrowserWindow | undefined {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
@@ -16,7 +15,7 @@ export function getWebShellOrigin(): string {
 export function isWebShellEnabled(): boolean {
   return true
 }
-const permissions = new Set(['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'])
+const permissions = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen'])
 export function sameOrigin(url: string): boolean {
   try {
     return new URL(url).origin === getWebShellOrigin()
@@ -58,11 +57,10 @@ export async function openExternally(url: string): Promise<void> {
     throw new Error('unsupported_external_protocol')
   await shell.openExternal(target.href)
 }
-export function loadWebShell(window: BrowserWindow, route = '/app'): void {
-  if (!route.includes('surface=panel')) mainWindow = window
+export function loadWebShell(window: BrowserWindow): void {
+  mainWindow = window
   const contents = window.webContents
   remoteWindows.add(contents)
-  remoteWindowSurfaces.set(contents, route.includes('surface=panel') ? 'panel' : 'main')
   contents.once('destroyed', () => remoteWindows.delete(contents))
   contents.setWindowOpenHandler(({ url }) => {
     void openExternally(url).catch(() => {})
@@ -90,7 +88,7 @@ export function loadWebShell(window: BrowserWindow, route = '/app'): void {
     })
   })
   // The offline document has no bridge and its only link returns to the pinned origin.
-  void window.loadURL(new URL(route, getWebShellOrigin()).href).catch(() => {})
+  void window.loadURL(new URL('/app', getWebShellOrigin()).href).catch(() => {})
 }
 export function redeemSessionTransferInWebShell(
   window: BrowserWindow,

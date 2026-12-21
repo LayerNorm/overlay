@@ -1,11 +1,10 @@
 # Overlay Desktop
 
 The Overlay web app in a secure Electron shell, plus the parts a browser can't do:
-system-wide dictation, floating chat and notes panels, screenshots, notifications,
-a local Agent Host and automatic updates. Every web feature ships to desktop
+a local Agent Host, private threads, notifications and automatic updates. Every web feature ships to desktop
 through the same app routes; the desktop itself contains no chat or model code.
 
-The stable release supports Apple Silicon Macs. Windows x64 and Debian/Ubuntu amd64 previews support cloud workspaces and notifications. They require manual updates. Windows previews are unsigned and may trigger SmartScreen. Linux sign-in requires an unlocked desktop keyring. Local tools, private threads, setup import, global shortcuts and dictation remain Mac-only.
+The stable release supports Apple Silicon Macs. Windows x64 and Debian/Ubuntu amd64 previews support cloud workspaces and notifications. They require manual updates. Windows previews are unsigned and may trigger SmartScreen. Linux sign-in requires an unlocked desktop keyring. Local tools, private threads, setup import, local MCP servers and automatic updates remain Mac-only.
 
 Build a preview on the target OS with `bun run build`, then `bun run package:windows` or `bun run package:linux`. The Desktop preview installers workflow installs and tests each package, then attests the binaries.
 
@@ -34,10 +33,6 @@ bun run test:e2e
   access; only the top-level page of that origin receives the typed desktop bridge
   (`@overlay/desktop-bridge`, the shared package in the monorepo's `packages/overlay-desktop-bridge`).
   The main process validates every call again.
-- **Dictation.** Default shortcut Control+Space (tap to toggle, hold to talk).
-  Local WhisperKit and Parakeet models run offline after download; cloud
-  dictation uses your Overlay account. No provider key is stored on the Mac.
-- **Panels.** Command+. opens chat and Command+/ opens notes.
 - **This computer.** Agent threads can run on this computer, in folders chosen in
   the system's folder dialog. The app starts a bundled Agent Host for this, only
   when the user chooses it; it serves Overlay's own tools and the server still

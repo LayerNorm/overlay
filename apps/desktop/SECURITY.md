@@ -26,7 +26,7 @@ ask reporters to allow time for investigation and coordinated disclosure.
 
 - Authentication, session transfer, and server-profile trust
 - The desktop bridge and main-process privilege boundaries
-- Dictation delivery, Accessibility, AppleScript and Agent Host operations
+- Accessibility, AppleScript and Agent Host operations
 - Auto-update, signing, notarization, release workflow, and supply chain
 - Sensitive telemetry, logs, local storage, and credential handling
 
@@ -41,5 +41,5 @@ denied outside trusted main frames. External URLs permit HTTP(S)/mailto only.
 
 The window owns its cookie session. Native code never stores or refreshes a second
 WorkOS session; SSO transfer requires the pending PKCE verifier. Sign-out stops the
-local Agent Host and closes panels. Native model helpers remain revision-pinned,
+local Agent Host. Bundled native binaries are pinned by checksum,
 updates require a stable increasing version, and telemetry requires consent.

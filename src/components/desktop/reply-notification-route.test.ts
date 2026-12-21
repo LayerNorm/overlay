@@ -4,7 +4,7 @@ import { captureReplyDestination, resolveReplyDestination } from './reply-notifi
 import { methodSchemas } from '@overlay/desktop-bridge'
 
 test('saved reply destinations retain their original workspace and personal view', () => {
-  const destination = captureReplyDestination('original-workspace', '/w/old/personal/chat?id=old&surface=panel', 'saved-chat')!
+  const destination = captureReplyDestination('original-workspace', '/w/old/personal/chat?id=old', 'saved-chat')!
   assert.equal(destination.route, '/app/w/original-workspace/chat?view=personal&id=saved-chat')
   assert.equal(methodSchemas['notifications.show'].safeParse({title:'Reply',body:'Done',route:destination.route}).success,true)
   // Resolving after navigation uses the captured destination, not the new workspace.

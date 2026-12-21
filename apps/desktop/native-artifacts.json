@@ -2,27 +2,6 @@
   "schemaVersion": 1,
   "artifacts": [
     {
-      "path": "whisperkit-bundle/whisperkit-cli",
-      "sha256": "c2c4ef6abde93ee905c7f2b7b7394f216e4c5a32f3cb947c5e4209af75d9466c",
-      "architecture": "arm64",
-      "source": "https://github.com/argmaxinc/WhisperKit.git",
-      "sourceRevision": "cb00a08d08d2dad37ca8aa488ee0695e97ab6045",
-      "sourceLicense": "MIT",
-      "licenseFile": "third_party/licenses/WhisperKit-LICENSE",
-      "buildScript": "scripts/build-whisperkit-bundle.sh"
-    },
-    {
-      "path": "parakeet-bundle/parakeet-cli",
-      "sha256": "0243a849fe2db64fd288a446534227c690c29f9b699de29261b0964bb09ec6ac",
-      "architecture": "arm64",
-      "source": "ParakeetServer",
-      "sourceRevision": "ba51414fcbd4635e2534a0400b2f4cc59c1b3caaae609d41d870b57699f953e7",
-      "upstreamRevision": "2d18c856aad09b509d07322ae2e811f06c98a2a9",
-      "sourceLicense": "Apache-2.0",
-      "licenseFile": "third_party/licenses/FluidAudio-LICENSE",
-      "buildScript": "scripts/build-parakeet-bundle.sh"
-    },
-    {
       "path": "agent-host-bundle/runtime/node",
       "sha256": "ba7073582822078d8c90bca3facacc46690bc5366fab4b815aeef9148cd6e854",
       "architecture": "arm64",

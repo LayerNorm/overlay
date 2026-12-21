@@ -19,7 +19,6 @@ const workflow = read('../../.github/workflows/desktop-release.yml')
 const updater = read('src/main/services/desktop-runtime.ts')
 const sentryMain = read('src/main/services/sentry.ts')
 const securityService = read('src/main/services/security/security-service.ts')
-const modelDownloads = read('src/main/services/model-download-service.ts')
 
 // The app installs from the monorepo's one Bun lockfile, never a lockfile of its own.
 const ownLockfiles = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'].filter((file) =>
@@ -34,8 +33,7 @@ if (ownLockfiles.length > 0 || !fs.existsSync(path.join(root, '../../bun.lock'))
 for (const [name, expected] of Object.entries({
   electron: '43.8.13',
   'electron-builder': '26.15.3',
-  '@electron/fuses': '2.1.3',
-  axios: '1.21.0'
+  '@electron/fuses': '2.1.3'
 })) {
   const actual = packageJson.dependencies?.[name] ?? packageJson.devDependencies?.[name]
   if (actual !== expected)
@@ -118,14 +116,6 @@ rejectText(
 )
 requireText(securityService, 'mode: 0o600', 'audit logs must be owner-only')
 requireText(securityService, '14 * 24 * 60 * 60 * 1000', 'audit log retention must be bounded')
-rejectText(modelDownloads, '/tree/main/', 'model file listings must not use a mutable branch')
-rejectText(modelDownloads, '/resolve/main/', 'model downloads must not use a mutable branch')
-for (const revision of [
-  '97a5bf9bbc74c7d9c12c755d04dea59e672e3808',
-  'ee09c569f73759e6d44c9bd16766f477b2b36d39'
-]) {
-  requireText(modelDownloads, revision, `model source revision must stay pinned: ${revision}`)
-}
 
 if (failures.length > 0) {
   console.error(`Release security boundary failed:\n- ${failures.join('\n- ')}`)

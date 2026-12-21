@@ -11,15 +11,12 @@ test('only the pinned origin in the main frame is trusted', () => {
   for (const url of ['about:blank', 'file:///app.html', 'https://overlay.works.evil.test/app', 'https://evil.test', 'http://overlay.works/app', 'https://www.overlay.works', 'invalid']) assert.equal(isTrustedFrame(url, true, origin), false, url)
   assert.equal(isTrustedFrame(`${origin}/app/chat`, false, origin), false)
 })
-test('external protocol, panel, enrollment and native input boundaries fail closed', () => {
+test('external protocol, enrollment and native input boundaries fail closed', () => {
   for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'overlay://auth/transfer']) assert.equal(methodSchemas['window.openExternal'].safeParse({ url }).success, false)
   assert.equal(methodSchemas['window.openExternal'].safeParse({ url: 'https://example.com' }).success, true)
   for (const count of [-1, 0.1, 100000, '1']) assert.equal(methodSchemas['window.setBadgeCount'].safeParse({ count }).success, false)
   for (const path of ['relative/file.mp4', '', 'file:///Users/me/a.mp4']) assert.equal(methodSchemas['localFiles.open'].safeParse({ path }).success, false)
   assert.equal(methodSchemas['localFiles.open'].safeParse({ path: '/Users/me/a.mp4', open: true }).success, false)
-  assert.equal(methodSchemas['panels.show'].safeParse({ kind: 'browser' }).success, false)
-  assert.equal(methodSchemas['panels.show'].safeParse({ kind: 'chat', url: 'https://evil.test' }).success, false)
-  assert.equal(methodSchemas['transcription.transcribe'].safeParse({ audio: new Uint8Array(), mime: 'audio/wav', model: 'parakeet_v2' }).success, false)
   assert.equal(methodSchemas['notifications.show'].safeParse({ title: 'Test', body: '', route: '/app\\evil' }).success, false)
 })
 
@@ -95,15 +92,6 @@ test('private thread pages name one place, and reads without a page still work',
   for (const words of ['', '  ', 'x'.repeat(501)]) assert.equal(search.safeParse({ ...thread, words }).success, false)
   assert.equal(search.safeParse({ ...thread, words: 'x', allThreads: true }).success, false)
   assert.equal(methodSchemas['localThreads.edits'].safeParse({ threadId: thread.threadId }).success, false)
-})
-
-test('microphone preferences are additive and bounded', () => {
-  const schema = methodSchemas['transcription.configure']
-  assert.equal(schema.safeParse({ model: 'cloud' }).success, true)
-  assert.equal(schema.safeParse({ model: 'cloud', inputDeviceId: 'auto' }).success, true)
-  for (const inputDeviceId of ['', 'x'.repeat(513), 42]) {
-    assert.equal(schema.safeParse({ model: 'cloud', inputDeviceId }).success, false)
-  }
 })
 
 test('local MCP servers: names, environment and the grant flag are bounded', () => {

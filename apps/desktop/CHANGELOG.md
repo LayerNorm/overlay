@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Removed system-wide dictation, its offline speech models and the floating chat and notes panels. The app no longer asks for the microphone. Models you already downloaded stay in the app's data folder until you delete them.
+
 ## [0.13.1] - 2026-12-19
 
 - Bundles Agent Host 0.13.2, so a cloud thread can move to this computer. 0.13.0 asked people to update Overlay instead.

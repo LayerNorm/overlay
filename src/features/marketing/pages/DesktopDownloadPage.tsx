@@ -109,7 +109,7 @@ function ReleaseHead({ release }: { release: LatestReleaseInfo }) {
           <a className="btn primary" href={windows ? windowsDownload : linuxDownload}>{windows ? 'Download EXE' : 'Download DEB'}</a>
           <ExternalButton href={previewNotes}>Verify download <FileCheck className="i" /></ExternalButton>
         </div>
-        <p className="meta-line">Version {previewVersion} · Manual updates · Local agents and dictation require a Mac</p>
+        <p className="meta-line">Version {previewVersion} · Manual updates · Local agents require a Mac</p>
       </MarketingPageHead>
     )
   }
@@ -134,7 +134,7 @@ function ReleaseHead({ release }: { release: LatestReleaseInfo }) {
       title={started ? 'Your download has started' : 'Overlay for Mac'}
       lead={started ? (
         <><span className="file">{release.fileName}</span> is on its way to your Downloads folder. Three steps and you’re in.</>
-      ) : 'Run agents on your own computer, dictate into any app and keep Overlay one shortcut away.'}
+      ) : 'Run agents on your own computer, in the folders and apps you choose.'}
     >
       <div className="actions">
         <a className={started ? 'btn ghost' : 'btn primary'} href={LATEST_RELEASE_DOWNLOAD_PATH} onClick={markDownloadStarted}>
@@ -153,7 +153,7 @@ function UnavailableHead({ downloadsEnabled, releaseError, loading }: { download
     <MarketingPageHead
       label="Desktop"
       title="Overlay for Mac"
-      lead="Run agents on your own computer, dictate into any app and keep Overlay one shortcut away."
+      lead="Run agents on your own computer, in the folders and apps you choose."
     >
       {loading ? (
         <p className="meta-line" role="status">Loading the latest release…</p>
@@ -194,7 +194,7 @@ function PlatformDownloads({ release }: { release: LatestReleaseInfo | null }) {
     <section className="sec">
       <div className="head">
         <h2 className="h2">Choose your download</h2>
-        <p className="lead">Windows and Linux previews support cloud workspaces. Install updates manually. Local agents, private threads and dictation are available on Mac.</p>
+        <p className="lead">Windows and Linux previews support cloud workspaces. Install updates manually. Local agents and private threads are available on Mac.</p>
       </div>
       <div className="grid3 downloads">
         <div className="cell">
