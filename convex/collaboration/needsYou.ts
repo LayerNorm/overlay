@@ -23,6 +23,8 @@ function threadOf(conversation: Doc<'conversations'>): NeedsYouThread {
 }
 
 async function blockedRuns(ctx: QueryCtx, userId: string, workspaceId: string): Promise<NeedsYouItem[]> {
+  // Run questions and approvals carry chat content, so they need chat read access like the thread itself.
+  try { await requireNativeCapability(ctx, userId, 'conversations.read') } catch { return [] }
   const items: NeedsYouItem[] = []
   for (const status of ['waiting_for_input', 'waiting_for_approval'] as const) {
     const runs = await ctx.db.query('conversationAgentRuns')

@@ -24,7 +24,7 @@ async function fixture() {
       snapshot: { version: 1, backendUrl, revision: 'a'.repeat(64), features: { work: true },
         rollout: { stage: 'off', internalWorkspaceIds: '', invitedWorkspaceIds: '' } },
     } as never)
-    await ctx.db.insert('authorizationRoles', { roleId: 'worker', name: 'Worker', capabilities: ['work.use'], isSystem: false, createdAt: 1, updatedAt: 1 })
+    await ctx.db.insert('authorizationRoles', { roleId: 'worker', name: 'Worker', capabilities: ['work.use', 'conversations.read'], isSystem: false, createdAt: 1, updatedAt: 1 })
     for (const userId of ['alice', 'bob']) await ctx.db.insert('authorizationUserRoles', { roleId: 'worker', userId, createdAt: 1 })
     for (const workspaceId of ['ws', 'other']) {
       await ctx.db.insert('workspaces', { workspaceId, kind: 'organization', name: workspaceId, slug: workspaceId, status: 'active', createdAt: 1, updatedAt: 1 })
@@ -83,4 +83,15 @@ test('callers outside the workspace read nothing', async () => {
   const { t, as } = await fixture()
   expect(await as('stranger').query(list, { workspaceId: 'ws' })).toBeNull()
   expect(await t.query(list, { workspaceId: 'ws' })).toBeNull()
+})
+
+test('someone without chat read access sees no run questions or approvals, only their reviews', async () => {
+  const { t, as } = await fixture()
+  await t.run(async ctx => {
+    await ctx.db.insert('authorizationRoles', { roleId: 'reviewer', name: 'Reviewer', capabilities: ['work.use'], isSystem: false, createdAt: 1, updatedAt: 1 })
+    const row = await ctx.db.query('authorizationUserRoles').withIndex('by_userId', q => q.eq('userId', 'alice')).unique()
+    if (row) await ctx.db.patch(row._id, { roleId: 'reviewer' })
+  })
+  const items = await as('alice').query(list, { workspaceId: 'ws' }) as Item[]
+  expect(items.map(item => [item.kind, item.title])).toEqual([['review', 'Build the page']])
 })

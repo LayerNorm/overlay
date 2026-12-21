@@ -5,7 +5,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - While an agent replies, Enter now steers: your message goes straight into the thread, the reply stops and a new one starts. Cmd/Ctrl+Enter queues it for after the reply. On iPhone, tap Send to steer (and hold Send in agent threads to queue), from the next build.
-- Agent questions, tool approvals and tasks waiting for your review now come to you in a card (only from threads you can still read; answering resumes the run over HTTP like the thread does) you answer without leaving the page. In the Mac app the card floats over every app, with a count in the menu bar, from the next desktop release.
+- Agent questions, tool approvals and tasks waiting for your review now come to you in a card (only from threads you can still read, with chat read access; answering resumes the run over HTTP like the thread does) you answer without leaving the page. In the Mac app the card floats over every app, with a count in the menu bar, from the next desktop release.
 - New accounts on the web and in the Chrome side panel now get onboarding as a story: Overlay introduces itself, asks three questions, connects apps, tours the app by flying each place into the sidebar, creates the first task and ends on Work. The iPhone app passes over the tour, and Overlay Desktop keeps its own setup for now.
 - CI on main is green again: the steer-and-ask mockup passes lint, and the iPhone chat screen test mocks the plans sheet and runs media on a paid plan.
 - Added a mockup of onboarding on web, desktop, iPhone and Chrome: how it works today, and the story for newcomers with returning people choosing a workspace.
