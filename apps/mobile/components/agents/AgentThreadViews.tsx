@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard'
 import { Image } from 'expo-image'
 import { hapticSelect } from '../../lib/haptics'
 import { MessageCapsule } from '../chat/MessageCapsule'
-import React, { memo, useCallback, useMemo, useRef, useState } from 'react'
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Platform,
@@ -655,6 +655,8 @@ export function AgentThreadView({
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
+  /** Messages held (long press on send) until the running reply finishes, oldest first. */
+  const [queued, setQueued] = useState<Array<{ text: string; agents: MentionableAgent[] }>>([])
   const lock = useRef(false)
   // Agents the person picked from the @ list: only these are added or addressed, never a guess from the text.
   const picked = useRef<MentionableAgent[]>([])
@@ -733,6 +735,7 @@ export function AgentThreadView({
     (message) => message.status === 'generating',
   )
   const mentionQuery = mentionable.length ? trailingMention(draft) : null
+  /** Sends now. While a reply runs this steers: the reply stops first, then the message goes and a new reply starts. */
   async function send() {
     if (!draft.trim() || lock.current || !canSend) return
     lock.current = true
@@ -744,6 +747,8 @@ export function AgentThreadView({
     setDraft('')
     setSentCount((count) => count + 1)
     try {
+      // The stop lands before the send, so it can never stop the reply this message starts.
+      if (generating) await onStop(generating.id).catch(() => undefined)
       await onSend(text, nonce.current, mentionedAgents(text, picked.current))
       picked.current = []
       nonce.current = null
@@ -757,6 +762,41 @@ export function AgentThreadView({
       setBusy(false)
     }
   }
+  function queue() {
+    const text = draft.trim()
+    if (!text) return
+    setQueued((items) => [...items, { text: draft, agents: mentionedAgents(draft, picked.current) }])
+    picked.current = []
+    nonce.current = null
+    setDraft('')
+  }
+  // A held message goes once the reply settles, one per reply: after each one, the next waits for its reply to start.
+  const [recheck, setRecheck] = useState(0)
+  const startGrace = useRef(0)
+  useEffect(() => {
+    if (generating) startGrace.current = 0
+    if (generating || queued.length === 0 || lock.current || !canSend) return
+    const wait = startGrace.current - Date.now()
+    if (wait > 0) {
+      const timer = setTimeout(() => setRecheck((value) => value + 1), wait)
+      return () => clearTimeout(timer)
+    }
+    const [next, ...rest] = queued
+    lock.current = true
+    setQueued(rest)
+    setBusy(true)
+    setSentCount((count) => count + 1)
+    void onSend(next.text, `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, next.agents)
+      .catch((reason: unknown) => {
+        setQueued((items) => [next, ...items])
+        setFailure(reason instanceof Error ? reason.message : 'Could not send message.')
+      })
+      .finally(() => {
+        startGrace.current = Date.now() + 3_000
+        lock.current = false
+        setBusy(false)
+      })
+  }, [canSend, generating, onSend, queued, recheck])
   async function stop() {
     if (!generating || lock.current) return
     lock.current = true
@@ -819,6 +859,17 @@ export function AgentThreadView({
           {failure || error}
         </T>
       ) : null}
+      {queued.length > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 6 }}>
+          <T numberOfLines={1} style={{ flex: 1, color: theme.muted, fontSize: 13 }}>
+            {queued.length === 1 ? `Sends after the reply: ${queued[0].text.trim()}` : `${queued.length} messages send after the reply`}
+          </T>
+          <Pressable accessibilityRole="button" accessibilityLabel="Cancel waiting messages" hitSlop={8}
+            onPress={() => setQueued([])}>
+            <X size={16} color={theme.muted as string} />
+          </Pressable>
+        </View>
+      ) : null}
       {canSend && mentionQuery !== null ? (
         <AgentMentionList
           query={mentionQuery}
@@ -842,6 +893,7 @@ export function AgentThreadView({
           placeholder={`Message ${agent.name}`}
           onSend={() => void send()}
           onStop={() => void stop()}
+          onQueue={queue}
           generating={Boolean(generating)}
           sending={busy || stopping}
         />

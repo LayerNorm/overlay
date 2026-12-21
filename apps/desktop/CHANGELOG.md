@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Agent questions, tool approvals and tasks waiting for your review float over every app in a small card, with a count in the menu bar. It appears without taking focus, and Answer later keeps it in the count.
 - Removed system-wide dictation, its offline speech models and the floating chat and notes panels. The app no longer asks for the microphone. Models you already downloaded stay in the app's data folder until you delete them.
 
 ## [0.13.1] - 2026-12-19

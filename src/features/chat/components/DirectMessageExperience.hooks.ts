@@ -1321,6 +1321,7 @@ export function useSendMessage({
       const joined = await joinMentionedAgents({ mentionedPrincipalIds, participants, addAgentToThread, agentThread: conversationType === 'dm' && Boolean(soloAgentParticipantRef.current) })
       const invokedAgents = getInvokedAgents(mentionedPrincipalIds, threadRootMessageId, joined)
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
+      await options?.beforeSave?.()
       const saved = await overlayAppClient.conversations.addMessage({
         ...humanThreadMessage({ conversationId, turnId, content: text, clientNonce, mentionedPrincipalIds, memoryEnabled }),
         // Chosen in the main message box, so a reply in a side thread doesn't use them.
@@ -1691,8 +1692,10 @@ export function useRoomComposer({
 
 /**
  * Queue and steer for an agent room's main composer. A response counts as
- * running while an agent reply in the main transcript is pending or generating;
- * steering stops those replies, including one that appears after the request.
+ * running while an agent reply in the main transcript is pending or generating.
+ * Stop stops those replies, including one that appears after the request.
+ * Steering stops every run this person started here (one that has not written
+ * a reply yet included), then sends the message at once, so it never waits in the queue.
  */
 export function useRoomComposerQueue({
   activeWorkspaceId,
@@ -1704,6 +1707,7 @@ export function useRoomComposerQueue({
   messages,
   agentResponding,
   stopAgentResponse,
+  stopAllAgentResponses,
   disabled,
 }: {
   activeWorkspaceId: string | null | undefined
@@ -1715,6 +1719,7 @@ export function useRoomComposerQueue({
   messages: OptimisticMessage[]
   agentResponding: string | null
   stopAgentResponse: (messageId: string) => Promise<void>
+  stopAllAgentResponses: () => Promise<void>
   disabled: boolean
 }) {
   const mainMessages = messages.filter((message) => !message.threadRootMessageId)
@@ -1749,7 +1754,7 @@ export function useRoomComposerQueue({
     setStopRequestId(id => id + 1)
   }, [])
 
-  const sendQueued = useCallback(async (item: QueuedMessage) => {
+  const deliver = useCallback(async (item: QueuedMessage, beforeSave?: () => Promise<void>) => {
     const turnId = `human_${crypto.randomUUID()}`
     const payload = buildTextTurnPayload({
       text: item.text,
@@ -1764,15 +1769,21 @@ export function useRoomComposerQueue({
       parts: payload.partsForModel,
       attachmentNames: [],
       includedItems: parseIncludedItems(item.mentions),
+      ...(beforeSave ? { beforeSave } : {}),
     })
     return result.accepted
   }, [sendMessage])
+  const sendQueued = useCallback((item: QueuedMessage) => deliver(item), [deliver])
+
+  // The message shows at once. The stop lands before it is saved, so it can never cancel the reply this message starts.
+  const steerNow = useCallback((item: QueuedMessage) => deliver(item, stopAllAgentResponses), [deliver, stopAllAgentResponses])
 
   const queue = useComposerQueue({
     scope: disabled ? null : { workspaceId: activeWorkspaceId, conversationId },
     running,
     send: sendQueued,
     stop: requestStop,
+    steerNow,
   })
   const controls = useComposerQueueControls({
     queue,
@@ -1817,7 +1828,16 @@ export function useRemoteAgentControls({ conversationId }: { conversationId: str
     }
   }
 
-  return { stopAgentResponse }
+  /** Stops every reply this person started in the conversation, including one still starting. */
+  async function stopAllAgentResponses() {
+    try {
+      await overlayAppClient.conversations.stopResponse({ conversationId })
+    } catch {
+      // Nothing may be running anymore; the message is sent either way.
+    }
+  }
+
+  return { stopAgentResponse, stopAllAgentResponses }
 }
 
 export function useMessageActions({
@@ -2285,6 +2305,8 @@ export type SendMessage = (content: string, options?: {
   requireCurrentThread?: boolean
   /** Called with the optimistic bubble, after admission and before the save response. */
   onSubmitted?: () => void
+  /** Runs with the bubble already in the thread, right before the message is saved: a steer stops the running reply here. */
+  beforeSave?: () => Promise<void>
   parts?: RoomMessageRecord['parts']
   attachmentNames?: string[]
   reply?: { replyToTurnId?: string; snippet: string } | null
@@ -2551,6 +2573,7 @@ export function useDirectMessageRoom({
     messages: transcript.messages,
     agentResponding,
     stopAgentResponse: remoteControls.stopAgentResponse,
+    stopAllAgentResponses: remoteControls.stopAllAgentResponses,
     disabled: Boolean(transcript.surfacePlatform) || nativeThreadSafety.readOnly,
   })
   const isReadOnlyMessage = (messageId: string) => {

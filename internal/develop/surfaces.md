@@ -243,6 +243,8 @@ open in a new tab there.
 | Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
+| Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send in agent threads) | Yes | Yes (next build; personal chats steer only) | Yes |
+| Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Not yet (push notifications open the thread) | Yes |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |

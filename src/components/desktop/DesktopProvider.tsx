@@ -71,13 +71,14 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
       return
     void desktop.bridge.call('auth.signedOut', undefined).catch(() => {})
     // A signed-out main window shows the desktop's own home, not the guest app.
-    router.replace(DESKTOP_HOME_PATH)
+    if (desktop.info.surface !== 'panel') router.replace(DESKTOP_HOME_PATH)
   }, [desktop, isAuthenticated, isLoading, router])
   useEffect(() => {
     if (!desktop) return
     const offClick = desktop.info.capabilities.includes('notifications')
       ? desktop.bridge.on('notifications.click', (route) => {
-          if (route.startsWith('/app') && !route.includes('\\'))
+          // Only the main window follows a link; the floating question card stays where it is.
+          if (desktop.info.surface !== 'panel' && route.startsWith('/app') && !route.includes('\\'))
             router.push(route)
         })
       : () => {}

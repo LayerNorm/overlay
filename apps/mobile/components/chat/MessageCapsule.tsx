@@ -9,6 +9,8 @@ import { hapticImpact } from '../../lib/haptics'
  * grows with its text, an optional "+" inside on the left and a round send
  * (or stop) button inside on the right. The send button is always present so
  * the field keeps its shape; it fills in once there is something to send.
+ * While a reply runs, a tap with text steers (the reply stops and the message
+ * goes now) and, with `onQueue`, a long press holds it until the reply ends.
  */
 export function MessageCapsule({
   value,
@@ -16,6 +18,7 @@ export function MessageCapsule({
   placeholder,
   onSend,
   onStop,
+  onQueue,
   generating = false,
   disabled = false,
   sending = false,
@@ -27,6 +30,8 @@ export function MessageCapsule({
   placeholder: string
   onSend: () => void
   onStop?: () => void
+  /** Holds the message until the running reply finishes. */
+  onQueue?: () => void
   generating?: boolean
   disabled?: boolean
   sending?: boolean
@@ -35,7 +40,7 @@ export function MessageCapsule({
 }): React.ReactElement {
   const { theme, isDark } = useTheme()
   const canSend = !disabled && !sending && value.trim().length > 0
-  const showStop = generating && Boolean(onStop)
+  const showStop = generating && Boolean(onStop) && !canSend
   const active = showStop || canSend
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 }}>
@@ -95,7 +100,8 @@ export function MessageCapsule({
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={showStop ? 'Stop response' : 'Send message'}
+          accessibilityLabel={showStop ? 'Stop response' : generating ? 'Send now' : 'Send message'}
+          accessibilityHint={generating && canSend && onQueue ? 'Stops the reply and sends now. Hold to send after the reply instead.' : undefined}
           accessibilityState={{ disabled: !active }}
           disabled={!active}
           onPress={() => {
@@ -103,6 +109,10 @@ export function MessageCapsule({
             if (showStop) onStop?.()
             else onSend()
           }}
+          onLongPress={generating && canSend && onQueue ? () => {
+            hapticImpact()
+            onQueue()
+          } : undefined}
           style={({ pressed }) => ({
             width: 38,
             height: 38,

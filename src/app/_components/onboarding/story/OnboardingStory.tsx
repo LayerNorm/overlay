@@ -125,6 +125,8 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       try {
         const next = typeof action === 'function' ? await action() : await requestOnboarding(latest.current.workspaceId, action)
         if (next.session) latest.current = next.session
+        // Setup ended elsewhere (another tab or device): there is no session left to continue, so the app opens.
+        if (next.completed && !next.session) { onChange(next); throw STOP }
         if (report && !next.completed) onChange(next)
         return next
       } catch (failure) {

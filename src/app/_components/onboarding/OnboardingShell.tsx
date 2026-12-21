@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import dynamic from "next/dynamic";
+import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@overlay/ui/primitives";
 import { toast } from "sonner";
@@ -42,6 +43,11 @@ type ShellProps = { sidebar: ReactNode; children: ReactNode };
 export function OnboardingShell(props: ShellProps) {
   const { user } = useAuth();
   const { activeWorkspaceId } = useWorkspace();
+  const desktop = useDesktopBridge();
+  const path = usePathname();
+  // The desktop's floating question card is only the card, over other apps.
+  if (desktop?.info.surface === "panel" && /\/attention$/.test(path ?? ""))
+    return <main className="min-w-0 flex-1">{props.children}</main>;
   if (!user || !activeWorkspaceId)
     return (
       <>

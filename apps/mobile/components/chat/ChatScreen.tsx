@@ -2222,6 +2222,17 @@ function ChatScreenOwner({
   // The "…" menu in the navigation bar. Saved chats get rename/share/archive/delete.
   const savedChat = history.find((chat) => chat.id === activeChatId) ?? null
   const streaming = isSending || messages.some((message) => message.responses?.some((response) => response.isLoading))
+  // Steer: stop the running reply, then send the typed message as soon as it has stopped.
+  const [steerPending, setSteerPending] = useState(false)
+  const handleSteer = useCallback(() => {
+    // Send only once the stop has landed, so it can never cancel the reply this message starts.
+    void handleStopGeneration().finally(() => setSteerPending(true))
+  }, [handleStopGeneration])
+  useEffect(() => {
+    if (!steerPending || streaming) return
+    setSteerPending(false)
+    void handleSend()
+  }, [handleSend, steerPending, streaming])
   const chatAction = (title: string, action: (chatId: string) => Promise<unknown>, after?: () => void) => {
     const chatId = savedChat?.id
     const workspaceId = getRequestWorkspaceId()
@@ -2414,6 +2425,7 @@ function ChatScreenOwner({
               onChangeInput={(value) => { composerRevisionRef.current += 1; setInputValue(value) }}
               onSend={() => void handleSend()}
               onStop={() => void handleStopGeneration()}
+              onSteer={handleSteer}
               isSending={isSending || messages.some(message => message.responses?.some(response => response.isLoading))}
               isTemporary={isTemporary}
               capabilities={capabilities}

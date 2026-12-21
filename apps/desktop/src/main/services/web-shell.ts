@@ -5,6 +5,8 @@ import { startNativeSignIn } from './security/native-auth-service'
 
 export const WEB_SHELL_PARTITION = 'persist:overlay'
 export const remoteWindows = new Set<WebContents>()
+/** The floating question card's page; it never counts as the main window. */
+export const panelWindows = new WeakSet<WebContents>()
 let mainWindow: BrowserWindow | null = null
 export function getMainWindow(): BrowserWindow | undefined {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined
@@ -57,9 +59,10 @@ export async function openExternally(url: string): Promise<void> {
     throw new Error('unsupported_external_protocol')
   await shell.openExternal(target.href)
 }
-export function loadWebShell(window: BrowserWindow): void {
-  mainWindow = window
+export function loadWebShell(window: BrowserWindow, panelRoute?: '/app/attention'): void {
   const contents = window.webContents
+  if (panelRoute) panelWindows.add(contents)
+  else mainWindow = window
   remoteWindows.add(contents)
   contents.once('destroyed', () => remoteWindows.delete(contents))
   contents.setWindowOpenHandler(({ url }) => {
@@ -88,7 +91,7 @@ export function loadWebShell(window: BrowserWindow): void {
     })
   })
   // The offline document has no bridge and its only link returns to the pinned origin.
-  void window.loadURL(new URL('/app', getWebShellOrigin()).href).catch(() => {})
+  void window.loadURL(new URL(panelRoute ?? '/app', getWebShellOrigin()).href).catch(() => {})
 }
 export function redeemSessionTransferInWebShell(
   window: BrowserWindow,

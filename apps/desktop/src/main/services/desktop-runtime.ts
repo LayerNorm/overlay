@@ -29,10 +29,12 @@ import {
   startWebShellSignIn,
   getMainWindow,
   remoteWindows,
+  panelWindows,
   openExternally,
   WEB_SHELL_PARTITION
 } from './web-shell'
 import { emitDesktopEvent } from './desktop-events'
+import { attentionPanel } from './attention-panel'
 import { embeddedHostService } from './embedded-host-service'
 import {
   LocalComputerPreference,
@@ -116,6 +118,7 @@ export function clearNativeSession(): void {
   privateThreadsService.stopAll()
   // Signing out stops this computer serving tools until the user turns it on again.
   try { localComputerPreference().keepAvailable = false } catch { /* best effort */ }
+  attentionPanel.closeAll()
   clearNotifications()
   setUnreadBadge(0)
 }
@@ -247,6 +250,21 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   },
   'auth.signIn': ({ force, signUp }) => startWebShellSignIn(force, signUp),
   'auth.signedOut': () => clearNativeSession(),
+  'attention.show': async () => {
+    await authenticated()
+    attentionPanel.show()
+  },
+  'attention.hide': () => attentionPanel.hide(),
+  'attention.fit': ({ height }) => attentionPanel.fit(height),
+  'attention.setCount': ({ count }) => attentionPanel.setCount(count),
+  'attention.open': async ({ route }) => {
+    await authenticated()
+    const main = getMainWindow()
+    if (main?.isMinimized()) main.restore()
+    main?.show()
+    main?.focus()
+    emitDesktopEvent('notifications.click', route)
+  },
   'capture.screenshot': async ({ display }) => {
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
@@ -422,6 +440,8 @@ export function registerDesktopRuntime(): void {
     if (!parsed.success) throw new Error('Invalid desktop arguments.')
     activeCalls++
     try {
+      if (method === 'handshake')
+        return { ...(await handlers.handshake(undefined)), surface: panelWindows.has(event.sender) ? 'panel' : 'main' }
       // The method and its argument are checked together before dispatch.
       const handler = handlers[method as Method] as (input: unknown) => unknown
       return await handler(parsed.data)
@@ -433,6 +453,7 @@ export function registerDesktopRuntime(): void {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
   app.on('before-quit', () => {
+    attentionPanel.quitting()
     clearNotifications()
     embeddedHostService.stopImmediately()
     privateThreadsService.stopAll()

@@ -96,6 +96,7 @@ import type * as collaboration_directMessages from "../collaboration/directMessa
 import type * as collaboration_directory from "../collaboration/directory.js";
 import type * as collaboration_events from "../collaboration/events.js";
 import type * as collaboration_management from "../collaboration/management.js";
+import type * as collaboration_needsYou from "../collaboration/needsYou.js";
 import type * as collaboration_nativeTurnQueue from "../collaboration/nativeTurnQueue.js";
 import type * as collaboration_roomList from "../collaboration/roomList.js";
 import type * as collaboration_rooms from "../collaboration/rooms.js";
@@ -340,6 +341,7 @@ declare const fullApi: ApiFromModules<{
   "collaboration/directory": typeof collaboration_directory;
   "collaboration/events": typeof collaboration_events;
   "collaboration/management": typeof collaboration_management;
+  "collaboration/needsYou": typeof collaboration_needsYou;
   "collaboration/nativeTurnQueue": typeof collaboration_nativeTurnQueue;
   "collaboration/roomList": typeof collaboration_roomList;
   "collaboration/rooms": typeof collaboration_rooms;

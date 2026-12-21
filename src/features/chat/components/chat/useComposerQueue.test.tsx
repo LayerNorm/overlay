@@ -118,19 +118,20 @@ test('queued messages wait until the conversation is ready to receive them', asy
   assert.deepEqual(view.sent, ['first'])
 })
 
-test('steering stops the running response and sends ahead of queued messages', async (t) => {
+test('steering stops the running response and sends ahead of queued messages without showing in the queue', async (t) => {
   browser(t)
   const view = await mountQueue(t, { conversationId: 'c1', running: true })
   await view.run(queue => queue.enqueue('later', []))
   await view.run(queue => queue.steer('change course', []))
   assert.equal(view.stops, 1)
-  assert.deepEqual(view.queue.items.map(item => item.text), ['change course', 'later'])
+  assert.deepEqual(view.queue.items.map(item => item.text), ['later'])
 
   await view.render({ conversationId: 'c1', running: false })
   assert.deepEqual(view.sent, ['change course'])
+  assert.deepEqual(view.queue.items.map(item => item.text), ['later'])
 })
 
-test('steering a queued message moves it to the front and stops the response', async (t) => {
+test('steering a queued message takes it out of the queue and stops the response', async (t) => {
   browser(t)
   const view = await mountQueue(t, { conversationId: 'c1', running: true })
   await view.run(queue => {
@@ -140,7 +141,43 @@ test('steering a queued message moves it to the front and stops the response', a
   const b = view.queue.items[1]!.id
   await view.run(queue => queue.steerItem(b))
   assert.equal(view.stops, 1)
-  assert.deepEqual(view.queue.items.map(item => item.text), ['b', 'a'])
+  assert.deepEqual(view.queue.items.map(item => item.text), ['a'])
+  await view.render({ conversationId: 'c1', running: false })
+  assert.deepEqual(view.sent, ['b'])
+})
+
+test('a surface that can steer at once sends the message while the response is still running', async (t) => {
+  browser(t)
+  const steered: string[] = []
+  let queue!: ComposerQueue
+  function Probe({ running }: { running: boolean }) {
+    const current = useComposerQueue({
+      scope: { workspaceId: 'w1', conversationId: 'c1' },
+      running,
+      send: async () => true,
+      stop: () => undefined,
+      steerNow: async (message) => { steered.push(message.text); return true },
+    })
+    useEffect(() => { queue = current })
+    return null
+  }
+  let renderer!: Renderer
+  await act(async () => { renderer = create(<Probe running />) })
+  t.after(() => act(() => renderer.unmount()))
+  await act(async () => { queue.steer('now', []) })
+  assert.deepEqual(steered, ['now'])
+  assert.equal(queue.items.length, 0)
+})
+
+test('a steered message that is not accepted waits at the front of the queue, paused', async (t) => {
+  browser(t)
+  const view = await mountQueue(t, { conversationId: 'c1', running: true }, message => message.text !== 'steer')
+  await view.run(queue => queue.enqueue('later', []))
+  await view.run(queue => queue.steer('steer', []))
+  await view.render({ conversationId: 'c1', running: false })
+  assert.deepEqual(view.sent, ['steer'])
+  assert.deepEqual(view.queue.items.map(item => item.text), ['steer', 'later'])
+  assert.equal(view.queue.paused, true)
 })
 
 test('a manual stop pauses the queue until the person sends another message', async (t) => {
