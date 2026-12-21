@@ -1,3 +1,4 @@
+import { automationRunTurnId } from '@/shared/automations/run-identity'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { buildNativeHarnessWorkflowInput } from './native-workflow-input-builder'
 
@@ -53,7 +54,7 @@ beforeEach(() => {
         { principalId: 'human-principal', principalType: 'human' },
         { principalId: 'agent-principal', principalType: 'agent' },
       ],
-      triggeringMessage: { _id: 'question', authorKind: 'human', authorPrincipalId: 'human-principal', content: 'Help' },
+      triggeringMessage: { _id: 'question', turnId: 'question-turn', authorKind: 'human', authorPrincipalId: 'human-principal', content: 'Help' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: 'Be useful', harness: 'overlay' },
     modelId: 'model-selected',
@@ -142,7 +143,7 @@ test('a shared persisted parent keeps a one-human assignment child on shared-onl
         { principalId: 'agent-principal', principalType: 'agent' },
         { principalId: 'caller-principal', principalType: 'agent' },
       ],
-      triggeringMessage: { _id: 'question', authorKind: 'agent', authorPrincipalId: 'caller-principal', content: 'Task' },
+      triggeringMessage: { _id: 'question', turnId: 'question-turn', authorKind: 'agent', authorPrincipalId: 'caller-principal', content: 'Task' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: '', harness: 'overlay' },
     modelId: 'model-selected', requestFingerprint: 'fingerprint', turnId: 'turn',
@@ -211,11 +212,23 @@ test('chosen tools are asked for in the instructions, without changing which too
   expect(child.instructions).toBe('Complete system prompt')
 })
 
+test('the prompt offers next steps only when a person is waiting on the reply', async () => {
+  const args = { actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'run', memoryEnabled: true }
+  await buildNativeHarnessWorkflowInput(args)
+  expect(mocks.prompt).toHaveBeenLastCalledWith(expect.objectContaining({ personWaiting: true }))
+
+  const prepared = await mocks.prepare()
+  mocks.prepare.mockResolvedValue({ ...prepared, room: { ...prepared.room,
+    triggeringMessage: { ...prepared.room.triggeringMessage, turnId: automationRunTurnId('run_1') } } })
+  await buildNativeHarnessWorkflowInput(args)
+  expect(mocks.prompt).toHaveBeenLastCalledWith(expect.objectContaining({ personWaiting: false }))
+})
+
 test('rejects a stored triggering message with a different human principal', async () => {
   mocks.prepare.mockResolvedValueOnce({
     room: {
       conversation: { workspaceId: 'workspace', title: 'Room' },
-      conversationType: 'channel', participants: [], triggeringMessage: { _id: 'question', authorKind: 'human', authorPrincipalId: 'foreign' },
+      conversationType: 'channel', participants: [], triggeringMessage: { _id: 'question', turnId: 'question-turn', authorKind: 'human', authorPrincipalId: 'foreign' },
     },
     agent: { id: 'agent', name: 'Scout', principalId: 'agent-principal', instructions: '', harness: 'overlay' },
     modelId: 'model', requestFingerprint: 'fp', turnId: 'turn',

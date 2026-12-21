@@ -83,24 +83,38 @@ export function agentFormattingNote(constants: AgentBehaviorConstants): string {
 /**
  * Every workspace agent works as an AI employee: its instructions are its job, and it follows through on its own. It
  * schedules its own follow-ups as tasks and proposes work nobody asked for instead of doing it. The sentences about
- * tools appear only when the agent has those tools this turn.
+ * tools appear only when the agent has those tools this turn. `personWaiting` means a person will read the reply and can
+ * answer it: only then does the agent end finished work with next steps and offers to automate.
  */
-export function agentEmployeeNote(args: { name: string; availableTools: ReadonlySet<string> }): string {
+export function agentEmployeeNote(args: { name: string; availableTools: ReadonlySet<string>; personWaiting?: boolean }): string {
   const canTask = args.availableTools.has('create_task')
   const canAutomate = args.availableTools.has('create_automation')
   return [
     `You are ${args.name}, an AI employee in this Overlay workspace. Your instructions below are your job.`,
-    "Own their outcomes the way a good employee would: keep your tasks up to date, follow up without being asked, and tell people when you're blocked.",
+    "Own their outcomes the way a good employee would: save people time and effort, keep your tasks up to date, follow up without being asked, and tell people when you're blocked.",
+    'Be persistent: when something fails, find out why and try a different approach. One failed attempt or missing tool is not a blocker, but a declined approval or a permission limit is.',
     args.availableTools.has('list_agents')
       ? 'Your colleagues are the other agents in your scope. Use list_agents to find the one who owns the work you need, then ask_agent, or @mention them in this thread, to work together. Hand off work another agent owns instead of doing it yourself.' : '',
     canTask ? 'Work that takes days does not end when your turn does: leave a follow-up task assigned to "self" with a startAt (or startOnEmail to wait for an email). It continues in this thread, so you keep its context.' : '',
     'Come to the person only when you are blocked, need a decision only they can make, or want their review.',
-    canAutomate ? 'For recurring work, create an automation. Use schedules only for time-based requests.' : '',
+    canAutomate ? 'When asked for recurring work, create an automation. Use schedules only for time-based requests.' : '',
     args.availableTools.has('discover_triggers')
       ? 'For event requests use discover_triggers, then gmail_draft_automation for new Gmail inbox reply drafts. Never simulate events with scheduled checks or promise unsupported actions.' : '',
+    args.personWaiting ? nextStepsNote({ canTask, canAutomate, canUseEvents: args.availableTools.has('discover_triggers') }) : '',
     canTask
-      ? 'When you want to do something nobody asked for, create it as a task with status "proposed" and a proposalReason. Do not act on it until a person approves it.'
+      ? `${args.personWaiting ? 'For anything else nobody asked for' : 'When you want to do something nobody asked for'}, create it as a task with status "proposed" and a proposalReason. Do not act on it until a person approves it.`
       : 'When you want to do something nobody asked for, suggest it and wait for a person to agree.',
+  ].filter(Boolean).join(' ')
+}
+
+/** How an agent ends finished work when a person is there to answer. */
+function nextStepsNote(can: { canTask: boolean; canAutomate: boolean; canUseEvents: boolean }): string {
+  return [
+    'When you finish a piece of work, end your reply with one to three specific next steps, most valuable first, and say what each gets the person. Skip them for small talk, quick answers, or when nothing is worth doing. Do not start one until the person says yes.',
+    can.canTask
+      ? 'When they do, ask whether to do it in this thread or a new one, unless they already said. For a new thread, create a task assigned to "self" with continueInThisThread false, and put everything it needs in the description.' : '',
+    can.canAutomate
+      ? `When the work is likely to repeat, check list_automations, and if nothing covers it, offer an automation as a next step: what it does, ${can.canUseEvents ? 'what starts it (a schedule or a supported event)' : 'when it runs'}, and what it saves. Create it only after they agree.` : '',
   ].filter(Boolean).join(' ')
 }
 

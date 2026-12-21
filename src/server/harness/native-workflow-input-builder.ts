@@ -15,6 +15,7 @@ import { estimateTextTokens } from '@/shared/chat/thread-memory'
 import { prepareWorkspaceAgentInputs } from '@/server/agents/workspace-agent-preparation'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
+import { personAwaitsReply } from '@/shared/agents/person-awaits-reply'
 import { isSharedRoom } from '@/shared/agents/room-access'
 import { ConvexHarnessRepository } from './ConvexHarnessRepository'
 import type { AgentRun } from '@/shared/agents/agent-run'
@@ -153,6 +154,7 @@ async function buildNativeWorkflowInput(
     hasTools: prepared.toolDefinitions.length > 0,
     instructions: prepared.agent.instructions,
     isDefaultMaster: Boolean(prepared.agent.isDefault),
+    personWaiting: personAwaitsReply(room.triggeringMessage, Boolean(args.parentRunId)),
   }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : '')
   const messages = await loadNativeRoomHistory(run, prepared, instructions)
   return {
