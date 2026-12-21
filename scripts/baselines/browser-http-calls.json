@@ -248,6 +248,7 @@
   ],
   "memory.deleteResponse": [
     "src/features/agents/components/AgentEditorForm.tsx",
+    "src/features/agents/components/AgentSettingsPages.tsx",
     "src/features/knowledge/components/MemoriesView.tsx"
   ],
   "notes.create": [

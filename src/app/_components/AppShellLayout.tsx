@@ -4,7 +4,6 @@ import { ensureDefaultUserRole } from '@/server/authorization/ensure-default-use
 import { MEMBER_AUTHORIZATION_ROLE_ID } from '@/shared/authorization/default-member-role'
 import { Suspense } from 'react'
 import { OnboardingShell } from './onboarding/OnboardingShell'
-import { Loader2 } from 'lucide-react'
 import { getOverlaySession } from '@/server/auth/session'
 import { AppShellSidebar } from '@/app/app/_components/AppShellSidebar'
 import { AsyncSessionsProvider } from '@/components/providers/async-sessions-store'
@@ -63,17 +62,6 @@ function AppMainFallback() {
   return <NeutralRouteSkeleton />
 }
 
-function WorkspaceSwitchFallback() {
-  return (
-    <div className="flex min-h-full items-center justify-center text-sm text-muted-foreground">
-      <span className="inline-flex items-center gap-2">
-        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        Switching workspace…
-      </span>
-    </div>
-  )
-}
-
 async function AppShellContent({
   children,
   suppressGuestPrompts,
@@ -124,7 +112,7 @@ async function AppShellContent({
                     <GuestGateProvider suppressPrompts={suppressGuestPrompts}>
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={<AppMainFallback />}>
-                            <WorkspaceScopedContentBoundary fallback={<WorkspaceSwitchFallback />}>
+                            <WorkspaceScopedContentBoundary fallback={<AppMainFallback />}>
                               <AppBreadcrumbProvider><ChatFilesHostProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard><SettingsDialogHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
                             </WorkspaceScopedContentBoundary>
                           </Suspense>
@@ -150,7 +138,7 @@ export function AppShellLayout({
   suppressGuestPrompts?: boolean
 }) {
   return (
-    <Suspense fallback={<AppShellLoadingFallback settled />}>
+    <Suspense fallback={<AppShellLoadingFallback />}>
       <AppShellContent
         suppressGuestPrompts={suppressGuestPrompts}
       >

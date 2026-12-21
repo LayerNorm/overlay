@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Opening Overlay shows one still screen that fades into the app. The tagline, the spinner that replaced it and the second "Switching workspace" spinner are gone, so starting up no longer flickers.
+- The card for tasks and questions waiting on you has a cleaner design and sits in the bottom-right corner. It folds into a small count when you start typing, so it never covers what you are writing.
+- Agent settings use a white panel with gray groups, and a switch that is on keeps its knob inside the track.
 - Agent threads have a floating header with the agent in a pill, and messages blur as they scroll under it. The pill opens agent settings laid out like iPhone settings, with this thread's files, changes, progress and assignments as rows instead of tabs.
 - The Linux installer test waits for its password store to be ready. It could start a second, locked one and hang a desktop release until the time limit.
 - Restart to update works on a Mac after the floating question card has been shown. The card used to refuse to close, so the app stayed on its old version. It ships in Overlay Desktop 0.14.2.

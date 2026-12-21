@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, useEffect, useRef, type ReactNode } from 'react'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@overlay/ui/primitives'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
@@ -21,8 +21,8 @@ export class NeedsYouBoundary extends Component<{ children: ReactNode }, { faile
 
 /**
  * Brings what needs the person to them, wherever they are. In a browser the card docks in the bottom-right corner of
- * every app page, above the message box so it never covers Send; what the person closed for later stays one click
- * away as "N waiting". In the desktop app it floats over every app instead, in its own window, with a count in the menu
+ * every app page. It folds into "N waiting" when the person closes it or starts typing elsewhere, so it never sits on
+ * a message being written. In the desktop app it floats over every app instead, in its own window, with a count in the menu
  * bar; this (main) window only tells that window when something new arrives.
  */
 export function NeedsYouHost() {
@@ -43,18 +43,33 @@ export function NeedsYouHost() {
     announced.current = { workspaceId: needs.workspaceId, keys: new Set(needs.open.map(needsYouKey)) }
   }, [desktop, floating, needs.items, needs.open, needs.ready, needs.workspaceId, panel])
 
+  const newest = needs.items.reduce((latest, item) => Math.max(latest, item.requestedAt), 0)
+  // On a phone the card would cover the message box, so it stays a count until tapped.
+  const [foldedAt, setFoldedAt] = useState(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches ? Infinity : 0))
+  const dock = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (floating || panel) return
+    const fold = (event: Event) => {
+      if (event.target instanceof Node && !dock.current?.contains(event.target)) setFoldedAt(newest)
+    }
+    document.addEventListener('input', fold)
+    return () => document.removeEventListener('input', fold)
+  }, [floating, newest, panel])
+
   if (floating || panel || !needs.workspaceId || needs.items.length === 0) return null
-  if (needs.open.length === 0) {
-    return (
-      <Button variant="secondary" size="sm" onClick={needs.reopenAll}
-        className="fixed right-4 bottom-4 z-40 rounded-full shadow-md max-[1500px]:bottom-36 max-sm:right-2">
-        {needs.items.length} waiting
-      </Button>
-    )
-  }
+  // Something newer than what was folded opens the card again.
+  const open = needs.open.length > 0 && newest > foldedAt
   return (
-    <div className="fixed right-4 bottom-36 z-50 w-[min(400px,calc(100vw-32px))] max-sm:right-2 max-sm:w-[calc(100vw-16px)]">
-      <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onOpen={(route) => router.push(route)} />
+    <div ref={dock} className="needs-you-dock">
+      {open ? (
+        <div key="card" className="needs-you-pop w-[min(380px,calc(100vw-24px))]">
+          <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onOpen={(route) => router.push(route)} />
+        </div>
+      ) : (
+        <Button key="count" variant="ghost" size="sm" onClick={() => { setFoldedAt(0); needs.reopenAll() }} className="needs-you needs-you-pop h-8 rounded-full px-3 text-xs">
+          <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />{needs.items.length} waiting
+        </Button>
+      )}
     </div>
   )
 }

@@ -29,15 +29,15 @@ export function NeutralRouteSkeleton() {
 }
 
 /** Outside the app shell (no rail or sidebar): the boot loader on first load, then a plain page. */
-export function AppShellLoadingFallback({ settled = false }: { settled?: boolean }) {
+export function AppShellLoadingFallback() {
   if (bootAppShown.wasShown()) return <div className="h-full min-h-screen bg-(--background)" role="status" aria-label="Loading" />
-  return <AppBootLoader settled={settled} />
+  return <AppBootLoader />
 }
 
 /** `/app` segment fallback for routes without their own `loading.tsx`. */
-export function InitialAppLoading({ settled = true }: { settled?: boolean }) {
+export function InitialAppLoading() {
   // The brand loader is a boot screen: once the app has rendered real content,
   // route fallbacks show a neutral page instead of re-flashing the lockup.
   if (bootAppShown.wasShown()) return <NeutralRouteSkeleton />
-  return <AppBootLoader settled={settled} />
+  return <AppBootLoader />
 }

@@ -1,41 +1,34 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { BrandLockup } from '@/components/brand/BrandLockup'
-import { createBootEntranceClaim } from './boot-loader-state'
 
-const entrance = createBootEntranceClaim()
+const LEAVE_MS = 360
 
-export function AppBootLoader({ settled = false }: { settled?: boolean }) {
-  const [playsEntrance] = useState(() => !entrance.wasPlayed())
-  const [opening, setOpening] = useState(!playsEntrance || settled)
+/**
+ * The boot screen. Several gates render it one after another while the app starts, so it holds still: no entrance and
+ * no changing text, and its animations follow the page's clock, so one copy replacing another can't be seen. The last
+ * gate keeps its copy over the app and fades it out (`leaving`).
+ */
+export function AppBootLoader({ leaving = false, onLeft }: { leaving?: boolean; onLeft?(): void }) {
+  const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    entrance.markPlayed()
-  }, [])
+    if (leaving) return
+    for (const animation of ref.current?.getAnimations?.({ subtree: true }) ?? []) animation.startTime = 0
+  }, [leaving])
 
   useEffect(() => {
-    if (settled || !playsEntrance || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const timer = window.setTimeout(() => setOpening(true), 0)
-      return () => window.clearTimeout(timer)
-    }
-    const timer = window.setTimeout(() => setOpening(true), 2600)
+    if (!leaving) return
+    const timer = window.setTimeout(() => onLeft?.(), LEAVE_MS)
     return () => window.clearTimeout(timer)
-  }, [playsEntrance, settled])
+  }, [leaving, onLeft])
 
   return (
-    <div className="flex h-screen items-center justify-center overflow-hidden bg-background text-foreground">
-      <div
-        className={`flex flex-col items-center${settled || !playsEntrance ? ' app-brand-loader--steady' : ''}`}
-      >
-        <div className="app-brand-loader" role="status" aria-label="Loading Overlay">
-          <BrandLockup className="app-brand-loader-lockup" motion="look" />
-        </div>
-        <div className="app-brand-loader-wsline mt-[30px] flex items-center text-sm text-muted" role="status" aria-live="polite">
-          {opening ? <span className="inline-flex items-center gap-2 app-brand-loader-opening"><Loader2 size={16} className="animate-spin" />Opening Workspace&hellip;</span> : <span className="app-brand-loader-tagline">Your AI Chief of Staff.</span>}
-        </div>
-      </div>
+    <div ref={ref} data-leaving={leaving || undefined} aria-hidden={leaving || undefined}
+      className="app-boot fixed inset-0 z-[200] flex flex-col items-center justify-center overflow-hidden bg-background text-foreground">
+      <div role="status" aria-label="Loading Overlay"><BrandLockup className="app-brand-loader-lockup" motion="look" /></div>
+      <p className="app-boot-slow mt-[30px] min-h-[21px] text-sm text-muted">Opening your workspace&hellip;</p>
     </div>
   )
 }

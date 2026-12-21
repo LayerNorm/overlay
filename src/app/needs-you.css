@@ -1,0 +1,38 @@
+/* What waits on the person: a card in the bottom-right corner that folds into a small count. */
+.needs-you {
+  border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  background: var(--surface-elevated);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 12px 32px rgb(0 0 0 / 12%);
+}
+
+[data-theme='dark'] .needs-you {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--background));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 14px 36px rgb(0 0 0 / 45%);
+}
+
+/* The desktop window draws its own shadow. */
+.needs-you.needs-you--window { box-shadow: none; }
+
+.needs-you-dock {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 50;
+}
+
+/* On a narrow window the message box reaches the corner, so the count sits just above it. */
+@media (max-width: 1380px) {
+  .needs-you-dock:has(> button) { bottom: 144px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .needs-you-pop {
+    transform-origin: 100% 100%;
+    animation: needs-you-pop 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .needs-you-item { animation: needs-you-item 0.24s cubic-bezier(0.32, 0.72, 0, 1); }
+}
+
+@keyframes needs-you-pop { from { opacity: 0; transform: translateY(10px) scale(0.94); } }
+@keyframes needs-you-item { from { opacity: 0; transform: translateX(10px); } }

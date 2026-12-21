@@ -42,6 +42,7 @@ async function main() {
     { ChatFilesHostProvider },
     { RouteOutlet },
     { DEFAULT_OVERLAY_CAPABILITIES },
+    { NeedsYouHost },
   ] = await Promise.all([
     import('@/components/providers/AppClientProviders'),
     import('@/components/desktop/DesktopProvider'),
@@ -61,6 +62,7 @@ async function main() {
     import('@/components/providers/ChatFilesHostProvider'),
     import('./routes'),
     import('@overlay/app-core'),
+    import('@/features/attention/NeedsYouHost'),
   ])
 
   const capabilities = {
@@ -83,6 +85,7 @@ async function main() {
                 <CapabilitiesProvider initialCapabilities={capabilities} initialIntegrationProvider="composio">
                   <CollaborationRealtimeProvider>
                     <AuthorizationProvider authorization={authorization}>
+                      <NeedsYouHost />
                       <GuestGateProvider suppressPrompts>
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={null}>

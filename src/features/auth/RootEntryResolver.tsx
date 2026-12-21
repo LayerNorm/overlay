@@ -49,7 +49,5 @@ export function RootEntryResolver() {
     }
   }, [])
 
-  // Same screen as the server Suspense fallback it replaces, rendered
-  // already-settled so the handoff shows no second splash.
-  return <AppBootLoader settled />
+  return <AppBootLoader />
 }

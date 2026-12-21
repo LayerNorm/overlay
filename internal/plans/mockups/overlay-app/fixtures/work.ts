@@ -52,6 +52,9 @@ const events: Array<Record<string, unknown>> = [
 
 export function installWorkFixtures() {
   defineQueries({
+    'collaboration/needsYou:list': () => items.filter((item) => item.status === 'review').map((item, index) => ({
+      kind: 'review', id: item.id, taskId: item.id, title: item.title, assigneePrincipalId: item.assigneePrincipalId, requestedAt: NOW - index * 60_000,
+    })),
     'work/browse:list': ({ view }: { view?: string }) => (view === 'archived' ? [] : items.filter((item) => !view || item.scope === view)),
     'work/browse:get': ({ id }: { id: string }) => items.find((item) => item.id === id) ?? null,
     'work/browse:events': ({ workItemId }: { workItemId: string }) => events.filter((event) => event.workItemId === workItemId),
