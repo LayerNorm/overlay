@@ -49,8 +49,12 @@ jobs:
         run: bun install --frozen-lockfile --filter overlay-desktop --filter '@overlay/desktop-bridge' --filter '@layernorm/overlay-agent-host' --filter '@layernorm/overlay-agent-bridge-protocol'
       - run: bun run build
       - run: bunx vitest run
-      - name: Bundle the Agent Host
-        run: bun run ${{ inputs.source_sha && 'build:agent-host' || 'build:agent-host:source' }}
+      - name: Bundle the published Agent Host
+        if: inputs.source_sha
+        run: bun run build:agent-host
+      - name: Bundle this commit's Agent Host
+        if: ${{ !inputs.source_sha }}
+        run: bun run build:agent-host:source
       - name: Build and install Linux package
         if: runner.os == 'Linux'
         run: |
@@ -69,7 +73,9 @@ jobs:
       # The updater on each system reads its own feed file from the release.
       - name: Check update feed
         shell: bash
-        run: test -s dist/${{ runner.os == 'Windows' && 'latest.yml' || 'latest-linux.yml' }}
+        env:
+          FEED: ${{ runner.os == 'Windows' && 'latest.yml' || 'latest-linux.yml' }}
+        run: test -s "dist/$FEED"
       - name: Attest tested installer
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
         with:
