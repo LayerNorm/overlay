@@ -5,9 +5,15 @@
 
 export const AUTOMATION_THREAD_RUN_OWNER_PREFIX = 'automation-thread:'
 
+const AUTOMATION_RUN_TURN_PREFIX = 'automation-run:'
+
 /** The one turn ID an automation run may use. */
 export function automationRunTurnId(runId: string): string {
-  return `automation-run:${runId}`
+  return `${AUTOMATION_RUN_TURN_PREFIX}${runId}`
+}
+
+export function isAutomationRunTurnId(turnId: string): boolean {
+  return turnId.startsWith(AUTOMATION_RUN_TURN_PREFIX)
 }
 
 /**

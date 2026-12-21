@@ -315,13 +315,15 @@ export function buildAgentSystemPrompt(args: {
   instructions: string
   isDefaultMaster: boolean
   memoryEnabled?: boolean
+  /** A person sent this turn's request and can answer the reply (`personAwaitsReply`). */
+  personWaiting?: boolean
 }): string {
   // Only promise recall when recall is actually on the table. Telling an agent
   // to search a memory it cannot reach is how it ends up narrating tool calls
   // that never happened.
   const canRecall = args.exposedToolIds.includes('search_memory')
   return [
-    agentEmployeeNote({ name: args.agentName, availableTools: new Set(args.exposedToolIds) }),
+    agentEmployeeNote({ name: args.agentName, availableTools: new Set(args.exposedToolIds), personWaiting: args.personWaiting }),
     args.instructions,
     chiefOrchestrationInstructions(args.agentRole),
     args.isDefaultMaster

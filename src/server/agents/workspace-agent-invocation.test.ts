@@ -176,7 +176,7 @@ test('every workspace agent is told it is an employee, with follow-ups and propo
   const withTasks = buildAgentSystemPrompt({ ...base, exposedToolIds: ['create_task', 'create_automation'] })
   assert.match(withTasks, /^You are Scout, an AI employee in this Overlay workspace\. Your instructions below are your job\./)
   assert.match(withTasks, /assigned to "self" with a startAt/)
-  assert.match(withTasks, /For recurring work, create an automation\./)
+  assert.match(withTasks, /When asked for recurring work, create an automation\./)
   assert.doesNotMatch(withTasks, /discover_triggers/)
   const events = buildAgentSystemPrompt({ ...base, exposedToolIds: ['create_automation', 'discover_triggers', 'gmail_draft_automation'] })
   assert.match(events, /discover_triggers, then gmail_draft_automation/)
@@ -186,4 +186,31 @@ test('every workspace agent is told it is an employee, with follow-ups and propo
   const without = buildAgentSystemPrompt({ ...base, exposedToolIds: [] })
   assert.doesNotMatch(without, /startAt|create an automation|proposalReason/)
   assert.match(without, /suggest it and wait for a person to agree/)
+})
+
+test('an agent proposes next steps, a thread choice and automations only when a person can answer', async () => {
+  const { buildAgentSystemPrompt } = await import('./workspace-agent-invocation')
+  const { personAwaitsReply } = await import('@/shared/agents/person-awaits-reply')
+  const base = { agentName: 'Scout', contextBlock: '', hasTools: true, instructions: 'Research customers.', isDefaultMaster: false }
+  const exposedToolIds = ['create_task', 'create_automation', 'list_automations']
+  const waiting = buildAgentSystemPrompt({ ...base, exposedToolIds, personWaiting: true })
+  assert.match(waiting, /one to three specific next steps/)
+  assert.match(waiting, /in this thread or a new one/)
+  assert.match(waiting, /continueInThisThread false/)
+  assert.match(waiting, /offer an automation as a next step: what it does, when it runs/)
+  assert.match(buildAgentSystemPrompt({ ...base, exposedToolIds: [...exposedToolIds, 'discover_triggers'], personWaiting: true }), /a supported event/)
+
+  const unattended = buildAgentSystemPrompt({ ...base, exposedToolIds })
+  assert.doesNotMatch(unattended, /next steps|in this thread or a new one|offer an automation/)
+  assert.match(unattended, /Be persistent/)
+  const noTools = buildAgentSystemPrompt({ ...base, exposedToolIds: [], personWaiting: true })
+  assert.match(noTools, /next steps/)
+  assert.doesNotMatch(noTools, /continueInThisThread|offer an automation/)
+
+  assert.equal(personAwaitsReply({ authorKind: 'human', turnId: 'turn-1' }, false), true)
+  assert.equal(personAwaitsReply({ authorKind: 'human', turnId: 'work_assignment_1_1' }, false), true)
+  assert.equal(personAwaitsReply({ authorKind: 'human', turnId: 'automation-run:1' }, false), false)
+  assert.equal(personAwaitsReply({ authorKind: 'agent', turnId: 'turn-1' }, false), false)
+  assert.equal(personAwaitsReply({ authorKind: 'human', turnId: 'turn-1' }, true), false)
+  assert.equal(personAwaitsReply(undefined, false), false)
 })

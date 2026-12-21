@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents now keep trying other approaches when something fails, and end finished work with up to three next steps, asking whether to do an accepted one in this thread or a new one. They also offer to automate work that is likely to repeat. Automation runs and work done for another agent skip this, since nobody is there to answer.
 - New accounts on the web and in the Chrome side panel now get onboarding as a story: Overlay introduces itself, asks three questions, connects apps, tours the app by flying each place into the sidebar, creates the first task and ends on Work. The iPhone app passes over the tour, and Overlay Desktop keeps its own setup for now.
 - CI on main is green again: the steer-and-ask mockup passes lint, and the iPhone chat screen test mocks the plans sheet and runs media on a paid plan.
 - Added a mockup of onboarding on web, desktop, iPhone and Chrome: how it works today, and the story for newcomers with returning people choosing a workspace.
