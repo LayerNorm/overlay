@@ -52,7 +52,7 @@ const structuredData = {
       name: 'Overlay',
       url: 'https://overlay.works',
       applicationCategory: 'BusinessApplication',
-      operatingSystem: 'Web, macOS',
+      operatingSystem: 'Web, macOS, Windows, Linux',
       applicationSubCategory: 'AI agent platform',
       license: 'https://github.com/LayerNorm/overlay/blob/main/LICENSE',
       isAccessibleForFree: true,

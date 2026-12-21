@@ -47,11 +47,11 @@ export function PricingPlans({ appHref }: { appHref: string }) {
           <div className={`${s.kind} ${s.tier}`}>
             <h3>Free</h3>
             <div className={s.price}><b>$0</b>forever</div>
-            <p className={s.who}>Everything on your Mac, with your own models.</p>
-            <Link className={`btn ghost ${s.cta} ${s.ctaLow}`} href={DESKTOP_DOWNLOAD_START_PATH}>Download for Mac</Link>
+            <p className={s.who}>Everything on your computer, with your own models.</p>
+            <Link className={`btn ghost ${s.cta} ${s.ctaLow}`} href={DESKTOP_DOWNLOAD_START_PATH}>Download Overlay</Link>
             <ul>
               <Item>The full Overlay Desktop app</Item>
-              <Item>Agents that work on your Mac</Item>
+              <Item>Agents that work on your computer</Item>
               <Item>Your own ChatGPT, Claude or API key</Item>
               <Item>Personal scope</Item>
               <Item muted>{FREE_PLAN_LIMIT_LABELS.storage} of cloud storage</Item>

@@ -43,9 +43,10 @@ bun run test:e2e
 
 ## Release
 
-`Release macOS` (manual dispatch with a full commit SHA) builds, signs,
-notarizes, verifies and attests the DMG and ZIP, then publishes them to this
-repository's GitHub Releases, which the auto-updater reads.
+`Desktop release` (manual dispatch with a full commit SHA) builds, signs,
+notarizes, verifies and attests the Mac app, builds and tests the Windows and
+Linux installers, then publishes all three to this repository's GitHub
+Releases, which the auto-updater reads.
 
 ## License
 

@@ -8,7 +8,7 @@ Give agents real jobs, see what they're doing, and step in when they need you.
 
 [**Open Overlay**](https://overlay.works) &nbsp;·&nbsp; [**Download for desktop**](https://overlay.works/download) &nbsp;·&nbsp; [Docs](https://overlay.works/docs) &nbsp;·&nbsp; [Self-host](#self-host) &nbsp;·&nbsp; [Discord](https://discord.gg/cag4HPkU6Z)
 
-<sub>Source-available · Free for personal use and small teams ([limits](#license)) · Mac app needs Apple silicon</sub>
+<sub>Source-available · Free for personal use and small teams ([limits](#license)) · Desktop app for Mac (Apple silicon), Windows and Linux</sub>
 
 </div>
 
@@ -84,7 +84,7 @@ Give a task to a person or an agent. See it as a list, board or timeline, and sp
 | Where | What it's for | Status |
 | --- | --- | --- |
 | **Web** | The full workspace, in your browser | [Available](https://overlay.works) |
-| **Mac** | The full workspace, plus agents on your Mac and private threads | [Available](https://overlay.works/download) for Apple silicon |
+| **Mac, Windows and Linux** | The full workspace, plus agents on your computer and private threads | [Available](https://overlay.works/download) for Apple silicon, Windows x64 and Debian or Ubuntu x64 |
 | **ChatGPT, Claude, Cursor and other MCP apps** | Work with your Overlay workspace from another AI app | [Available](https://overlay.works/docs/help/connect-other-apps) |
 | **iPhone** | Agents, chats, work and files, with notifications | [In this repo](apps/mobile), no public download yet |
 | **Chrome** | The workspace beside any page, and agents that can use your browser | [In this repo](apps/chrome), not in the Chrome Web Store yet |
@@ -148,19 +148,19 @@ sequenceDiagram
     A->>You: Share the result
 ```
 
-**You choose where a thread runs and is saved.** Synced threads run on the server and work across your devices, even when an agent uses tools on your Mac. Private threads run on your Mac, and their history is saved only there.
+**You choose where a thread runs and is saved.** Synced threads run on the server and work across your devices, even when an agent uses tools on your computer. Private threads run on your computer, and their history is saved only there.
 
 ```mermaid
 flowchart TB
     choice{{"Where should this thread run?"}}
     choice -->|Synced| cloud["<b>Overlay's server</b><br/>runs the agent"]
-    choice -->|Private| mac["<b>Your Mac</b><br/>runs the agent"]
+    choice -->|Private| mac["<b>Your computer</b><br/>runs the agent"]
 
     cloud --> cloudHistory[("History saved<br/>in Overlay")]
-    cloud --> cloudTools["Tools on a cloud<br/>computer or your Mac"]
+    cloud --> cloudTools["Tools on a cloud<br/>computer or your own"]
 
-    mac --> macHistory[("History saved<br/>only on your Mac")]
-    mac --> macTools["Tools on<br/>your Mac"]
+    mac --> macHistory[("History saved<br/>only on your computer")]
+    mac --> macTools["Tools on<br/>your computer"]
     mac --> models["Model calls go straight to<br/>the AI provider, or through<br/>Overlay without being stored"]
 ```
 
@@ -174,8 +174,8 @@ flowchart TB
 | **Live data from Convex** | Messages, tasks and agent progress update without refreshing |
 | **Runs saved step by step** | Long jobs don't depend on an open browser tab |
 | **One agent system, many models** | You can change models without rebuilding your agents |
-| **Your Mac connects out to Overlay** | Agents can use it without opening it to incoming connections |
-| **One repository** | Web, Mac, iPhone and Chrome share code and change together |
+| **Your computer connects out to Overlay** | Agents can use it without opening it to incoming connections |
+| **One repository** | Web, desktop, iPhone and Chrome share code and change together |
 
 <details>
 <summary><b>Find your way around the code</b></summary>
@@ -185,7 +185,7 @@ flowchart TB
 | [`src/`](src) | Web app, API, agent workflows and tools |
 | [`convex/`](convex) | Database, live queries and scheduled jobs |
 | [`apps/cli`](apps/cli) | Standalone Overlay command line (native executable) |
-| [`apps/desktop`](apps/desktop) | Mac app (Electron) |
+| [`apps/desktop`](apps/desktop) | Mac, Windows and Linux app (Electron) |
 | [`apps/mobile`](apps/mobile) | iPhone app (Expo) |
 | [`apps/chrome`](apps/chrome) | Chrome extension |
 | [`apps/admin`](apps/admin) | Separate internal admin console |

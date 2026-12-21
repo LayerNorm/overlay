@@ -4,7 +4,7 @@ export const CACHE_DURATION = 600; // 10 minutes in seconds
 export const LATEST_RELEASE_DOWNLOAD_PATH = "/api/latest-release/download";
 /** The desktop download page. */
 export const DESKTOP_DOWNLOAD_PATH = "/download";
-/** The download page, starting the download as it opens. "Download for Mac" buttons link here. */
+/** The download page, starting the download as it opens. Download buttons on other pages link here. */
 export const DESKTOP_DOWNLOAD_START_PATH = "/download?start=1";
 
 interface GitHubReleaseAsset {
