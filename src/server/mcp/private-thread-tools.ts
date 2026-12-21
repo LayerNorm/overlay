@@ -22,7 +22,8 @@ import {
   privateThreadFreeGrant,
 } from '@/shared/billing/private-thread-allowance'
 import { PRIVATE_THREAD_ASK_FIRST_TOOL_IDS, PRIVATE_THREAD_WITHHELD_TOOL_IDS } from '@/shared/mcp/access'
-import { buildMemoryContext } from '@/server/conversations/ActContextService'
+import { agentRoleInstructions } from '@layernorm/overlay-agent-bridge-protocol'
+import { buildMemoryContext, buildSkillDirectoryContext } from '@/server/conversations/ActContextService'
 import { AGENT_TOOL_GROUPS } from '@/shared/agents/tool-groups'
 import type { McpPrincipal } from './McpAccessService'
 import { adaptToolsForMcp } from './mcp-tool-adapter'
@@ -43,7 +44,7 @@ const NO_TOOLS = { tools: {} as ToolSet, instructions: '' }
 
 const TIER_NOTE: Record<Exclude<PrivateThreadTier, 'paid'>, string> = {
   free: 'This workspace is on the free tier for private threads: memory, files, notes, tasks, skills and ' +
-    `${PRIVATE_THREAD_ALLOWANCE_LIMITS.web_search} web searches a month. Other Overlay tools need a paid workspace.`,
+    `${PRIVATE_THREAD_ALLOWANCE_LIMITS.web_search} web searches a month. Other Overlay tools need a paid workspace, and so do agents in Overlay's cloud: a task assigned to an agent won't start.`,
   none: 'Overlay tools in private threads need a paid plan in a workspace with other people.',
 }
 
@@ -140,6 +141,21 @@ async function memoryInstructions(principal: McpPrincipal): Promise<string> {
   }
 }
 
+/** The person's skills by name, as a cloud thread's instructions carry them. */
+async function skillInstructions(principal: McpPrincipal): Promise<string> {
+  try {
+    const skills = await getOverlayServerContext().appData.repositories.conversations.listSkillDirectory({
+      userId: principal.userId, workspaceId: principal.workspaceId, workspaceOnly: false,
+    })
+    return buildSkillDirectoryContext((skills ?? [])
+      .filter((skill) => skill.enabled !== false)
+      .map((skill) => ({ name: skill.name, description: skill.description ?? '' })))
+  } catch (error) {
+    logger.warn('[mcp] private thread skill directory load failed', { error })
+    return ''
+  }
+}
+
 export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promise<{ tools: ToolSet; instructions: string }> {
   const agentId = principal.agentId
   if (!agentId) return NO_TOOLS
@@ -171,6 +187,7 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
   const requestId = randomUUID()
   const tooling = await buildExternalAppTooling({
     actorUserId: principal.userId,
+    agentPrincipalId: agent.principalId,
     effectiveModelId: DEFAULT_MODEL_ID,
     entitlements,
     grantToolIds,
@@ -213,7 +230,13 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
         'The conversation itself stays on this computer; each call sends only what that tool needs.'
       : '',
     tier === 'free' ? TIER_NOTE.free : '',
-    principal.memoryOff || !names.some((name) => MEMORY_TOOL_IDS.includes(name)) ? '' : await memoryInstructions(principal),
+    // The Agent Host doesn't know the agent's role, so its part of the shared instructions comes from here.
+    agentRoleInstructions({ role: agent.agentRole, isDefault: Boolean(agent.isDefault), surface: 'computer', tools: names }),
+    principal.memoryOff ? 'Memory is off for this turn. Do not use, search, save, update or delete saved memories.' : '',
+    ...await Promise.all([
+      names.includes('load_skill') ? skillInstructions(principal) : '',
+      principal.memoryOff || !names.some((name) => MEMORY_TOOL_IDS.includes(name)) ? '' : memoryInstructions(principal),
+    ]),
   ].filter(Boolean).join('\n')
   return { tools: adapted, instructions }
 }

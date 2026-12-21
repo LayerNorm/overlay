@@ -6,7 +6,7 @@ import {
 import type { AgentEnvironment } from '@overlay/workspace-contracts'
 import { allowedOverlayToolIdsForTurn } from '@overlay/tools-core/exposure-policy'
 import { toolRequiresApproval } from '@overlay/tools-core/policy'
-import { chromeBrowserNote } from '@/server/agent/shared-agent-instructions'
+import { chromeBrowserNote } from '@layernorm/overlay-agent-bridge-protocol'
 import { withoutSharedRoomWithheldTools } from '@/server/tools/shared-room-policy'
 import { HARNESS_WITHHELD_TOOL_IDS } from '@/server/mcp/mcp-tool-adapter'
 import { MCP_ACCESS_LEVELS, MCP_EXTERNAL_WITHHELD_TOOL_IDS, mcpToolGrantFor } from '@/shared/mcp/access'

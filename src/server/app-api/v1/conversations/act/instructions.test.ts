@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildActAgentInstructions, type ActInstructionConstants } from './instructions'
-
-const constants: ActInstructionConstants = {
-  ACT_KNOWLEDGE_TOOLS_NOTE_NO_WEB: 'NO_WEB_KNOWLEDGE',
-  ACT_KNOWLEDGE_WEB_TOOLS_NOTE: 'WEB_KNOWLEDGE',
-  ACT_PAID_PLAN_ACT_TOOLS_REALITY: 'PAID_REALITY',
-  MATH_FORMAT_INSTRUCTION: 'MATH_RULES',
-  MEMORY_SAVE_PROTOCOL: 'MEMORY_RULES',
-  TABLE_FORMAT_INSTRUCTION: 'TABLE_RULES',
-}
+import {
+  ACT_KNOWLEDGE_TOOLS_NOTE_NO_WEB,
+  ACT_KNOWLEDGE_WEB_TOOLS_NOTE,
+  ACT_PAID_PLAN_ACT_TOOLS_REALITY,
+  MATH_FORMAT_INSTRUCTION,
+  TABLE_FORMAT_INSTRUCTION,
+} from '@layernorm/overlay-agent-bridge-protocol'
+import { buildActAgentInstructions } from './instructions'
 
 function buildInstructions(overrides: Partial<Parameters<typeof buildActAgentInstructions>[0]> = {}) {
   return buildActAgentInstructions({
@@ -22,7 +20,6 @@ function buildInstructions(overrides: Partial<Parameters<typeof buildActAgentIns
       'present_generated_ui',
     ],
     autoRetrieval: '\nAUTO_RETRIEVAL',
-    constants,
     docContextText: 'DOC_CONTEXT',
     exposedMediaTools: [],
     indexedNote: '\nINDEXED_NOTE',
@@ -40,7 +37,7 @@ test('buildActAgentInstructions preserves paid tool and context note composition
     mode: 'automate',
   })
 
-  assert.match(instructions, /^You are Overlay’s browser agent\./)
+  assert.match(instructions, /^You are Overlay, an AI employee in this Overlay workspace\./)
   // Projects were removed (9a6141f5b); no project block is composed.
   assert.doesNotMatch(instructions, /Project instructions/)
   assert.match(instructions, /generate_image, generate_video/)
@@ -48,9 +45,9 @@ test('buildActAgentInstructions preserves paid tool and context note composition
   assert.match(instructions, /computer_browser/)
   assert.match(instructions, /Every code artifact you write must be returned in a fenced Markdown code block/)
   assert.match(instructions, /never place source code, HTML, CSS, JavaScript, JSON, SQL/)
-  assert.match(instructions, /WEB_KNOWLEDGE/)
-  assert.match(instructions, /PAID_REALITY/)
-  assert.match(instructions, /MATH_RULES\n\nTABLE_RULES$/)
+  assert.ok(instructions.includes(ACT_KNOWLEDGE_WEB_TOOLS_NOTE))
+  assert.ok(instructions.includes(ACT_PAID_PLAN_ACT_TOOLS_REALITY))
+  assert.ok(instructions.endsWith(`${MATH_FORMAT_INSTRUCTION}\n\n${TABLE_FORMAT_INSTRUCTION}`))
 })
 
 test('buildActAgentInstructions preserves execution and document-context guidance', () => {
@@ -63,7 +60,7 @@ test('buildActAgentInstructions preserves execution and document-context guidanc
   const withDocContext = buildInstructions({
     availableToolIds: ['save_memory', 'search_knowledge'],
   })
-  assert.match(withDocContext, /NO_WEB_KNOWLEDGE/)
+  assert.ok(withDocContext.includes(ACT_KNOWLEDGE_TOOLS_NOTE_NO_WEB))
   assert.match(withDocContext, /DOC_CONTEXT/)
   assert.doesNotMatch(withDocContext, /Free-runtime access/)
 })
@@ -74,11 +71,11 @@ test('buildActAgentInstructions does not advertise tools when none are registere
     requestedToolIds: ['memory'],
   })
 
-  assert.match(instructions, /^You are Overlay’s assistant\./)
-  assert.match(instructions, /No callable tools are registered for this turn/)
+  assert.match(instructions, /^You are Overlay, an AI employee/)
+  assert.match(instructions, /You have no tools or resource access in this turn/)
   assert.match(instructions, /No knowledge or memory tools are callable in this turn/)
   assert.doesNotMatch(instructions, /You also have an computer_browser tool/)
-  assert.doesNotMatch(instructions, /PAID_REALITY/)
+  assert.ok(!instructions.includes(ACT_PAID_PLAN_ACT_TOOLS_REALITY))
 })
 
 test('computer browser guidance uses the connected Computer in personal chat', () => {

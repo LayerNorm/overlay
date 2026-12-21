@@ -32,6 +32,21 @@ separate from its general Desktop context. See `chrome-extension.md` for connect
 
 Private transcript rows use the shared link chooser and keep the file ID on document chips. Copy includes visible message text and excludes tool arguments and attachment metadata.
 
+Agents get the same instructions everywhere. `agent-instructions.ts` in the bridge package builds them for cloud threads,
+personal chat, automations, threads on this computer and the CLI. It lives there because the Agent Host runs without the web
+server. Never write a second version of a rule for one surface. Each surface only adds what it alone knows:
+
+| Surface | Add-on |
+| --- | --- |
+| Cloud threads | Turn context, and the runner's saved state, artifacts and children (`src/server/harness/context.ts`) |
+| Personal chat and automations | Notebook, attachments, requested tools and automation mode (`conversations/act/instructions.ts`) |
+| This computer and the CLI | Folders, home, date and thread recall (`private-threads-instructions.ts`). The server sends the agent's role, skills and memory with its tools (`private-thread-tools.ts`), since the host doesn't know them |
+
+The few sentences that differ because of where a thread runs use `surface: 'computer'`: other agents, follow-up tasks and
+automations run in the cloud and can't reach this computer. `agent-instructions-parity.test.ts` fails when a cloud agent gets a
+sentence this computer doesn't, unless it is listed there with a reason. Changes reach computers with the next Agent Host and
+Desktop release.
+
 Apply harness improvements to both the cloud runner and the private Agent Host. Keep shared
 plan inputs, prompt caching and verification guidance in the bridge package, and verify both
 execution paths before rollout. Roll out the Agent Host and the desktop bundle for local changes.
