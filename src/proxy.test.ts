@@ -236,8 +236,6 @@ test('the signed-out desktop app opening the app goes to its own home, not the g
     }
   }
   process.env.AUTH_PROVIDER = 'workos'
-  const panel = await proxy(new NextRequest(origin + '/app/chat?surface=panel', { headers: { 'user-agent': desktopUserAgent } }))
-  assert.equal(panel.headers.get('location'), null)
   const browser = await proxy(new NextRequest(origin + '/app/agents'))
   assert.equal(browser.headers.get('location'), null)
 })

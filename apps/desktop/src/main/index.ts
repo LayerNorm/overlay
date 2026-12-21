@@ -10,12 +10,10 @@ import {
   redeemSessionTransferInWebShell
 } from './services/web-shell'
 import { registerDesktopRuntime, initializeUpdates, watchLocalComputer } from './services/desktop-runtime'
-import { restorePanelLayout } from './services/desktop-panels'
 import { consumeSessionTransferVerifier } from './services/security/native-auth-service'
 import { verifyCodeSigning } from './services/security/security-service'
 import { initSentry } from './services/sentry'
 import { settingsService } from './services/settings-service'
-import { isYieldingFocus } from './utils/yield-focus'
 let main: BrowserWindow | null = null
 function createMain(): BrowserWindow {
   if (main && !main.isDestroyed()) return main
@@ -81,7 +79,6 @@ else {
     if (process.platform === 'win32') app.setAppUserModelId('com.layernorm.overlay')
     if (app.isPackaged) app.setAsDefaultProtocolClient('overlay')
     configureWebSession()
-    restorePanelLayout()
     settingsService.initializeFromPersistedSettings()
     initSentry()
     await migrateLegacyDesktopData()
@@ -91,10 +88,8 @@ else {
     // While Overlay is open, a Mac connected earlier keeps its local-tools host running.
     watchLocalComputer()
     app.on('activate', () => {
-      if (!isYieldingFocus()) {
-        createMain().show()
-        main?.focus()
-      }
+      createMain().show()
+      main?.focus()
     })
   })
 }

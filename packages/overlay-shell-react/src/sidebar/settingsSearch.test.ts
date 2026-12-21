@@ -30,12 +30,3 @@ test('settings search matches labels and the settings on each page', () => {
   assert.deepEqual(groupSettingsItems(items, 'conn').flatMap((g) => g.items.map((i) => i.id)), ['connected-apps'])
   assert.deepEqual(groupSettingsItems(items, 'nothing here'), [])
 })
-
-test('desktop settings keywords match voice and overlay pill', () => {
-  const desktopItems = [
-    { id: 'transcription', label: 'Voice' },
-    { id: 'assistant', label: 'Overlay pill' },
-  ]
-  assert.deepEqual(groupSettingsItems(desktopItems, 'voice').flatMap((group) => group.items.map((item) => item.id)), ['transcription'])
-  assert.deepEqual(groupSettingsItems(desktopItems, 'pill').flatMap((group) => group.items.map((item) => item.id)), ['assistant'])
-})

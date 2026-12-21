@@ -37,18 +37,6 @@ for (const artifact of manifest.artifacts ?? []) {
   }
 }
 
-const parakeetDigest = hashSourceTree('ParakeetServer', [
-  'Package.swift',
-  'Package.resolved',
-  'Sources'
-])
-const parakeet = manifest.artifacts.find((entry) => entry.path === 'parakeet-bundle/parakeet-cli')
-if (parakeet?.sourceRevision !== parakeetDigest) {
-  failures.push(
-    `Parakeet source digest changed: expected ${parakeet?.sourceRevision}, got ${parakeetDigest}`
-  )
-}
-
 if (failures.length) {
   console.error(`Native artifact verification failed:\n${failures.map((item) => `- ${item}`).join('\n')}`)
   process.exit(1)
@@ -81,21 +69,4 @@ function hasPrivatePath(strings, upstreamBuildHomes = []) {
 
 function hashFile(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
-}
-
-function hashSourceTree(relativeRoot, entries) {
-  const sourceRoot = path.join(root, relativeRoot)
-  const files = entries
-    .flatMap((entry) => walk(path.join(sourceRoot, entry)))
-    .sort((left, right) => left.localeCompare(right))
-  const listing = files
-    .map((file) => `${hashFile(file)}  ${path.relative(sourceRoot, file)}\n`)
-    .join('')
-  return createHash('sha256').update(listing).digest('hex')
-}
-
-function walk(target) {
-  const stat = fs.statSync(target)
-  if (stat.isFile()) return [target]
-  return fs.readdirSync(target).flatMap((entry) => walk(path.join(target, entry)))
 }

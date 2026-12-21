@@ -460,15 +460,15 @@ function signedOutDestination(request: NextRequest): URL {
 
 /**
  * The desktop app's main window opens `/app`. Signed out, that would render the guest workspace, so send it to the
- * desktop's own home before any app page loads. Panels (`surface=panel`) keep their own signed-out view.
+ * desktop's own home before any app page loads.
  */
 async function sendSignedOutDesktopHome(
   request: NextRequest,
   security: ProxySecurityContext,
 ): Promise<NextResponse | null> {
-  const { pathname, searchParams } = request.nextUrl
+  const { pathname } = request.nextUrl
   if (request.method !== 'GET' || (pathname !== '/app' && !pathname.startsWith('/app/'))) return null
-  if (searchParams.get('surface') === 'panel' || !isOverlayDesktopUserAgent(request.headers.get('user-agent'))) return null
+  if (!isOverlayDesktopUserAgent(request.headers.get('user-agent'))) return null
   const hasSession = isBetterAuthSelected()
     ? hasBetterAuthSessionCookie(request)
     : await hasValidSessionCookieSignature(request.cookies.get(SESSION_COOKIE_NAME)?.value ?? '')

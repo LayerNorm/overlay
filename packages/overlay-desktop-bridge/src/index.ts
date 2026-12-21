@@ -18,9 +18,6 @@ export const BRIDGE_EVENT = "overlay-desktop:event";
 export const capabilities = [
   "window",
   "auth",
-  "hotkeys",
-  "panels",
-  "transcription",
   "capture",
   "notifications",
   "agentHost",
@@ -74,14 +71,6 @@ export const capabilities = [
 export type Capability = (typeof capabilities)[number];
 const empty = z.undefined();
 const id = z.string().trim().min(1).max(200);
-const panel = z.object({ kind: z.enum(["chat", "notes"]) }).strict();
-const modelId = z.enum([
-  "parakeet_v2",
-  "parakeet_v3",
-  "openai_whisper-base",
-  "openai_whisper-small",
-  "openai_whisper-large-v3_turbo",
-]);
 export const methodSchemas = {
   handshake: empty,
   "window.openDataFolder": empty,
@@ -104,52 +93,12 @@ export const methodSchemas = {
     .strict(),
   "auth.signIn": z.object({ force: z.boolean().optional(), signUp: z.boolean().optional() }).strict(),
   "auth.signedOut": empty,
-  "hotkeys.list": empty,
-  "hotkeys.set": z
-    .object({
-      id: z.enum(["dictation", "chat", "notes"]),
-      accelerator: z.string().min(1).max(100),
-    })
-    .strict(),
-  "hotkeys.reset": z
-    .object({ id: z.enum(["dictation", "chat", "notes"]) })
-    .strict(),
   "attention.show": empty,
   "attention.hide": empty,
   "attention.fit": z.object({ height: z.number().int().min(80).max(900) }).strict(),
   "attention.setCount": z.object({ count: z.number().int().min(0).max(999) }).strict(),
   "attention.open": z
     .object({ route: z.string().min(4).max(2048).refine((value) => value.startsWith("/app") && !value.includes("\\")) })
-    .strict(),
-  "panels.show": panel,
-  "panels.hide": panel,
-  "panels.toggle": panel,
-  "panels.setDocked": panel.extend({ edge: z.enum(["left", "right", "none"]) }),
-  "transcription.status": empty,
-  "transcription.start": z
-    .object({
-      target: z.enum(["composer", "system"]),
-      model: z.union([modelId, z.literal("cloud")]),
-    })
-    .strict(),
-  "transcription.stop": empty,
-  "transcription.transcribe": z
-    .object({
-      audio: z
-        .instanceof(Uint8Array)
-        .refine((v) => v.byteLength > 0 && v.byteLength <= 25 * 1024 * 1024),
-      mime: z.enum(["audio/webm", "audio/mp4", "audio/wav"]),
-      model: z.union([modelId, z.literal("cloud")]),
-    })
-    .strict(),
-  "transcription.listModels": empty,
-  "transcription.listDevices": empty,
-  "transcription.downloadModel": z.object({ id: modelId }).strict(),
-  "transcription.configure": z
-    .object({
-      model: z.union([modelId, z.literal("cloud")]),
-      inputDeviceId: z.string().min(1).max(512).optional(),
-    })
     .strict(),
   "capture.screenshot": z
     .object({ display: z.string().max(100).optional() })
@@ -233,6 +182,7 @@ export type Handshake = {
   bridgeVersion: 1;
   appVersion: string;
   platform: string;
+  /** The floating question card is a "panel"; everything else is the main window. */
   surface?: "main" | "panel";
   capabilities: Capability[];
 };
@@ -296,16 +246,6 @@ export type UpdateStatus = {
   percent?: number;
   message?: string;
 };
-export type TranscriptionStatus = {
-  phase?: string;
-  firstAudioMs?: number;
-  inputDeviceId?: string;
-  recording: boolean;
-  model: string;
-  microphone: string;
-  accessibility: boolean;
-};
-export type Model = { id: string; name: string; downloaded: boolean };
 export type Results = LocalThreadResults & {
   handshake: Handshake;
   "window.openDataFolder": void;
@@ -319,21 +259,6 @@ export type Results = LocalThreadResults & {
   "attention.open": void;
   "auth.signIn": void;
   "auth.signedOut": void;
-  "hotkeys.list": Record<"dictation" | "chat" | "notes", string>;
-  "hotkeys.set": void;
-  "hotkeys.reset": void;
-  "panels.show": void;
-  "panels.hide": void;
-  "panels.toggle": void;
-  "panels.setDocked": void;
-  "transcription.status": TranscriptionStatus;
-  "transcription.start": void;
-  "transcription.stop": void;
-  "transcription.transcribe": { text: string };
-  "transcription.listModels": Model[];
-  "transcription.listDevices": { id: string; label: string }[];
-  "transcription.downloadModel": void;
-  "transcription.configure": void;
   "capture.screenshot": { dataUrl: string; name: string };
   "notifications.show": void;
   "agentHost.status": HostStatus;
@@ -364,10 +289,6 @@ export type Events = LocalThreadEvents & {
   "attention.reopen": undefined;
   "agentHost.status": HostStatus;
   "updates.status": UpdateStatus;
-  "transcription.start": { target: "composer" | "system"; model: string };
-  "transcription.stop": undefined;
-  "transcription.cancel": undefined;
-  "transcription.final": { text: string };
 };
 export interface DesktopBridge {
   handshake(): Promise<Handshake>;

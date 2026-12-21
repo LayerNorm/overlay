@@ -412,7 +412,6 @@
     "@sentry/cli",
     "@swc/core",
     "esbuild",
-    "uiohook-napi",
     "unrs-resolver"
   ]
 }

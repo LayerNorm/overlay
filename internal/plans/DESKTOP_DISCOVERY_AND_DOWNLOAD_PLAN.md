@@ -30,7 +30,7 @@ is in git history.
    download page, that the app is for Mac and that the web app works everywhere.
 4. **Say what it is for.** The landing section describes what the desktop app
    adds that a browser can't: threads on your own computer in folders you
-   choose, dictation into any app, and chat over any window.
+   choose.
 5. **No new design language.** Everything reuses the landing page's existing
    sections, cards, buttons and type.
 6. **The Apple logo marks the download.** Every "Download for Mac" button

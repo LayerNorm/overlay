@@ -937,8 +937,7 @@ marks use monochrome foreground paths; discard filled export backgrounds.
 Desktop controls are capability-gated through the shared desktop bridge. Use the
 existing settings rows and UI primitives. Reserve traffic-light space only when
 the bridge marks the document; header buttons and links remain non-draggable.
-Chat/notes `surface=panel` uses the compact desktop layout with the same providers
-and permission boundaries. See [Desktop web shell](desktop-web-shell.md).
+See [Desktop web shell](desktop-web-shell.md).
 
 Agent questions use `QuestionnairePanel`, and agent plans use `RunPlan` on the
 `Trace` primitives. A plan shows at the end of a response in normal flow, not pinned

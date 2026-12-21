@@ -241,7 +241,7 @@ open in a new tab there.
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
 | Workspace and Personal modes | Yes | Yes | Yes |
-| Voice input | Desktop dictation | Yes | No |
+| Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
 | Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send in agent threads) | Yes | Yes (next build; personal chats steer only) | Yes |
 | Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Not yet (push notifications open the thread) | Yes |

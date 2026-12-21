@@ -1,7 +1,6 @@
 import { BrowserWindow, Tray, nativeImage, screen, type NativeImage } from 'electron'
 import { loadWebShell, remotePreferences } from './web-shell'
 import { emitDesktopEvent } from './desktop-events'
-import { setVisibleOnAllWorkspacesKeepDock } from '../utils/workspace-visibility'
 
 /**
  * The question card over every app: a small always-on-top panel in the bottom-right corner of the screen the person
@@ -47,8 +46,9 @@ function get(): BrowserWindow {
     webPreferences: remotePreferences(),
   })
   window = created
-  setVisibleOnAllWorkspacesKeepDock(created)
-  loadWebShell(created, '/app/attention?surface=panel')
+  // Without skipTransformProcessType, macOS hides Overlay from the Dock and can switch the person's Space.
+  created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  loadWebShell(created, '/app/attention')
   created.on('close', (event) => {
     if (quitting) return
     event.preventDefault()
