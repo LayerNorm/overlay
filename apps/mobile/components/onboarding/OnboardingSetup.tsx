@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import {
   ONBOARDING_INTRO_V4,
+  ONBOARDING_INTRO_V5,
   onboardingChoices,
   type OnboardingSession,
   type OnboardingSessionResponse,
@@ -170,7 +171,7 @@ export function OnboardingSetup({
   const greeting = session.revision === 1
     ? session.workspaceContext?.invited
       ? `Welcome to ${session.workspaceContext.workspaceName}.`
-      : session.flowVersion === 4 ? ONBOARDING_INTRO_V4 : null
+      : session.flowVersion === 5 ? ONBOARDING_INTRO_V5 : session.flowVersion === 4 ? ONBOARDING_INTRO_V4 : null
     : null
 
   return (
@@ -227,9 +228,9 @@ export function OnboardingSetup({
             </View>
           ) : step.kind === 'continue' ? (
             <View style={{ gap: 12 }}>
-              <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.muted }}>
+              {session.step === 'tour' ? null : <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.muted }}>
                 You can set this up any time from Overlay on the web or your Mac.
-              </Text>
+              </Text>}
               <SetupButton label="Continue" onPress={advance} />
             </View>
           ) : step.kind === 'task' ? (

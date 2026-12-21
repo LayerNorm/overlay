@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { ACT_KNOWLEDGE_WEB_TOOLS_NOTE } from '@layernorm/overlay-agent-bridge-protocol'
 import {
-  ACT_KNOWLEDGE_WEB_TOOLS_NOTE,
   ASK_KNOWLEDGE_TOOLS_NOTE,
   ASK_KNOWLEDGE_TOOLS_NOTE_NO_WEB,
   indexedFilesSystemNote,

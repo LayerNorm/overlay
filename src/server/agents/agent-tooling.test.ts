@@ -3,9 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { resolveAgentGrant } from './agent-tooling'
 import { agentModelAttempts, buildAgentSystemPrompt } from './workspace-agent-invocation'
-import { MEMORY_SAVE_PROTOCOL } from '@/server/agent/knowledge-agent-instructions'
-import { MATH_FORMAT_INSTRUCTION } from '@/shared/markdown/math-format-instructions'
-import { TABLE_FORMAT_INSTRUCTION } from '@/shared/markdown/markdown-table-instructions'
+import { MATH_FORMAT_INSTRUCTION, MEMORY_SAVE_PROTOCOL, TABLE_FORMAT_INSTRUCTION } from '@layernorm/overlay-agent-bridge-protocol'
 import {
   AGENT_TOOL_GROUPS,
   allAgentToolGrantIds,
@@ -75,8 +73,7 @@ test('the recall instruction is only given when recall is actually available', (
   const base = {
     agentName: 'Overlay',
     contextBlock: '',
-    hasTools: true,
-    instructions: 'Be helpful.',
+   instructions: 'Be helpful.',
     isDefaultMaster: false,
   }
   assert.match(
@@ -94,8 +91,7 @@ test('an agent with no tools is told so rather than encouraged to use them', () 
     agentName: 'Overlay',
     contextBlock: '',
     exposedToolIds: [],
-    hasTools: false,
-    instructions: 'Be helpful.',
+   instructions: 'Be helpful.',
     isDefaultMaster: false,
   })
   assert.match(prompt, /no tools or resource access/)
@@ -104,17 +100,16 @@ test('an agent with no tools is told so rather than encouraged to use them', () 
 test('every harness control tool is named, with or without tools of the agent\'s own', () => {
   const base = { agentName: 'Overlay', contextBlock: '', instructions: 'Be helpful.', isDefaultMaster: false }
   const listed = /exact tool names available in this turn are: (\[.*?\])/.exec(
-    buildAgentSystemPrompt({ ...base, hasTools: true, exposedToolIds: ['computer_exec'] }))
+    buildAgentSystemPrompt({ ...base, exposedToolIds: ['computer_exec'] }))
   assert.deepEqual(JSON.parse(listed![1]!), ['computer_exec', ...HARNESS_CONTROL_TOOLS])
-  const none = buildAgentSystemPrompt({ ...base, hasTools: false, exposedToolIds: [] })
+  const none = buildAgentSystemPrompt({ ...base, exposedToolIds: [] })
   for (const name of HARNESS_CONTROL_TOOLS) assert.ok(none.includes(name), name)
   assert.ok(HARNESS_CONTROL_TOOLS.includes('harness_wait'))
 })
 
 test('native agents share memory, generated UI, citations and formatting guidance', () => {
   const base = {
-    agentName: 'Researcher', contextBlock: '', hasTools: true,
-    instructions: 'Be helpful.', isDefaultMaster: false,
+    agentName: 'Researcher', contextBlock: '',instructions: 'Be helpful.', isDefaultMaster: false,
     exposedToolIds: ['save_memory', 'web_search', 'present_generated_ui', 'computer_exec'],
   }
   const prompt = buildAgentSystemPrompt(base)

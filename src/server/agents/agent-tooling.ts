@@ -111,10 +111,13 @@ export async function buildExternalAppTooling(args: {
   turnId: string
   workspaceId: string
   approvalMode?: 'ask' | 'auto'
+  /** The agent of a thread on the person's computer, so it can propose tasks, take its own and be named on them. */
+  agentPrincipalId?: string
 }): Promise<WorkspaceAgentToolingResult> {
   const { capabilities, overlayToolIds } = resolveAgentGrant({ agentId: '', allowedToolIds: args.grantToolIds, isDefaultMaster: false })
   const tooling = await prepareActTooling({
     accountAllowedToolIds: overlayToolIds,
+    ...(args.agentPrincipalId ? { agentPrincipalId: args.agentPrincipalId } : {}),
     baseUrl: getInternalApiBaseUrl(),
     effectiveModelId: args.effectiveModelId,
     entitlements: args.entitlements,

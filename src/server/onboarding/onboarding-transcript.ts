@@ -23,6 +23,7 @@ export function onboardingAdvanceReply(
   }
   if (step === 'memories') return done.memories ? 'Here is some context from my other assistant.' : 'Not right now.'
   if (step === 'teammates') return done.invitedEmails.length ? `Invite ${onboardingList(done.invitedEmails)}.` : 'Not right now.'
+  if (step === 'tour') return 'Show me.'
   return 'Not right now.'
 }
 

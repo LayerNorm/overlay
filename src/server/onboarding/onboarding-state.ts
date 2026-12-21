@@ -28,7 +28,7 @@ function isValidOnboardingSession(value: unknown): value is OnboardingSession {
   const sessionKeys = ['version', 'runId', 'revision', 'workspaceId', 'conversationId', 'agentId', 'agentPrincipalId', 'step', 'profile', 'aiEnabled', 'reply', 'employees', 'suggestions', 'createdAgentIds']
   const optionalKeys = ['flowVersion', 'member', 'taskId', 'taskDraft', 'workspaceContext', 'taskAgentId', 'taskAgentPrincipalId', 'taskConversationId'].filter((key) => Object.hasOwn(session, key))
   if (!isExactKeys(value, [...sessionKeys, ...optionalKeys])) return false
-  if (session.flowVersion !== undefined && ![2, 3, 4].includes(session.flowVersion as number)) return false
+  if (session.flowVersion !== undefined && ![2, 3, 4, 5].includes(session.flowVersion as number)) return false
   if (session.member !== undefined && typeof session.member !== 'boolean') return false
   if (session.workspaceContext !== undefined && !OnboardingWorkspaceContextSchema.safeParse(session.workspaceContext).success) return false
   if (session.version !== 1

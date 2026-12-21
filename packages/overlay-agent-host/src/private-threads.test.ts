@@ -237,6 +237,10 @@ test('the agent\'s Overlay tools join the turn and the connection closes when it
     assert.deepEqual(connected, [access])
     assert.equal(closed, 1)
     assert.match(instructions, /Overlay tools act on/)
+    // The shared agent instructions, with the names of this turn's tools.
+    assert.match(instructions, /an AI employee in this Overlay workspace/)
+    assert.match(instructions, /"search_memory".*"harness_wait"|"harness_wait".*"search_memory"/)
+    assert.match(instructions, /call search_memory rather than assuming/)
     const { messages } = await f.service.handle({ method: 'get', owner, threadId: 'p1' })
     assert.ok(messages[1]!.parts.some(part => part.type === 'tool-search_memory' && 'state' in part && part.state === 'output-available'))
   } finally { await f.cleanup() }
@@ -321,7 +325,7 @@ test('a long thread is summarized before it fills the context window, and later 
       return { stream: new ReadableStream({ start(c) { parts.forEach(p => c.enqueue(p)); c.close() } }) }
     },
   })
-  const f = await fixture(model, { contextWindow: async () => 20_000 })
+  const f = await fixture(model, { contextWindow: async () => 22_000 })
   const said = (id: string, role: 'user' | 'assistant', text: string): PrivateUIMessage => ({ id, role, parts: [{ type: 'text', text }] })
   const old = 'OLD-HISTORY '.repeat(500)
   const history = [

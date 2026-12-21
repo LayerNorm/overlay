@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import {
   ONBOARDING_INTRO,
   ONBOARDING_INTRO_V4,
+  ONBOARDING_INTRO_V5,
   ONBOARDING_TOOL_LABELS,
   onboardingProfileKey,
   onboardingSolo,
@@ -52,8 +53,8 @@ export type OnboardingServiceDependencies = {
   effects: OnboardingEffects
   reply?: OnboardingReplyFactory
   createRunId?: () => string
-  /** The flow new sessions use; saved sessions keep theirs. Defaults to flow 4. */
-  flowVersion?: 3 | 4
+  /** The flow new sessions use; saved sessions keep theirs. Defaults to flow 4. Overlay Desktop's prefilled start always uses flow 4. */
+  flowVersion?: 3 | 4 | 5
 }
 export type OnboardingSessionResponse = { completed: boolean; session: OnboardingSession | null }
 
@@ -62,6 +63,18 @@ export class OnboardingServiceError extends Error {
     super(message)
     this.name = 'OnboardingServiceError'
   }
+}
+
+/** Flows 4 and 5 save the first task during the conversation and show it as it's saved. */
+function taskFlow(session: Pick<OnboardingSession, 'flowVersion'>) {
+  return (session.flowVersion ?? 0) >= 4
+}
+
+/** Where a session goes once its profile questions are answered. */
+function stepAfterProfile(session: Pick<OnboardingSession, 'flowVersion' | 'member'>): OnboardingStep {
+  if (session.flowVersion === 5) return 'connections'
+  if (session.flowVersion === 4) return 'task'
+  return session.member ? 'connections' : 'employees'
 }
 
 export class ConversationalOnboardingService {
@@ -117,10 +130,11 @@ export class ConversationalOnboardingService {
     if (!overlay) throw new OnboardingServiceError('Overlay agent is unavailable', 409, 'overlay_agent_unavailable')
     const thread = await this.deps.effects.agents.resolveMainThread({ actorUserId: userId, workspaceId, agentId: overlay.id })
     const workspaceContext = await this.deps.effects.workspaces.getOnboardingContext({ actorUserId: userId, workspaceId })
-    const flow = this.deps.flowVersion ?? 4
+    const configured = this.deps.flowVersion ?? 4
+    const flow = options.prefill && configured === 5 ? 4 : configured
     const intro = workspaceContext.invited
       ? `Welcome to ${workspaceContext.workspaceName}. ${workspaceContext.inviterName ? `${workspaceContext.inviterName} invited you to work here with Overlay.` : "I'll help you get set up here with Overlay."}`
-      : flow === 4 ? ONBOARDING_INTRO_V4 : ONBOARDING_INTRO
+      : flow === 5 ? ONBOARDING_INTRO_V5 : flow === 4 ? ONBOARDING_INTRO_V4 : ONBOARDING_INTRO
     // Overlay Desktop's setup may already have asked the first questions; the conversation continues after them.
     // After that setup the chat opens on the work itself, not on how the person heard about Overlay.
     const prefill = options.prefill
@@ -128,7 +142,7 @@ export class ConversationalOnboardingService {
       ? { name: prefill.name, about: prefill.about, daily: '', ...(prefill.team ? { team: prefill.team } : {}) }
       : { name: '', about: '', daily: '' }
     const firstStep = onboardingProfileSteps({ flowVersion: flow, member: options.member ?? false })
-      .find((candidate) => !(prefill && candidate === 'heard') && !profile[onboardingProfileKey(candidate)]) ?? (flow === 4 ? 'task' : 'daily')
+      .find((candidate) => !(prefill && candidate === 'heard') && !profile[onboardingProfileKey(candidate)]) ?? (flow >= 4 ? 'task' : 'daily')
     const reply = await this.makeReply(firstStep, profile, false, { flowVersion: flow })
     const runId = this.deps.createRunId?.() ?? randomUUID()
     if (!OnboardingRunIdSchema.safeParse(runId).success) throw new OnboardingServiceError('Onboarding run is invalid', 500, 'run_invalid')
@@ -184,7 +198,7 @@ export class ConversationalOnboardingService {
       const current = state.session
       if (current.step !== 'task') throw new OnboardingServiceError('Drafts are only accepted at the task step', 409, 'invalid_step')
       const revision = current.revision + 1
-      const chief = current.flowVersion === 4 ? await this.taskChief(current, userId) : null
+      const chief = taskFlow(current) ? await this.taskChief(current, userId) : null
       const message = await this.deps.taskReply?.({
         userId, workspaceId: current.workspaceId, flowVersion: current.flowVersion,
         workspaceName: current.workspaceContext?.workspaceName ?? 'Your workspace',
@@ -211,7 +225,7 @@ export class ConversationalOnboardingService {
       throw new OnboardingServiceError('Name is too long', 400, 'invalid_profile')
     }
     // The transcript keeps what the user typed; the profile keeps just the name.
-    const stored = current.step === 'name' && (current.flowVersion === 3 || current.flowVersion === 4) ? extractOnboardingName(value) : value
+    const stored = current.step === 'name' && (current.flowVersion ?? 0) >= 3 ? extractOnboardingName(value) : value
     if (!stored) throw new OnboardingServiceError('Tell me what to call you', 400, 'invalid_profile')
     if (current.step === 'heard' && stored.length > 200) throw new OnboardingServiceError('Keep that short', 400, 'invalid_profile')
     const profile = { ...current.profile, [onboardingProfileKey(current.step)]: stored } as OnboardingProfile
@@ -224,11 +238,11 @@ export class ConversationalOnboardingService {
     const steps = onboardingProfileSteps(current)
     let nextIndex = steps.indexOf(current.step) + 1
     // Overlay Desktop's setup may already have answered later questions; flow 4 asks only what's missing.
-    const answered = (next: OnboardingStep) => current.flowVersion === 4
+    const answered = (next: OnboardingStep) => taskFlow(current)
       ? Boolean(profile[onboardingProfileKey(next)])
       : (next === 'team' && Boolean(profile.team)) || (next === 'website' && Boolean(profile.website))
     while (steps[nextIndex] && answered(steps[nextIndex]!)) nextIndex++
-    const step: OnboardingStep = steps[nextIndex] ?? (current.flowVersion === 4 ? 'task' : current.member ? 'connections' : 'employees')
+    const step: OnboardingStep = steps[nextIndex] ?? stepAfterProfile(current)
     const reply = await this.makeReply(step, profile, current.aiEnabled, { flowVersion: current.flowVersion })
     const revision = current.revision + 1
     return {
@@ -252,7 +266,7 @@ export class ConversationalOnboardingService {
 
   private async reduceAdvance(state: StoredState, userId: string, action: Extract<OnboardingAction, { action: 'advance' }>) {
     const current = state.session
-    if (!['employees', 'connections', 'external', 'memories', 'teammates'].includes(current.step)) {
+    if (!['employees', 'connections', 'external', 'memories', 'teammates', 'tour'].includes(current.step)) {
       throw new OnboardingServiceError('This step cannot be advanced', 409, 'invalid_step')
     }
     if (action.connectedTools?.length && current.step !== 'connections') throw new OnboardingServiceError('Tools are not valid at this step', 400, 'invalid_action')
@@ -263,7 +277,7 @@ export class ConversationalOnboardingService {
     const step = this.stepAfter(current)
     const prepared = await this.makeReply(step, current.profile, current.aiEnabled, { flowVersion: current.flowVersion })
     const revision = current.revision + 1
-    const summary = current.flowVersion === 3
+    const summary = current.flowVersion === 3 || current.flowVersion === 5
       ? onboardingAdvanceReply(current.step, { agentNames, invitedEmails, tools: (action.connectedTools ?? []).map((tool) => ONBOARDING_TOOL_LABELS[tool]), memories: Boolean(action.memoryIds?.length) })
       : onboardingAdvanceSummary(current.step, action)
     const confirmation = current.flowVersion === 3 ? onboardingConfirmation(current.step, agentNames, invitedEmails) : ''
@@ -324,6 +338,7 @@ export class ConversationalOnboardingService {
 
   private stepAfter(current: OnboardingSession): OnboardingStep {
     const solo = /^(just me|solo|on my own|by myself)[.!]?$/i.test(current.profile.team?.trim() ?? '')
+    if (current.flowVersion === 5) return current.step === 'connections' ? 'tour' : 'task'
     if (current.step === 'employees') return 'connections'
     if (current.step === 'connections') return current.flowVersion === 2 ? 'external' : 'memories'
     if (current.step === 'external') return 'memories'
@@ -362,10 +377,10 @@ export class ConversationalOnboardingService {
       state: {
         ...state,
         session: { ...current, revision, step: 'complete' as const, reply, taskId: task.id,
-          ...(current.flowVersion === 4 && task.assignmentExecution?.conversationId ? { taskConversationId: task.assignmentExecution.conversationId } : {}) },
+          ...(taskFlow(current) && task.assignmentExecution?.conversationId ? { taskConversationId: task.assignmentExecution.conversationId } : {}) },
         outbox: [
-          // Flow 4 already showed the task when it was saved.
-          ...(current.flowVersion === 4 ? [] : [{ clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: task.title.trim(), kind: 'user' as const }]),
+          // Flows 4 and 5 already showed the task when it was saved.
+          ...(taskFlow(current) ? [] : [{ clientNonce: this.nonce(userId, current.runId, revision, 'user'), content: task.title.trim(), kind: 'user' as const }]),
           { clientNonce: this.nonce(userId, current.runId, revision, 'assistant'), content: reply.message, kind: 'assistant' as const },
         ],
       },

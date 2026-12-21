@@ -115,23 +115,11 @@ export async function executeActTurn(
   let concurrencySlot: { release: () => void } | null = null
   let requestModelId: string | undefined
   try {
-    const [
-      {
-        ACT_KNOWLEDGE_TOOLS_NOTE_NO_WEB,
-        ACT_KNOWLEDGE_WEB_TOOLS_NOTE,
-        ACT_PAID_PLAN_ACT_TOOLS_REALITY,
-        MEMORY_SAVE_PROTOCOL,
-        cloneMessagesWithIndexedFileHint,
-        indexedFilesSystemNote,
-        indexedFilesSystemNotePreloaded,
-      },
-      { MATH_FORMAT_INSTRUCTION },
-      { TABLE_FORMAT_INSTRUCTION },
-    ] = await Promise.all([
-      import('@/server/agent/knowledge-agent-instructions'),
-      import('@/shared/markdown/math-format-instructions'),
-      import('@/shared/markdown/markdown-table-instructions'),
-    ])
+    const {
+      cloneMessagesWithIndexedFileHint,
+      indexedFilesSystemNote,
+      indexedFilesSystemNotePreloaded,
+    } = await import('@/server/agent/knowledge-agent-instructions')
     const _ttftDebug = process.env.TTFT_DEBUG === 'true'
     let _t0 = 0, _tAuth = 0, _tPrep = 0, _tTools = 0
     let _tEnsureConversationMs = 0
@@ -549,14 +537,6 @@ export async function executeActTurn(
     const actInstructions = buildActAgentInstructions({
       availableToolIds: Object.keys(tools),
       autoRetrieval,
-      constants: {
-        ACT_KNOWLEDGE_TOOLS_NOTE_NO_WEB,
-        ACT_KNOWLEDGE_WEB_TOOLS_NOTE,
-        ACT_PAID_PLAN_ACT_TOOLS_REALITY,
-        MATH_FORMAT_INSTRUCTION,
-        MEMORY_SAVE_PROTOCOL,
-        TABLE_FORMAT_INSTRUCTION,
-      },
       docContextText: docContextBundle.contextText,
       exposedMediaTools: actTooling.exposedMediaTools,
       indexedNote,

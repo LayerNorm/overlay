@@ -114,7 +114,7 @@ test('Finish sends the finish action with the saved task, starting it or not', a
 test('steps mirror the web on a phone: questions, desktop-only steps passed over, then the first task', () => {
   assert.deepEqual(plain(rules.onboardingStepView({ step: 'heard' })), { kind: 'question', multiple: false })
   assert.deepEqual(plain(rules.onboardingStepView({ step: 'daily' })), { kind: 'question', multiple: true })
-  for (const step of ['employees', 'connections', 'external', 'memories', 'teammates']) {
+  for (const step of ['employees', 'connections', 'external', 'memories', 'teammates', 'tour']) {
     assert.deepEqual(plain(rules.onboardingStepView({ step })), { kind: 'continue' })
   }
   assert.deepEqual(plain(rules.onboardingStepView({ step: 'complete' })), { kind: 'complete' })

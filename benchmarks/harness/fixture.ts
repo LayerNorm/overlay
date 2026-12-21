@@ -3,10 +3,9 @@ import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { jsonSchema, tool } from 'ai'
 import { z } from 'zod/v3'
+import { HARNESS_CONTROL_TOOLS } from '@overlay/agent-runtime/harness-store'
 import { buildAgentSystemPrompt } from '@/server/agents/workspace-agent-invocation'
 import { buildActAgentInstructions } from '@/server/app-api/v1/conversations/act/instructions'
-import { SHARED_AGENT_BEHAVIOR_CONSTANTS } from '@/server/agent/shared-agent-instruction-constants'
-import { ACT_PAID_PLAN_ACT_TOOLS_REALITY } from '@/server/agent/knowledge-agent-instructions'
 import { instructionsFor } from '../../packages/overlay-agent-host/src/private-threads-instructions'
 import { runIsolated } from './isolated'
 
@@ -30,12 +29,15 @@ function instructions(f: z.infer<typeof schema>) {
   const ids = Object.keys(f.tools)
   if (f.route === 'local') {
     // Match the original local diagnostic's fixed home and calendar date.
-    return instructionsFor(
-      { agent: { name: 'Overlay', instructions: 'Help with this project.' }, roots: ['/workspace'] },
-      null,
-      null,
-      f.project ?? '',
-    )
+    return instructionsFor({
+      request: { agent: { name: 'Overlay', instructions: 'Help with this project.' }, roots: ['/workspace'] },
+      overlay: null,
+      localMcp: null,
+      project: f.project ?? '',
+      tools: ids,
+      runTools: HARNESS_CONTROL_TOOLS,
+      runnerAddsRunInstructions: true,
+    })
       .replaceAll(homedir(), '/home/user')
       .replace(new Date().toDateString(), 'Fri Dec 18 2026')
   }
@@ -45,14 +47,12 @@ function instructions(f: z.infer<typeof schema>) {
       agentRole: 'workspace_chief',
       contextBlock: f.context || 'Room: Project team',
       exposedToolIds: ids,
-      hasTools: ids.length > 0,
       instructions: 'You are the workspace chief of staff. Help coordinate work across this workspace.',
       isDefaultMaster: true,
     })
   return buildActAgentInstructions({
     availableToolIds: ids,
     autoRetrieval: '',
-    constants: { ...SHARED_AGENT_BEHAVIOR_CONSTANTS, ACT_PAID_PLAN_ACT_TOOLS_REALITY },
     exposedMediaTools: [],
     indexedNote: '',
     memoryEnabled: f.memory !== false,
