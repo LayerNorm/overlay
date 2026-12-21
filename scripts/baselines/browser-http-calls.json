@@ -315,6 +315,7 @@
   ],
   "work.create": [
     "src/app/_components/onboarding/OnboardingConversation.tsx",
+    "src/app/_components/onboarding/story/OnboardingStory.tsx",
     "src/features/work/components/WorkDataProvider.tsx"
   ],
   "work.remove": [
@@ -322,6 +323,7 @@
   ],
   "work.update": [
     "src/app/_components/onboarding/OnboardingConversation.tsx",
+    "src/app/_components/onboarding/story/OnboardingStory.tsx",
     "src/features/work/components/WorkDataProvider.tsx"
   ],
   "workspaces.activate": [
@@ -335,14 +337,17 @@
   ],
   "workspaces.createBillingCheckout": [
     "src/app/_components/onboarding/OnboardingPayment.tsx",
-    "src/app/_components/onboarding/desktop/DesktopOnboarding.tsx"
+    "src/app/_components/onboarding/desktop/DesktopOnboarding.tsx",
+    "src/app/_components/onboarding/story/OnboardingStory.tsx"
   ],
   "workspaces.initializeBilling": [
     "src/app/_components/onboarding/OnboardingPayment.tsx",
-    "src/app/_components/onboarding/desktop/DesktopOnboarding.tsx"
+    "src/app/_components/onboarding/desktop/DesktopOnboarding.tsx",
+    "src/app/_components/onboarding/story/OnboardingStory.tsx"
   ],
   "workspaces.invite": [
     "src/app/_components/onboarding/OnboardingConversation.tsx",
+    "src/app/_components/onboarding/story/OnboardingStory.tsx",
     "src/features/chat/components/NewDirectMessageDialog.tsx"
   ],
   "workspaces.list": [

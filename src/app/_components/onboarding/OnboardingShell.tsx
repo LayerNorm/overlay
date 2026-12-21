@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@overlay/ui/primitives";
+import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useLiveWorkspaceBilling } from "@/hooks/use-billing";
@@ -30,6 +31,10 @@ import { enableChecklist } from "./onboarding-checklist-state";
 
 const OnboardingConversation = dynamic(
   () => import("./OnboardingConversation").then((mod) => ({ default: mod.OnboardingConversation })),
+  { loading: () => <OnboardingDots /> },
+);
+const OnboardingStory = dynamic(
+  () => import("./story/OnboardingStory").then((mod) => ({ default: mod.OnboardingStory })),
   { loading: () => <OnboardingDots /> },
 );
 
@@ -126,7 +131,7 @@ function AuthenticatedOnboardingShell({
         return;
       }
       if (!next.completed) {
-        void import("./OnboardingConversation");
+        void import("./story/OnboardingStory");
         const fresh = !next.session;
         next = await requestOnboarding(
           workspaceId,
@@ -135,7 +140,8 @@ function AuthenticatedOnboardingShell({
         );
         if (!abort.signal.aborted) {
           setActive(true);
-          setIntro(fresh);
+          // The story opens with its own entrance; earlier flows show the lockup first.
+          setIntro(fresh && next.session?.flowVersion !== 5);
           if (fresh) trackOnboarding("onboarding_started", { flow: next.session?.flowVersion ?? 0 });
         }
       }
@@ -157,10 +163,20 @@ function AuthenticatedOnboardingShell({
   // Both ways out of setup lead here, as does a task that started before the last page could finish.
   const finishedFlow = result?.completed ? result.session?.flowVersion : undefined;
   useEffect(() => {
-    if (finishedFlow === 4) enableChecklist(workspaceId, Boolean(result?.session?.taskConversationId));
+    if ((finishedFlow ?? 0) >= 4) enableChecklist(workspaceId, Boolean(result?.session?.taskConversationId));
   }, [finishedFlow, result?.session?.taskConversationId, workspaceId]);
   const finishHandoff = useCallback(() => setHandoff(null), []);
   const updateResult = (next: OnboardingSessionResponse) => {
+    // The story ends on Work, where the first task is (running, or saved for later on Free).
+    if (next.completed && next.session?.flowVersion === 5) {
+      const started = Boolean(next.session.taskConversationId);
+      const name = next.session.profile.name;
+      setActive(false);
+      setResult(next);
+      leave(buildWorkspaceHref(workspaceId, "/app/work"));
+      toast(started ? `I’m on it, ${name}. I’ll message you in Agents if I need anything.` : "Your first task is saved on Work. Start it whenever you’re ready.");
+      return;
+    }
     if (next.completed && next.session) {
       setHandoff({ view: result?.session ?? next.session, finished: next.session });
       setActive(false);
@@ -225,14 +241,21 @@ function AuthenticatedOnboardingShell({
             data-hidden={intro}
             inert={intro || Boolean(handoff)}
           >
-            <OnboardingConversation
+            {visibleSession.flowVersion === 5 ? <OnboardingStory
               session={visibleSession}
               billingSummary={billingSummary!}
               personal={activeWorkspace?.kind === 'personal'}
               workspaceName={activeWorkspace?.name ?? visibleSession.workspaceContext?.workspaceName ?? 'Your workspace'}
               onChange={updateResult}
               onSkip={skip}
-            />
+            /> : <OnboardingConversation
+              session={visibleSession}
+              billingSummary={billingSummary!}
+              personal={activeWorkspace?.kind === 'personal'}
+              workspaceName={activeWorkspace?.name ?? visibleSession.workspaceContext?.workspaceName ?? 'Your workspace'}
+              onChange={updateResult}
+              onSkip={skip}
+            />}
           </div>
         ) : null}
         {(!locked && (bypass || result)) || handoff ? <OnboardingHandoff pending={handoff ? { conversationId: onboardingThread(handoff.finished).conversationId, onReady: finishHandoff, onConversationMissing: () => openChat(handoff.finished, true) } : null}>

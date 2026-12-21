@@ -211,7 +211,7 @@ new workspace; instead the new workspace's page opens with Get started (Choose a
 people) until it has a plan and other people. Account → Run setup again resets setup
 (`POST /api/v1/onboarding/reset`) and opens it. The phone asks the same questions and drafts the first task; a workspace without
 a plan subscribes through `AppStorePlansSheet`, a member asks an admin, and Start later finishes
-with the task saved. Steps from older web flows (agents, apps, memories, invitations) get a
+with the task saved. Steps from older web flows (agents, apps, memories, invitations) and the web story's tour get a
 Continue. Finish sends `finish`; Skip calls `POST /api/v1/onboarding/complete`. Once setup is
 done, opening `/onboarding` replays the short intro instead. The question rules
 and session types live in `@overlay/app-core/onboarding` for both surfaces. Accepting an invitation to an existing workspace is fine.

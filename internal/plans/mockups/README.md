@@ -94,6 +94,10 @@ Delete a mockup when its feature ships; git history keeps it. Add new ones here.
 - `desktop-onboarding.*`, `desktop-signed-out-home.html` and
   `build-desktop-onboarding.mjs`: `DESKTOP_ONBOARDING_PLAN.md`. Delete them once
   it is accepted in a released desktop app. The builder reads the signed-out page.
+- `onboarding-by-surface.html`: onboarding on web, desktop, iPhone and Chrome. **Proposed**:
+  newcomers get an animated story told by Overlay and returning people choose a workspace. The web
+  story is built from it (`ONBOARDING_STORY_PLAN.md`); desktop and iPhone follow. **Today** is how it
+  worked on main as of 19 December 2026. Delete it once every surface matches.
 - `desktop-first-run.*`: the desktop first run as it works today, from the signed-out home through
   browser sign-up and setup to the first task, with notes on its rough edges. Built by
   `build-desktop-onboarding.mjs`; delete it with the desktop onboarding mockups.
