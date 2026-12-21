@@ -40,7 +40,7 @@ export function NeedsYouHost() {
     if (needs.open.some(item => !previous.has(needsYouKey(item)))) {
       void desktop.bridge.call('attention.show', undefined).catch(() => {})
     }
-    announced.current = { workspaceId: needs.workspaceId, keys: new Set(needs.items.map(needsYouKey)) }
+    announced.current = { workspaceId: needs.workspaceId, keys: new Set(needs.open.map(needsYouKey)) }
   }, [desktop, floating, needs.items, needs.open, needs.ready, needs.workspaceId, panel])
 
   if (floating || panel || !needs.workspaceId || needs.items.length === 0) return null

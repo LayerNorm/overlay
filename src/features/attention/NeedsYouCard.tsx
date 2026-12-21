@@ -43,14 +43,17 @@ function headline(item: NeedsYouItem, agent: Agent | null): string {
   return agent ? 'finished a task' : 'is ready for review'
 }
 
+/** This ask, not just its run or task: a run can ask again, and a task sent back returns for review. */
+const askKey = (item: NeedsYouItem) => `${needsYouKey(item)}:${item.requestedAt}`
+
 /**
  * One thing waiting on the person, with the answer right here: an agent's questions, a tool approval, or a finished
- * task to approve or send back. Several stack as "1 of N"; closing one keeps it in the count for later.
+ * task to approve or send back. Several stack as "1 of N"; closing the card keeps them all in the count for later.
  */
 export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = false }: {
   items: NeedsYouItem[]
   workspaceId: string
-  onClose(item: NeedsYouItem): void
+  onClose(): void
   onOpen(route: string): void
   /** Over other apps on desktop, rather than docked in the app. */
   floating?: boolean
@@ -58,13 +61,13 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = f
   const { agents } = useAgentDirectory()
   const [index, setIndex] = useState(0)
   const [sent, setSent] = useState<Set<string>>(() => new Set())
-  const visible = items.filter(item => !sent.has(needsYouKey(item)))
+  const visible = items.filter(item => !sent.has(askKey(item)))
   const current = visible[Math.min(index, visible.length - 1)]
   if (!current) return null
   const agent = agentFor(current, agents)
   const name = agent?.name ?? (current.kind === 'review' ? 'A task' : 'Overlay')
   const position = Math.min(index, visible.length - 1)
-  const done = (item: NeedsYouItem) => setSent(previous => new Set(previous).add(needsYouKey(item)))
+  const done = (item: NeedsYouItem) => setSent(previous => new Set(previous).add(askKey(item)))
 
   return (
     <section
@@ -83,7 +86,7 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = f
             <Button variant="ghost" size="icon-sm" aria-label="Next" disabled={position >= visible.length - 1} onClick={() => setIndex(position + 1)}><ChevronRight size={14} /></Button>
           </span>
         ) : null}
-        <Button variant="ghost" size="icon-sm" aria-label="Answer later" onClick={() => onClose(current)}><X size={14} /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Answer later" onClick={onClose}><X size={14} /></Button>
       </header>
       <Button
         variant="ghost"

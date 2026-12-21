@@ -66,7 +66,7 @@ async function fixture() {
   return { t, as: (subject: string) => t.withIdentity({ subject }) }
 }
 
-test('lists blocked runs and tasks to review for this person in this workspace, oldest first', async () => {
+test('lists blocked runs and tasks to review for this person in this workspace, what blocks an agent first', async () => {
   const { as } = await fixture()
   const items = await as('alice').query(list, { workspaceId: 'ws' }) as Item[]
   expect(items.map(item => [item.kind, item.thread?.title ?? item.title])).toEqual([
@@ -77,6 +77,19 @@ test('lists blocked runs and tasks to review for this person in this workspace, 
   expect(items[1]?.thread?.agentId).toBe('quill')
   const bob = await as('bob').query(list, { workspaceId: 'ws' }) as Item[]
   expect(bob.map(item => item.title)).toEqual(['Bob reviews'])
+})
+
+test('a long review backlog never hides a question, and shows its newest reviews', async () => {
+  const { t, as } = await fixture()
+  await t.run(async ctx => {
+    for (let index = 0; index < 25; index += 1) {
+      await ctx.db.insert('workItems', { workspaceId: 'ws', scope: 'workspace', blocked: false, priority: 0, rank: 'a', createdAt: 1,
+        userId: 'alice', title: `Old ${index}`, status: 'review', updatedAt: 1 + index / 100 })
+    }
+  })
+  const items = await as('alice').query(list, { workspaceId: 'ws' }) as Item[]
+  expect(items).toHaveLength(20)
+  expect(items.slice(0, 4).map(item => item.thread?.title ?? item.title)).toEqual(['Deploy', 'Launch copy', 'Build the page', 'Old 24'])
 })
 
 test('callers outside the workspace read nothing', async () => {

@@ -69,8 +69,9 @@ async function reviews(ctx: QueryCtx, userId: string, workspaceId: string): Prom
 }
 
 /**
- * What waits on the signed-in member in this workspace, oldest first: their agents' blocking questions and tool
- * approvals, and tasks in review that they review. Null for a caller without workspace access.
+ * What waits on the signed-in member in this workspace: their agents' blocking questions and tool approvals, longest
+ * waiting first, then the tasks in review that they review, newest first. A long review backlog can fill the list, so
+ * it must never push out something that is holding an agent up. Null for a caller without workspace access.
  */
 export const list = query({
   args: { workspaceId: v.string() },
@@ -82,7 +83,8 @@ export const list = query({
       if (error instanceof Error && DENIED.has(error.message)) return null
       throw error
     }
-    const items = [...await blockedRuns(ctx, viewer.userId, workspaceId), ...await reviews(ctx, viewer.userId, workspaceId)]
-    return items.sort((a, b) => a.requestedAt - b.requestedAt).slice(0, NEEDS_YOU_LIMIT)
+    const blocked = (await blockedRuns(ctx, viewer.userId, workspaceId)).sort((a, b) => a.requestedAt - b.requestedAt)
+    const toReview = (await reviews(ctx, viewer.userId, workspaceId)).sort((a, b) => b.requestedAt - a.requestedAt)
+    return [...blocked, ...toReview].slice(0, NEEDS_YOU_LIMIT)
   },
 })

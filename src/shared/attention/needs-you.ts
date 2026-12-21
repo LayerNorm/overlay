@@ -1,7 +1,7 @@
 /**
  * What is waiting on the signed-in person right now: an agent's question or tool approval that blocks its run, and
  * a task an agent finished that they review. The question card (in the app and, on desktop, over every app) shows
- * these one at a time, oldest first.
+ * these one at a time: what blocks an agent first, then the newest reviews.
  */
 export type NeedsYouThread = {
   conversationId: string
@@ -47,4 +47,14 @@ export const NEEDS_YOU_LIMIT = 20
 
 export function needsYouKey(item: NeedsYouItem): string {
   return `${item.kind}:${item.id}`
+}
+
+/** What still pops up after the person set aside everything asked up to `closedAt`. */
+export function openNeedsYou(items: NeedsYouItem[], closedAt: number): NeedsYouItem[] {
+  return items.filter(item => item.requestedAt > closedAt)
+}
+
+/** The time that sets all of these aside. It comes from the items, so a wrong clock on this device can't hide new ones. */
+export function closeNeedsYouAt(items: NeedsYouItem[], closedAt: number): number {
+  return items.reduce((latest, item) => Math.max(latest, item.requestedAt), closedAt)
 }
