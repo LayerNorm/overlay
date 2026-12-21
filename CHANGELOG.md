@@ -5,6 +5,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - Overlay Desktop on Windows and Linux can run threads on the computer, start local MCP servers, import from other AI tools and update itself, like the Mac app. It arrives with the next Desktop release; people on a Windows or Linux preview install that version by hand once.
+- A backlog of tasks in review no longer hides new agent questions from the question card, which now shows questions first and then the newest reviews. Closing the card sets the whole stack aside until something newer arrives, instead of revealing the next old task each time.
 - If onboarding was finished or skipped in another tab, the tab still showing it now opens the app instead of failing with “Cannot read properties of null”.
 - While an agent replies, Enter now steers: your message goes straight into the thread, the reply stops and a new one starts. Cmd/Ctrl+Enter queues it for after the reply. On iPhone, tap Send to steer (and hold Send in agent threads to queue), from the next build.
 - Agent questions, tool approvals and tasks waiting for your review now come to you in a card (only from threads you can still read, with chat read access; answering resumes the run over HTTP like the thread does) you answer without leaving the page. In the Mac app the card floats over every app, with a count in the menu bar, from the next desktop release.

@@ -909,9 +909,11 @@ approval, or a task it worked on reaches Review with this person as reviewer,
 `NeedsYouCard` shows it with the answer right there: the questionnaire, Approve or
 Deny for tools, and Approve, Request changes (an inline reply left as a task
 comment, then the task goes back to In progress) and Open for tasks. Several stack
-as "1 of N", oldest first. Closing one (Answer later) hides it in this browser and
-keeps it in the count: the menu bar on desktop, and an "N waiting" button in the
-card's corner on the web once every card is closed. The thread or task link opens it without losing the card.
+as "1 of N": questions and approvals first, since they hold an agent up, then the
+newest reviews. The list holds 20, so a review backlog must never push a question
+out. Closing the card (Answer later) sets everything in it aside in this browser,
+only something newer opens it again, and all of it stays in the count: the menu bar on desktop, and an "N waiting" button in the
+card's corner on the web once the card is closed. The thread or task link opens it without losing the card.
 
 The list is the live `collaboration/needsYou:list` query for the active
 workspace. In a browser the card docks in the bottom-right of every app page, above the
