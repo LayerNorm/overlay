@@ -402,7 +402,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   },
   'updates.install': () => {
     if (update.state !== 'downloaded') throw new Error('No downloaded update is ready.')
-    autoUpdater.quitAndInstall()
+    // Otherwise Windows opens the setup wizard and waits for clicks. Silent, it installs and opens the app again.
+    autoUpdater.quitAndInstall(process.platform === 'win32', true)
   }
 }
 export function registerDesktopRuntime(): void {

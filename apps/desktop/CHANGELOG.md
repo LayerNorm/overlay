@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- On Windows, an update installs quietly and opens the app again. 0.14.0 opens the setup wizard instead; click through it once.
+
 ## [0.14.0] - 2026-12-21
 
 - Windows and Linux run threads on the computer, start local MCP servers, import from other AI tools and update themselves, like the Mac app. Screen and app control, the floating question card and the Chrome extension's link stay Mac only. If you have a Windows or Linux preview, install this version by hand once.

@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Updating Overlay Desktop on Windows installs quietly and opens the app again, instead of opening the setup wizard and waiting for clicks. It takes effect for updates after the release that includes it.
 - The download page, pricing, help and README now say Overlay Desktop runs agents on Windows and Linux too, and link that release's own installers instead of the old previews.
 - Overlay Desktop 0.14.0 bundles Agent Host 0.14.0 and ships for Mac, Windows and Linux in one release, so all three update themselves from here on.
 - Agent Host 0.14.0 runs threads and local MCP servers on Windows and Linux as well as Mac, ready for the Desktop release that bundles it.
