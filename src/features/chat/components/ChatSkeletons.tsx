@@ -3,9 +3,11 @@
 import { AtSign, Bell, Inbox, MessageCircle, Smile } from 'lucide-react'
 import type { WorkspaceNotificationFilter } from '@overlay/workspace-contracts'
 import { AppScreenShell } from '@overlay/modules-react/shell'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SegmentedControl, Textarea } from '@overlay/ui/primitives'
 import { unstyledTextarea } from '@overlay/ui/control-reset'
+import { ContextSidebarToggle } from '@/components/layout/AppBreadcrumbProvider'
+import { FLOATING_BUTTON, FloatingBar } from '@/components/layout/FloatingBar'
 import { peekEarlyComposerDraft, setEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { RouteSkeletonHeader, SkeletonBlock } from '@/app/app/_components/AppRouteSkeletons'
 import { ChatMessageListPlaceholder } from './ChatMessageListSkeleton'
@@ -112,11 +114,29 @@ export function RoomMessageRowsSkeleton() {
   )
 }
 
-/** DM, channel and agent thread routes: header, bottom-anchored transcript rows and the composer. */
-export function ConversationRouteSkeleton({ label = 'Loading conversation' }: { label?: string }) {
+/** DM and channel routes: header, bottom-anchored transcript rows and the composer. */
+export function ConversationRouteSkeleton() {
+  return <TranscriptRouteSkeleton label="Loading conversation" header={<RouteSkeletonHeader />} />
+}
+
+/** Agent thread routes: the same rows under the floating agent pill. */
+export function AgentThreadRouteSkeleton({ label = 'Loading conversation' }: { label?: string }) {
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-(--background)" role="status" aria-label={label}>
-      <RouteSkeletonHeader />
+    <TranscriptRouteSkeleton label={label} header={(
+      <FloatingBar left={<ContextSidebarToggle className={FLOATING_BUTTON} />}>
+        <div aria-hidden className="floating-glass flex h-10 w-36 items-center gap-2 rounded-full pl-2 pr-4">
+          <div className="ui-skeleton-line size-[26px] shrink-0 rounded-full" />
+          <SkeletonBlock className="h-3 flex-1" />
+        </div>
+      </FloatingBar>
+    )} />
+  )
+}
+
+function TranscriptRouteSkeleton({ label, header }: { label: string; header: ReactNode }) {
+  return (
+    <div className="relative flex h-full min-h-0 w-full min-w-0 flex-col bg-(--background)" role="status" aria-label={label}>
+      {header}
       <div className="min-h-0 flex-1 overflow-hidden px-3 py-3 sm:px-4 sm:py-4">
         <div className="mx-auto flex h-full w-full min-w-0 max-w-4xl flex-col justify-end gap-1 sm:gap-1.5" aria-hidden>
           <RoomMessageRowsSkeleton />

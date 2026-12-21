@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { File as FileIcon, FileCode, FileText } from 'lucide-react'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { File as FileIcon, FileCode, FileText, Folder } from 'lucide-react'
 import type { KnowledgeFile } from '@overlay/app-core'
 import { Button } from '@overlay/ui/primitives'
 import { chatFileKind, fileContentUrl } from '@overlay/chat-react'
 import { useConversationFiles } from '@/hooks/use-file-tree'
+import { SettingsEmpty, SettingsGroup } from './SettingsList'
 
 const LIBRARY_SEEN_KEY = 'overlay:agent-library-seen:'
 
@@ -50,7 +51,7 @@ function LibraryThumb({ file }: { file: KnowledgeFile }) {
   }
   const Icon = kind === 'note' ? FileText : file.kind === 'output' ? FileCode : FileIcon
   return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--surface-subtle) text-(--muted) group-hover/file:bg-(--surface-elevated)">
+    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--surface-subtle) text-(--muted)">
       <Icon size={15} />
     </span>
   )
@@ -62,18 +63,14 @@ const KIND_LABEL = { image: 'Image', video: 'Video', note: 'Note', file: 'File' 
 export function AgentLibraryTab({ conversationId, onOpenFile }: { conversationId: string; onOpenFile(fileId: string): void }) {
   const files = useConversationFiles(conversationId)
   const seenAt = useLibrarySeenAt(conversationId)
-  if (files === null) return <p className="py-2 text-xs text-(--muted)">Could not load files.</p>
-  if (!files) return <p className="py-2 text-xs text-(--muted)">Loading files...</p>
+  if (files === null) return <p className="px-4 text-[13px] text-(--muted)">Could not load files.</p>
+  if (!files) return <p className="px-4 text-[13px] text-(--muted)">Loading files...</p>
   if (files.length === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center text-center">
-        <p className="text-xs text-(--muted)">No files yet</p>
-      </div>
-    )
+    return <SettingsEmpty icon={Folder} title="No files yet" body="Notes, images and documents made in this thread show up here." />
   }
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <SettingsGroup>
       {files.map((file) => {
         const fresh = seenAt !== null && file.createdAt > seenAt
         return (
@@ -82,11 +79,12 @@ export function AgentLibraryTab({ conversationId, onOpenFile }: { conversationId
             variant="ghost"
             type="button"
             onClick={() => onOpenFile(file._id)}
-            className="group/file h-auto min-h-12 w-full justify-start gap-2.5 rounded-lg px-2 py-2 text-left font-normal hover:bg-(--surface-subtle)"
+            style={{ '--settings-inset': '60px' } as CSSProperties}
+            className="settings-row group/file h-auto min-h-14 w-full justify-start gap-3 rounded-none px-4 py-2.5 text-left font-normal hover:bg-(--settings-press)"
           >
             <LibraryThumb file={file} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-(--foreground)">{file.name}</span>
+              <span className="block truncate text-sm font-normal text-(--foreground)">{file.name}</span>
               <span className="mt-0.5 block text-xs text-(--muted)">
                 {KIND_LABEL[chatFileKind(file)]} · Created {formatRelativeTime(file.createdAt)}
               </span>
@@ -95,7 +93,7 @@ export function AgentLibraryTab({ conversationId, onOpenFile }: { conversationId
           </Button>
         )
       })}
-    </div>
+    </SettingsGroup>
   )
 }
 

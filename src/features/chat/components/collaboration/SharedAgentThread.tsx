@@ -19,16 +19,27 @@ export type AgentThreadAudience =
 type Person = { principalId: string; displayName: string; principalType: string }
 
 /** The header's quiet line saying who can read an agent thread; any other room keeps its usual line (`fallback`). */
-export function AgentThreadAudienceLabel({ audience, participants, fallback }: {
+export function AgentThreadAudienceLabel({ audience, participants, fallback, iconOnly = false }: {
   audience: AgentThreadAudience | null
   participants: readonly Person[]
   fallback: ReactNode
+  /** Only the icon, with the words as its tooltip; nothing for a thread only the viewer reads. */
+  iconOnly?: boolean
 }) {
   if (!audience) return <>{fallback}</>
   const shared = audience.kind === 'workspace'
   const Icon = shared ? UsersRound : Lock
   const people = participants.filter((participant) => participant.principalType === 'human').length
   const label = shared ? `Everyone in ${audience.workspaceName}` : people > 1 ? 'People in this thread' : 'Only you'
+  if (iconOnly) {
+    if (!shared && people <= 1) return null
+    return (
+      <span className="inline-flex" title={shared ? `${label} can read this thread. Replying joins it.` : label}>
+        <UsersRound size={13} strokeWidth={1.75} aria-hidden />
+        <span className="sr-only">{label}</span>
+      </span>
+    )
+  }
   return (
     <span className="inline-flex items-center gap-1" title={shared ? 'Anyone in the workspace can read this thread. Replying joins it.' : undefined}>
       <Icon size={12} strokeWidth={1.75} aria-hidden />

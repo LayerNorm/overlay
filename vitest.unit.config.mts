@@ -31,6 +31,7 @@ export default defineConfig({
       'src/server/files/ArtifactPublicationAuthority.test.ts',
       'src/server/storage/object-store.test.ts',
       'src/app/api/bug-report/**/*.test.ts',
+      'src/features/agents/components/AgentSettingsHome.test.tsx',
       'src/components/layout/AppSidebarAgentsPanel.test.tsx',
       'src/components/desktop/useLocalThreadArchive.test.tsx',
       'src/components/desktop/useNewAgentThread.test.tsx',

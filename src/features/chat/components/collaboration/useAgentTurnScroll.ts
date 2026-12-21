@@ -12,6 +12,12 @@ export function agentTurnSpacerHeight(viewportHeight: number, turnHeight: number
   return Math.max(0, viewportHeight - turnHeight)
 }
 
+/** What a floating header covers at the top of the list, which the list declares as its scroll padding. */
+function floatingBarHeight(node: HTMLElement) {
+  const styles = node.ownerDocument?.defaultView?.getComputedStyle(node)
+  return Number.parseFloat(styles?.scrollPaddingTop ?? '') || 0
+}
+
 /** The parts of a message that turn scrolling reads. */
 export type TurnScrollMessage = Pick<RoomMessageRecord,
   'id' | 'turnId' | 'authorKind' | 'threadRootMessageId' | 'delivery' | 'clientNonce'>
@@ -62,7 +68,7 @@ export function useAgentTurnScroll({ enabled, conversationId, messages, listRef 
     const resize = () => {
       const target = findTarget()
       if (!target) return null
-      const top = target.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop - TURN_TOP_GAP
+      const top = target.getBoundingClientRect().top - node.getBoundingClientRect().top + node.scrollTop - TURN_TOP_GAP - floatingBarHeight(node)
       const turnHeight = node.scrollHeight - top - spacer.offsetHeight
       spacer.style.height = `${agentTurnSpacerHeight(node.clientHeight, turnHeight)}px`
       return top

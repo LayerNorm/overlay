@@ -120,13 +120,7 @@ const MEMORY_PREVIEW_COUNT = 5
  * Edit mode only; rows delete through the same endpoint as the Memories page,
  * and "view all" deep-links into that page pre-filtered to this agent.
  */
-export function AgentMemoriesSection({
-  agentPrincipalId,
-  sidebarCompact = false,
-}: {
-  agentPrincipalId: string
-  sidebarCompact?: boolean
-}) {
+export function AgentMemoriesSection({ agentPrincipalId }: { agentPrincipalId: string }) {
   const live = useMemories(agentPrincipalId)
   const rows = live === undefined ? null : (live ?? []) as AgentMemoryRow[]
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -154,15 +148,13 @@ export function AgentMemoriesSection({
   const preview = rows.slice(0, MEMORY_PREVIEW_COUNT)
   return (
     <div>
-      <p className={`text-xs font-medium ${sidebarCompact ? 'text-(--muted)' : ''}`}>
+      <p className="text-xs font-medium">
         Memories{' '}
         <span className='font-normal text-(--muted-light)'>
           {rows.length}
         </span>
       </p>
-      <div className={`mt-1.5 overflow-hidden rounded-[10px] ${
-        sidebarCompact ? 'bg-(--surface-elevated)' : 'border border-(--border)'
-      }`}>
+      <div className="mt-1.5 overflow-hidden rounded-[10px] border border-(--border)">
         {preview.map((row) => (
           <div
             key={row.memoryId}
@@ -208,21 +200,17 @@ export function AgentMemoriesSection({
   )
 }
 
-export function DangerZone({ mode, hasAgent, isDefaultMaster, busy, agentName, onArchive, sidebarCompact = false }: {
+export function DangerZone({ mode, hasAgent, isDefaultMaster, busy, agentName, onArchive }: {
   mode: 'new' | 'edit'
   hasAgent: boolean
   isDefaultMaster: boolean
   busy: boolean
   agentName: string
   onArchive(): void
-  sidebarCompact?: boolean
 }) {
   if (mode !== 'edit' || !hasAgent || isDefaultMaster) return null
   return (
-    <section className={sidebarCompact
-      ? 'rounded-[10px] bg-(--surface-subtle) p-3'
-      : 'rounded-xl border border-red-500/25 p-4'
-    }>
+    <section className="rounded-xl border border-red-500/25 p-4">
       <p className='text-xs font-medium text-(--foreground)'>
         Danger zone
       </p>
@@ -287,15 +275,16 @@ export function AccessSelector({ value, onChange, agent, onMovedToWorkspace }: {
   )
 }
 
-function SavedAgentAccess({ agent, onMovedToWorkspace }: {
+/** Asks before sharing a personal agent with the workspace, which can't be undone. */
+export function MoveToWorkspaceDialog({ agent, open, onClose, onMoved }: {
   agent: WorkspaceAgentDirectoryItem
-  onMovedToWorkspace?(agent: WorkspaceAgentDirectoryItem): void
+  open: boolean
+  onClose(): void
+  onMoved?(agent: WorkspaceAgentDirectoryItem): void
 }) {
   const workspaceContext = useOptionalWorkspace()
   const activeWorkspaceId = workspaceContext?.activeWorkspaceId
-  const [confirming, setConfirming] = useState(false)
   const [moving, setMoving] = useState(false)
-  const shared = (agent.visibility ?? 'workspace') === 'workspace'
   const workspace = workspaceContext?.activeWorkspace?.name || 'this workspace'
 
   async function move() {
@@ -303,8 +292,8 @@ function SavedAgentAccess({ agent, onMovedToWorkspace }: {
     setMoving(true)
     try {
       const moved = await moveAgentToWorkspace(activeWorkspaceId, agent.id)
-      setConfirming(false)
-      onMovedToWorkspace?.(moved)
+      onClose()
+      onMoved?.(moved)
       toast.success(`${agent.name} moved to the workspace`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not move this agent.')
@@ -312,6 +301,37 @@ function SavedAgentAccess({ agent, onMovedToWorkspace }: {
       setMoving(false)
     }
   }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !moving) onClose() }}>
+      {open ? (
+        <DialogContent>
+          <DialogHeader className="flex-col items-start gap-1 pr-6">
+            <DialogTitle>Move to workspace?</DialogTitle>
+            <DialogDescription>
+              Everyone in {workspace} will be able to see, chat with, and @-mention {agent.name}, and it joins the
+              workspace’s public channels. If it has a computer, everyone can use that too, including anything
+              signed in on it. You can’t move it back to Personal.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={moving} onClick={() => onClose()}>Cancel</Button>
+            <Button type="button" variant="secondary" disabled={moving} onClick={() => void move()}>
+              {moving ? 'Moving…' : 'Move to workspace'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  )
+}
+
+function SavedAgentAccess({ agent, onMovedToWorkspace }: {
+  agent: WorkspaceAgentDirectoryItem
+  onMovedToWorkspace?(agent: WorkspaceAgentDirectoryItem): void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const shared = (agent.visibility ?? 'workspace') === 'workspace'
 
   return (
     <div>
@@ -332,26 +352,7 @@ function SavedAgentAccess({ agent, onMovedToWorkspace }: {
           </Button>
         )}
       </div>
-      <Dialog open={confirming} onOpenChange={(open) => { if (!open && !moving) setConfirming(false) }}>
-        {confirming ? (
-          <DialogContent>
-            <DialogHeader className="flex-col items-start gap-1 pr-6">
-              <DialogTitle>Move to workspace?</DialogTitle>
-              <DialogDescription>
-                Everyone in {workspace} will be able to see, chat with, and @-mention {agent.name}, and it joins the
-                workspace’s public channels. If it has a computer, everyone can use that too, including anything
-                signed in on it. You can’t move it back to Personal.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button type="button" variant="ghost" disabled={moving} onClick={() => setConfirming(false)}>Cancel</Button>
-              <Button type="button" variant="secondary" disabled={moving} onClick={() => void move()}>
-                {moving ? 'Moving…' : 'Move to workspace'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        ) : null}
-      </Dialog>
+      <MoveToWorkspaceDialog agent={agent} open={confirming} onClose={() => setConfirming(false)} onMoved={onMovedToWorkspace} />
     </div>
   )
 }

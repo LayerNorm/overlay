@@ -8,86 +8,91 @@ import {
   setAgentRightSidebarPreferences,
 } from '@/shared/agents/agent-right-sidebar-preferences'
 import {
-  activeTab,
-  openFile,
-  openLauncher,
-  openLink,
-  openPanel,
-  panelsOf,
-  tabsFromPanels,
-  tabsShowing,
-  withoutFileTabs,
-  type ThreadPanelTabs,
-} from '../lib/thread-panel-tabs'
-import { nextLauncherId } from './ThreadPanel'
+  canExpand,
+  openPage,
+  pagesFrom,
+  pagesShowing,
+  rememberedPage,
+  withoutPreviews,
+  type ThreadPanelPage,
+  type ThreadPanelPages,
+} from '../lib/thread-panel-pages'
 
-type ThreadPanelState = { open: boolean; width: number; expanded: boolean; tabs: ThreadPanelTabs }
-type TabsUpdate = (tabs: ThreadPanelTabs) => ThreadPanelTabs
+type ThreadPanelState = { open: boolean; width: number; expanded: boolean; pages: ThreadPanelPages }
 
 function initialThreadPanel(): ThreadPanelState {
-  const { open, width, expanded, tabs, active } = getAgentRightSidebarPreferences()
-  return { open, width, expanded, tabs: tabsFromPanels(tabs, active) }
+  const { open, width, expanded, page } = getAgentRightSidebarPreferences()
+  return { open, width, expanded, pages: pagesFrom(page) }
 }
 
 /** Expanded, the panel takes most of the window but leaves the thread a readable column beside the sidebars. */
-function threadPanelWidth({ width, expanded }: ThreadPanelState): number {
-  if (!expanded || typeof window === 'undefined') return width
+function threadPanelWidth({ width, expanded }: ThreadPanelState, page: ThreadPanelPage | null): number {
+  if (!expanded || !canExpand(page) || typeof window === 'undefined') return width
   return Math.max(width, Math.round(window.innerWidth - 60 - 272 - 400))
 }
 
 /**
- * An agent thread's right panel: open state, tabs, width and expansion, remembered across visits, plus its
- * shortcuts while a thread is open (⌥T opens a launcher and ⌥F the Files panel).
+ * An agent thread's right panel: open state, pages, width and expansion, remembered across visits, plus its shortcut
+ * while a thread is open (⌥F opens Files).
  */
 export function useThreadPanel({ threadId, threadOpen, panels }: {
   /** A synced or private thread. It only tells threads apart here, so it is never sent anywhere. */
   threadId: string | null
   threadOpen: boolean
-  /** The panels this thread has. Pass the same ones to the sidebar, so both agree on which tab is showing. */
+  /** The thread pages this thread has. Pass the same ones to the panel, so both agree on which page is showing. */
   panels: readonly ThreadPanelKind[]
 }) {
   const hasFiles = panels.includes('files')
   const [panel, setPanel] = useState<ThreadPanelState>(initialThreadPanel)
-  // Opened files belong to one thread, so switching threads closes their tabs.
+  // Opened files belong to one thread, so switching threads closes them.
   const [panelThreadId, setPanelThreadId] = useState(threadId)
   if (panelThreadId !== threadId) {
     setPanelThreadId(threadId)
-    setPanel((current) => ({ ...current, tabs: withoutFileTabs(current.tabs) }))
+    setPanel((current) => ({ ...current, pages: withoutPreviews(current.pages) }))
   }
 
   useEffect(() => {
-    setAgentRightSidebarPreferences({ open: panel.open, width: panel.width, expanded: panel.expanded, ...panelsOf(panel.tabs) })
+    setAgentRightSidebarPreferences({
+      open: panel.open, width: panel.width, expanded: panel.expanded, page: rememberedPage(panel.pages),
+    })
   }, [panel])
 
   useEffect(() => {
-    if (!threadOpen) return
-    const show = (update: TabsUpdate) => setPanel((current) => ({ ...current, open: true, tabs: update(current.tabs) }))
-    // Option shortcuts only: they clash with no browser or text-editing command (the browser owns Cmd+P and Cmd+J).
+    if (!threadOpen || !hasFiles) return
+    // An Option shortcut clashes with no browser or text-editing command (the browser owns Cmd+P and Cmd+J).
     const onKey = (event: KeyboardEvent) => {
       // A dialog (agent editor, share, create) owns the keyboard while it is open.
       if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
-      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
-      if (event.code === 'KeyT') show((tabs) => openLauncher(tabs, nextLauncherId()))
-      else if (event.code === 'KeyF' && hasFiles) show((tabs) => openPanel(tabs, 'files'))
-      else return
+      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.code !== 'KeyF') return
+      setPanel((current) => ({ ...current, open: true, pages: pagesFrom('files') }))
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [hasFiles, threadOpen])
 
+  const pages = pagesShowing(panel.pages, panels)
+  const page = pages.at(-1) ?? null
+  const show = (next: ThreadPanelPage) => setPanel((current) => ({ ...current, open: true, pages: openPage(current.pages, next) }))
   return {
     open: panel.open,
-    tabs: panel.tabs,
+    pages,
     expanded: panel.expanded,
-    width: threadPanelWidth(panel),
-    shownTab: panel.open ? activeTab(tabsShowing(panel.tabs, panels)) : null,
-    setOpen: (open: boolean) => setPanel((current) => ({ ...current, open })),
-    updateTabs: (update: TabsUpdate) => setPanel((current) => ({ ...current, tabs: update(current.tabs) })),
-    openFile: (fileId: string) => setPanel((current) => ({ ...current, open: true, tabs: openFile(current.tabs, fileId) })),
-    openLink: (url: string, title?: string) => setPanel((current) => ({ ...current, open: true, tabs: openLink(current.tabs, url, title) })),
-    /** Shows the computer tab widened, for taking control. */
-    showComputerExpanded: () => setPanel((current) => ({ ...current, open: true, expanded: true, tabs: openPanel(current.tabs, 'computer') })),
+    width: threadPanelWidth(panel, page),
+    /** The page on screen, or null for the agent's settings and a closed panel. */
+    shownPage: panel.open ? page : null,
+    /** Hides the panel, or opens it on the agent's settings. */
+    toggleSettings: () => setPanel((current) => ({ ...current, open: !current.open, pages: current.open ? current.pages : [] })),
+    close: () => setPanel((current) => ({ ...current, open: false })),
+    updatePages: (update: (pages: ThreadPanelPages) => ThreadPanelPages) => (
+      setPanel((current) => ({ ...current, pages: update(pagesShowing(current.pages, panels)) }))
+    ),
+    openFile: (fileId: string) => show({ kind: 'file', fileId }),
+    openLink: (url: string, title?: string) => show({ kind: 'link', url, title }),
+    /** Shows the computer widened, for taking control. */
+    showComputerExpanded: () => setPanel((current) => ({
+      ...current, open: true, expanded: true, pages: openPage(current.pages, { kind: 'computer' }),
+    })),
     setExpanded: (expanded: boolean) => setPanel((current) => ({ ...current, expanded })),
     toggleExpanded: () => setPanel((current) => ({ ...current, expanded: !current.expanded })),
     resize: (width: number) => setPanel((current) => ({

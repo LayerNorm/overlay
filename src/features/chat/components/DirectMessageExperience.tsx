@@ -1,9 +1,9 @@
 "use client";
 
-import { AgentThreadAudienceLabel, SharedThreadJoinNote } from './collaboration/SharedAgentThread'
+import { SharedThreadJoinNote } from './collaboration/SharedAgentThread'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
-import { SlackThreadOriginLabel, useSlackThreadOrigin } from './SlackThreadOrigin'
+import { useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
 import { completedReply } from './chat/reply-suggestions'
@@ -16,12 +16,14 @@ import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { ChatDropOverlay } from './ChatDropOverlay'
+import type { AgentPanelControl } from './AgentThreadHeader'
+import { RoomHeader, roomHeaderPresentation } from './RoomHeader'
 import { NativeThreadReadOnlyFooter } from './NativeThreadReadOnlyFooter'
 import { AgentAssignmentSubscription, AgentAssignmentsProvider } from './AgentAssignmentSubscription'
 import { isRoomView } from './collaboration/RoomViewTabs'
 import { useCollaborationRealtime } from './collaboration/CollaborationRealtimeProvider'
 import { isRoomAgentResponding } from './collaboration/room-message-view'
-import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
+import { AppScreenBody, AppScreenShell } from '@overlay/modules-react/shell'
 import {
   useDirectMessageRoom,
   useRoomPanels,
@@ -164,37 +166,6 @@ function roomAgentId(vm: ReturnType<typeof useDirectMessageRoom>['vm']) {
     : undefined
 }
 
-function roomHeaderTitle(guided: boolean, title: string) {
-  return guided ? 'Overlay' : title
-}
-
-function roomHeaderPresentation({
-  guided,
-  headerAgent,
-  title,
-  conversationTitle,
-  leading,
-}: {
-  guided: boolean
-  headerAgent: ReturnType<typeof useDirectMessageRoom>['vm']['headerAgent']
-  title: string
-  conversationTitle: string | null | undefined
-  leading: ReactNode
-}) {
-  const activeTitle = headerAgent ? conversationTitle || title : title
-  return {
-    title: roomHeaderTitle(guided, activeTitle),
-    breadcrumbs: headerAgent ? [{ label: headerAgent.name, leading }] : undefined,
-    leading: headerAgent ? undefined : leading,
-  }
-}
-
-function roomSubtitle(guided: boolean, participants: number, online: number) {
-  if (guided) return 'Your chief of staff'
-  if (participants > 2) return `${participants} people`
-  return online > 0 ? 'Online' : undefined
-}
-
 function roomPanelIsOpen(roomPanel: string | null, hasThreadRoot: boolean) {
   return isRoomView(roomPanel as Parameters<typeof isRoomView>[0])
     || (roomPanel === 'thread' && hasThreadRoot)
@@ -259,6 +230,7 @@ export function DirectMessageExperience({
   draft = false,
   draftTitle,
   headerActions,
+  agentPanel,
   externalRightPanel,
   externalRightPanelLabel,
   externalRightPanelMode,
@@ -275,6 +247,8 @@ export function DirectMessageExperience({
   draft?: boolean;
   draftTitle?: string;
   headerActions?: ReactNode;
+  /** An agent thread's header floats over the transcript; its pill opens the agent's settings. */
+  agentPanel?: AgentPanelControl;
   externalRightPanel?: ReactNode;
   externalRightPanelLabel?: string;
   externalRightPanelMode?: "docked" | "floating";
@@ -426,20 +400,22 @@ export function DirectMessageExperience({
           {...composer.dropZoneProps}
         >
           {composer.isDragging && <ChatDropOverlay />}
-          <AppScreenHeader
-            title={header.title}
-            breadcrumbs={header.breadcrumbs}
-            subtitle={slackOrigin ? <SlackThreadOriginLabel origin={slackOrigin} />
-              : <AgentThreadAudienceLabel audience={vm.headerAgent && !guided ? collab.audience : null} participants={roster.participants}
-                  fallback={roomSubtitle(Boolean(guided), roster.participants.length, vm.online)} />}
-            leading={header.leading}
-            actions={guided ? guided.headerActions : (
+          <RoomHeader
+            agentPanel={agentPanel}
+            header={header}
+            guidedActions={guided ? guided.headerActions ?? null : undefined}
+            audience={vm.headerAgent && !guided ? collab.audience : null}
+            participants={roster.participants}
+            slackOrigin={slackOrigin}
+            online={vm.online}
+            working={Boolean(room.agentResponding)}
+            actions={(
               <RoomHeaderActions
                 vm={vm}
                 roomSidebar={!onExternalRightPanelClose}
+                floating={Boolean(agentPanel)}
                 collab={collab}
                 roomActions={roomActions}
-
                 headerActions={headerActions}
                 roomPanel={room.roomPanel}
                 setRoomPanel={room.setRoomPanel}
@@ -469,6 +445,7 @@ export function DirectMessageExperience({
               </>}
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}
+              floatingHeader={Boolean(agentPanel)}
               earlier={moves.earlier}
             />
             <MovedAwayOr note={moves.movedAway}><RoomComposerArea

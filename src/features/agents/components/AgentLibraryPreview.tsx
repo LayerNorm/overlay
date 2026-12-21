@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Download, ExternalLink, X } from 'lucide-react'
+import { ChevronLeft, Download, ExternalLink, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@overlay/ui/primitives'
 import { chatFileKind, fileContentUrl, useChatFilesHost } from '@overlay/chat-react'
 import { shouldFetchTextContent } from '@overlay/app-core/file-viewer'
 import { FileViewer, type FileViewerAsset } from '@overlay/modules-react/knowledge'
+import { FLOATING_BUTTON, FloatingBar } from '@/components/layout/FloatingBar'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { safeHttpUrl } from '@/shared/security/safe-url'
@@ -53,8 +54,8 @@ function useFileText(fileId: string, viewerName: string, revision: number | unde
 }
 
 /**
- * One Library file previewed inside the agent's right panel, so the user never leaves the thread: back to the list,
- * open in Files, download, close. Notes open in the editable note page; media and documents use the shared viewer.
+ * One Library file previewed inside the agent's right panel, so the user never leaves the thread: back to where it was
+ * opened, open in Files, download, close. Notes open in the editable note page; media and documents use the shared viewer.
  */
 export function AgentLibraryPreview({ fileId, onBack, onClose }: { fileId: string; onBack(): void; onClose(): void }) {
   const router = useRouter()
@@ -83,30 +84,27 @@ export function AgentLibraryPreview({ fileId, onBack, onClose }: { fileId: strin
 
   return (
     <aside data-slot="right-sidebar" aria-label="File preview"
-      className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-(--sidebar-surface)">
-      <div className="flex shrink-0 items-center gap-1 px-2 py-2.5">
-        <Button variant="ghost" size="icon-sm" type="button" aria-label="Back to Library" onClick={onBack}>
-          <ArrowLeft size={16} />
-        </Button>
-        <span className="flex min-w-0 flex-1 flex-col">
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      <FloatingBar
+        flow
+        left={<Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Back" title="Back" onClick={onBack}><ChevronLeft size={18} /></Button>}
+        right={(
+          <>
+            {file ? (
+              <>
+                <Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Download" title="Download" onClick={() => downloadFile({ name, url })}><Download size={15} /></Button>
+                <Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Open in Files" title="Open in Files" onClick={openInFiles}><ExternalLink size={15} /></Button>
+              </>
+            ) : null}
+            <Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Close panel" title="Close panel" onClick={onClose}><X size={17} /></Button>
+          </>
+        )}
+      >
+        <span className="flex min-w-0 flex-col text-center">
           <span className="truncate text-[13px] font-medium text-(--foreground)">{name || 'Loading…'}</span>
           <span className="truncate text-[11px] text-(--muted)">{file ? meta : ''}</span>
         </span>
-        {file ? (
-          <>
-            <Button variant="ghost" size="icon-sm" type="button" aria-label="Download" title="Download"
-              onClick={() => downloadFile({ name, url })}>
-              <Download size={15} />
-            </Button>
-            <Button variant="ghost" size="icon-sm" type="button" aria-label="Open in Files" title="Open in Files" onClick={openInFiles}>
-              <ExternalLink size={15} />
-            </Button>
-          </>
-        ) : null}
-        <Button variant="ghost" size="icon-sm" type="button" aria-label="Close" onClick={onClose}>
-          <X size={16} />
-        </Button>
-      </div>
+      </FloatingBar>
       {summaries && !file ? (
         <p className="p-4 text-xs text-(--muted)">This file is no longer available.</p>
       ) : file ? (

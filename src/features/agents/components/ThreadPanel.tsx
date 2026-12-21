@@ -1,215 +1,99 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import {
-  FileText, Folder, GitCompare, Globe, ListChecks, Maximize2, Minimize2, Monitor, Plus, SlidersHorizontal,
-  X, type LucideIcon,
-} from 'lucide-react'
-import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronLeft, Maximize2, Minimize2, X } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
-import { LinkPreviewTab, linkTabLabel, useChatFilesHost } from '@overlay/chat-react'
-import { checkLinkEmbeddable } from '@/shared/web/link-preview'
+import { FLOATING_BUTTON, FloatingBar } from '@/components/layout/FloatingBar'
 import type { ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
-import {
-  activeTab as activeTabOf, closeTab, openPanel, replaceLauncher, selectTab, tabsShowing, type ThreadPanelTab, type ThreadPanelTabs,
-} from '../lib/thread-panel-tabs'
-import { ChangesPanel, ProgressPanel } from './ThreadPanel.parts'
+import { canExpand, goBack, pageKey, type ThreadPanelPages } from '../lib/thread-panel-pages'
 
-export const PANEL_META: Record<ThreadPanelKind, { label: string; icon: LucideIcon; hint: string }> = {
-  progress: { label: 'Progress', icon: ListChecks, hint: 'Plans and work handed off' },
-  computer: { label: 'Cloud computer', icon: Monitor, hint: "The agent's machine in the cloud, not your own computer" },
-  changes: { label: 'Changes', icon: GitCompare, hint: 'Edits and pull requests' },
-  files: { label: 'Files', icon: Folder, hint: 'What this thread made' },
-  agent: { label: 'Settings', icon: SlidersHorizontal, hint: 'Model, instructions, tools' },
+/** The thread's own pages, in the order the settings list them. */
+export const THREAD_PANELS: readonly ThreadPanelKind[] = ['computer', 'files', 'changes', 'progress', 'assignments']
+
+/** A private thread has no cloud conversation, which is where files and assignments are kept. */
+export const PRIVATE_THREAD_PANELS: readonly ThreadPanelKind[] = ['computer', 'changes', 'progress']
+
+/** How far the settings scroll before the agent's name moves into the bar. */
+const NAME_LEAVES_AT = 130
+
+/** Which way the page showing came in, so it slides from that side. The first page doesn't slide. */
+function usePageMotion(key: string, depth: number) {
+  const [page, setPage] = useState<{ key: string; depth: number; motion?: 'in' | 'back' }>({ key, depth })
+  if (page.key !== key) setPage({ key, depth, motion: depth < page.depth ? 'back' : 'in' })
+  return page.motion
 }
 
-let launcherCount = 0
-/** A fresh id for a launcher ("New tab"); launchers are never remembered, so a counter is enough. */
-export const nextLauncherId = () => `new:${++launcherCount}`
-
-export type ThreadComputerStatus = 'running' | 'starting' | 'asleep' | 'unavailable'
-
-export type ThreadPanelProps = {
-  agentName: string
-  /** The panels this thread has, in order. */
-  panels: readonly ThreadPanelKind[]
-  hero: { avatar: ReactNode; title: ReactNode; titleText: string; subtitle?: ReactNode }
-  agent: ReactNode
-  /** The work the thread handed off, shown under its plans in Progress; given what to show when there is nothing. */
-  handoffs(emptyState: ReactNode): ReactNode
-  files: ReactNode
-  computer: ReactNode
-  computerStatus: ThreadComputerStatus
-  pullRequests: readonly WorkspaceThreadPullRequest[]
-  renderFile(fileId: string, close: () => void): ReactNode
-  tabs: ThreadPanelTabs
-  onTabsChange(update: (tabs: ThreadPanelTabs) => ThreadPanelTabs): void
-  onOpenLauncher(): void
+/**
+ * The panel beside an agent thread: the agent's settings, with each setting and each part of the thread on a page of
+ * its own. Back returns to the page before, Close hides the panel.
+ */
+export function ThreadPanel({ pages, onPagesChange, title, expanded, onToggleExpanded, onClose, children }: {
+  /** The pages this thread can show (`pagesShowing`). */
+  pages: ThreadPanelPages
+  onPagesChange(update: (pages: ThreadPanelPages) => ThreadPanelPages): void
+  /** The page showing, or the agent's name on its settings. */
+  title: string
   expanded: boolean
   onToggleExpanded(): void
   onClose(): void
-}
-
-/** Everything beside an agent thread as tabs in one docked panel; "+" opens the agent's home as a new tab. */
-export function ThreadPanel(props: ThreadPanelProps) {
-  const { onTabsChange, expanded } = props
-  const tabs = tabsShowing(props.tabs, props.panels)
-  const active = activeTabOf(tabs)
-  const close = (id: string) => onTabsChange((current) => closeTab(current, id))
-  const home = tabs.tabs.length === 0
-  return (
-    <aside data-slot="right-sidebar" aria-label="Thread panel"
-      className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-(--sidebar-surface)">
-      <div className="flex h-[50px] shrink-0 items-center gap-1 pl-2 pr-1.5">
-        {home ? <div className="flex-1" /> : <div role="tablist" aria-label="Open panels"
-          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
-          {tabs.tabs.map((tab) => (
-            <PanelTabButton key={tab.id} tab={tab} agentName={props.agentName}
-              active={tab.id === active?.id} compact={tabs.tabs.length > 3 && tab.id !== active?.id}
-              onSelect={() => onTabsChange((current) => selectTab(current, tab.id))}
-              onClose={() => close(tab.id)} />
-          ))}
-          <Button variant="ghost" size="icon-xs" type="button" aria-label="New tab" title="New tab"
-            onClick={props.onOpenLauncher} className="ml-0.5 shrink-0 text-(--muted)">
-            <Plus />
-          </Button>
-        </div>}
-        <Button variant="ghost" size="icon-xs" type="button" aria-label={expanded ? 'Restore panel' : 'Expand panel'}
-          title={expanded ? 'Restore panel' : 'Expand panel'} onClick={props.onToggleExpanded} className="shrink-0 text-(--muted)">
-          {expanded ? <Minimize2 /> : <Maximize2 />}
-        </Button>
-        <Button variant="ghost" size="icon-xs" type="button" aria-label="Close panel" title="Close panel" onClick={props.onClose}
-          className="shrink-0 text-(--muted)">
-          <X />
-        </Button>
-      </div>
-      <div role={home ? undefined : 'tabpanel'} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
-        {home ? <Home {...props} /> : active ? <PanelBody tab={active} {...props} onCloseTab={() => close(active.id)} /> : null}
-      </div>
-    </aside>
-  )
-}
-
-function PanelTabButton({ tab, active, compact, agentName, onSelect, onClose }: {
-  tab: ThreadPanelTab
-  active: boolean
-  compact: boolean
-  agentName: string
-  onSelect(): void
-  onClose(): void
+  children: ReactNode
 }) {
-  const meta = tab.kind === 'file' ? null
-    : tab.kind === 'link' ? { label: linkTabLabel(tab.url, tab.title), icon: Globe }
-      : tab.kind === 'new' ? { label: 'New tab', icon: Plus } : PANEL_META[tab.kind]
-  const Icon = meta?.icon ?? FileText
-  const text = tab.kind === 'agent' ? agentName : meta?.label
-  return (
-    <div className={`group/tab relative flex h-7 min-w-0 max-w-[160px] shrink-0 items-center rounded-md ${
-      active ? 'bg-(--surface-subtle) text-(--foreground)' : 'text-(--muted) hover:bg-(--surface-subtle)/60 hover:text-(--foreground)'
-    }`}>
-      <Button variant="ghost" size="xs" type="button" role="tab" aria-selected={active} onClick={onSelect}
-        title={compact ? text : undefined} aria-label={compact ? text : undefined}
-        className={`h-7 min-w-0 max-w-full justify-start gap-1.5 bg-transparent ${compact ? 'px-2' : active ? 'pl-2 pr-7' : 'px-2.5'} text-[12px] font-normal text-inherit hover:bg-transparent hover:text-inherit`}>
-        <Icon className="size-3.5 shrink-0" strokeWidth={1.75} />
-        {compact ? null : <span className="truncate">{tab.kind === 'file' ? <FileTabLabel fileId={tab.fileId} /> : text}</span>}
-      </Button>
-      {active ? (
-        <Button variant="ghost" size="icon-xs" type="button" aria-label="Close tab" onClick={onClose}
-          className="absolute right-1 size-5 rounded text-(--muted) hover:bg-(--surface-elevated) hover:text-(--foreground) [&_svg]:size-3">
-          <X />
+  const page = pages.at(-1) ?? null
+  const key = pageKey(page)
+  const motion = usePageMotion(key, pages.length)
+  const [scroll, setScroll] = useState({ key, top: 0 })
+  const scrollTop = scroll.key === key ? scroll.top : 0
+  const panelRef = useRef<HTMLElement>(null)
+  // The row that opened a page is gone once it shows, so keyboard focus moves to the panel instead of the document.
+  useEffect(() => {
+    if (motion && document.activeElement === document.body) panelRef.current?.focus({ preventScroll: true })
+  }, [key, motion])
+
+  // Files and notes bring their own bar, with their own actions.
+  const ownBar = page?.kind === 'file'
+  // A web page fills the panel, so its bar sits above it instead of over it.
+  const fills = ownBar || page?.kind === 'link'
+  const bar = ownBar ? null : (
+    <FloatingBar
+      flow={fills}
+      veil={scrollTop > 6}
+      left={page ? (
+        <Button variant="ghost" type="button" aria-label="Back" title="Back" className={FLOATING_BUTTON}
+          onClick={() => onPagesChange(goBack)}>
+          <ChevronLeft size={18} />
         </Button>
       ) : null}
-    </div>
-  )
-}
-
-function FileTabLabel({ fileId }: { fileId: string }) {
-  const { useFileSummaries } = useChatFilesHost()
-  return <>{useFileSummaries([fileId])?.get(fileId)?.name ?? 'File'}</>
-}
-
-function PanelBody({ tab, onCloseTab, ...props }: ThreadPanelProps & { tab: ThreadPanelTab; onCloseTab(): void }) {
-  switch (tab.kind) {
-    case 'new': return <Home launcherId={tab.id} {...props} />
-    case 'agent': return (
-      <>
-        <div className="flex shrink-0 flex-col items-center px-5 pb-4 pt-8 text-center">
-          <div className="flex h-[72px] w-[72px] items-center justify-center">{props.hero.avatar}</div>
-          <h2 aria-label={props.hero.titleText} className="mt-[14px] max-w-full text-lg font-medium leading-6 text-(--foreground)">
-            {props.hero.title}
-          </h2>
-          {props.hero.subtitle ? <div className="mt-0.5 max-w-full text-[13px] leading-5 text-(--muted)">{props.hero.subtitle}</div> : null}
-        </div>
-        <div className="flex flex-1 flex-col px-5 pb-6">{props.agent}</div>
-      </>
-    )
-    case 'files': return <div className="flex flex-1 flex-col px-5 pb-6 pt-4">{props.files}</div>
-    case 'computer': return <div className="flex flex-1 flex-col px-5 pb-6 pt-4">{props.computer}</div>
-    case 'progress': return <ProgressPanel agentName={props.agentName} handoffs={props.handoffs} />
-    case 'changes': return <ChangesPanel pullRequests={props.pullRequests} />
-    case 'file': return <div className="flex min-h-0 flex-1 flex-col [&>aside]:border-0">{props.renderFile(tab.fileId, onCloseTab)}</div>
-    case 'link': return <LinkPreviewTab key={tab.url} url={tab.url} title={tab.title} onClose={onCloseTab} checkEmbeddable={checkLinkEmbeddable} />
-  }
-}
-
-const COMPUTER_STATUS: Record<ThreadComputerStatus, { label: string; dot: string }> = {
-  running: { label: 'Running', dot: 'bg-green-600 dark:bg-green-400' },
-  starting: { label: 'Starting', dot: 'bg-amber-500' },
-  asleep: { label: 'Asleep', dot: 'bg-(--muted-light)' },
-  unavailable: { label: 'Unavailable', dot: 'bg-(--muted-light)' },
-}
-
-/** The panels in the order they are listed: the agent's settings first, then the computer and the thread's panels. */
-export const THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'progress', 'changes', 'files']
-
-/** A private thread has no cloud conversation, which is where files are kept. */
-export const PRIVATE_THREAD_PANELS: readonly ThreadPanelKind[] = ['agent', 'computer', 'progress', 'changes']
-
-/**
- * With no tabs open the panel is the agent's home: who it is, and the panels it can open. "+" opens the same view as
- * a new tab, which turns into the panel picked from it.
- */
-function Home({ launcherId, ...props }: ThreadPanelProps & { launcherId?: string }) {
-  const { hero, onTabsChange } = props
-  const open = (kind: ThreadPanelKind) => onTabsChange((current) => (
-    launcherId ? replaceLauncher(current, launcherId, kind) : openPanel(current, kind)
-  ))
-  return (
-    <div className="mx-auto flex w-full max-w-[340px] flex-col px-5 pb-10 pt-8">
-      <div className="mb-6 flex flex-col items-center text-center">
-        <div className="flex h-[72px] w-[72px] items-center justify-center">{hero.avatar}</div>
-        <h2 aria-label={hero.titleText} className="mt-[14px] max-w-full text-lg font-medium leading-6 text-(--foreground)">{hero.title}</h2>
-        {hero.subtitle ? <div className="mt-0.5 max-w-full text-[13px] leading-5 text-(--muted)">{hero.subtitle}</div> : null}
-      </div>
-      <PanelPicker panels={props.panels} computerStatus={props.computerStatus} onOpen={open} />
-    </div>
-  )
-}
-
-function PanelPicker({ panels, computerStatus, onOpen }: {
-  panels: readonly ThreadPanelKind[]
-  computerStatus: ThreadComputerStatus
-  onOpen(kind: ThreadPanelKind): void
-}) {
-  const status = COMPUTER_STATUS[computerStatus]
-  return (
-    <div className="flex flex-col">
-      {panels.map((kind) => {
-        const { icon: Icon, label, hint } = PANEL_META[kind]
-        return (
-          <Button key={kind} variant="ghost" type="button" onClick={() => onOpen(kind)}
-            className="group/row h-9 justify-start gap-2.5 rounded-lg px-2 text-[13px] font-normal text-(--foreground)">
-            <Icon className="size-4 text-(--muted)" strokeWidth={1.75} />
-            <span className="truncate">{label}</span>
-            {kind === 'computer' ? (
-              <span className="ml-auto flex items-center gap-1.5 text-[11px] text-(--muted)">
-                <span className={`size-1.5 rounded-full ${status.dot}`} />
-                {status.label}
-              </span>
-            ) : <span className="ml-auto hidden text-[11px] text-(--muted) group-hover/row:inline">{hint}</span>}
+      right={(
+        <>
+          {canExpand(page) ? (
+            <Button variant="ghost" type="button" aria-label={expanded ? 'Restore panel' : 'Expand panel'}
+              title={expanded ? 'Restore panel' : 'Expand panel'} onClick={onToggleExpanded} className={`${FLOATING_BUTTON} hidden lg:inline-flex`}>
+              {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            </Button>
+          ) : null}
+          <Button variant="ghost" type="button" aria-label="Close panel" title="Close panel" className={FLOATING_BUTTON} onClick={onClose}>
+            <X size={17} />
           </Button>
-        )
-      })}
-    </div>
+        </>
+      )}
+    >
+      {page || scrollTop > NAME_LEAVES_AT ? <h2 className="truncate text-[15px] font-medium text-(--foreground)">{title}</h2> : null}
+    </FloatingBar>
+  )
+  return (
+    <aside ref={panelRef} tabIndex={-1} data-slot="right-sidebar" aria-label="Thread panel"
+      className="settings-panel relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-(--settings-page) outline-none">
+      {fills ? bar : null}
+      <div key={key} data-motion={motion}
+        onScroll={fills ? undefined : (event) => {
+          if (event.target === event.currentTarget) setScroll({ key, top: event.currentTarget.scrollTop })
+        }}
+        className={`settings-page flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden ${
+          fills ? 'overflow-hidden' : `gap-[22px] overflow-y-auto px-4 pb-8 ${page ? 'pt-[68px]' : 'pt-9'}`
+        }`}>
+        {children}
+      </div>
+      {fills ? null : bar}
+    </aside>
   )
 }

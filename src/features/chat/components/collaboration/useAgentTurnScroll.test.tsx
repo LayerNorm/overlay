@@ -58,6 +58,9 @@ test('new agent exchanges anchor at the top without discarding history or draggi
     contentHeight = 1800
     await act(async () => { renderer.update(<Harness messages={[...messages, { ...pending, id: 'next', turnId: 'next', clientNonce: 'next-nonce' }]} />) })
     assert.equal(list.scrollTop, 1596)
+    Object.assign(list, { ownerDocument: { defaultView: { getComputedStyle: () => ({ scrollPaddingTop: '60px' }) } } })
+    await act(async () => { renderer.update(<Harness messages={[...messages, { ...pending, id: 'floating', turnId: 'floating', clientNonce: 'floating-nonce' }]} />) })
+    assert.equal(list.scrollTop, 1536, 'the turn lands below a floating header, not under it')
     scroll.release()
     assert.equal(spacer.style.height, '0px')
     assert.equal(scroll.anchored.current, false)

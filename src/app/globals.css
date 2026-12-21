@@ -5,6 +5,7 @@
 @import 'sonner/dist/styles.css' layer(components);
 @import '@overlay/ui/typeset.css';
 @import './double-sidebar.css';
+@import './floating-panel.css';
 
 @import 'tailwindcss';
 @import 'tw-animate-css';

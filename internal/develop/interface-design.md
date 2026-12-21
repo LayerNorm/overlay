@@ -89,7 +89,7 @@ account defaults by clearing workspace overrides rather than copying current val
 Human avatars fall back to initials when images are missing or fail to load;
 agents retain their creature avatars.
 
-`AppScreenHeader` and custom module headers use the shared `AppBreadcrumbs` component,
+`AppScreenHeader` and custom module headers, except agent threads', use the shared `AppBreadcrumbs` component,
 composed from the shadcn Radix Breadcrumb primitives in `@overlay/ui/primitives`.
 `AppBreadcrumbContext` supplies the active Workspace/Personal mode and page; callers add
 subpages or selected records through `breadcrumbs` and the final title. Preserve scope in
@@ -829,18 +829,16 @@ while open, one open at a time (`useAgentExpansion` exclusive ids) with its thre
 (`AGENT_THREAD_PAGE`), then "Load more", laid out as a thread row so its label lines up with the titles;
 the open thread always stays listed.
 
-An agent thread's right panel has no rule under its header. With no tab open it shows the agent's home:
-avatar, name and description, then one plain list of panels (Settings, Computer with its status,
-Assignments, Progress, Changes, Files), with no search and no shortcut hints. "+" opens the same home as
-a new tab, which turns into the panel picked from it.
+An agent thread uses a floating header and an iPhone-style settings panel (`agent-thread-ui.md`, "Header and thread
+panel"). Styles are in `src/app/floating-panel.css`: a gray page, white (dark gray in dark mode) groups with an 18px
+radius, 46px rows, hairlines inset to the label, and round 36px glass buttons. Build new agent settings from
+`SettingsGroup`, `SettingsRow`, `SettingsChoice` and `SettingsSwitch`: a row shows its current value and opens a page,
+never an inline disclosure or a tab. Explain a setting in the note under its group.
 
-A link opened "in Overlay" from an agent thread becomes a tab of that panel (`openLink` in
-`thread-panel-tabs.ts`, id `link:<url>`, so opening it again focuses the tab): a quiet host row with
-reload and open-in-new-tab above the sandboxed page (`LinkPreviewTab`), never a second right panel.
-Link and file tabs close when the thread changes. Taking control of a computer happens in the panel's
-Computer tab: the stream turns interactive in place with Release control below it, and the panel
-expands for it (`showComputerExpanded`). Releasing returns the panel to its earlier width. Nothing
-covers the conversation.
+A link opened "in Overlay" from an agent thread becomes a page of that panel (`LinkPreviewTab`), with reload and
+open-in-new-tab, never a second right panel. Taking control of a computer happens on the Cloud computer page: the
+stream turns interactive in place with Release control below it, and the panel expands for it
+(`showComputerExpanded`). Releasing returns the panel to its earlier width. Nothing covers the conversation.
 
 The working orb's line has no left padding and pulls the orb back by its 5.5px inset, so its first
 dots line up with the agent's name.

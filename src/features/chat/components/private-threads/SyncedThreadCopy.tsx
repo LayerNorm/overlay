@@ -6,10 +6,11 @@ import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from 'convex/
 import type { UIMessage } from 'ai'
 import { Cloud, Laptop } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
-import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
+import { AppScreenBody, AppScreenShell } from '@overlay/modules-react/shell'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
-import { AgentCreature } from '@/components/orb/Creature'
+import { FLOATING_BAR_INSET } from '@/components/layout/FloatingBar'
+import { AgentThreadHeader, type AgentPanelControl } from '../AgentThreadHeader'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import type { WorkspaceAgentLike } from './private-thread-types'
@@ -27,11 +28,11 @@ const NOOP = () => {}
  * computer, so here it can only be read, as it was after its last turn, or continued in a new cloud thread whose agent
  * reads it first. Only the person who synced it can open it.
  */
-export function SyncedThreadCopy({ workspaceId, threadId, agent, headerActions, panel, fallback }: {
+export function SyncedThreadCopy({ workspaceId, threadId, agent, agentPanel, panel, fallback }: {
   workspaceId: string
   threadId: string
   agent: WorkspaceAgentLike
-  headerActions?: ReactNode
+  agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
   /** Shown when the thread isn't synced. */
   fallback: ReactNode
@@ -52,14 +53,14 @@ export function SyncedThreadCopy({ workspaceId, threadId, agent, headerActions, 
   }, [movedTo, pathname, router, search])
   if (copy === undefined || movedTo) return null
   if (!copy) return <>{fallback}</>
-  return <CopyView workspaceId={workspaceId} copy={copy} agent={agent} headerActions={headerActions} panel={panel} />
+  return <CopyView workspaceId={workspaceId} copy={copy} agent={agent} agentPanel={agentPanel} panel={panel} />
 }
 
-function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
+function CopyView({ workspaceId, copy, agent, agentPanel, panel }: {
   workspaceId: string
   copy: { copyId: string; title: string; computerName: string | null; agentId: string; continuesConversationId?: string | null }
   agent: WorkspaceAgentLike
-  headerActions?: ReactNode
+  agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
 }) {
   const router = useRouter()
@@ -102,14 +103,10 @@ function CopyView({ workspaceId, copy, agent, headerActions, panel }: {
     <RoomTranscriptProvider value={transcript as never}>
       <AppScreenShell contentClassName="flex min-h-0" {...panel} rightPanelOpen={Boolean(panel?.rightPanel)} rightPanelOverlayLabel="Thread panel">
         <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
-          <AppScreenHeader
-            title={copy.title}
-            breadcrumbs={[{ label: agent.name, leading: <AgentCreature agent={agent} size={22} isDefault={agent.isDefault} /> }]}
-            actions={headerActions ? <div className="flex items-center gap-1">{headerActions}</div> : undefined}
-          />
+          <AgentThreadHeader {...agentPanel} title={copy.title} />
           <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4">
-              <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6">
+            <div className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${FLOATING_BAR_INSET}`}>
+              <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 pb-6 pt-2">
                 {copy.continuesConversationId ? (
                   <>
                     <EarlierParts workspaceId={workspaceId} last={{ kind: 'cloud', id: copy.continuesConversationId }} agent={agent} />

@@ -1,0 +1,107 @@
+/*
+ * The floating header of an agent thread and its panel (internal/develop/interface-design.md): glass buttons over text
+ * that blurs as it scrolls under them, and the grouped lists of the agent's settings.
+ */
+.floating-veil {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 96px;
+  pointer-events: none;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &::before {
+    backdrop-filter: blur(3px);
+    mask-image: linear-gradient(#000 45%, transparent);
+  }
+
+  &::after {
+    backdrop-filter: blur(12px);
+    background: linear-gradient(color-mix(in srgb, var(--veil, var(--background)) 82%, transparent), transparent);
+    mask-image: linear-gradient(#000 15%, transparent 72%);
+  }
+}
+
+.floating-glass {
+  border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+  background: color-mix(in srgb, var(--surface-elevated) 72%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 18px rgb(0 0 0 / 7%);
+  backdrop-filter: blur(20px) saturate(1.5);
+
+  &:hover,
+  &[data-state='open'] {
+    background: color-mix(in srgb, var(--foreground) 7%, var(--surface-elevated));
+  }
+}
+
+[data-theme='dark'] .floating-glass {
+  background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 32%);
+
+  &:hover,
+  &[data-state='open'] {
+    background: color-mix(in srgb, var(--foreground) 15%, var(--background));
+  }
+}
+
+.settings-panel {
+  --settings-page: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  --settings-group: var(--surface-elevated);
+  --settings-line: color-mix(in srgb, var(--foreground) 9%, var(--settings-group));
+  --settings-press: color-mix(in srgb, var(--foreground) 5%, var(--settings-group));
+  --veil: var(--settings-page);
+}
+
+[data-theme='dark'] .settings-panel {
+  --settings-page: var(--background);
+  --settings-group: color-mix(in srgb, var(--foreground) 6%, var(--background));
+}
+
+.settings-panel [data-slot='switch'] {
+  width: 46px;
+  height: 27px;
+  border: 0;
+  background: color-mix(in srgb, var(--foreground) 14%, var(--settings-group));
+
+  &[data-state='checked'] { background: var(--foreground); }
+}
+
+.settings-panel [data-slot='switch-thumb'] {
+  width: 23px;
+  height: 23px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  translate: none;
+  transform: translateX(2px);
+
+  &[data-state='checked'] { transform: translateX(21px); }
+}
+
+[data-theme='dark'] .settings-panel [data-slot='switch'][data-state='checked'] {
+  background: var(--muted);
+}
+
+.settings-row {
+  position: relative;
+}
+
+.settings-row + .settings-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--settings-inset, 16px);
+  height: 1px;
+  background: var(--settings-line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-page[data-motion='in'] { animation: settings-page-in 0.26s cubic-bezier(0.32, 0.72, 0, 1); }
+  .settings-page[data-motion='back'] { animation: settings-page-back 0.26s cubic-bezier(0.32, 0.72, 0, 1); }
+}
+
+@keyframes settings-page-in { from { transform: translateX(56px); opacity: 0; } }
+@keyframes settings-page-back { from { transform: translateX(-40px); opacity: 0; } }
