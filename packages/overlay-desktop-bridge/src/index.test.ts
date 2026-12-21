@@ -11,16 +11,21 @@ test('only the pinned origin in the main frame is trusted', () => {
   for (const url of ['about:blank', 'file:///app.html', 'https://overlay.works.evil.test/app', 'https://evil.test', 'http://overlay.works/app', 'https://www.overlay.works', 'invalid']) assert.equal(isTrustedFrame(url, true, origin), false, url)
   assert.equal(isTrustedFrame(`${origin}/app/chat`, false, origin), false)
 })
-test('external protocol, panel, enrollment and native input boundaries fail closed', () => {
+test('external protocol, enrollment and native input boundaries fail closed', () => {
   for (const url of ['file:///etc/passwd', 'javascript:alert(1)', 'overlay://auth/transfer']) assert.equal(methodSchemas['window.openExternal'].safeParse({ url }).success, false)
   assert.equal(methodSchemas['window.openExternal'].safeParse({ url: 'https://example.com' }).success, true)
   for (const count of [-1, 0.1, 100000, '1']) assert.equal(methodSchemas['window.setBadgeCount'].safeParse({ count }).success, false)
   for (const path of ['relative/file.mp4', '', 'file:///Users/me/a.mp4']) assert.equal(methodSchemas['localFiles.open'].safeParse({ path }).success, false)
   assert.equal(methodSchemas['localFiles.open'].safeParse({ path: '/Users/me/a.mp4', open: true }).success, false)
-  assert.equal(methodSchemas['panels.show'].safeParse({ kind: 'browser' }).success, false)
-  assert.equal(methodSchemas['panels.show'].safeParse({ kind: 'chat', url: 'https://evil.test' }).success, false)
-  assert.equal(methodSchemas['transcription.transcribe'].safeParse({ audio: new Uint8Array(), mime: 'audio/wav', model: 'parakeet_v2' }).success, false)
   assert.equal(methodSchemas['notifications.show'].safeParse({ title: 'Test', body: '', route: '/app\\evil' }).success, false)
+})
+test('the floating question card opens only app routes and sizes within bounds', () => {
+  assert.equal(methodSchemas['attention.open'].safeParse({ route: '/app/w/ws/work?task=t1' }).success, true)
+  for (const route of ['https://evil.test', '//evil.test/app', '/app\\evil', '/settings']) assert.equal(methodSchemas['attention.open'].safeParse({ route }).success, false, route)
+  for (const height of [0, 79, 901, 120.5]) assert.equal(methodSchemas['attention.fit'].safeParse({ height }).success, false)
+  assert.equal(methodSchemas['attention.fit'].safeParse({ height: 320 }).success, true)
+  assert.equal(methodSchemas['attention.setCount'].safeParse({ count: 1000 }).success, false)
+  assert.equal(methodSchemas['attention.show'].safeParse({ route: '/app' }).success, false)
 })
 
 test('sign-out outside the shell checks the capability and awaits native cleanup', async () => {
@@ -97,15 +102,6 @@ test('private thread pages name one place, and reads without a page still work',
   assert.equal(methodSchemas['localThreads.edits'].safeParse({ threadId: thread.threadId }).success, false)
 })
 
-test('microphone preferences are additive and bounded', () => {
-  const schema = methodSchemas['transcription.configure']
-  assert.equal(schema.safeParse({ model: 'cloud' }).success, true)
-  assert.equal(schema.safeParse({ model: 'cloud', inputDeviceId: 'auto' }).success, true)
-  for (const inputDeviceId of ['', 'x'.repeat(513), 42]) {
-    assert.equal(schema.safeParse({ model: 'cloud', inputDeviceId }).success, false)
-  }
-})
-
 test('local MCP servers: names, environment and the grant flag are bounded', () => {
   const add = methodSchemas['localMcp.add']
   const server = { name: 'Files', command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem'], env: { API_TOKEN: 'secret' } }
@@ -130,6 +126,7 @@ test('a typed command line splits like a shell would, without running one', () =
     ['npx', '-y', '@modelcontextprotocol/server-filesystem', '/Users/me/My Files'])
   assert.deepEqual(splitCommandLine(`uvx  mcp-server --name='a b' --x=\\"q\\" ""`), ['uvx', 'mcp-server', '--name=a b', '--x="q"', ''])
   assert.deepEqual(splitCommandLine('echo $HOME | cat'), ['echo', '$HOME', '|', 'cat'])
+  assert.deepEqual(splitCommandLine('C:\\tools\\run.cmd --dir "C:\\My Files" --say \\"hi\\"', true), ['C:\\tools\\run.cmd', '--dir', 'C:\\My Files', '--say', '"hi"'])
   assert.throws(() => splitCommandLine('npx "unclosed'), /not closed/)
 })
 
@@ -147,4 +144,10 @@ test('a private turn can say that its page shows questions', () => {
   assert.equal(schema.safeParse(turn).success, true)
   assert.equal(schema.safeParse({ ...turn, questions: true }).success, true)
   assert.equal(schema.safeParse({ ...turn, questions: 'yes' }).success, false)
+})
+
+test('folders and files need a full path on this computer, never a network path', () => {
+  const open = methodSchemas['localFiles.open']
+  for (const path of ['/Users/me/a.md', 'C:\\Users\\me\\a.md', 'd:/a.md']) assert.equal(open.safeParse({ path }).success, true, path)
+  for (const path of ['a.md', '//server/a.md', '\\\\server\\a.md', '/\\server\\a.md', 'file:///a.md']) assert.equal(open.safeParse({ path }).success, false, path)
 })

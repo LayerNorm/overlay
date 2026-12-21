@@ -133,11 +133,13 @@
     "src/features/chat/components/chat/useChatStopController.ts"
   ],
   "conversations.submitRunApproval": [
+    "src/features/attention/NeedsYouCard.tsx",
     "src/features/chat/components/chat/native-work-command-actions.ts",
     "src/features/chat/components/chat/useWorkApproval.tsx",
     "src/features/chat/components/collaboration/NativeAgentApprovalCard.tsx"
   ],
   "conversations.submitRunInput": [
+    "src/features/attention/NeedsYouCard.tsx",
     "src/features/chat/components/chat/RunInputRequest.tsx"
   ],
   "conversations.updateParticipantState": [

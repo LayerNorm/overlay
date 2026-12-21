@@ -4,8 +4,7 @@ description: "Brand, theme, navigation, extensions, and feature visibility for e
 ---
 The web app is the canonical surface for enterprise customization. Self-hosters should start in `src/overlay.config.ts`, then use the shared package APIs from `@overlay/app-core`, `@overlay/extension-sdk`, `@overlay/api-client`, `@overlay/ui`, `@overlay/chat-core`, `@overlay/chat-react`, and `@overlay/modules-react`.
 
-Settings → Desktop is native-only. Dictation defaults to Control+Space while
-preserving saved shortcuts. Its test-notification action reports OS permission
+Settings → Desktop is native-only. Its test-notification action reports OS permission
 failures; notification permissions remain in macOS System Settings.
 
 ## Brand, Theme, And Navigation
@@ -212,14 +211,7 @@ Settings > Providers supports OpenCode Go as a locked OpenCode subscription endp
 ## Native desktop settings
 
 Settings → Desktop is added only after the native bridge handshake. It configures
-OS shortcuts, local transcription models, panels, the local Agent Host and updates.
+the local Agent Host, model keys, local MCP servers and updates.
 These preferences stay in the native store; shared workspace settings retain their
 existing backend. Normal browsers omit the section and native composer controls.
 See [Desktop web shell](desktop-web-shell.md).
-
-Desktop shortcut microphone selection is local to the Mac, alongside its model
-and shortcuts. It controls the native shortcut HUD; the composer microphone uses
-the browser input preference. Automatic prefers an identified built-in input and falls back to
-the system default. A missing saved input remains visible as disconnected;
-permission is requested only when dictation starts. Older shells without the
-additive device/status bridge fields keep their existing settings controls.

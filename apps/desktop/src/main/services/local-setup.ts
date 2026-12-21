@@ -74,7 +74,8 @@ function sources(home: string, platform: NodeJS.Platform): Source[] {
 function readText(path: string): string | null {
   try {
     if (!existsSync(path) || statSync(path).size > MAX_FILE_BYTES) return null
-    return readFileSync(path, 'utf8')
+    // Windows editors often start a file with a byte order mark, which JSON doesn't allow.
+    return readFileSync(path, 'utf8').replace(/^\uFEFF/, '')
   } catch {
     return null
   }

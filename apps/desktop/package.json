@@ -1,6 +1,6 @@
 {
   "name": "overlay-desktop",
-  "version": "0.13.1",
+  "version": "0.14.1",
   "private": true,
   "license": "BUSL-1.1",
   "description": "overlay - personal computing, reimagined",
@@ -25,13 +25,11 @@
     "test:watch": "vitest",
     "start": "electron-vite preview",
     "dev": "electron-vite dev",
-    "postinstall": "node -e \"process.platform==='darwin'&&require('node:child_process').execFileSync('electron-builder',['install-app-deps'],{stdio:'inherit'})\"",
-    "build:whisperkit": "bash scripts/build-whisperkit-bundle.sh",
-    "build:parakeet": "bash scripts/build-parakeet-bundle.sh",
     "build:agent-host": "node scripts/build-agent-host-bundle.mjs",
+    "build:agent-host:source": "node scripts/build-agent-host-bundle.mjs --from-source",
     "build:unpack": "bun run build && bun run build:agent-host && electron-builder --dir",
-    "package:windows": "electron-builder --win nsis --x64 --publish never -c.npmRebuild=false -c.extraMetadata.version=0.13.1-preview.1",
-    "package:linux": "electron-builder --linux deb --x64 --publish never -c.npmRebuild=false -c.extraMetadata.version=0.13.1-preview.1",
+    "package:windows": "electron-builder --win nsis --x64 --publish never",
+    "package:linux": "electron-builder --linux deb --x64 --publish never",
     "build:mac": "bun run build:mac:ci",
     "build:mac:ci": "node scripts/build-macos-ci.mjs",
     "verify:mac-artifact": "node scripts/verify-macos-artifact.mjs",
@@ -46,10 +44,8 @@
   "dependencies": {
     "@overlay/desktop-bridge": "workspace:*",
     "@sentry/electron": "7.15.0",
-    "axios": "1.21.0",
     "dotenv": "^17.2.3",
     "electron-updater": "^6.3.9",
-    "uiohook-napi": "^1.5.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

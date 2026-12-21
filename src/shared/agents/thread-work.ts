@@ -6,6 +6,8 @@
  * thread between the cloud and the person's computer is separate (convex/agents/threadMoves.ts).
  */
 
+import { isFullLocalPath, joinLocalPath, localPathName, trimLocalPath } from './local-paths'
+
 /**
  * The agent's cloud Computer, or the thread owner's own computer (stored as `mac`, the first platform it ran on).
  * Never a teammate's computer.
@@ -36,8 +38,8 @@ export const MAC_WORK_FOLDER = 'Overlay Files'
  * first, so that folder is used as it is; a computer connected with other folders keeps copies inside its first one.
  */
 export function localWorkBase(firstRoot: string | undefined, homeDirectory: string): string {
-  const root = (firstRoot ?? homeDirectory).replace(/\/$/, '')
-  return root.split('/').pop() === MAC_WORK_FOLDER ? root : `${root}/${MAC_WORK_FOLDER}`
+  const root = trimLocalPath(firstRoot ?? homeDirectory)
+  return localPathName(root) === MAC_WORK_FOLDER ? root : joinLocalPath(root, MAC_WORK_FOLDER)
 }
 
 export const THREAD_WORK_LOCKED = 'A thread’s computer and folder can’t be changed after its first message.'
@@ -64,8 +66,9 @@ export function isValidRepository(value: string): boolean {
 
 /** A folder or repository name that is safe as one path segment on any computer. */
 export function workDirectoryName(name: string): string {
-  const cleaned = name.normalize('NFC').replace(/[\\/:\u0000-\u001f]/g, '-').replace(/^\.+/, '').trim().slice(0, 120)
-  return cleaned || 'folder'
+  // Windows refuses `<>"|?*` anywhere, a dot or space at the end, and its old device names.
+  const cleaned = name.normalize('NFC').replace(/[\\/:<>"|?*\u0000-\u001f]/g, '-').replace(/^\.+/, '').trim().slice(0, 120).replace(/[. ]+$/, '')
+  return /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(cleaned) ? `_${cleaned}` : cleaned || 'folder'
 }
 
 export function folderKey(folder: ThreadFolder): string {
@@ -77,7 +80,7 @@ export function folderKey(folder: ThreadFolder): string {
 export function folderLabel(folder: ThreadFolder): string {
   if (folder.source === 'overlay') return folder.name
   if (folder.source === 'github') return folder.repository.split('/')[1] ?? folder.repository
-  return folder.path.split('/').filter(Boolean).pop() ?? folder.path
+  return localPathName(folder.path)
 }
 
 /**
@@ -100,7 +103,7 @@ export function threadWorkProblem(work: ThreadWork): string | null {
   }
   for (const folder of work.folders) {
     if (folder.source === 'github' && !isValidRepository(folder.repository)) return 'That repository name isn’t valid.'
-    if (folder.source === 'mac' && (!folder.path.startsWith('/') || folder.path.length > 1024)) return 'Folders on a computer need a full path.'
+    if (folder.source === 'mac' && (!isFullLocalPath(folder.path) || folder.path.length > 1024)) return 'Folders on a computer need a full path.'
     if (folder.source === 'overlay' && (!folder.fileId || !folder.name.trim())) return 'That folder isn’t valid.'
   }
   return null

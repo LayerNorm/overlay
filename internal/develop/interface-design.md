@@ -867,9 +867,9 @@ Full-page failures use the static Overlay mark, plain language and a Reload butt
 ## Queue and steer while a response runs
 
 Every chat, agent-thread and automation-thread composer passes `queue` controls
-to the shared `ChatComposer`. While a response runs, Enter queues the draft and
-Cmd/Ctrl+Enter steers. The submit button becomes a queue button (`ListEnd`)
-when the draft has text and stays Stop when it is empty. A small "↵ queue · ⌘↵ steer"
+to the shared `ChatComposer`. While a response runs, Enter steers and
+Cmd/Ctrl+Enter queues. With a draft, the submit button becomes Steer (`ArrowUp`);
+with an empty box it stays Stop. A small "↵ steer · ⌘↵ queue"
 hint appears inside the box, left of that button, while there is a draft, so typing never changes the composer's height. Queued messages render in `ComposerQueueTray` directly
 above the composer, with Steer now (Send now when idle), Edit and Remove on
 each row. Edit is disabled while the composer has text, so it never overwrites
@@ -877,12 +877,22 @@ a draft.
 
 `useComposerQueue` owns the behavior. It sends the first queued message only
 after the response settles. It then waits for the next response to start (or 2
-seconds) before sending another, so one message goes per response. Steer puts the
-message first and calls the surface's existing Stop. The partial reply is kept
-with the usual interruption notice, and the message sends as soon as the run is
-terminal. A manual Stop pauses the queue until the person starts another response.
+seconds) before sending another, so one message goes per response.
+
+A steered message never appears in the queue. It stops the running reply (kept
+with the usual interruption notice) and goes into the thread ahead of anything
+queued. A surface that can stop and send in one step passes `steerNow`: agent
+threads stop every run the person started in the conversation, wait for that stop
+to land, then send at once, so the stop can never cancel the new reply. Other
+surfaces hold the message out of sight and send it the moment the run is terminal
+(private threads must, because the host refuses a second turn while one runs).
+A manual Stop pauses the queue until the person starts another response.
 A message the send path refuses (billing, read-only, validation) goes back to the
 front and pauses the queue rather than retrying.
+
+On iPhone there is no ⌘ key: typing during a reply turns Stop into Send, and a tap
+steers. In agent threads a long press on Send holds the message until the reply
+finishes instead.
 
 Queues are per conversation in `localStorage` (`overlay.queue.v1:<workspace>:<conversation>`).
 They follow a new chat to its id and are cleared with the workspace's drafts.
@@ -893,6 +903,25 @@ modes show a notice and stay in the composer.
 Steering does not use the AI SDK's `experimental_createSteering`. Runs execute in
 the durable Workflow harness, and SDK steering cannot yet reach that loop from
 another request.
+
+## Questions and reviews come to the person
+
+When an agent's run blocks on a question (`harness_report_blocker`) or a tool
+approval, or a task it worked on reaches Review with this person as reviewer,
+`NeedsYouCard` shows it with the answer right there: the questionnaire, Approve or
+Deny for tools, and Approve, Request changes (an inline reply left as a task
+comment, then the task goes back to In progress) and Open for tasks. Several stack
+as "1 of N": questions and approvals first, since they hold an agent up, then the
+newest reviews. The list holds 20, so a review backlog must never push a question
+out. Closing the card (Answer later) sets everything in it aside in this browser,
+only something newer opens it again, and all of it stays in the count: the menu bar on desktop, and an "N waiting" button in the
+card's corner on the web once the card is closed. The thread or task link opens it without losing the card.
+
+The list is the live `collaboration/needsYou:list` query for the active
+workspace. In a browser the card docks in the bottom-right of every app page, above the
+message box so it never covers Send. In
+the desktop app it floats over every app in its own window instead (see
+`desktop-web-shell.md`). Private threads on this computer still ask in the thread.
 
 ## Provider models and connection cards
 
@@ -912,8 +941,7 @@ marks use monochrome foreground paths; discard filled export backgrounds.
 Desktop controls are capability-gated through the shared desktop bridge. Use the
 existing settings rows and UI primitives. Reserve traffic-light space only when
 the bridge marks the document; header buttons and links remain non-draggable.
-Chat/notes `surface=panel` uses the compact desktop layout with the same providers
-and permission boundaries. See [Desktop web shell](desktop-web-shell.md).
+See [Desktop web shell](desktop-web-shell.md).
 
 Agent questions use `QuestionnairePanel`, and agent plans use `RunPlan` on the
 `Trace` primitives. A plan shows at the end of a response in normal flow, not pinned

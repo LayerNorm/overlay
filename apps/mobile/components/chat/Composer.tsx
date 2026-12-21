@@ -47,6 +47,8 @@ interface ComposerProps {
   onChangeInput: (value: string) => void
   onSend: () => void
   onStop: () => void
+  /** While a reply runs, sends the typed message now: the reply stops and a new one starts. */
+  onSteer?: () => void
   isSending: boolean
   sendDisabled?: boolean
   placeholder?: string
@@ -121,6 +123,7 @@ export function Composer(props: ComposerProps): React.ReactElement {
     onChangeInput,
     onSend,
     onStop,
+    onSteer,
     isSending,
     sendDisabled,
     placeholder,
@@ -227,6 +230,9 @@ export function Composer(props: ComposerProps): React.ReactElement {
 
   const hasContent = inputValue.trim().length > 0 || Boolean(imageBase64) || pendingDocuments.length > 0
   const canSend = !sendDisabled && !isSending && hasContent
+  // Typing during a reply turns Stop into Send: the reply stops and this message goes now.
+  const canSteer = Boolean(onSteer) && isSending && !sendDisabled && inputValue.trim().length > 0
+  const showStop = isSending && !canSteer
 
   return (
     <View>
@@ -457,7 +463,9 @@ export function Composer(props: ComposerProps): React.ReactElement {
 
           <TouchableOpacity
             onPress={() => {
-              if (isSending) {
+              if (canSteer) {
+                onSteer?.()
+              } else if (isSending) {
                 onStop()
               } else {
                 onSend()
@@ -470,12 +478,12 @@ export function Composer(props: ComposerProps): React.ReactElement {
               { backgroundColor: isSending || canSend ? theme.text : theme.surfaceMuted },
             ]}
             accessibilityRole="button"
-            accessibilityLabel={isSending ? 'Stop generating' : 'Send message'}
+            accessibilityLabel={showStop ? 'Stop generating' : canSteer ? 'Send now' : 'Send message'}
             accessibilityState={{ disabled: !isSending && !canSend }}
           >
             <Image
-              source={isSending ? 'sf:stop.fill' : 'sf:arrow.up'}
-              style={{ width: isSending ? 12 : 16, height: isSending ? 12 : 16 }}
+              source={showStop ? 'sf:stop.fill' : 'sf:arrow.up'}
+              style={{ width: showStop ? 12 : 16, height: showStop ? 12 : 16 }}
               contentFit="contain"
               tintColor={(isSending || canSend ? theme.background : theme.mutedLight) as string}
             />

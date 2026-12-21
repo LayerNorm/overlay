@@ -66,7 +66,7 @@ settings on the server.
 | Transcript | `private-threads.sqlite` in that folder (`node:sqlite`, Node 24), AI SDK UI messages saved after every step. `PRAGMA user_version` 2 since Agent Host 0.10.0 | `private-threads-store.ts`, `private-threads-schema.ts`, limits in `private-threads-limits.ts` |
 | Recall | `search_this_thread` and `read_this_thread` let the agent find and read its own thread's original messages | `private-threads-recall.ts` |
 | Activity | Tool calls, edited files and totals for the whole thread, for Progress and Changes | host `private-threads-store.ts`; web `usePrivateThreadActivity.ts` |
-| Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL on macOS and Linux; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
+| Computer tools | In the host process, through the same `LocalToolExecutor` that serves synced threads; the run may use only the thread's folder, or `~/Overlay Files`. Exec, files and terminal everywhere; browser and open URL too; screenshots and input on macOS. Inputs, approval rules and browser result text come from the bridge protocol's `computer-tools.ts`, shared with the cloud tools | `private-threads-tools.ts` |
 | Waiting | `harness_wait`, a timer in the host that Stop ends at once (`tool-catalog.md`) | `private-threads-tools.ts` |
 | Coding tools | `computer_search` (read-only ripgrep, no approval), `computer_check` (the project's own tsc and ESLint, approved like a command) and `explore` (a short-lived read-only helper on the thread's model). See **Coding tools** below | `local-tools-search.ts`, `local-tools-diagnostics.ts`, `private-threads-explore.ts` |
 | Undo | A copy of each file a turn writes or edits, so the person can undo the thread's latest turn that changed files | `private-threads-checkpoints.ts` |
@@ -79,7 +79,7 @@ settings on the server.
 | Overlay tools token | `POST /api/v1/mcp/private-thread` `{workspaceId, agentId, renewal?}`, asked for by the desktop main process with its own signed-in session before each turn and to renew it during one; sealed `ovmcu_t_` value naming person, workspace and agent, valid one hour, no grant row | desktop `private-threads-access.ts`; `McpAccessService.issuePrivateThreadToken` |
 | Model keys | System keychain through Electron `safeStorage` (`secure-storage/private-model-key-<provider>.enc`); passed to the host per run, in memory | desktop `src/main/services/private-threads-service.ts` |
 | Through Overlay's servers | `POST /api/v1/private-threads/model-access` gives the desktop a one-hour `ovmcu_m_` token (paid workspaces, or Free with only this person for the agent's provider connection); the host sends each model call to `POST /api/private-threads/model`, which runs it on Overlay's model gateway or on the agent's provider connection, like a cloud agent call, and streams the parts back. Overlay Desktop says it can do this with the bridge capability `modelRelay` (0.7.1) | host `private-threads-overlay-model.ts`; bridge protocol `private-model-relay.ts`; server `src/server/private-threads/model-relay*.ts` |
-| Bridge | Capability `localThreads` (macOS only for now): `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; with `localThreadPages`, pages for `list` and `get`, `send` with only what is new, `activity`, `edits` and `search`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
+| Bridge | Capability `localThreads`: `list`, `get`, `create`, `send`, `stop`, `update`, `delete`, `keys`, `setKey`, `models`; with `localThreadPages`, pages for `list` and `get`, `send` with only what is new, `activity`, `edits` and `search`; events `localThreads.chunk`, `localThreads.turn`, `localThreads.threads` | `packages/overlay-desktop-bridge/src/index.ts` |
 | UI | The agent page renders `private_…` ids with `PrivateThreadExperience` (AI SDK `useChat` over `DesktopChatTransport`), never querying Convex with them | `src/features/chat/components/private-threads/` |
 
 The desktop app bans AI SDKs in its own source (`check:no-provider-sdks`), so every model and provider call lives in
@@ -172,8 +172,9 @@ Synced-copy subscriptions wait for authenticated access. A sidebar lookup failur
 The sidebar joins the desktop list's running IDs to this person's threads in the workspace. A running thread counts
 as working for its agent and appears in Activity, whether or not Sync is on. Synced copies alone provide no live status.
 
-Enter queues text and mentions. Cmd/Ctrl+Enter moves the draft ahead of other messages and stops the local turn.
-Dispatch waits for the host and the page to finish, including any transcript refresh after stopping. Pending questions
+Enter steers and Cmd/Ctrl+Enter queues text and mentions. A steered draft stops the local turn and is held out of the
+queue, then sends ahead of other messages as soon as the host has stopped (the host refuses a second turn while one
+runs). Dispatch waits for the host and the page to finish, including any transcript refresh after stopping. Pending questions
 and approvals hold the queue. Manual Stop pauses it. The queue stays in browser storage scoped to the workspace,
 person and thread, and drains when the thread is open.
 
@@ -182,7 +183,7 @@ person and thread, and drains when the thread is open.
 A reply links to files the agent made with `file:///Users/...`. The sanitizer drops `file:` hrefs and the desktop
 window opens only web links, so the markdown rewrites them to `#overlay-local-file-<path>` (`remarkLocalFileLinks`) and
 the thread page sends clicks to `localFiles.open`. The desktop app resolves symlinks, opens plain folders and media or
-document files (video, audio, images, PDF, text) in their app, and only shows anything else in Finder: programs,
+document files (video, audio, images, PDF, text) in their app, and only shows anything else in its folder: programs,
 scripts, installers, app bundles, web pages and Office files. A link the agent wrote, even one a page it read asked
 for, can then never run a program. Older desktop apps without the `localFiles` capability get a toast asking to update.
 

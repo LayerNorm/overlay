@@ -17,7 +17,7 @@ import { ChangesPanel, ProgressPanel } from './ThreadPanel.parts'
 
 export const PANEL_META: Record<ThreadPanelKind, { label: string; icon: LucideIcon; hint: string }> = {
   progress: { label: 'Progress', icon: ListChecks, hint: 'Plans and work handed off' },
-  computer: { label: 'Cloud computer', icon: Monitor, hint: "The agent's machine in the cloud, not your Mac" },
+  computer: { label: 'Cloud computer', icon: Monitor, hint: "The agent's machine in the cloud, not your own computer" },
   changes: { label: 'Changes', icon: GitCompare, hint: 'Edits and pull requests' },
   files: { label: 'Files', icon: Folder, hint: 'What this thread made' },
   agent: { label: 'Settings', icon: SlidersHorizontal, hint: 'Model, instructions, tools' },

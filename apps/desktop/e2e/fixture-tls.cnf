@@ -1,0 +1,11 @@
+# A one-day certificate for the stand-in server that installed apps are tested against on CI.
+[req]
+distinguished_name = dn
+x509_extensions = extensions
+prompt = no
+[dn]
+CN = Overlay CI localhost fixture
+[extensions]
+basicConstraints = critical,CA:TRUE
+subjectAltName = IP:127.0.0.1
+keyUsage = critical,keyCertSign,digitalSignature,keyEncipherment

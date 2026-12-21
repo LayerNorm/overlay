@@ -62,6 +62,8 @@ export function localFilePathFromUrl(url: string): string | null {
     const parsed = new URL(url)
     if (parsed.host && parsed.host !== 'localhost') return null
     const path = decodeURIComponent(parsed.pathname)
+    // `file:///C:/Users/…` on Windows.
+    if (/^\/[A-Za-z]:\//.test(path)) return path.slice(1)
     return path.startsWith('/') ? path : null
   } catch {
     return null

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FolderPlus } from "lucide-react";
 import { Button } from "@overlay/ui/primitives";
 import { SettingsGroup, SettingsToggle } from "@overlay/modules-react/settings";
+import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
 import type { DesktopBridge } from "@overlay/desktop-bridge";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { folderName } from "@/components/desktop/this-computer";
@@ -23,6 +24,8 @@ export function DesktopLocalComputerSettings({ bridge }: { bridge: DesktopBridge
   const [error, setError] = useState("");
   const [log, setLog] = useState<string[] | null>(null);
   const { status, environment } = computer;
+  // Only macOS asks for these, and screen tools run only there.
+  const mac = useDesktopBridge()?.info.platform === "darwin";
 
   const attempt = async (action: () => Promise<unknown>, fallback: string) => {
     setError("");
@@ -129,22 +132,24 @@ export function DesktopLocalComputerSettings({ bridge }: { bridge: DesktopBridge
               />
             </SettingsGroup>
           </DesktopSection>
-          <DesktopSection title="System permissions">
-            <SettingsGroup>
-              <PermissionRow
-                title="Screen Recording"
-                description="Lets agents take screenshots of this computer."
-                granted={status?.permissions.screenRecording === true}
-                onAllow={() => void allow("screen_recording")}
-              />
-              <PermissionRow
-                title="Accessibility"
-                description="Lets agents click and type in your apps."
-                granted={status?.permissions.accessibility === true}
-                onAllow={() => void allow("accessibility")}
-              />
-            </SettingsGroup>
-          </DesktopSection>
+          {mac ? (
+            <DesktopSection title="System permissions">
+              <SettingsGroup>
+                <PermissionRow
+                  title="Screen Recording"
+                  description="Lets agents take screenshots of this computer."
+                  granted={status?.permissions.screenRecording === true}
+                  onAllow={() => void allow("screen_recording")}
+                />
+                <PermissionRow
+                  title="Accessibility"
+                  description="Lets agents click and type in your apps."
+                  granted={status?.permissions.accessibility === true}
+                  onAllow={() => void allow("accessibility")}
+                />
+              </SettingsGroup>
+            </DesktopSection>
+          ) : null}
         </>
       ) : null}
     </>

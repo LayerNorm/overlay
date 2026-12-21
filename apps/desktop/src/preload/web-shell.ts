@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { prepareTranscriptionAudio } from './transcription-audio'
 import {
   BRIDGE_CHANNEL,
   BRIDGE_EVENT,
@@ -13,8 +12,7 @@ if (process.isMainFrame && origin && location.origin === origin) {
   const bridge: DesktopBridge = {
     handshake: () => ipcRenderer.invoke(BRIDGE_CHANNEL, 'handshake', undefined),
     call: async (method, input) => {
-      const value = method === 'transcription.transcribe' ? await prepareTranscriptionAudio(input) : input
-      return ipcRenderer.invoke(BRIDGE_CHANNEL, method, value).catch((error: Error) => {
+      return ipcRenderer.invoke(BRIDGE_CHANNEL, method, input).catch((error: Error) => {
         throw new Error(
           error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
         )

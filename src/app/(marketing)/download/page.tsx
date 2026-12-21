@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/download' },
   title: 'Download Overlay Desktop',
   description:
-    'Download Overlay Desktop for Apple silicon Macs or try the Windows and Linux desktop previews.',
+    'Download Overlay Desktop for Mac, Windows or Linux and run agents on your own computer.',
 }
 
 function DownloadFallback() {

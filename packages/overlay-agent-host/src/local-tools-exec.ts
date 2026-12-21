@@ -10,18 +10,12 @@ import {
   type LocalReadFileResult,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { withKeyedLock } from './keyed-lock.js'
+import { shellCommand, stopWindowsTree } from './local-shell.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { CommandOutput } from './local-tools-output.js'
 import { realLocation, resolveLocalToolPath, resolveLocalWorkingDirectory, unresolvedLocalToolPath } from './local-tools-paths.js'
 
 const LIST_LIMIT = 500
-
-/** The user's login shell, so commands see the same PATH (Homebrew, nvm, …) as their terminal. */
-export function localShell(): { command: string; args: (script: string) => string[] } {
-  if (process.platform === 'win32') return { command: 'cmd.exe', args: (script) => ['/d', '/s', '/c', script] }
-  const shell = process.env.SHELL && /^\/[\w/.-]+$/.test(process.env.SHELL) ? process.env.SHELL : process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh'
-  return { command: shell, args: (script) => ['-l', '-c', script] }
-}
 
 export async function runLocalExec(
   grant: FilesystemGrant,
@@ -31,17 +25,18 @@ export async function runLocalExec(
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<LocalExecResult> {
   const cwd = await resolveLocalWorkingDirectory(grant, input.cwd)
-  const shell = localShell()
+  const shell = await shellCommand(input.command, environment)
   const startedAt = Date.now()
   const output = await CommandOutput.open(input.maxOutputChars === undefined ? null : outputDirectory)
-  const child = spawn(shell.command, shell.args(input.command), {
-    cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', env: environment,
+  const child = spawn(shell.command, shell.args, {
+    cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32', env: shell.environment, windowsHide: true,
   })
   child.stdout.on('data', (chunk: Buffer) => output.push('stdout', chunk))
   child.stderr.on('data', (chunk: Buffer) => output.push('stderr', chunk))
   const kill = () => {
     if (child.exitCode !== null || child.pid === undefined) return
-    try { process.platform === 'win32' ? child.kill('SIGKILL') : process.kill(-child.pid, 'SIGKILL') } catch (_error) { /* already gone */ }
+    if (process.platform === 'win32') { void stopWindowsTree(child.pid); return }
+    try { process.kill(-child.pid, 'SIGKILL') } catch (_error) { /* already gone */ }
   }
   const timer = setTimeout(kill, input.timeoutMs)
   signal?.addEventListener('abort', kill, { once: true })

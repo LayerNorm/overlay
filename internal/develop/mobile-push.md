@@ -33,7 +33,7 @@ so they push through the wait producer below. While no device has ever registere
 so a workspace whose members never installed the app pays for no delivery action. The
 app registers every signed-in device that has notification permission (`apps/mobile/services/pushRegistrationService.ts`). `harness/runs.publishWait` schedules new
 input/approval/stuck waits; idempotent updates and already-resolved records do not
-schedule duplicate alerts. Needs-you here means agent approval/input waits.
+schedule duplicate alerts. Needs-you here means agent approval/input waits (the web and desktop question card reads the same waits, plus tasks in review, from `collaboration/needsYou:list`).
 The Work list's derived Needs you filter is not a separate notification producer.
 
 Delivery re-reads the source, workspace, human principal, active membership and

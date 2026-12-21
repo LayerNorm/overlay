@@ -69,11 +69,18 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.
 - **Search tools and `AI_AGENT`** (`search-tools.ts`). The host started by the CLI or Overlay Desktop downloads the
-  pinned `rg` and `fd` release builds for macOS or Linux (arm64, x64) into `tools/` in its state folder, checks each
+  pinned `rg` and `fd` release builds for macOS or Linux (arm64, x64) or Windows (x64) into `tools/` in its state folder, checks each
   archive's SHA-256, keeps only the binaries and their licenses, and adds the folder to the end of PATH for
   `computer_exec` and `computer_terminal`. The first command after a start waits at most 15 seconds for it; a failure
   is retried after 10 minutes, and `OVERLAY_AGENT_HOST_SKIP_TOOL_DOWNLOAD=1` turns the download off. Agent commands
   also get `AI_AGENT=overlay`. `doctor` reports the versions.
+- **Windows** (`local-shell.ts`). Commands run in Windows PowerShell 5.1, which every install has. The command goes in a
+  temporary file that a short loader runs as a script block, so quoting, the command-line length limit and the script
+  execution policy don't get in the way. There are no signals or process groups: stopping ends the process tree with
+  `taskkill`. Terminal sessions end with the host and take no typed input, so `terminal_input` isn't advertised. Agents
+  are told which shell they have. The server sends PowerShell versions of its folder scripts when `capability.os` is
+  `win32` (`folder-copy.ts`), and paths go through `src/shared/agents/local-paths.ts`. Network paths (`\\server`) are
+  refused, because only asking for one sends the person's sign-in to that server.
 - **File locks.** Edits and whole-file writes in one Agent Host share a lock
   per real file (`keyed-lock.ts`), across synced and private threads.
   Each tool takes an optional `target` (`cloud` or `local`); without it a bound

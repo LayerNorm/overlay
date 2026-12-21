@@ -10,7 +10,7 @@ backend.
 | Web + backend | repository root (`src/`, `convex/`) | Next.js, Convex | The product, the `/api/v1` surface every client uses, and all durable state |
 | [CLI](../../apps/cli/README.md) | `apps/cli` | Bun executable or Node bundle | Hosted chat, decisions, agent questions and automation runs, plus private agent threads, isolated local and Harbor turns |
 | Operator console | `apps/admin` | Next.js | `admin.overlay.works`; see `admin-console.md` |
-| Desktop | `apps/desktop` | Electron | Mac app and Windows/Linux cloud previews that load the web app and add OS integrations; see `desktop-web-shell.md` |
+| Desktop | `apps/desktop` | Electron | Mac, Windows and Linux app that loads the web app and add OS integrations; see `desktop-web-shell.md` |
 | Mobile | `apps/mobile` | Expo / React Native | iOS app with native screens over the same backend |
 | Chrome extension | `apps/chrome` | Vite, MV3 side panel | Side panel that frames the web app, as desktop loads it, and adds "Add this page", current-tab sharing and browser control for agents; see `chrome-extension.md` |
 
@@ -91,7 +91,7 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
 | Surface | Checks | CI workflow (runs when) | Release |
 | --- | --- | --- | --- |
 | Web | `bun run lint`, `bun run typecheck`, `node scripts/ci/run-all-tests.mjs` | `Security Checks` (every PR and merge group; required) | Native Vercel Git deployment from `main` (Vercel installs with Bun from `bun.lock`) |
-| Desktop | in `apps/desktop`: `bun run lint && bun run test && bun run build`, `bun run test:e2e` | `Desktop app` (`apps/desktop/**`, the bridge package, `bun.lock`) on macOS and manual `Desktop preview installers` on Windows and Linux | `Desktop release (macOS)`: manual, from one full source SHA; publishes `desktop-v<version>` to this repository's Releases |
+| Desktop | in `apps/desktop`: `bun run lint && bun run test && bun run build`, `bun run test:e2e` | `Desktop app` (`apps/desktop/**`, the bridge package, `bun.lock`) on macOS and manual `Desktop Windows and Linux installers` | `Desktop release` (all three systems): manual, from one full source SHA; publishes `desktop-v<version>` to this repository's Releases |
 | Mobile | `bun run --filter '@layernorm/overlay-agent-*' build` once, then in `apps/mobile`: `bun run check`, `node scripts/lint-mobile.cjs`, node tests, `bun run test:native-transcript`, `bunx expo export` + asset verification | `Mobile app` (`apps/mobile/**`, `packages/**`, `src/shared/**`, `src/features/automations/**`, `convex/**`, `bun.lock`) | EAS Build from `apps/mobile`: EAS installs the workspace with Bun (`bun` in `eas.json`); `eas-build-post-install` builds the agent packages and shared Markdown CSS |
 | Chrome | in `apps/chrome`: `bun run check`; bridge contract: `bun run --cwd packages/overlay-chrome-bridge test` | `Chrome extension` (`apps/chrome/**`, `packages/overlay-chrome-bridge/**`, `bun.lock`) | Built `dist/` loaded unpacked (frames overlay.works; `VITE_OVERLAY_APP_ORIGIN` selects a preview or localhost); no store release yet |
 
@@ -111,8 +111,8 @@ the hybrid. Signed desktop releases install without a restored cache.
 - **Web deploys skip other-app commits.** `vercel.json` runs `scripts/vercel-ignore-build.sh` as the `web` service's `ignoreCommand` (a top-level one is rejected when `services` is set):
   a production commit that only changes `apps/desktop`, `apps/mobile`, `apps/chrome` or
   `CHANGELOG.md` skips the web build. Preview builds always run. Anything shared builds.
-- **Desktop updates.** Installed Mac apps ask this repository's *latest* GitHub release for
-  `latest-mac.yml`. Desktop releases are therefore the only releases marked latest here; any
+- **Desktop updates.** Installed apps ask this repository's *latest* GitHub release for
+  `latest-mac.yml` (Windows: `latest.yml`; Linux: `latest-linux.yml`), so one release carries all three. Desktop releases are therefore the only releases marked latest here; any
   other release must be created as a prerelease or with `--latest=false`. The workflow needs
   the `mac-release` environment (Apple signing and notarization secrets, `SENTRY_DSN`) and the
   `release-publish` environment. The updater follows the release marked latest and does not
@@ -241,12 +241,14 @@ open in a new tab there.
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
 | Workspace and Personal modes | Yes | Yes | Yes |
-| Voice input | Desktop dictation | Yes | No |
+| Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
+| Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send in agent threads) | Yes | Yes (next build; personal chats steer only) | Yes |
+| Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Not yet (push notifications open the thread) | Yes |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
-| This Mac (local computer), private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected on macOS. Setup stays in Desktop. |
+| This computer, private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected. Setup stays in Desktop. |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
 | Create a workspace | Yes | Yes | Yes |

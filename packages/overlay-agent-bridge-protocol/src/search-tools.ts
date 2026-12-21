@@ -10,7 +10,7 @@
 
 export const SEARCH_TOOL_VERSIONS = { rg: '16.0.0', fd: '10.5.2' } as const
 export type SearchToolName = keyof typeof SEARCH_TOOL_VERSIONS
-export type SearchToolTarget = 'darwin-arm64' | 'darwin-x64' | 'linux-arm64' | 'linux-x64'
+export type SearchToolTarget = 'darwin-arm64' | 'darwin-x64' | 'linux-arm64' | 'linux-x64' | 'win32-x64'
 
 export type SearchToolArchive = {
   tool: SearchToolName
@@ -18,6 +18,8 @@ export type SearchToolArchive = {
   sha256: string
   /** The folder inside the archive that holds the binary and its licenses. */
   folder: string
+  /** The program's file name in the archive. */
+  binary: string
   licenses: readonly string[]
 }
 
@@ -35,6 +37,7 @@ const TRIPLES: Record<SearchToolTarget, string> = {
   'darwin-x64': 'x86_64-apple-darwin',
   'linux-arm64': 'aarch64-unknown-linux-musl',
   'linux-x64': 'x86_64-unknown-linux-musl',
+  'win32-x64': 'x86_64-pc-windows-msvc',
 }
 
 const RG_SHA256: Record<SearchToolTarget, string> = {
@@ -42,6 +45,7 @@ const RG_SHA256: Record<SearchToolTarget, string> = {
   'darwin-x64': 'aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa',
   'linux-arm64': '374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110',
   'linux-x64': '54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0',
+  'win32-x64': 'f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931',
 }
 
 const FD_SHA256: Record<SearchToolTarget, string> = {
@@ -49,26 +53,29 @@ const FD_SHA256: Record<SearchToolTarget, string> = {
   'darwin-x64': '0f02e6000a8c896cd254cf4dccc7da1e604e77a32c6783609eed5e4cb07785e3',
   'linux-arm64': '63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a',
   'linux-x64': '7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694',
+  'win32-x64': '7edac75ef96b7e9a01ebb251a21ee86ea365a09adcfb865f1ec3346a906153b6',
 }
 
 export function searchToolArchives(target: SearchToolTarget): SearchToolArchive[] {
   const triple = TRIPLES[target]
   const rg = `ripgrep-${SEARCH_TOOL_VERSIONS.rg}-${triple}`
   const fd = `fd-v${SEARCH_TOOL_VERSIONS.fd}-${triple}`
+  const [suffix, format] = target === 'win32-x64' ? ['.exe', 'zip'] : ['', 'tar.gz']
   return [
     {
-      tool: 'rg', folder: rg, licenses: RG_LICENSES, sha256: RG_SHA256[target],
-      url: `https://github.com/BurntSushi/ripgrep/releases/download/${SEARCH_TOOL_VERSIONS.rg}/${rg}.tar.gz`,
+      tool: 'rg', binary: `rg${suffix}`, folder: rg, licenses: RG_LICENSES, sha256: RG_SHA256[target],
+      url: `https://github.com/BurntSushi/ripgrep/releases/download/${SEARCH_TOOL_VERSIONS.rg}/${rg}.${format}`,
     },
     {
-      tool: 'fd', folder: fd, licenses: FD_LICENSES, sha256: FD_SHA256[target],
-      url: `https://github.com/sharkdp/fd/releases/download/v${SEARCH_TOOL_VERSIONS.fd}/${fd}.tar.gz`,
+      tool: 'fd', binary: `fd${suffix}`, folder: fd, licenses: FD_LICENSES, sha256: FD_SHA256[target],
+      url: `https://github.com/sharkdp/fd/releases/download/v${SEARCH_TOOL_VERSIONS.fd}/${fd}.${format}`,
     },
   ]
 }
 
-/** Node's `process.platform` and `process.arch`, or null where no build is pinned (Windows, 32-bit). */
+/** Node's `process.platform` and `process.arch`, or null where no build is pinned (32-bit, Windows on Arm). */
 export function searchToolTarget(platform: string, arch: string): SearchToolTarget | null {
+  if (platform === 'win32') return arch === 'x64' ? 'win32-x64' : null
   const os = platform === 'darwin' ? 'darwin' : platform === 'linux' ? 'linux' : null
   const cpu = arch === 'arm64' ? 'arm64' : arch === 'x64' ? 'x64' : null
   return os && cpu ? `${os}-${cpu}` : null

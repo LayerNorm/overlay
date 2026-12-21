@@ -320,8 +320,8 @@ function ModelsStep({ state, onBack, onNext }: { state: DesktopSetupState; onBac
       <List><Row icon={<KeyRound size={16} />} title="Connect through Overlay" detail={scope === 'workspace' ? state.workspaceName : 'Use across your devices'}
         end={<Button variant="outline" disabled={Boolean(busy)} size="sm" onClick={() => setSelected('api-key')}>Add provider</Button>} /></List>
       {desktop?.info.capabilities.includes('localThreads') && <>
-        <p className="mt-5 text-sm font-medium">Only on this Mac</p>
-        <p className="mt-1 text-xs text-muted-foreground">Keys below stay in Keychain for private threads. They aren’t shared with your workspace.</p>
+        <p className="mt-5 text-sm font-medium">Only on this computer</p>
+        <p className="mt-1 text-xs text-muted-foreground">Keys below stay in this computer’s secure storage for private threads. They aren’t shared with your workspace.</p>
         <LocalKeys busy={busy} setBusy={setBusy} />
       </>}
     </>}
@@ -393,6 +393,7 @@ function ComputerStep({ workspaceId, onBack, onNext }: { workspaceId: string; on
     try { await work() } catch (failure) { setError(errorText(failure, fallback)) }
   }
   const status = computer.status
+  const mac = useDesktopBridge()?.info.platform === 'darwin'
   const connected = Boolean(computer.environment)
   const allow = (permission: 'accessibility' | 'screen_recording') => attempt(async () => {
     await computer.bridge?.call('localComputer.requestPermission', { permission })
@@ -421,12 +422,14 @@ function ComputerStep({ workspaceId, onBack, onNext }: { workspaceId: string; on
         <Row icon={<FolderPlus size={16} strokeWidth={1.75} />} title="Choose a folder…" detail="Opens the system folder picker"
           end={<Button size="sm" variant="ghost" onClick={() => void attempt(computer.chooseFolder, 'Could not add that folder.')}>Choose</Button>} />
       </List>
-      <Label optional>Screen tools</Label>
+      <Label optional>{mac ? 'Screen tools' : 'Availability'}</Label>
       <List>
-        <Row icon={<Monitor size={16} strokeWidth={1.75} />} title="Screen Recording" detail="Lets agents take screenshots"
-          end={status?.permissions.screenRecording ? <Done>Allowed</Done> : <Button size="sm" variant="ghost" onClick={() => void allow('screen_recording')}>Allow</Button>} />
-        <Row icon={<MousePointerClick size={16} strokeWidth={1.75} />} title="Accessibility" detail="Lets agents click and type, always asking first"
-          end={status?.permissions.accessibility ? <Done>Allowed</Done> : <Button size="sm" variant="ghost" onClick={() => void allow('accessibility')}>Allow</Button>} />
+        {mac ? <>
+          <Row icon={<Monitor size={16} strokeWidth={1.75} />} title="Screen Recording" detail="Lets agents take screenshots"
+            end={status?.permissions.screenRecording ? <Done>Allowed</Done> : <Button size="sm" variant="ghost" onClick={() => void allow('screen_recording')}>Allow</Button>} />
+          <Row icon={<MousePointerClick size={16} strokeWidth={1.75} />} title="Accessibility" detail="Lets agents click and type, always asking first"
+            end={status?.permissions.accessibility ? <Done>Allowed</Done> : <Button size="sm" variant="ghost" onClick={() => void allow('accessibility')}>Allow</Button>} />
+        </> : null}
         <Row icon={<Laptop size={16} strokeWidth={1.75} />} title="Keep available when Overlay is closed" detail="Agents can still reach this computer while it’s awake"
           end={<Switch checked={keep} onCheckedChange={setKeep} aria-label="Keep available when Overlay is closed" />} />
       </List>

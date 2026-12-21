@@ -114,8 +114,8 @@ import type { OverlayToolsOptions } from './types'
 
 /** Optional on every computer tool: run on the cloud Computer or on the user's own connected Mac. */
 const computerTargetSchema = z.enum(['cloud', 'local']).optional().describe(
-  'Where to run: "local" is the user\'s own Mac (their files, apps and signed-in browser), "cloud" is the cloud Computer. '
-  + 'Omit to use the default for this conversation. Use "local" when the user asks for their Mac or their own files.',
+  'Where to run: "local" is the user\'s own computer (their files, apps and signed-in browser; on Windows, commands run in Windows PowerShell 5.1), "cloud" is the cloud Computer. '
+  + 'Omit to use the default for this conversation. Use "local" when the user asks for their own computer or their own files.',
 )
 function withoutTarget<T extends { target?: unknown }>(input: T): Omit<T, 'target'> {
   const { target: _target, ...rest } = input

@@ -16,8 +16,10 @@ import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { threadProjectInstructions } from './project-instructions'
 import { ConvexThreadWorkRepository, type FolderCopyRecord, type ThreadWorkRepository } from './ConvexThreadWorkRepository'
+import { isFullLocalPath, joinLocalPath, localPathName, trimLocalPath } from '@/shared/agents/local-paths'
+import { isLocalHostSandboxInstance } from '@/server/computers/local/LocalHostSandboxInstance'
 import {
-  copyFolderIn, createOverlayFile, isCompleteListing, listingScript, parseListing, planFolderCopy, quote, readOverlayFile,
+  copyFolderIn, createOverlayFile, isCompleteListing, listingScript, makeFoldersScript, newFolderScript, parseListing, planFolderCopy, quote, readOverlayFile,
   saveFolderBack, sha256Hex, type FolderFiles, type FolderSaveSummary, type WorkMachine,
 } from './folder-copy'
 
@@ -56,6 +58,7 @@ async function machineFor(run: Pick<ThreadRun, 'actorUserId' | 'workspaceId' | '
   }, { target: computer.kind === 'mac' ? 'local' : 'cloud', toolName: 'folder_copy' })
   if (!resolved.ok) return { ok: false, error: resolved.error }
   let base: string | null = null
+  let windows = false
   let approvedRoots: string[] = []
   if (computer.kind === 'mac') {
     const mac = await getOverlayServerContext().localComputerService.findForUser({
@@ -63,8 +66,9 @@ async function machineFor(run: Pick<ThreadRun, 'actorUserId' | 'workspaceId' | '
     })
     if (!mac) return { ok: false, error: 'The computer this thread runs on is offline.' }
     const home = mac.capability.homeDirectory
+    windows = mac.capability.os === 'win32'
     base = localWorkBase(mac.roots?.[0], home)
-    approvedRoots = (mac.roots ?? [home]).map(root => root.replace(/^~(?=\/|$)/, home))
+    approvedRoots = (mac.roots ?? [home]).map(root => root.replace(/^~(?=[\\/]|$)/, () => home))
   }
   return {
     ok: true,
@@ -76,8 +80,11 @@ async function machineFor(run: Pick<ThreadRun, 'actorUserId' | 'workspaceId' | '
         target: computer.kind === 'mac' ? 'mac' : 'cloud',
         ...(computer.kind === 'mac' ? { environmentId: computer.environmentId } : {}),
         base: root,
+        ...(windows ? { windows } : {}),
         ...(computer.kind === 'mac' ? MAC_LIMITS : CLOUD_LIMITS),
-        run: async (script, cwd) => await (await instance.runCommand({
+        run: async (script, cwd) => isLocalHostSandboxInstance(instance) && windows
+          ? await instance.exec({ command: script, ...(cwd ? { cwd } : {}), timeoutMs: 280_000 })
+          : await (await instance.runCommand({
           command: 'sh', args: ['-c', script], ...(cwd ? { cwd } : {}), timeoutMs: 280_000,
         })).wait(),
         write: async (files) => await instance.writeFiles(files),
@@ -107,7 +114,7 @@ export function directoryNames(folders: ThreadFolder[]): Map<string, string> {
 export function folderLocation(folder: ThreadFolder, computer: ThreadComputer, names: Map<string, string>, macBase?: string): string {
   if (folder.source === 'mac') return folder.path
   const name = names.get(folder.source === 'overlay' ? folder.fileId : folder.repository) ?? folderLabel(folder)
-  if (computer.kind === 'mac') return `${macBase ?? `~/${MAC_WORK_FOLDER}`}/${name}`
+  if (computer.kind === 'mac') return joinLocalPath(macBase ?? `~/${MAC_WORK_FOLDER}`, name)
   return `${CLOUD_WORK_ROOT}/${name}`
 }
 
@@ -322,17 +329,17 @@ export async function copyMacFolderToFiles(args: {
   path: string
   scope: 'personal' | 'workspace'
 }, dependencies = defaults()): Promise<{ folderId: string; copied: number; skipped: string[]; manifest: FolderMirrorManifest }> {
-  const path = args.path.replace(/\/+$/, '')
-  if (!path.startsWith('/') || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
+  const path = trimLocalPath(args.path)
+  if (!isFullLocalPath(path) || path === '/' || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
   const access = await machineFor({ actorUserId: args.userId, workspaceId: args.workspaceId, agentId: '' }, { kind: 'mac', environmentId: args.environmentId })
   // The tool-facing reason is written for the agent; people get plain words.
   if (!access.ok) throw new ThreadWorkError('mac_unavailable', 'That computer is offline. Open Overlay on it and try again.')
   return await access.operate(async (machine) => {
-    const listed = await machine.run(listingScript(), path)
+    const listed = await machine.run(listingScript(machine.windows), path)
     if (listed.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'That folder couldn’t be read on the computer. Check that it is one of its folders in Settings → Desktop.')
     if (!isCompleteListing(listed)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
     const listing = [...parseListing(listed.stdout).entries()].filter(([relative]) => !isExcludedWorkPath(relative))
-    const name = workDirectoryName(path.slice(path.lastIndexOf('/') + 1))
+    const name = workDirectoryName(localPathName(path))
     const run = { userId: args.userId, workspaceId: args.workspaceId }
     const root = await dependencies.files.createFile({ body: { name, type: 'folder', kind: 'folder', scope: args.scope }, ...run })
     const folderIds = new Map<string, string>([['', String(root.id)]])
@@ -388,8 +395,8 @@ export async function mirrorMacFolderToFiles(args: {
   if (!args.folderId) {
     return { ...await copyMacFolderToFiles({ ...args, scope: 'personal' }, dependencies), removed: 0 }
   }
-  const path = args.path.replace(/\/+$/, '')
-  if (!path.startsWith('/') || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
+  const path = trimLocalPath(args.path)
+  if (!isFullLocalPath(path) || path === '/' || path.length > 1024) throw new ThreadWorkError('invalid_path', 'Choose a folder by its full path.')
   const subtree = await dependencies.repository.subtree({ userId: args.userId, workspaceId: args.workspaceId, folderId: args.folderId })
     .catch((_error: unknown) => null)
   // The mirrored folder was deleted in Overlay Files: start a new one.
@@ -416,7 +423,7 @@ export async function mirrorMacFolderToFiles(args: {
     if (rows.get(entry.fileId)?.type === 'file') manifest[relative] = entry
   }
   return await access.operate(async (machine) => {
-    const listed = await machine.run(listingScript(), path)
+    const listed = await machine.run(listingScript(machine.windows), path)
     if (listed.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'That folder couldn’t be read on the computer. Check that it is one of its folders in Settings → Desktop.')
     if (!isCompleteListing(listed)) throw new ThreadWorkError('folder_too_large', 'That folder has too many files to copy at once. Choose a smaller folder.')
     const listing = new Map([...parseListing(listed.stdout).entries()].filter(([relative]) => !isExcludedWorkPath(relative)))
@@ -482,15 +489,15 @@ export async function copyFilesFolderToMac(args: {
   const run = { userId: args.userId, workspaceId: args.workspaceId, agentRunId: '', conversationId: '', agentId: '' }
   return await access.operate(async (machine) => {
     const plan = planFolderCopy(subtree.rows, subtree.folder.id, machine)
-    const wanted = `${machine.base}/${workDirectoryName(subtree.folder.name)}`
+    const wanted = joinLocalPath(machine.base, workDirectoryName(subtree.folder.name))
     // Never write over a folder the person already has: pick the first free name.
-    const named = await machine.run(`d=${quote(wanted)}; n=1; while [ -e "$d" ]; do n=$((n+1)); d=${quote(wanted)}" $n"; done; mkdir -p -- "$d" && printf '%s' "$d"`)
+    const named = await machine.run(newFolderScript(wanted, machine.windows))
     const root = named.stdout.trim()
     if (named.exitCode !== 0 || !root.startsWith(machine.base)) {
       throw new ThreadWorkError('folder_unavailable', 'Couldn’t make the folder on the computer.')
     }
     if (plan.folders.length) {
-      const made = await machine.run(`mkdir -p -- ${plan.folders.map(folder => quote(`${root}/${folder.path}`)).join(' ')}`)
+      const made = await machine.run(makeFoldersScript(plan.folders.map(folder => joinLocalPath(root, folder.path)), machine.windows))
       if (made.exitCode !== 0) throw new ThreadWorkError('folder_unavailable', 'Couldn’t make the folder on the computer.')
     }
     const manifest: FolderMirrorManifest = {}
@@ -498,7 +505,7 @@ export async function copyFilesFolderToMac(args: {
     for (const file of plan.files) {
       const contents = await readOverlayFile(dependencies.files, run, file).catch((_error: unknown) => null)
       if (!contents) { skipped.push(file.path); continue }
-      await machine.write([{ path: `${root}/${file.path}`, contents }])
+      await machine.write([{ path: joinLocalPath(root, file.path), contents }])
       manifest[file.path] = { sha256: sha256Hex(contents), fileId: file.fileId }
     }
     return { path: root, folderId: subtree.folder.id, name: subtree.folder.name, copied: Object.keys(manifest).length, skipped, manifest }

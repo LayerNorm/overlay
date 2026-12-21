@@ -236,7 +236,7 @@ function failure(error: unknown): LocalToolOutcome {
     } }
   }
   const code = (error as NodeJS.ErrnoException | undefined)?.code
-  if (code === 'EACCES' || code === 'EPERM') return { ok: false, error: { code: 'permission_denied', message: 'macOS denied access to that path.' } }
+  if (code === 'EACCES' || code === 'EPERM') return { ok: false, error: { code: 'permission_denied', message: 'This computer denied access to that path.' } }
   if (code === 'ENOENT') return { ok: false, error: { code: 'not_found', message: 'That path does not exist.' } }
   return { ok: false, error: { code: 'local_tool_failed', message: 'The action failed on this computer.' } }
 }

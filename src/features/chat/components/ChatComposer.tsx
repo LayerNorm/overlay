@@ -8,7 +8,7 @@ import {
   Globe2,
   Image as ImageIcon,
   ImagePlay,
-  ListEnd,
+  ArrowUp,
   MousePointerClick,
   Video,
   X,
@@ -179,8 +179,8 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
       event.preventDefault()
       if (props.queue?.running) {
         if (!props.hasComposerText) return
-        if (event.metaKey || event.ctrlKey) props.queue.onSteerDraft()
-        else props.queue.onQueueDraft()
+        if (event.metaKey || event.ctrlKey) props.queue.onQueueDraft()
+        else props.queue.onSteerDraft()
         return
       }
       if (!props.isSendBlocked && props.hasComposerText) void props.onSend()
@@ -290,10 +290,10 @@ function ComposerSend(props: ComposerViewProps & { disabledSend: boolean }) {
       {props.queue?.running && props.hasComposerText ? (
         <>
           {/* Inside the box, beside the button, so typing during a reply never changes the composer's height. */}
-          <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ queue · {steerShortcutLabel()}↵ steer</span>
-          <DelayedTooltip label={`Queue (↵) · steer now (${steerShortcutLabel()}↵)`} side="top">
-          <Button variant="primary" size="icon" type="button" aria-label="Queue message" className="size-8 shrink-0 rounded-[10px]" onClick={props.queue.onQueueDraft}>
-            <ListEnd size={17} strokeWidth={2} />
+          <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ steer · {steerShortcutLabel()}↵ queue</span>
+          <DelayedTooltip label={`Steer now (↵) · queue (${steerShortcutLabel()}↵)`} side="top">
+          <Button variant="primary" size="icon" type="button" aria-label="Steer" className="size-8 shrink-0 rounded-[10px]" onClick={props.queue.onSteerDraft}>
+            <ArrowUp size={17} strokeWidth={2} />
           </Button>
           </DelayedTooltip>
         </>

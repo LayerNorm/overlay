@@ -4,11 +4,6 @@ name: Desktop app
 # app, the shared desktop bridge contract or this workflow changes.
 on:
   workflow_dispatch:
-    inputs:
-      local_transcription:
-        description: Run the pinned local-model transcription smoke
-        type: boolean
-        default: false
   pull_request:
     paths:
       - apps/desktop/**
@@ -87,7 +82,7 @@ jobs:
           bun run build
 
       - name: Exercise the sandboxed Electron bridge
-        run: bunx playwright test e2e/bridge.e2e.ts e2e/migration.e2e.ts e2e/recorder.e2e.ts
+        run: bunx playwright test e2e/bridge.e2e.ts e2e/migration.e2e.ts
 
       - name: Package an unsigned Apple Silicon app
         env:
@@ -119,31 +114,3 @@ jobs:
           path: apps/desktop/test-results/
           retention-days: 7
           if-no-files-found: ignore
-
-  local-transcription:
-    name: Desktop local-model transcription smoke
-    # Actual Core ML acceptance uses the current macOS generation; the ordinary
-    # lane stays on the older supported image. Runs only when requested.
-    if: ${{ inputs.local_transcription == true }}
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - name: Checkout without persisted credentials
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            /*
-            !/internal/plans/**/*.html
-          sparse-checkout-cone-mode: false
-
-      - name: Install the workspace
-        uses: ./.github/actions/ci-dependencies
-        with:
-          node-version: 22
-          lifecycle-scripts: 'true'
-
-      - name: Build and transcribe synthetic speech with a pinned local model
-        run: |
-          bun run build
-          bunx playwright test e2e/transcription.e2e.ts

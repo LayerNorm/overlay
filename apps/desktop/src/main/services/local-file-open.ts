@@ -3,7 +3,7 @@ import { extname } from 'node:path'
 
 /**
  * Files a reply's link may open in their own app. They are media and documents that only show content. Anything else
- * (programs, scripts, installers, app bundles, web pages, Office files with macros) is shown in Finder instead, so a link
+ * (programs, scripts, installers, app bundles, web pages, Office files with macros) is shown in its folder instead, so a link
  * the agent wrote can never run a program, even when something it read told it to.
  */
 const OPENABLE_EXTENSIONS = new Set([
@@ -30,6 +30,8 @@ export async function openLocalFile(
   path: string,
   shell: { openPath(path: string): Promise<string>; showItemInFolder(path: string): void },
 ): Promise<{ shown: 'opened' | 'revealed' }> {
+  // Asking Windows for a file on another computer sends it the person's sign-in.
+  if (/^[\\/]{2}/.test(path)) throw new Error('Files on another computer can’t be opened from a reply.')
   let real: string
   try {
     real = await realpath(path)

@@ -23,7 +23,6 @@ const SETTINGS_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   computers: ['computer', 'desktop', 'machine', 'cloud computer'],
   archived: ['archived chats', 'archive', 'restore'],
   contact: ['support', 'help', 'feedback', 'email us'],
-  transcription: ['voice', 'dictation', 'microphone', 'speech'],
   assistant: ['pill', 'overlay pill', 'assistant'],
 }
 

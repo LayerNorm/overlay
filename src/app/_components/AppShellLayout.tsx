@@ -30,6 +30,7 @@ import { WorkspaceScopedContentBoundary } from '@/features/workspaces/components
 import { AppBreadcrumbProvider } from '@/components/layout/AppBreadcrumbProvider'
 import { SettingsDialogHost } from '@/app/_components/settings/SettingsDialog'
 import { CollaborationRealtimeProvider } from '@/features/chat/components/collaboration/CollaborationRealtimeProvider'
+import { NeedsYouBoundary, NeedsYouHost } from '@/features/attention/NeedsYouHost'
 import { PersonalChatProvider } from '@/components/providers/PersonalChatProvider'
 
 /**
@@ -119,6 +120,7 @@ async function AppShellContent({
                 <CollaborationRealtimeProvider>
                   <AuthorizationProvider authorization={authorization}>
                     <BackgroundPollManager />
+                    <NeedsYouBoundary><NeedsYouHost /></NeedsYouBoundary>
                     <GuestGateProvider suppressPrompts={suppressGuestPrompts}>
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={<AppMainFallback />}>

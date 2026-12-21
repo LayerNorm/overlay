@@ -22,6 +22,13 @@ const MAC_BROWSERS = [
 ]
 const LINUX_BROWSERS = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser']
 
+/** Edge comes with Windows, so a Windows computer always has one of these. */
+function windowsBrowsers(environment: NodeJS.ProcessEnv = process.env): string[] {
+  const folders = [environment.ProgramFiles, environment['ProgramFiles(x86)'], environment.LOCALAPPDATA].filter((folder): folder is string => Boolean(folder))
+  return ['Google\\Chrome\\Application\\chrome.exe', 'BraveSoftware\\Brave-Browser\\Application\\brave.exe', 'Microsoft\\Edge\\Application\\msedge.exe']
+    .flatMap(program => folders.map(folder => join(folder, program)))
+}
+
 type Target = { id: string; type: string; url: string; title: string; webSocketDebuggerUrl?: string }
 
 export class CdpConnection implements DebugConnection {
@@ -150,7 +157,7 @@ export class LocalBrowser {
   }
 
   static async findBinary(): Promise<string | null> {
-    for (const path of process.platform === 'darwin' ? MAC_BROWSERS : LINUX_BROWSERS) {
+    for (const path of process.platform === 'darwin' ? MAC_BROWSERS : process.platform === 'win32' ? windowsBrowsers() : LINUX_BROWSERS) {
       try { await access(path, constants.X_OK); return path } catch (_error) { /* next */ }
     }
     return null

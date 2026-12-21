@@ -1,13 +1,17 @@
 import type { Capability, Method } from '@overlay/desktop-bridge'
 
-// The first Windows and Linux builds use the cloud workspace. Do not expose
-// a Mac-only operation via IPC just because the UI normally hides it.
-const cloudCapabilities = new Set<Capability>(['auth', 'authSignUp', 'window', 'notifications', 'diagnostics'])
+/**
+ * What only the Mac app has: the floating window, screenshots, and the Chrome extension's link to threads on this
+ * computer. The page hides them elsewhere, and their IPC methods are refused too.
+ */
+const macOnly = new Set<Capability>(['attention', 'capture', 'chromeLocal'])
+
 export function supportsCapability(platform: NodeJS.Platform, capability: Capability): boolean {
-  return platform === 'darwin' || cloudCapabilities.has(capability)
+  return platform === 'darwin' || !macOnly.has(capability)
 }
 
 export function supportsMethod(platform: NodeJS.Platform, method: Method): boolean {
-  return platform === 'darwin' || method === 'handshake' ||
-    cloudCapabilities.has(method.split('.')[0] as Capability)
+  if (platform === 'darwin') return true
+  // Screen Recording and Accessibility are macOS permissions.
+  return method !== 'localComputer.requestPermission' && !macOnly.has(method.split('.')[0] as Capability)
 }

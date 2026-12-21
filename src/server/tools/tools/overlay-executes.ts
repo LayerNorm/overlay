@@ -1126,9 +1126,9 @@ const LOCAL_TARGET_UNAVAILABLE =
   "The user's computer is not connected to Overlay right now. Do not retry with target \"local\". "
   + 'Ask the user to open the Overlay desktop app on their computer (Settings → Desktop → This computer), or use the cloud Computer.'
 
-const TURN_ON_THIS_COMPUTER = 'In the Overlay desktop app on that Mac, open Settings → Desktop → This computer and turn on '
+const TURN_ON_THIS_COMPUTER = 'In the Overlay desktop app on that computer, open Settings → Desktop → This computer and turn on '
   + '"Let agents run threads on this computer". That one switch also keeps it on after the app restarts.'
-const CLOUD_PANEL_NOTE = "The Computer panel in Overlay shows the cloud Computer, a separate machine; it is not the user's Mac "
+const CLOUD_PANEL_NOTE = "The Computer panel in Overlay shows the cloud Computer, a separate machine; it is not the user's own computer "
   + "and does not have the user's own browser profile."
 
 export function timeAgo(then: number, now: number): string {
@@ -1144,11 +1144,11 @@ export function localComputerUnavailableMessage(reason: LocalComputerUnavailable
   const noRetry = 'Do not retry with target "local".'
   switch (reason.kind) {
     case 'offline':
-      return `The user's Mac "${reason.name}" is offline: it last checked in with Overlay ${reason.lastSeenAt ? timeAgo(reason.lastSeenAt, now) : 'never'}. `
+      return `The user's computer "${reason.name}" is offline: it last checked in with Overlay ${reason.lastSeenAt ? timeAgo(reason.lastSeenAt, now) : 'never'}. `
         + 'The Overlay desktop app can be open while this computer is turned off, which happens after the app restarts or signs out '
         + `unless "Let agents run threads on this computer" is on. ${noRetry} Tell the user: ${TURN_ON_THIS_COMPUTER} ${CLOUD_PANEL_NOTE}`
     case 'computer_control_off':
-      return `The user's Mac "${reason.name}" is connected to Overlay, but computer control is turned off on it. ${noRetry} `
+      return `The user's computer "${reason.name}" is connected to Overlay, but computer control is turned off on it. ${noRetry} `
         + `Tell the user: ${TURN_ON_THIS_COMPUTER} ${CLOUD_PANEL_NOTE}`
     case 'paused':
       return `The user turned off "${reason.name}" in Settings → Computers, so no agent may use it. ${noRetry} `

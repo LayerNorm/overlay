@@ -1,45 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MoreHorizontal } from "lucide-react";
-import {
-  Button,
-  FloatingMenu,
-  MenuItem,
-} from "@overlay/ui/primitives";
+import { Button } from "@overlay/ui/primitives";
 import { SettingsGroup, SettingsToggle } from "@overlay/modules-react/settings";
-import {
-  DesktopDictationSettings,
-  useLiveDictationStatus,
-} from "./DesktopDictationSettings";
-import {
-  DesktopRow,
-  DesktopSection,
-  ShortcutRecorder,
-} from "./DesktopSettingsParts";
+import { DesktopRow, DesktopSection } from "./DesktopSettingsParts";
 import { DesktopLocalComputerSettings } from "./DesktopLocalComputerSettings";
 import { DesktopModelKeysSettings } from "./DesktopModelKeysSettings";
 import { DesktopLocalMcpSettings } from "./DesktopLocalMcpSettings";
 import { useDesktopBridge } from "@/components/desktop/DesktopProvider";
-import type {
-  DesktopBridge,
-  Input as BridgeInput,
-  Model,
-  TranscriptionStatus,
-  UpdateStatus,
-} from "@overlay/desktop-bridge";
-
-type HotkeyId = BridgeInput<"hotkeys.set">["id"];
-type Run = (action: () => Promise<unknown>) => Promise<void>;
+import type { UpdateStatus } from "@overlay/desktop-bridge";
 
 export function DesktopSettings() {
   const desktop = useDesktopBridge();
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
-  const [transcription, setTranscription] =
-    useState<TranscriptionStatus | null>(null);
-  const [devices, setDevices] = useState<{ id: string; label: string }[]>([]);
-  const [models, setModels] = useState<Model[]>([]);
-  const [keys, setKeys] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [diagnostics, setDiagnostics] = useState(false);
@@ -62,18 +35,6 @@ export function DesktopSettings() {
             setUpdate(status);
         }),
       );
-    if (info.capabilities.includes("hotkeys"))
-      tasks.push(bridge.call("hotkeys.list", undefined).then(setKeys));
-    if (info.capabilities.includes("transcription"))
-      tasks.push(
-        bridge.call("transcription.status", undefined).then(setTranscription),
-        bridge.call("transcription.listModels", undefined).then(setModels),
-        // Older installed shells do not expose device selection.
-        bridge
-          .call("transcription.listDevices", undefined)
-          .then(setDevices)
-          .catch(() => {}),
-      );
     await Promise.all(tasks);
   }, [desktop]);
   useEffect(() => {
@@ -95,8 +56,7 @@ export function DesktopSettings() {
       offUpdate?.();
     };
   }, [desktop, refresh]);
-  useLiveDictationStatus(desktop, setTranscription, setDevices);
-  const run: Run = async (action) => {
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
     try {
@@ -115,66 +75,12 @@ export function DesktopSettings() {
   const mac = info.platform === "darwin";
   const can = (capability: (typeof info.capabilities)[number]) =>
     info.capabilities.includes(capability);
-  const shortcut = (id: HotkeyId, label: string) =>
-    can("hotkeys") ? (
-      <ShortcutRecorder
-        label={label}
-        accelerator={keys[id]}
-        mac={mac}
-        disabled={busy}
-        onChange={(accelerator) =>
-          void run(() => bridge.call("hotkeys.set", { id, accelerator }))
-        }
-        onReset={() => void run(() => bridge.call("hotkeys.reset", { id }))}
-      />
-    ) : null;
   return (
     <div className="flex flex-col gap-8">
       {error ? (
         <p role="alert" className="px-1 text-sm text-red-500">
           {error}
         </p>
-      ) : null}
-      {can("transcription") ? (
-        <DesktopDictationSettings
-          bridge={bridge}
-          models={models}
-          devices={devices}
-          transcription={transcription}
-          busy={busy}
-          shortcut={shortcut("dictation", "Dictation")}
-          run={run}
-        />
-      ) : null}
-      {can("panels") ? (
-        <DesktopSection
-          title="Floating panels"
-          description="Keep chat or notes over your other apps."
-        >
-          <SettingsGroup>
-            {(["chat", "notes"] as const).map((kind) => (
-              <DesktopRow
-                key={kind}
-                title={kind === "chat" ? "Chat" : "Notes"}
-                control={
-                  <>
-                    {shortcut(kind, kind === "chat" ? "Chat" : "Notes")}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        void run(() => bridge.call("panels.toggle", { kind }))
-                      }
-                    >
-                      Open
-                    </Button>
-                    <PanelMenu bridge={bridge} kind={kind} run={run} />
-                  </>
-                }
-              />
-            ))}
-          </SettingsGroup>
-        </DesktopSection>
       ) : null}
       {can("localComputer") && can("agentHost") ? (
         <DesktopLocalComputerSettings bridge={bridge} />
@@ -216,7 +122,7 @@ export function DesktopSettings() {
           {can("notifications") ? (
             <DesktopRow
               title="Notifications"
-              description="If nothing appears, allow Overlay in System Settings → Notifications."
+              description="If nothing appears, allow Overlay notifications in your computer’s system settings."
               control={
                 <Button
                   variant="secondary"
@@ -275,46 +181,6 @@ export function DesktopSettings() {
         </SettingsGroup>
       </DesktopSection>
     </div>
-  );
-}
-
-function PanelMenu({
-  bridge,
-  kind,
-  run,
-}: {
-  bridge: DesktopBridge;
-  kind: "chat" | "notes";
-  run: Run;
-}) {
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
-  const dock = (edge: "right" | "none") => {
-    setOpen(false);
-    void run(() => bridge.call("panels.setDocked", { kind, edge }));
-  };
-  return (
-    <FloatingMenu
-      kind="menu"
-      align="end"
-      anchorRef={anchor}
-      open={open}
-      onOpenChange={setOpen}
-      className="w-44"
-      trigger={
-        <Button
-          ref={anchor}
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`${kind === "chat" ? "Chat" : "Notes"} panel position`}
-        >
-          <MoreHorizontal strokeWidth={1.75} />
-        </Button>
-      }
-    >
-      <MenuItem onClick={() => dock("right")}>Dock to right edge</MenuItem>
-      <MenuItem onClick={() => dock("none")}>Float freely</MenuItem>
-    </FloatingMenu>
   );
 }
 

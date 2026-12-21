@@ -1,5 +1,6 @@
 'use client'
 
+import { localPathName } from '@/shared/agents/local-paths'
 import { useState } from 'react'
 import { Cloud, CloudOff } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@overlay/ui/primitives'
@@ -93,7 +94,7 @@ function SyncChoiceDialog({ open, folder, canUploadFolder, onCancel, onChoose }:
 }) {
   const [picked, setChoice] = useState<SyncChoice>('folder')
   const choice: SyncChoice = canUploadFolder ? picked : 'thread'
-  const name = folder.split('/').filter(Boolean).at(-1) ?? folder
+  const name = localPathName(folder)
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
       <DialogContent className="max-w-[440px] gap-3">

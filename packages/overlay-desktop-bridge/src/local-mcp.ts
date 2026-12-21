@@ -20,23 +20,25 @@ export type LocalMcpServer = {
 
 /**
  * Splits a command line typed in Settings → Desktop into the program and its arguments, honouring single and double quotes and
- * backslash escapes. No shell runs it: `$VAR`, globs and pipes are passed as written.
+ * backslash escapes. No shell runs it: `$VAR`, globs and pipes are passed as written. On Windows a backslash separates
+ * folders, so it only escapes a double quote.
  */
-export function splitCommandLine(line: string): string[] {
+export function splitCommandLine(line: string, windows = false): string[] {
   const words: string[] = []
   let current = ''
   let quote: '"' | '\'' | null = null
   let started = false
+  const escapes = (index: number) => line[index] === '\\' && index + 1 < line.length && (!windows || line[index + 1] === '"')
   for (let index = 0; index < line.length; index++) {
     const char = line[index]!
     if (quote) {
       if (char === quote) quote = null
-      else if (char === '\\' && quote === '"' && index + 1 < line.length) current += line[++index]
+      else if (quote === '"' && escapes(index)) current += line[++index]
       else current += char
     } else if (char === '"' || char === '\'') {
       quote = char
       started = true
-    } else if (char === '\\' && index + 1 < line.length) {
+    } else if (escapes(index)) {
       current += line[++index]
       started = true
     } else if (/\s/.test(char)) {

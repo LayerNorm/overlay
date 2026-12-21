@@ -1,5 +1,6 @@
 'use client'
 
+import { localPathName } from '@/shared/agents/local-paths'
 import { useState } from 'react'
 import { useMutation } from 'convex/react'
 import { Bot, Folder, Globe, Laptop } from 'lucide-react'
@@ -95,7 +96,7 @@ function YourComputerRow({ environment }: { environment: AgentEnvironmentResourc
 }
 
 function foldersLabel(roots: readonly string[]) {
-  const names = roots.map((root) => root.split('/').filter(Boolean).at(-1) ?? root)
+  const names = roots.map((root) => localPathName(root))
   return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 

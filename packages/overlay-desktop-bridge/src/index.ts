@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localMcpEnvName, type LocalMcpServer } from "./local-mcp";
+import { isLocalPath } from "./local-paths";
 import {
   localModelProviders,
   localThreadSchemas,
@@ -10,6 +11,7 @@ import {
 } from "./local-threads";
 
 export * from "./local-threads";
+export { isLocalPath } from "./local-paths";
 export { localMcpEnvName, parseEnvironmentLines, splitCommandLine, type LocalMcpServer } from "./local-mcp";
 
 export const BRIDGE_VERSION = 1 as const;
@@ -18,9 +20,6 @@ export const BRIDGE_EVENT = "overlay-desktop:event";
 export const capabilities = [
   "window",
   "auth",
-  "hotkeys",
-  "panels",
-  "transcription",
   "capture",
   "notifications",
   "agentHost",
@@ -56,25 +55,24 @@ export const capabilities = [
   "threadMoves",
   /**
    * `localFiles.open` opens a file or folder on this computer that a reply links to (`file://`). Folders and media or
-   * document files open in their app; anything else is shown in Finder, so a link can never run a program.
+   * document files open in their app; anything else is shown in its folder, so a link can never run a program.
    */
   "localFiles",
   "updates",
   "diagnostics",
   /** `auth.signIn` takes `signUp`, which opens the browser on the sign-up page instead of sign-in. */
   "authSignUp",
+  /**
+   * The question card floats over every app: `attention.show` opens it without taking focus, `attention.fit` sizes it
+   * to its content, `attention.hide` puts it away and `attention.setCount` shows what still needs the person in the
+   * menu bar. Clicking the count opens the card again and sends `attention.reopen`. `attention.open` opens a thread
+   * or task in the main window, leaving the card where it is.
+   */
+  "attention",
 ] as const;
 export type Capability = (typeof capabilities)[number];
 const empty = z.undefined();
 const id = z.string().trim().min(1).max(200);
-const panel = z.object({ kind: z.enum(["chat", "notes"]) }).strict();
-const modelId = z.enum([
-  "parakeet_v2",
-  "parakeet_v3",
-  "openai_whisper-base",
-  "openai_whisper-small",
-  "openai_whisper-large-v3_turbo",
-]);
 export const methodSchemas = {
   handshake: empty,
   "window.openDataFolder": empty,
@@ -90,52 +88,19 @@ export const methodSchemas = {
     })
     .strict(),
   "localFiles.open": z
-    .object({ path: z.string().min(1).max(4096).refine((value) => value.startsWith("/")) })
+    .object({ path: z.string().min(1).max(4096).refine(isLocalPath) })
     .strict(),
   "window.setBadgeCount": z
     .object({ count: z.number().int().min(0).max(99999) })
     .strict(),
   "auth.signIn": z.object({ force: z.boolean().optional(), signUp: z.boolean().optional() }).strict(),
   "auth.signedOut": empty,
-  "hotkeys.list": empty,
-  "hotkeys.set": z
-    .object({
-      id: z.enum(["dictation", "chat", "notes"]),
-      accelerator: z.string().min(1).max(100),
-    })
-    .strict(),
-  "hotkeys.reset": z
-    .object({ id: z.enum(["dictation", "chat", "notes"]) })
-    .strict(),
-  "panels.show": panel,
-  "panels.hide": panel,
-  "panels.toggle": panel,
-  "panels.setDocked": panel.extend({ edge: z.enum(["left", "right", "none"]) }),
-  "transcription.status": empty,
-  "transcription.start": z
-    .object({
-      target: z.enum(["composer", "system"]),
-      model: z.union([modelId, z.literal("cloud")]),
-    })
-    .strict(),
-  "transcription.stop": empty,
-  "transcription.transcribe": z
-    .object({
-      audio: z
-        .instanceof(Uint8Array)
-        .refine((v) => v.byteLength > 0 && v.byteLength <= 25 * 1024 * 1024),
-      mime: z.enum(["audio/webm", "audio/mp4", "audio/wav"]),
-      model: z.union([modelId, z.literal("cloud")]),
-    })
-    .strict(),
-  "transcription.listModels": empty,
-  "transcription.listDevices": empty,
-  "transcription.downloadModel": z.object({ id: modelId }).strict(),
-  "transcription.configure": z
-    .object({
-      model: z.union([modelId, z.literal("cloud")]),
-      inputDeviceId: z.string().min(1).max(512).optional(),
-    })
+  "attention.show": empty,
+  "attention.hide": empty,
+  "attention.fit": z.object({ height: z.number().int().min(80).max(900) }).strict(),
+  "attention.setCount": z.object({ count: z.number().int().min(0).max(999) }).strict(),
+  "attention.open": z
+    .object({ route: z.string().min(4).max(2048).refine((value) => value.startsWith("/app") && !value.includes("\\")) })
     .strict(),
   "capture.screenshot": z
     .object({ display: z.string().max(100).optional() })
@@ -219,6 +184,7 @@ export type Handshake = {
   bridgeVersion: 1;
   appVersion: string;
   platform: string;
+  /** The floating question card is a "panel"; everything else is the main window. */
   surface?: "main" | "panel";
   capabilities: Capability[];
 };
@@ -282,39 +248,19 @@ export type UpdateStatus = {
   percent?: number;
   message?: string;
 };
-export type TranscriptionStatus = {
-  phase?: string;
-  firstAudioMs?: number;
-  inputDeviceId?: string;
-  recording: boolean;
-  model: string;
-  microphone: string;
-  accessibility: boolean;
-};
-export type Model = { id: string; name: string; downloaded: boolean };
 export type Results = LocalThreadResults & {
   handshake: Handshake;
   "window.openDataFolder": void;
   "window.openExternal": void;
   "localFiles.open": { shown: "opened" | "revealed" };
   "window.setBadgeCount": void;
+  "attention.show": void;
+  "attention.hide": void;
+  "attention.fit": void;
+  "attention.setCount": void;
+  "attention.open": void;
   "auth.signIn": void;
   "auth.signedOut": void;
-  "hotkeys.list": Record<"dictation" | "chat" | "notes", string>;
-  "hotkeys.set": void;
-  "hotkeys.reset": void;
-  "panels.show": void;
-  "panels.hide": void;
-  "panels.toggle": void;
-  "panels.setDocked": void;
-  "transcription.status": TranscriptionStatus;
-  "transcription.start": void;
-  "transcription.stop": void;
-  "transcription.transcribe": { text: string };
-  "transcription.listModels": Model[];
-  "transcription.listDevices": { id: string; label: string }[];
-  "transcription.downloadModel": void;
-  "transcription.configure": void;
   "capture.screenshot": { dataUrl: string; name: string };
   "notifications.show": void;
   "agentHost.status": HostStatus;
@@ -341,12 +287,10 @@ export type Results = LocalThreadResults & {
 export type Events = LocalThreadEvents & {
   "window.focus": boolean;
   "notifications.click": string;
+  /** The person opened the question card from the menu bar: show everything again, closed cards included. */
+  "attention.reopen": undefined;
   "agentHost.status": HostStatus;
   "updates.status": UpdateStatus;
-  "transcription.start": { target: "composer" | "system"; model: string };
-  "transcription.stop": undefined;
-  "transcription.cancel": undefined;
-  "transcription.final": { text: string };
 };
 export interface DesktopBridge {
   handshake(): Promise<Handshake>;

@@ -125,8 +125,10 @@ submission. Opening the menu must not change the composer height.
 
 While an agent reply in the main transcript is pending or generating, the room
 composer shows Stop and supports queue and steer (see "Queue and steer while a
-response runs" in `interface-design.md`). Steering stops each generating
-reply, including one that appears after the request, then sends the message.
+response runs" in `interface-design.md`). Stop stops each generating
+reply, including one that appears after the request. Steering stops every run the
+person started in the thread, waits for that stop, then sends at once, so the
+message never waits in the queue.
 Side-thread replies do not count as running for the main composer.
 
 For This computer, the sidebar combines the desktop running list with cloud activity in the page. The local

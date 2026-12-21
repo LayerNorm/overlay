@@ -32,7 +32,7 @@
     --shell-guide: #3f3f46;
   }
 
-  [data-app-shell]:has([data-double-sidebar]) .app-main:not([data-desktop-panel]) {
+  [data-app-shell]:has([data-double-sidebar]) .app-main {
     --background: var(--shell-panel);
     border: 1px solid var(--shell-outline);
     border-radius: 12px;
@@ -52,14 +52,14 @@
     padding-bottom: 8px;
   }
 
-  [data-app-shell]:has([data-double-sidebar]) .app-main:not([data-desktop-panel]):has([data-slot='app-screen-shell']) {
+  [data-app-shell]:has([data-double-sidebar]) .app-main:has([data-slot='app-screen-shell']) {
     border: 0;
     border-radius: 0;
     background: var(--shell-chrome);
   }
 
   /* Only the outer screen owns the frame; embedded editors keep their own layout. */
-  [data-app-shell]:has([data-double-sidebar]) .app-main:not([data-desktop-panel]) [data-slot='app-screen-shell']:not([data-slot='app-screen-shell'] [data-slot='app-screen-shell']) {
+  [data-app-shell]:has([data-double-sidebar]) .app-main [data-slot='app-screen-shell']:not([data-slot='app-screen-shell'] [data-slot='app-screen-shell']) {
     background: transparent;
 
     > [data-slot='app-screen-layout'] > [data-slot='app-screen-main'] {
@@ -218,7 +218,7 @@
 :is(.agent-thread-status, .agent-activity-count)[data-status='failed'] { color: var(--danger); }
 
 @media (min-width: 1024px) {
-  [data-app-shell]:has([data-double-sidebar]) .app-main:not([data-desktop-panel]) [data-slot='app-screen-shell']:not([data-slot='app-screen-shell'] [data-slot='app-screen-shell']) > [data-slot='app-screen-layout'] > [data-slot='app-screen-right-panel'][data-mode='docked'] {
+  [data-app-shell]:has([data-double-sidebar]) .app-main [data-slot='app-screen-shell']:not([data-slot='app-screen-shell'] [data-slot='app-screen-shell']) > [data-slot='app-screen-layout'] > [data-slot='app-screen-right-panel'][data-mode='docked'] {
     margin-left: 8px;
 
     &[aria-hidden='true'] {
@@ -231,8 +231,4 @@
 .context-sidebar-toggle {
   margin-right: 8px;
   align-self: center;
-}
-
-html:has([data-desktop-panel]) .context-sidebar-toggle {
-  display: none;
 }
