@@ -2,7 +2,7 @@
 
 Desktop and the terminal share private turn access and renewal through `@overlay/desktop-bridge/private-threads-access`. Each supplies its own trusted origin and signed-in transport. Desktop retains its own thread database and browser integration.
 
-Windows x64 and Debian/Ubuntu amd64 previews share the hosted workspace, browser sign-in and notifications. Windows uses per-user NSIS installation and Linux uses a DEB with a desktop protocol handler. Linux requires an unlocked secret store. Only the Mac enables local tools, private threads, setup import, local MCP servers and automatic updates: `platform-support.ts` allows the previews only cloud capabilities, their installers don't bundle the Agent Host, and the updater feed is Mac-only. Keep preview installers on a separate prerelease so they never replace the stable Mac updater feed.
+The Windows x64 and Debian/Ubuntu amd64 apps do what the Mac app does, except screen and app control, the floating question window and the Chrome extension's link to private threads (`platform-support.ts`). Windows uses per-user NSIS installation and Linux uses a DEB with a desktop protocol handler. Linux requires an unlocked secret store. Each installer bundles the Agent Host with that system's Node.js (`scripts/build-agent-host-bundle.mjs`; `--from-source` uses this checkout's host, for trying changes only). `e2e/this-computer.e2e.ts` drives a thread, a local MCP server and an import, and CI runs it against the installed app. Windows builds are unsigned, which only affects the warning on first install; updates are checked by their SHA-512 from the release's feed. Previews up to `0.13.1-preview.1` have updates off, so people on one install the next version by hand once.
 
 The desktop loads the current server's `/app` in an Electron window, which opens the first page in the person's sidebar, or Agents (apps up to 0.7.1 open `/app/work`).
 Web owns routes, chat/agent execution, uploads, billing and authentication. Native
@@ -88,7 +88,7 @@ non-draggable.
 
 Settings → Desktop (Lucide `Laptop` in the settings sidebar) groups its controls into This computer, Model keys,
 MCP servers and About sections.
-This computer (bridge capability `localComputer`, macOS only for now) lets agent threads run on the computer
+This computer (bridge capability `localComputer`) lets agent threads run on the computer
 the app is open on; `internal/develop/thread-folders.md` has the product rules. Connecting takes no code: the web
 app creates an enrollment, starts the embedded host with `agentHost.start({localTools: true})` and no harness,
 matches the phrase the host printed (`localComputer.status`) to its pending enrollment and approves it for the
@@ -102,7 +102,7 @@ the host's access is this app's permission. The switch (`localComputer.setKeepAv
 local-tools host from its `config.json` at launch once the session is verified; sign-out turns it off and stops
 the host. Unpackaged builds may set `OVERLAY_DESKTOP_DEV_HOST_PACKAGE` to a packed host tarball for QA; packaged
 builds always use the pin.
-Private threads (bridge capability `localThreads`, macOS only for now) run a thread's agent on this computer with
+Private threads (bridge capability `localThreads`) run a thread's agent on this computer with
 the person's own model keys or, in a paid workspace (bridge capability `modelRelay`), through Overlay's servers on the
 agent's provider connection or Overlay's metered models. The app starts the bundled host as
 `overlay-agent-host private` over Node.js IPC, keeps keys in the keychain, hands the host only what one run needs, and
@@ -206,7 +206,7 @@ Run bridge package tests, web type/lint checks and desktop `bun run test`, `bun 
 build`, `bun run check:no-provider-sdks`, and `bun run test:e2e`. Electron Playwright
 uses throwaway profiles. The macOS `Desktop app` workflow (`.github/workflows/desktop.yml`)
 runs the Electron boundary fixture and unsigned packaging whenever `apps/desktop/**` or the
-bridge package changes; `Desktop release (macOS)` signs, notarizes and publishes
+bridge package changes; `Desktop release` signs and notarizes the Mac app, builds and tests the Windows and Linux installers, and publishes
 `desktop-v<version>` releases to this repository, which the updater reads; heavy compilation and exhaustive tests belong in
 CI when laptop responsiveness is a concern. Run local checks sequentially. Its boundary fixture tests the actual sandboxed preload,
 invalid calls and frame/origin isolation.

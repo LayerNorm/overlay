@@ -383,15 +383,13 @@ merging, including for direct pushes.
   when their inputs change, never single files. It needs a clean pushed HEAD. Docs
   and test-only pushes skip types. An emergency local skip never skips CI.
 
-### Windows and Linux desktop previews
+### Windows and Linux desktop installers
 
-Set the same preview version in both desktop packaging scripts. Run **Desktop preview installers**
-on the reviewed commit. Both native install and browser handoff jobs must pass. Download both
-artifacts from that run and verify each with
-`gh attestation verify FILE --repo LayerNorm/overlay --signer-workflow LayerNorm/overlay/.github/workflows/desktop-preview.yml --source-digest SHA`.
-Generate SHA256SUMS.txt for the EXE and DEB and attach all three files to a prerelease
-at that exact commit with `--prerelease --latest=false`. Document unsigned Windows builds,
-keyring requirements and manual updates. Check the public hashes and the stable Mac feed
-before changing the preview version on the download page.
+`Desktop release` builds them with the Mac app and publishes all three in one `desktop-v<version>` release, only if every
+installer passed its tests. The bundled host comes from npm, so publish the Agent Host first when a release needs new
+host code. To try a commit, run **Desktop Windows and Linux installers** on it: it bundles that commit's host and keeps
+the installers as run artifacts for seven days. Never attach those to a release. Verify an installer with
+`gh attestation verify FILE --repo LayerNorm/overlay --signer-workflow LayerNorm/overlay/.github/workflows/desktop-preview.yml`.
+The download page switches from the old previews to the release's own installers when the latest release has them.
 
 Package suites that build first and use Bun’s test API run under Bun in CI. The runner passes only the files assigned to the current shard.

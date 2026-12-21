@@ -24,12 +24,17 @@ const WINDOWS_LOADER = [
   '. ([ScriptBlock]::Create($overlayText))',
 ].join('; ')
 
-/** UTF-8 both ways, no progress bars in the output, and the exit code of the last command. */
+/** Windows PowerShell writes UTF-16 with `>` and reads files without a byte order mark in an old code page. */
+const WINDOWS_FILE_ENCODING = ['Out-File', 'Set-Content', 'Add-Content', 'Get-Content', 'Export-Csv']
+  .map((name) => `$PSDefaultParameterValues['${name}:Encoding'] = 'utf8'`)
+
+/** UTF-8 both ways and in files, no progress bars in the output, and the exit code of the last command. */
 export function windowsScript(command: string): string {
   return [
     'try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}',
     '$OutputEncoding = New-Object System.Text.UTF8Encoding $false',
     "$ProgressPreference = 'SilentlyContinue'",
+    ...WINDOWS_FILE_ENCODING,
     command,
     'if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }',
   ].join('\n')
@@ -66,6 +71,6 @@ export async function stopWindowsTree(pid: number): Promise<void> {
 /** What agents are told, so they write commands this computer's shell understands. */
 export function shellGuidance(platform: NodeJS.Platform = process.platform): string {
   return platform === 'win32'
-    ? 'Commands run in Windows PowerShell 5.1, not bash or cmd. Join commands with `;` or new lines, because `&&` and `||` don’t work there, and quote paths that have spaces.'
+    ? 'Commands run in Windows PowerShell 5.1, not bash or cmd. Join commands with `;` or new lines, because `&&` and `||` don’t work there, and quote paths that have spaces. Files written by PowerShell start with a byte order mark, so write code and JSON with computer_write_file.'
     : ''
 }

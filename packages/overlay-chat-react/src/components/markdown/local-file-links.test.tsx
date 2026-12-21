@@ -19,6 +19,7 @@ test('a link to a file on this computer keeps its path through the sanitizer', (
 
 test('only file links on this computer count', () => {
   assert.equal(localFilePathFromUrl('file://localhost/tmp/a.png'), '/tmp/a.png')
+  assert.equal(localFilePathFromUrl('file:///C:/Users/me/My%20Work/a.png'), 'C:/Users/me/My Work/a.png')
   assert.equal(localFilePathFromUrl('file://server/share/a.png'), null)
   assert.equal(localFilePathFromUrl('https://example.com/a.png'), null)
   assert.equal(localFilePathFromHref('#overlay-local-file-%2Ftmp%2Fa.png'), '/tmp/a.png')

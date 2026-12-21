@@ -4,9 +4,9 @@ The Overlay web app in a secure Electron shell, plus the parts a browser can't d
 a local Agent Host, private threads, notifications and automatic updates. Every web feature ships to desktop
 through the same app routes; the desktop itself contains no chat or model code.
 
-The stable release supports Apple Silicon Macs. Windows x64 and Debian/Ubuntu amd64 previews support cloud workspaces and notifications. They require manual updates. Windows previews are unsigned and may trigger SmartScreen. Linux sign-in requires an unlocked desktop keyring. Local tools, private threads, setup import, local MCP servers and automatic updates remain Mac-only.
+It runs on Apple Silicon Macs, Windows x64 and Debian/Ubuntu amd64. Threads on this computer, local MCP servers, setup import and automatic updates work on all three; screen and app control is Mac-only. Windows builds are unsigned and may trigger SmartScreen on first install. Linux sign-in requires an unlocked desktop keyring.
 
-Build a preview on the target OS with `bun run build`, then `bun run package:windows` or `bun run package:linux`. The Desktop preview installers workflow installs and tests each package, then attests the binaries.
+Build an installer on the target OS with `bun run build`, `bun run build:agent-host`, then `bun run package:windows` or `bun run package:linux`. The Desktop Windows and Linux installers workflow installs and tests each package, then attests the binaries.
 
 ## Develop
 

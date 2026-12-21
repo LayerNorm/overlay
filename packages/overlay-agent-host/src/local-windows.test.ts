@@ -51,6 +51,17 @@ test('commands keep quotes, new lines and Unicode, and return their exit code', 
   } finally { await f.cleanup() }
 })
 
+test('files written and read by commands are UTF-8', { skip }, async () => {
+  const f = await fixture()
+  try {
+    await writeFile(join(f.root, 'plain.txt'), 'café ✓')
+    const { stdout } = await f.exec("Get-Content plain.txt; 'naïve ✓' > made.txt; Set-Content set.txt 'über'; Add-Content set.txt '✓'")
+    assert.equal(stdout.trim(), 'café ✓')
+    assert.equal((await readFile(join(f.root, 'made.txt'), 'utf8')).trim(), 'naïve ✓')
+    assert.deepEqual((await readFile(join(f.root, 'set.txt'), 'utf8')).trim().split(/\r?\n/), ['über', '✓'])
+  } finally { await f.cleanup() }
+})
+
 test('a timeout ends the command and what it started', { skip }, async () => {
   const f = await fixture()
   try {
