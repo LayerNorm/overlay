@@ -123,6 +123,20 @@ test('event unsubscribe stops delivery and a foreign top frame receives no bridg
   expect(await page.evaluate(() => 'overlayDesktop' in window)).toBe(false)
 })
 
+test('the question card closes when a Mac update quits the app', async () => {
+  test.skip(!isMac, 'Only the Mac updater closes windows before the app says it is quitting.')
+  await page.goto(origin + '/app/work')
+  await page.evaluate(() => window.overlayDesktop.call('attention.show', undefined))
+  const cards = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((win) => win.webContents.getURL().endsWith('/app/attention')).length)
+  await expect.poll(cards).toBe(1)
+  const closeCard = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().endsWith('/app/attention'))?.close())
+  await closeCard()
+  expect(await cards()).toBe(1)
+  await app.evaluate(({ autoUpdater }) => void autoUpdater.emit('before-quit-for-update'))
+  await closeCard()
+  await expect.poll(cards).toBe(0)
+})
+
 test('quitting exits the native app', async () => {
   await page.goto(origin + '/app/work')
   const closed = app.waitForEvent('close', { timeout: 10_000 })

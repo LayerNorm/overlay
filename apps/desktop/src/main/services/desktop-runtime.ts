@@ -1,5 +1,6 @@
 import {
   app,
+  autoUpdater as systemUpdater,
   ipcMain,
   powerMonitor,
   Notification,
@@ -450,6 +451,8 @@ export function registerDesktopRuntime(): void {
   // Native file pages (offline, migration) need no web permissions.
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   session.defaultSession.setPermissionCheckHandler(() => false)
+  // A Mac update closes every window before `before-quit`, and waits for good if one refuses.
+  systemUpdater.on('before-quit-for-update', () => attentionPanel.quitting())
   app.on('before-quit', () => {
     attentionPanel.quitting()
     clearNotifications()
