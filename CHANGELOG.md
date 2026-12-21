@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The Linux installer test waits for its password store to be ready. It could start a second, locked one and hang a desktop release until the time limit.
 - Restart to update works on a Mac after the floating question card has been shown. The card used to refuse to close, so the app stayed on its old version. It ships in Overlay Desktop 0.14.2.
 - Updating Overlay Desktop on Windows installs quietly and opens the app again, instead of opening the setup wizard and waiting for clicks. It ships in Overlay Desktop 0.14.1 and takes effect for updates after that one.
 - The download page, pricing, help and README now say Overlay Desktop runs agents on Windows and Linux too, and link that release's own installers instead of the old previews.
