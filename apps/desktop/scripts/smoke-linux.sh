@@ -21,5 +21,11 @@ xdg-mime query default x-scheme-handler/overlay | grep -Fx overlay.desktop
   trap 'mv "$loader.overlay-backup" "$loader"' EXIT
   bunx playwright test web-shell.e2e.ts bridge.e2e.ts
 )
-# The installed app, with the host it ships: a thread, a local MCP server and an import.
+# The installed app, with the host it ships: a thread, a local MCP server and an import. It only accepts HTTPS servers,
+# so this throwaway runner trusts a one-day certificate for the stand-in server.
+[ "${CI:-}" = true ] || exit 0
+export OVERLAY_E2E_TLS="$XDG_RUNTIME_DIR/fixture"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -config e2e/fixture-tls.cnf -keyout "$OVERLAY_E2E_TLS.key" -out "$OVERLAY_E2E_TLS.crt"
+sudo cp "$OVERLAY_E2E_TLS.crt" /usr/local/share/ca-certificates/overlay-ci-fixture.crt
+sudo update-ca-certificates
 OVERLAY_DESKTOP_EXECUTABLE=/opt/Overlay/overlay bunx playwright test this-computer.e2e.ts

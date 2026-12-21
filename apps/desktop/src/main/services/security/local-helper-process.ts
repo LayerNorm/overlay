@@ -37,5 +37,8 @@ export function createLocalHelperEnvironment(
       environment[key] = value
     }
   }
+  // The app's window trusts the certificates this computer trusts. The host does too, so threads also work behind a
+  // company proxy or with a self-hosted server that has its own certificate authority.
+  if (platform === 'win32' || platform === 'linux') environment.NODE_USE_SYSTEM_CA = '1'
   return environment
 }

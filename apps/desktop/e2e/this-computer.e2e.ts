@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, type RequestListener, type Server } from 'node:http'
+import { createServer as createTlsServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test'
@@ -10,7 +11,9 @@ import { chromium, expect, test, type Browser, type Page } from '@playwright/tes
  * MCP server, and importing from other AI tools. The page's calls, the app, the bundled Agent Host and the shell are
  * real; only Overlay's server and the model are stand-ins. Needs `bun run build` and `bun run build:agent-host`.
  *
- * `OVERLAY_DESKTOP_EXECUTABLE` drives an installed app instead of this checkout.
+ * `OVERLAY_DESKTOP_EXECUTABLE` drives an installed app instead of this checkout. Installed apps only accept HTTPS
+ * servers, so that needs `OVERLAY_E2E_TLS`: the path, without extension, of a `.crt` and `.key` for 127.0.0.1 that this
+ * computer trusts (the smoke scripts make one on CI).
  */
 const windows = process.platform === 'win32'
 const owner = { userId: 'user-1', workspaceId: 'ws-1' }
@@ -75,7 +78,7 @@ test.beforeAll(async () => {
   writeFileSync(mcpFile, MCP_SERVER)
   writeFileSync(join(home, '.cursor', 'mcp.json'), `${windows ? '\uFEFF' : ''}${JSON.stringify({ mcpServers: { fixture: { command: 'node', args: [mcpFile], env: { FIXTURE_VALUE: 'imported value' } } } })}`)
 
-  server = createServer((request, response) => {
+  const handler: RequestListener = (request, response) => {
     const json = (status: number, value: unknown) => {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(value))
@@ -102,9 +105,11 @@ test.beforeAll(async () => {
       posted.push({ url, body })
       return json(200, { success: true })
     })
-  })
+  }
+  const tls = process.env.OVERLAY_E2E_TLS
+  server = tls ? createTlsServer({ cert: readFileSync(`${tls}.crt`), key: readFileSync(`${tls}.key`) }, handler) : createServer(handler)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+  const origin = `${tls ? 'https' : 'http'}://127.0.0.1:${(server.address() as { port: number }).port}`
 
   const profile = join(base, 'profile')
   mkdirSync(profile)
@@ -114,6 +119,8 @@ test.beforeAll(async () => {
     ...(installed ? [] : ['.']),
     `--user-data-dir=${profile}`,
     '--remote-debugging-port=0',
+    // Chromium on Linux keeps its own certificate list. The host still checks the certificate.
+    ...(tls ? ['--ignore-certificate-errors'] : []),
     // The person's keychain on a Mac used for development is left alone.
     ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : [])
   ], {
