@@ -155,3 +155,54 @@ test('rejected activation preserves hidden source state, but a target route disc
   assert.equal(mounts, 2)
   assert.doesNotMatch(JSON.stringify(tree.toJSON()), /Unsent source draft/)
 })
+
+test('an address that starts naming the open workspace keeps the page mounted', async (t) => {
+  const previousAct = Object.getOwnPropertyDescriptor(globalThis, 'IS_REACT_ACT_ENVIRONMENT')
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { configurable: true, value: true })
+  t.after(() => {
+    if (previousAct) Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', previousAct)
+    else Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT')
+  })
+  const { create } = createRequire(import.meta.url)('react-test-renderer') as {
+    create(element: React.ReactElement): {
+      root: { findByType(type: string): { props: { onClick: () => void } } }
+      update(element: React.ReactElement): void
+      toJSON(): unknown
+      unmount(): void
+    }
+  }
+  function ChatPage() {
+    const [temporary, setTemporary] = useState(false)
+    return <button type="button" onClick={() => setTemporary(true)}>{temporary ? 'Temporary chat' : 'New conversation'}</button>
+  }
+  // `/app/chat`, then the address chat writes on the first click, before the workspace lookup for it has run.
+  const render = (pathname: string, routeSearch: string) => (
+    <WorkspaceScopedContentGate
+      fallback={<span>Opening workspace</span>}
+      state={{
+        switchingWorkspaceId: null,
+        waitingForNavigation: false,
+        routeTarget: readWorkspaceRouteTarget(pathname),
+        status: 'ready',
+        currentWorkspace: { id: 'workspace-1', slug: 'team' } as WorkspaceSummary,
+        resolvedRouteTargetKey: null,
+        descriptor: readWorkspaceRouteDescriptor(pathname),
+        routeWorkspaceId: pathname === '/app/chat' ? null : 'workspace-1',
+        activeWorkspaceId: 'workspace-1',
+        pathname,
+        routeSearch,
+        currentScope: 'workspace',
+        scopeKnown: true,
+      }}
+    >
+      <ChatPage />
+    </WorkspaceScopedContentGate>
+  )
+  let tree!: ReturnType<typeof create>
+  await act(() => { tree = create(render('/app/chat', '')) })
+  t.after(async () => { await act(() => tree.unmount()) })
+  await act(() => { tree.root.findByType('button').props.onClick() })
+  await act(() => { tree.update(render('/app/w/workspace-1/chat', 'view=workspace-chats&scope=workspace')) })
+  assert.match(JSON.stringify(tree.toJSON()), /Temporary chat/)
+  assert.doesNotMatch(JSON.stringify(tree.toJSON()), /Opening workspace/)
+})

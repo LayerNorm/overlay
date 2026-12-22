@@ -113,3 +113,6 @@ meets a personal model ends with `WORKSPACE_PERSONAL_MODEL` (see `internal/devel
 
 **Roles at sign-in.** Every sign-in gives the baseline member role (`createSignedInSession`); automation runs enforce its
 capabilities.
+
+An address that starts naming the workspace already open (chat rewrites `/app/chat` to one with its ID) must not reload
+the page. `isWorkspaceRouteTargetPending` treats it as resolved, because the wait remounts the page and drops its state.

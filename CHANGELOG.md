@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The temporary chat button stays on the first time you click it. Opened from a plain Chats link, the page used to reload itself on that click and turn it back off, so a chat meant to be temporary could be saved.
 - The whole app now matches the agent thread: every page has a floating header with its name in a pill, lists sit in soft gray groups, and panels and Settings read like iPhone settings.
 - You can select text in a reply while it is still being written, and the selection stays when the reply finishes. The new word fade had broken both; it now colors the text without changing it.
 - Things move so you can see what happened. A task travels to its new group or column, a sent message rises from the composer, reply words fade in, and approving a task turns the button green before the next one slides in. Reduced motion turns it all off.

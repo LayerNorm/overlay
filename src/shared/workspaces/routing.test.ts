@@ -213,11 +213,11 @@ test('merging route query parameters keeps one query and preserves the fragment'
 
 test('handle targets gate scoped content until resolution and redirect aliases safely', () => {
   const target = readWorkspaceRouteTarget('/w/team-b/agents/agent_1')
-  assert.equal(isWorkspaceRouteTargetPending(target, 'handle:team-a'), true)
-  assert.equal(isWorkspaceRouteTargetPending(target, null), true)
-  assert.equal(isWorkspaceRouteTargetPending(target, 'handle:team-b'), false)
+  assert.equal(isWorkspaceRouteTargetPending(target, 'handle:team-a', null), true)
+  assert.equal(isWorkspaceRouteTargetPending(target, null, null), true)
+  assert.equal(isWorkspaceRouteTargetPending(target, 'handle:team-b', null), false)
   assert.equal(
-    isWorkspaceRouteTargetPending(readWorkspaceRouteTarget('/w/team-b/chat'), 'handle:team-b'),
+    isWorkspaceRouteTargetPending(readWorkspaceRouteTarget('/w/team-b/chat'), 'handle:team-b', null),
     false,
   )
   assert.equal(buildCanonicalWorkspaceRedirectLocation(
