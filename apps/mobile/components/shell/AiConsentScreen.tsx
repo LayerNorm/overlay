@@ -14,7 +14,7 @@ const SECTIONS = [
   },
   {
     title: 'Who gets it',
-    body: 'The company behind the model you or your agent uses: OpenAI, Anthropic, Google, xAI, DeepSeek, Moonshot AI, Z.ai, Alibaba, MiniMax, NVIDIA, ByteDance or Kling AI. Groq turns your voice into text. Requests may pass through Vercel or OpenRouter, which connect Overlay to them.',
+    body: 'The company behind the model you or your agent uses: OpenAI, Anthropic, Google, xAI, DeepSeek, Moonshot AI, Z.ai, Alibaba, MiniMax, NVIDIA, ByteDance, Kling AI, or another company named beside the model you pick. Groq turns your voice into text. Requests may pass through Vercel or OpenRouter, which connect Overlay to them.',
   },
   {
     title: 'Why',

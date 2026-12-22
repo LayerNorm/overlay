@@ -16,6 +16,16 @@ export interface GatewayCatalogModel {
   outputPricePerMillion?: number
 }
 
+/**
+ * Whether a language model can answer in a chat. Batch models only take bulk jobs, and Overlay always
+ * sends tools, so both kinds return an error. Grok Multi-Agent is tagged for tools but rejects ours. A row without tags says nothing either way, so it stays.
+ */
+export function gatewayCatalogModelCanChat(model: Pick<GatewayCatalogModel, 'type' | 'gatewayId' | 'tags'>): boolean {
+  return model.type === 'language'
+    && !/-batch$|multi-agent/.test(model.gatewayId)
+    && (model.tags.length === 0 || model.tags.includes('tool-use'))
+}
+
 export function gatewayCatalogModelToChatModel(model: GatewayCatalogModel): ChatModel {
   const blendedPrice = ((model.inputPricePerMillion ?? 0) + (model.outputPricePerMillion ?? 0)) / 2
   const cost: ChatModel['cost'] =
