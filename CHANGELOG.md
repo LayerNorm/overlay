@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Switching models in the middle of a chat keeps the whole conversation, on web and phone. Before, the new model couldn't see other models' replies, so it answered your earlier questions again.
 - The model list no longer offers models that can't answer in a chat (Batch versions, Grok Multi-Agent and models without tool support). Picking one always ended in "Response unavailable", an error like the one App Review reported.
 - The iPhone and iPad app asks permission before it shares anything with outside AI providers, naming what is sent and which companies get it, as App Review requires. From the next build. The public provider list names the same companies.
 - overlay.works/support is a real page again, with how to reach us, cancel a plan and delete an account. The App Store listing linked to a missing page.

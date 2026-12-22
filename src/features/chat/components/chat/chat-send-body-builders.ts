@@ -272,7 +272,6 @@ export function buildCommonActBody({
   replyContext,
   userMeta,
   currentTab,
-  textHistoryBaseModelId,
   selectedToolIdsSnapshot,
   memoryEnabledSnapshot,
   reasoning,
@@ -290,7 +289,6 @@ export function buildCommonActBody({
   replyContext: ReplyContext
   userMeta: ChatMessageMetadata
   currentTab?: CurrentTab | null
-  textHistoryBaseModelId?: string
   selectedToolIdsSnapshot: ChatToolRequestId[]
   memoryEnabledSnapshot: boolean
   reasoning?: ReasoningLevel
@@ -312,7 +310,6 @@ export function buildCommonActBody({
     ...(replyContext?.bodyForModel ? { replyContextForModel: replyContext.bodyForModel } : {}),
     ...(userMeta.mentions && userMeta.mentions.length > 0 ? { mentions: userMeta.mentions } : {}),
     ...(currentTab ? { currentTab } : {}),
-    ...(textHistoryBaseModelId ? { historyBaseModelId: textHistoryBaseModelId } : {}),
     requestedToolIds: selectedToolIdsSnapshot,
     memoryEnabled: memoryEnabledSnapshot,
     ...(reasoning && reasoning !== 'provider-default' ? { reasoning } : {}),

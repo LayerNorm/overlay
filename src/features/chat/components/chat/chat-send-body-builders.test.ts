@@ -134,7 +134,6 @@ test('builds pending-first and normal act bodies without null conversation ids',
     indexedAttachments: [{ name: 'report.pdf', fileIds: ['file-a'] }],
     replyContext: { snippet: 's', bodyForModel: 'body', replyToTurnId: 'turn-0' },
     userMeta: { mentions: [{ type: 'file', id: 'file-a', name: 'Report' }] },
-    textHistoryBaseModelId: 'history-model',
     selectedToolIdsSnapshot: ['web_search'],
     memoryEnabledSnapshot: true,
   })

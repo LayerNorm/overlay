@@ -120,8 +120,8 @@ export function clipToTokens(text: string, maxTokens: number, marker: string): s
 }
 
 /**
- * A separate summary for each context that reads separately: the main timeline, each reply thread, and, in a personal
- * chat, each model whose replies that context keeps. `main` scopes all start with `main`, which invalidation relies on.
+ * A separate summary for each context that reads separately: the main timeline, and each reply thread. Older
+ * personal chats may still have a `main:<model>` summary, which is no longer read. `main` scopes all start with `main`, which invalidation relies on.
  */
 export function threadSummaryScopeKey(scope: { threadRootMessageId?: string; replyModelId?: string }): string {
   if (scope.threadRootMessageId) return `thread:${scope.threadRootMessageId}`

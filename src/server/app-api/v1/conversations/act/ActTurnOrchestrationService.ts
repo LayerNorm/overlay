@@ -148,7 +148,6 @@ export async function executeActTurn(
       attachmentNames,
       replyContextForModel,
       currentTab: rawCurrentTab,
-      historyBaseModelId,
       mode,
       automationMode,
       automationExecution,
@@ -561,8 +560,6 @@ export async function executeActTurn(
       conversationId: cid,
       userId: conversationUserId,
       workspaceId: billingWorkspaceId,
-      targetModelId: effectiveModelId,
-      historyBaseModelId,
       ...(modelLimits ? {
         budgetTokens: threadHistoryBudget(modelLimits, [
           actInstructions, JSON.stringify(definitions), replyContextForModel ?? '', rawCurrentTab ? JSON.stringify(rawCurrentTab) : '',
@@ -657,7 +654,6 @@ export async function executeActTurn(
       await startThreadSummary({
         scope: { actorUserId: conversationUserId, workspaceId: billingWorkspaceId, conversationId: cid },
         kind: 'personal',
-        ...(history.replyModelId ? { replyModelId: history.replyModelId } : {}),
         until: history.summarizeUntil,
         modelId: effectiveModelId,
         ...(billingProgrammaticSubjectId ? { billingProgrammaticSubjectId } : {}),

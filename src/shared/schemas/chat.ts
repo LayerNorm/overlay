@@ -114,7 +114,6 @@ export const ActConversationRequest = z.object({
   currentTab: z.unknown().optional().describe(
     'The browser tab the person shared with this message, as `{ title, url }`. Web pages only. The agent gets it as untrusted data, and it is not saved with the message.',
   ),
-  historyBaseModelId: z.string().optional(),
   mode: z.enum(['chat', 'automate']).optional(),
   personalChatMode: z.enum(['chat', 'work']).optional().describe(
     'Deprecated compatibility field. Accepted but ignored; personal chat execution is selected by backend capability.',

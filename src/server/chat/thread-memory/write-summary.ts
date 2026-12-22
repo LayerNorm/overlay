@@ -32,8 +32,6 @@ const MIN_TRANSCRIPT_TOKENS = 1_000
 export type ThreadSummaryRequest = {
   scope: ThreadScope
   kind: 'room' | 'personal'
-  /** The personal chat's reading context; see `threadSummaryScopeKey`. */
-  replyModelId?: string
   until: ThreadPosition
   /** The run's own model. It already sees this thread, so a summary adds no provider, key or data policy. */
   modelId: string
@@ -83,18 +81,17 @@ export async function summarizeThreadBatch(
   claimId: string,
   dependencies: ThreadSummaryDependencies,
 ): Promise<boolean> {
-  const { scope, replyModelId } = request
-  const view = replyModelId ? { replyModelId } : {}
+  const { scope } = request
   const { targetTokens, maxOutputTokens, batchTokens } = summaryLimits(await dependencies.limits(request))
   if (batchTokens < MIN_TRANSCRIPT_TOKENS) return false
   // Replaying a batch reuses its charge.
   const operationId = `thread-summary:${createHash('sha256').update(JSON.stringify([
-    scope.conversationId, threadSummaryScopeKey({ threadRootMessageId: scope.threadRootMessageId, replyModelId }), claimId,
+    scope.conversationId, threadSummaryScopeKey({ threadRootMessageId: scope.threadRootMessageId }), claimId,
   ])).digest('hex')}`
   const authorized = await dependencies.authorize(request, operationId)
   if (!authorized) return false
   const batch = await dependencies.repository.claimSummaryBatch(scope, {
-    ...view, claimId, until: request.until, maxTokens: batchTokens,
+    claimId, until: request.until, maxTokens: batchTokens,
   })
   if (!batch) return false
   if (batch.rows.length === 0) return batch.more
@@ -126,7 +123,7 @@ export async function summarizeThreadBatch(
     logger.warn('[thread-memory] unusable summary', { conversationId: scope.conversationId, modelId: request.modelId })
     return false
   }
-  const saved = await dependencies.repository.saveSummary(scope, { ...view, claimId, summary })
+  const saved = await dependencies.repository.saveSummary(scope, { claimId, summary })
   logger.info('[thread-memory] summary', {
     conversationId: scope.conversationId, saved, messages: batch.rows.length,
     sourceSize: transcript.length, summarySize: summary.length,
