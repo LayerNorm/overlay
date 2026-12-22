@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The phone app's agent settings test knows about the new question bubbles, so the Mobile app check passes again.
 - The sidebar has its own rounder icon set, one bubble for Activity, search and New, and thread rows whose highlight fits the title and holds the archive button. Closing an agent's list moves the highlight to the agent at once, and every unread dot is the same color.
 - Email drafts, connection requests and question cards use the app's soft gray groups. Drafts keep their paragraphs and normal text size, and the approval popup lines up with its text.
 - When an agent asks you something and you answer, both stay in the thread as bubbles, on web and iPhone. Before, the question disappeared once it was answered.
