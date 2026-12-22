@@ -22,6 +22,7 @@ import type { Theme } from '../../constants/theme'
 import { borderRadius, spacing } from '../../constants/theme'
 import type { RoomMessageAttachment, RoomMessageView } from '../../lib/roomMessages'
 import { AgentCreature } from '../agents/AgentCreature'
+import { ToolCallGroup } from './ToolCallViews'
 import { GeneratedUiCard } from './GeneratedUiCard'
 
 export interface RoomReactionChip {
@@ -155,10 +156,6 @@ function AgentBlocks({ view, theme, markdownStyles }: {
   markdownStyles: MarkdownStyle
 }) {
   const segments = useMemo(() => buildAssistantVisualSegments(view.blocks), [view.blocks])
-  // Count each call once (remote terminal details share their action's call key), as web does.
-  const toolCount = new Set(
-    segments.flatMap((seg) => (seg.kind === 'tools' ? seg.items.flatMap((item) => (item.kind === 'tool' ? [item.key] : [])) : [])),
-  ).size
 
   return (
     <View>
@@ -171,6 +168,12 @@ function AgentBlocks({ view, theme, markdownStyles }: {
                 markdown={segment.block.text}
                 markdownStyle={markdownStyles}
               />
+            )
+          case 'tools':
+            return (
+              <View key={`tools-${segment.originIndex}`} style={{ marginVertical: 2 }}>
+                <ToolCallGroup items={segment.items} theme={theme} />
+              </View>
             )
           case 'file':
             return (
@@ -193,14 +196,6 @@ function AgentBlocks({ view, theme, markdownStyles }: {
             return null
         }
       })}
-      {toolCount > 0 ? (
-        <View style={styles.toolSummaryRow}>
-          <Feather name="tool" size={11} color={theme.textSecondary} />
-          <Text style={[styles.toolSummaryText, { color: theme.textSecondary }]}>
-            {toolCount} tool call{toolCount === 1 ? '' : 's'}
-          </Text>
-        </View>
-      ) : null}
     </View>
   )
 }

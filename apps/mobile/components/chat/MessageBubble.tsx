@@ -15,7 +15,6 @@ import { Feather } from '@expo/vector-icons'
 import {
   buildAssistantVisualSegments,
   getDraftFromToolBlock,
-  summarizeToolGroup,
   type AssistantVisualBlock,
   type AssistantVisualSegment,
   type ChatTranscriptSourceView,
@@ -26,6 +25,7 @@ import type { Message, ToolInvocationSummary } from '../../services/chatTypes'
 import type { Theme } from '../../constants/theme'
 import { spacing, fontSize, borderRadius } from '../../constants/theme'
 import { GeneratedUiCard } from './GeneratedUiCard'
+import { ToolCallGroup } from './ToolCallViews'
 import { ResponseMark } from './ResponseMark'
 import { completeMarkdown } from '../../lib/agentThread'
 import { completePersonalBlocks } from '../../lib/personalStream'
@@ -224,122 +224,6 @@ function ToolCallRow({ tool, theme }: { tool: ToolInvocationSummary; theme: Them
   )
 }
 
-// ─── Tool group — consecutive tool/reasoning items collapse into a count row ──
-
-function ToolGroupBlock({
-  items,
-  theme,
-}: {
-  items: AssistantVisualBlock[]
-  theme: Theme
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const tools = items.filter(
-    (item): item is Extract<AssistantVisualBlock, { kind: 'tool' }> => item.kind === 'tool',
-  )
-  const anyError = tools.some(
-    (tool) => tool.state === 'output-error' || tool.state === 'output-denied',
-  )
-
-  // Small groups render inline — collapsing two rows saves nothing.
-  if (tools.length <= 2) {
-    return (
-      <>
-        {items.map((item, index) => {
-          if (item.kind === 'tool') {
-            return (
-              <ToolCallRow
-                key={item.key || `${item.name}-${index}`}
-                tool={{
-                  toolCallId: item.key,
-                  toolName: item.name,
-                  state: item.state,
-                  toolInput: item.toolInput,
-                  toolOutput: item.toolOutput,
-                }}
-                theme={theme}
-              />
-            )
-          }
-          if (item.kind === 'reasoning') {
-            return (
-              <ReasoningBlock
-                key={item.key || `reasoning-${index}`}
-                text={item.text}
-                isStreaming={false}
-                theme={theme}
-              />
-            )
-          }
-          return null
-        })}
-      </>
-    )
-  }
-
-  const label = summarizeToolGroup(
-    items.filter((item): item is Extract<AssistantVisualBlock, { kind: 'tool' | 'reasoning' }> => item.kind === 'tool' || item.kind === 'reasoning'),
-  ).label
-
-  return (
-    <View>
-      <TouchableOpacity
-        style={styles.toolRow}
-        onPress={() => setExpanded((v) => !v)}
-        activeOpacity={0.82}
-      >
-        <View style={styles.toolContent}>
-          <View style={styles.toolHeaderRow}>
-            <Text
-              style={[styles.toolLabel, { color: anyError ? '#EF4444' : theme.textSecondary }]}
-              numberOfLines={1}
-            >
-              {label}
-            </Text>
-            <Feather
-              name={expanded ? 'chevron-up' : 'chevron-down'}
-              size={13}
-              color={theme.textSecondary}
-            />
-          </View>
-        </View>
-      </TouchableOpacity>
-      {expanded ? (
-        <View style={styles.toolGroupChildren}>
-          {items.map((item, index) => {
-            if (item.kind === 'tool') {
-              return (
-                <ToolCallRow
-                  key={item.key || `${item.name}-${index}`}
-                  tool={{
-                    toolCallId: item.key,
-                    toolName: item.name,
-                    state: item.state,
-                    toolInput: item.toolInput,
-                    toolOutput: item.toolOutput,
-                  }}
-                  theme={theme}
-                />
-              )
-            }
-            if (item.kind === 'reasoning') {
-              return (
-                <ReasoningBlock
-                  key={item.key || `reasoning-${index}`}
-                  text={item.text}
-                  isStreaming={false}
-                  theme={theme}
-                />
-              )
-            }
-            return null
-          })}
-        </View>
-      ) : null}
-    </View>
-  )
-}
-
 // ─── File part — images preview inline; other files open externally ───────────
 
 function FilePartView({
@@ -496,7 +380,7 @@ function AssistantSegmentView({
       }
       return (
         <View style={{ marginTop: 8, marginBottom: 8 }}>
-          <ToolGroupBlock items={segment.items} theme={theme} />
+          <ToolCallGroup items={segment.items} theme={theme} />
         </View>
       )
     }
