@@ -157,6 +157,16 @@ the new immutable credential before dispatch, then rechecks the model,
 generation, and credential reference. The Go inference executor never refreshes
 credentials. An uncertain rotating-token result fails closed rather than
 blindly retrying a possibly consumed token.
+
+Agents often start together on one connection, so a model call can meet a renewal
+another run is doing. `dispatch-credential.ts` re-reads the saved state and waits for
+that run's lease (75 seconds at most) instead of failing. It decides from the
+state, never from an error's text, because production Convex hides it. A renewal
+whose model check was abandoned is finished by the next run that can see the
+owner's state. A failure before the bridge has the request is reported as temporary
+(502, which the harness retries) or as an account problem (401 or 403), never as an
+invalid request, and is logged with `stage: 'sign-in'`.
+
 Explicit refresh always rediscovers the provider catalog, including when the
 credential is non-expiring or not near expiry. Temporary provider failures
 release leases and preserve valid credentials and saved selections. Device sign-in
