@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- overlay.works/support is a real page again, with how to reach us, cancel a plan and delete an account. The App Store listing linked to a missing page.
 - The phone app's agent settings test knows about the new question bubbles, so the Mobile app check passes again.
 - The sidebar has its own rounder icon set, one bubble for Activity, search and New, and thread rows whose highlight fits the title and holds the archive button. Closing an agent's list moves the highlight to the agent at once, and every unread dot is the same color.
 - Email drafts, connection requests and question cards use the app's soft gray groups. Drafts keep their paragraphs and normal text size, and the approval popup lines up with its text.
