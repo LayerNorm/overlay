@@ -63,7 +63,8 @@ secondary buttons fold into a ⋯ menu, and account, workspace and pages are in 
 Lists sit in soft gray groups with an 18px radius and no outline (`.soft-group`, `.soft-row` in `src/app/work.css`;
 `SettingsGroup` in panels and settings). `--soft-group`, `--soft-press` and `--soft-line` are mixed from the page color,
 so they are declared again wherever `--background` changes. Right panels use `GroupedPanel` with a hero or title,
-`SettingsList` rows, and a page of their own for each choice.
+`SettingsList` rows, and a page of their own for each choice. A panel that opens with a title puts its
+first line level with the floating buttons (`PANEL_TITLE_PAGE`, `PANEL_TITLE`), never on a row of its own below them.
 
 ## Double-sidebar shell
 
@@ -436,7 +437,8 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
   text field has it first. The title is edited in place; everything else is a row. Status, Owner, Reviewer, Priority and
   Inside open a page of choices, and picking one saves it and goes back. A Thread row under Owner links to the agent
   thread doing the task, with its live state (Working, Finished, Stopped). Only the member who assigned the task owns
-  that thread, so others see no link. Move and archive are rows at the end.
+  that thread, so others see no link. Move and archive are rows at the end. Anything a person or an agent wrote
+  (objective, brief, result, reason, comment) is Markdown and is shown formatted with `WorkMarkdown`.
 - **Scope is settled before anything acts on it.** The remembered Personal/Workspace choice is shared by every caller in
   the tab. Until it is read (only the hydration render of a URL without a scope), the content boundary waits instead of
   redirecting and Work queries stay skipped, so a default guess never flashes, redirects or opens the wrong list.

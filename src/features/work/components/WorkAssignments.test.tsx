@@ -52,3 +52,13 @@ test('the parent link opens a channel parent in Channels rather than the caller 
     assert.equal(url.searchParams.get('agent'), null)
   }
 })
+
+test('the brief and the result are formatted, not shown as Markdown source', () => {
+  const html = renderToStaticMarkup(<WorkAssignmentPeek assignmentId="assignment" loading={false} onClose={() => {}} items={[{
+    ...item, status: 'completed', brief: 'Use **only** this brief', result: { summary: '# Draft\n\n| Part | Chars |\n| --- | --- |\n| Total | 200 |\n\n- One channel' },
+  } as AssignmentExecution]} />)
+  assert.doesNotMatch(html, /\*\*only|# Draft|\| ---/)
+  assert.match(html, /<h1[^>]*>Draft/)
+  assert.match(html, /<table/)
+  assert.match(html, /<li[^>]*>/)
+})

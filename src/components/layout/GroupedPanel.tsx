@@ -86,6 +86,15 @@ export function GroupedPanel({ label, pageKey, depth, title, onBack, actions, on
   )
 }
 
+/**
+ * For a panel that opens with its title: the first line sits level with the floating buttons, and every line keeps
+ * clear of Close.
+ */
+export const PANEL_TITLE_PAGE = 'pt-[17px]'
+export const PANEL_TITLE = 'pl-1 pr-12 text-xl leading-[26px] font-semibold tracking-[-0.01em] text-(--foreground)'
+/** By here the title's first line has scrolled under the bar, which shows it instead. */
+export const PANEL_TITLE_LEAVES_AT = 24
+
 /** What a panel is about: a picture over a name and a quiet line. */
 export function PanelHero({ avatar, title, subtitle }: { avatar: ReactNode; title: ReactNode; subtitle?: ReactNode }) {
   return (

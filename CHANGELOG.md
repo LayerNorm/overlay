@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- In a task's panel, the title now sits level with the Close button instead of below it, and briefs, results, reasons and comments are formatted instead of showing raw Markdown symbols.
 - The temporary chat button stays on the first time you click it. Opened from a plain Chats link, the page used to reload itself on that click and turn it back off, so a chat meant to be temporary could be saved.
 - The whole app now matches the agent thread: every page has a floating header with its name in a pill, lists sit in soft gray groups, and panels and Settings read like iPhone settings.
 - You can select text in a reply while it is still being written, and the selection stays when the reply finishes. The new word fade had broken both; it now colors the text without changing it.

@@ -50,8 +50,18 @@ const events: Array<Record<string, unknown>> = [
   { id: 'evt_2', workItemId: items[3].id, actorPrincipalId: 'p_quill', kind: 'comment', data: { text: 'Draft is ready. I kept it to 540 words and linked the pricing page twice.' }, createdAt: NOW - 3_500_000 },
 ]
 
+/** One finished agent assignment whose brief and result use the Markdown agents write. */
+const assignments = [{
+  kind: 'agent_assignment', assignmentId: 'assignment_launch_post', attemptOrdinal: 1, conversationId: 'k17convquilllaunch00000000000', agentId: 'agent_quill', agentName: 'Quill',
+  agent: { avatarColor: '#c48a5a', avatarShape: 'droplet' }, title: 'Draft the short launch post', scope: 'workspace', status: 'completed', disposition: 'accepted', createdAt: NOW - 7_200_000,
+  parent: { conversationId: 'k17convoverlaylaunch000000000', agentId: 'agent_overlay', title: 'Plan the Q4 launch', scope: 'workspace' },
+  brief: 'Write **one** launch post for the new homepage.\n\nAudience: existing customers.\nLength: under 280 characters.\n\n- Lead with speed\n- Do not mention pricing',
+  result: { summary: '# Launch post\n\n**Main point:** the new homepage loads twice as fast.\n\n## Draft\n\n> The new homepage is here.\n>\n> Same product, half the wait.\n\n## Character count\n\n| Part | Characters |\n| --- | --- |\n| Opening line | 26 |\n| Key message | 28 |\n| **Total** | **54 of 280** |\n\n## Before it goes out\n\n- Check the speed claim\n- Get approval from `#launch`' },
+}]
+
 export function installWorkFixtures() {
   defineQueries({
+    'work/browse:assignments': ({ view }: { view?: string }) => (!view || view === 'workspace' ? assignments : []),
     'collaboration/needsYou:list': () => items.filter((item) => item.status === 'review').map((item, index) => ({
       kind: 'review', id: item.id, taskId: item.id, title: item.title, assigneePrincipalId: item.assigneePrincipalId, requestedAt: NOW - index * 60_000,
     })),

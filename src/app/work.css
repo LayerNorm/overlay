@@ -285,3 +285,24 @@
   &[data-stopping='false'] > :last-child { opacity: 0; transform: scale(0.4); }
   &[data-stopping='true'] > :first-child { opacity: 0; transform: translateY(-10px); }
 }
+
+/* What people and agents wrote on a task (WorkMarkdown): a chat reply's formatting, sized for a side panel. */
+.work-markdown .markdown-content { line-height: 1.5; }
+.work-markdown .markdown-content :where(p, li) { white-space: pre-wrap; }
+.work-markdown .markdown-content :is(h1, h2, h3, h4) {
+  margin: 1.1em 0 0.35em;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.work-markdown .markdown-content h1 { font-size: 1.0625rem; }
+.work-markdown .markdown-content h2 { font-size: 0.9375rem; }
+.work-markdown .markdown-content :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.work-markdown .markdown-content > :last-child,
+.work-markdown .markdown-content > :last-child > :last-child { margin-bottom: 0; }
+.work-markdown .markdown-content tr:nth-child(n) :is(th, td) {
+  min-width: 0;
+  padding: 0.4rem 0.65rem;
+  border-color: var(--settings-line, var(--border));
+  background: none;
+}
+.work-markdown .markdown-content blockquote { border-color: var(--muted-light); }
