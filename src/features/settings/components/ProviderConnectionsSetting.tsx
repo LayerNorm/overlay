@@ -125,7 +125,7 @@ export function ProviderConnectionsSetting() {
 
       {/* Connections list */}
       {!isLoading && connections.length === 0 && !error ? (
-        <div className="rounded-xl border border-(--border) bg-(--surface-elevated) py-12 text-center">
+        <div className="rounded-[18px] bg-(--soft-group) py-12 text-center">
           <KeyRound size={24} className="mx-auto mb-3 text-(--muted-light)" strokeWidth={1.5} />
           <p className="text-sm text-(--muted)">{scope === 'workspace' ? 'The workspace has no providers yet.' : 'No personal providers yet.'}</p>
           <p className="mt-1 text-xs text-(--muted-light)">
@@ -135,7 +135,7 @@ export function ProviderConnectionsSetting() {
       ) : null}
 
       {!isLoading && connections.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated) divide-y divide-(--border)">
+        <div className="overflow-hidden rounded-[18px] bg-(--soft-group) divide-y divide-(--soft-line)">
           {connections.map((connection) => (
             <ProviderConnectionRow
               key={connection._id}

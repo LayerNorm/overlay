@@ -321,7 +321,7 @@ export function ModelCatalogSetting({
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated)">
+      <section className="overflow-hidden rounded-[18px] bg-(--soft-group)">
         <div className="flex items-center gap-1 border-b border-(--border) p-2">
           {([
             ['language', 'Chat', MessageSquare],
@@ -383,7 +383,7 @@ export function ModelCatalogSetting({
         </div>
         {error ? <div className="px-4 py-6 text-sm text-red-500">{error}</div> : null}
         {!error ? (
-          <div className="max-h-136 divide-y divide-(--border) overflow-y-auto">
+          <div className="max-h-136 divide-y divide-(--soft-line) overflow-y-auto">
             {filtered.map((model) => (
               <ModelCatalogRow
                 key={model.id}

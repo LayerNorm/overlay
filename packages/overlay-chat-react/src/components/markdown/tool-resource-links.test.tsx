@@ -98,7 +98,7 @@ test('personal and room transcripts pass tool URLs to streaming and reloaded fin
         const expected = href.replaceAll('&', '&amp;')
         assert.ok(html.includes(`href="${expected}"`))
         assert.doesNotMatch(html, /href="http:\/\/localhost/)
-        assert.match(html, />Open saved result<\/a>/)
+        assert.match(html.replace(/<\/?span[^>]*>/g, ''), />Open saved result<\/a>/)
       }
     }
   }

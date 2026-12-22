@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@overlay/ui/primitives'
 import { AgentCreature } from '@/components/orb/Creature'
 import { ContextSidebarToggle, useSidebarCollapsed } from '@/components/layout/AppBreadcrumbProvider'
-import { FLOATING_BUTTON, FloatingBar } from '@/components/layout/FloatingBar'
+import { FloatingBar } from '@/components/layout/FloatingBar'
 
 /** The agent a thread is with, and the panel its pill opens. */
 export type AgentPanelControl = {
@@ -26,7 +26,7 @@ export function AgentThreadHeader({ agent, panelOpen, onTogglePanel, title, work
 }) {
   const sidebarCollapsed = useSidebarCollapsed()
   return (
-    <FloatingBar data-slot="agent-thread-header" left={<ContextSidebarToggle className={FLOATING_BUTTON} />} right={actions}>
+    <FloatingBar data-slot="agent-thread-header" left={<ContextSidebarToggle />} right={actions}>
       <h1 className="sr-only">{title}</h1>
       <Button
         variant="ghost"

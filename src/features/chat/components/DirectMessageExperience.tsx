@@ -445,7 +445,6 @@ export function DirectMessageExperience({
               </>}
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}
-              floatingHeader={Boolean(agentPanel)}
               earlier={moves.earlier}
             />
             <MovedAwayOr note={moves.movedAway}><RoomComposerArea

@@ -2,7 +2,6 @@
 
 import type { ReactNode } from 'react'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
-import { PageSubviewTabs } from '@/components/layout/PageSubviewTabs'
 
 /** The screen frame every Extensions page shares: breadcrumb header (with the open section) and a scrolling body. */
 export function ExtensionsScreen({ title, sectionTitle, overviewHref, children }: {
@@ -18,7 +17,7 @@ export function ExtensionsScreen({ title, sectionTitle, overviewHref, children }
         <AppScreenHeader
           title={sectionTitle ?? title}
           breadcrumbs={sectionTitle ? [{ label: title, href: overviewHref }] : undefined}
-          tabs={<PageSubviewTabs />}
+          views={!sectionTitle}
         />
       )}
     >

@@ -262,7 +262,7 @@ export function ArchivedSettings() {
       ) : null}
       {loading ? (
         // The list card's own geometry: the h-10 header row, then two-line item rows.
-        <div className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated)" role="status" aria-label="Loading archived items">
+        <div className="overflow-hidden rounded-[18px] bg-(--soft-group)" role="status" aria-label="Loading archived items">
           <div className="flex h-10 items-center gap-3 border-b border-(--border) px-3" aria-hidden>
             <div className="ui-skeleton-line size-3.5 rounded-sm" />
             <div className="ui-skeleton-line h-2.5 w-14" />
@@ -279,7 +279,7 @@ export function ArchivedSettings() {
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-(--border) px-6 py-14 text-center">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-[18px] bg-(--soft-group) px-6 py-14 text-center">
           <Archive size={28} strokeWidth={1.25} className="text-(--muted-light)" aria-hidden />
           <p className="text-sm font-medium text-(--foreground)">
             {items?.length ? 'No matches' : 'Nothing archived'}
@@ -291,7 +291,7 @@ export function ArchivedSettings() {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated)">
+        <div className="overflow-hidden rounded-[18px] bg-(--soft-group)">
           <div className="flex h-10 items-center gap-3 border-b border-(--border) px-3">
             <Input
               type="checkbox"

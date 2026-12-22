@@ -35,8 +35,7 @@ export function SettingsPageShell({
           title={activeLabel}
           breadcrumbs={[{ label: title }, ...parents]}
           metadata={activeDetail}
-          actions={actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-          className="px-6"
+          actions={actions}
         />
       }
     >
@@ -58,7 +57,7 @@ export function SettingsPageShell({
 
 export function SettingsGroup({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated) divide-y divide-(--border)">
+    <div className="divide-y divide-(--soft-line) overflow-hidden rounded-[18px] bg-(--soft-group)">
       {children}
     </div>
   )
@@ -66,7 +65,7 @@ export function SettingsGroup({ children }: { children: ReactNode }) {
 
 export function SettingsCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <h2 className="text-sm font-medium text-(--foreground)">{title}</h2>
       <div className="mt-3 text-sm leading-relaxed text-(--muted)">{children}</div>
     </div>
@@ -75,7 +74,7 @@ export function SettingsCard({ title, children }: { title: string; children: Rea
 
 export function SettingsTopUpCard({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       {children}
     </div>
   )

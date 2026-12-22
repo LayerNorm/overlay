@@ -6,11 +6,14 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import { PanelLeft } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { AppBreadcrumbContext } from '@overlay/modules-react/shell'
+import { usePageSubviews } from '@overlay/shell-react'
 import { usePanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { resolveWorkspaceSurface } from '@/shared/workspaces/routing'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
+import { FLOATING_BUTTON } from './FloatingBar'
+import { setNavigationOpen } from './sidebar/tour-navigation'
 import { getSidebarCollapsedSnapshot, setStoredSidebarCollapsed, subscribeToSidebarCollapsed } from './sidebar/sidebarCollapsedStore'
 
 const getServerCollapsed = () => false
@@ -19,11 +22,32 @@ export function useSidebarCollapsed(): boolean {
   return useSyncExternalStore(subscribeToSidebarCollapsed, getSidebarCollapsedSnapshot, getServerCollapsed)
 }
 
-export function ContextSidebarToggle({ className = 'context-sidebar-toggle size-8 shrink-0 text-(--muted)' }: { className?: string }) {
+/** Below `md` the sidebar is a drawer, and this opens it. */
+export function OpenNavigationButton({ className = '' }: { className?: string }) {
+  return (
+    <Button variant="ghost" size="icon" data-open-navigation className={`${FLOATING_BUTTON} md:hidden ${className}`} aria-label="Open app navigation" onClick={() => setNavigationOpen(true)}>
+      <PanelLeft size={16} aria-hidden />
+    </Button>
+  )
+}
+
+/** For a page without a header of its own; CSS hides it while a header shows the button. */
+export function NavigationFallbackButton() {
+  return <OpenNavigationButton className="navigation-fallback fixed left-3 top-3 z-20" />
+}
+
+/** The header's sidebar button: it opens the drawer on a narrow window and folds the panel on a wide one. */
+export function ContextSidebarToggle() {
   const appSettings = useOptionalAppSettings()
   const collapsed = useSidebarCollapsed()
-  if (appSettings?.settings.useSecondarySidebar === false) return null
-  return <Button variant="ghost" size="icon" className={`${className} hidden md:inline-flex`} aria-controls="app-context-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title="Toggle sidebar (⌘B)" onClick={() => setStoredSidebarCollapsed(!collapsed)}><PanelLeft size={16} aria-hidden /></Button>
+  return (
+    <>
+      <OpenNavigationButton />
+      {appSettings?.settings.useSecondarySidebar === false ? null : (
+        <Button variant="ghost" size="icon" className={`${FLOATING_BUTTON} hidden md:inline-flex`} aria-controls="app-context-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title="Toggle sidebar (⌘B)" onClick={() => setStoredSidebarCollapsed(!collapsed)}><PanelLeft size={16} aria-hidden /></Button>
+      )}
+    </>
+  )
 }
 
 const PAGE_LABELS: Record<string, string> = {
@@ -55,6 +79,7 @@ export function breadcrumbItems({
 }
 
 export function AppBreadcrumbProvider({ children }: { children: ReactNode }) {
+  const views = usePageSubviews()
   const pathname = usePathname() ?? '/app/chat'
   const scope = usePanelScope()
   const buildHref = useWorkspaceHref()
@@ -68,6 +93,7 @@ export function AppBreadcrumbProvider({ children }: { children: ReactNode }) {
     <AppBreadcrumbContext.Provider value={{
       items: breadcrumbItems({ page, scope, href, unscopedHref }),
       leading: <ContextSidebarToggle />,
+      views,
       renderLink: (item, className) => <Link href={item.href!} className={className}>{item.label}</Link>,
     }}>
       {children}

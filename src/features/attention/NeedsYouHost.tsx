@@ -51,8 +51,8 @@ export function NeedsYouHost() {
   }, [desktop, floating, needs.items, needs.open, needs.ready, needs.workspaceId, panel])
 
   const newest = needs.items.reduce((latest, item) => Math.max(latest, item.requestedAt), 0)
-  // On a phone the card would cover the message box, so it stays a count until tapped.
-  const [foldedAt, setFoldedAt] = useState(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches ? Infinity : 0))
+  // Where the card would cover the message box, it stays a count until it is opened.
+  const [foldedAt, setFoldedAt] = useState(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 1179px)').matches ? Infinity : 0))
   const dock = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (floating || panel) return
@@ -63,14 +63,17 @@ export function NeedsYouHost() {
     return () => document.removeEventListener('input', fold)
   }, [floating, newest, panel])
 
-  if (floating || panel || !needs.workspaceId || needs.items.length === 0) return null
+  // An answered card stays long enough to say so, even when it was the last one.
+  const [settling, setSettling] = useState(false)
+
+  if (floating || panel || !needs.workspaceId || (needs.items.length === 0 && !settling)) return null
   // Something newer than what was folded opens the card again.
-  const open = needs.open.length > 0 && newest > foldedAt
+  const open = settling || (needs.open.length > 0 && newest > foldedAt)
   return (
-    <div ref={dock} className="needs-you-dock">
+    <div ref={dock} className="needs-you-dock" data-open={open}>
       {open ? (
         <div key="card" className="needs-you-pop w-[min(380px,calc(100vw-24px))]">
-          <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onOpen={(route) => router.push(route)} />
+          <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onSettling={setSettling} onOpen={(route) => router.push(route)} />
         </div>
       ) : (
         <Button key="count" variant="ghost" size="sm" onClick={() => { setFoldedAt(0); needs.reopenAll() }} className="needs-you needs-you-pop h-8 rounded-full px-3 text-xs">

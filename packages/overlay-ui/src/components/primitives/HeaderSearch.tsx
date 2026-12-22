@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { cn } from '../../utils/cn'
+import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { IconButton } from './IconButton'
 
@@ -49,32 +50,30 @@ export function HeaderSearch({
     onOpenChange?.(true)
   }
 
-  return (
-    <div className={cn('flex items-center gap-1.5', className)}>
-      {open ? (
-        <label className="relative block w-52 max-w-[45vw]">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-(--muted)" size={14} />
-          <span className="sr-only">{label}</span>
-          <Input
-            autoFocus
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') dismiss()
-            }}
-            placeholder={placeholder}
-            className="h-8 pl-8 pr-3 text-xs"
-          />
-        </label>
-      ) : null}
-      <IconButton
-        aria-label={open ? `Close ${label.toLowerCase()}` : label}
-        aria-pressed={open}
-        size="sm"
-        onClick={toggle}
-      >
-        <Search size={15} />
+  if (!open) {
+    return (
+      <IconButton aria-label={label} aria-expanded={false} className={className} onClick={toggle}>
+        <Search size={16} />
       </IconButton>
+    )
+  }
+  return (
+    <div className={cn('header-search relative w-56 max-w-[44vw]', className)}>
+      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--muted)" size={15} />
+      <Input
+        autoFocus
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') dismiss()
+        }}
+        placeholder={placeholder}
+        className="h-9 rounded-full pl-9 pr-9 text-sm"
+      />
+      <Button variant="ghost" size="icon-xs" type="button" data-segment aria-label={`Close ${label.toLowerCase()}`} onClick={toggle} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full">
+        <X size={14} />
+      </Button>
     </div>
   )
 }

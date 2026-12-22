@@ -1,0 +1,287 @@
+/* Soft gray groups of rows (Work, Files, Automations), and what moves in them (src/components/motion/Travel.tsx). */
+:root { --soft-tint: 4%; }
+[data-theme='dark'] { --soft-tint: 7%; }
+
+/* Repeated wherever the page color changes, since a mix is worked out where it is declared. */
+:root,
+.app-main,
+.settings-panel {
+  --soft-group: color-mix(in srgb, var(--foreground) var(--soft-tint), var(--background));
+  --soft-press: color-mix(in srgb, var(--foreground) calc(var(--soft-tint) + 5%), var(--background));
+  --soft-line: color-mix(in srgb, var(--foreground) calc(var(--soft-tint) + 5%), var(--background));
+}
+
+.soft-title {
+  display: flex;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.soft-title-arrow {
+  margin-left: auto;
+  color: var(--muted-light);
+  transition: transform var(--motion-move) var(--motion-ease);
+
+  [aria-expanded='false'] > & { transform: rotate(-90deg); }
+}
+
+.soft-group { position: relative; }
+
+.soft-group-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: var(--soft-group);
+}
+
+.soft-row {
+  position: relative;
+  display: flex;
+  height: 46px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px 0 10px;
+  border-radius: 14px;
+  cursor: pointer;
+
+  > * { position: relative; }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 14px;
+    background: var(--soft-press);
+    opacity: 0;
+    transform: scale(0.985);
+    transition: opacity var(--motion-press), transform var(--motion-move) var(--motion-ease);
+  }
+
+  &:is(:hover, [aria-selected='true'])::before { opacity: 1; transform: none; }
+
+  /* The line starts under the title. */
+  & + &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto var(--soft-inset, 50px);
+    height: 1px;
+    background: var(--soft-line);
+    transition: opacity var(--motion-press);
+  }
+
+  &:is(:hover, [aria-selected='true'], [data-lifted])::after,
+  &:is(:hover, [aria-selected='true'], [data-lifted]) + &::after { opacity: 0; }
+}
+
+[data-lifted] {
+  z-index: 4;
+  border-radius: 14px;
+  background: var(--soft-group);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 18px rgb(0 0 0 / 9%);
+}
+
+[data-theme='dark'] [data-lifted] { box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 34%); }
+
+/* A finished task's title is struck through from left to right. */
+.work-title {
+  position: relative;
+  transition: color var(--motion-move);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 52%;
+    left: 0;
+    width: 100%;
+    height: 1px;
+    background: var(--muted-light);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform var(--motion-move) var(--motion-ease);
+  }
+}
+
+[data-status='done'] .work-title {
+  color: var(--muted);
+
+  &::after { transform: none; }
+}
+
+/* On a card the title wraps, so each line has its own. */
+.work-card .work-title::after { content: none; }
+.work-card[data-status='done'] .work-title { text-decoration: line-through; text-decoration-color: var(--muted-light); }
+
+/* The status sign: the same parts for every status, so one can turn into the next. */
+.work-status {
+  overflow: visible;
+  transition: color var(--motion-move);
+
+  .ring { fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .half { fill: currentColor; opacity: 0; transition: opacity var(--motion-press); }
+  .core { fill: currentColor; transform: scale(0); transform-origin: 10px 10px; transition: transform var(--motion-travel) var(--motion-ease); }
+
+  .tick {
+    fill: none;
+    stroke: var(--background);
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 12;
+    stroke-dashoffset: 12;
+    transition: stroke-dashoffset var(--motion-move) var(--motion-ease);
+  }
+
+  &[data-status='proposed'] { color: #0284c7; .ring { stroke-dasharray: 2.6 2.4; } .core { transform: scale(0.3); } }
+  &[data-status='backlog'] { color: var(--muted-light); .ring { stroke-dasharray: 2.6 2.4; } }
+  &[data-status='todo'] { color: var(--muted-light); }
+  &[data-status='progress'] { color: #d97706; .half { opacity: 1; } }
+  &[data-status='review'] { color: #7c3aed; .core { transform: scale(0.62); } }
+
+  &[data-status='done'] {
+    color: #16a34a;
+
+    .core { transform: none; }
+    .tick { stroke-dashoffset: 0; transition-delay: var(--motion-press); }
+  }
+}
+
+[data-theme='dark'] .work-status {
+  &[data-status='proposed'] { color: #38bdf8; }
+  &[data-status='progress'] { color: #e8a64c; }
+  &[data-status='review'] { color: #a78bfa; }
+  &[data-status='done'] { color: #4ade80; }
+}
+
+.work-status-button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  transition: background var(--motion-press), transform var(--motion-press) var(--motion-ease);
+
+  &:enabled:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+  &:enabled:active { transform: scale(0.82); }
+}
+
+.work-card {
+  position: relative;
+  display: block;
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: var(--soft-group);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: background var(--motion-press), opacity var(--motion-press), box-shadow var(--motion-press);
+
+  &:hover { background: var(--soft-press); }
+  &:is(:focus-visible, [aria-current='true']) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 18%, transparent); }
+}
+
+.work-column {
+  border-radius: 18px;
+  transition: background var(--motion-move);
+
+  &[data-over='true'] { background: color-mix(in srgb, var(--soft-group) 60%, transparent); }
+}
+
+/* A card in the hand: lifted and slightly tilted. */
+.work-drag {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+
+  > * {
+    box-shadow: 0 2px 6px rgb(0 0 0 / 8%), 0 18px 44px rgb(0 0 0 / 18%);
+    transform: rotate(2deg) scale(1.03);
+    transition: transform var(--motion-press) var(--motion-ease);
+  }
+
+  @starting-style { > * { transform: none; } }
+}
+
+/* A row turning into a card or a bar. */
+.travel-ghost {
+  position: fixed;
+  z-index: 40;
+  overflow: hidden;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--soft-group);
+  color: var(--foreground);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What scrolls behind a page's composer fades out above it. */
+.composer-fade {
+  position: relative;
+  z-index: 5;
+  margin-top: -40px;
+  padding-top: 40px;
+  background: linear-gradient(transparent, var(--background) 40px);
+  pointer-events: none;
+
+  > * { pointer-events: auto; }
+}
+
+/* An agent on the Organization page. */
+.org-node {
+  display: grid;
+  width: 172px;
+  justify-items: center;
+  gap: 3px;
+  padding: 18px 14px 14px;
+  border-radius: 20px;
+  background: var(--soft-group);
+  text-align: center;
+  transition: transform var(--motion-move) var(--motion-ease), background var(--motion-press), box-shadow var(--motion-press);
+
+  &:hover { background: var(--soft-press); transform: translateY(-3px); }
+  &[aria-pressed='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 18%, transparent); }
+}
+
+/* The message box: soft gray until it is being written in, then raised. */
+.prompt-input {
+  border-color: transparent;
+  background: var(--soft-group);
+  transition: border-color var(--motion-move), background var(--motion-move), box-shadow var(--motion-move);
+
+  &:has(textarea:focus),
+  &[data-dragging] {
+    border-color: color-mix(in srgb, var(--foreground) 12%, transparent);
+    background: var(--surface-elevated);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 6px 18px rgb(0 0 0 / 6%);
+  }
+}
+
+[data-theme='dark'] .prompt-input:is(:has(textarea:focus), [data-dragging]) {
+  background: color-mix(in srgb, var(--foreground) 9%, var(--background));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 26%);
+}
+
+/* Send turns into Stop. */
+.prompt-submit-icons {
+  display: grid;
+  place-items: center;
+
+  > * {
+    grid-area: 1 / 1;
+    transition: transform var(--motion-move) var(--motion-ease), opacity var(--motion-press);
+  }
+
+  &[data-stopping='false'] > :last-child { opacity: 0; transform: scale(0.4); }
+  &[data-stopping='true'] > :first-child { opacity: 0; transform: translateY(-10px); }
+}

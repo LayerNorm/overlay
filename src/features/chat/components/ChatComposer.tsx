@@ -2,7 +2,7 @@
 
 /* eslint-disable react-hooks/refs */
 
-import { PromptInput, PromptInputBody, PromptInputSubmit } from '@overlay/chat-react'
+import { markMessageSent, PromptInput, PromptInputBody, PromptInputSubmit } from '@overlay/chat-react'
 import {
   Brain,
   Globe2,
@@ -139,7 +139,7 @@ const ChatComposerView = memo(function ChatComposerView({ viewProps }: { viewPro
         <div
           data-chat-composer
           data-centered={viewProps.showCenteredEmptyChat}
-          className="mx-auto w-full max-w-4xl min-w-0 shrink-0"
+          className="composer-dock mx-auto w-full max-w-4xl min-w-0 shrink-0"
         >
           {viewProps.beforeComposerContent}
           {viewProps.billingPromptContent}
@@ -183,7 +183,7 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
         else props.queue.onSteerDraft()
         return
       }
-      if (!props.isSendBlocked && props.hasComposerText) void props.onSend()
+      if (!props.isSendBlocked && props.hasComposerText) { markMessageSent(); void props.onSend() }
     }
   }
 
@@ -292,7 +292,7 @@ function ComposerSend(props: ComposerViewProps & { disabledSend: boolean }) {
           {/* Inside the box, beside the button, so typing during a reply never changes the composer's height. */}
           <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ steer · {steerShortcutLabel()}↵ queue</span>
           <DelayedTooltip label={`Steer now (↵) · queue (${steerShortcutLabel()}↵)`} side="top">
-          <Button variant="primary" size="icon" type="button" aria-label="Steer" className="size-8 shrink-0 rounded-[10px]" onClick={props.queue.onSteerDraft}>
+          <Button variant="primary" size="icon" type="button" aria-label="Steer" className="size-8 shrink-0 rounded-full" onClick={props.queue.onSteerDraft}>
             <ArrowUp size={17} strokeWidth={2} />
           </Button>
           </DelayedTooltip>
@@ -300,10 +300,10 @@ function ComposerSend(props: ComposerViewProps & { disabledSend: boolean }) {
       ) : (
         <DelayedTooltip label={props.isActiveLoading ? 'Stop generating' : 'Send (↵) · new line (⇧↵)'} side="top">
           <PromptInputSubmit
-            className="size-8 rounded-[10px]"
+            className="size-8"
             status={props.isActiveLoading ? 'streaming' : 'ready'}
             onStop={() => void props.onStop()}
-            onClick={() => void props.onSend()}
+            onClick={() => { markMessageSent(); void props.onSend() }}
             disabled={props.disabledSend || props.isSendBlocked}
           />
         </DelayedTooltip>

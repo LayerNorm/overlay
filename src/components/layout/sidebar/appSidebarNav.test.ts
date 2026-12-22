@@ -61,7 +61,6 @@ test('desktop and mobile Chats navigate directly without resolving saved convers
         sidebarCollapsed: false,
         setSidebarCollapsed: () => {},
         automationsEnabled: false,
-        openPanel: () => {},
         closeDrawer: () => {},
       })
       if (select === selectSidebarNavItem) {

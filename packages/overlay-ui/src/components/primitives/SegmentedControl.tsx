@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            aria-label={option.description ? `${String(option.label)}: ${option.description}` : undefined}
+            aria-label={!option.description ? undefined : typeof option.label === 'string' ? `${option.label}: ${option.description}` : option.description}
             title={option.description}
             disabled={optionDisabled}
             onClick={() => {

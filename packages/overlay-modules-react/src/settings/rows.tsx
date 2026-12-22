@@ -20,15 +20,13 @@ export function SettingsToggle({ checked, disabled, onChange, 'aria-label': aria
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={onChange}
-      className={unstyledButton(`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
-        checked
-          ? 'border-(--muted) bg-(--muted) hover:bg-(--muted)'
-          : 'border-(--border) bg-(--surface-subtle) hover:bg-(--surface-subtle)'
+      className={unstyledButton(`relative inline-flex h-[27px] w-[46px] shrink-0 items-center rounded-full transition-colors duration-(--motion-move) ${
+        checked ? 'bg-(--foreground) dark:bg-(--muted)' : 'bg-(--foreground)/14'
       } ${disabled ? 'cursor-wait opacity-70' : ''}`)}
     >
       <span
-        className={`inline-block h-5 w-5 rounded-full bg-(--surface-elevated) transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
+        className={`inline-block size-[23px] rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/20%)] transition-transform duration-(--motion-move) ease-(--motion-ease) ${
+          checked ? 'translate-x-[21px]' : 'translate-x-0.5'
         }`}
       />
     </Button>
@@ -46,12 +44,12 @@ export interface SettingRowProps {
 
 export function SettingRow({ icon, title, description, checked, disabled, onChange }: SettingRowProps) {
   return (
-    <div className="flex items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-(--surface-muted)">
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
       <div className="flex min-w-0 items-start gap-3">
         <span className="mt-0.5 shrink-0 text-(--muted)">{icon}</span>
         <div className="min-w-0">
           <h2 className="text-sm font-medium text-(--foreground)">{title}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-(--muted)">{description}</p>
+          <p className="mt-0.5 text-[13px] leading-[1.45] text-(--muted)">{description}</p>
         </div>
       </div>
       <SettingsToggle checked={checked} disabled={disabled} onChange={onChange} />
@@ -68,12 +66,12 @@ export interface SettingsActionRowProps {
 
 export function SettingsActionRow({ icon, title, description, action }: SettingsActionRowProps) {
   return (
-    <div className="flex items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-(--surface-muted)">
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
       <div className="flex min-w-0 items-start gap-3">
         <span className="mt-0.5 shrink-0 text-(--muted)">{icon}</span>
         <div className="min-w-0">
           <h2 className="text-sm font-medium text-(--foreground)">{title}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-(--muted)">{description}</p>
+          <p className="mt-0.5 text-[13px] leading-[1.45] text-(--muted)">{description}</p>
         </div>
       </div>
       {action}
@@ -108,17 +106,17 @@ export function ThemePresetRow({
 }: ThemePresetRowProps) {
   const active = presets.find((preset) => preset.id === value)
   return (
-    <div className="flex items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-(--surface-muted)">
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
       <div className="flex min-w-0 items-start gap-3">
         <span className="mt-0.5 shrink-0 text-(--muted)">{icon}</span>
         <div className="min-w-0">
           <h2 className="text-sm font-medium text-(--foreground)">{label}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-(--muted)">{description}</p>
+          <p className="mt-0.5 text-[13px] leading-[1.45] text-(--muted)">{description}</p>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {active ? (
-          <div className="flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface-subtle) px-2 py-1.5">
+          <div className="flex items-center gap-1.5 rounded-full bg-(--soft-press) px-2 py-1.5">
             <span
               className="inline-block h-3.5 w-3.5 rounded-full border border-(--border)"
               style={{ backgroundColor: active.previewColors.background }}

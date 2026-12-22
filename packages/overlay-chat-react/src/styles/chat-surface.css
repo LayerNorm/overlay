@@ -514,3 +514,12 @@
   .working-orb i { animation: none !important; }
   .working-orb .m { opacity: 1; }
 }
+
+/* The words of a reply as they arrive (Streamdown's `animated`). */
+@media (prefers-reduced-motion: no-preference) {
+  [data-sd-animate] {
+    animation: var(--sd-animation, sd-blurIn) var(--sd-duration, 420ms) var(--sd-easing, ease) var(--sd-delay, 0ms) both;
+  }
+}
+
+@keyframes sd-blurIn { from { opacity: 0; filter: blur(4px); transform: translateY(4px); } }

@@ -37,7 +37,8 @@ export function KnowledgeFileList({
   onMove?: (fileId: string, parentId: string | null) => void
 }) {
   return (
-    <div className="overlay-knowledge-list mx-auto max-w-3xl space-y-0.5">
+    <div className="overlay-knowledge-list soft-group [--soft-inset:42px]">
+      <span className="soft-group-fill" aria-hidden />
       {nodes.map((node) => (
         <FileTreeRow
           key={node._id}
@@ -92,9 +93,9 @@ export function FileTreeRow({
   }
 
   return (
-    <div>
       <div
         draggable={!bulkSelectMode}
+        aria-selected={isBulkSelected || (isFileViewerSelected && !bulkSelectMode)}
         onDragStart={(event) => {
           event.dataTransfer.setData('application/x-overlay-file-id', node._id)
           event.dataTransfer.effectAllowed = 'move'
@@ -116,29 +117,20 @@ export function FileTreeRow({
           if (!fileId || fileId === node._id) return
           onMove(fileId, node._id)
         }}
-        className={`overlay-knowledge-row group flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors hover:border-(--border) hover:bg-(--surface-muted) ${
-          dragOver
-            ? 'border-(--foreground) bg-(--surface-muted)'
-            : isFileViewerSelected && !bulkSelectMode
-              ? 'border-(--border) bg-(--surface-muted) text-(--foreground)'
-              : isBulkSelected
-                ? 'border-(--border) bg-(--surface-muted)'
-                : 'border-transparent text-(--foreground)'
-        }`}
-        style={{ paddingLeft: '12px' }}
+        className={`overlay-knowledge-row soft-row group text-sm text-(--foreground) ${dragOver ? 'shadow-[inset_0_0_0_1.5px_var(--foreground)]' : ''}`}
       >
-        {bulkSelectMode ? <BulkSelectMarker selected={isBulkSelected} className="mt-0.5 shrink-0" /> : null}
+        {bulkSelectMode ? <BulkSelectMarker selected={isBulkSelected} className="shrink-0" /> : null}
         <Button variant="ghost"
           type="button"
           onClick={handleRowClick}
-          className={unstyledButton("flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs text-left outline-hidden focus-visible:ring-1 focus-visible:ring-(--foreground)")}
+          className={unstyledButton("flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xs text-left outline-hidden focus-visible:ring-1 focus-visible:ring-(--foreground)")}
         >
           {node.type === 'folder' ? (
-            <Folder size={14} className="shrink-0 text-(--muted-light)" />
+            <Folder size={16} className="shrink-0 text-(--muted)" />
           ) : node.kind === 'note' ? (
-            <BookOpen size={14} className="shrink-0 text-(--muted-light)" />
+            <BookOpen size={16} className="shrink-0 text-(--muted)" />
           ) : (
-            <FileTypeIcon file={node} size={15} className="text-(--muted-light)" />
+            <FileTypeIcon file={node} size={16} className="text-(--muted)" />
           )}
           <span className="min-w-0 flex-1 truncate leading-relaxed">{node.name}</span>
         </Button>
@@ -158,7 +150,6 @@ export function FileTreeRow({
           </Button>
         ) : null}
       </div>
-    </div>
   )
 }
 
@@ -268,8 +259,8 @@ export function FileCard({
         event.dataTransfer.effectAllowed = 'move'
       }}
       onClick={onOpen}
-      className={unstyledButton(`overlay-knowledge-card overlay-knowledge-card--file group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-xl border bg-(--surface-elevated) text-left transition-shadow hover:shadow-md ${
-        bulkSel ? 'border-(--foreground) ring-1 ring-(--foreground)/20' : 'border-(--border)'
+      className={unstyledButton(`overlay-knowledge-card overlay-knowledge-card--file group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-[18px] border bg-(--soft-group) text-left transition-colors hover:bg-(--soft-press) ${
+        bulkSel ? 'border-(--foreground) ring-1 ring-(--foreground)/20' : 'border-transparent'
       }`)}
       style={{ breakInside: 'avoid' }}
     >
@@ -280,7 +271,7 @@ export function FileCard({
         />
       ) : null}
       {file.kind === 'note' ? (
-        <div className="h-36 overflow-hidden bg-(--surface-muted) p-3">
+        <div className="h-36 overflow-hidden p-3 pb-1">
           <div className="h-full overflow-hidden rounded-lg border border-(--border) bg-(--surface-elevated) px-3 py-2.5 shadow-xs">
             <p
               className={`whitespace-pre-wrap text-[10px] leading-[1.45] ${
@@ -294,7 +285,7 @@ export function FileCard({
           </div>
         </div>
       ) : (
-        <div className="flex h-28 items-center justify-center bg-(--surface-muted)">
+        <div className="flex h-28 items-center justify-center">
           <FileTypeIcon file={file} size={36} framed />
         </div>
       )}
@@ -356,14 +347,14 @@ export function FolderCard({
         onMove(fileId, folder._id)
       }}
       onClick={onOpen}
-      className={unstyledButton(`overlay-knowledge-card overlay-knowledge-card--folder group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-xl border bg-(--surface-elevated) text-left transition-shadow hover:shadow-md ${
+      className={unstyledButton(`overlay-knowledge-card overlay-knowledge-card--folder group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-[18px] border bg-(--soft-group) text-left transition-colors hover:bg-(--soft-press) ${
         dragOver
           ? 'border-(--foreground) ring-1 ring-(--foreground)/20'
-          : bulkSel ? 'border-(--foreground) ring-1 ring-(--foreground)/20' : 'border-(--border)'
+          : bulkSel ? 'border-(--foreground) ring-1 ring-(--foreground)/20' : 'border-transparent'
       }`)}
       style={{ breakInside: 'avoid' }}
     >
-      <div className="flex h-28 items-center justify-center bg-(--surface-muted)">
+      <div className="flex h-28 items-center justify-center">
         <Folder size={36} className="text-(--muted-light)" />
       </div>
       <div className="px-3 py-2">
@@ -388,11 +379,11 @@ export function KnowledgeFileCardsSkeleton({ cards = 10 }: { cards?: number }) {
         <div
           key={index}
           aria-hidden
-          className="mb-4 block w-full break-inside-avoid overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated)"
+          className="mb-4 block w-full break-inside-avoid overflow-hidden rounded-[18px] bg-(--soft-group)"
           style={{ breakInside: 'avoid' }}
         >
           {index % 3 === 1 ? (
-            <div className="h-36 overflow-hidden bg-(--surface-muted) p-3">
+            <div className="h-36 overflow-hidden p-3 pb-1">
               <div className="h-full space-y-2 rounded-lg border border-(--border) bg-(--surface-elevated) px-3 py-3 shadow-xs">
                 <div className="ui-skeleton-line h-1.5 w-full rounded-sm" />
                 <div className="ui-skeleton-line h-1.5 w-11/12 rounded-sm" />
@@ -400,7 +391,7 @@ export function KnowledgeFileCardsSkeleton({ cards = 10 }: { cards?: number }) {
               </div>
             </div>
           ) : (
-            <div className="flex h-28 items-center justify-center bg-(--surface-muted)">
+            <div className="flex h-28 items-center justify-center">
               <div className="ui-skeleton-line size-9 rounded-md" />
             </div>
           )}

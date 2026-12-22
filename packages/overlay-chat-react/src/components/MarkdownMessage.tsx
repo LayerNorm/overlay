@@ -276,6 +276,7 @@ function MarkdownMessageImpl({
       <Streamdown
         mode="streaming"
         isAnimating={isStreaming}
+        animated={STREAM_WORDS}
         parseIncompleteMarkdown
         remend={STREAMDOWN_REMEND}
         controls={false}
@@ -295,6 +296,9 @@ function MarkdownMessageImpl({
   )
 }
 
+// New words of a reply fade in (`[data-sd-animate]` in chat-surface.css). Words already shown never replay,
+// and nothing waits its turn, so a long reply opened halfway is readable at once.
+const STREAM_WORDS = { animation: 'blurIn', duration: 420, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', stagger: 0, sep: 'word' as const }
 const STREAMDOWN_PLUGINS = { math: streamdownMath }
 // Escaped, unfinished TeX brackets must not expose internal link placeholder URLs.
 const STREAMDOWN_REMEND = { linkMode: 'text-only' as const }

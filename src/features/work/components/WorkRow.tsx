@@ -37,7 +37,7 @@ function InlineTitle({ title, done, onCommit, onCancel }: { title: string; done:
           onCancel()
         }
       }}
-      className={unstyledInput(`min-w-0 flex-1 rounded border border-(--muted-light) bg-(--surface-elevated) px-1.5 py-0.5 text-sm outline-none ${done ? 'text-(--muted)' : 'text-(--foreground)'}`)}
+      className={unstyledInput(`min-w-0 flex-1 rounded-lg bg-(--background) px-2 py-1 text-sm outline-none ${done ? 'text-(--muted)' : 'text-(--foreground)'}`)}
     />
   )
 }
@@ -69,9 +69,12 @@ export function WorkRow({
       role="row"
       data-testid="work-row"
       data-task-id={item.id}
+      data-status={item.status}
+      data-travel={item.id}
+      data-travel-title={item.title}
       aria-selected={selected}
       onClick={() => onOpen(item.id)}
-      className={`flex h-10 cursor-pointer items-center gap-3 px-6 transition-colors hover:bg-(--surface-muted) ${selected ? 'bg-(--surface-subtle)' : ''}`}
+      className="soft-row"
     >
       <StatusPicker status={item.status} disabled={!editable} onChange={(status) => void updateTask(item.id, { status })} />
       {renaming ? (
@@ -99,12 +102,12 @@ export function WorkRow({
             }
           }}
           title={editable ? 'Double-click to rename' : undefined}
-          className={unstyledButton(`min-w-0 flex-1 truncate text-left text-sm leading-5 ${done ? 'text-(--muted) line-through decoration-(--muted-light)' : 'text-(--foreground)'}`)}
+          className={unstyledButton('block min-w-0 flex-1 truncate text-left text-sm leading-5 text-(--foreground)')}
         >
-          {item.title}
+          <span className="work-title">{item.title}</span>
         </Button>
       )}
-      <div className="flex shrink-0 items-center gap-3.5 text-[12.5px] text-(--muted)">
+      <div className="flex shrink-0 items-center gap-3 text-[12.5px] text-(--muted)">
         {item.blocked ? <Tag tone="danger">Blocked</Tag> : null}
         {item.startAt !== null && item.startAt > now && item.status !== 'done' ? (
           <span className="hidden items-center gap-1 whitespace-nowrap sm:inline-flex" title={`Starts ${formatWorkStartAt(item.startAt, { long: true })}`}>
@@ -113,7 +116,7 @@ export function WorkRow({
         ) : null}
         {item.status === 'review' && viewer && (item.reviewerUserId ?? item.createdBy) === viewer.userId ? <Tag tone="attention">Ready for review</Tag> : null}
         {parentTitle ? <span className="hidden max-w-36 truncate md:inline" title={parentTitle}>{parentTitle}</span> : null}
-        <DueLabel dueDate={item.dueDate} done={done} today={today} className="hidden w-14 text-right sm:inline" />
+        <DueLabel dueDate={item.dueDate} done={done} today={today} className="hidden min-w-14 text-right sm:inline" />
         <OwnerPicker
           assignee={assignee}
           people={people}

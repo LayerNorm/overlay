@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, CirclePlay, Trash2 } from 'lucide-react'
+import { Bot, CalendarClock, Check, CirclePlay, Globe, Power, Sparkles, Trash2 } from 'lucide-react'
 import type { AutomationDetail, AutomationRunSummary } from '@overlay/app-core'
 import { getAutomationDisplayName, supportedTimeZoneOptions } from '@overlay/app-core/automations'
 import type { ChatModel } from '@overlay/chat-core'
 import { ChatModelPicker } from '@overlay/chat-react'
-import { RightSidebar } from '@overlay/modules-react/shell'
-import { Button, Command, CommandInput, CommandItem, CommandList, Switch, toast } from '@overlay/ui/primitives'
+import { Button, Command, CommandInput, CommandItem, CommandList, toast } from '@overlay/ui/primitives'
+import { GroupedPanel, PanelHero } from '@/components/layout/GroupedPanel'
+import { SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { dispatchChatDeleted } from '@/shared/chat/chat-title'
@@ -18,7 +19,7 @@ import {
   type ScheduleDraft,
 } from '../lib/automation-schedule'
 import { AutomationAvatar, ScheduleFields, useAutomationAgents } from './AutomationComposerPickers'
-import { DetailsDisclosure, InlineName, RunRow } from './AutomationDetailsPanel.parts'
+import { InlineName, RunRow } from './AutomationDetailsPanel.parts'
 
 export const AUTOMATION_PANEL_WIDTH = 380
 
@@ -45,7 +46,16 @@ async function patchAutomation(body: Parameters<typeof overlayAppClient.automati
   }
 }
 
-function AutomationDetails({ automation, model }: { automation: AutomationDetail; model: AutomationModelField }) {
+/** A setting with a page of its own. */
+type AutomationPage = 'schedule' | 'timezone'
+const PAGE_TITLES: Record<AutomationPage, string> = { schedule: 'Schedule', timezone: 'Time zone' }
+
+function AutomationDetails({ automation, model, page, onOpenPage }: {
+  automation: AutomationDetail
+  model: AutomationModelField
+  page: AutomationPage | null
+  onOpenPage: (page: AutomationPage | null) => void
+}) {
   const router = useRouter()
   const runs = useLiveAutomationRuns(automation._id) ?? NO_RUNS
   const agents = useAutomationAgents()
@@ -94,116 +104,96 @@ function AutomationDetails({ automation, model }: { automation: AutomationDetail
     }
   }
 
-  return (
-    <div className="space-y-[22px]">
-      <div className="space-y-3">
-        <div className="flex items-center gap-3 px-1">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm text-(--foreground)">{enabled ? 'Active' : 'Paused'}</p>
-            <p className="mt-0.5 text-xs text-(--muted)">
-              {!enabled
-                ? 'Runs are off until you turn them back on'
-                : automation.nextRunAt ? 'Next run: ' + formatRunTime(automation.nextRunAt) : 'Next run not scheduled'}
-            </p>
-          </div>
-          <Switch checked={enabled} disabled={busy === 'toggle'} aria-label="Active" onCheckedChange={(next) => void toggleEnabled(next)} />
-        </div>
-        <Button type="button" variant="secondary" size="sm" disabled={busy === 'run'} onClick={() => void runNow()} className="w-full gap-1.5">
-          <CirclePlay size={14} />Run now
-        </Button>
-      </div>
-      <DetailsDisclosure label="Schedule" summary={scheduleLabel(schedule)}>
-        <ScheduleFields value={schedule} onChange={(next) => void saveSchedule(next)} />
-      </DetailsDisclosure>
-      <DetailsDisclosure label="Time zone" summary={timeZoneLabel(timeZone)}>
-        <Command>
+  if (page === 'schedule') {
+    return (
+      <SettingsGroup>
+        <div className="p-2"><ScheduleFields value={schedule} onChange={(next) => void saveSchedule(next)} /></div>
+      </SettingsGroup>
+    )
+  }
+  if (page === 'timezone') {
+    return (
+      <SettingsGroup>
+        <Command className="bg-transparent">
           <CommandInput placeholder="Search time zones" />
-          <CommandList className="max-h-56">
+          <CommandList className="max-h-none">
             {timeZoneOptions.map((option) => (
-              <CommandItem key={option.value} value={option.label + ' ' + option.value} onSelect={() => void saveSchedule(schedule, option.value)}>
+              <CommandItem key={option.value} value={option.label + ' ' + option.value} onSelect={() => { void saveSchedule(schedule, option.value); onOpenPage(null) }}>
                 <span className="flex-1 truncate">{option.label}</span>
                 {option.value === timeZone ? <Check size={14} /> : null}
               </CommandItem>
             ))}
           </CommandList>
         </Command>
-      </DetailsDisclosure>
-      <div className="flex h-8 items-center gap-3 px-1 text-xs">
-        <span className="shrink-0 font-medium text-(--muted)">Agent</span>
-        <span className="ml-auto flex min-w-0 items-center gap-1.5 text-(--muted-light)">
-          <AutomationAvatar agent={agent} size={14} />
-          <span className="truncate">{agent?.name ?? (automation.agentId ? 'Agent' : 'No agent')}</span>
-        </span>
-      </div>
-      {/* An agent automation runs on the agent's own model; only a chat automation has a model of its own. */}
-      {automation.agentId ? (
-        <div className="flex h-8 items-center gap-3 px-1 text-xs">
-          <span className="shrink-0 font-medium text-(--muted)">Model</span>
-          <span className="ml-auto truncate text-(--muted-light)">The agent’s model</span>
-        </div>
-      ) : (
-      <DetailsDisclosure label="Model" summary={model.modelLabel}>
-        <ChatModelPicker
-          placement="field"
-          modelPickerLabel={model.modelLabel}
-          selectableTextModels={model.models}
-          selectedActModel={model.modelId}
-          onToggleTextModel={model.onModelChange}
-          isTextModelLocked={model.isTextModelLocked}
-          onLockedTextModelSelect={model.onLockedTextModelSelect}
-          favoriteScope={model.favoriteScope}
-          modelRecommendations={MODEL_RECOMMENDATIONS}
-          textModelsLoading={model.textModelsLoading}
-          generationMode="text"
-          lockedGenerationMode="text"
-        />
-      </DetailsDisclosure>
+      </SettingsGroup>
+    )
+  }
+  return (
+    <>
+      <SettingsGroup>
+        <SettingsSwitch icon={Power} label={enabled ? 'Active' : 'Paused'} name="Active" checked={enabled} disabled={busy === 'toggle'} onCheckedChange={(next) => void toggleEnabled(next)}
+          hint={!enabled
+            ? 'Runs are off until you turn them back on'
+            : automation.nextRunAt ? 'Next run: ' + formatRunTime(automation.nextRunAt) : 'Next run not scheduled'} />
+        <SettingsRow icon={CirclePlay} label="Run now" disabled={busy === 'run'} onClick={() => void runNow()} />
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow icon={CalendarClock} label="Schedule" value={scheduleLabel(schedule)} chevron onClick={() => onOpenPage('schedule')} />
+        <SettingsRow icon={Globe} label="Time zone" value={timeZoneLabel(timeZone)} chevron onClick={() => onOpenPage('timezone')} />
+        <SettingsRow icon={Bot} label="Agent" value={<><AutomationAvatar agent={agent} size={18} /><span className="truncate">{agent?.name ?? (automation.agentId ? 'Agent' : 'No agent')}</span></>} />
+        {/* An agent automation runs on the agent's own model; only a chat automation has a model of its own. */}
+        {automation.agentId ? <SettingsRow icon={Sparkles} label="Model" value="The agent’s model" /> : null}
+      </SettingsGroup>
+      {automation.agentId ? null : (
+        <SettingsGroup title="Model">
+          <div className="p-2">
+            <ChatModelPicker
+              placement="field"
+              modelPickerLabel={model.modelLabel}
+              selectableTextModels={model.models}
+              selectedActModel={model.modelId}
+              onToggleTextModel={model.onModelChange}
+              isTextModelLocked={model.isTextModelLocked}
+              onLockedTextModelSelect={model.onLockedTextModelSelect}
+              favoriteScope={model.favoriteScope}
+              modelRecommendations={MODEL_RECOMMENDATIONS}
+              textModelsLoading={model.textModelsLoading}
+              generationMode="text"
+              lockedGenerationMode="text"
+            />
+          </div>
+        </SettingsGroup>
       )}
-      <section aria-label="Recent runs">
-        <h3 className="flex h-8 items-center px-1 text-xs font-medium text-(--muted)">Recent runs</h3>
-        {runs.length ? (
-          <ul>
-            {runs.slice(0, RECENT_RUN_COUNT).map((run) => (
-              <RunRow
-                key={run._id}
-                run={run}
-                onRetry={() => void patchAutomation({ automationId: automation._id, action: 'retry-run', runId: run._id }, 'Could not retry the run.')}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="px-1 text-xs text-(--muted-light)">No runs yet</p>
-        )}
-      </section>
-      <div className="border-t border-(--border) pt-3">
+      <SettingsGroup title="Recent runs" aria-label="Recent runs">
+        {runs.length ? runs.slice(0, RECENT_RUN_COUNT).map((run) => (
+          <RunRow
+            key={run._id}
+            run={run}
+            onRetry={() => void patchAutomation({ automationId: automation._id, action: 'retry-run', runId: run._id }, 'Could not retry the run.')}
+          />
+        )) : <SettingsRow label={<span className="text-(--muted)">No runs yet</span>} />}
+      </SettingsGroup>
+      <SettingsGroup>
         {confirmDelete ? (
-          <div className="flex items-center gap-2 px-1 text-xs text-(--muted)">
+          <div className="flex min-h-[46px] items-center gap-2 px-4 py-2 text-[13px] text-(--muted)">
             <span className="flex-1">Delete this automation and its chat?</span>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+            <Button type="button" variant="ghost" size="sm" className="rounded-full" onClick={() => setConfirmDelete(false)}>Cancel</Button>
             <Button
               type="button"
               variant="ghost"
-              size="xs"
+              size="sm"
               disabled={busy === 'delete'}
-              className="text-red-600 hover:text-red-600 dark:text-red-400"
+              className="rounded-full text-red-600 hover:text-red-600 dark:text-red-400"
               onClick={() => void remove()}
             >
               Delete
             </Button>
           </div>
         ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmDelete(true)}
-            className="h-8 gap-1.5 px-1 text-xs font-normal text-(--muted) hover:text-red-600 dark:hover:text-red-400"
-          >
-            <Trash2 size={14} />Delete automation
-          </Button>
+          <SettingsRow icon={Trash2} label={<span className="text-red-600 dark:text-red-400">Delete automation</span>} onClick={() => setConfirmDelete(true)} />
         )}
-      </div>
-    </div>
+      </SettingsGroup>
+    </>
   )
 }
 
@@ -219,25 +209,32 @@ export function AutomationDetailsPanel({ automation: initial, model, onClose }: 
   const agent = automation.agentId ? agents.find((entry) => entry.id === automation.agentId) : null
   const name = getAutomationDisplayName(automation)
   const timeZone = automation.timezone || browserTimeZone()
+  const [page, setPage] = useState<AutomationPage | null>(null)
   return (
-    <RightSidebar
-      ariaLabel="Automation sidebar"
-      hero={{
-        avatar: <AutomationAvatar agent={agent} size={64} />,
-        title: (
-          <InlineName
-            value={name}
-            onCommit={(next) => void patchAutomation({ automationId: automation._id, name: next }, 'Could not rename the automation.')}
-          />
-        ),
-        titleText: name,
-        subtitle: scheduleLabel(scheduleDraftFromSchedule(automation.schedule, timeZone)),
-      }}
-      tabs={[{ id: 'automation', label: 'Automation', content: <AutomationDetails automation={automation} model={model} /> }]}
-      activeTab="automation"
-      onTabChange={() => {}}
+    <GroupedPanel
+      label="Automation sidebar"
+      pageKey={page ?? 'automation'}
+      depth={page ? 1 : 0}
+      title={page ? PAGE_TITLES[page] : name}
+      titleAt={120}
+      onBack={() => setPage(null)}
       onClose={onClose}
-    />
+      className="pt-9"
+    >
+      {page ? null : (
+        <PanelHero
+          avatar={<AutomationAvatar agent={agent} size={72} />}
+          title={(
+            <InlineName
+              value={name}
+              onCommit={(next) => void patchAutomation({ automationId: automation._id, name: next }, 'Could not rename the automation.')}
+            />
+          )}
+          subtitle={scheduleLabel(scheduleDraftFromSchedule(automation.schedule, timeZone))}
+        />
+      )}
+      <AutomationDetails automation={automation} model={model} page={page} onOpenPage={setPage} />
+    </GroupedPanel>
   )
 }
 

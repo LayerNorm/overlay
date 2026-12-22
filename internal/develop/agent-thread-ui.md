@@ -204,7 +204,7 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
   `DirectMessageExperience` provides; `threadActivity` derives all three views.
 - `overlay:agent-panel` remembers whether the panel is open, its last page, its dragged width (392px default,
   340px minimum) and whether it is expanded. Files, notes and links are not remembered, and close when the
-  thread changes.
+  thread changes. Below 1024px the panel covers the thread, so it always starts closed there.
 
 ## Sidebar agent rows
 
@@ -220,9 +220,9 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
   and re-sorts the list in the same click, so the agent and its threads move up
   directly below the pinned chief of staff. `useFlipReorder` animates the move
   (260 ms, disabled with reduced motion).
-- The row subtitle shows only in-progress counts (working, ready, needs you,
-  failed). Agents with nothing in progress show just their name; there is no
-  "No active tasks" placeholder.
+- An agent's status is a badge on the corner of its avatar, never text under the name: an orange count when it needs
+  you, a green dot when a reply is ready, a small ring while it works. It wears one badge, for what matters most, and
+  hovering or focusing the agent names the threads behind it. Agents with nothing in progress wear none.
 
 Mac approval prompts name the action and app when available. Expand the prompt to inspect its parameters before deciding.
 

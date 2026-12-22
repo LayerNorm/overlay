@@ -26,7 +26,6 @@ import { ScopeBulkActions } from '@/components/layout/ScopeBulkActions'
 import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { newItemScope } from '@/shared/workspaces/panel-scope'
 import { createWebKnowledgeSurfaceAdapters } from '../adapters/webKnowledgeSurfaceAdapters'
-import { PageSubviewTabs } from '@/components/layout/PageSubviewTabs'
 import { uploadWebFile } from '../adapters/webKnowledgeFilePort'
 
 export default function KnowledgeView({
@@ -128,7 +127,6 @@ export default function KnowledgeView({
         route={route}
         queryPending={queryPending}
         onUpdateQuery={updateQuery}
-        headerTabs={mode === 'files' ? <PageSubviewTabs /> : undefined}
         adapters={adapters}
         files={files}
         renderFileViewer={renderFileViewer}

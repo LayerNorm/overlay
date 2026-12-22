@@ -41,7 +41,7 @@ export function WorkspaceAutoTopUpCard({
   const renews = periodEnd ? new Date(periodEnd).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : null
 
   return (
-    <div className="rounded-xl border border-(--border) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <p className="text-sm font-medium text-(--foreground)">When credit runs out</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">
         {autoTopUp.enabled

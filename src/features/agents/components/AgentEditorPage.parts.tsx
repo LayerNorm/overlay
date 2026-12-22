@@ -311,9 +311,7 @@ export function AgentEditorView({
         <AppScreenHeader
           title={title}
           leading={(
-            <Button variant="ghost" size="sm" onClick={closeEditor} aria-label="Back to agents">
-              <ArrowLeft size={14} /> Agents
-            </Button>
+            <Button variant="ghost" size="icon" onClick={closeEditor} aria-label="Back to agents"><ArrowLeft size={16} /></Button>
           )}
           actions={(
             <SayHelloButton

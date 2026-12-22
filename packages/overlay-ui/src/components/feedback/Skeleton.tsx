@@ -65,7 +65,7 @@ export function SettingsSectionSkeleton({ rows = 3 }: { rows?: number }) {
     <div
       role="status"
       aria-label="Loading"
-      className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated) divide-y divide-(--border)"
+      className="divide-y divide-(--soft-line) overflow-hidden rounded-[18px] bg-(--soft-group)"
     >
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-start justify-between gap-4 px-4 py-3.5" aria-hidden>
@@ -80,7 +80,7 @@ export function SettingsSectionSkeleton({ rows = 3 }: { rows?: number }) {
               </div>
             </div>
           </div>
-          <div className="ui-skeleton-line h-7 w-12 shrink-0 rounded-full" />
+          <div className="ui-skeleton-line h-[27px] w-[46px] shrink-0 rounded-full" />
         </div>
       ))}
     </div>
@@ -90,11 +90,12 @@ export function SettingsSectionSkeleton({ rows = 3 }: { rows?: number }) {
 /** The Files list view: flat `px-3 py-2.5` bordered rows with a 14px icon, `space-y-0.5`, in a `max-w-3xl` column. */
 export function FileListSkeleton({ rows = 10 }: { rows?: number }) {
   return (
-    <div role="status" aria-label="Loading" className="mx-auto max-w-3xl space-y-0.5">
+    <div role="status" aria-label="Loading" className="soft-group mx-auto max-w-3xl [--soft-inset:42px]">
+      <span className="soft-group-fill" aria-hidden />
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-2 rounded-lg border border-transparent px-3 py-2.5" aria-hidden>
-          <div className="ui-skeleton-line size-3.5 shrink-0 rounded-sm" />
-          <div className="flex h-[22px] flex-1 items-center">
+        <div key={i} className="soft-row pointer-events-none" aria-hidden>
+          <div className="ui-skeleton-line size-4 shrink-0 rounded-sm" />
+          <div className="flex flex-1 items-center">
             <div className="ui-skeleton-line h-3 flex-1 rounded-sm" style={{ maxWidth: BAR_WIDTHS[i % BAR_WIDTHS.length] }} />
           </div>
         </div>

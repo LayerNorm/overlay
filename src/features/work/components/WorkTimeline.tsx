@@ -62,13 +62,13 @@ type RowViewProps = {
 }
 
 /** The task name on the left, sticky while the grid scrolls sideways. */
-function RowLabel({ row, label, selected, collapsed, onToggle, onOpen }: Pick<RowViewProps, 'row' | 'label' | 'selected' | 'collapsed' | 'onToggle' | 'onOpen'>) {
+function RowLabel({ row, label, collapsed, onToggle, onOpen }: Pick<RowViewProps, 'row' | 'label' | 'collapsed' | 'onToggle' | 'onOpen'>) {
   const { personByPrincipal } = useWorkData()
   const item = row.item
   const assignee = item.assigneePrincipalId ? personByPrincipal.get(item.assigneePrincipalId) ?? null : null
-  const indent = row.kind === 'task' && row.indented ? 'pl-9' : 'pl-4'
+  const indent = row.kind === 'task' && row.indented ? 'pl-7' : 'pl-2'
   return (
-    <div className={`sticky left-0 z-10 flex shrink-0 items-center gap-2.5 bg-(--background) pr-4 text-[13px] group-hover/row:bg-(--surface-muted) ${indent} ${selected ? 'bg-(--surface-subtle)' : ''}`} style={{ width: label }}>
+    <div className={`sticky left-0 z-10 flex shrink-0 items-center gap-2.5 bg-(--background) pr-4 text-[13px] ${indent}`} style={{ width: label }}>
       {row.kind === 'objective' ? (
         <Button variant="ghost" type="button" aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${item.title}`} aria-expanded={!collapsed} onClick={onToggle} className={unstyledButton(`grid h-4 w-4 place-items-center text-(--muted-light)`)}>
           <ChevronDown size={13} className={`transition-transform ${collapsed ? '-rotate-90' : ''}`} aria-hidden />
@@ -77,7 +77,7 @@ function RowLabel({ row, label, selected, collapsed, onToggle, onOpen }: Pick<Ro
       <Button variant="ghost" type="button" onClick={() => onOpen(item.id)} className={unstyledButton(`min-w-0 flex-1 truncate text-left text-(--foreground) ${row.kind === 'objective' ? 'font-medium' : ''}`)}>
         {item.title}
       </Button>
-      {row.kind === 'objective' ? <span className="text-xs text-(--muted-light)">{row.childCount}</span> : <Avatar person={assignee} size={20} />}
+      {row.kind === 'objective' ? <span className="text-xs text-(--muted-light)">{row.childCount}</span> : <span className="hidden sm:contents"><Avatar person={assignee} size={20} /></span>}
     </div>
   )
 }
@@ -95,7 +95,6 @@ function TaskBar({ item, span, base, live, layout, day, selected, editable, toda
   today: string
 } & Pick<RowViewProps, 'onOpen' | 'beginDrag' | 'keyMove' | 'wasDragged'>) {
   const dates = formatWorkDateRange(span.start, span.end, today)
-  const border = selected || live ? 'border-(--muted-light)' : 'border-(--border)'
   const width = Math.max(layout.width, day)
   const grip = resizeGripWidth(width)
   return (
@@ -104,13 +103,16 @@ function TaskBar({ item, span, base, live, layout, day, selected, editable, toda
       tabIndex={0}
       data-testid="work-bar"
       data-task-id={item.id}
+      data-status={item.status}
+      data-travel={item.id}
+      data-travel-title={item.title}
       aria-label={`${item.title}, ${dates}`}
       aria-keyshortcuts={editable ? 'ArrowLeft ArrowRight Shift+ArrowLeft Shift+ArrowRight' : undefined}
       title={`${item.title}\n${dates}`}
       onPointerDown={(event) => beginDrag(event, item, base, 'move')}
       onClick={() => { if (!wasDragged()) onOpen(item.id) }}
       onKeyDown={(event) => keyMove(event, item, span)}
-      className={`group/bar absolute top-[9px] flex h-[22px] touch-none select-none items-center overflow-hidden whitespace-nowrap rounded-md border bg-(--surface-elevated) text-[11.5px] outline-none transition-[border-color] hover:border-(--muted-light) focus-visible:border-(--muted-light) focus-visible:ring-2 focus-visible:ring-(--border) ${border} ${editable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${STATUS_TEXT[item.status]}`}
+      className={`group/bar absolute top-1.5 flex h-7 touch-none select-none items-center overflow-hidden rounded-[10px] bg-(--background) outline-none transition-[box-shadow,left,width] duration-(--motion-press) hover:shadow-[0_0_0_1.5px_var(--muted-light)] focus-visible:shadow-[0_0_0_2px_var(--muted-light)] ${selected || live ? 'shadow-[0_0_0_1.5px_var(--muted-light)]' : ''} ${editable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${STATUS_TEXT[item.status]}`}
       style={{ left: layout.left, width }}
     >
       <span className="absolute inset-0 bg-current opacity-[0.16]" aria-hidden />
@@ -146,7 +148,7 @@ function TimelineRowView(props: RowViewProps) {
         }}
       >
         {layout && row.kind === 'objective' ? (
-          <div className="absolute top-[15px] h-2.5 rounded-[3px] bg-(--foreground)/75" style={{ left: layout.left, width: layout.width }} data-testid="work-objective-bar" aria-hidden>
+          <div className="absolute top-[15px] h-2.5 rounded-[5px] bg-(--foreground)/75" style={{ left: layout.left, width: layout.width }} data-testid="work-objective-bar" aria-hidden>
             <span className="absolute -bottom-[5px] left-0 h-[7px] w-0.5 bg-(--foreground)" />
             <span className="absolute -bottom-[5px] right-0 h-[7px] w-0.5 bg-(--foreground)" />
           </div>

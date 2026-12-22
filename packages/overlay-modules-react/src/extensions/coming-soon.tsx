@@ -8,13 +8,12 @@ LayoutGrid
 import { type ReactNode } from 'react'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '../shell'
 
-export function ToolsComingSoonView({ title, icon: Icon, tabs }: {
+export function ToolsComingSoonView({ title, icon: Icon }: {
   title: string
-  tabs?: ReactNode
   icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
 }) {
   return (
-    <AppScreenShell header={<AppScreenHeader title={title} tabs={tabs} className="px-6" />}>
+    <AppScreenShell header={<AppScreenHeader title={title} views />}>
       <AppScreenBody padding="none" maxWidth="none" className="flex h-full flex-col items-center justify-center gap-4 text-(--muted)">
         <Icon size={40} strokeWidth={1} className="text-(--muted-light) opacity-80" />
         <div className="space-y-1 text-center">

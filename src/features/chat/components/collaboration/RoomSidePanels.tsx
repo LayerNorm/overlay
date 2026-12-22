@@ -1,9 +1,10 @@
 'use client'
 
 import { useRef, type ReactNode } from 'react'
-import { Bell, BellOff, Lock, Pin, Plus, Send, UserPlus, X } from 'lucide-react'
+import { ArrowUp, Bell, BellOff, Pin, Plus, UserPlus, X } from 'lucide-react'
 import { Button, Textarea } from '@overlay/ui/primitives'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
+import { SettingsGroup, SettingsRow } from '@/components/layout/SettingsList'
 import type { ConversationParticipant, ConversationPresence } from '@overlay/workspace-contracts'
 import type { TimelinePaging } from '@/components/providers/timeline-paging'
 import { NearbyRows } from '../timeline/NearbyRow'
@@ -46,87 +47,45 @@ export function RoomPeoplePanel({
   const agentCount = participants.filter((participant) => participant.principalType === 'agent').length
   return (
     <AppScreenSidePanel
+      className="settings-panel bg-(--settings-page)"
       header={header}
       title='People'
       description={`${participants.length} in this room`}
       onClose={onClose}
     >
-      <div className="space-y-1 p-3">
-        {personal ? (
-          <p className="mb-2 flex gap-2.5 rounded-lg px-3 py-2 text-xs leading-5 text-(--muted)">
-            <Lock size={13} className="mt-[3px] shrink-0 text-(--foreground)" aria-hidden />
-            <span>
-              <span className="font-medium text-(--foreground)">Only you can see this channel.</span>{' '}
-              Agents here use your personal memories, files and connections, the same as in your own chats.
-            </span>
-          </p>
-        ) : null}
-        {participants.map((participant) => (
-          <div
-            key={participant.principalId}
-            className='group/member flex items-center gap-3 rounded-lg px-3 py-2'
-          >
-            <PrincipalAvatar
-              principal={{
-                name: participant.displayName,
-                principalType: participant.principalType,
-                photoUrl: participant.photoUrl,
-                ...agentsByPrincipal?.get(participant.principalId),
-              }}
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm">
-                {participant.principalId === currentPrincipalId ? 'You' : participant.displayName}
-              </span>
-              <span className="block text-[11px] text-(--muted-light) [&:first-letter]:uppercase">
-                {participant.principalType !== 'agent' ? participant.role
-                  : personal ? personalAgentLabel(agentsByPrincipal?.get(participant.principalId)) : 'Agent'}
-              </span>
-            </span>
-            {personal && participant.principalType === 'agent' && onRemoveAgent && agentCount > 1 ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                type="button"
-                aria-label={`Remove ${participant.displayName}`}
-                onClick={() => onRemoveAgent(participant.principalId)}
-                className="size-7 shrink-0 text-(--muted) opacity-0 hover:text-(--foreground) focus-visible:opacity-100 group-hover/member:opacity-100"
-              >
-                <X size={14} />
-              </Button>
-            ) : personal ? null : (
-              <span className={`h-2 w-2 rounded-full ${
-                presence.find((row) => row.principalId === participant.principalId)?.status === 'online'
-                  ? 'bg-emerald-500'
-                  : 'bg-(--border)'
-              }`} />
-            )}
-          </div>
-        ))}
-        {onAddPeople && personal ? (
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={onAddPeople}
-            className="mt-2 h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm font-normal text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-(--border)">
-              <Plus size={14} />
-            </span>
-            Add agent
-          </Button>
-        ) : onAddPeople ? (
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={onAddPeople}
-            className="mt-2 h-auto w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm font-normal text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full border border-dashed border-(--border)">
-              <UserPlus size={14} />
-            </span>
-            Add people
-          </Button>
+      <div className="flex flex-col gap-[22px] px-4 pt-2 pb-8">
+        <SettingsGroup note={personal ? 'Only you can see this channel. Agents here use your personal memories, files and connections, the same as in your own chats.' : undefined}>
+          {participants.map((participant) => {
+            const online = presence.find((row) => row.principalId === participant.principalId)?.status === 'online'
+            const identity = agentsByPrincipal?.get(participant.principalId)
+            return (
+              <SettingsRow
+                key={participant.principalId}
+                leadingWidth={28}
+                leading={<PrincipalAvatar size={28} principal={{ name: participant.displayName, principalType: participant.principalType, photoUrl: participant.photoUrl, ...identity }} />}
+                label={participant.principalId === currentPrincipalId ? 'You' : participant.displayName}
+                hint={<span className="block first-letter:uppercase">{participant.principalType !== 'agent' ? participant.role : personal ? personalAgentLabel(identity) : 'Agent'}</span>}
+                value={personal ? undefined : <span aria-label={online ? 'Online' : 'Offline'} className={`size-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-(--foreground)/15'}`} />}
+                trailing={personal && participant.principalType === 'agent' && onRemoveAgent && agentCount > 1 ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    type="button"
+                    aria-label={`Remove ${participant.displayName}`}
+                    onClick={() => onRemoveAgent(participant.principalId)}
+                    className="size-7 shrink-0 rounded-full text-(--muted) hover:text-(--foreground)"
+                  >
+                    <X size={14} />
+                  </Button>
+                ) : undefined}
+              />
+            )
+          })}
+        </SettingsGroup>
+        {onAddPeople ? (
+          <SettingsGroup>
+            <SettingsRow icon={personal ? Plus : UserPlus} label={personal ? 'Add agent' : 'Add people'} onClick={onAddPeople} />
+          </SettingsGroup>
         ) : null}
       </div>
     </AppScreenSidePanel>
@@ -175,6 +134,7 @@ export function RoomThreadPanel({
   const { onScroll, loadOlder } = useTimelineScroll(ref, paging, { loadOlderByItself: false })
   return (
     <AppScreenSidePanel
+      className="settings-panel bg-(--settings-page)"
       title="Thread"
       description={`${roomLabel} · ${replies}`}
       onClose={onClose}
@@ -208,7 +168,7 @@ export function RoomThreadPanel({
         </div>
       ) : (
       <form
-        className="m-3 flex shrink-0 items-end gap-2 rounded-xl border border-(--border) bg-(--surface-elevated) p-2 focus-within:border-(--muted-light)"
+        className="prompt-input m-3 flex shrink-0 items-end gap-2 rounded-[22px] border p-1.5"
         onSubmit={(event) => {
           event.preventDefault()
           onSubmit()
@@ -231,11 +191,12 @@ export function RoomThreadPanel({
         <Button
           variant="primary"
           size="icon"
+          className="rounded-full"
           type="submit"
           disabled={!input.trim()}
           aria-label="Send thread reply"
         >
-          <Send size={14} />
+          <ArrowUp size={17} strokeWidth={2} />
         </Button>
       </form>
       ))}
@@ -266,6 +227,7 @@ export function RoomPinnedPanel({
 }) {
   return (
     <AppScreenSidePanel
+      className="settings-panel bg-(--settings-page)"
       header={header}
       title="Pinned"
       description={pinned?.length ? `${pinned.length} pinned in this room` : undefined}
@@ -276,17 +238,17 @@ export function RoomPinnedPanel({
           Nothing pinned yet. Pin a message to keep it at hand for everyone in the room.
         </p>
       ) : (
-        <ul className="flex flex-col gap-1 p-2">
+        <ul className="mx-4 mt-2 mb-8 overflow-hidden rounded-[18px] bg-(--settings-group)">
           {pinned.map((item) => (
             <li
               key={item.messageId}
-              className='group/pin flex items-start gap-1'
+              className='settings-row group/pin flex items-start gap-1 pr-2'
             >
               <Button
                 variant="ghost"
                 type="button"
                 onClick={() => onJump(item.messageId)}
-                className="h-auto min-w-0 flex-1 justify-start rounded-lg px-2 py-2 text-left font-normal text-(--foreground) transition-colors hover:bg-(--surface-subtle)"
+                className="h-auto min-w-0 flex-1 justify-start rounded-none px-4 py-2.5 text-left font-normal text-(--foreground) hover:bg-transparent"
               >
                 <span className="flex items-baseline gap-2">
                   <span className='truncate text-xs font-medium text-(--foreground)'>

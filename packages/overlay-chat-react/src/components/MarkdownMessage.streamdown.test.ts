@@ -3,11 +3,12 @@ import test from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MarkdownMessage } from './MarkdownMessage'
+import { withoutWordFade } from './word-fade-markup'
 
 function rendered(text: string, isStreaming = false): string {
-  return renderToStaticMarkup(React.createElement(MarkdownMessage, {
+  return withoutWordFade(renderToStaticMarkup(React.createElement(MarkdownMessage, {
     text, isStreaming, suppressTypingIndicator: true,
-  }))
+  })))
 }
 
 test('inline single-dollar math renders with KaTeX', () => {

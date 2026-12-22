@@ -8,7 +8,7 @@ import type {
   WorkspaceNotification,
   WorkspaceNotificationFilter,
 } from '@overlay/workspace-contracts'
-import { Button, SegmentedControl } from '@overlay/ui/primitives'
+import { Button } from '@overlay/ui/primitives'
 import { AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
 import { ACTIVITY_FILTERS, ActivityRowsSkeleton } from './ChatSkeletons'
 import { conversationActivityLabel } from '@/shared/chat/conversation-activity-state'
@@ -92,15 +92,12 @@ export function ChatActivityView({ baseHref = '/app/chat' }: { baseHref?: string
       header={
         <AppScreenHeader
           title="Activity"
-          subtitle={unreadCount > 0 ? `${unreadCount} unread` : undefined}
-          actions={
-            <SegmentedControl
-              value={filter}
-              options={ACTIVITY_FILTERS}
-              onChange={setFilter}
-              ariaLabel="Activity filters"
-            />
-          }
+          metadata={unreadCount > 0 ? `${unreadCount} unread` : undefined}
+          views={{
+            items: ACTIVITY_FILTERS.map(({ value, label, icon }) => ({ id: value, label, icon })),
+            activeId: filter,
+            onSelect: (id) => setFilter(id as typeof filter),
+          }}
         />
       }
     >

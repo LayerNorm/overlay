@@ -58,9 +58,10 @@ export function RoomHeader({ agentPanel, header, guidedActions, audience, partic
     <AppScreenHeader
       title={header.title}
       breadcrumbs={header.breadcrumbs}
-      subtitle={slackOrigin ? <SlackThreadOriginLabel origin={slackOrigin} />
+      metadata={slackOrigin ? <SlackThreadOriginLabel origin={slackOrigin} />
         : <AgentThreadAudienceLabel audience={audience} participants={participants} fallback={roomSubtitle(guided, participants.length, online)} />}
-      leading={header.leading}
+      icon={header.leading}
+      float
       actions={guided ? guidedActions : actions}
     />
   )

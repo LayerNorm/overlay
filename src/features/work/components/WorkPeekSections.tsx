@@ -13,20 +13,18 @@ import { actorName, commentBody, describeEvent, formatAgo, indexPeople } from '@
 import { hrefForContext, labelForLink, safeLinkUrl } from '@/shared/work/context-links'
 import { checkBlockedBy } from '@/shared/work/graph'
 import { WORK_LIMITS } from '@/shared/work/status'
+import { SettingsGroup } from '@/components/layout/SettingsList'
 import { useWorkData } from './WorkDataProvider'
 import { useLiveWorkEvents, useWorkCommands } from '../lib/use-live-work'
 import { parseWorkErrorReason, workErrorMessage } from '@/shared/work/errors'
 import { Avatar, StatusIcon } from './work-ui'
 
+/** A titled part of the task panel on the same gray surface as its rows. */
 export function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mb-6">
-      <h3 className="mb-2 flex items-center gap-2 text-[11.5px] font-medium uppercase tracking-[0.06em] text-(--muted-light)">
-        {title}
-        {hint ? <em className="ml-auto text-[12px] font-normal normal-case not-italic tracking-normal">{hint}</em> : null}
-      </h3>
-      {children}
-    </section>
+    <SettingsGroup title={title} meta={hint ? <span className="shrink-0 text-xs">{hint}</span> : undefined}>
+      <div className="px-4 py-3">{children}</div>
+    </SettingsGroup>
   )
 }
 
@@ -58,7 +56,7 @@ export function ObjectiveSection({ value, editable, onSave }: { value: string | 
           if (event.key === 'Escape') { event.stopPropagation(); setDraft(value ?? ''); setEditing(false) }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); commit() }
         }}
-        className={unstyledTextarea(`w-full resize-y rounded-lg bg-(--surface-elevated) px-3 py-2 text-[14.5px] leading-relaxed text-(--foreground) outline-none`)}
+        className={unstyledTextarea(`block w-full resize-none bg-transparent text-sm leading-[21px] text-(--foreground) outline-none`)}
         placeholder="Describe what a good result looks like. Markdown works."
       />
     )
@@ -71,7 +69,7 @@ export function ObjectiveSection({ value, editable, onSave }: { value: string | 
       aria-label={editable ? 'Edit objective' : undefined}
       onClick={() => { if (editable) { setDraft(value ?? ''); setEditing(true) } }}
       onKeyDown={(event) => { if (editable && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setDraft(value ?? ''); setEditing(true) } }}
-      className={`rounded-lg text-[14.5px] leading-relaxed ${editable ? 'cursor-text hover:bg-(--surface-muted) -mx-2 px-2 py-1' : ''}`}
+      className={`text-sm leading-[21px] outline-none ${editable ? 'cursor-text' : ''}`}
       data-testid="work-objective"
     >
       {empty
@@ -132,7 +130,7 @@ function AddContext({ onAdd }: { onAdd: (ref: WorkContextRef) => void }) {
         ref={anchor}
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className={unstyledButton(`inline-flex h-[26px] items-center gap-1.5 rounded-[5px] bg-(--surface-subtle) px-2.5 text-[12.5px] text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)`)}
+        className={unstyledButton(`inline-flex h-[26px] items-center gap-1.5 rounded-full bg-(--settings-press) px-3 text-[12.5px] text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)`)}
       >
         <Plus size={12} aria-hidden />
         Add file, note, chat or link
@@ -189,7 +187,7 @@ export function ContextSection({ items, editable, onChange }: { items: WorkConte
             </>
           )
           return (
-            <span key={`${ref.type}:${ref.id}:${index}`} className="group/ctx inline-flex h-[26px] items-center gap-1.5 rounded-[5px] bg-(--surface-elevated) pl-2.5 pr-1.5 text-[12.5px] text-(--foreground)">
+            <span key={`${ref.type}:${ref.id}:${index}`} className="group/ctx inline-flex h-[26px] items-center gap-1.5 rounded-full bg-(--settings-press) pl-2.5 pr-1.5 text-[12.5px] text-(--foreground)">
               {href ? (
                 <a href={href} {...(ref.type === 'link' ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="inline-flex items-center gap-1.5 hover:underline">{body}</a>
               ) : body}
@@ -242,10 +240,10 @@ export function DoneWhenSection({ items, editable, onChange }: { items: WorkDone
                   else if (text !== item.text) set(index, { text })
                 }}
                 onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                className={unstyledInput(`min-w-0 flex-1 bg-transparent text-[14.5px] leading-snug outline-none ${item.checked ? 'text-(--muted)' : 'text-(--foreground)'}`)}
+                className={unstyledInput(`min-w-0 flex-1 bg-transparent text-sm leading-snug outline-none ${item.checked ? 'text-(--muted)' : 'text-(--foreground)'}`)}
               />
             ) : (
-              <span className={`flex-1 text-[14.5px] leading-snug ${item.checked ? 'text-(--muted)' : 'text-(--foreground)'}`}>{item.text}</span>
+              <span className={`flex-1 text-sm leading-snug ${item.checked ? 'text-(--muted)' : 'text-(--foreground)'}`}>{item.text}</span>
             )}
             {editable ? (
               <Button variant="ghost" type="button" aria-label={`Remove “${item.text}”`} onClick={() => onChange(items.filter((_, i) => i !== index))} className={unstyledButton(`rounded p-0.5 text-(--muted-light) opacity-0 transition-opacity hover:text-(--foreground) group-hover/check:opacity-100 focus:opacity-100`)}>
@@ -272,7 +270,7 @@ export function DoneWhenSection({ items, editable, onChange }: { items: WorkDone
               onChange([...items, { text, checked: false }])
               setDraft('')
             }}
-            className={unstyledInput(`min-w-0 flex-1 bg-transparent text-[14.5px] text-(--foreground) outline-none placeholder:text-(--muted-light)`)}
+            className={unstyledInput(`min-w-0 flex-1 bg-transparent text-sm text-(--foreground) outline-none placeholder:text-(--muted-light)`)}
           />
         </div>
       ) : null}
@@ -311,16 +309,16 @@ export function ActivitySection({ taskId, canComment }: { taskId: string; canCom
 
   return (
     <Section title="Activity">
-      <ol className="m-0 ml-2 flex list-none flex-col gap-3.5 border-l border-(--border) p-0 pl-[18px]" data-testid="work-activity">
+      <ol className="m-0 ml-2 flex list-none flex-col gap-3.5 border-l border-(--settings-line) p-0 pl-[18px]" data-testid="work-activity">
         {events.map((event) => {
           const body = commentBody(event)
           return (
             <li key={event.id} className="relative text-[13px] leading-normal text-(--muted)">
-              <span className="absolute -left-[22px] top-[7px] box-content h-[7px] w-[7px] rounded-full border-[1.5px] border-(--background) bg-(--border)" aria-hidden />
+              <span className="absolute -left-[22px] top-[7px] box-content h-[7px] w-[7px] rounded-full border-[1.5px] border-(--settings-group) bg-(--muted-light)" aria-hidden />
               <span className="font-medium text-(--foreground)">{actorName(event, lookup)}</span>{' '}
               {body === null ? describeEvent(event, lookup) : 'commented'}
               <time className="ml-1.5 text-xs text-(--muted-light)" dateTime={new Date(event.createdAt).toISOString()}>{formatAgo(event.createdAt, now)}</time>
-              {body !== null ? <p className="mt-1 whitespace-pre-wrap rounded-lg bg-(--surface-muted) px-3 py-2 text-[13.5px] text-(--foreground)">{body}</p> : null}
+              {body !== null ? <p className="mt-1 whitespace-pre-wrap rounded-xl bg-(--settings-press) px-3 py-2 text-[13.5px] text-(--foreground)">{body}</p> : null}
             </li>
           )
         })}
@@ -336,7 +334,7 @@ export function ActivitySection({ taskId, canComment }: { taskId: string; canCom
             placeholder="Leave a comment"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void send() } }}
-            className={unstyledInput(`h-9 min-w-0 flex-1 rounded-[10px] bg-(--surface-elevated) px-3.5 text-[13.5px] text-(--foreground) outline-none placeholder:text-(--muted-light) focus:border-(--muted-light)`)}
+            className={unstyledInput(`h-9 min-w-0 flex-1 rounded-full bg-(--settings-press) px-3.5 text-[13.5px] text-(--foreground) outline-none placeholder:text-(--muted-light)`)}
           />
         </div>
       ) : null}
@@ -361,7 +359,7 @@ export function WaitingOnSection({ item, editable, onChange }: { item: WorkItem;
   if (!editable && blockers.length === 0 && blocking.length === 0) return null
   if (state !== 'ready') return null
   const chip = (task: WorkItem, onRemove?: () => void) => (
-    <span key={task.id} className="inline-flex h-[26px] items-center gap-1.5 rounded-[5px] bg-(--surface-elevated) pl-2 pr-1.5 text-[12.5px] text-(--foreground)">
+    <span key={task.id} className="inline-flex h-[26px] items-center gap-1.5 rounded-full bg-(--settings-press) pl-2 pr-1.5 text-[12.5px] text-(--foreground)">
       <StatusIcon status={task.status} size={13} />
       <span className="max-w-48 truncate">{task.title}</span>
       {onRemove ? (
@@ -381,7 +379,7 @@ export function WaitingOnSection({ item, editable, onChange }: { item: WorkItem;
               ref={anchor}
               type="button"
               onClick={() => setOpen((current) => !current)}
-              className={unstyledButton(`inline-flex h-[26px] items-center gap-1.5 rounded-[5px] bg-(--surface-subtle) px-2.5 text-[12.5px] text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)`)}
+              className={unstyledButton(`inline-flex h-[26px] items-center gap-1.5 rounded-full bg-(--settings-press) px-3 text-[12.5px] text-(--muted) transition-colors hover:text-(--foreground)`)}
             >
               <Plus size={12} aria-hidden />
               Wait on a task

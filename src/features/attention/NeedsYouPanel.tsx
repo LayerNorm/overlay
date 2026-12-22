@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { NeedsYouCard } from './NeedsYouCard'
 import { useNeedsYou } from './use-needs-you'
@@ -13,6 +13,7 @@ export function NeedsYouPanel() {
   const desktop = useDesktopBridge()
   const needs = useNeedsYou()
   const ref = useRef<HTMLDivElement>(null)
+  const [settling, setSettling] = useState(false)
   const canFloat = Boolean(desktop?.info.capabilities.includes('attention'))
 
   useLayoutEffect(() => {
@@ -27,9 +28,9 @@ export function NeedsYouPanel() {
   }, [canFloat, desktop, needs])
 
   useEffect(() => {
-    if (!canFloat || !desktop || !needs.ready) return
+    if (!canFloat || !desktop || !needs.ready || settling) return
     if (needs.open.length === 0) void desktop.bridge.call('attention.hide', undefined).catch(() => {})
-  }, [canFloat, desktop, needs.open.length, needs.ready])
+  }, [canFloat, desktop, needs.open.length, needs.ready, settling])
 
   useEffect(() => {
     const node = ref.current
@@ -46,8 +47,8 @@ export function NeedsYouPanel() {
 
   return (
     <div ref={ref} className="w-full">
-      {needs.workspaceId && needs.open.length > 0 ? (
-        <NeedsYouCard floating items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close}
+      {needs.workspaceId && (needs.open.length > 0 || settling) ? (
+        <NeedsYouCard floating items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onSettling={setSettling}
           onOpen={(route) => { void desktop?.bridge.call('attention.open', { route }).catch(() => {}) }} />
       ) : null}
     </div>

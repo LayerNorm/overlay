@@ -4,6 +4,10 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The whole app now matches the agent thread: every page has a floating header with its name in a pill, lists sit in soft gray groups, and panels and Settings read like iPhone settings.
+- Things move so you can see what happened. A task travels to its new group or column, a sent message rises from the composer, reply words fade in, and approving a task turns the button green before the next one slides in. Reduced motion turns it all off.
+- Agents are bigger in the sidebar, and working, ready and needs-you show as a badge on the agent or thread instead of a line of text under it.
+- On phones, in the extension and in narrow windows, the header is only the sidebar button, the page's name and its actions. Account, workspace and pages are in the sidebar.
 - Opening Overlay shows one still screen that fades into the app. The tagline, the spinner that replaced it and the second "Switching workspace" spinner are gone, so starting up no longer flickers.
 - The card for tasks and questions waiting on you has a cleaner design and sits in the bottom-right corner. It folds into a small count when you start typing, so it never covers what you are writing.
 - Agent settings use a white panel with gray groups, and a switch that is on keeps its knob inside the track.

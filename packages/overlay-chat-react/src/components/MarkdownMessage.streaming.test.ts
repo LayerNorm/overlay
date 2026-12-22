@@ -3,11 +3,12 @@ import test from 'node:test'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {MarkdownMessage} from './MarkdownMessage'
+import { withoutWordFade } from './word-fade-markup'
 
 function rendered(text: string, isStreaming: boolean): string {
-  return renderToStaticMarkup(React.createElement(MarkdownMessage, {
+  return withoutWordFade(renderToStaticMarkup(React.createElement(MarkdownMessage, {
     text, isStreaming, suppressTypingIndicator: true,
-  }))
+  })))
 }
 test('streaming identifiers and inline filenames retain the exact text seen after completion', () => {
   for (const text of ['UI_TRACE_FINAL_SAVE_CLAUDE_COMPLETE', 'report_draft.md', '`_private`', 'trailing_', '文件_版本', '\\_literal']) {

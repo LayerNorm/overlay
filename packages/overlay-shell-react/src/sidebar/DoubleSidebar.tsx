@@ -10,11 +10,10 @@ import type { PrimaryRailItem, SecondaryPanelNav } from '../types'
 import { PageSections } from './PageSections'
 import { SelectionGlide } from './SelectionGlide'
 import { SettingsSidebarNav } from './SettingsSidebarNav'
-import { publishPageSubviews } from './pageSubviewStore'
 import { orderSidebarItems } from './CustomizeSidebarDialog'
-import { RailModeSwitch } from './ModeSwitch'
+import { ModeSwitch } from './ModeSwitch'
 import type { PanelScope } from '../types'
-import { groupMoreItems, MoreMenu, NavRow, scopeChildren, useCollapseShortcut, type UnifiedSidebarProps } from './UnifiedSidebar'
+import { groupMoreItems, MoreMenu, NavRow, scopeChildren, useCollapseShortcut, usePublishedSubviews, type UnifiedSidebarProps } from './UnifiedSidebar'
 
 const MORE_GROUPS = [{ ids: ['files', 'extensions', 'automations'] }]
 
@@ -62,6 +61,39 @@ export interface DoubleSidebarProps extends UnifiedSidebarProps {
 
 const ignoreResizing = () => {}
 
+/** The panel's title row: activity, search and the section's New button. */
+export function PanelHeader({ title, activityOnly, onToggleActivity, onSearch, panelAction, className }: Pick<DoubleSidebarProps, 'title' | 'activityOnly' | 'onToggleActivity' | 'onSearch' | 'panelAction' | 'className'>) {
+  return (
+    <div className={cn('flex h-12 min-h-12 items-center gap-0.5 pl-4 pr-2', className)}>
+      <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold capitalize tracking-tight">{title}</h2>
+      {onToggleActivity ? <DelayedTooltip label="Show activity only" side="bottom"><Button variant="ghost" size="icon" aria-label="Show activity only" aria-pressed={Boolean(activityOnly)} onClick={onToggleActivity} className="size-8 text-(--muted) aria-pressed:bg-(--surface-subtle) aria-pressed:text-(--foreground)"><Bell size={16} aria-hidden /></Button></DelayedTooltip> : null}
+      {onSearch ? <DelayedTooltip label="Search" side="bottom"><Button variant="ghost" size="icon" aria-label={`Search ${title.toLowerCase()}`} onClick={onSearch} className="size-8 text-(--muted)"><Search size={16} aria-hidden /></Button></DelayedTooltip> : null}
+      {panelAction ? <DelayedTooltip label={panelAction.label} side="bottom"><Button variant="ghost" size="icon" aria-label={panelAction.label} onClick={panelAction.onClick} className="size-8 text-(--muted)"><Plus size={16} aria-hidden /></Button></DelayedTooltip> : null}
+    </div>
+  )
+}
+
+/** The open section's own list: settings pages, or its views and items. */
+export function PanelBody({ title, items, panelKind, panelNav, scope, sectionActions, renderSection, sectionRows, settingsGroups, children }: Pick<DoubleSidebarProps, 'title' | 'items' | 'panelKind' | 'panelNav' | 'scope' | 'sectionActions' | 'renderSection' | 'sectionRows' | 'settingsGroups' | 'children'>) {
+  const settingsNav = panelKind === 'settings' ? panelNav : undefined
+  const scopedNav = settingsNav ? undefined : panelNav
+  const grouped = panelKind === 'chat' || panelKind === 'work'
+  return (
+    <SelectionGlide>
+      {settingsNav ? <SettingsSidebarNav nav={settingsNav} collapsed={false} onBack={items.find((item) => item.id === 'settings-close')?.onSelect} settingsGroups={settingsGroups} /> : (
+        <>
+          {scopedNav && panelKind !== 'chat' ? <PanelViews nav={scopedNav} scope={scope} /> : null}
+          {grouped ? (
+            <PageSections nav={scopedNav} rows={panelKind === 'work' ? sectionRows ?? [] : scopeChildren(scopedNav, scope)} title={panelKind === 'chat' ? 'Recents' : title} sectionActions={sectionActions} renderSection={renderSection}>
+              {children}
+            </PageSections>
+          ) : <div className="px-2">{children}</div>}
+        </>
+      )}
+    </SelectionGlide>
+  )
+}
+
 /** The rail stays mounted and usable while only the contextual panel collapses. */
 export function DoubleSidebar({
   railBrand, title, collapsed, onCollapsedChange, items, footerItems = [], panelKind,
@@ -94,14 +126,8 @@ export function DoubleSidebar({
   const moreGroups = groupMoreItems(destinations, customization ? [{ ids: customization.more }] : MORE_GROUPS)
   const moreIds = new Set(moreGroups.flatMap((group) => group.items.map((item) => item.id)))
   const railDestinations = customization ? orderSidebarItems(destinations, customization.pinned) : destinations.filter((item) => !moreIds.has(item.id))
-  const rows = scopedNav ? scopeChildren(scopedNav, scope) : []
-  const groupedResources = panelKind === 'chat' || panelKind === 'work'
-
   useCollapseShortcut(keyboardShortcut, collapsed, setCollapsed)
-  useEffect(() => {
-    // The context panel owns these views, instead of duplicating them in page headers.
-    publishPageSubviews(null)
-  }, [])
+  usePublishedSubviews(panelKind, scopedNav, scope)
   useEffect(() => {
     if (collapsed) {
       const panelHasFocus = panelHadFocusRef.current || panelRef.current?.contains(document.activeElement)
@@ -130,7 +156,7 @@ export function DoubleSidebar({
               <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
             </SidebarMenu>
           </nav>
-          {modeSwitch ? <RailModeSwitch scope={scope} onChange={changeScope} /> : null}
+          {modeSwitch ? <ModeSwitch scope={scope} onChange={changeScope} /> : null}
         </SidebarContent>
         <div className="mt-auto flex flex-col gap-1">
           <SidebarMenu className="gap-1">{footerItems.map((item) => <NavRow key={item.id} item={item} collapsed />)}</SidebarMenu>
@@ -149,26 +175,11 @@ export function DoubleSidebar({
         className={cn('double-sidebar-panel overflow-visible border-0 bg-transparent', collapsed ? 'invisible w-0 opacity-0' : 'w-(--context-sidebar-width) opacity-100')}
       >
         <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[inherit]">
-          <div className="flex h-12 min-h-12 items-center gap-0.5 pl-3 pr-1.5">
-            <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold capitalize tracking-tight">{title}</h2>
-            {onToggleActivity ? <DelayedTooltip label="Show activity only" side="bottom"><Button variant="ghost" size="icon" aria-label="Show activity only" aria-pressed={Boolean(activityOnly)} onClick={onToggleActivity} className="size-8 text-(--muted) aria-pressed:bg-(--surface-subtle) aria-pressed:text-(--foreground)"><Bell size={16} aria-hidden /></Button></DelayedTooltip> : null}
-            {onSearch ? <DelayedTooltip label="Search" side="bottom"><Button variant="ghost" size="icon" aria-label={`Search ${title.toLowerCase()}`} onClick={onSearch} className="size-8 text-(--muted)"><Search size={16} aria-hidden /></Button></DelayedTooltip> : null}
-            {panelAction ? <DelayedTooltip label={panelAction.label} side="bottom"><Button variant="ghost" size="icon" aria-label={panelAction.label} onClick={panelAction.onClick} className="size-8 text-(--muted)"><Plus size={16} aria-hidden /></Button></DelayedTooltip> : null}
-          </div>
+          <PanelHeader title={title} activityOnly={activityOnly} onToggleActivity={onToggleActivity} onSearch={onSearch} panelAction={panelAction} />
           <SidebarContent className="pb-3">
-            <SelectionGlide>
-            {settingsNav ? <SettingsSidebarNav nav={settingsNav} collapsed={false} onBack={items.find((item) => item.id === 'settings-close')?.onSelect} settingsGroups={settingsGroups} /> : (
-              <>
-                {!groupedResources && scopedNav ? <PanelViews nav={scopedNav} scope={scope} /> : null}
-                {panelKind === 'work' && scopedNav ? <PanelViews nav={scopedNav} scope={scope} /> : null}
-                {groupedResources ? (
-                  <PageSections nav={scopedNav} rows={panelKind === 'work' ? sectionRows ?? [] : rows} title={panelKind === 'chat' ? 'Recents' : title} sectionActions={sectionActions} renderSection={renderSection}>
-                    {children}
-                  </PageSections>
-                ) : <div className="px-2">{children}</div>}
-              </>
-            )}
-            </SelectionGlide>
+            <PanelBody title={title} items={items} panelKind={panelKind} panelNav={panelNav} scope={scope} sectionActions={sectionActions} renderSection={renderSection} sectionRows={sectionRows} settingsGroups={settingsGroups}>
+              {children}
+            </PanelBody>
           </SidebarContent>
         </div>
         {resizable && !collapsed ? <PanelResizeHandle edge="right" placement="outside" width={width} onResize={setWidth} onResizingChange={ignoreResizing} livePreview minWidth={220} maxWidth={360} label="Resize contextual sidebar" /> : null}

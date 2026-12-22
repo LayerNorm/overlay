@@ -52,8 +52,23 @@ export function groupMoreItems(
     .filter((group) => group.items.length > 0)
 }
 
-/** Pages whose subviews are different views of one page, so they become header tabs. */
+/** Pages whose subviews are different views of one page, so the page's title pill opens them. */
 const TAB_PANEL_KINDS = new Set(['work', 'files', 'notes', 'tools'])
+
+/** Tells the page header which views its title pill can open. */
+export function usePublishedSubviews(panelKind: string | null, nav: SecondaryPanelNav | undefined, scope: PanelScope) {
+  const shown = panelKind && TAB_PANEL_KINDS.has(panelKind) ? nav : undefined
+  const items = scopeChildren(shown, scope)
+  useEffect(() => {
+    publishPageSubviews(shown && items.length > 0 ? {
+      items,
+      activeId: shown.activeChildId ?? shown.activeId,
+      pendingId: shown.pendingId,
+      onSelect: shown.onSelect,
+    } : null)
+  }, [items, shown])
+  useEffect(() => () => publishPageSubviews(null), [])
+}
 
 
 /** Sidebar page tooltips open beside the row, so they never cover the icon or its neighbours. */
@@ -217,7 +232,7 @@ export function MoreMenu({ groups, collapsed, items, customization }: {
   )
 }
 
-/** The Workspace | Personal switch for the single-sidebar layout, which has no rail (see `RailModeSwitch`). */
+/** The Workspace | Personal switch for the single-sidebar layout, which has no rail (see `ModeSwitch`). */
 export function ScopeToggle({
   scope,
   onChange,
@@ -284,14 +299,10 @@ export interface UnifiedSidebarProps {
   /** Toggle collapse with Cmd/Ctrl+B. */
   keyboardShortcut?: boolean
   resizable?: boolean
-  /** List More pages as plain rows (the phone drawer has no room for a side menu). */
-  inlineMore?: boolean
   moreGroups?: ReadonlyArray<{ label?: string; ids: readonly string[] }>
   /** The person's own page arrangement. It replaces `moreGroups` and adds pinning and Customize to More. */
   customization?: SidebarCustomization
   settingsGroups?: ReadonlyArray<{ label: string; ids: readonly string[] }>
-  /** Owns the header tabs; a second copy (the phone drawer) must not clear them when it closes. */
-  publishSubviews?: boolean
   children?: ReactNode
   className?: string
 }
@@ -376,10 +387,10 @@ function arrangeSidebarItems(items: readonly PrimaryRailItem[], moreGroups: read
   const groupedMoreItems = groupMoreItems(items, customization ? [{ ids: customization.more }] : moreGroups)
   if (customization) {
     const mainItems = [...items.filter((item) => item.id === 'settings-close'), ...orderSidebarItems(items, customization.pinned)]
-    return { groupedMoreItems, mainItems, inlineItems: [...mainItems, ...orderSidebarItems(items, customization.more)] }
+    return { groupedMoreItems, mainItems }
   }
   const moreItemIds = new Set(groupedMoreItems.flatMap((group) => group.items.map((item) => item.id)))
-  return { groupedMoreItems, mainItems: items.filter((item) => !moreItemIds.has(item.id)), inlineItems: items }
+  return { groupedMoreItems, mainItems: items.filter((item) => !moreItemIds.has(item.id)) }
 }
 
 export function UnifiedSidebar({
@@ -403,11 +414,9 @@ export function UnifiedSidebar({
   setup,
   keyboardShortcut = false,
   resizable = false,
-  inlineMore = false,
   moreGroups = DEFAULT_MORE_GROUPS,
   customization,
   settingsGroups,
-  publishSubviews = true,
   children,
   className,
 }: UnifiedSidebarProps) {
@@ -416,27 +425,14 @@ export function UnifiedSidebar({
   const [resizing, setResizing] = useState(false)
   const settingsNav = panelKind === 'settings' ? panelNav : undefined
   const settingsBack = items.find((item) => item.id === 'settings-close')
-  const { groupedMoreItems, mainItems, inlineItems } = arrangeSidebarItems(items, moreGroups, customization)
+  const { groupedMoreItems, mainItems } = arrangeSidebarItems(items, moreGroups, customization)
   const scopedNav = panelKind && panelKind !== 'settings' ? panelNav : undefined
   const rows = scopeChildren(scopedNav, scope)
   const tabsPage = Boolean(panelKind && TAB_PANEL_KINDS.has(panelKind))
 
   useCollapseShortcut(keyboardShortcut, collapsed, onCollapsedChange)
 
-  useEffect(() => {
-    if (!publishSubviews) return
-    if (!tabsPage || !scopedNav || rows.length === 0) {
-      publishPageSubviews(null)
-      return
-    }
-    publishPageSubviews({
-      items: rows,
-      activeId: scopedNav.activeChildId ?? scopedNav.activeId,
-      pendingId: scopedNav.pendingId,
-      onSelect: scopedNav.onSelect,
-    })
-  }, [publishSubviews, rows, scopedNav, tabsPage])
-  useEffect(() => (publishSubviews ? () => publishPageSubviews(null) : undefined), [publishSubviews])
+  usePublishedSubviews(panelKind, scopedNav, scope)
 
   const changeScope = (next: PanelScope) => {
     if (next === scope) return
@@ -464,8 +460,8 @@ export function UnifiedSidebar({
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
-            {(inlineMore ? inlineItems : mainItems).map((item) => <NavRow key={item.id} item={item} collapsed={collapsed} />)}
-            {inlineMore ? null : <MoreMenu groups={groupedMoreItems} collapsed={collapsed} items={items} customization={customization} />}
+            {mainItems.map((item) => <NavRow key={item.id} item={item} collapsed={collapsed} />)}
+            <MoreMenu groups={groupedMoreItems} collapsed={collapsed} items={items} customization={customization} />
           </SidebarMenu>
         </SidebarGroup>
         {collapsed ? null : (

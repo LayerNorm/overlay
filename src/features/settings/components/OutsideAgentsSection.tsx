@@ -63,7 +63,7 @@ export function OutsideAgentsSection() {
         const busy = busyId === agent.id
         const canChange = agent.ownedByYou || data.canApprove
         return (
-          <div key={agent.id} className="flex items-center gap-3 rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+          <div key={agent.id} className="flex items-center gap-3 rounded-[18px] bg-(--soft-group) p-4">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--surface-subtle) text-(--muted)"><Bot size={16} /></span>
             <div className="min-w-0 flex-1">
               <h4 className="truncate text-sm font-medium text-(--foreground)">{agent.name}</h4>

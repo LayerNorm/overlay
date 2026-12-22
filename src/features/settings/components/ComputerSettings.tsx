@@ -112,7 +112,7 @@ export function ComputerSettings() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+      <div className="rounded-[18px] bg-(--soft-group) p-4">
         <h2 className="text-sm font-semibold text-(--foreground)">Computers</h2>
         <p className="mt-1 text-sm text-(--muted)">Your own computers, and cloud computers for you and your agents. A thread in the cloud asks before it first uses one of yours.</p>
       </div>
@@ -136,7 +136,7 @@ export function ComputerSettings() {
             ) : null}
           </div>
         </div>
-        {computers.length === 0 ? <p className="rounded-xl border border-dashed border-(--border) p-8 text-center text-sm text-(--muted)">No cloud computers yet. Create one for a desktop that keeps running when your computer is off; stopped ones keep their disk.</p> : null}
+        {computers.length === 0 ? <p className="rounded-[18px] bg-(--soft-group) p-8 text-center text-sm text-(--muted)">No cloud computers yet. Create one for a desktop that keeps running when your computer is off; stopped ones keep their disk.</p> : null}
         {computers.map((computer) => (
           <ComputerSettingsCard
             key={computer.id}
@@ -169,7 +169,7 @@ export function ComputerSettingsCard({ computer, agentNames, userId, busy, contr
 }) {
   const controlStatus = computerControlStatus(computer, agentNames, userId)
   return (
-    <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center self-start rounded-xl bg-(--surface-subtle) text-(--muted)"><Monitor size={17} /></div>
         <div className="min-w-0 flex-1">

@@ -17,9 +17,6 @@ import type {
   KnowledgeOutputFilter as OutputFilter,
 } from '@overlay/app-core'
 
-const TOOLBAR_ICON_BUTTON_CLASS =
-  'inline-flex h-8 min-h-8 w-8 items-center justify-center rounded-md border border-(--border) bg-(--surface-elevated) text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)'
-
 export function OutputFilterMenu({
   onCommit,
   open,
@@ -117,7 +114,7 @@ export function FilesCreateUploadControls({
               setCreateMenuOpen((v) => !v)
               setUploadMenuOpen(false)
             }}
-            className={unstyledButton(TOOLBAR_ICON_BUTTON_CLASS)}
+            size="icon"
             aria-expanded={createMenuOpen}
             aria-haspopup="menu"
           >
@@ -160,7 +157,7 @@ export function FilesCreateUploadControls({
             setUploadMenuOpen((v) => !v)
             setCreateMenuOpen(false)
           }}
-          className={unstyledButton(TOOLBAR_ICON_BUTTON_CLASS)}
+          size="icon"
           aria-expanded={uploadMenuOpen}
           aria-haspopup="menu"
         >

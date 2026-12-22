@@ -4,46 +4,39 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { AppBreadcrumbContext, AppScreenHeader, AppScreenShell } from './shell'
 
-test('the sidebar toggle precedes header leading controls and breadcrumbs', () => {
+test('the sidebar button comes first, then Back, then the title pill', () => {
   const html = renderToStaticMarkup(
-    <AppBreadcrumbContext.Provider value={{ leading: <span>Sidebar toggle</span>, items: [{ label: 'Personal' }, { label: 'Agents' }] }}>
+    <AppBreadcrumbContext.Provider value={{ leading: <span>Sidebar button</span>, items: [{ label: 'Agents' }] }}>
       <AppScreenHeader leading={<span>Back control</span>} title="Agent editor" />
     </AppBreadcrumbContext.Provider>,
   )
-  assert.match(html, /Sidebar toggle[\s\S]*Back control[\s\S]*Personal[\s\S]*Agents[\s\S]*Agent editor/)
+  assert.match(html, /Sidebar button[\s\S]*Back control[\s\S]*Agent editor/)
+  assert.doesNotMatch(html, />Agents</)
 })
 
-test('header leading controls render without a breadcrumb trail', () => {
-  const html = renderToStaticMarkup(<AppScreenHeader leading={<span>Back control</span>} />)
-  assert.match(html, /Back control/)
+test('search comes before a page\'s actions, and its title is the heading', () => {
+  const html = renderToStaticMarkup(<AppScreenHeader title="Work" metadata="3 open" search="Search tasks" actions="New task" />)
+  assert.ok(html.indexOf('3 open') < html.indexOf('Search tasks'))
+  assert.ok(html.indexOf('Search tasks') < html.indexOf('New task'))
+  assert.match(html, /<h1[^>]*>[\s\S]*Work/)
 })
 
-test('agent thread headers keep the avatar beside the agent breadcrumb, not before the toggle', () => {
-  for (const title of ['Weekly report', 'Researcher']) {
-    const html = renderToStaticMarkup(
-      <AppBreadcrumbContext.Provider value={{ leading: <span>Sidebar toggle</span>, items: [{ label: 'Personal' }, { label: 'Agents' }] }}>
-        <AppScreenHeader breadcrumbs={[{ label: 'Researcher', leading: <span>Agent avatar</span> }]} title={title} />
-      </AppBreadcrumbContext.Provider>,
-    )
-    assert.match(html, /Sidebar toggle[\s\S]*Personal[\s\S]*Agents[\s\S]*Agent avatar[\s\S]*Researcher/)
-    assert.equal(html.match(/Agent avatar/g)?.length, 1)
-    assert.equal(html.match(/Researcher/g)?.length, 1)
-    assert.equal(html.match(/aria-current="page"/g)?.length, 1)
-    if (title === 'Weekly report') assert.match(html, /Researcher[\s\S]*Weekly report/)
-  }
-})
-
-test('header puts view tabs before actions and vertically centers title controls', () => {
-  const markup = renderToStaticMarkup(
-    <AppScreenHeader title="Work" metadata="3 open" search="Search tasks" tabs="List Board Timeline" actions="New task" />,
+test('the pill opens a page\'s views only when there is more than one', () => {
+  const view = (id: string) => ({ id, label: id })
+  const render = (ids: string[]) => renderToStaticMarkup(
+    <AppBreadcrumbContext.Provider value={{ items: [], views: { items: ids.map(view), activeId: 'List', onSelect: () => {} } }}>
+      <AppScreenHeader title="List" views />
+    </AppBreadcrumbContext.Provider>,
   )
-  assert.ok(markup.indexOf('Search tasks') < markup.indexOf('List Board Timeline'))
-  assert.ok(markup.indexOf('List Board Timeline') < markup.indexOf('New task'))
-  assert.match(markup, /flex min-w-0 items-center/)
-  assert.match(markup, /text-xs leading-5[^>]*>3 open/)
-  assert.match(markup, /<h1[^>]*leading-5/)
+  assert.match(render(['List', 'Board']), /aria-haspopup="menu"/)
+  assert.doesNotMatch(render(['List']), /aria-haspopup/)
 })
 
+test('extra controls move behind three dots on a narrow window', () => {
+  const html = renderToStaticMarkup(<AppScreenHeader title="Chat" extras={<span>Model</span>} />)
+  assert.match(html, /hidden[^"]*md:flex[^>]*>[\s\S]*Model/)
+  assert.match(html, /aria-label="More options"/)
+})
 
 test('right panels preserve their width without external width control', () => {
   const html = renderToStaticMarkup(<AppScreenShell rightPanel={<div>Details</div>} rightPanelOpen />)

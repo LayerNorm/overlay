@@ -16,145 +16,50 @@ import type {
   KnowledgeOutputFilter as OutputFilter,
   KnowledgeTab as Tab,
 } from '@overlay/app-core'
-import { AppBreadcrumbs, AppScreenHeader } from '@overlay/modules-react/shell'
-import { HeaderSearch, Button, Input } from '@overlay/ui/primitives'
+import { AppScreenHeader } from '@overlay/modules-react/shell'
+import { HeaderSearch, Button, Input, SegmentedControl } from '@overlay/ui/primitives'
 import { KnowledgeRowActionsContext } from './file-views'
 import { FilesCreateUploadControls, OutputFilterMenu } from './toolbar-menus'
 
-const TOOLBAR_ICON_BUTTON_CLASS =
-  'inline-flex h-8 min-h-8 w-8 items-center justify-center rounded-md border border-(--border) bg-(--surface-elevated) text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)'
-
-const TOOLBAR_FILLED_BUTTON_CLASS =
-  'inline-flex h-8 min-h-8 items-center gap-1.5 rounded-md border border-(--border) bg-(--surface-subtle) px-2.5 py-0 text-xs leading-none text-(--foreground) transition-colors hover:bg-(--border)'
 
 type KnowledgeLayout = 'list' | 'cards'
 type FilesCategory = 'all' | 'notes' | 'files' | 'outputs'
 
-function SelectedFileHeader({
-  file,
-  fileTitle,
-  isSavingFile,
-  onClose,
-  onTitleChange,
-}: {
-  file: FileNode
-  fileTitle: string
-  isSavingFile: boolean
-  onClose: () => void
-  onTitleChange: (value: string) => void
-}) {
-  const renderRowActions = useContext(KnowledgeRowActionsContext)
-  return (
-    <>
-      <Button variant="ghost"
-        type="button"
-        onClick={onClose}
-        title="Back to files"
-        className={unstyledButton("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)")}
-      >
-        <ArrowLeft size={17} />
-      </Button>
-      <AppBreadcrumbs title={<Input
-        type="text"
-        aria-label="File title"
-        value={fileTitle}
-        onChange={(e) => onTitleChange(e.target.value)}
-        placeholder="File title..."
-        className={unstyledInput("min-w-0 w-full bg-transparent text-sm font-medium text-(--foreground) outline-hidden placeholder:text-(--muted)")}
-      />} />
-      {isSavingFile ? (
-        <span className="shrink-0 text-[11px] text-(--muted-light)">Saving...</span>
-      ) : null}
-      {renderRowActions ? <span className="flex shrink-0 items-center">{renderRowActions(file)}</span> : null}
-    </>
-  )
-}
-
-function FolderHeader({
-  activeFolder,
-  folderBreadcrumb,
-  itemCount,
-  memorySearchOpen,
-  moveFileToParent,
-  navigateToFolder,
-}: {
+function FolderBackButton({ activeFolder, moveFileToParent, navigateToFolder }: {
   activeFolder: FileNode
-  folderBreadcrumb: FileNode[]
-  itemCount: number
-  memorySearchOpen: boolean
   moveFileToParent: (fileId: string, parentId: string | null) => void
   navigateToFolder: (folderId: string | null) => void
 }) {
+  const label = activeFolder.parentId ? 'Back to parent folder' : 'Back to all files'
   return (
-    <div className="flex min-w-0 shrink flex-1 items-center gap-2">
-      <Button variant="ghost"
-        type="button"
-        onClick={() => navigateToFolder(activeFolder.parentId)}
-        onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes('application/x-overlay-file-id')) return
-          e.preventDefault()
-          e.dataTransfer.dropEffect = 'move'
-        }}
-        onDrop={(e) => {
-          e.preventDefault()
-          const fileId = e.dataTransfer.getData('application/x-overlay-file-id')
-          if (!fileId || fileId === activeFolder._id) return
-          moveFileToParent(fileId, activeFolder.parentId)
-        }}
-        title={activeFolder.parentId ? 'Back to parent folder' : 'Back to all files'}
-        className={unstyledButton("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground)")}
-      >
-        <ArrowLeft size={17} />
-      </Button>
-      <FolderOpen size={18} className="shrink-0 text-(--muted-light)" />
-      <AppBreadcrumbs aria-label="Folder breadcrumbs" items={folderBreadcrumb.map((node, i) => ({
-        label: i === folderBreadcrumb.length - 1 ? node.name : (
-          <Button variant="ghost" type="button" onClick={() => navigateToFolder(node._id)}
-            className={unstyledButton('block max-w-full truncate text-(--muted) hover:text-(--foreground)')}>
-            {node.name}
-          </Button>
-        ),
-      }))} />
-      {!memorySearchOpen && (
-        <span className="shrink-0 text-xs text-(--muted-light)">{itemCount} items</span>
-      )}
-    </div>
+    <Button variant="ghost"
+      size="icon"
+      type="button"
+      onClick={() => navigateToFolder(activeFolder.parentId)}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('application/x-overlay-file-id')) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        const fileId = e.dataTransfer.getData('application/x-overlay-file-id')
+        if (!fileId || fileId === activeFolder._id) return
+        moveFileToParent(fileId, activeFolder.parentId)
+      }}
+      title={label}
+      aria-label={label}
+    >
+      <ArrowLeft size={16} />
+    </Button>
   )
 }
 
-function HeaderTitle({
-  activeTab,
-  fileCount,
-  filesCategory,
-  memoryCount,
-  memorySearchOpen,
-  mode,
-}: {
-  activeTab: Tab
-  fileCount: number
-  filesCategory: FilesCategory
-  memoryCount: number
-  memorySearchOpen: boolean
-  mode: 'knowledge' | 'files'
-}) {
-  const filesTitle =
-    filesCategory === 'all'
-      ? 'All'
-      : filesCategory === 'notes'
-        ? 'Notes'
-        : filesCategory === 'outputs'
-          ? 'Outputs'
-          : 'Files'
-  return (
-    <div className="flex min-w-0 items-baseline gap-3">
-      <AppBreadcrumbs title={mode === 'files' ? filesTitle : activeTab === 'memories' ? 'Memories' : activeTab === 'files' ? 'Files' : 'Outputs'} />
-      {activeTab !== 'outputs' && !memorySearchOpen && (
-        <span className="text-xs leading-5 text-(--muted-light)">
-          {activeTab === 'memories' ? memoryCount : fileCount} items
-        </span>
-      )}
-    </div>
-  )
+const FILES_TITLES: Record<FilesCategory, string> = { all: 'All', notes: 'Notes', outputs: 'Outputs', files: 'Files' }
+
+function tabTitle(mode: 'knowledge' | 'files', activeTab: Tab, filesCategory: FilesCategory) {
+  if (mode === 'files') return FILES_TITLES[filesCategory] ?? 'Files'
+  return activeTab === 'memories' ? 'Memories' : activeTab === 'files' ? 'Files' : 'Outputs'
 }
 
 function BulkSelectControls({
@@ -164,8 +69,6 @@ function BulkSelectControls({
   onBulkDeleteMemories,
   onBulkDeleteOutputs,
   onExitSelectMode,
-  onSetSelectMode,
-  selectMode,
   selectedFileCount,
   selectedMemoryCount,
   selectedOutputCount,
@@ -176,8 +79,6 @@ function BulkSelectControls({
   onBulkDeleteMemories: () => void
   onBulkDeleteOutputs: () => void
   onExitSelectMode: () => void
-  onSetSelectMode: (value: boolean) => void
-  selectMode: boolean
   selectedFileCount: number
   selectedMemoryCount: number
   selectedOutputCount: number
@@ -192,27 +93,15 @@ function BulkSelectControls({
         ? selectedFileCount
         : selectedOutputCount
 
-  if (!selectMode) {
-    return (
-      <Button variant="ghost"
-        type="button"
-        title="Select items"
-        aria-label="Select items"
-        onClick={() => onSetSelectMode(true)}
-        className={unstyledButton(TOOLBAR_ICON_BUTTON_CLASS)}
-      >
-        <SquareMousePointer size={14} />
-      </Button>
-    )
-  }
 
   return (
     <>
-      <Button variant="ghost" type="button" onClick={onExitSelectMode} className={unstyledButton(TOOLBAR_FILLED_BUTTON_CLASS)}>
+      <Button variant="ghost" size="sm" type="button" onClick={onExitSelectMode}>
         Cancel
       </Button>
       {activeTab === 'files' && bulkSelection && selectedCount > 0 ? renderBulkActions?.(bulkSelection) : null}
-      <Button variant="ghost"
+      <Button variant="danger"
+        size="sm"
         type="button"
         disabled={bulkDeleting || selectedCount === 0}
         onClick={() => {
@@ -220,7 +109,6 @@ function BulkSelectControls({
           else if (activeTab === 'files') onBulkDeleteFiles()
           else onBulkDeleteOutputs()
         }}
-        className={unstyledButton("inline-flex h-8 min-h-8 items-center gap-1.5 rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-0 text-xs leading-none text-red-600 transition-colors hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-40")}
       >
         <Trash2 size={13} />
         {bulkDeleting ? 'Deleting…' : `Delete (${selectedCount})`}
@@ -237,36 +125,16 @@ function LayoutControls({
   onUpdateQuery: (updates: Record<string, string | null | undefined>) => void
 }) {
   return (
-    <div className="flex h-8 min-h-8 items-center rounded-md border border-(--border) bg-(--surface-muted) p-0.5">
-      <Button variant="ghost"
-        type="button"
-        title="List"
-        aria-label="List layout"
-        aria-pressed={layout === 'list'}
-        onClick={() => onUpdateQuery({ layout: 'list' })}
-        className={unstyledButton(`inline-flex h-7 items-center rounded px-2 transition-colors ${
-          layout === 'list'
-            ? 'bg-(--surface-elevated) text-(--foreground) shadow-xs'
-            : 'text-(--muted-light) hover:text-(--foreground)'
-        }`)}
-      >
-        <LayoutList size={14} strokeWidth={1.75} />
-      </Button>
-      <Button variant="ghost"
-        type="button"
-        title="Cards"
-        aria-label="Cards layout"
-        aria-pressed={layout === 'cards'}
-        onClick={() => onUpdateQuery({ layout: 'cards' })}
-        className={unstyledButton(`inline-flex h-7 items-center rounded px-2 transition-colors ${
-          layout === 'cards'
-            ? 'bg-(--surface-elevated) text-(--foreground) shadow-xs'
-            : 'text-(--muted-light) hover:text-(--foreground)'
-        }`)}
-      >
-        <LayoutGrid size={14} strokeWidth={1.75} />
-      </Button>
-    </div>
+    <SegmentedControl
+      value={layout}
+      onChange={(next) => onUpdateQuery({ layout: next })}
+      ariaLabel="Layout"
+      options={[
+        { value: 'list', label: <span className="sr-only">List</span>, description: 'List layout', icon: LayoutList },
+        { value: 'cards', label: <span className="sr-only">Cards</span>, description: 'Cards layout', icon: LayoutGrid },
+      ]}
+      className="screen-bar-segments"
+    />
   )
 }
 
@@ -381,11 +249,11 @@ function TabActionControls({
   if (activeTab === 'memories') {
     return (
       <>
-        <Button variant="ghost" type="button" onClick={onImportMemory} className={unstyledButton(TOOLBAR_FILLED_BUTTON_CLASS)}>
+        <Button variant="ghost" size="sm" type="button" onClick={onImportMemory}>
           <FolderInput size={13} />
           Import
         </Button>
-        <Button variant="ghost" type="button" onClick={onNewMemory} className={unstyledButton(TOOLBAR_FILLED_BUTTON_CLASS)}>
+        <Button variant="ghost" size="sm" type="button" onClick={onNewMemory}>
           <Plus size={13} />
           New Memory
         </Button>
@@ -415,130 +283,6 @@ function TabActionControls({
     )
   }
   return null
-}
-
-function TabToolbar({
-  activeFolder,
-  activeTab,
-  bulkDeleting,
-  createMenuOpen,
-  createMenuRef,
-  fileUploadRef,
-  folderUploadRef,
-  layout,
-  mode,
-  onBulkDeleteFiles,
-  onBulkDeleteMemories,
-  onBulkDeleteOutputs,
-  onCommitOutputFilter,
-  onCreateNoteFile,
-  onExitSelectMode,
-  onImportMemory,
-  onNewMemory,
-  onPickFile,
-  onPickFolder,
-  onSetSelectMode,
-  onUpdateQuery,
-  outputFilter,
-  outputFilterOpen,
-  outputFilterRef,
-  selectMode,
-  selectedFileCount,
-  selectedMemoryCount,
-  selectedOutputCount,
-  setCreateMenuOpen,
-  setDialog,
-  setDialogName,
-  setOutputFilterOpen,
-  setUploadMenuOpen,
-  uploadMenuOpen,
-  uploadMenuRef,
-}: {
-  activeFolder: FileNode | null
-  activeTab: Tab
-  bulkDeleting: boolean
-  createMenuOpen: boolean
-  createMenuRef: React.RefObject<HTMLDivElement | null>
-  fileUploadRef: React.RefObject<HTMLInputElement | null>
-  folderUploadRef: React.RefObject<HTMLInputElement | null>
-  layout: KnowledgeLayout
-  mode: 'knowledge' | 'files'
-  onBulkDeleteFiles: () => void
-  onBulkDeleteMemories: () => void
-  onBulkDeleteOutputs: () => void
-  onCommitOutputFilter: (filter: OutputFilter) => void
-  onCreateNoteFile: () => void
-  onExitSelectMode: () => void
-  onImportMemory: () => void
-  onNewMemory: () => void
-  onPickFile?: () => void
-  onPickFolder?: () => void
-  onSetSelectMode: (value: boolean) => void
-  onUpdateQuery: (updates: Record<string, string | null | undefined>) => void
-  outputFilter: OutputFilter
-  outputFilterOpen: boolean
-  outputFilterRef: React.RefObject<HTMLDivElement | null>
-  selectMode: boolean
-  selectedFileCount: number
-  selectedMemoryCount: number
-  selectedOutputCount: number
-  setCreateMenuOpen: (value: boolean | ((value: boolean) => boolean)) => void
-  setDialog: (value: { type: 'file' | 'folder'; parentId: string | null } | null) => void
-  setDialogName: (value: string) => void
-  setOutputFilterOpen: (value: boolean | ((value: boolean) => boolean)) => void
-  setUploadMenuOpen: (value: boolean | ((value: boolean) => boolean)) => void
-  uploadMenuOpen: boolean
-  uploadMenuRef: React.RefObject<HTMLDivElement | null>
-}) {
-  return (
-    <div className="flex max-w-full shrink-0 items-center gap-2 overflow-x-auto scrollbar-none max-sm:order-2 max-sm:w-full sm:ml-auto sm:w-auto sm:overflow-visible [&::-webkit-scrollbar]:hidden">
-      <BulkSelectControls
-        activeTab={activeTab}
-        bulkDeleting={bulkDeleting}
-        onBulkDeleteFiles={onBulkDeleteFiles}
-        onBulkDeleteMemories={onBulkDeleteMemories}
-        onBulkDeleteOutputs={onBulkDeleteOutputs}
-        onExitSelectMode={onExitSelectMode}
-        onSetSelectMode={onSetSelectMode}
-        selectMode={selectMode}
-        selectedFileCount={selectedFileCount}
-        selectedMemoryCount={selectedMemoryCount}
-        selectedOutputCount={selectedOutputCount}
-      />
-      {activeTab === 'outputs' ? (
-        <OutputFilterMenu
-          onCommit={onCommitOutputFilter}
-          open={outputFilterOpen}
-          outputFilter={outputFilter}
-          outputFilterRef={outputFilterRef}
-          setOpen={setOutputFilterOpen}
-        />
-      ) : null}
-      {(activeTab === 'memories' || activeTab === 'files' || activeTab === 'outputs') ? (
-        <LayoutControls layout={layout} onUpdateQuery={onUpdateQuery} />
-      ) : null}
-      <TabActionControls
-        activeTab={activeTab}
-        activeFolder={activeFolder}
-        createMenuOpen={createMenuOpen}
-        createMenuRef={createMenuRef}
-        fileUploadRef={fileUploadRef}
-        folderUploadRef={folderUploadRef}
-        mode={mode}
-        onCreateNoteFile={onCreateNoteFile}
-        onImportMemory={onImportMemory}
-        onNewMemory={onNewMemory}
-        onPickFile={onPickFile}
-        onPickFolder={onPickFolder}
-        setCreateMenuOpen={setCreateMenuOpen}
-        setDialog={setDialog}
-        setDialogName={setDialogName}
-        setUploadMenuOpen={setUploadMenuOpen}
-        uploadMenuOpen={uploadMenuOpen}
-        uploadMenuRef={uploadMenuRef}
-      />
-    </div>
-  )
 }
 
 export function KnowledgeViewHeader({
@@ -597,9 +341,7 @@ export function KnowledgeViewHeader({
   uploadMenuOpen,
   uploadMenuRef,
   onCommitOutputFilter,
-  tabs,
 }: {
-  tabs?: React.ReactNode
   activeFolder: FileNode | null
   activeTab: Tab
   bulkDeleting: boolean
@@ -656,90 +398,109 @@ export function KnowledgeViewHeader({
   uploadMenuRef: React.RefObject<HTMLDivElement | null>
   onCommitOutputFilter: (filter: OutputFilter) => void
 }) {
+  const renderRowActions = useContext(KnowledgeRowActionsContext)
+  if (selectedFile) {
+    return (
+      <AppScreenHeader
+        leading={<Button variant="ghost" size="icon" type="button" onClick={onCloseFile} title="Back to files" aria-label="Back to files"><ArrowLeft size={16} /></Button>}
+        title={(
+          <Input
+            type="text"
+            aria-label="File title"
+            value={fileTitle}
+            onChange={(e) => onFileTitleChange(e.target.value)}
+            placeholder="File title..."
+            className={unstyledInput('w-56 max-w-full min-w-0 bg-transparent text-sm font-medium text-(--foreground) outline-hidden placeholder:text-(--muted)')}
+          />
+        )}
+        metadata={isSavingFile ? 'Saving...' : undefined}
+        actions={renderRowActions?.(selectedFile)}
+      />
+    )
+  }
+  const folder = activeTab === 'files' ? activeFolder : null
+  const count = folder ? rootItemCount : activeTab === 'memories' ? memoryCount : activeTab === 'files' ? fileCount : null
   return (
-    <AppScreenHeader>
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-      {selectedFile ? (
-        <SelectedFileHeader
-          file={selectedFile}
-          fileTitle={fileTitle}
-          isSavingFile={isSavingFile}
-          onClose={onCloseFile}
-          onTitleChange={onFileTitleChange}
+    <AppScreenHeader
+      leading={folder ? <FolderBackButton activeFolder={folder} moveFileToParent={moveFileToParent} navigateToFolder={navigateToFolder} /> : undefined}
+      icon={folder ? <FolderOpen size={16} className="shrink-0 text-(--muted-light)" /> : undefined}
+      title={folder ? undefined : tabTitle(mode, activeTab, filesCategory)}
+      breadcrumbs={folder ? folderBreadcrumb.map((node, i) => ({
+        label: i === folderBreadcrumb.length - 1 ? node.name : (
+          <Button variant="ghost" type="button" onClick={() => navigateToFolder(node._id)}
+            className={unstyledButton('block max-w-full truncate text-(--muted) hover:text-(--foreground)')}>
+            {node.name}
+          </Button>
+        ),
+      })) : undefined}
+      views={mode === 'files' && !folder}
+      metadata={count !== null && !memorySearchOpen ? `${count} ${count === 1 ? 'item' : 'items'}` : undefined}
+      search={selectMode ? undefined : (
+        <HeaderSearchForTab
+          activeTab={activeTab}
+          fileSearchOpen={fileSearchOpen}
+          fileSearchQuery={fileSearchQuery}
+          memorySearchOpen={memorySearchOpen}
+          memorySearchQuery={memorySearchQuery}
+          onSetFileSearchOpen={onSetFileSearchOpen}
+          onSetFileSearchQuery={onSetFileSearchQuery}
+          onSetMemorySearchOpen={onSetMemorySearchOpen}
+          onSetMemorySearchQuery={onSetMemorySearchQuery}
+        />
+      )}
+      extras={selectMode ? undefined : (
+        <>
+          <Button variant="ghost" size="icon" type="button" title="Select items" aria-label="Select items" onClick={() => onSetSelectMode(true)}>
+            <SquareMousePointer size={15} />
+          </Button>
+          <LayoutControls layout={layout} onUpdateQuery={onUpdateQuery} />
+        </>
+      )}
+      actions={selectMode ? (
+        <BulkSelectControls
+          activeTab={activeTab}
+          bulkDeleting={bulkDeleting}
+          onBulkDeleteFiles={onBulkDeleteFiles}
+          onBulkDeleteMemories={onBulkDeleteMemories}
+          onBulkDeleteOutputs={onBulkDeleteOutputs}
+          onExitSelectMode={onExitSelectMode}
+          selectedFileCount={selectedFileCount}
+          selectedMemoryCount={selectedMemoryCount}
+          selectedOutputCount={selectedOutputCount}
         />
       ) : (
         <>
-          {activeTab === 'files' && activeFolder ? (
-            <FolderHeader
-              activeFolder={activeFolder}
-              folderBreadcrumb={folderBreadcrumb}
-              itemCount={rootItemCount}
-              memorySearchOpen={memorySearchOpen}
-              moveFileToParent={moveFileToParent}
-              navigateToFolder={navigateToFolder}
+          {activeTab === 'outputs' ? (
+            <OutputFilterMenu
+              onCommit={onCommitOutputFilter}
+              open={outputFilterOpen}
+              outputFilter={outputFilter}
+              outputFilterRef={outputFilterRef}
+              setOpen={setOutputFilterOpen}
             />
-          ) : (
-            <HeaderTitle
-              activeTab={activeTab}
-              fileCount={fileCount}
-              filesCategory={filesCategory}
-              memoryCount={memoryCount}
-              memorySearchOpen={memorySearchOpen}
-              mode={mode}
-            />
-          )}
-          <HeaderSearchForTab
+          ) : null}
+          <TabActionControls
             activeTab={activeTab}
-            fileSearchOpen={fileSearchOpen}
-            fileSearchQuery={fileSearchQuery}
-            memorySearchOpen={memorySearchOpen}
-            memorySearchQuery={memorySearchQuery}
-            onSetFileSearchOpen={onSetFileSearchOpen}
-            onSetFileSearchQuery={onSetFileSearchQuery}
-            onSetMemorySearchOpen={onSetMemorySearchOpen}
-            onSetMemorySearchQuery={onSetMemorySearchQuery}
-          />
-          <TabToolbar
             activeFolder={activeFolder}
-            activeTab={activeTab}
-            bulkDeleting={bulkDeleting}
             createMenuOpen={createMenuOpen}
             createMenuRef={createMenuRef}
             fileUploadRef={fileUploadRef}
             folderUploadRef={folderUploadRef}
-            layout={layout}
             mode={mode}
-            onBulkDeleteFiles={onBulkDeleteFiles}
-            onBulkDeleteMemories={onBulkDeleteMemories}
-            onBulkDeleteOutputs={onBulkDeleteOutputs}
-            onCommitOutputFilter={onCommitOutputFilter}
             onCreateNoteFile={onCreateNoteFile}
-            onExitSelectMode={onExitSelectMode}
             onImportMemory={onImportMemory}
             onNewMemory={onNewMemory}
             onPickFile={onPickFile}
             onPickFolder={onPickFolder}
-            onSetSelectMode={onSetSelectMode}
-            onUpdateQuery={onUpdateQuery}
-            outputFilter={outputFilter}
-            outputFilterOpen={outputFilterOpen}
-            outputFilterRef={outputFilterRef}
-            selectMode={selectMode}
-            selectedFileCount={selectedFileCount}
-            selectedMemoryCount={selectedMemoryCount}
-            selectedOutputCount={selectedOutputCount}
             setCreateMenuOpen={setCreateMenuOpen}
             setDialog={setDialog}
             setDialogName={setDialogName}
-            setOutputFilterOpen={setOutputFilterOpen}
             setUploadMenuOpen={setUploadMenuOpen}
             uploadMenuOpen={uploadMenuOpen}
             uploadMenuRef={uploadMenuRef}
           />
-          {tabs ? <div className="min-w-0 overflow-x-auto scrollbar-none max-sm:order-3 [&::-webkit-scrollbar]:hidden">{tabs}</div> : null}
         </>
       )}
-      </div>
-    </AppScreenHeader>
+    />
   )
 }

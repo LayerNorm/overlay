@@ -76,7 +76,6 @@ export interface SharedKnowledgeSurfaceProps {
   onUpdateQuery(updates: Record<string, string | null | undefined>): void
   adapters: KnowledgeSurfaceAdapters
   /** Category tabs supplied by the app shell, shown in the header. */
-  headerTabs?: ReactNode
   /** Hosts that show the memories tab (knowledge mode) supply this; the web Files page does not. */
   memories?: SharedKnowledgeMemoryPort
   files: SharedKnowledgeFilePort
@@ -317,7 +316,6 @@ export function SharedKnowledgeSurface({
   queryPending = false,
   onUpdateQuery,
   adapters,
-  headerTabs,
   memories: memoryPort = NO_MEMORIES,
   files: filePort,
   renderFileViewer,
@@ -447,7 +445,6 @@ export function SharedKnowledgeSurface({
         header={
           <KnowledgeBulkSelectionContext.Provider value={bulkSelection}>
           <KnowledgeViewHeader
-            tabs={headerTabs}
             activeFolder={activeFolder}
             activeTab={activeTab}
             bulkDeleting={select.bulkDeleting}

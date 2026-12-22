@@ -55,6 +55,8 @@ function Button({
   return (
     <Comp
       data-slot="button"
+      data-variant={variant ?? 'secondary'}
+      data-icon={size?.startsWith('icon') ? '' : undefined}
       type={asChild ? undefined : type}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}

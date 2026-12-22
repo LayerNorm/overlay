@@ -172,12 +172,22 @@ requireText(
 for (const [path, pattern, message] of [
   [
     'packages/overlay-modules-react/src/knowledge/view-header.tsx',
-    /aria-label="Folder breadcrumbs"/,
+    /breadcrumbs=\{folder \? folderBreadcrumb\.map/,
+    'shared folder navigation must show the folder trail as breadcrumbs',
+  ],
+  [
+    'packages/overlay-modules-react/src/components/AppBreadcrumbs.tsx',
+    /<Breadcrumb aria-label=\{ariaLabel\}/,
     'shared folder navigation must retain a screen-reader breadcrumb landmark',
   ],
   [
     'packages/overlay-modules-react/src/knowledge/view-header.tsx',
-    /aria-pressed=\{layout === 'list'\}[\s\S]*aria-pressed=\{layout === 'cards'\}/,
+    /<SegmentedControl\s+value=\{layout\}/,
+    'shared layout controls must use the control that exposes its selected state',
+  ],
+  [
+    'packages/overlay-ui/src/components/primitives/SegmentedControl.tsx',
+    /aria-selected=\{active\}/,
     'shared layout controls must expose their selected state',
   ],
   [

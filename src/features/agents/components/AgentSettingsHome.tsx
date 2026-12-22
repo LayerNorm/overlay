@@ -18,7 +18,7 @@ import type { useAgentEditorController } from './AgentEditorPage'
 import { resolveOverlayPermissionModeSelection } from './AgentEditorForm'
 import { AgentSettingsHero } from './AgentSettingsHero'
 import { enabledToolCount } from './AgentSettingsPages'
-import { SettingsGroup, SettingsRow, SettingsSwitch } from './SettingsList'
+import { SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 import { LineCounts, planState } from './ThreadPanel.parts'
 
 type Editor = ReturnType<typeof useAgentEditorController>

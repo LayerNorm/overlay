@@ -22,7 +22,9 @@ type ThreadPanelState = { open: boolean; width: number; expanded: boolean; pages
 
 function initialThreadPanel(): ThreadPanelState {
   const { open, width, expanded, page } = getAgentRightSidebarPreferences()
-  return { open, width, expanded, pages: pagesFrom(page) }
+  // In a narrow window the panel covers the thread, so a remembered one stays closed until it is asked for.
+  const covers = typeof window !== 'undefined' && window.innerWidth < 1024
+  return { open: open && !covers, width, expanded, pages: pagesFrom(page) }
 }
 
 /** Expanded, the panel takes most of the window but leaves the thread a readable column beside the sidebars. */
@@ -43,7 +45,8 @@ export function useThreadPanel({ threadId, threadOpen, panels }: {
   panels: readonly ThreadPanelKind[]
 }) {
   const hasFiles = panels.includes('files')
-  const [panel, setPanel] = useState<ThreadPanelState>(initialThreadPanel)
+  const [initial] = useState<ThreadPanelState>(initialThreadPanel)
+  const [panel, setPanel] = useState(initial)
   // Opened files belong to one thread, so switching threads closes them.
   const [panelThreadId, setPanelThreadId] = useState(threadId)
   if (panelThreadId !== threadId) {
@@ -52,10 +55,11 @@ export function useThreadPanel({ threadId, threadOpen, panels }: {
   }
 
   useEffect(() => {
+    if (panel === initial) return
     setAgentRightSidebarPreferences({
       open: panel.open, width: panel.width, expanded: panel.expanded, page: rememberedPage(panel.pages),
     })
-  }, [panel])
+  }, [initial, panel])
 
   useEffect(() => {
     if (!threadOpen || !hasFiles) return

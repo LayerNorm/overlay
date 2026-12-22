@@ -22,8 +22,8 @@ import { WorkList } from './WorkList'
 import { WorkPeek } from './WorkPeek'
 import { WorkTaskComposer, type WorkTaskComposerHandle } from './WorkTaskComposer'
 import { WorkTimeline } from './WorkTimeline'
-import { WorkBodySkeleton } from './WorkSkeletons'
-import { PageSubviewTabs } from '@/components/layout/PageSubviewTabs'
+import { WORK_LIST_COLUMN, WorkBodySkeleton } from './WorkSkeletons'
+import { Travel } from '@/components/motion/Travel'
 import { WorkAssignmentGroup, WorkAssignmentPeek } from './WorkAssignments'
 import { useLiveAssignments } from '../lib/use-live-work'
 import { matchesAssignmentQuery } from '@/shared/work/assignment-state'
@@ -99,20 +99,20 @@ export function WorkBody({
   if (visible.length === 0 && assignments.items.length === 0) return filtering ? <EmptyState title="Nothing matches" description="Try another search." /> : null
   if (view === 'board') {
     return (
-      <div className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-x-auto overflow-y-hidden">
+      <div className="min-h-0 w-full flex-1 overflow-x-auto overflow-y-hidden pt-(--bar-inset)">
         <WorkBoard items={visible} today={today} selectedId={selectedId} onOpen={onOpen} />
       </div>
     )
   }
   if (view === 'timeline') {
     return (
-      <div className="mx-auto min-h-0 w-full max-w-4xl flex-1 px-3 sm:px-4">
+      <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 px-3 pb-10 pt-(--bar-inset) sm:px-4">
         <WorkTimeline items={visible} today={today} selectedId={selectedId} onOpen={onOpen} />
       </div>
     )
   }
   return (
-    <div className="mx-auto w-full max-w-4xl px-3 sm:px-4">
+    <div className={WORK_LIST_COLUMN}>
       <WorkList items={visible} byId={byId} today={today} selectedId={selectedId} onOpen={onOpen} />
       {assignmentGroup}
     </div>
@@ -133,9 +133,10 @@ function WorkScreen() {
 
   const visible = useMemo(() => filterWork(items, { filter: 'all', query, viewer }), [items, query, viewer])
   const assignmentItems = useMemo(() => assignments.results.filter((item) => matchesAssignmentQuery(item, query)), [assignments.results, query])
-  const selectedAssignment = assignmentId ? assignments.results.find((item) => item.assignmentId === assignmentId) : undefined
   const title = WORK_VIEW_LABELS[view]
-  const selectedTask = items.find((item) => item.id === taskId)
+  // Read from every task, not the ones a search leaves, so searching never sends rows flying.
+  const order = useMemo(() => items.map((item) => `${item.id}:${item.status}:${item.rank}`).join(), [items])
+  const homes = useMemo(() => new Map(items.map((item) => [item.id, item.status])), [items])
   const loaded = state === 'ready'
   // The List scrolls the page; the Board and Timeline scroll inside their own area.
   const pageScrolls = view === 'list' || !loaded || (visible.length === 0 && assignmentItems.length === 0)
@@ -148,22 +149,22 @@ function WorkScreen() {
           ? <WorkAssignmentPeek key={assignmentId} assignmentId={assignmentId} items={assignments.results} loading={assignments.status === 'LoadingFirstPage' || assignments.status === 'LoadingMore'} onClose={closeAssignment} />
           : null}
       rightPanelOpen={Boolean(taskId || assignmentId)}
-      rightPanelWidth={520}
+      rightPanelWidth={440}
       onRightPanelClose={taskId ? closeTask : closeAssignment}
       rightPanelOverlayLabel={taskId ? 'Close task' : 'Close assignment'}
       header={(
         <AppScreenHeader
-          title={selectedTask?.title ?? selectedAssignment?.title ?? title}
-          breadcrumbs={selectedTask || selectedAssignment ? [{ label: title }] : undefined}
-          tabs={<PageSubviewTabs />}
-          metadata={loaded ? <span className="text-xs text-(--muted-light)">{countOpen(items)} open</span> : undefined}
+          title={title}
+          views
+          float
+          metadata={loaded ? `${countOpen(items)} open` : undefined}
           search={<HeaderSearch value={query} onChange={setQuery} label="Search tasks" placeholder="Search tasks" />}
         />
       )}
     >
       <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex h-full min-h-0 flex-col" data-testid="work-page">
-        {truncated ? <p className="mx-6 mt-3 shrink-0 text-xs text-(--muted)" role="note">Showing the first {WORK_LIMITS.listCap.toLocaleString('en-US')} tasks. Archive finished work to see the rest.</p> : null}
-        <div className={`flex min-h-0 flex-1 flex-col ${pageScrolls ? 'overflow-auto' : 'overflow-hidden'}`}>
+        {truncated ? <p className="shrink-0 px-6 pt-(--bar-inset) text-center text-xs text-(--muted)" role="note">Showing the first {WORK_LIMITS.listCap.toLocaleString('en-US')} tasks. Archive finished work to see the rest.</p> : null}
+        <Travel order={order} view={view} homes={homes} className={`flex min-h-0 flex-1 flex-col ${pageScrolls ? 'overflow-auto' : 'overflow-hidden'}`}>
           <WorkBody
             data={{ state, items, byId }}
             view={view}
@@ -176,7 +177,7 @@ function WorkScreen() {
             onOpen={openTask}
             assignments={{ items: assignmentItems, selectedId: assignmentId, onOpen: openAssignment, canLoadMore: assignments.status === 'CanLoadMore', onLoadMore: () => assignments.loadMore(25) }}
           />
-        </div>
+        </Travel>
         <WorkTaskComposer ref={quickAdd} disabled={!loaded} />
       </AppScreenBody>
     </AppScreenShell>
