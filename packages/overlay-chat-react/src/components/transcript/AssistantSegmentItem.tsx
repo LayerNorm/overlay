@@ -12,6 +12,7 @@ import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
 import type { SourceCitationMap } from '../../lib/source-citations'
 import type { WebSourceItem } from '../../lib/web-sources'
 import { MarkdownMessage } from '../MarkdownMessage'
+import { AnsweredQuestions } from './AnsweredQuestions'
 import { ChatImageThumb, ChatVideoCard } from '../files/ChatFileCards'
 import { fileIdFromContentHref } from '../files/chat-files-context'
 import { MarkdownConnectorActionsContext } from '../markdown/connector-actions-context'
@@ -109,6 +110,7 @@ export function AssistantSegmentItem({
   if (seg.kind === 'file') {
     return <FileSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
   }
+  if (seg.kind === 'question') return <AnsweredQuestions items={seg.block.items} />
   if (seg.kind === 'generated-ui') {
     return <GeneratedUiSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
   }
@@ -303,5 +305,6 @@ export function assistantSegmentKey(
   }
   if (seg.kind === 'file') return `${keyPrefix}-seq-${seg.originIndex}-file`
   if (seg.kind === 'generated-ui') return `${keyPrefix}-seq-${seg.originIndex}-${seg.block.part.id}`
+  if (seg.kind === 'question') return `${keyPrefix}-seq-question-${seg.block.key}`
   return `${keyPrefix}-seq-${seg.originIndex}-text`
 }

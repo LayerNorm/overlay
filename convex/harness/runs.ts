@@ -2015,7 +2015,7 @@ export const writeTranscriptStep = mutation({
       if (existing.fullPersistenceStorageId && existing.fullPersistenceStorageId !== args.fullPersistenceStorageId) {
         await ctx.storage.delete(existing.fullPersistenceStorageId)
       }
-      await projectNativePersonalProgress(ctx, run, lineage[0]!.metadata, Number(sequenceMatch[1]))
+      await projectNativePersonalProgress(ctx, run, lineage[0]!.metadata, Number(sequenceMatch[1]), true)
       return { persisted: true }
     }
     await ctx.db.insert('harnessTranscriptSteps', {

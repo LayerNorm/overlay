@@ -71,7 +71,7 @@ import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
 import { personalChatSearch } from '../../services/threadSearch'
 import { createSkill } from '../../services/integrationsService'
-import type { AssistantVisualBlock, DraftModalState } from '@overlay/chat-core'
+import { RUN_QUESTION_TOOL_NAME, type AssistantVisualBlock, type DraftModalState } from '@overlay/chat-core'
 import { ScreenWithDrawer } from '../ui/ScreenWithDrawer'
 import { FeatureGate } from '../ui/FeatureGate'
 import { useDrawer } from '../../contexts/DrawerContext'
@@ -100,6 +100,11 @@ function partialPartsFromBlocks(blocks: readonly AssistantVisualBlock[] | undefi
         ...(block.filename ? { fileName: block.filename } : {}),
       }]
       case 'generated-ui': return [{ ...block.part }]
+      case 'question': return [{ type: 'tool-invocation', id: block.key, toolInvocation: {
+        toolCallId: block.key, toolName: RUN_QUESTION_TOOL_NAME, state: 'output-available',
+        toolInput: { questions: block.items.map(({ prompt }) => ({ prompt })) },
+        toolOutput: { answer: block.items.length === 1 ? block.items[0]!.answer : block.items.map(({ prompt, answer }) => `${prompt}\n${answer}`).join('\n\n') },
+      } }]
     }
   })
   if (content && !parts.some(part => part.type === 'text')) parts.unshift({ type: 'text', text: content, storageOmittedParts: 0 })

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { PanelLeft } from 'lucide-react'
+import { PanelLeft } from '@overlay/ui/icons'
 import { Button } from '@overlay/ui/primitives'
 import { AppBreadcrumbContext } from '@overlay/modules-react/shell'
 import { usePageSubviews } from '@overlay/shell-react'
@@ -26,7 +26,7 @@ export function useSidebarCollapsed(): boolean {
 export function OpenNavigationButton({ className = '' }: { className?: string }) {
   return (
     <Button variant="ghost" size="icon" data-open-navigation className={`${FLOATING_BUTTON} md:hidden ${className}`} aria-label="Open app navigation" onClick={() => setNavigationOpen(true)}>
-      <PanelLeft size={16} aria-hidden />
+      <PanelLeft size={18} aria-hidden />
     </Button>
   )
 }
@@ -44,7 +44,7 @@ export function ContextSidebarToggle() {
     <>
       <OpenNavigationButton />
       {appSettings?.settings.useSecondarySidebar === false ? null : (
-        <Button variant="ghost" size="icon" className={`${FLOATING_BUTTON} hidden md:inline-flex`} aria-controls="app-context-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title="Toggle sidebar (⌘B)" onClick={() => setStoredSidebarCollapsed(!collapsed)}><PanelLeft size={16} aria-hidden /></Button>
+        <Button variant="ghost" size="icon" className={`${FLOATING_BUTTON} hidden md:inline-flex`} aria-controls="app-context-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title="Toggle sidebar (⌘B)" onClick={() => setStoredSidebarCollapsed(!collapsed)}><PanelLeft size={18} aria-hidden /></Button>
       )}
     </>
   )

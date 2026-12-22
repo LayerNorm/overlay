@@ -59,8 +59,8 @@ export function RunInputRequest({ conversationId, runId, token, question, refres
 
   if (!canRespond) {
     return (
-      <div className="mb-2 rounded-xl border border-(--border) bg-card p-4">
-        {questions.map(({ prompt }) => <p key={prompt} className="text-[15px] leading-[22px] font-medium text-foreground">{prompt}</p>)}
+      <div className="mb-2 rounded-[22px] bg-(--soft-group) p-5">
+        {questions.map(({ prompt }) => <p key={prompt} className="text-[15px] leading-[22px] font-semibold text-foreground">{prompt}</p>)}
         <p className="mt-2 text-xs text-(--muted)" role="status">Waiting for the person who started this run.</p>
       </div>
     )

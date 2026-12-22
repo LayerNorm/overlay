@@ -1,6 +1,7 @@
 'use client'
 
 import { Questionnaire as Primitive } from '@shadcn/react/questionnaire'
+import { cn } from '../../utils/cn'
 import { Check } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Button } from './Button'
@@ -27,7 +28,7 @@ export function QuestionnaireSuggestions({
         <Primitive.Title className="sr-only">Suggested answers</Primitive.Title>
         <Primitive.Choices className="flex flex-wrap gap-2">
           {choices.map((choice) => (
-            <Primitive.Choice key={choice.id} value={choice.id} checked={selected.includes(choice.id)} disabled={disabled} onChange={() => { if (!disabled) onDraftChange(toggleQuestionnaireChoice(value, choices, choice.id, multiple)) }} className="relative inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-transparent px-3.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-[checked]:border-foreground/30 data-[checked]:bg-muted/50 data-[checked]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+            <Primitive.Choice key={choice.id} value={choice.id} checked={selected.includes(choice.id)} disabled={disabled} onChange={() => { if (!disabled) onDraftChange(toggleQuestionnaireChoice(value, choices, choice.id, multiple)) }} className="relative inline-flex cursor-pointer items-center gap-2 rounded-full bg-(--soft-group) px-4 py-2 text-[13px] text-foreground transition-colors hover:bg-(--soft-press) has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-[checked]:bg-(--soft-press) data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
               <Primitive.ChoiceInput className="sr-only" />
               <Primitive.ChoiceLabel>{choice.label}</Primitive.ChoiceLabel>
               {selected.includes(choice.id) ? <Check className="size-3" aria-hidden /> : null}
@@ -49,7 +50,7 @@ export type QuestionnairePanelItem = {
   input?: { label: string; placeholder?: string }
 }
 
-const navButton = 'h-8 rounded-md px-3 text-[13px] font-medium'
+const navButton = 'h-9 rounded-full px-4 text-[13px] font-medium'
 const WRITTEN_ANSWER = '__written_answer__'
 
 /**
@@ -69,8 +70,8 @@ function WrittenAnswer({ label, placeholder, value, onChange }: {
       <Primitive.Choice value={WRITTEN_ANSWER} checked={value.trim().length > 0} className="sr-only">
         <Primitive.ChoiceInput aria-label={label} onFocus={() => input.current?.focus()} />
       </Primitive.Choice>
-      <label className="mt-1 block">
-        <span className="mb-1 block text-xs leading-[18px] text-muted-foreground">{label}</span>
+      <label className="mt-2 block">
+        <span className="mb-1.5 block text-xs leading-[18px] text-muted-foreground">{label}</span>
         <Input
           ref={input}
           value={value}
@@ -81,7 +82,7 @@ function WrittenAnswer({ label, placeholder, value, onChange }: {
             event.preventDefault()
             event.currentTarget.form?.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="Enter"]')?.click()
           }}
-          className="h-9 text-[13px]"
+          className="h-10 rounded-[14px] border-0 bg-(--foreground)/5 px-3.5 text-sm shadow-none dark:bg-(--foreground)/7"
         />
       </label>
     </>
@@ -114,15 +115,15 @@ export function QuestionnairePanel({
           return [name, own ? [...chosen, own] : chosen]
         })))
       }}
-      className="w-full rounded-xl border border-(--border) bg-card p-4 text-foreground"
+      className="w-full max-w-[46rem] rounded-[22px] bg-(--soft-group) p-5 text-foreground"
     >
-      {items.length > 1 ? <Primitive.Progress className="mb-2.5 text-xs text-muted-foreground" /> : null}
+      {items.length > 1 ? <Primitive.Progress className="mb-1.5 text-xs text-muted-foreground" /> : null}
       {items.map((item) => (
         <Primitive.Item key={item.name} name={item.name} required={item.required} multiple={item.multiple} className="min-w-0 border-0 p-0">
-          <Primitive.Title className="p-0 text-[15px] leading-[22px] font-medium">{item.prompt}</Primitive.Title>
+          <Primitive.Title data-slot="question-title" className="p-0 text-[15px] leading-[22px] font-semibold">{item.prompt}</Primitive.Title>
           {item.description ? <Primitive.Description className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{item.description}</Primitive.Description> : null}
           <Primitive.Choices
-            className="mt-3 flex flex-col gap-1.5"
+            className="mt-2.5 flex flex-col gap-0.5"
             onChange={(event) => {
               // Picking a choice replaces a written answer, unless several can apply.
               const { type, value } = event.target as HTMLInputElement
@@ -130,13 +131,13 @@ export function QuestionnairePanel({
             }}
           >
             {item.choices?.map((choice) => (
-              <Primitive.Choice key={choice.value} value={choice.value} className="relative flex cursor-pointer items-center gap-2.5 rounded-lg border border-(--border) py-2 pr-2 pl-3 transition-colors hover:bg-(--surface-muted) has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-[checked]:border-(--muted-light) data-[checked]:bg-(--surface-subtle)">
+              <Primitive.Choice key={choice.value} value={choice.value} className="relative -mx-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-[14px] px-3 py-2 transition-colors hover:bg-(--soft-press) has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring data-[checked]:bg-(--soft-press)">
                 <Primitive.ChoiceInput className="sr-only" />
                 <span className="min-w-0 flex-1">
-                  <Primitive.ChoiceLabel className="block text-[13px] leading-5 font-medium">{choice.label}</Primitive.ChoiceLabel>
+                  <Primitive.ChoiceLabel className="block text-sm leading-5">{choice.label}</Primitive.ChoiceLabel>
                   {choice.description ? <span className="block text-xs leading-[18px] text-muted-foreground">{choice.description}</span> : null}
                 </span>
-                <Primitive.ChoiceShortcut className="grid size-5 shrink-0 place-items-center rounded bg-(--surface-subtle) text-[11px] leading-none text-muted-foreground" />
+                <Primitive.ChoiceShortcut className="grid size-[22px] shrink-0 place-items-center rounded-full bg-(--foreground)/6 text-[11px] leading-none text-muted-foreground" />
               </Primitive.Choice>
             ))}
             {item.input ? (
@@ -151,12 +152,12 @@ export function QuestionnairePanel({
           <Primitive.Error className="mt-2 text-xs text-destructive" />
         </Primitive.Item>
       ))}
-      <div className="mt-3.5 flex items-center gap-2">
+      <div className="mt-4 flex items-center gap-1.5">
         <Primitive.Previous render={<Button variant="ghost" className={navButton} />} disabled={disabled}>Previous</Primitive.Previous>
         <Primitive.Skip render={<Button variant="ghost" className={navButton} />} disabled={disabled}>Skip</Primitive.Skip>
         <span className="flex-1" />
-        <Primitive.Next render={<Button className={navButton} />} disabled={disabled}>Next</Primitive.Next>
-        <Primitive.Submit render={<Button className={navButton} />} disabled={disabled}>{submitLabel}</Primitive.Submit>
+        <Primitive.Next render={<Button className={cn(navButton, 'bg-(--foreground)/8 hover:bg-(--foreground)/12')} />} disabled={disabled}>Next</Primitive.Next>
+        <Primitive.Submit render={<Button className={cn(navButton, 'bg-(--foreground)/8 hover:bg-(--foreground)/12')} />} disabled={disabled}>{submitLabel}</Primitive.Submit>
       </div>
     </Primitive.Root>
   )

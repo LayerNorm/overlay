@@ -26,3 +26,10 @@ test('failure recovery strips streamed internal controls but preserves real work
   expect(JSON.stringify(result)).not.toContain('harness_update_step')
   expect(JSON.stringify(result)).toContain('get_note')
 })
+
+test('a reply that failed after a question keeps the answered question, not the waiting one', () => {
+  const question = (toolCallId: string, state: string) => ({ type: 'tool-invocation', toolInvocation: { toolCallId, toolName: 'harness_report_blocker', state } })
+  const result = mergeHarnessFailureTranscript({ liveContent: '', liveParts: [],
+    settledParts: [question('answered', 'output-available'), question('waiting', 'input-available')] })
+  expect(result.parts).toEqual([question('answered', 'output-available')])
+})

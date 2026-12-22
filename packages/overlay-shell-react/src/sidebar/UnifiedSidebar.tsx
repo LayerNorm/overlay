@@ -1,7 +1,8 @@
 'use client'
 
 import { Fragment, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
-import { Bell, ChevronRight, Ellipsis, Loader2, PanelLeft, Pin, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronRight, Loader2, Pin, SlidersHorizontal } from 'lucide-react'
+import { Bell, Ellipsis, PanelLeft, Search } from '@overlay/ui/icons'
 import {
   Button,
   PanelResizeHandle,
@@ -81,10 +82,10 @@ function SideTooltip({ label, children }: { label?: string; children: ReactNode 
   )
 }
 
-/** A quiet sign on a page's icon: orange when something waits for an answer, gray for unread messages. */
+/** A sign on a page's icon that something is waiting there: an unread message or an answer. Always the same colour. */
 export function PageDot({ item, inline = false }: { item: Pick<PrimaryRailItem, 'attention' | 'badgeCount'>; inline?: boolean }) {
   if (!item.attention && !item.badgeCount) return null
-  return <i aria-hidden className="page-dot" data-inline={inline || undefined} data-tone={item.attention ? 'ask' : 'unread'} />
+  return <i aria-hidden className="page-dot" data-inline={inline || undefined} />
 }
 
 /**

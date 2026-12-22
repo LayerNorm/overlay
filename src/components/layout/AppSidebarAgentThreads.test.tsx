@@ -72,9 +72,8 @@ test('only the open thread is marked current, and threads offer archive but not 
   assert.equal(html.match(/data-active="true"/g)?.length, 1)
   assert.equal(html.match(/aria-label="Archive thread"/g)?.length, 2)
   assert.doesNotMatch(html, /aria-label="Delete thread"/)
-  // Revealed by hovering or focusing the thread's own row, never the whole agent.
-  assert.doesNotMatch(html, /group-hover\/menu-item:opacity-100/)
-  assert.match(html, /group-hover\/menu-sub-item:opacity-100/)
+  // double-sidebar.css reveals it for the thread's own row, inside the row's highlight.
+  assert.match(html, /class="[^"]*agent-thread-row[^"]*"[^>]*><button(?:(?!<\/li>).)*agent-thread-symbols(?:(?!<\/li>).)*agent-thread-archive/)
 })
 
 test('an automation without a conversation remains openable', () => {
@@ -124,10 +123,9 @@ test('thread pull requests expose lifecycle icons without stealing the thread ac
   assert.match(html, /lucide-git-pull-request-draft/)
   assert.match(html, /lucide-git-merge/)
   assert.equal(html.match(/aria-label="Archive thread"/g)?.length, 1)
-  assert.match(html, /aria-label="Archive thread".*<span class="[^"]*mr-1 shrink-0"><button[^>]*aria-label="Pull requests:/)
+  assert.match(html, /agent-thread-symbols.*aria-label="Archive thread".*aria-label="Pull requests:/)
   assert.doesNotMatch(html, /(?:md:mr-|group-(?:hover|focus-within)\/menu-sub-item:mr-)/)
   assert.match(html, /flex-1 truncate/)
-  assert.match(html, /group-has-focus-visible\/menu-sub-item:opacity-100/)
   assert.doesNotMatch(html, /aria-label="Delete thread"/)
 })
 
@@ -180,8 +178,6 @@ test('both kinds of local thread offer archive beside the device slot with the s
       { activity: [status(conversationId, 'working')] })
     assert.match(html, /Local build<.*aria-label="Archive thread".*Runs on a computer.*data-status="working"/)
     assert.equal(html.includes('aria-label="Not synced"'), !synced)
-    assert.doesNotMatch(html, /group-hover\/menu-sub-item:opacity-0/)
-    assert.match(html, /group-hover\/menu-sub-item:opacity-100/)
   }
 })
 

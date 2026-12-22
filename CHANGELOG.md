@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The sidebar has its own rounder icon set, one bubble for Activity, search and New, and thread rows whose highlight fits the title and holds the archive button. Closing an agent's list moves the highlight to the agent at once, and every unread dot is the same color.
+- Email drafts, connection requests and question cards use the app's soft gray groups. Drafts keep their paragraphs and normal text size, and the approval popup lines up with its text.
+- When an agent asks you something and you answer, both stay in the thread as bubbles, on web and iPhone. Before, the question disappeared once it was answered.
 - In a task's panel, the title now sits level with the Close button instead of below it, and briefs, results, reasons and comments are formatted instead of showing raw Markdown symbols.
 - The temporary chat button stays on the first time you click it. Opened from a plain Chats link, the page used to reload itself on that click and turn it back off, so a chat meant to be temporary could be saved.
 - The whole app now matches the agent thread: every page has a floating header with its name in a pill, lists sit in soft gray groups, and panels and Settings read like iPhone settings.

@@ -1,10 +1,5 @@
-import {
-  Hash,
-  Mail,
-  MessageSquare,
-  Plug,
-  Server,
-  Sparkles, AppWindow } from 'lucide-react'
+import { AppWindow, Plug, Server, Sparkles } from 'lucide-react'
+import { Hash, Mail, MessageSquare } from '@overlay/ui/icons'
 import { buildWorkspaceHandleHref, mergeHrefSearchParams, readWorkspaceRouteDescriptor } from '@/shared/workspaces/routing'
 import type { AssignmentExecution } from '@/shared/work/assignment-execution'
 

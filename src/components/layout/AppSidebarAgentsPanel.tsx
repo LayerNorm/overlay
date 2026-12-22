@@ -10,9 +10,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   ChevronRight,
   Loader2,
-  Plus,
   Pin,
 } from 'lucide-react'
+import { Plus } from '@overlay/ui/icons'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, TooltipProvider, toast } from '@overlay/ui/primitives'
@@ -394,9 +394,9 @@ function AgentListRow({
           <div className="group/tile relative">
             <AgentStatusTip activity={activity} titleOf={titleOf}>
               <Button variant="ghost" type="button" disabled={anyOpening} aria-expanded={isExpanded}
-                aria-current={isActive ? 'page' : undefined} onClick={() => onToggleExpanded(agent.id)}
+                data-active={isActive} aria-current={isActive ? 'page' : undefined} onClick={() => onToggleExpanded(agent.id)}
                 onPointerEnter={() => onPeek(agent.id)} onFocus={() => onPeek(agent.id)}
-                className="flex h-auto w-full flex-col items-center gap-[9px] rounded-[18px] px-[30px] pb-[11px] pt-3.5 text-[14.5px] font-medium text-(--foreground) hover:bg-(--surface-subtle)">
+                className="flex h-auto w-full flex-col items-center gap-[9px] rounded-[18px] px-[30px] pb-[11px] pt-3.5 text-[14.5px] font-medium text-(--foreground) hover:bg-(--surface-subtle) data-[active=true]:bg-(--shell-selected)">
                 <span className="relative flex size-[46px] items-center justify-center">
                   {isOpening
                     ? <Loader2 size={18} className="animate-spin" />
@@ -448,7 +448,7 @@ function AgentListRow({
           aria-label={`New thread with ${agent.name}`}
           title="New thread"
           disabled={creatingThread}
-          className="right-2 top-[14px] md:right-8 md:opacity-0 md:group-hover/agent-row:opacity-100 md:group-has-focus-visible/agent-row:opacity-100"
+          className="right-2 top-[14px] md:right-8 [&>svg]:size-4 md:opacity-0 md:group-hover/agent-row:opacity-100 md:group-has-focus-visible/agent-row:opacity-100"
           onClick={(event) => {
             event.stopPropagation()
             if (!isExpanded) onToggleExpanded(agent.id)
@@ -458,7 +458,7 @@ function AgentListRow({
           {creatingThread ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
         </SidebarMenuAction>
         <SidebarMenuAction
-          className="right-2 top-[14px] hidden md:flex md:opacity-0 md:group-hover/agent-row:opacity-100 md:group-has-focus-visible/agent-row:opacity-100"
+          className="right-2 top-[14px] hidden md:flex [&>svg]:size-[15px] md:opacity-0 md:group-hover/agent-row:opacity-100 md:group-has-focus-visible/agent-row:opacity-100"
           aria-label={isExpanded ? `Collapse ${agent.name}` : `Expand ${agent.name}`}
           aria-expanded={isExpanded}
           onClick={(event) => {
@@ -473,9 +473,6 @@ function AgentListRow({
     </SidebarMenuItem>
   )
 }
-
-/** Above the agents that are not pinned chiefs. */
-const TEAM_CAPTION = 'px-2.5 pb-[5px] pt-1 text-[11.5px] font-medium text-(--muted)'
 
 const AGENT_NAME_WIDTHS = ['58%', '44%', '66%']
 
@@ -496,7 +493,6 @@ export function AgentsPanelSkeleton({ activityOnly = false }: { activityOnly?: b
           </div>
         </SidebarMenuItem>
       )}
-      {activityOnly ? null : <SidebarMenuItem aria-hidden className={TEAM_CAPTION}>Team</SidebarMenuItem>}
       {AGENT_NAME_WIDTHS.map((width) => (
         <SidebarMenuItem key={width} aria-hidden>
           <div className="flex h-12 items-center gap-3 px-2">
@@ -682,7 +678,8 @@ export function AgentsInlinePanel({
           pinned={isPinnedChief(agent, viewerPrincipalId)}
           pinnedAlone={pinnedAgents.length === 1}
           isExpanded={isExpanded}
-          isActive={activeAgentId === agent.id && !activeConversationId}
+          // A closed agent stands in for the thread open inside it.
+          isActive={activeAgentId === agent.id && (!activeConversationId || !isExpanded)}
           anyOpening={Boolean(openingAgentId)}
           isOpening={openingAgentId === agent.id}
           bundle={bundles[agent.id] ?? 'loading'}
@@ -715,7 +712,6 @@ export function AgentsInlinePanel({
               {pinnedAgents.map(renderAgent)}
             </SidebarMenuItem>
           ) : null,
-          pinnedAgents.length && listedAgents.length ? <SidebarMenuItem key="team" className={TEAM_CAPTION}>Team</SidebarMenuItem> : null,
           ...listedAgents.map(renderAgent),
         ]
       ) : (

@@ -35,7 +35,7 @@ export function AgentThreadHeader({ agent, panelOpen, onTogglePanel, title, work
         aria-expanded={panelOpen}
         aria-label={`${agent.name} settings`}
         onClick={onTogglePanel}
-        className="floating-glass h-10 min-w-0 max-w-[420px] shrink gap-2 rounded-full py-0 pl-2 pr-4 text-sm font-medium text-(--foreground)"
+        className="floating-glass h-[38px] min-w-0 max-w-[420px] shrink gap-2 rounded-full py-0 pl-2 pr-4 text-sm font-medium text-(--foreground)"
       >
         <AgentCreature agent={agent} isDefault={agent.isDefault} size={26} working={working} />
         <span className="max-w-full shrink-0 truncate">{agent.name}</span>

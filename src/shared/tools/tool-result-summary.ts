@@ -1,3 +1,5 @@
+import { readAnsweredQuestions, RUN_QUESTION_TOOL_NAME } from '@overlay/chat-core'
+
 type ToolOutputLike = Record<string, unknown>
 
 function asRecord(value: unknown): ToolOutputLike | null {
@@ -80,6 +82,9 @@ export function summarizeToolResultForTranscript(params: {
     if (urls.length > 1) return `Fetched ${urls.length} pages.`
     return 'Fetched page content.'
   }
+
+  const answered = toolName === RUN_QUESTION_TOOL_NAME ? readAnsweredQuestions(input, output) : null
+  if (answered) return answered.map(({ prompt, answer }) => `I asked: ${prompt}\nThey answered: ${answer}`).join('\n\n')
 
   if (toolMessage) return toolMessage
   if (output?.success === true) return `The ${toolName} tool completed successfully.`

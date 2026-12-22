@@ -66,6 +66,17 @@ so they are declared again wherever `--background` changes. Right panels use `Gr
 `SettingsList` rows, and a page of their own for each choice. A panel that opens with a title puts its
 first line level with the floating buttons (`PANEL_TITLE_PAGE`, `PANEL_TITLE`), never on a row of its own below them.
 
+## Shell icons, dots and bubbles
+
+- The sidebar and page headers draw icons from `@overlay/ui/icons`: rounded outlines, one weight, solid when selected (`src/app/shell-icons.css`). Everything else stays on Lucide. The robot stands for Agents, so it can't be mistaken for the `OverlayMark` above it.
+- Header actions that belong together share one glass bubble, level with the panel's title. A lone action is a round glass button.
+- A thread row's highlight starts at its title and holds the pull request, archive and status symbols, all 14px. Collapsing an agent moves the highlight to the agent in the same frame.
+- Unread dots are one color for agents and chats.
+
+## Cards inside a reply
+
+Email drafts, connection requests, question cards and approvals are soft groups: `--soft-group` fill, 22px radius, no border, pill buttons. The draft's subject is its title and is never repeated below. Expand shows only when the draft is taller than the card. In the question popup (`NeedsYouCard`), everything under the agent's name starts at the name, never at the card's edge.
+
 ## Double-sidebar shell
 
 An optional run questionnaire skipped without an answer sends an explicit `(skipped)` reply, including a single-question panel, so the waiting run can resume. Required empty answers remain blocked.

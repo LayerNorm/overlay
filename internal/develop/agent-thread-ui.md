@@ -277,3 +277,15 @@ not moved to a computer, not an automation thread and not `privateToStarter`. Pe
 - **Tasks.** A Workspace task continues only in a thread everyone can read (`openToWorkspace`: a shared agent thread or
   a public Workspace channel); a Personal task's new thread is `privateToStarter`, so it stays private even with a
   Workspace agent. An email task treats any open thread as one others can read (`threadHasOtherPeople`).
+
+## Questions and answers
+
+An answered question shows as bubbles where it was asked: the agent's question on the left, the person's answer on the
+right (`AnsweredQuestions`, one component each on web and iPhone). While it waits, the question card shows instead.
+
+- The question is saved in the step that asked it, as a waiting `harness_report_blocker` call. `recordHarnessRunAnswer`
+  adds the answer to that step when the run resumes. If that save fails, the run continues and the bubble is missing.
+- `readAnsweredQuestions` (`@overlay/chat-core`) pairs several questions with the text `formatRunAnswers` writes. If the
+  text has another shape, it shows the whole answer once instead of guessing.
+- These calls never appear as tool rows and never fold into "Worked for". Later turns read them as what was asked and
+  answered. Questions answered before this was added have no saved answer to show.

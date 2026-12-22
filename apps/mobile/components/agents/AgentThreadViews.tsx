@@ -44,6 +44,7 @@ import {
   type AssistantVisualSegment,
   type ToolGroupItem,
 } from '@overlay/chat-core'
+import { AnsweredQuestions } from '../chat/AnsweredQuestions'
 import { agentMessageProjection } from '../../lib/agentThread'
 import { AgentQuestionCard } from './AgentQuestionCard'
 import { AgentMentionList, insertMention, mentionedAgents, trailingMention, type MentionableAgent } from './AgentMentions'
@@ -405,6 +406,7 @@ const AgentSegment = memo(function AgentSegment({ segment, theme }: { segment: A
   if (segment.kind === 'text') {
     return segment.block.text ? <WorkMarkdown text={segment.block.text} theme={theme} variant="chat" /> : null
   }
+  if (segment.kind === 'question') return <AnsweredQuestions items={segment.block.items} theme={theme} />
   if (segment.kind === 'tools') return <AgentToolGroup items={segment.items} theme={theme} />
   if (segment.kind === 'reasoning') {
     return segment.block.text.trim() ? (

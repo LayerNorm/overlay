@@ -1,4 +1,6 @@
 import { GENERATED_UI_DATA_TYPE } from '@overlay/chat-core/generated-ui'
+import { logger } from '@/server/observability/logger'
+import { RUN_QUESTION_TOOL } from '@layernorm/overlay-agent-bridge-protocol'
 import type { StepResult, ToolSet } from 'ai'
 import { readHarnessState, applyHarnessOperation, type HarnessExecutionReference } from './state-steps'
 import { createHarnessDiagnostic, stableHarnessDiagnosticId } from '@overlay/agent-runtime/harness-diagnostic'
@@ -51,7 +53,28 @@ export function withPausedApprovalRequests(step: StepResult<ToolSet>): StepResul
   } as StepResult<ToolSet>
 }
 
+/** The step's question to the person, saved as waiting. `recordHarnessRunAnswer` fills in the answer, and the thread then shows both. */
+function questionPart(step: StepResult<ToolSet>): Record<string, unknown> | null {
+  const call = step.toolCalls.findLast(({ toolName }) => toolName === RUN_QUESTION_TOOL)
+  if (!call || (call as typeof call & { invalid?: boolean }).invalid) return null
+  const output = step.toolResults.find(({ toolCallId }) => toolCallId === call.toolCallId)?.output as { success?: unknown } | undefined
+  if (!output || output.success === false) return null
+  return { type: 'tool-invocation', toolInvocation: {
+    toolCallId: call.toolCallId, toolName: RUN_QUESTION_TOOL, state: 'input-available', toolInput: call.input,
+  } }
+}
+
 export function publicHarnessStepPersistence(
+  pausedStep: StepResult<ToolSet>,
+  activeToolNames: ReadonlySet<string>,
+  options: { textOnly?: boolean } = {},
+): HarnessTranscriptPersistence {
+  const persistence = publicStepWork(pausedStep, activeToolNames, options)
+  const question = options.textOnly ? null : questionPart(pausedStep)
+  return question ? { ...persistence, parts: [...persistence.parts, question] } : persistence
+}
+
+function publicStepWork(
   pausedStep: StepResult<ToolSet>,
   activeToolNames: ReadonlySet<string>,
   options: { textOnly?: boolean } = {},
@@ -152,36 +175,75 @@ export async function reconcileSettledHarnessTranscriptForDelivery(
   if (state.policy.publicProgressVersion !== 1 && state.policy.publicStreamVersion !== 1) return settledTranscript
   const candidates = settledTranscriptOutcomeCandidates(result, activeToolNames)
   if (!candidates.length) return settledTranscript
-  for (const candidate of candidates) {
-    const current = await repository.getTranscriptStepForReconciliation({
-      actorUserId: reference.actorUserId,
-      runId: reference.runId,
-      workflowRunId: reference.workflowRunId,
-      receiptId: candidate.receiptId,
-      stepNumber: candidate.stepNumber,
+  for (const candidate of candidates) await fillInSettledStep(repository, reference, state.executionGeneration ?? 0, candidate)
+  return await readSettledHarnessTranscript(reference)
+}
+
+/** Puts tool results that arrived later into the saved step that made the calls. */
+async function fillInSettledStep(
+  repository: ConvexHarnessRepository,
+  reference: HarnessExecutionReference,
+  runGeneration: number,
+  candidate: SettledTranscriptOutcomeCandidate,
+): Promise<void> {
+  const current = await repository.getTranscriptStepForReconciliation({
+    actorUserId: reference.actorUserId,
+    runId: reference.runId,
+    workflowRunId: reference.workflowRunId,
+    receiptId: candidate.receiptId,
+    stepNumber: candidate.stepNumber,
+  })
+  if (!current) return
+  const full = await readPublicTranscriptStep(current, AbortSignal.timeout(120_000))
+  const executionGeneration = current.executionGeneration ?? runGeneration
+  const currentPersistence = reference.runId.startsWith('personal:')
+    ? withTranscriptPartIds(reference.runId, candidate.receiptId, full.persistence, executionGeneration)
+    : full.persistence
+  const reconciled = reconcileToolInvocationOutcomes(currentPersistence, { content: '', parts: candidate.parts })
+  if (!reconciled.changed) return
+  const persistence = reference.runId.startsWith('personal:')
+    ? withTranscriptPartIds(reference.runId, candidate.receiptId, reconciled.persistence, executionGeneration)
+    : reconciled.persistence
+  await repository.writeTranscriptStep({
+    actorUserId: reference.actorUserId,
+    runId: reference.runId,
+    workflowRunId: reference.workflowRunId,
+    receiptId: candidate.receiptId,
+    stepNumber: candidate.stepNumber,
+    persistence,
+    reconcileToolResults: true,
+  })
+}
+
+/**
+ * Saves the person's answer beside the question they were asked, so the thread keeps both. The run already has the
+ * answer, so a failure here is logged and never stops it.
+ */
+export async function recordHarnessRunAnswer(reference: HarnessExecutionReference, answer: string): Promise<void> {
+  'use step'
+  try {
+    const repository = new ConvexHarnessRepository()
+    const state = await repository.get(reference)
+    if (!state || state.policy.publicProgressVersion !== 1 && state.policy.publicStreamVersion !== 1) return
+    const { steps } = await repository.listTranscriptSteps({
+      actorUserId: reference.actorUserId, runId: reference.runId, workflowRunId: reference.workflowRunId, cursor: null,
     })
-    if (!current) continue
-    const full = await readPublicTranscriptStep(current, AbortSignal.timeout(120_000))
-    const executionGeneration = current.executionGeneration ?? state.executionGeneration ?? 0
-    const currentPersistence = reference.runId.startsWith('personal:')
-      ? withTranscriptPartIds(reference.runId, candidate.receiptId, full.persistence, executionGeneration)
-      : full.persistence
-    const reconciled = reconcileToolInvocationOutcomes(currentPersistence, { content: '', parts: candidate.parts })
-    if (!reconciled.changed) continue
-    const persistence = reference.runId.startsWith('personal:')
-      ? withTranscriptPartIds(reference.runId, candidate.receiptId, reconciled.persistence, executionGeneration)
-      : reconciled.persistence
-    await repository.writeTranscriptStep({
-      actorUserId: reference.actorUserId,
-      runId: reference.runId,
-      workflowRunId: reference.workflowRunId,
-      receiptId: candidate.receiptId,
-      stepNumber: candidate.stepNumber,
-      persistence,
-      reconcileToolResults: true,
+    // Newest first: the question just answered is the latest one still waiting.
+    for (const step of steps) {
+      const waiting = step.persistence.parts.map(part => part.toolInvocation as Record<string, unknown> | undefined)
+        .find(invocation => invocation?.toolName === RUN_QUESTION_TOOL && invocation.state === 'input-available')
+      if (!waiting) continue
+      await fillInSettledStep(repository, reference, state.executionGeneration ?? 0, {
+        receiptId: step.receiptId, stepNumber: step.stepNumber,
+        parts: [{ type: 'tool-invocation', toolInvocation: { ...waiting, state: 'output-available', toolOutput: { answer } } }],
+      })
+      return
+    }
+  } catch (error) {
+    logger.warn('[harness] could not save the answer to a question in the thread', {
+      runId: reference.runId, error: error instanceof Error ? error.name : 'unknown',
     })
   }
-  return await readSettledHarnessTranscript(reference)
 }
 
 export async function readSettledHarnessTranscriptPage(

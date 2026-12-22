@@ -1,0 +1,7 @@
+/* Overlay's own icons (@overlay/ui/icons): lines at rest, solid where you are. --icon-cut is the colour behind the icon. */
+.ov-icon .ov-dot { fill: currentColor; stroke: none; }
+
+:is([data-sidebar='menu-button'][data-active='true'], [role='radio'][aria-checked='true'], nav [data-slot='button'][data-active='true'], [data-slot='button'][data-icon][aria-pressed='true']) .ov-icon {
+  .ov-body { fill: currentColor; }
+  .ov-detail { stroke: var(--icon-cut, var(--shell-selected, var(--surface-subtle))); }
+}

@@ -16,7 +16,6 @@ import {
   Maximize2,
   Plug,
   Save,
-  X,
 } from 'lucide-react'
 import type {
   GeneratedConnectorData,
@@ -89,11 +88,11 @@ function ToolbarButton({
   disabled?: boolean
 }) {
   return (
-    <Button variant="ghost"
+    <Button variant="ghost" size="icon-sm"
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={unstyledButton(`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground) disabled:cursor-not-allowed disabled:opacity-40`)}
+      className="rounded-full text-(--muted) hover:bg-(--soft-press) hover:text-(--foreground)"
       aria-label={label}
       title={label}
     >
@@ -140,16 +139,22 @@ function AutoTextarea({
   )
 }
 
+/** A draft reads like the page it will become: message-sized text, a gap between paragraphs, and its own line breaks kept. */
+const DRAFT_TEXT = 'text-sm leading-6 [&_:is(p,li)]:whitespace-pre-line [&>*+*]:mt-3 [&_:is(h1,h2,h3,h4)]:text-[15px] [&_:is(h1,h2,h3,h4)]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-5 [&_a]:underline [&_a]:underline-offset-2'
+
 function ScrollableDraftBody({
   value,
   expanded,
   streaming,
   className,
+  onOverflow,
 }: {
   value: string
   expanded: boolean
   streaming: boolean
   className: string
+  /** Whether the draft is taller than the card, so expanding it would show more. */
+  onOverflow(overflows: boolean): void
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const followTailRef = useRef(true)
@@ -159,6 +164,11 @@ function ScrollableDraftBody({
     if (!el || !streaming || !followTailRef.current) return
     el.scrollTop = el.scrollHeight
   }, [streaming, value])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el && !expanded) onOverflow(el.scrollHeight > el.clientHeight + 1)
+  }, [expanded, onOverflow, value])
 
   return (
     <div
@@ -174,7 +184,7 @@ function ScrollableDraftBody({
         className,
       )}
     >
-      <FileMarkdown content={value} />
+      <FileMarkdown content={value} className={DRAFT_TEXT} />
     </div>
   )
 }
@@ -220,18 +230,12 @@ function ActionButton({
   variant?: 'primary' | 'secondary'
 }) {
   return (
-    <Button variant="ghost"
+    <Button variant={variant}
       type="button"
       onClick={onClick}
       disabled={disabled}
       title={title}
-      // overlay:button-style: Generated ui theme toggle.
-      className={unstyledButton(classNames(
-        'inline-flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45',
-        variant === 'primary'
-          ? 'border-(--foreground) bg-(--foreground) text-(--background) hover:opacity-85'
-          : 'border-(--border) bg-(--surface-subtle) text-(--foreground) hover:bg-(--border)',
-      ))}
+      className="h-9 shrink-0 gap-2 rounded-full px-4 text-[13px]"
     >
       {children}
     </Button>
@@ -248,6 +252,7 @@ export function GeneratedUiCard({
   const [data, setData] = useState<GeneratedUiData>(part.data)
   const [editing, setEditing] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [overflows, setOverflows] = useState(false)
   const [copied, setCopied] = useState(false)
   const [downloadStatus, setDownloadStatus] = useState({ partId: part.id, pending: false, error: '' })
   const downloadRequestIdRef = useRef(0)
@@ -351,43 +356,30 @@ export function GeneratedUiCard({
   }
 
   if (data.kind === 'questionnaire') return <ConversationQuestionnaire requestId={part.id} data={data} readOnly={readOnly || streaming} />
+  if (data.kind === 'connector.connect') return <ConnectorCard data={data} connectorActions={connectorActions} readOnly={readOnly} />
 
   return (
-    <div className="message-appear w-full max-w-[min(100%,46rem)] px-1 py-1" aria-busy={streaming}>
-      <div className="overflow-hidden rounded-xl border border-(--border) bg-(--surface-elevated) shadow-xs">
-        <div className="flex min-h-12 items-center justify-between gap-3 border-b border-(--border) px-3 py-2">
-          <GeneratedUiHeader
-            data={data}
-            connectorActions={connectorActions}
-            streaming={streaming}
+    <div className="message-appear w-full max-w-[min(100%,46rem)] py-1" aria-busy={streaming}>
+      <div className="overflow-hidden rounded-[22px] bg-(--soft-group) text-(--foreground)">
+        <div className="flex items-start justify-between gap-3 pt-3.5 pr-3 pl-5">
+          <GeneratedUiHeader data={data} editing={editing} streaming={streaming} />
+          <DraftToolbar
+            editing={editing}
+            expanded={expanded}
+            canExpand={overflows || editing}
+            copied={copied}
+            downloadPending={downloadPending}
+            onEdit={canEdit ? () => {
+              if (editing) flush()
+              setEditing((value) => !value)
+            } : undefined}
+            onCopy={() => void handleCopy()}
+            onDownload={() => void handleDownload()}
+            onExpand={() => setExpanded((value) => !value)}
           />
-          <div className="flex shrink-0 items-center gap-1">
-            {canEdit ? (
-              <ToolbarButton
-                label={editing ? 'Save edits' : 'Edit'}
-                onClick={() => {
-                  if (editing) flush()
-                  setEditing((value) => !value)
-                }}
-              >
-                {editing ? <Save size={15} strokeWidth={1.75} /> : <Edit3 size={15} strokeWidth={1.75} />}
-              </ToolbarButton>
-            ) : null}
-            <ToolbarButton label="Copy" onClick={() => void handleCopy()}>
-              {copied ? <Check size={15} strokeWidth={1.75} /> : <Copy size={15} strokeWidth={1.75} />}
-            </ToolbarButton>
-            {data.kind !== 'connector.connect' ? (
-              <ToolbarButton label="Download" onClick={() => void handleDownload()} disabled={downloadPending}>
-                <Download size={15} strokeWidth={1.75} />
-              </ToolbarButton>
-            ) : null}
-            <ToolbarButton label={expanded ? 'Collapse' : 'Expand'} onClick={() => setExpanded((value) => !value)}>
-              {expanded ? <ChevronDown size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}
-            </ToolbarButton>
-          </div>
         </div>
-        {downloadStatus.partId === part.id && downloadStatus.error ? <p role="alert" className="px-3 pb-2 text-xs text-(--danger)">{downloadStatus.error}</p> : null}
-        <div className="bg-(--surface-elevated)">
+        {downloadStatus.partId === part.id && downloadStatus.error ? <p role="alert" className="px-5 pt-1 text-xs text-(--danger)">{downloadStatus.error}</p> : null}
+        <div>
           {data.kind === 'draft.text' ? (
             <TextDraftCardBody
               data={data}
@@ -396,8 +388,9 @@ export function GeneratedUiCard({
               streaming={streaming}
               onBlur={() => flush()}
               onChange={update}
+              onOverflow={setOverflows}
             />
-          ) : data.kind === 'draft.email' ? (
+          ) : (
             <EmailDraftCardBody
               data={data}
               editing={editing}
@@ -407,12 +400,7 @@ export function GeneratedUiCard({
               streaming={streaming}
               onBlur={() => flush()}
               onChange={update}
-            />
-          ) : (
-            <ConnectorCardBody
-              data={data}
-              connectorActions={connectorActions}
-              readOnly={readOnly}
+              onOverflow={setOverflows}
             />
           )}
         </div>
@@ -421,48 +409,60 @@ export function GeneratedUiCard({
   )
 }
 
-function GeneratedUiHeader({
-  data,
-  connectorActions,
-  streaming,
-}: {
-  data: GeneratedUiData
-  connectorActions?: GeneratedUiConnectorActions
+function DraftToolbar({ editing, expanded, canExpand, copied, downloadPending, onEdit, onCopy, onDownload, onExpand }: {
+  editing: boolean
+  expanded: boolean
+  canExpand: boolean
+  copied: boolean
+  downloadPending: boolean
+  /** Absent when the draft can't be changed. */
+  onEdit?: () => void
+  onCopy: () => void
+  onDownload: () => void
+  onExpand: () => void
+}) {
+  return (
+    <div className="flex shrink-0 items-center">
+      {onEdit ? (
+        <ToolbarButton label={editing ? 'Save edits' : 'Edit'} onClick={onEdit}>
+          {editing ? <Save size={15} strokeWidth={1.75} /> : <Edit3 size={15} strokeWidth={1.75} />}
+        </ToolbarButton>
+      ) : null}
+      <ToolbarButton label="Copy" onClick={onCopy}>
+        {copied ? <Check size={15} strokeWidth={1.75} /> : <Copy size={15} strokeWidth={1.75} />}
+      </ToolbarButton>
+      <ToolbarButton label="Download" onClick={onDownload} disabled={downloadPending}>
+        <Download size={15} strokeWidth={1.75} />
+      </ToolbarButton>
+      {canExpand ? (
+        <ToolbarButton label={expanded ? 'Collapse' : 'Expand'} onClick={onExpand}>
+          {expanded ? <ChevronDown size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}
+        </ToolbarButton>
+      ) : null}
+    </div>
+  )
+}
+
+/** What the draft is: its title, then who it goes to or what it is for. */
+function GeneratedUiHeader({ data, editing, streaming }: {
+  data: GeneratedEmailDraftData | GeneratedTextDraftData
+  editing: boolean
   streaming: boolean
 }) {
-  if (data.kind === 'questionnaire') return <p>{data.prompt}</p>
-  if (data.kind === 'connector.connect') {
-    const logoUrl = connectorActions?.getLogoUrl?.(data.serviceName, data.slug)
-    return (
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-(--border) bg-(--surface-subtle)">
-          <ConnectorLogo serviceName={data.serviceName} slug={data.slug} logoUrl={logoUrl} />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-(--foreground)">{data.serviceName}</p>
-          <p className="truncate text-xs text-(--muted)">Connector</p>
-        </div>
-      </div>
-    )
-  }
-  if (data.kind === 'draft.email') {
-    const logoUrl = data.provider === 'gmail' ? connectorActions?.getLogoUrl?.('Gmail', 'gmail') : null
-    return (
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-(--border) bg-(--surface-subtle)">
-          {logoUrl ? <ConnectorLogo serviceName="Gmail" slug="gmail" logoUrl={logoUrl} /> : <Mail size={16} strokeWidth={1.75} />}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-(--foreground)">{data.subject || 'Email draft'}</p>
-          <p className="truncate text-xs text-(--muted)">{streaming ? 'Drafting...' : 'Email draft'}</p>
-        </div>
-      </div>
-    )
-  }
+  const email = data.kind === 'draft.email'
+  const title = email ? data.subject || 'Email draft' : data.title || 'Draft'
+  const recipients = email ? [
+    data.to?.length ? `To ${data.to.join(', ')}` : '',
+    data.cc?.length ? `Cc ${data.cc.join(', ')}` : '',
+  ].filter(Boolean).join(' · ') : ''
   return (
-    <div className="min-w-0">
-      <p className="truncate text-sm font-medium text-(--foreground)">{data.title || 'Text draft'}</p>
-      <p className="truncate text-xs text-(--muted)">{streaming ? 'Drafting...' : 'Editable draft'}</p>
+    <div className="min-w-0 pt-1">
+      <p className="text-[15px] leading-[22px] font-semibold [overflow-wrap:anywhere]">{editing ? (email ? 'Edit email' : 'Edit draft') : title}</p>
+      {editing ? null : (
+        <p className="mt-0.5 text-[13px] leading-5 text-(--muted) [overflow-wrap:anywhere]">
+          {streaming ? 'Writing…' : recipients || (email ? 'Email draft' : 'Text draft')}
+        </p>
+      )}
     </div>
   )
 }
@@ -474,6 +474,7 @@ function TextDraftCardBody({
   streaming,
   onChange,
   onBlur,
+  onOverflow,
 }: {
   data: GeneratedTextDraftData
   editing: boolean
@@ -481,10 +482,11 @@ function TextDraftCardBody({
   streaming: boolean
   onChange: (data: GeneratedUiData) => void
   onBlur: () => void
+  onOverflow: (overflows: boolean) => void
 }) {
   if (editing) {
     return (
-      <div className="space-y-3 px-5 py-5">
+      <div className="space-y-3 px-5 pt-3 pb-5">
         <Input
           aria-label="Card title"
           value={data.title ?? ''}
@@ -508,7 +510,8 @@ function TextDraftCardBody({
       value={data.body}
       expanded={expanded}
       streaming={streaming}
-      className="px-5 py-5"
+      className="px-5 pt-3 pb-5"
+      onOverflow={onOverflow}
     />
   )
 }
@@ -525,8 +528,8 @@ function EmailField({
   onBlur: () => void
 }) {
   return (
-    <label className="grid grid-cols-[4rem_1fr] items-center border-b border-(--border) px-4 py-2 text-sm">
-      <span className="text-xs text-(--muted)">{label}</span>
+    <label className="mx-5 grid grid-cols-[4rem_1fr] items-center border-b border-(--soft-line) py-2.5 text-sm">
+      <span className="text-[13px] text-(--muted)">{label}</span>
       <Input
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -549,7 +552,7 @@ function EmailVariantPicker({
   onSelect: (variant: GeneratedUiVariant) => void
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5 border-b border-(--border) px-3 py-2">
+    <div className="mx-5 mt-3 flex w-fit max-w-[calc(100%-2.5rem)] flex-wrap gap-0.5 rounded-[18px] bg-(--soft-press) p-[3px]">
       {variants.map((variant) => (
         <Button variant="ghost"
           key={variant.id}
@@ -558,12 +561,12 @@ function EmailVariantPicker({
           disabled={readOnly}
           // overlay:button-style: Generated ui theme toggle.
           className={unstyledButton(classNames(
-            'inline-flex h-8 items-center rounded-full px-3 text-xs font-medium transition-colors disabled:cursor-default',
+            'inline-flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-medium transition-colors disabled:cursor-default',
             activeVariantId === variant.id
-              ? 'bg-(--foreground) text-(--background)'
+              ? 'bg-(--surface-elevated) text-(--foreground) shadow-xs'
               : readOnly
-                ? 'bg-(--surface-subtle) text-(--muted)'
-                : 'bg-(--surface-subtle) text-(--muted) hover:bg-(--border) hover:text-(--foreground)',
+                ? 'text-(--muted)'
+                : 'text-(--muted) hover:text-(--foreground)',
           ))}
         >
           {variant.label}
@@ -610,7 +613,7 @@ function EmailDraftEditor({
         onChange={(subject) => onChange({ ...data, subject })}
         onBlur={onBlur}
       />
-      <div className="px-4 py-4">
+      <div className="px-5 pt-3 pb-5">
         <AutoTextarea
           value={data.body}
           onChange={(body) => onChange({ ...data, body })}
@@ -619,32 +622,6 @@ function EmailDraftEditor({
           maxRows={expanded ? 28 : 18}
         />
       </div>
-    </div>
-  )
-}
-
-function EmailDraftPreview({
-  data,
-  expanded,
-  streaming,
-}: {
-  data: GeneratedEmailDraftData
-  expanded: boolean
-  streaming: boolean
-}) {
-  return (
-    <div>
-      <div className="space-y-1 border-b border-(--border) px-4 py-3 text-sm">
-        {data.to?.length ? <p><span className="text-(--muted)">To:</span> {data.to.join(', ')}</p> : null}
-        {data.cc?.length ? <p><span className="text-(--muted)">Cc:</span> {data.cc.join(', ')}</p> : null}
-        <p><span className="text-(--muted)">Subject:</span> {data.subject}</p>
-      </div>
-      <ScrollableDraftBody
-        value={data.body}
-        expanded={expanded}
-        streaming={streaming}
-        className="px-4 py-4"
-      />
     </div>
   )
 }
@@ -659,7 +636,7 @@ function EmailGmailActions({
   const gmailConnected = connectorActions?.isConnected?.('Gmail', 'gmail') ?? false
   const gmailLogo = connectorActions?.getLogoUrl?.('Gmail', 'gmail')
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-(--border) px-3 py-3">
+    <div className="flex flex-wrap items-center gap-2 px-5 pb-5 empty:hidden">
       {gmailConnected && connectorActions?.openEmailDraft ? (
         <ActionButton
           onClick={() => connectorActions.openEmailDraft?.(data)}
@@ -687,6 +664,7 @@ function EmailDraftCardBody({
   streaming,
   onChange,
   onBlur,
+  onOverflow,
 }: {
   data: GeneratedEmailDraftData
   editing: boolean
@@ -696,6 +674,7 @@ function EmailDraftCardBody({
   streaming: boolean
   onChange: (data: GeneratedUiData, immediate?: boolean) => void
   onBlur: () => void
+  onOverflow: (overflows: boolean) => void
 }) {
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null)
 
@@ -726,10 +705,12 @@ function EmailDraftCardBody({
           onBlur={onBlur}
         />
       ) : (
-        <EmailDraftPreview
-          data={data}
+        <ScrollableDraftBody
+          value={data.body}
           expanded={expanded}
           streaming={streaming}
+          className="px-5 pt-3 pb-5"
+          onOverflow={onOverflow}
         />
       )}
       {!readOnly && data.provider === 'gmail' ? (
@@ -739,7 +720,8 @@ function EmailDraftCardBody({
   )
 }
 
-function ConnectorCardBody({
+/** An app to connect: one row with its logo, what it is for, and the button. */
+function ConnectorCard({
   data,
   connectorActions,
   readOnly,
@@ -753,20 +735,16 @@ function ConnectorCardBody({
   const logoUrl = connectorActions?.getLogoUrl?.(data.serviceName, data.slug)
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-(--border) bg-(--surface-subtle)">
-          <ConnectorLogo serviceName={data.serviceName} slug={data.slug} logoUrl={logoUrl} />
-        </span>
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-(--foreground)">{data.serviceName}</p>
-          <p className="mt-1 max-w-xl text-sm leading-5 text-(--muted)">
-            {data.description || 'Connect this integration to use it in Overlay.'}
-          </p>
-        </div>
+    <div className="message-appear my-1 flex w-full max-w-[min(100%,46rem)] flex-wrap items-center gap-x-3.5 gap-y-3 rounded-[22px] bg-(--soft-group) py-3.5 pr-4 pl-5">
+      <span className="inline-flex size-7 shrink-0 items-center justify-center">
+        <ConnectorLogo serviceName={data.serviceName} slug={data.slug} logoUrl={logoUrl} />
+      </span>
+      <div className="min-w-40 flex-1">
+        <p className="text-[15px] leading-[22px] font-semibold text-(--foreground)">{data.serviceName}</p>
+        <p className="text-[13px] leading-5 text-(--muted)">{data.description || 'Connect it to use it in Overlay.'}</p>
       </div>
       {readOnly ? null : isConnected ? (
-        <span className="inline-flex h-9 w-fit shrink-0 items-center gap-2 rounded-md border border-(--border) bg-(--surface-subtle) px-3 text-xs font-medium text-(--muted)">
+        <span className="inline-flex h-9 shrink-0 items-center gap-1.5 text-[13px] font-medium text-(--muted)">
           <Check size={14} strokeWidth={1.75} />
           Connected
         </span>
@@ -781,10 +759,7 @@ function ConnectorCardBody({
           Connect
         </ActionButton>
       ) : (
-        <ActionButton onClick={() => undefined} disabled>
-          <X size={14} strokeWidth={1.75} />
-          Unavailable
-        </ActionButton>
+        <span className="shrink-0 text-[13px] text-(--muted)">Unavailable</span>
       )}
     </div>
   )

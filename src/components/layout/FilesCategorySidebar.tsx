@@ -1,6 +1,6 @@
 'use client'
 
-import { BookOpen, FileText, Files, Images } from 'lucide-react'
+import { FileText, Files, FolderOpen, Images } from '@overlay/ui/icons'
 import type { InlineNavItem } from './AppSidebarInlinePanels'
 
 export type FilesCategory = 'all' | 'notes' | 'files' | 'outputs'
@@ -8,8 +8,8 @@ export type FilesCategory = 'all' | 'notes' | 'files' | 'outputs'
 /** Subnavigation for the Files secondary panel, mirroring `chatsInlineItems`. */
 export const filesInlineItems: ReadonlyArray<InlineNavItem> = [
   { id: 'all', label: 'All', icon: Files },
-  { id: 'notes', label: 'Notes', icon: BookOpen },
-  { id: 'files', label: 'Files', icon: FileText },
+  { id: 'notes', label: 'Notes', icon: FileText },
+  { id: 'files', label: 'Files', icon: FolderOpen },
   { id: 'outputs', label: 'Outputs', icon: Images },
 ]
 

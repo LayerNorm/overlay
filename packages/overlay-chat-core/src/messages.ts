@@ -124,6 +124,11 @@ function buildAssistantVisualSegmentsRaw(blocks: AssistantVisualBlock[]): Assist
       i++
       continue
     }
+    if (block.kind === 'question') {
+      out.push({ kind: 'question', block, originIndex: i })
+      i++
+      continue
+    }
     if (block.kind === 'text') {
       out.push({ kind: 'text', block, originIndex: i })
       i++
@@ -146,7 +151,7 @@ export function buildAssistantVisualSegments(blocks: AssistantVisualBlock[]): As
  * the message to the raw timeline, with each work segment back at its true
  * position between the texts. Text never collapses, and segments that are
  * themselves the deliverable — draft cards, gated-plan callouts, generated
- * files, generated UI — stay inline so the transcript keeps every artifact
+ * files, generated UI, answered questions — stay inline so the transcript keeps every artifact
  * visible in both modes.
  */
 export function planAssistantWorkCollapse(

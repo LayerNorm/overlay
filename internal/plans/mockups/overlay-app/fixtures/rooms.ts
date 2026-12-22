@@ -146,6 +146,31 @@ rooms.push(
   agentRoom('k17convatlasnext0000000000000000', 'agent_atlas', 'Upgrade to Next.js 16', 5 * DAY, 'completed', (room, agent) => [
     message(room, agent, 5 * DAY, 'Upgraded to Next.js 16. All 412 tests pass and the bundle is 6% smaller.'),
   ]),
+  agentRoom('k17convquillemail000000000000000', 'agent_quill', 'Email the beta customers', 90 * MIN, 'needs_input', (room, agent) => [
+    message(room, VIEWER_PRINCIPAL, 3 * HOUR, 'Write an email inviting our beta customers to the new homepage.'),
+    message(room, agent, 100 * MIN, 'Here is the draft. Connect Gmail and I can open it there for you.', [
+      tool('q1', 'search_knowledge', { query: 'beta customers' }, { results: [] }),
+      tool('q2', 'harness_report_blocker', { questions: [
+        { prompt: 'Who should this come from?', choices: [{ label: 'You' }, { label: 'The team' }] },
+        { prompt: 'Should it mention the new prices?', description: 'They change on December 2.' },
+      ] }, { answer: 'Who should this come from?\nThe team\n\nShould it mention the new prices?\nYes, but say current customers keep theirs until renewal.' }),
+      tool('q3', 'get_note', { noteId: 'launch' }, { success: true }),
+      { type: 'data', id: 'email-1', dataType: 'overlay.generated_ui', data: {
+        version: 1, kind: 'draft.email', provider: 'gmail', subject: 'You are first to see the new Northwind', to: ['beta@northwind.com'],
+        body: 'Hi there,\n\nYou have been with us from the start, so you get to see the new homepage first. It opens on December 2.\n\nTwo things to know:\n\n- Pages load about twice as fast\n- Your price stays the same until you renew\n\nReply here if anything looks off. We read every message.\n\nThanks,\nThe Northwind team',
+        variants: [{ id: 'short', label: 'Shorter', body: 'Hi there,\n\nThe new homepage opens on December 2, and you see it first.\n\nThe Northwind team' }, { id: 'warm', label: 'Warmer', body: 'Hello,\n\nThank you for building this with us.\n\nThe Northwind team' }],
+      } },
+      { type: 'data', id: 'connect-1', dataType: 'overlay.generated_ui', data: { version: 1, kind: 'connector.connect', serviceName: 'HubSpot', slug: 'hubspot', description: 'Reads the beta customer list, so I can send this to the right people.' } },
+      text('Here is the draft. Connect Gmail and I can open it there for you.'),
+    ]),
+    message(room, agent, 90 * MIN, 'One more thing before I finish.', [
+      text('One more thing before I finish.'),
+      { type: 'data-native-agent-input', data: { runId: 'run_email', conversationId: room, userId: 'user_mercedes', token: 'wait_email', requestedAt: NOW - 90 * MIN, question: JSON.stringify({ overlayRunQuestions: 1, questions: [
+        { prompt: 'When should it go out?', description: 'Most of them open email in the morning.', choices: [{ label: 'Launch morning', description: 'December 2 at 9 am' }, { label: 'The day before' }, { label: 'As soon as it is ready' }], allowCustomAnswer: true },
+        { prompt: 'Who should get replies?' },
+      ] }) } },
+    ], { status: 'generating' }),
+  ]),
   agentRoom('k17convquillpost0000000000000000', 'agent_quill', 'Launch announcement draft', 4 * HOUR, 'ready', (room, agent) => [
     message(room, VIEWER_PRINCIPAL, 6 * HOUR, 'Draft the launch announcement for the new homepage.'),
     message(room, agent, 4 * HOUR, 'The first draft is ready. It leads with speed, lists the new plan limits and keeps existing customers on their price until renewal.\n\n![Launch announcement — v1](/api/v1/files/k17file0000000000000000000000005/content)'),

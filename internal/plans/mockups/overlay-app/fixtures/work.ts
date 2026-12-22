@@ -62,9 +62,17 @@ const assignments = [{
 export function installWorkFixtures() {
   defineQueries({
     'work/browse:assignments': ({ view }: { view?: string }) => (!view || view === 'workspace' ? assignments : []),
-    'collaboration/needsYou:list': () => items.filter((item) => item.status === 'review').map((item, index) => ({
+    'collaboration/needsYou:list': () => [{
+      kind: 'approval', id: 'wait_exec', runId: 'run_exec', token: 'wait_exec', requestedAt: NOW + 2_000,
+      requests: [{ approvalId: 'approval_exec', toolCallId: 'call_exec', toolName: 'computer_exec', input: { command: 'npm run build && npm test' } }],
+      thread: { conversationId: 'k17convatlastable000000000000000', title: 'Fix pricing table on mobile', agentId: 'agent_atlas', conversationType: 'dm', scope: 'workspace' },
+    }, {
+      kind: 'question', id: 'wait_email', runId: 'run_email', token: 'wait_email', requestedAt: NOW + 1_000,
+      question: JSON.stringify({ overlayRunQuestions: 1, questions: [{ prompt: 'When should it go out?', choices: [{ label: 'Launch morning', description: 'December 2 at 9 am' }, { label: 'The day before' }], allowCustomAnswer: true }] }),
+      thread: { conversationId: 'k17convquillemail000000000000000', title: 'Email the beta customers', agentId: 'agent_quill', conversationType: 'dm', scope: 'workspace' },
+    }, ...items.filter((item) => item.status === 'review').map((item, index) => ({
       kind: 'review', id: item.id, taskId: item.id, title: item.title, assigneePrincipalId: item.assigneePrincipalId, requestedAt: NOW - index * 60_000,
-    })),
+    }))],
     'work/browse:list': ({ view }: { view?: string }) => (view === 'archived' ? [] : items.filter((item) => !view || item.scope === view)),
     'work/browse:get': ({ id }: { id: string }) => items.find((item) => item.id === id) ?? null,
     'work/browse:events': ({ workItemId }: { workItemId: string }) => events.filter((event) => event.workItemId === workItemId),

@@ -58,7 +58,7 @@ Read `internal/develop/interface-design.md` before any UI work. It covers brand
 marks, agent avatars, navigation, model menus and live replies.
 
 - The owner's standard for design is very high, and first attempts have often been rejected. Build the simplest, cleanest version that matches the app, and look at it before calling it done.
-- In dark mode, use dark gray surfaces and buttons with light text, never full-white cards or full-black buttons. Use Lucide icons, not emoji or decorative icon sets.
+- In dark mode, use dark gray surfaces and buttons with light text, never full-white cards or full-black buttons. Use Lucide icons, not emoji or decorative icon sets; the sidebar and page headers use the app's own set, `@overlay/ui/icons`.
 - Use `@overlay/ui` controls. A native control needs an `overlay:raw-control` comment with the reason and an ESLint suppression beside it.
 - Agents are creatures, except the default Overlay agent, which is the `OverlayMark`. Use the record's `isDefault`, never a name or color.
 - Never show Projects or Knowledge as sidebar sections. Memories are in Settings.

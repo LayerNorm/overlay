@@ -7,7 +7,7 @@ const modules = import.meta.glob('./**/*.ts')
 
 // Agent threads (room deliveries) keep the person's turn id on their message and
 // the agent's turn id on the reply. Their settled steps must still project.
-async function projectAgentThread(trigger: { role: 'user' | 'assistant'; authorKind: 'human' | 'agent' }) {
+async function projectAgentThread(trigger: { role: 'user' | 'assistant'; authorKind: 'human' | 'agent' }, rewrite?: 'shown' | 'unmarked') {
   const convex = convexTest(schema, modules)
   const now = Date.now()
   const runId = 'workspace:agent-thread'
@@ -53,10 +53,16 @@ async function projectAgentThread(trigger: { role: 'user' | 'assistant'; authorK
       } as never)
     }
     const run = (await ctx.db.get(runRowId))!
-    await projectNativePersonalProgress(ctx, run, {
-      workflowRunId: 'workflow', status: 'running', executionGeneration: 0,
+    const metadata = {
+      workflowRunId: 'workflow', status: 'running' as const, executionGeneration: 0,
       policy: { workspaceId: 'ws', publicStreamVersion: 1 } as never,
-    }, 1)
+    }
+    await projectNativePersonalProgress(ctx, run, metadata, 1)
+    if (rewrite) {
+      const newest = (await ctx.db.query('harnessTranscriptSteps').withIndex('by_runId_sequence', q => q.eq('runId', runId)).order('desc').first())!
+      await ctx.db.patch(newest._id, { persistenceJson: JSON.stringify({ content: 'Rewritten.', parts: [{ type: 'text', text: 'Rewritten.' }] }) })
+      await projectNativePersonalProgress(ctx, run, metadata, 1, rewrite === 'shown')
+    }
     return await ctx.db.get(assistantMessageId)
   })
   return result
@@ -77,4 +83,11 @@ test('an agent thread answering another agent\'s reply keeps its steps', async (
   const result = await projectAgentThread({ role: 'assistant', authorKind: 'agent' })
   expect(result?.nativeProgressSequence).toBe(1)
   expect(result?.publicStreamCheckpoint?.receiptId).toBe('model:1')
+})
+
+// Answering a question rewrites the step that asked it, usually the newest one already on screen.
+test('a rewritten newest step shows again at once', async () => {
+  const trigger = { role: 'user', authorKind: 'human' } as const
+  expect((await projectAgentThread(trigger, 'shown'))?.content).toContain('Rewritten.')
+  expect((await projectAgentThread(trigger, 'unmarked'))?.content).not.toContain('Rewritten.')
 })

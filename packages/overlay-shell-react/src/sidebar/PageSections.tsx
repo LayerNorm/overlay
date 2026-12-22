@@ -1,7 +1,8 @@
 'use client'
 
 import { Fragment, useState, type ReactNode } from 'react'
-import { ChevronDown, Loader2, Plus } from 'lucide-react'
+import { ChevronDown, Loader2 } from 'lucide-react'
+import { Plus } from '@overlay/ui/icons'
 import {
   Button,
   SidebarGroup,
@@ -77,7 +78,7 @@ export function PageSections({
     return next
   })
   return (
-    <SidebarGroup className="mt-3">
+    <SidebarGroup className="mt-1">
       {sections.map((section, index) => {
         if (section.href) return (
           <SidebarMenuButton key={section.id} asChild isActive={section.active} className="h-8 text-sm">
@@ -102,7 +103,7 @@ export function PageSections({
           <Fragment key={section.id}>
             <div
               className="group/section sticky z-10 flex h-[30px] items-center gap-0.5 bg-(--sidebar-surface)"
-              style={{ top: index * SECTION_HEADER_PX, bottom: (sections.length - 1 - index) * SECTION_HEADER_PX }}
+              style={{ top: `calc(var(--panel-top, 0px) + ${index * SECTION_HEADER_PX}px)`, bottom: (sections.length - 1 - index) * SECTION_HEADER_PX }}
             >
               <SidebarMenuButton
                 aria-expanded={open}

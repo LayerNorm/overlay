@@ -35,11 +35,14 @@ const SHOTS = [
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch()
 try {
-  for (const theme of ['light', 'dark']) {
+  await Promise.all(['light', 'dark'].map(async (theme) => {
     for (const { name, size, route, expand, scrollTo } of SHOTS) {
       const tab = await browser.newPage({ viewport: size, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: 'reduce' })
       await tab.goto(`${page}${theme === 'dark' ? '?theme=dark' : ''}#/w/northwind/workspace/${route}`)
       await tab.waitForTimeout(4000)
+      // The folded "N waiting" count sits over the text on small sizes. The open card stays.
+      const count = tab.getByRole('button', { name: /waiting/ })
+      if (await count.count()) await count.first().evaluate((element) => { element.style.visibility = 'hidden' })
       if (expand) {
         await tab.getByText(/^Worked, called/).first().click()
         await tab.waitForTimeout(800)
@@ -53,7 +56,7 @@ try {
       console.log(path.relative(process.cwd(), file))
       await tab.close()
     }
-  }
+  }))
 } finally {
   await browser.close()
 }

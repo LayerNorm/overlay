@@ -1,4 +1,4 @@
-import { User, Users } from 'lucide-react'
+import { Building2, User } from '@overlay/ui/icons'
 import type { InlineNavItem } from '@/components/layout/AppSidebarInlinePanels'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
@@ -7,7 +7,7 @@ import type { SecondaryPanelNav } from '@overlay/shell-react'
 /** The two rows every scoped secondary panel starts with, in this order. Archived items live in Settings → Archived. */
 const SCOPE_ROWS: ReadonlyArray<{ id: PanelScope; label: string; icon: InlineNavItem['icon'] }> = [
   { id: 'personal', label: 'Personal', icon: User },
-  { id: 'workspace', label: 'Workspace', icon: Users },
+  { id: 'workspace', label: 'Workspace', icon: Building2 },
 ]
 
 /** Sub-rows per scope. A scope with none shows no children. */

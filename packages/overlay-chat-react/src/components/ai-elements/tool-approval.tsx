@@ -18,7 +18,7 @@ type DescribedRequest = ToolApprovalDescription & { id: string }
  * opened, and then shows everything the tool will receive. Several actions waiting together are one row that opens to
  * a list. With `onDecide` each can be decided alone; without it (one decision covers the run) only together.
  */
-export function ToolApproval({ requests, disabled = false, status, onDecideAll, onDecide, className }: {
+export function ToolApproval({ requests, disabled = false, status, onDecideAll, onDecide, className, footer }: {
   requests: readonly ToolApprovalRequest[]
   disabled?: boolean
   /** Replaces the buttons: already decided, or someone else decides. */
@@ -26,7 +26,10 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
   onDecideAll(approved: boolean): void
   onDecide?(id: string, approved: boolean): void
   className?: string
+  /** Puts the decision under the request instead of beside it, with this at the end of its row (null for nothing). */
+  footer?: ReactNode
 }) {
+  const stacked = footer !== undefined
   const reviewCode = requests.some(request => request.toolName === 'run_public_code')
   const several = requests.length > 1
   const described = requests.map((request) => ({ id: request.id, ...describeToolApproval(request.toolName, request.input) }))
@@ -35,10 +38,10 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
     ? <span role="status" className="text-xs text-(--muted-light)">{status}</span>
     : (
       <span className="flex shrink-0 items-center gap-1">
-        <ConfirmationAction tone="primary" disabled={disabled} onClick={() => onDecideAll(true)} className="h-6 px-2">
+        <ConfirmationAction tone="primary" disabled={disabled} onClick={() => onDecideAll(true)} className="px-3">
           {several ? 'Approve all' : 'Approve'}
         </ConfirmationAction>
-        <ConfirmationAction disabled={disabled} onClick={() => onDecideAll(false)} className="h-6 px-2">
+        <ConfirmationAction disabled={disabled} onClick={() => onDecideAll(false)} className="px-3">
           {several ? 'Deny all' : 'Deny'}
         </ConfirmationAction>
       </span>
@@ -50,7 +53,7 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
         label={label}
         emphasized
         defaultOpen={reviewCode}
-        actions={decision}
+        actions={stacked ? null : decision}
         content={several ? (
           <Trace className="gap-1">
             {described.map((request) => (
@@ -67,6 +70,7 @@ export function ToolApproval({ requests, disabled = false, status, onDecideAll, 
           </Trace>
         ) : described[0] ? approvalContent(described[0]) : null}
       />
+      {stacked ? <div className="mt-1.5 flex flex-wrap items-center gap-1.5">{decision}{footer}</div> : null}
     </div>
   )
 }
@@ -101,7 +105,7 @@ function ApprovalRow({ label, defaultOpen = false, emphasized = false, actions, 
   )
   return (
     <TraceCollapsible defaultOpen={defaultOpen}>
-      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5">
         {content ? <TraceCollapsibleTrigger>{title}</TraceCollapsibleTrigger> : title}
         {actions}
       </div>
@@ -116,8 +120,8 @@ function ProgramPreview({ language, source }: NonNullable<ToolApprovalDescriptio
   const lines = source.split('\n').length - Number(source.endsWith('\n'))
   const name = language === 'javascript' ? 'JavaScript' : language === 'typescript' ? 'TypeScript' : language === 'python' ? 'Python' : language
   return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-(--border) bg-(--surface-subtle)">
-      <div className="flex items-center gap-2 border-b border-(--border) px-3 py-1">
+    <div className="min-w-0 overflow-hidden rounded-[14px] bg-(--soft-group)">
+      <div className="flex items-center gap-2 px-3 pt-1.5">
         <span className="min-w-0 font-medium text-(--foreground) [overflow-wrap:anywhere]">{name}</span>
         <span className="shrink-0">{lines} {lines === 1 ? 'line' : 'lines'}</span>
         <Button type="button" variant="ghost" className="ml-auto h-6 gap-1.5 px-1.5 text-xs"

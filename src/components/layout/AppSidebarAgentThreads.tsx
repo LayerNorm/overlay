@@ -1,18 +1,17 @@
 'use client'
 
-import { useState, type ComponentProps } from 'react'
-import { Archive, CloudOff, Laptop, Workflow } from 'lucide-react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { Archive, CloudOff, Laptop, Workflow } from '@overlay/ui/icons'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
-import { DelayedTooltip } from '@overlay/ui/overlays'
 import { ThreadActivityIndicator } from './sidebar/ThreadActivityIndicator'
 import { ThreadPullRequests } from './sidebar/ThreadPullRequests'
 import { hasThreadActivity, THREAD_ACTIVITY_LABELS, type ThreadActivity } from '@/shared/agents/thread-activity'
 import { useTranscriptPrefetchIntent } from '@/components/providers/transcript-cache-client'
 import {
-  SidebarMenuAction,
+  Button,
   SidebarMenu,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
@@ -24,8 +23,26 @@ export const AGENT_THREAD_PAGE = 5
 // A fixed spread of widths (by position), so server and client render the same bars.
 const TITLE_WIDTHS = ['70%', '52%', '62%', '45%', '58%', '66%']
 
-function ThreadButton({ children, className, ...props }: ComponentProps<typeof SidebarMenuSubButton>) {
-  return <SidebarMenuSubButton className={`font-normal data-[active=true]:font-normal [&>svg]:mx-1 ${className ?? ''}`} {...props}>{children}</SidebarMenuSubButton>
+/** Symbols in a row are 14px, drawn a little heavier so they hold up at that size. */
+const SYMBOL = { size: 14, strokeWidth: 2.1 }
+
+/**
+ * One row under an agent. The row is what highlights: it starts where the title does and holds every symbol on its
+ * right. Its button covers the whole row, and only the symbols that do something sit above it.
+ */
+function ThreadRow({ active = false, status, symbols, children, ...button }: {
+  active?: boolean
+  status?: string
+  symbols?: ReactNode
+} & ComponentProps<typeof SidebarMenuSubButton>) {
+  return (
+    <SidebarMenuSubItem className="agent-thread-row" data-active={active} data-status={status}>
+      <SidebarMenuSubButton aria-current={active ? 'page' : undefined} className="agent-thread-button" {...button}>
+        <span className="flex-1 truncate">{children}</span>
+      </SidebarMenuSubButton>
+      {symbols ? <span className="agent-thread-symbols">{symbols}</span> : null}
+    </SidebarMenuSubItem>
+  )
 }
 
 export function AgentThreadRows({
@@ -59,7 +76,7 @@ export function AgentThreadRows({
       <SidebarMenu className="agent-thread-tree mb-2.5" aria-label={`Loading ${agent.name} threads`} aria-busy>
         {Array.from({ length: rows }).map((_, index) => (
           <SidebarMenuSubItem key={index} aria-hidden>
-            <div data-thread-skeleton className="flex h-[30px] items-center pl-[52px] pr-8">
+            <div data-thread-skeleton className="agent-thread-row">
               <span className="ui-skeleton-line h-2.5 flex-1 rounded-sm" style={{ maxWidth: TITLE_WIDTHS[index % TITLE_WIDTHS.length] }} />
             </div>
           </SidebarMenuSubItem>
@@ -71,7 +88,7 @@ export function AgentThreadRows({
     return (
       <SidebarMenu className="agent-thread-tree mb-2.5">
         <SidebarMenuSubItem>
-          <p className="px-2 py-1.5 text-xs text-(--muted-light)">Could not load threads</p>
+          <p className="agent-thread-row text-xs text-(--muted-light)">Could not load threads</p>
         </SidebarMenuSubItem>
       </SidebarMenu>
     )
@@ -100,80 +117,65 @@ export function AgentThreadRows({
         const starter = thread.startedBy
         const canArchive = thread.joined !== false
         return (
-          <SidebarMenuSubItem key={thread.conversationId} className="flex items-center">
-            <ThreadButton
-              isActive={active}
-              aria-current={active ? 'page' : undefined}
-              aria-label={status ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}` : thread.title}
-              title={[thread.title, status && THREAD_ACTIVITY_LABELS[status], location, starter && `Started by ${starter.displayName}`].filter(Boolean).join(' · ')}
-              onClick={() => onOpenThread(agent, thread.conversationId)}
-              onPointerEnter={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
-              onPointerLeave={prefetch.cancel}
-              onFocus={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
-              onBlur={prefetch.cancel}
-              data-status={status}
-              className="agent-thread-button min-w-0 flex-1 gap-[7px] pr-1"
-            >
-              <span className="flex-1 truncate">{thread.title}</span>
-              {thread.origin?.platform === 'slack' ? <SlackMark size={11} className="shrink-0 text-(--muted-light)" /> : null}
-            </ThreadButton>
-            {canArchive ? <SidebarMenuAction
-              aria-label="Archive thread"
-              title="Archive thread"
-              // Shown by hovering or focusing this thread only, not the agent that contains it.
-              className="static! shrink-0 pointer-events-none opacity-0 group-hover/menu-sub-item:pointer-events-auto group-hover/menu-sub-item:opacity-100 group-has-focus-visible/menu-sub-item:pointer-events-auto group-has-focus-visible/menu-sub-item:opacity-100"
-              onClick={(event) => {
-                event.stopPropagation()
-                onArchiveThread(agent, thread.conversationId, true)
-              }}
-            >
-              <Archive aria-hidden />
-            </SidebarMenuAction> : null}
-            {starter ? (
-              <span className="mr-1 flex shrink-0" title={`Started by ${starter.displayName}`}>
-                <PrincipalAvatar principal={{ name: starter.displayName, photoUrl: starter.photoUrl }} size={16} />
-              </span>
-            ) : null}
-            {location ? (
-              <DelayedTooltip label={location} side="right" className="mr-1 shrink-0">
-                <span className="flex items-center gap-2 text-(--muted-light)">
-                  <Laptop size={14} strokeWidth={1.75} aria-label="Runs on a computer" />
-                  {thread.synced === false ? <CloudOff size={14} strokeWidth={1.75} aria-label="Not synced" /> : null}
-                </span>
-              </DelayedTooltip>
-            ) : null}
-            <ThreadPullRequests pullRequests={thread.pullRequests} />
-            {status ? <span className="mr-2 flex shrink-0"><ThreadActivityIndicator status={status} /></span> : null}
-          </SidebarMenuSubItem>
+          <ThreadRow
+            key={thread.conversationId}
+            active={active}
+            status={status}
+            aria-label={status ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}` : thread.title}
+            title={[thread.title, status && THREAD_ACTIVITY_LABELS[status], location, starter && `Started by ${starter.displayName}`].filter(Boolean).join(' · ')}
+            onClick={() => onOpenThread(agent, thread.conversationId)}
+            onPointerEnter={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
+            onPointerLeave={prefetch.cancel}
+            onFocus={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
+            onBlur={prefetch.cancel}
+            symbols={(
+              <>
+                {canArchive ? (
+                  // Shown by hovering or focusing this thread only, not the agent that contains it.
+                  <Button variant="ghost" type="button" aria-label="Archive thread" title="Archive thread" className="agent-thread-archive"
+                    onClick={() => onArchiveThread(agent, thread.conversationId, true)}>
+                    <Archive {...SYMBOL} aria-hidden />
+                  </Button>
+                ) : null}
+                {thread.origin?.platform === 'slack' ? <SlackMark size={12} /> : null}
+                {starter ? (
+                  <span className="flex" title={`Started by ${starter.displayName}`}>
+                    <PrincipalAvatar principal={{ name: starter.displayName, photoUrl: starter.photoUrl }} size={16} />
+                  </span>
+                ) : null}
+                {location ? <Laptop {...SYMBOL} aria-label="Runs on a computer" /> : null}
+                {location && thread.synced === false ? <CloudOff {...SYMBOL} aria-label="Not synced" /> : null}
+                <ThreadPullRequests pullRequests={thread.pullRequests} />
+                {status ? <ThreadActivityIndicator status={status} tooltip={false} /> : null}
+              </>
+            )}
+          >
+            {thread.title}
+          </ThreadRow>
         )
       })}
       {shownAutomations.map((automation) => {
         const target = automation.conversationId
-        const active = target != null && activeConversationId === target
         return (
-          <SidebarMenuSubItem key={automation.automationId}>
-            <ThreadButton
-              isActive={active}
-              onClick={() => {
-                if (target) onOpenThread(agent, target)
-                else onOpenAutomation(automation.automationId)
-              }}
-            >
-              <span className="flex-1 truncate">{automation.name}</span>
-              {!automation.enabled ? <span className="text-[10px] text-(--muted-light)">Paused</span> : null}
-              <Workflow size={14} aria-hidden className="text-(--muted-light)" />
-            </ThreadButton>
-          </SidebarMenuSubItem>
+          <ThreadRow
+            key={automation.automationId}
+            active={target != null && activeConversationId === target}
+            onClick={() => {
+              if (target) onOpenThread(agent, target)
+              else onOpenAutomation(automation.automationId)
+            }}
+            symbols={(
+              <>
+                {!automation.enabled ? <span className="text-[10px]">Paused</span> : null}
+                <Workflow {...SYMBOL} />
+              </>
+            )}
+          >
+            {automation.name}
+          </ThreadRow>
         )
       })}
-      {hasMore ? (
-        <SidebarMenuSubItem>
-          <ThreadButton onClick={() => setLimit((current) => current + AGENT_THREAD_PAGE)}
-            className="agent-thread-button gap-[7px] text-xs text-(--muted-light) hover:text-(--foreground)">
-            <span className="flex-1 truncate">Load more</span>
-          </ThreadButton>
-        </SidebarMenuSubItem>
-      ) : null}
+      {hasMore ? <ThreadRow onClick={() => setLimit((current) => current + AGENT_THREAD_PAGE)}>Load more</ThreadRow> : null}
     </SidebarMenu>
   )
 }
