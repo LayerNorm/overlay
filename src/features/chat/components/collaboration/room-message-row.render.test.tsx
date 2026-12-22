@@ -52,14 +52,6 @@ function Transcript({ messages, ctx }: { messages: RoomMessageRecord[]; ctx: Roo
   return <>{messages.map((message) => <RoomMessage key={message.id} message={message} ctx={stable} />)}</>
 }
 
-type JsonNode = ReturnType<ReturnType<typeof create>['toJSON']> | string
-function textOf(node: JsonNode): string {
-  if (!node) return ''
-  if (typeof node === 'string') return node
-  if (Array.isArray(node)) return node.map(textOf).join('')
-  return (node.children ?? []).map(textOf).join('')
-}
-
 test('room stream updates re-render only the streaming row while real changes still reach their rows', async (t) => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const previousAct = Object.getOwnPropertyDescriptor(globalThis, 'IS_REACT_ACT_ENVIRONMENT')
@@ -98,8 +90,7 @@ test('room stream updates re-render only the streaming row while real changes st
   streamed[2] = { ...streamed[2]!, content: 'Partial and more streamed text', updatedAt: 3_100 }
   messages = mergeRoomMessages(streamed, messages)
   assert.equal(await render(context({ agentThreadTurns: turns(true, calls), replyCounts: new Map(), threadTeasers: new Map() })), 1, 'step 1')
-  // Streamed words sit in spans of their own.
-  assert.ok(textOf(renderer!.toJSON()).includes('Partial and more streamed text'))
+  assert.ok(JSON.stringify(renderer!.toJSON()).includes('Partial and more streamed text'))
 
   const edited = fresh(messages)
   edited[0] = { ...edited[0]!, content: 'Edited first answer', editedAt: 4_000 }

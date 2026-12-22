@@ -47,8 +47,11 @@ One curve and three speeds, set in `src/app/motion.css`: `--motion-ease` (`cubic
 `--motion-travel` 420ms (something changing place or state). Use the tokens, never a literal duration. Motion shows
 where something went: a task travels to its new group or column (`src/components/motion/Travel.tsx`), a sent message
 rises from the composer (`just-sent.ts` in `@overlay/chat-react`), the words of a reply fade in as they arrive
-(Streamdown's `animated`, styled in `chat-surface.css`), and the selected row's background slides to the next one
+(`useWordFade` in `@overlay/chat-react`), and the selected row's background slides to the next one
 (`SelectionGlide`). Search and the command menu open at once. Nothing moves with reduced motion.
+
+The word fade colors text ranges with the CSS Custom Highlight API. Never wrap streaming words in elements (Streamdown's
+`animated` does): text can't be selected while the reply streams, and the selection is lost when it ends.
 
 ## Page headers and gray groups
 

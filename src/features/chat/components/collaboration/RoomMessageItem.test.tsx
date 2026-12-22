@@ -283,13 +283,12 @@ test('optimistic and persisted copies of one send share one row key', () => {
   assert.equal(roomMessageRowKey(record({ id: 'message_x' })), 'room-message-row-message_x')
 })
 
-test('a live agent reply renders formatted text whose new words fade in, without character spans', () => {
+test('a live agent reply renders formatted chunks and one bottom dots row without character spans', () => {
   const html = render(record({ authorKind: 'agent', authorPrincipalId: 'principal_agent', status: 'generating',
     content: '# Result\n\n**Live formatted tail**',
     parts: [{ type: 'text', text: '# Result\n\n**Live formatted tail**' }],
   }), 'Agent', false, true)
-  assert.match(html, /<strong><span data-sd-animate[^>]*>Live <\/span>/)
-  assert.match(html.replace(/<\/?span[^>]*>/g, ''), /<strong>Live formatted tail<\/strong>/)
+  assert.match(html, /<strong>Live formatted tail<\/strong>/)
   assert.ok(!html.includes('md-char'))
   assert.ok(!html.includes('overlay-stream-marker'))
   assert.doesNotMatch(html, /agent-response-pending/)

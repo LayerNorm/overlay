@@ -1,6 +1,6 @@
 import 'katex/dist/katex.min.css'
 import { OverlayMark } from '@overlay/ui'
-import { type ReactNode, memo, useMemo, useState } from 'react'
+import { type ReactNode, memo, useMemo, useRef, useState } from 'react'
 import { AtSign, BookOpen, Bot, FileText, Hash, Plug, Server, Sparkles } from 'lucide-react'
 import { Streamdown } from 'streamdown'
 import type { Pluggable } from 'unified'
@@ -20,6 +20,7 @@ import { ChatMarkdownImage } from './files/ChatFileCards'
 import { fileIdFromContentHref } from './files/chat-files-context'
 import { recordRender, timeSync } from '../lib/perf-debug'
 import { useSmoothStreamText } from '../lib/smooth-stream'
+import { useWordFade } from '../lib/word-fade'
 import {
   remarkOverlayMentions,
   isMentionHref,
@@ -72,6 +73,8 @@ function MarkdownMessageImpl({
   const smooth = useSmoothStreamText(streamedText, streamOpen)
   const text = smooth.text
   const isStreaming = streamOpen || smooth.revealing
+  const rootRef = useRef<HTMLDivElement>(null)
+  useWordFade(rootRef, isStreaming)
   recordRender(isStreaming ? 'MarkdownMessage(streaming)' : 'MarkdownMessage')
   const hasCitationMap = !!(sourceCitations && Object.keys(sourceCitations).length > 0)
   const hasWebSources = !!(webSources && webSources.length > 0)
@@ -272,11 +275,10 @@ function MarkdownMessageImpl({
   // Keep Streamdown's block tree through completion; switching to static mode
   // replaces the rendered blocks when the final chunk settles.
   return (
-    <div className="typeset markdown-content">
+    <div ref={rootRef} className="typeset markdown-content">
       <Streamdown
         mode="streaming"
         isAnimating={isStreaming}
-        animated={STREAM_WORDS}
         parseIncompleteMarkdown
         remend={STREAMDOWN_REMEND}
         controls={false}
@@ -296,9 +298,6 @@ function MarkdownMessageImpl({
   )
 }
 
-// New words of a reply fade in (`[data-sd-animate]` in chat-surface.css). Words already shown never replay,
-// and nothing waits its turn, so a long reply opened halfway is readable at once.
-const STREAM_WORDS = { animation: 'blurIn', duration: 420, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', stagger: 0, sep: 'word' as const }
 const STREAMDOWN_PLUGINS = { math: streamdownMath }
 // Escaped, unfinished TeX brackets must not expose internal link placeholder URLs.
 const STREAMDOWN_REMEND = { linkMode: 'text-only' as const }

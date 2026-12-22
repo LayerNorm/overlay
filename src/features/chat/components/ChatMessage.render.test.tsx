@@ -93,7 +93,7 @@ test('stream and live-plan updates skip completed rows while real changes remain
   let renders = getPerfDebugSnapshot().renders
   assert.equal(renders.ChatExchange ?? 0, 0)
   assert.ok(renders['ChatExchange(streaming)'] > 0)
-  assert.ok(['New ', 'streamed ', 'content'].every((word) => JSON.stringify(renderer!.toJSON()).includes(JSON.stringify(word))))
+  assert.ok(JSON.stringify(renderer!.toJSON()).includes('New streamed content'))
   // The session chat holds only the turn sent since load, so its first exchange is the streaming reply.
   for (const [revision, text] of [[10, 'Partial'], [11, 'Partial and more']] as const) {
     resetPerfDebugSnapshot()

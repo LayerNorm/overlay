@@ -152,7 +152,7 @@ test('ChatExchange places its only working line after finished tool and text out
       onCreateAutomationDraft={() => {}}
       isSourcesOpenForThis={false}
     />,
-  ).replace(/<\/?span data-sd-animate[^>]*>/g, '').replace(/(Assistant )<\/span>(output )<\/span>/, '$1$2')
+  )
   const outputIndex = markup.indexOf('Assistant output sentinel')
   const loadingIndex = markup.indexOf('data-loading-presentation="standalone"')
 

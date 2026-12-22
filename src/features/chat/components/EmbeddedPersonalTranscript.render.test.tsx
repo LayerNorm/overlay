@@ -47,7 +47,7 @@ test('the note panel streams a reply with the chat body and the one chat working
   }))
   assert.equal(html.match(/data-loading-presentation="standalone"/g)?.length, 1)
   assert.match(html, /Writing the reply/)
-  assert.match(html.replace(/<[^>]+>/g, ''), /Rewriting the opening/)
+  assert.match(html, /Rewriting the opening/)
   assert.equal(html.match(/Tighten the intro/g)?.length, 1)
   assert.doesNotMatch(html, /overlay-stream-marker/)
 })

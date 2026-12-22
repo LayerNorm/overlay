@@ -515,11 +515,9 @@
   .working-orb .m { opacity: 1; }
 }
 
-/* The words of a reply as they arrive (Streamdown's `animated`). */
-@media (prefers-reduced-motion: no-preference) {
-  [data-sd-animate] {
-    animation: var(--sd-animation, sd-blurIn) var(--sd-duration, 420ms) var(--sd-easing, ease) var(--sd-delay, 0ms) both;
-  }
-}
-
-@keyframes sd-blurIn { from { opacity: 0; filter: blur(4px); transform: translateY(4px); } }
+/* The words of a reply as they arrive (`lib/word-fade.ts`). */
+::highlight(reply-fade-1) { color: color-mix(in srgb, currentColor 8%, transparent); }
+::highlight(reply-fade-2) { color: color-mix(in srgb, currentColor 28%, transparent); }
+::highlight(reply-fade-3) { color: color-mix(in srgb, currentColor 50%, transparent); }
+::highlight(reply-fade-4) { color: color-mix(in srgb, currentColor 70%, transparent); }
+::highlight(reply-fade-5) { color: color-mix(in srgb, currentColor 88%, transparent); }
