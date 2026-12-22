@@ -103,7 +103,7 @@ function WorkspaceSettingsTabs({
   onTabChange(tab: WorkspaceSettingsTab): void
 }) {
   return (
-    <div className="overflow-x-auto border-b border-(--border) px-5">
+    <div className="overflow-x-auto border-b border-(--soft-line) px-5">
       <TabsList className="min-w-max gap-1 rounded-none bg-transparent p-0" aria-label="Workspace settings">
         {TABS.filter((tab) => tab.id !== 'teams').map((tab) => {
           const Icon = tab.icon
@@ -112,7 +112,7 @@ function WorkspaceSettingsTabs({
               key={tab.id}
               active={activeTab === tab.id}
               onClick={() => onTabChange(tab.id)}
-              className={`relative h-11 gap-1.5 rounded-none bg-transparent px-2.5 shadow-none ${
+              className={`relative h-11 gap-1.5 rounded-none bg-transparent! px-2.5 shadow-none! ${
                 activeTab === tab.id
                   ? 'after:absolute after:inset-x-1 after:bottom-0 after:h-px after:bg-(--foreground)'
                   : ''
@@ -159,7 +159,7 @@ export function WorkspaceManagementContent({
 
   if (state.status === 'loading') {
     return (
-      <div className="divide-y divide-(--border)" role="status" aria-label={`Loading ${config.label.toLowerCase()}`}>
+      <div className="divide-y divide-(--soft-line)" role="status" aria-label={`Loading ${config.label.toLowerCase()}`}>
         {[0, 1, 2].map((item) => (
           <div key={item} className="flex min-h-16 items-center gap-3 px-5 py-3" aria-hidden>
             <span className={`ui-skeleton-line size-9 shrink-0 ${tab === 'teams' ? 'rounded-lg' : 'rounded-full'}`} />
@@ -224,7 +224,7 @@ export function WorkspaceManagementContent({
 
   return (
     <div data-testid="workspace-management-list">
-      <div className="divide-y divide-(--border)">
+      <div className="divide-y divide-(--soft-line)">
         {state.items.map((item) => {
           const busy = busyItemId === item.id
           return (
@@ -429,7 +429,7 @@ export function WorkspaceSharingPolicySection({
     return (
       <div className="space-y-3 p-5" role="status" aria-label="Loading sharing & links">
         {POLICY_TOGGLES.map((toggle) => (
-          <div key={toggle.key} className="flex items-start gap-3 rounded-xl border border-(--border) p-4" aria-hidden>
+          <div key={toggle.key} className="flex items-start gap-3 rounded-[18px] bg-(--soft-group) p-4" aria-hidden>
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--border) bg-(--surface-subtle) text-(--muted)">
               <Link2 size={15} />
             </span>
@@ -441,7 +441,7 @@ export function WorkspaceSharingPolicySection({
             <span className="ui-skeleton-line h-8 w-[74px] shrink-0 rounded-md" />
           </div>
         ))}
-        <div className="rounded-xl border border-(--border) p-4" aria-hidden>
+        <div className="rounded-[18px] bg-(--soft-group) p-4" aria-hidden>
           <p className="text-sm font-medium text-(--foreground)">Rollout and retention</p>
           <dl className="mt-2 grid gap-2 text-xs text-(--muted) sm:grid-cols-2">
             {['Rollout stage', 'Channel retention', 'Audit export'].map((label) => (
@@ -472,7 +472,7 @@ export function WorkspaceSharingPolicySection({
   return (
     <div data-testid="workspace-sharing-policy" className="space-y-3 p-5">
       {POLICY_TOGGLES.map((toggle) => (
-        <div key={toggle.key} className="flex items-start gap-3 rounded-xl border border-(--border) p-4">
+        <div key={toggle.key} className="flex items-start gap-3 rounded-[18px] bg-(--soft-group) p-4">
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--border) bg-(--surface-subtle) text-(--muted)">
             <Link2 size={15} />
           </span>
@@ -498,7 +498,7 @@ export function WorkspaceSharingPolicySection({
         </div>
       ))}
 
-      <div className="rounded-xl border border-(--border) p-4">
+      <div className="rounded-[18px] bg-(--soft-group) p-4">
         <p className="text-sm font-medium text-(--foreground)">Rollout and retention</p>
         <dl className="mt-2 grid gap-2 text-xs text-(--muted) sm:grid-cols-2">
           <div>
@@ -519,7 +519,7 @@ export function WorkspaceSharingPolicySection({
       </div>
 
       {state.metrics ? (
-        <div data-testid="workspace-operational-metrics" className="rounded-xl border border-(--border) p-4">
+        <div data-testid="workspace-operational-metrics" className="rounded-[18px] bg-(--soft-group) p-4">
           <p className="text-sm font-medium text-(--foreground)">Operational signals</p>
           <dl className="mt-2 grid gap-2 text-xs text-(--muted) sm:grid-cols-3">
             {[
@@ -944,7 +944,7 @@ function WorkspaceSettingsGate({
   if (status === 'loading' || status === 'idle') {
     // The loaded panel's frame: workspace header, real tabs, and the open tab's own loading rows.
     return (
-      <section className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface-elevated)" aria-label="Loading workspace">
+      <section className="overflow-hidden rounded-[18px] bg-(--soft-group)" aria-label="Loading workspace">
         <header className="flex items-center gap-3 px-5 py-4" aria-hidden>
           <span className="ui-skeleton-line size-10 shrink-0 rounded-xl" />
           <div className="min-w-0 flex-1">
@@ -1074,7 +1074,7 @@ function WorkspacePanelBody({
   onArchiveTeam(item: WorkspaceManagementItem): void
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-(--border) bg-(--surface-elevated)">
+    <section className="overflow-hidden rounded-[18px] bg-(--soft-group)">
       <header className="flex items-center gap-3 px-5 py-4">
         <WorkspaceIconControl key={activeWorkspace.id} workspace={activeWorkspace} />
         <div className="min-w-0 flex-1">
@@ -1105,7 +1105,7 @@ function WorkspacePanelBody({
         />
       ) : null}
       {actionError && !hasAction ? (
-        <div role="alert" className="border-b border-(--border) bg-red-500/5 px-5 py-2.5 text-xs text-red-500">
+        <div role="alert" className="border-b border-(--soft-line) bg-red-500/5 px-5 py-2.5 text-xs text-red-500">
           {actionError}
         </div>
       ) : null}
@@ -1137,7 +1137,7 @@ function WorkspacePanelBody({
       />
       )}
       {activeTab === 'chats-agents' ? (
-        <footer className="flex items-center gap-2 border-t border-(--border) px-5 py-3 text-[11px] text-(--muted-light)">
+        <footer className="flex items-center gap-2 border-t border-(--soft-line) px-5 py-3 text-[11px] text-(--muted-light)">
           <MessageSquareText size={12} />
           Personal chats stay private; shared rooms and named agents belong to this workspace.
         </footer>
@@ -1149,7 +1149,7 @@ function WorkspacePanelBody({
 /** Members are Teams-only. One line, and the way to Billing for those who can change the plan. */
 export function TeamsPlanInviteNotice({ canChangePlan, onOpenBilling }: { canChangePlan: boolean; onOpenBilling(): void }) {
   return (
-    <div role="status" className="flex items-center gap-3 border-b border-(--border) px-5 py-2.5 text-xs text-(--muted)">
+    <div role="status" className="flex items-center gap-3 border-b border-(--soft-line) px-5 py-2.5 text-xs text-(--muted)">
       <span className="min-w-0 flex-1">Inviting people needs the Teams plan.</span>
       {canChangePlan ? (
         <Button size="sm" variant="ghost" onClick={onOpenBilling}>

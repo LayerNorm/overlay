@@ -7,7 +7,6 @@ import { Button, Input, Textarea, toast } from '@overlay/ui'
 import { ExtensionCatalogDeleteDialog, ExtensionCatalogPage, type ExtensionCatalogEntry } from '@overlay/modules-react/extensions'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
 import { ExtensionsScreen } from '@/components/layout/extensions/ExtensionsScreen'
-import { PageSubviewTabs } from '@/components/layout/PageSubviewTabs'
 import { ScopeItemActions } from '@/components/layout/ScopeItemActions'
 import { useExtensionsIntent, useExtensionsRoute } from '@/hooks/use-extensions-route'
 import { usePanelListView, usePanelScope } from '@/hooks/use-panel-scope'
@@ -146,7 +145,6 @@ function AppRunner({ appId, onBack, onEdit }: { appId: string; onBack: () => voi
         <AppScreenHeader
           title={title}
           leading={<Button variant="ghost" size="icon-sm" aria-label="Back to Apps" onClick={onBack}><ArrowLeft size={16} /></Button>}
-          tabs={<PageSubviewTabs />}
           actions={app ? (
             <div className="flex items-center gap-2">
               <ScopeItemActions kind="extension" resource="apps" item={app} variant="header" />
@@ -221,7 +219,6 @@ function AppEditor({ appId, preset, onClose, onCreate, onUpdate }: {
         <AppScreenHeader
           title={appId ? `Edit ${values?.name || 'app'}` : 'New app'}
           leading={<Button variant="ghost" size="icon-sm" aria-label="Back to Apps" onClick={() => onClose()}><ArrowLeft size={16} /></Button>}
-          tabs={<PageSubviewTabs />}
           actions={(
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => setView(view === 'split' ? 'preview' : 'split')}>

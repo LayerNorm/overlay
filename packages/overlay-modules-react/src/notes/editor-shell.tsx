@@ -50,19 +50,17 @@ export function NotesEditorShell({
       sidebarClassName="w-72"
       sidebar={
         <>
-          <AppScreenHeader className="min-h-14 px-3">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <h1 className="text-sm font-semibold">Notes</h1>
-              <div className="flex items-center gap-1">
-                {sidebarActions}
-                {onCreateNote ? (
-                  <Button size="sm" variant="ghost" onClick={onCreateNote}>
-                    New
-                  </Button>
-                ) : null}
-              </div>
+          <div className="flex min-h-16 min-w-0 items-center justify-between gap-2 px-3">
+            <h1 className="text-sm font-semibold">Notes</h1>
+            <div className="flex items-center gap-1">
+              {sidebarActions}
+              {onCreateNote ? (
+                <Button size="sm" variant="ghost" onClick={onCreateNote}>
+                  New
+                </Button>
+              ) : null}
             </div>
-          </AppScreenHeader>
+          </div>
         <div className="min-h-0 flex-1 overflow-auto py-2">
           {loading ? (
             <div className="px-3 py-2 text-xs text-(--muted)">Loading notes...</div>
@@ -114,26 +112,28 @@ export function NotesEditorShell({
         </>
       }
       header={
-        <AppScreenHeader className="min-h-14 px-4">
-          <div className="flex min-w-0 items-center gap-2">
+        <AppScreenHeader
+          title={(
             <Input
               value={title}
               disabled={!selectedNote}
               onChange={(event) => onTitleChange?.(event.target.value)}
-              className="border-transparent bg-transparent px-0 text-base font-semibold focus-visible:ring-0"
+              className="h-8 border-transparent bg-transparent px-0 text-sm font-medium focus-visible:ring-0"
               placeholder="Untitled"
             />
-            <div className="ml-auto flex shrink-0 items-center gap-2">
+          )}
+          actions={(
+            <>
               {dirty ? <span className="text-xs text-(--muted)">Unsaved</span> : null}
               {editorActions}
               {onSave ? (
-                <Button size="sm" disabled={!dirty || saving || !selectedNote} onClick={onSave}>
+                <Button size="sm" variant="primary" disabled={!dirty || saving || !selectedNote} onClick={onSave}>
                   {saving ? 'Saving' : 'Save'}
                 </Button>
               ) : null}
-            </div>
-          </div>
-        </AppScreenHeader>
+            </>
+          )}
+        />
       }
       rightPanel={agentPanel}
       rightPanelOpen={Boolean(agentPanel)}

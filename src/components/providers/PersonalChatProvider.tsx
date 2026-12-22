@@ -207,7 +207,7 @@ export function PersonalChatProvider({ children: content }: { children: ReactNod
       <NativePersonalChatProvider
         workspaceId={workspaceId}
         workspaceReady={workspace.status === 'ready' && !isWorkspaceRouteTargetPending(
-          readWorkspaceRouteTarget(pathname ?? ''), workspace.resolvedRouteTargetKey,
+          readWorkspaceRouteTarget(pathname ?? ''), workspace.resolvedRouteTargetKey, workspace.activeWorkspaceId,
         )}
       >
         {children}

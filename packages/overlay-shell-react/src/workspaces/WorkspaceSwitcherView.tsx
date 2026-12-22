@@ -205,15 +205,17 @@ function triggerWorkspaceLabel(
   return activeWorkspace?.name ?? 'Choose a workspace'
 }
 
-function triggerSecondaryLabel(
-  compact: boolean,
-  isFooter: boolean,
-  userLabel: string | undefined,
-  activeWorkspace: ShellWorkspace | null,
-): string | null | undefined {
-  if (!isFooter && !compact) return userLabel ?? activeWorkspace?.role
-  if (isFooter) return userLabel
-  return null
+/** The footer is the person's account, so their name comes first; the header switcher leads with the workspace. */
+function triggerLabels({ compact, isFooter, userLabel, status, activeWorkspace }: {
+  compact: boolean
+  isFooter: boolean
+  userLabel: string | undefined
+  status: WorkspaceLifecycleStatus
+  activeWorkspace: ShellWorkspace | null
+}): { label: string; secondaryLabel?: string | null } {
+  const workspace = triggerWorkspaceLabel(status, activeWorkspace)
+  if (isFooter) return userLabel ? { label: userLabel, secondaryLabel: workspace } : { label: workspace }
+  return { label: workspace, secondaryLabel: compact ? null : userLabel ?? activeWorkspace?.role }
 }
 
 function WorkspaceSwitcherTriggerAvatar({
@@ -240,21 +242,19 @@ function WorkspaceSwitcherTriggerAvatar({
 }
 
 function WorkspaceSwitcherTriggerLabels({
-  isFooter,
-  workspaceLabel,
+  label,
   secondaryLabel,
 }: {
-  isFooter: boolean
-  workspaceLabel: string
+  label: string
   secondaryLabel?: string | null
 }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className={`block truncate font-medium text-(--foreground) ${isFooter ? 'text-xs' : 'text-[13px]'}`}>
-        {workspaceLabel}
+      <span className={`block truncate font-medium text-(--foreground) text-[13px]`}>
+        {label}
       </span>
       {secondaryLabel ? (
-        <span className="block truncate text-[10px] text-(--muted-light)">
+        <span className="block truncate text-[11.5px] leading-4 text-(--muted)">
           {secondaryLabel}
         </span>
       ) : null}
@@ -289,9 +289,7 @@ function WorkspaceSwitcherTrigger({
         />
         {!compact ? (
           <WorkspaceSwitcherTriggerLabels
-            isFooter={isFooter}
-            workspaceLabel={triggerWorkspaceLabel(status, activeWorkspace)}
-            secondaryLabel={triggerSecondaryLabel(compact, isFooter, userLabel, activeWorkspace)}
+            {...triggerLabels({ compact, isFooter, userLabel, status, activeWorkspace })}
           />
         ) : null}
         {!compact ? (

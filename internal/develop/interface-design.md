@@ -40,6 +40,31 @@ mark; personal chiefs use customizable creatures even when an adopted legacy row
 retains `isDefault`. Other legacy defaults still use the mark. Identity follows
 explicit role/flags, never the agent name. See Bring Your Own Agents for isolation.
 
+## Motion
+
+One curve and three speeds, set in `src/app/motion.css`: `--motion-ease` (`cubic-bezier(.32,.72,0,1)`) with
+`--motion-press` 140ms (press, hover, color), `--motion-move` 280ms (menus, panels, selection, screens) and
+`--motion-travel` 420ms (something changing place or state). Use the tokens, never a literal duration. Motion shows
+where something went: a task travels to its new group or column (`src/components/motion/Travel.tsx`), a sent message
+rises from the composer (`just-sent.ts` in `@overlay/chat-react`), the words of a reply fade in as they arrive
+(`useWordFade` in `@overlay/chat-react`), and the selected row's background slides to the next one
+(`SelectionGlide`). Search and the command menu open at once. Nothing moves with reduced motion.
+
+The word fade colors text ranges with the CSS Custom Highlight API. Never wrap streaming words in elements (Streamdown's
+`animated` does): text can't be selected while the reply streams, and the selection is lost when it ends.
+
+## Page headers and gray groups
+
+Every page has the same header (`AppScreenHeader`): the sidebar button on the left, the page's name in a glass pill in
+the middle and round glass buttons on the right. On Work and Files the pill is a menu of the page's views. With `float`
+the page scrolls under it and blurs only once something is behind it. Below 768px the header is just those three parts,
+secondary buttons fold into a ⋯ menu, and account, workspace and pages are in the drawer.
+
+Lists sit in soft gray groups with an 18px radius and no outline (`.soft-group`, `.soft-row` in `src/app/work.css`;
+`SettingsGroup` in panels and settings). `--soft-group`, `--soft-press` and `--soft-line` are mixed from the page color,
+so they are declared again wherever `--background` changes. Right panels use `GroupedPanel` with a hero or title,
+`SettingsList` rows, and a page of their own for each choice.
+
 ## Double-sidebar shell
 
 An optional run questionnaire skipped without an answer sends an explicit `(skipped)` reply, including a single-question panel, so the waiting run can resume. Required empty answers remain blocked.
@@ -48,7 +73,7 @@ The web shell's **Double sidebar** setting uses `DoubleSidebar` from `@overlay/s
 
 `src/app/double-sidebar.css` scopes the rounded content frame, default light/dark chrome, compact chat presentation, and curved agent-thread guides to this layout at desktop widths. Custom theme presets retain semantic colors. The mobile drawer, onboarding, and compact native desktop panel retain their existing layouts; macOS keeps a dedicated drag region above the shell.
 
-The contextual sidebar and right detail panels use the same 1px border and 12px radius as the main surface, with an 8px gap between docked surfaces. `AppScreenShell` exposes separate main and right-panel slots so details do not share one enclosing content border. Side-panel headers in this shell are 48px with the same top edge as the main header and the contextual sidebar title row. Only the outer screen gets the frame; embedded editor shells are not framed again. Floating panels and mobile overlays keep their positioning and dismissal behavior. Established conversations retain the shared `max-w-4xl` transcript/composer width, including agent-room transcripts. New chats and new automations use the same bottom-docked `max-w-4xl` composer: the greeting (and any automation intro) is centred in the free space with suggestions just above the composer, so nothing moves when the first message is sent. Empty agent threads (including private ones), direct messages and channels share `ConversationEmptyHero`: the agent's or person's avatar at 64px (a plain icon for groups and channels), the name in the greeting's serif type, and one short description. Agents never get a generic people icon.
+The contextual sidebar and right detail panels use the same 1px border and 12px radius as the main surface, with an 8px gap between docked surfaces. `AppScreenShell` exposes separate main and right-panel slots so details do not share one enclosing content border. Side-panel headers share the main header's row: same height and top edge. Only the outer screen gets the frame; embedded editor shells are not framed again. Floating panels and mobile overlays keep their positioning and dismissal behavior. Established conversations retain the shared `max-w-4xl` transcript/composer width, including agent-room transcripts. New chats and new automations use the same bottom-docked `max-w-4xl` composer: the greeting (and any automation intro) is centred in the free space with suggestions just above the composer, so nothing moves when the first message is sent. Empty agent threads (including private ones), direct messages and channels share `ConversationEmptyHero`: the agent's or person's avatar at 64px (a plain icon for groups and channels), the name in the greeting's serif type, and one short description. Agents never get a generic people icon.
 
 Desktop first-run setup keeps Subscription and API key together under Connect your AI. The last screen is plan selection. The first-task conversation remains available to the web flow.
 
@@ -89,15 +114,10 @@ account defaults by clearing workspace overrides rather than copying current val
 Human avatars fall back to initials when images are missing or fail to load;
 agents retain their creature avatars.
 
-`AppScreenHeader` and custom module headers, except agent threads', use the shared `AppBreadcrumbs` component,
-composed from the shadcn Radix Breadcrumb primitives in `@overlay/ui/primitives`.
-`AppBreadcrumbContext` supplies the active Workspace/Personal mode and page; callers add
-subpages or selected records through `breadcrumbs` and the final title. Preserve scope in
-breadcrumb destinations and expose only the final item as the current page. Current-page
-labels have no disabled-link semantics, so embedded note-title inputs remain accessible
-and editable.
-Resolve the mode with `usePanelScope` and destinations with `useWorkspaceHref` so
-handle routes and legacy links retain the same mode as navigation.
+`AppScreenHeader` shows only the page's own name; the sidebar already says which mode and section it is in. A page
+passes `breadcrumbs` only for places inside it, such as folders in Files or an app inside Connected apps. They use the
+shadcn Breadcrumb primitives in `@overlay/ui/primitives`, and only the last item is the current page. Current-page
+labels have no disabled-link semantics, so embedded note-title inputs stay editable.
 Settings is unscoped: its header starts with Settings and links to `/app/settings`
 without a Personal/Workspace prefix or scope query. The legacy Archived and Memories
 surfaces use the same Settings root because they redirect into Settings.
@@ -406,16 +426,17 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
 - **One page, three views.** List, Board and Timeline show the same tasks. Scope (`?scope=`), view (`?view=`), filter
   (`?filter=`) and the open task (`?task=`) live in the URL, so a link opens where it was copied and Back closes a task.
   A task link opens in the scope the task lives in.
-- **Work sits in the composer's column.** List, Board, Timeline and Organization use the task composer's width
-  (`max-w-4xl`, `px-3 sm:px-4`), like chat's transcript above its composer, so content never runs past the composer.
-  Board's columns share that width; Timeline scrolls sideways inside it. Rows and sections have no divider lines; the
-  timeline keeps only its week ticks and today line.
+- **List and Organization sit in a column; Board and Timeline use the page.** List is as wide as the composer
+  (`WORK_LIST_COLUMN`). Board fills the page and its cards are dragged with the pointer (Escape puts a card back).
+  Timeline stops at `max-w-6xl` and scrolls sideways inside it.
+- **A change of status is seen.** The row or card travels to its new group, whoever changed it.
 - **Edit in place, save at once.** There are no save bars. Every change appears immediately, is confirmed by the
   server's answer, and rolls back with a plain message in an inline alert if the server refuses.
 - **The task panel is a docked right panel** (`AppScreenSidePanel`), not a modal. Escape closes it unless a picker or a
-  text field has it first. The task title is the panel header, edited in place; its move/archive and close buttons are
-  32px like every other header button. A Thread row under Owner links to the agent thread doing the task, with its live
-  state (Working, Finished, Stopped). Only the member who assigned the task owns that thread, so others see no link.
+  text field has it first. The title is edited in place; everything else is a row. Status, Owner, Reviewer, Priority and
+  Inside open a page of choices, and picking one saves it and goes back. A Thread row under Owner links to the agent
+  thread doing the task, with its live state (Working, Finished, Stopped). Only the member who assigned the task owns
+  that thread, so others see no link. Move and archive are rows at the end.
 - **Scope is settled before anything acts on it.** The remembered Personal/Workspace choice is shared by every caller in
   the tab. Until it is read (only the hydration render of a URL without a scope), the content boundary waits instead of
   redirecting and Work queries stay skipped, so a default guess never flashes, redirects or opens the wrong list.
@@ -423,7 +444,7 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
   token request with backoff (1s doubling to 30s), because Convex asks a fetcher once and otherwise stays signed
   out. A signed-out session shows a sign-in empty state, not skeletons.
 - **Pickers are small floating menus** (`FloatingMenu`) with a section label, the options, and a check on the current
-  one. Status, owner, reviewer, priority and parent all use the same `Picker` in `WorkPickers.tsx`.
+  one. Status and owner on a row or card use the same `Picker` in `WorkPickers.tsx`.
 - Owner pickers include usable agents on Personal tasks and hide creator-only agents on Workspace tasks. Agent owners use their creature appearance.
 - **The done-when checklist is the one place a box is ticked.** Each condition is a `button role="checkbox"`, not an
   `<input type="checkbox">`: it is part of a task's content (a list the person writes), not an on/off setting, so the
@@ -570,11 +591,11 @@ The default shell is one shadcn sidebar (`packages/overlay-shell-react/src/sideb
 collapse controls, the Workspace | Personal mode switch (`ScopeToggle`, Workspace first; it is the only switch in this
 layout), the main pages with Files and
 Extensions under a More menu that opens on click or Enter, never on hover, then the current page's own
-rows and items, then the account. It reuses `useAppSidebarState`, so routes, scope persistence, badges and pending states
+rows and items, then the account. Below 768px either layout becomes a drawer with the pages as tabs along its top
+(`TabbedSidebar`). It reuses `useAppSidebarState`, so routes, scope persistence, badges and pending states
 match the classic layout. Subviews that are different views of one page (Work's List/Board/Timeline, Files categories,
-Extensions' Skills/MCPs/Connectors/Apps) are published through `pageSubviewStore` and rendered as header tabs by
-`PageSubviewTabs`; chat destinations (DMs, Channels, Activity) stay in the sidebar. There are no divider lines between
-sidebar, header and body: `AppScreenHeader` defaults to `border={false}`. The classic primary rail plus secondary panel
+Extensions' Skills/MCPs/Connectors/Apps) are published through `pageSubviewStore` and open from the header's pill; chat destinations (DMs, Channels, Activity) stay in the sidebar. There are no divider lines between
+sidebar, header and body. The classic primary rail plus secondary panel
 below is the Settings > Customization "Rail and panel" option (`useSecondarySidebar`).
 
 ## Modes: Workspace and Personal
@@ -729,7 +750,7 @@ creates the automation with the composer's model, runs it once and opens its
 thread. The thread composer is a normal follow-up composer without the pickers;
 its model control shows and saves the automation's model.
 
-An automation's thread docks the Automation details panel (`RightSidebar`, 380px,
+An automation's thread docks the Automation details panel (`GroupedPanel`, 380px,
 open by default at 1024px and wider, toggled from the header like agent threads):
 the inline-renamed name, Active switch with the next run, Run now, Schedule and
 Time zone disclosures, a read-only Agent row (the agent cannot change after
@@ -910,8 +931,9 @@ card's corner on the web once the card is closed. The thread or task link opens 
 
 The list is the live `collaboration/needsYou:list` query for the active
 workspace. In a browser the card docks 12px from the bottom-right corner of every app page and folds into the count
-when the person starts typing elsewhere, so it never sits on a message being written. On phones it starts as the count.
-Below 1380px the count sits just above the message box. Styles are in `src/app/needs-you.css`. In
+when the person starts typing elsewhere, so it never sits on a message being written. While it is open, the message box gives up its right edge to it
+(`.composer-dock`). After an answer the button turns green (Approved, Sent back) before the next item slides in. In
+windows narrower than 1180px it starts as the count, and the count hides while a panel covers the page. Below 1380px the count sits just above the message box. Styles are in `src/app/needs-you.css`. In
 the desktop app it floats over every app in its own window instead (see
 `desktop-web-shell.md`). Private threads on this computer still ask in the thread.
 

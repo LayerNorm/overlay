@@ -45,7 +45,7 @@ export function AgentEditorRouteSkeleton({ mode }: { mode: 'new' | 'edit' }) {
       header={(
         <AppScreenHeader
           title={mode === 'new' ? 'New agent' : 'Agent'}
-          leading={<Button variant="ghost" size="sm" disabled aria-label="Back to agents"><ArrowLeft size={14} /> Agents</Button>}
+          leading={<Button variant="ghost" size="icon" disabled aria-label="Back to agents"><ArrowLeft size={16} /></Button>}
         />
       )}
     >

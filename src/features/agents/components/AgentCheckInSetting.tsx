@@ -6,7 +6,7 @@ import { Select, toast } from '@overlay/ui/primitives'
 import { api } from '../../../../convex/_generated/api'
 import { CHECK_IN_HOURS, MAX_CHECK_IN_PROPOSALS, formatCheckInTime } from '@/shared/agents/check-in'
 import { formatWorkStartAt } from '@/shared/work/dates'
-import { SettingsGroup, SettingsRow, SettingsSwitch } from './SettingsList'
+import { SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 
 function browserTimeZone(): string | undefined {
   try {

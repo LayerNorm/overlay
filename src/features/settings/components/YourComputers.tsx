@@ -36,7 +36,7 @@ export function YourComputers() {
     <div className="space-y-2">
       <h2 className="text-sm font-semibold text-(--foreground)">Your computers</h2>
       {environments === undefined ? null : mine.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-(--border) p-6 text-center text-sm text-(--muted)">
+        <p className="rounded-[18px] bg-(--soft-group) p-6 text-center text-sm text-(--muted)">
           {inDesktopApp
             ? 'Connect this computer in Settings → Desktop so agents in the cloud can use it when you allow them.'
             : 'Open the Overlay desktop app on a computer to connect it. Its threads stay on it, and agents can use it when you allow them.'}
@@ -69,7 +69,7 @@ function YourComputerRow({ environment }: { environment: AgentEnvironmentResourc
   }
 
   return (
-    <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--surface-subtle) text-(--muted)"><Icon size={17} strokeWidth={1.75} /></div>
         <div className="min-w-0 flex-1">

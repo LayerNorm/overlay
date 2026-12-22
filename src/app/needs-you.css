@@ -28,11 +28,42 @@
 @media (prefers-reduced-motion: no-preference) {
   .needs-you-pop {
     transform-origin: 100% 100%;
-    animation: needs-you-pop 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+    animation: needs-you-pop var(--motion-travel) var(--motion-ease);
   }
 
-  .needs-you-item { animation: needs-you-item 0.24s cubic-bezier(0.32, 0.72, 0, 1); }
+  .needs-you-item { animation: needs-you-item var(--motion-move) var(--motion-ease); }
 }
 
 @keyframes needs-you-pop { from { opacity: 0; transform: translateY(10px) scale(0.94); } }
 @keyframes needs-you-item { from { opacity: 0; transform: translateX(10px); } }
+
+/* The button an answer was given with, until the card moves on to the next one. */
+.needs-you-settled {
+  background: #1a9e53 !important;
+  color: #fff !important;
+  opacity: 1 !important;
+}
+
+/* An open card takes the corner, so the message box gives up as much of its right edge as the card would cover.
+   In a narrower window the card starts folded and lies over the page when opened (NeedsYouHost). */
+@media (min-width: 1180px) {
+  .composer-dock { transition: padding-right var(--motion-move) var(--motion-ease); }
+
+  body:has(.needs-you-dock[data-open='true']) [data-slot='app-screen-shell']:not(:has([data-slot='app-screen-right-panel'][aria-hidden='false'])) .composer-dock {
+    padding-right: max(0px, calc(392px - max(0px, (100% - 56rem) / 2)));
+  }
+}
+
+/* An open side panel keeps its corner, and its page can scroll clear of the card. */
+@media (min-width: 768px) {
+  body:has(.needs-you-dock[data-open='true']) [data-slot='app-screen-right-panel'] .settings-page { padding-bottom: 132px; }
+}
+
+/* Notices stack above the waiting pill, or an open card, instead of over it. */
+body:has(.needs-you-dock) [data-sonner-toaster][data-y-position='bottom'] { bottom: 64px !important; }
+body:has(.needs-you-dock[data-open='true']) [data-sonner-toaster][data-y-position='bottom'] { bottom: 150px !important; }
+
+/* In a narrow window a panel covers the page, so the pill waits until it closes. */
+@media (max-width: 1023px) {
+  body:has([data-slot='app-screen-right-panel'][aria-hidden='false']) .needs-you-dock[data-open='false'] { display: none; }
+}

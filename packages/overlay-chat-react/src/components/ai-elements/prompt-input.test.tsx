@@ -6,13 +6,13 @@ import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit } fr
 
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
-test('the composer shell has a subtle theme-aware outline, including while dragging', () => {
+test('the composer shell is the shared soft surface, including while dragging', () => {
   const html = renderToStaticMarkup(
     <PromptInput dragging><PromptInputBody><PromptInputFooter /></PromptInputBody></PromptInput>,
   )
   assert.match(html, /data-slot="prompt-input" data-dragging="true"/)
-  assert.match(html, /rounded-2xl border border-\(--border\)/)
-  assert.match(renderToStaticMarkup(<PromptInput />), /rounded-2xl border border-\(--border\)/)
+  assert.match(html, /prompt-input overflow-visible rounded-\[22px\] border/)
+  assert.match(renderToStaticMarkup(<PromptInput />), /prompt-input overflow-visible rounded-\[22px\] border/)
 })
 
 test('submit shows send, spinner, or stop by status', () => {

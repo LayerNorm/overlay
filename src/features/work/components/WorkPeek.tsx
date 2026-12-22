@@ -1,42 +1,28 @@
 'use client'
-import { unstyledInput } from '@overlay/ui/control-reset'
+import { unstyledInput, unstyledTextarea } from '@overlay/ui/control-reset'
 
-import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowUpRight, CalendarDays, Check, CircleDot, Clock, CornerDownRight, Flag, LoaderCircle, Mail, MessageSquare, Undo2, User, UserCheck } from 'lucide-react'
-import Link from 'next/link'
-import { AppScreenSidePanel, AppScreenSidePanelActions, AppScreenSidePanelClose, AppScreenSidePanelHeader } from '@overlay/modules-react/shell'
-import { Button, Toggle, Input, Textarea, toast } from '@overlay/ui/primitives'
+import { useState, type ReactNode } from 'react'
+import { CalendarCheck2, CalendarDays, Check, Clock, CornerDownRight, LoaderCircle, Mail, MessageSquare, SignalHigh, TriangleAlert, Undo2, User, UserCheck } from 'lucide-react'
+import { Button, Input, Textarea, toast } from '@overlay/ui/primitives'
 import { type UpdateWorkItemRequest, type WorkItem, type WorkPerson } from '@overlay/app-core'
+import { GroupedPanel } from '@/components/layout/GroupedPanel'
 import { ScopeItemActions } from '@/components/layout/ScopeItemActions'
-import { validateWorkDates, validateWorkTitle } from '@/shared/work/status'
-import { useEscapeToClose, useScopeFollowsTask, useWorkTask } from '../lib/use-work-task'
-import { useLiveWorkThread, useWorkCommands } from '../lib/use-live-work'
+import { SettingsChoice, SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
+import { useScopeItemActions } from '@/hooks/use-scope-item-actions'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { formatAgo } from '@/shared/work/activity'
 import { describeWorkEmailStart, formatWorkStartAt } from '@/shared/work/dates'
-import { useScopeItemActions } from '@/hooks/use-scope-item-actions'
-
+import { validateWorkDates, validateWorkTitle, WORK_PRIORITIES, WORK_PRIORITY_LABELS, WORK_STATUSES, WORK_STATUS_LABELS } from '@/shared/work/status'
+import { useLiveWorkThread, useWorkCommands } from '../lib/use-live-work'
+import { useEscapeToClose, useScopeFollowsTask, useWorkTask } from '../lib/use-work-task'
+import { isAgentInWorkScope } from '../lib/work-scope'
 import { eligibleParents } from '../lib/work-state'
-import { ContextSection, DoneWhenSection, ObjectiveSection, ActivitySection, Section, WaitingOnSection } from './WorkPeekSections'
 import { useWorkData } from './WorkDataProvider'
-import { OwnerPicker, ParentPicker, PriorityPicker, ReviewerPicker, StatusPicker } from './WorkPickers'
-import { Avatar, StatusIcon, Tag } from './work-ui'
-import { PropertyGridSkeleton } from './WorkSkeletons'
-import { WORK_STATUS_LABELS } from '@/shared/work/status'
-
-function PropertyRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
-  return (
-    <>
-      <div className="flex h-[30px] items-center gap-2 text-(--muted)">
-        <span className="flex w-3.5 justify-center" aria-hidden>{icon}</span>
-        {label}
-      </div>
-      <div className="flex h-[30px] min-w-0 items-center text-(--foreground) [&>button]:-ml-2">{children}</div>
-    </>
-  )
-}
+import { ActivitySection, ContextSection, DoneWhenSection, ObjectiveSection, Section, WaitingOnSection } from './WorkPeekSections'
+import { PanelRowsSkeleton } from './WorkSkeletons'
+import { Avatar, PriorityBars, StatusIcon } from './work-ui'
 
 function DateField({ label, value, disabled, onChange }: { label: string; value: string | null; disabled: boolean; onChange: (value: string | null) => void }) {
   return (
@@ -46,7 +32,7 @@ function DateField({ label, value, disabled, onChange }: { label: string; value:
       value={value ?? ''}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value || null)}
-      className={unstyledInput(`h-7 rounded-md border border-transparent bg-transparent px-1.5 text-[13px] text-(--foreground) outline-none transition-colors [color-scheme:light] hover:bg-(--surface-subtle) focus:border-(--muted-light) disabled:cursor-default disabled:hover:bg-transparent dark:[color-scheme:dark]`)}
+      className={unstyledInput(`h-7 rounded-lg bg-transparent px-1.5 text-[13px] text-(--muted) outline-none transition-colors [color-scheme:light] hover:text-(--foreground) focus:text-(--foreground) disabled:cursor-default dark:[color-scheme:dark]`)}
     />
   )
 }
@@ -54,7 +40,7 @@ function DateField({ label, value, disabled, onChange }: { label: string; value:
 /** The reviewer's two choices when a task is waiting on them. */
 function ReviewCard({ item, disabled, onApprove, onRequestChanges }: { item: WorkItem; disabled: boolean; onApprove: () => void; onRequestChanges: () => void }) {
   return (
-    <div className="mb-6 rounded-xl border border-violet-300/70 bg-(--surface-elevated) p-4 dark:border-violet-500/40" data-testid="work-review-card">
+    <div className="rounded-[18px] bg-(--settings-group) p-4" data-testid="work-review-card">
       <div className="mb-1 flex items-center gap-2 text-[13px] font-medium text-(--foreground)">
         <StatusIcon status="review" />
         Waiting for your review
@@ -63,8 +49,8 @@ function ReviewCard({ item, disabled, onApprove, onRequestChanges }: { item: Wor
         “{item.title}” is ready. Approve it to mark it done, or send it back to keep working.
       </p>
       <div className="flex gap-2">
-        <Button variant="primary" size="sm" disabled={disabled} onClick={onApprove}>Approve</Button>
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={onRequestChanges}>Request changes</Button>
+        <Button variant="primary" size="sm" className="rounded-full" disabled={disabled} onClick={onApprove}>Approve</Button>
+        <Button variant="secondary" size="sm" className="rounded-full" disabled={disabled} onClick={onRequestChanges}>Request changes</Button>
       </div>
     </div>
   )
@@ -90,7 +76,7 @@ function ProposalCard({ item, agent, onApprove, onDismiss }: {
     try { await action() } catch (caught) { toast.error(caught instanceof Error ? caught.message : 'That did not work.') } finally { setBusy(false) }
   }
   return (
-    <div className="mb-6 rounded-xl border border-sky-300/70 bg-(--surface-elevated) p-4 dark:border-sky-500/40" data-testid="work-proposal-card">
+    <div className="rounded-[18px] bg-(--settings-group) p-4" data-testid="work-proposal-card">
       <div className="mb-2 flex items-center gap-2 text-[13px] font-medium text-(--foreground)">
         <Avatar person={agent} size={18} />
         {name} proposed this
@@ -110,14 +96,14 @@ function ProposalCard({ item, agent, onApprove, onDismiss }: {
             className="mb-2 min-h-14 w-full text-[13px]"
           />
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => onDismiss(reason.trim()))}>Dismiss</Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setDismissing(false); setReason('') }}>Cancel</Button>
+            <Button variant="secondary" size="sm" className="rounded-full" disabled={busy} onClick={() => void run(() => onDismiss(reason.trim()))}>Dismiss</Button>
+            <Button variant="ghost" size="sm" className="rounded-full" disabled={busy} onClick={() => { setDismissing(false); setReason('') }}>Cancel</Button>
           </div>
         </>
       ) : (
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(onApprove)}>Approve</Button>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDismissing(true)}>Dismiss</Button>
+          <Button variant="secondary" size="sm" className="rounded-full" disabled={busy} onClick={() => void run(onApprove)}>Approve</Button>
+          <Button variant="ghost" size="sm" className="rounded-full" disabled={busy} onClick={() => setDismissing(true)}>Dismiss</Button>
           <span className="flex-1" />
           <span className="hidden text-xs text-(--muted-light) sm:inline">Edit anything above before approving</span>
         </div>
@@ -126,19 +112,19 @@ function ProposalCard({ item, agent, onApprove, onDismiss }: {
   )
 }
 
-/** The title is the panel header, edited in place; it saves when the field is left. */
+/** The task's name, edited in place; it saves when the field is left. */
 function PeekTitle({ item, editable, onSave }: { item: WorkItem; editable: boolean; onSave: (title: string) => void }) {
   // The title being typed; null means "show the saved one".
   const [draft, setDraft] = useState<string | null>(null)
   const title = draft ?? item.title
   return (
-    <Input
+    <Textarea
+      rows={1}
       value={title}
       aria-label="Title"
-      title={item.title}
       disabled={!editable}
       maxLength={200}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => setDraft(event.target.value.replace(/\n/g, ' '))}
       onBlur={() => {
         const next = title.trim()
         setDraft(null)
@@ -148,7 +134,7 @@ function PeekTitle({ item, editable, onSave }: { item: WorkItem; editable: boole
         if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
         if (event.key === 'Escape') { event.stopPropagation(); setDraft(null); event.currentTarget.blur() }
       }}
-      className={unstyledInput(`h-8 min-w-0 flex-1 truncate rounded-lg bg-transparent px-1.5 text-[15px] font-semibold tracking-tight text-(--foreground) outline-none transition-colors hover:bg-(--surface-subtle) focus:bg-(--surface-subtle) disabled:opacity-100 disabled:hover:bg-transparent`)}
+      className={unstyledTextarea('block w-full shrink-0 resize-none bg-transparent px-1 text-xl leading-[26px] font-semibold tracking-[-0.01em] text-(--foreground) outline-none [field-sizing:content] disabled:opacity-100')}
     />
   )
 }
@@ -161,129 +147,187 @@ function LinkedThreadRow({ item, assignee }: { item: WorkItem; assignee: WorkPer
   // "Finished · 3m" is read when the panel opens, like the activity times below it.
   const [now] = useState(() => Date.now())
   if (assignee?.type !== 'agent' && !linked) return null
-  let content: ReactNode
-  if (linked === undefined) content = <span className="ui-skeleton-line h-3 w-40 rounded-md" aria-label="Loading thread" />
-  else if (!linked) {
-    content = (
-      <span className="text-(--muted-light)">
-        {item.threadId ? 'Continues in the thread it came from'
-          : item.blockedBy.length ? 'Starts when dependencies finish' : 'Starts when the agent picks it up'}
-      </span>
-    )
+  if (linked === undefined) return <SettingsRow icon={MessageSquare} label="Thread" value={<span className="ui-skeleton-line h-3 w-24 rounded-md" aria-label="Loading thread" />} />
+  if (!linked) {
+    return <SettingsRow icon={MessageSquare} label="Thread" hint={item.threadId ? 'Continues in the thread it came from'
+      : item.blockedBy.length ? 'Starts when dependencies finish' : 'Starts when the agent picks it up'} />
   }
-  else if (!linked.visible) content = <span className="text-(--muted)">In the assigner’s thread</span>
-  else {
-    const view = assignee?.agentVisibility === 'creator' ? 'personal' : 'workspace'
-    const href = agentThreadHref(activeWorkspaceId ? buildWorkspaceHref(activeWorkspaceId, '/app/agents', view) : '/app/agents', linked.agentId, linked.conversationId, view)
-    content = (
-      <Link href={href} className="-ml-2 flex h-7 min-w-0 max-w-full items-center gap-2 rounded-lg px-2 text-(--foreground) transition-colors hover:bg-(--surface-subtle)" data-testid="work-linked-thread">
-        <span className="min-w-0 truncate">{linked.title}</span>
-        <span className="flex shrink-0 items-center gap-1 text-xs text-(--muted)">
+  if (!linked.visible) return <SettingsRow icon={MessageSquare} label="Thread" hint="In the assigner’s thread" />
+  const view = assignee?.agentVisibility === 'creator' ? 'personal' : 'workspace'
+  const href = agentThreadHref(activeWorkspaceId ? buildWorkspaceHref(activeWorkspaceId, '/app/agents', view) : '/app/agents', linked.agentId, linked.conversationId, view)
+  return (
+    <SettingsRow
+      icon={MessageSquare}
+      label={<span data-testid="work-linked-thread">{linked.title}</span>}
+      hint={(
+        <span className="flex items-center gap-1">
           {linked.state === 'working' ? <><LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" aria-hidden />Working</> : null}
           {linked.state === 'finished' ? <><Check size={12} aria-hidden />Finished · {formatAgo(linked.updatedAt, now)}</> : null}
           {linked.state === 'stopped' ? 'Stopped' : null}
         </span>
-        <ArrowUpRight size={14} className="shrink-0 text-(--muted-light)" aria-hidden />
-      </Link>
-    )
-  }
-  return <PropertyRow icon={<MessageSquare size={13} />} label="Thread">{content}</PropertyRow>
+      )}
+      chevron
+      href={href}
+    />
+  )
 }
 
+/** A setting of the task with a page of its own. */
+type PeekPage = 'status' | 'owner' | 'reviewer' | 'priority' | 'inside'
+const PAGE_TITLES: Record<PeekPage, string> = { status: 'Status', owner: 'Owner', reviewer: 'Reviewer', priority: 'Priority', inside: 'Inside' }
+
 /** Status, owner, reviewer, priority, dates, parent, and the blocked flag. */
-function PeekProperties({ item, editable, save }: { item: WorkItem; editable: boolean; save: (patch: UpdateWorkItemRequest) => void }) {
-  const { items, byId, people, personByPrincipal, viewer } = useWorkData()
+function PeekProperties({ item, editable, save, onOpenPage }: { item: WorkItem; editable: boolean; save: (patch: UpdateWorkItemRequest) => void; onOpenPage: (page: PeekPage) => void }) {
+  const { byId, people, personByPrincipal } = useWorkData()
   const [dateError, setDateError] = useState<string | null>(null)
   const [now] = useState(() => Date.now())
   const parent = item.parentId ? byId.get(item.parentId) ?? null : null
   const assignee: WorkPerson | null = item.assigneePrincipalId ? personByPrincipal.get(item.assigneePrincipalId) ?? null : null
   const reviewer = item.reviewerUserId ? people.find((person) => person.userId === item.reviewerUserId) ?? null : null
-  const parentOptions = useMemo(() => eligibleParents(item, items).map((other) => ({ id: other.id, title: other.title })), [item, items])
+  const opens = (page: PeekPage) => (editable ? { chevron: true, onClick: () => onOpenPage(page) } : {})
   const saveDates = (startDate: string | null, dueDate: string | null) => {
     const problem = validateWorkDates(startDate, dueDate)
     setDateError(problem)
     if (!problem) save({ startDate, dueDate })
   }
+  const canStartNow = editable && item.startAt !== null && item.startAt > now && item.status !== 'proposed' && item.status !== 'done' && item.assignmentExecution?.status === 'pending'
   return (
-    <div className="mb-6 grid grid-cols-[92px_minmax(0,1fr)] gap-y-1 text-[13px]" data-testid="work-properties">
-      <PropertyRow icon={<CircleDot size={13} />} label="Status">
-        <StatusPicker status={item.status} disabled={!editable} onChange={(status) => save({ status })} className="flex h-[30px] items-center gap-2 px-2">
-          <StatusIcon status={item.status} />
-          {WORK_STATUS_LABELS[item.status]}
-          {item.blocked ? <Tag tone="danger">Blocked</Tag> : null}
-        </StatusPicker>
-      </PropertyRow>
-      <PropertyRow icon={<User size={13} />} label="Owner">
-        <OwnerPicker
-          assignee={assignee}
-          people={people}
-          myPrincipalId={viewer?.principalId ?? null}
-          scope={item.scope}
-          disabled={!editable}
-          onChange={(assigneePrincipalId) => save({ assigneePrincipalId })}
-          className="flex h-[30px] items-center gap-2 px-2"
-        >
-          <Avatar person={assignee} size={22} />
-          <span className={assignee ? '' : 'text-(--muted-light)'}>{assignee?.displayName ?? 'Assign a person or agent'}</span>
-        </OwnerPicker>
-      </PropertyRow>
-      <LinkedThreadRow item={item} assignee={assignee} />
-      <PropertyRow icon={<UserCheck size={13} />} label="Reviewer">
-        <ReviewerPicker
-          reviewer={reviewer}
-          people={people}
-          myUserId={viewer?.userId ?? null}
-          personalOnly={item.scope === 'personal'}
-          disabled={!editable}
-          onChange={(reviewerUserId) => save({ reviewerUserId })}
-        />
-      </PropertyRow>
-      <PropertyRow icon={<Flag size={13} />} label="Priority">
-        <PriorityPicker priority={item.priority} disabled={!editable} onChange={(priority) => save({ priority })} />
-      </PropertyRow>
-      <PropertyRow icon={<CalendarDays size={13} />} label="Dates">
-        <div className="flex items-center gap-1">
-          <DateField label="Start date" value={item.startDate} disabled={!editable} onChange={(value) => saveDates(value, item.dueDate)} />
-          <span className="text-(--muted-light)">to</span>
-          <DateField label="Due date" value={item.dueDate} disabled={!editable} onChange={(value) => saveDates(item.startDate, value)} />
-        </div>
-      </PropertyRow>
-      {item.startAt !== null ? (
-        <PropertyRow icon={<Clock size={13} />} label="Starts">
-          <div className="flex min-w-0 items-center gap-2" data-testid="work-starts-at">
-            <span className="truncate">{formatWorkStartAt(item.startAt, { long: true })}</span>
-            {editable && item.startAt > now && item.status !== 'proposed' && item.status !== 'done' && item.assignmentExecution?.status === 'pending' ? (
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => save({ startAt: null })}>Start now</Button>
-            ) : null}
-          </div>
-        </PropertyRow>
-      ) : null}
-      {item.startOnEmail ? (
-        <PropertyRow icon={<Mail size={13} />} label="Email">
-          <span className="block min-w-0 truncate py-1.5" data-testid="work-starts-on-email" title={describeWorkEmailStart(item.startOnEmail)}>
-            {item.startOnEmail.arrived ? `Arrived from ${item.startOnEmail.arrived.sender || 'Gmail'}, starting now` : describeWorkEmailStart(item.startOnEmail)}
-          </span>
-        </PropertyRow>
-      ) : null}
-      {dateError ? <><span /><p role="alert" className="pb-1 text-xs text-red-600 dark:text-red-400">{dateError}</p></> : null}
-      <PropertyRow icon={<CornerDownRight size={13} />} label="Inside">
-        <ParentPicker parentTitle={parent?.title ?? null} options={parentOptions} disabled={!editable} onChange={(parentId) => save({ parentId })} />
-      </PropertyRow>
-      <PropertyRow icon={<AlertTriangle size={13} />} label="Blocked">
-        <div className="flex items-center gap-2">
-          <Toggle checked={item.blocked} disabled={!editable} aria-label="Blocked" onCheckedChange={(blocked) => save({ blocked })} className="h-5 w-9 [&>span]:h-3.5 [&>span]:w-3.5 [&>span]:translate-x-[3px] aria-checked:[&>span]:translate-x-[18px]" />
-          <span className="text-xs text-(--muted-light)">{item.blocked ? 'Waiting on something' : ''}</span>
-        </div>
-      </PropertyRow>
-    </div>
+    <>
+      <SettingsGroup data-testid="work-properties">
+        <SettingsRow leading={<StatusIcon status={item.status} />} label="Status" value={WORK_STATUS_LABELS[item.status]} {...opens('status')} />
+        <SettingsRow icon={User} label="Owner" value={assignee ? <><Avatar person={assignee} size={20} /><span className="truncate">{assignee.displayName}</span></> : 'Nobody'} {...opens('owner')} />
+        <LinkedThreadRow item={item} assignee={assignee} />
+        <SettingsRow icon={UserCheck} label="Reviewer" value={reviewer ? <><Avatar person={reviewer} size={20} /><span className="truncate">{reviewer.displayName}</span></> : 'None'} {...opens('reviewer')} />
+        <SettingsRow icon={SignalHigh} label="Priority" value={WORK_PRIORITY_LABELS[item.priority]} {...opens('priority')} />
+        <SettingsRow icon={CornerDownRight} label="Inside" value={<span className="truncate">{parent?.title ?? 'Nothing'}</span>} {...opens('inside')} />
+      </SettingsGroup>
+      <SettingsGroup note={dateError ? <span role="alert" className="text-red-600 dark:text-red-400">{dateError}</span> : undefined}>
+        <SettingsRow icon={CalendarDays} label="Start" value={<DateField label="Start date" value={item.startDate} disabled={!editable} onChange={(value) => saveDates(value, item.dueDate)} />} />
+        <SettingsRow icon={CalendarCheck2} label="Due" value={<DateField label="Due date" value={item.dueDate} disabled={!editable} onChange={(value) => saveDates(item.startDate, value)} />} />
+        {item.startAt !== null ? (
+          <SettingsRow
+            icon={Clock}
+            label="Agent starts"
+            hint={<span data-testid="work-starts-at">{formatWorkStartAt(item.startAt, { long: true })}</span>}
+            trailing={canStartNow ? <Button variant="ghost" size="sm" className="rounded-full" onClick={() => save({ startAt: null })}>Start now</Button> : undefined}
+          />
+        ) : null}
+        {item.startOnEmail ? (
+          <SettingsRow
+            icon={Mail}
+            label="Starts on email"
+            hint={(
+              <span data-testid="work-starts-on-email">
+                {item.startOnEmail.arrived ? `Arrived from ${item.startOnEmail.arrived.sender || 'Gmail'}, starting now` : describeWorkEmailStart(item.startOnEmail)}
+              </span>
+            )}
+          />
+        ) : null}
+        <SettingsSwitch icon={TriangleAlert} label="Blocked" name="Blocked" checked={item.blocked} disabled={!editable} onCheckedChange={(blocked) => save({ blocked })} />
+      </SettingsGroup>
+    </>
   )
 }
 
-function PanelMessage({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** The choices for one setting. Picking one saves it and goes back. */
+function PeekPageBody({ page, item, onPick }: { page: PeekPage; item: WorkItem; onPick: (patch: UpdateWorkItemRequest | null) => void }) {
+  const { items, people, viewer } = useWorkData()
+  if (page === 'status') {
+    return (
+      <SettingsGroup>
+        {/* Only agents propose; a person sees Proposed only on a task that is already a proposal. */}
+        {WORK_STATUSES.filter((status) => status !== 'proposed' || item.status === 'proposed').map((status) => (
+          <SettingsChoice key={status} leading={<StatusIcon status={status} />} label={WORK_STATUS_LABELS[status]} selected={status === item.status}
+            onClick={() => onPick(status === item.status ? null : { status })} />
+        ))}
+      </SettingsGroup>
+    )
+  }
+  if (page === 'priority') {
+    return (
+      <SettingsGroup>
+        {[...WORK_PRIORITIES].reverse().map((priority) => (
+          <SettingsChoice key={priority} leading={<PriorityBars priority={priority} />} label={WORK_PRIORITY_LABELS[priority]} selected={priority === item.priority}
+            onClick={() => onPick(priority === item.priority ? null : { priority })} />
+        ))}
+      </SettingsGroup>
+    )
+  }
+  if (page === 'inside') {
+    const options = eligibleParents(item, items)
+    return (
+      <SettingsGroup note={options.length === 0 ? 'No other tasks here.' : undefined}>
+        <SettingsChoice label="Nothing" selected={!item.parentId} onClick={() => onPick(item.parentId ? { parentId: null } : null)} />
+        {options.map((option) => (
+          <SettingsChoice key={option.id} label={option.title} selected={option.id === item.parentId} onClick={() => onPick(option.id === item.parentId ? null : { parentId: option.id })} />
+        ))}
+      </SettingsGroup>
+    )
+  }
+  const mine = viewer?.principalId ?? null
+  const nameOf = (person: WorkPerson) => `${person.displayName}${person.principalId === mine ? ' (you)' : ''}`
+  const humans = people.filter((person) => person.type === 'human' && (item.scope !== 'personal' || person.principalId === mine))
+  if (page === 'reviewer') {
+    return (
+      <SettingsGroup note="Without a reviewer, whoever created the task reviews it.">
+        <SettingsChoice leading={<Avatar person={null} size={20} />} label="None" selected={!item.reviewerUserId} onClick={() => onPick(item.reviewerUserId ? { reviewerUserId: null } : null)} />
+        {humans.filter((person) => person.userId).map((person) => (
+          <SettingsChoice key={person.principalId} leading={<Avatar person={person} size={20} />} label={nameOf(person)} selected={person.userId === item.reviewerUserId}
+            onClick={() => onPick(person.userId === item.reviewerUserId ? null : { reviewerUserId: person.userId })} />
+        ))}
+      </SettingsGroup>
+    )
+  }
+  const choose = (principalId: string | null) => () => onPick(principalId === item.assigneePrincipalId ? null : { assigneePrincipalId: principalId })
+  const agents = people.filter((person) => person.type === 'agent' && isAgentInWorkScope(person, item.scope))
   return (
-    <AppScreenSidePanel title={title} onClose={onClose} closeLabel="Close task" data-testid="work-peek">
+    <>
+      <SettingsGroup>
+        <SettingsChoice leading={<Avatar person={null} size={20} />} label="Nobody" selected={!item.assigneePrincipalId} onClick={choose(null)} />
+      </SettingsGroup>
+      {([['People', humans], ['Agents', agents]] as const).map(([title, group]) => group.length > 0 ? (
+        <SettingsGroup key={title} title={title}>
+          {group.map((person) => (
+            <SettingsChoice key={person.principalId} leading={<Avatar person={person} size={20} />} label={nameOf(person)} selected={person.principalId === item.assigneePrincipalId} onClick={choose(person.principalId)} />
+          ))}
+        </SettingsGroup>
+      ) : null)}
+    </>
+  )
+}
+
+/** What the task is waiting for from this person: an answer to an agent's proposal, or their review. */
+function PendingAnswer({ item, editable, onClose }: { item: WorkItem; editable: boolean; onClose: () => void }) {
+  const { viewer, updateTask, moveTask, personByPrincipal } = useWorkData()
+  const { addComment } = useWorkCommands()
+  const scopeActions = useScopeItemActions('content', 'work')
+  if (item.archivedAt !== null) return null
+  if (item.status === 'proposed' && editable) {
+    return (
+      <ProposalCard
+        item={item}
+        agent={item.proposal ? personByPrincipal.get(item.proposal.agentPrincipalId) ?? null : null}
+        onApprove={() => updateTask(item.id, { status: 'todo' })}
+        onDismiss={async (reason) => {
+          if (reason) await addComment(item.id, `Dismissed: ${reason}`)
+          await scopeActions.archive(item.id)
+          onClose()
+        }}
+      />
+    )
+  }
+  // A named reviewer can answer a review even where they cannot edit the task.
+  const mine = viewer !== null && (item.reviewerUserId ?? item.createdBy) === viewer.userId && (editable || item.reviewerUserId === viewer.userId)
+  if (item.status !== 'review' || !mine) return null
+  return <ReviewCard item={item} disabled={false} onApprove={() => void updateTask(item.id, { status: 'done' })} onRequestChanges={() => void moveTask(item.id, { status: 'progress' })} />
+}
+
+/** The panel before there is a task to show, or when there is none. */
+function PanelMessage({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <GroupedPanel label="Task" pageKey="message" depth={0} title="" onBack={onClose} onClose={onClose} closeLabel="Close task" className="pt-16" data-testid="work-peek">
       {children}
-    </AppScreenSidePanel>
+    </GroupedPanel>
   )
 }
 
@@ -293,97 +337,75 @@ function PanelMessage({ title, onClose, children }: { title: string; onClose: ()
  */
 export function WorkPeek({ taskId, onClose }: { taskId: string; onClose: () => void }) {
   const { item, missing } = useWorkTask(taskId)
-  const { viewer, canWork, updateTask, moveTask, personByPrincipal } = useWorkData()
-  const { addComment } = useWorkCommands()
-  const scopeActions = useScopeItemActions('content', 'work')
   const scopeMatches = useScopeFollowsTask(item)
-  useEscapeToClose(onClose)
+  const [page, setPage] = useState<PeekPage | null>(null)
+  const goBack = () => setPage(null)
+  useEscapeToClose(page ? goBack : onClose)
 
   if (missing) {
-    return <PanelMessage title="Task" onClose={onClose}><div className="px-6 py-10 text-center text-sm text-(--muted)">This task is not available. It may have been deleted, or it belongs to someone else.</div></PanelMessage>
+    return <PanelMessage onClose={onClose}><div className="px-6 py-10 text-center text-sm text-(--muted)">This task is not available. It may have been deleted, or it belongs to someone else.</div></PanelMessage>
   }
   if (!item || !scopeMatches) {
-    // The loaded panel's shape: the title in the header, then the property grid.
     return (
-      <AppScreenSidePanel
-        data-testid="work-peek"
-        header={(
-          <AppScreenSidePanelHeader className="gap-1 pl-5.5">
-            <div className="flex h-8 min-w-0 flex-1 items-center px-1.5" role="status" aria-label="Loading task">
-              <div className="ui-skeleton-line h-3.5 w-2/3 rounded-md" aria-hidden />
-            </div>
-            <AppScreenSidePanelActions className="gap-0.5">
-              <AppScreenSidePanelClose label="Close task" onClose={onClose} />
-            </AppScreenSidePanelActions>
-          </AppScreenSidePanelHeader>
-        )}
-      >
-        <div className="px-7 pb-10 pt-2"><PropertyGridSkeleton rows={6} /></div>
-      </AppScreenSidePanel>
+      <PanelMessage onClose={onClose}>
+        <div className="flex h-[26px] items-center px-1" role="status" aria-label="Loading task"><div className="ui-skeleton-line h-4 w-2/3 rounded-md" aria-hidden /></div>
+        <PanelRowsSkeleton rows={5} />
+      </PanelMessage>
     )
   }
+  return <TaskPanel item={item} page={page} onOpenPage={setPage} onClose={onClose} />
+}
 
+function TaskPanel({ item, page, onOpenPage, onClose }: { item: WorkItem; page: PeekPage | null; onOpenPage: (page: PeekPage | null) => void; onClose: () => void }) {
+  const { canWork, updateTask } = useWorkData()
+  const goBack = () => onOpenPage(null)
   const archived = item.archivedAt !== null
   const editable = !archived && canWork(item)
   const save = (patch: UpdateWorkItemRequest) => void updateTask(item.id, patch)
-  // A named reviewer can answer a review even where they cannot edit the task.
-  const needsMyReview = !archived && item.status === 'review' && viewer !== null && (item.reviewerUserId ?? item.createdBy) === viewer.userId && (editable || item.reviewerUserId === viewer.userId)
   const scopedItem = { _id: item.id, userId: item.createdBy, scope: item.scope, archivedAt: item.archivedAt ?? undefined, archivedFromScope: item.archivedFromScope ?? undefined }
 
+  const actions = (
+    <ScopeItemActions
+      kind="content"
+      resource="work"
+      item={scopedItem}
+      variant="rows"
+      label={item.title}
+      onChanged={(change) => {
+        // The live lists drop an archived task and its subtasks by themselves.
+        if (change.action === 'archive') onClose()
+      }}
+    />
+  )
+  const showing = editable ? page : null
+
   return (
-    <AppScreenSidePanel
-      data-testid="work-peek"
-      header={(
-        <AppScreenSidePanelHeader className="gap-1 pl-5.5">
+    <GroupedPanel label="Task" pageKey={showing ?? 'task'} depth={showing ? 1 : 0} title={showing ? PAGE_TITLES[showing] : item.title} titleAt={64}
+      onBack={goBack} onClose={onClose} closeLabel="Close task" className="pt-16" data-testid="work-peek">
+      {showing ? <PeekPageBody page={showing} item={item} onPick={(patch) => { if (patch) save(patch); goBack() }} /> : (
+        <>
           <PeekTitle item={item} editable={editable} onSave={(title) => save({ title })} />
-          <AppScreenSidePanelActions className="gap-0.5">
-            <ScopeItemActions
-              kind="content"
-              resource="work"
-              item={scopedItem}
-              variant="header"
-              label={item.title}
-              onChanged={(change) => {
-                // The live lists drop an archived task and its subtasks by themselves.
-                if (change.action === 'archive') onClose()
-              }}
-            />
-            <AppScreenSidePanelClose label="Close task" onClose={onClose} />
-          </AppScreenSidePanelActions>
-        </AppScreenSidePanelHeader>
+          {archived ? (
+            <>
+              <div className="flex items-center gap-2 px-4 text-[13px] text-(--muted)" data-testid="work-archived-note">
+                <Undo2 size={14} aria-hidden />
+                Archived. Restore it to edit.
+              </div>
+              {actions}
+            </>
+          ) : null}
+          <PeekProperties item={item} editable={editable} save={save} onOpenPage={onOpenPage} />
+          <PendingAnswer item={item} editable={editable} onClose={onClose} />
+          <Section title="Objective" hint="The outcome, not the steps">
+            <ObjectiveSection value={item.description} editable={editable} onSave={(description) => save({ description })} />
+          </Section>
+          <WaitingOnSection item={item} editable={editable} onChange={(blockedBy) => save({ blockedBy })} />
+          <ContextSection items={item.context} editable={editable} onChange={(context) => save({ context })} />
+          <DoneWhenSection items={item.doneWhen} editable={editable} onChange={(doneWhen) => save({ doneWhen })} />
+          <ActivitySection taskId={item.id} canComment={!archived && canWork(item)} />
+          {archived ? null : actions}
+        </>
       )}
-    >
-      <div className="px-7 pb-10 pt-2">
-        {archived ? (
-          <div className="mb-5 flex items-center gap-2 rounded-lg border border-(--border) bg-(--surface-muted) px-3 py-2 text-[13px] text-(--muted)" data-testid="work-archived-note">
-            <Undo2 size={14} aria-hidden />
-            Archived. Restore it to edit.
-          </div>
-        ) : null}
-        <PeekProperties item={item} editable={editable} save={save} />
-        {item.status === 'proposed' && !archived && editable ? (
-          <ProposalCard
-            item={item}
-            agent={item.proposal ? personByPrincipal.get(item.proposal.agentPrincipalId) ?? null : null}
-            onApprove={() => updateTask(item.id, { status: 'todo' })}
-            onDismiss={async (reason) => {
-              if (reason) await addComment(item.id, `Dismissed: ${reason}`)
-              await scopeActions.archive(item.id)
-              onClose()
-            }}
-          />
-        ) : null}
-        {needsMyReview ? (
-          <ReviewCard item={item} disabled={false} onApprove={() => save({ status: 'done' })} onRequestChanges={() => void moveTask(item.id, { status: 'progress' })} />
-        ) : null}
-        <Section title="Objective" hint="The outcome, not the steps">
-          <ObjectiveSection value={item.description} editable={editable} onSave={(description) => save({ description })} />
-        </Section>
-        <WaitingOnSection item={item} editable={editable} onChange={(blockedBy) => save({ blockedBy })} />
-        <ContextSection items={item.context} editable={editable} onChange={(context) => save({ context })} />
-        <DoneWhenSection items={item.doneWhen} editable={editable} onChange={(doneWhen) => save({ doneWhen })} />
-        <ActivitySection taskId={item.id} canComment={!archived && canWork(item)} />
-      </div>
-    </AppScreenSidePanel>
+    </GroupedPanel>
   )
 }

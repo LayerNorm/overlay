@@ -7,17 +7,12 @@ import {
   Bot,
   Brain,
   Cloud,
-  CreditCard,
-  FileText,
-  House,
   Keyboard,
   Laptop,
   Plug,
-  LayoutDashboard,
   Mail,
   Monitor,
   Palette,
-  ScrollText,
   Settings,
   User,
   UserCog,
@@ -33,8 +28,6 @@ import {
   NEW_DIRECT_MESSAGE_EVENT,
 } from '@/shared/chat/collaboration-events'
 import { NEW_AGENT_EVENT } from '@/shared/workspace/sidebar-events'
-import { MARKETING_DOCS_URL } from '@/shared/marketing/marketing'
-import { ROOT_APP_DESTINATION } from '@/shared/auth/root-entry'
 import { resolveFilesCategory, type FilesCategory } from '@/components/layout/FilesCategorySidebar'
 import type { AgentsPanelView } from '@/components/layout/sidebar-nav'
 import { DEFAULT_PANEL_SCOPE, PANEL_SCOPE_PARAM, parsePanelScope, resolvePanelScope, type PanelScope } from '@/shared/workspaces/panel-scope'
@@ -421,16 +414,13 @@ export function selectMobileNavItem(
     router: { push: (href: string) => void }
     setPendingNav: (nav: { href: string; fromPath: string }) => void
     automationsEnabled: boolean
-    openPanel: () => void
     closeDrawer: () => void
   },
 ) {
   if (gateSidebarNavItem(item, ctx) !== 'ok' || !item.href) return
   if (!ctx.isActive(item) || item.href === '/app/chat') pushNavDestination(item.href, ctx)
-  // Two-step drawer: destinations with a contextual panel drill into it;
-  // everything else navigates and closes.
-  if (panelKindForNavItem(item, ctx.automationsEnabled)) ctx.openPanel()
-  else ctx.closeDrawer()
+  // A section with its own list stays in the drawer to show it; the rest navigate and close.
+  if (!panelKindForNavItem(item, ctx.automationsEnabled)) ctx.closeDrawer()
 }
 
 export async function signOutToHome() {
@@ -606,35 +596,4 @@ export function buildPrimaryRailItems({
   }
 
   return railItems
-}
-
-export interface MobileNavItemVm {
-  item: SidebarNavItem
-  active: boolean
-  pending: boolean
-  unreadCount: number
-  opensPanel: boolean
-}
-
-export function resolveMobileNavItems(
-  navItems: SidebarNavItem[],
-  {
-    effectivePendingHref,
-    cumulativeChatUnread,
-    automationsEnabled,
-    isActive,
-  }: {
-    effectivePendingHref: string | null
-    cumulativeChatUnread: number
-    automationsEnabled: boolean
-    isActive: (item: SidebarNavItem) => boolean
-  },
-): MobileNavItemVm[] {
-  return navItems.map((item) => ({
-    item,
-    active: isActive(item),
-    pending: Boolean(item.href && effectivePendingHref === item.href),
-    unreadCount: item.href === '/app/chat' ? cumulativeChatUnread : 0,
-    opensPanel: panelKindForNavItem(item, automationsEnabled) != null,
-  }))
 }

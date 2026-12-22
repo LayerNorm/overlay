@@ -165,13 +165,6 @@ test('tab pages keep their subviews out of the sidebar', () => {
   publishPageSubviews(null)
 })
 
-test('the phone drawer lists More pages as plain rows', () => {
-  const html = render({ inlineMore: true })
-  assert.match(html, /href="\/app\/files"/)
-  assert.match(html, /href="\/app\/tools"/)
-  assert.doesNotMatch(html, /aria-label="More"/)
-})
-
 const settingsNav: SecondaryPanelNav = {
   items: [
     { id: 'general', label: 'General', icon: ListChecks, href: '/app/settings?section=general' },

@@ -33,7 +33,7 @@ export function WorkspaceMemberSpendCard({ client, workspaceId }: { client: Work
   }
 
   return (
-    <div className="rounded-xl border border-(--border) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <p className="text-sm font-medium text-(--foreground)">Spend per person</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">
         This billing period, including each person’s automations and agents. A cap stops their paid work when it is
@@ -42,7 +42,7 @@ export function WorkspaceMemberSpendCard({ client, workspaceId }: { client: Work
       {spend === undefined ? (
         <div className="mt-4 flex items-center text-xs text-(--muted)"><Loader2 size={14} className="mr-2 animate-spin" />Loading…</div>
       ) : (
-        <ul className="mt-3 divide-y divide-(--border)">
+        <ul className="mt-3 divide-y divide-(--soft-line)">
           {spend.people.map((person) => (
             <MemberRow
               key={person.userId}

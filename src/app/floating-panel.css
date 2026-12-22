@@ -7,6 +7,9 @@
   inset: 0 0 auto;
   height: 96px;
   pointer-events: none;
+  transition: opacity var(--motion-press);
+
+  &[data-shown='false'] { opacity: 0; }
 
   &::before,
   &::after {
@@ -39,6 +42,120 @@
   }
 }
 
+/* Every page's header (AppScreenHeader): glass controls either side of a title pill. */
+.screen-bar {
+  position: relative;
+  flex: none;
+}
+
+.screen-bar[data-float] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.screen-bar[data-float] :is(.screen-bar-side, .screen-bar-middle) > * { pointer-events: auto; }
+
+[data-slot='app-screen-main'] { --bar-inset: 0px; }
+[data-slot='app-screen-main']:has(> [data-float]) { --bar-inset: 64px; }
+
+.screen-bar-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+}
+
+.screen-bar-side {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+}
+
+.screen-bar-middle {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+}
+
+.screen-bar-pill {
+  display: flex;
+  height: 40px;
+  min-width: 0;
+  max-width: 440px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: 20px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.screen-bar-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant]):not([data-segment], .overlay-pop-in *) {
+  height: 36px;
+  border-radius: 18px;
+}
+
+.screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant]):is([data-variant='ghost'], [data-variant='outline'], [data-variant='secondary']):not([data-segment], .overlay-pop-in *) {
+  border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+  background: color-mix(in srgb, var(--surface-elevated) 72%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 18px rgb(0 0 0 / 7%);
+  color: var(--foreground);
+  backdrop-filter: blur(20px) saturate(1.5);
+
+  &:is(:hover, [data-state='open'], [aria-pressed='true']) {
+    background: color-mix(in srgb, var(--foreground) 7%, var(--surface-elevated));
+  }
+}
+
+.screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant])[data-icon]:not([data-segment]) { width: 36px; }
+
+/* A segmented control among the glass buttons. */
+.screen-bar-segments {
+  height: 36px;
+  padding: 3px;
+  border-radius: 18px;
+
+  button { height: 100%; border-radius: 15px; }
+}
+
+/* The field opens out of its button. */
+@media (prefers-reduced-motion: no-preference) {
+  .header-search { animation: header-search-open var(--motion-move) var(--motion-ease); }
+}
+
+@keyframes header-search-open { from { width: 36px; opacity: 0.4; } }
+
+@media (max-width: 767px) {
+  .screen-bar-row { gap: 8px; padding: 10px; }
+  .screen-bar-meta { display: none; }
+}
+
+/* A page without a header of its own still needs a way into the drawer. */
+body:has([data-open-navigation]:not(.navigation-fallback)) .navigation-fallback { display: none; }
+
+[data-theme='dark'] .screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant]):is([data-variant='ghost'], [data-variant='outline'], [data-variant='secondary']):not([data-segment], .overlay-pop-in *) {
+  background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 32%);
+
+  &:is(:hover, [data-state='open'], [aria-pressed='true']) {
+    background: color-mix(in srgb, var(--foreground) 15%, var(--background));
+  }
+}
+
 [data-theme='dark'] .floating-glass {
   background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent);
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 32%);
@@ -49,16 +166,16 @@
   }
 }
 
+/* The settings dialog opens outside the shell, so it is told the default themes' page color. */
+body:has([data-shell-preset='default-light']) .settings-panel[role='dialog'] { --background: #fff; }
+body:has([data-shell-preset='default-dark']) .settings-panel[role='dialog'] { --background: #151515; }
+
 .settings-panel {
   --settings-page: var(--background);
-  --settings-group: color-mix(in srgb, var(--foreground) 4%, var(--background));
-  --settings-line: color-mix(in srgb, var(--foreground) 9%, var(--settings-group));
-  --settings-press: color-mix(in srgb, var(--foreground) 5%, var(--settings-group));
+  --settings-group: var(--soft-group);
+  --settings-line: var(--soft-line);
+  --settings-press: var(--soft-press);
   --veil: var(--settings-page);
-}
-
-[data-theme='dark'] .settings-panel {
-  --settings-group: color-mix(in srgb, var(--foreground) 6%, var(--background));
 }
 
 .settings-panel [data-slot='switch'] {
@@ -97,9 +214,17 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .settings-page[data-motion='in'] { animation: settings-page-in 0.26s cubic-bezier(0.32, 0.72, 0, 1); }
-  .settings-page[data-motion='back'] { animation: settings-page-back 0.26s cubic-bezier(0.32, 0.72, 0, 1); }
+  .settings-page[data-motion='in'] { animation: settings-page-in var(--motion-move) var(--motion-ease); }
+  .settings-page[data-motion='back'] { animation: settings-page-back var(--motion-move) var(--motion-ease); }
 }
 
+/* Settings: a section comes in from the side of the list it was picked from. */
+@media (prefers-reduced-motion: no-preference) {
+  .settings-section[data-motion='down'] { animation: settings-section-down var(--motion-move) var(--motion-ease); }
+  .settings-section[data-motion='up'] { animation: settings-section-up var(--motion-move) var(--motion-ease); }
+}
+
+@keyframes settings-section-down { from { transform: translateY(22px); opacity: 0; } }
+@keyframes settings-section-up { from { transform: translateY(-22px); opacity: 0; } }
 @keyframes settings-page-in { from { transform: translateX(56px); opacity: 0; } }
 @keyframes settings-page-back { from { transform: translateX(-40px); opacity: 0; } }

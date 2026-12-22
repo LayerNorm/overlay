@@ -6,6 +6,8 @@ import { ChevronRight, Settings, X } from 'lucide-react'
 import { resolveOverlayAppShellConfig } from '@overlay/app-core'
 import { resolveSettingsPanel } from '@overlay/app-core/settings-account'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@overlay/ui/primitives'
+import { SelectionGlide } from '@overlay/shell-react'
+import { FLOATING_BUTTON } from '@/components/layout/FloatingBar'
 import { SettingsSectionSkeleton } from '@overlay/ui/feedback'
 import { cn } from '@overlay/ui'
 import overlayAppConfig from '@/overlay.config'
@@ -211,29 +213,32 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
     { settingsPanel: registeredPanel ?? undefined },
   )
   const fullBleed = section === 'memories'
+  const order = sections.findIndex((entry) => entry.id === section)
+  const [shown, setShown] = useState<{ order: number; motion?: 'up' | 'down' }>({ order })
+  const [scrolled, setScrolled] = useState(false)
+  if (shown.order !== order) {
+    setShown({ order, motion: order < shown.order ? 'up' : 'down' })
+    setScrolled(false)
+  }
   const title = appHeader?.label ?? sectionLabel
 
   return (
     <DialogContent
       showCloseButton={false}
       aria-describedby={undefined}
+      onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus() }}
       className={cn(
-        'flex h-[min(760px,calc(100dvh-48px))] w-[min(1040px,calc(100vw-32px))] flex-col gap-0 overflow-hidden p-0',
-        'max-sm:h-dvh max-sm:w-screen max-sm:rounded-none max-sm:border-0',
+        'settings-panel flex outline-none! h-[min(700px,calc(100dvh-48px))] w-[min(1000px,calc(100vw-32px))] gap-0 overflow-hidden rounded-[22px] bg-(--settings-page) p-0',
+        'max-sm:h-dvh max-sm:w-screen max-sm:flex-col max-sm:rounded-none max-sm:border-0',
       )}
     >
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-(--border) pl-5 pr-2.5">
-        <DialogTitle className="text-sm font-medium text-(--foreground)">Settings</DialogTitle>
-        <DialogDescription className="sr-only">Account, workspace and app settings</DialogDescription>
-        <Button variant="ghost" size="icon-sm" aria-label="Close settings" onClick={onClose}>
-          <X size={16} />
-        </Button>
-      </header>
-      <div className="flex min-h-0 flex-1 max-sm:flex-col">
-        <nav
-          aria-label="Settings sections"
-          className="flex shrink-0 gap-0.5 overflow-auto border-(--border) p-2 sm:w-56 sm:flex-col sm:border-r max-sm:border-b"
-        >
+      <DialogDescription className="sr-only">Account, workspace and app settings</DialogDescription>
+      <nav
+        aria-label="Settings sections"
+        className="shrink-0 overflow-auto border-(--soft-line) p-2 [scrollbar-width:none] max-sm:mr-13 sm:w-56 sm:border-r sm:py-3.5"
+      >
+        <DialogTitle className="px-2.5 pb-2.5 text-[17px] font-semibold text-(--foreground) max-sm:sr-only">Settings</DialogTitle>
+        <SelectionGlide className="flex gap-0.5 sm:flex-col">
           {sections.map((entry) => {
             const Icon = SETTINGS_SECTION_ICONS[entry.id] ?? Settings
             const active = entry.id === section
@@ -242,62 +247,71 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
                 key={entry.id}
                 variant="ghost"
                 size="sm"
+                data-active={active || undefined}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => navigate(`/app/settings?section=${encodeURIComponent(entry.id)}`)}
                 className={cn(
-                  'h-8 shrink-0 justify-start gap-2.5 px-2.5 font-normal text-(--muted) sm:w-full',
-                  active && 'bg-(--surface-subtle) text-(--foreground)',
+                  'relative h-[34px] shrink-0 justify-start gap-2.5 rounded-[10px] px-2.5 text-[13px] font-[450] text-(--foreground) sm:w-full',
+                  active && 'bg-(--surface-subtle)',
                 )}
               >
-                <Icon size={15} strokeWidth={1.8} />
+                <Icon size={16} strokeWidth={1.75} className="text-(--muted)" />
                 {entry.label}
               </Button>
             )
           })}
-        </nav>
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-6">
-            <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-(--foreground)">
-              {appHeader?.parents.map((parent) => (
-                <span key={parent.href} className="flex items-center gap-1.5">
-                  <Button variant="ghost" size="xs" className="-ml-1.5 px-1.5 font-normal text-(--muted)" onClick={() => navigate(parent.href)}>
-                    {parent.label}
-                  </Button>
-                  <ChevronRight size={14} className="text-(--muted-light)" />
-                </span>
-              ))}
-              <span className="truncate">{title}</span>
-              {section === 'memories' && memoriesHeader && memoriesHeader.count > 0
-                ? <span className="text-xs font-normal text-(--muted-light)">{memoriesHeader.count}</span>
-                : null}
-            </h2>
-            {section === 'memories' && memoriesHeader?.actions
-              ? <div className="flex shrink-0 items-center gap-2">{memoriesHeader.actions}</div>
+        </SelectionGlide>
+      </nav>
+      <Button variant="ghost" aria-label="Close settings" title="Close settings" onClick={onClose} className={`${FLOATING_BUTTON} absolute top-2.5 right-2.5 z-20`}>
+        <X size={17} />
+      </Button>
+      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className={cn('flex h-14 shrink-0 items-center justify-between gap-3 border-b border-transparent pr-16 pl-7 transition-colors max-sm:h-11 max-sm:px-4', scrolled && 'border-(--soft-line)')}>
+          <h2 className="flex min-w-0 items-center gap-1.5 text-[17px] font-semibold text-(--foreground)">
+            {appHeader?.parents.map((parent) => (
+              <span key={parent.href} className="flex items-center gap-1.5">
+                <Button variant="ghost" size="xs" className="-ml-1.5 px-1.5 text-[15px] font-normal text-(--muted)" onClick={() => navigate(parent.href)}>
+                  {parent.label}
+                </Button>
+                <ChevronRight size={14} className="text-(--muted-light)" />
+              </span>
+            ))}
+            <span className="truncate">{title}</span>
+            {section === 'memories' && memoriesHeader && memoriesHeader.count > 0
+              ? <span className="text-sm font-normal text-(--muted-light)">{memoriesHeader.count}</span>
               : null}
-          </div>
-          <div className={cn('min-h-0 flex-1', fullBleed ? 'overflow-hidden' : 'overflow-y-auto px-6 pb-6')}>
-            <SettingsBody fullBleed={fullBleed}>
-              {isLoading ? (
-                fullBleed ? <MemoriesLoadingState /> : <SettingsSectionSkeleton rows={section === 'general' ? 3 : 1} />
-              ) : (
-                <SettingsSectionContent
-                  section={section}
-                  settings={settings}
-                  busy={isLoading || isSaving}
-                  billingEnabled={capabilities.billing}
-                  workspaceTabParam={params.get('workspace_tab')}
-                  updateSettings={updateSettings}
-                  onMemoriesHeaderStateChange={setMemoriesHeader}
-                  supportEmail={appShell.brand.supportEmail}
-                  registeredPanel={registeredPanel}
-                  sectionLabel={sectionLabel}
-                  extensionSettingsPanel={extensionSettingsPanel}
-                />
-              )}
-            </SettingsBody>
-          </div>
-        </section>
-      </div>
+          </h2>
+          {section === 'memories' && memoriesHeader?.actions
+            ? <div className="flex shrink-0 items-center gap-2">{memoriesHeader.actions}</div>
+            : null}
+        </div>
+        <div
+          key={section}
+          data-motion={shown.motion}
+          onScroll={(event) => { if (event.target === event.currentTarget) setScrolled(event.currentTarget.scrollTop > 6) }}
+          className={cn('settings-section min-h-0 flex-1', fullBleed ? 'overflow-hidden' : 'overflow-y-auto px-7 pt-1 pb-7 max-sm:px-4')}
+        >
+          <SettingsBody fullBleed={fullBleed}>
+            {isLoading ? (
+              fullBleed ? <MemoriesLoadingState /> : <SettingsSectionSkeleton rows={section === 'general' ? 3 : 1} />
+            ) : (
+              <SettingsSectionContent
+                section={section}
+                settings={settings}
+                busy={isLoading || isSaving}
+                billingEnabled={capabilities.billing}
+                workspaceTabParam={params.get('workspace_tab')}
+                updateSettings={updateSettings}
+                onMemoriesHeaderStateChange={setMemoriesHeader}
+                supportEmail={appShell.brand.supportEmail}
+                registeredPanel={registeredPanel}
+                sectionLabel={sectionLabel}
+                extensionSettingsPanel={extensionSettingsPanel}
+              />
+            )}
+          </SettingsBody>
+        </div>
+      </section>
     </DialogContent>
   )
 }

@@ -6,35 +6,14 @@ import { AppScreenBody, AppScreenShell } from '@overlay/modules-react/shell'
 import { ExtensionCatalogPageSkeleton } from '@overlay/modules-react/extensions'
 import { KnowledgeFileCardsSkeleton } from '@overlay/modules-react/knowledge'
 import { NotebookEmptyState, NotePageSkeleton } from '@overlay/modules-react/notes'
-import { PageSubviewTabs } from '@/components/layout/PageSubviewTabs'
-import { RouteSkeletonHeader, SkeletonBlock } from './AppRouteSkeletons'
+import { RouteSkeletonHeader } from './AppRouteSkeletons'
 
 export type FilesRouteSkeletonLayout = 'list' | 'cards'
-
-function FilesHeaderSkeleton({ layout }: { layout: FilesRouteSkeletonLayout }) {
-  return (
-    <div className="flex h-16 shrink-0 items-center justify-between px-6">
-      <div className="flex items-center gap-3">
-        <SkeletonBlock className="h-4 w-12" />
-        <SkeletonBlock className="h-3 w-14" />
-      </div>
-      <div className="flex items-center gap-2">
-        <SkeletonBlock className="h-8 w-8 rounded-md" />
-        <div className="flex items-center gap-1 rounded-md border border-(--border) bg-(--surface-muted) p-0.5">
-          <SkeletonBlock className={`h-7 w-8 rounded-sm ${layout === 'list' ? 'opacity-100' : 'opacity-55'}`} />
-          <SkeletonBlock className={`h-7 w-8 rounded-sm ${layout === 'cards' ? 'opacity-100' : 'opacity-55'}`} />
-        </div>
-        <SkeletonBlock className="h-8 w-8 rounded-md" />
-        <SkeletonBlock className="h-8 w-8 rounded-md" />
-      </div>
-    </div>
-  )
-}
 
 export function FilesRouteSkeleton({ layout = 'list' }: { layout?: FilesRouteSkeletonLayout }) {
   return (
     <div className="flex h-full flex-col bg-(--background)">
-      <FilesHeaderSkeleton layout={layout} />
+      <RouteSkeletonHeader title="Files" />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         {layout === 'cards' ? <KnowledgeFileCardsSkeleton /> : <FileListSkeleton />}
       </div>
@@ -48,7 +27,7 @@ export function FilesRouteSkeleton({ layout = 'list' }: { layout?: FilesRouteSke
  */
 export function ExtensionsRouteSkeleton(props: Parameters<typeof ExtensionCatalogPageSkeleton>[0]) {
   return (
-    <AppScreenShell header={<RouteSkeletonHeader title={props.title} tabs={<PageSubviewTabs />} />}>
+    <AppScreenShell header={<RouteSkeletonHeader title={props.title} views />}>
       <AppScreenBody padding="none" maxWidth="none" className="h-full">
         <ExtensionCatalogPageSkeleton {...props} />
       </AppScreenBody>

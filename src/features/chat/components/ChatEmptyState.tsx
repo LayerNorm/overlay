@@ -77,7 +77,7 @@ export function ChatEmptyState({
                   variant="ghost"
                   key={id}
                   type="button"
-                  className="h-9 shrink-0 gap-2 rounded-2xl border border-(--border) bg-transparent px-3.5 text-sm font-normal text-(--foreground) transition-colors hover:bg-(--surface-muted)"
+                  className="h-[38px] shrink-0 gap-2 rounded-full bg-(--soft-group) px-3.5 text-sm font-normal text-(--foreground) hover:bg-(--soft-press)"
                   onClick={() => onEmptySuggestion?.(id)}
                 >
                   <Icon size={15} strokeWidth={1.75} className="shrink-0 text-(--muted)" />

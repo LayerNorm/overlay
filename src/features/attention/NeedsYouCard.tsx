@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation } from 'convex/react'
-import { CheckCircle2, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { ToolApproval } from '@overlay/chat-react'
 import { Button, Textarea, toast } from '@overlay/ui/primitives'
 import { unstyledButton } from '@overlay/ui/control-reset'
@@ -51,27 +51,31 @@ const askKey = (item: NeedsYouItem) => `${needsYouKey(item)}:${item.requestedAt}
  * One thing waiting on the person, with the answer right here: an agent's questions, a tool approval, or a finished
  * task to approve or send back. Several stack as "1 of N"; closing the card keeps them all in the count for later.
  */
-export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = false }: {
+export function NeedsYouCard({ items, workspaceId, onClose, onOpen, onSettling, floating = false }: {
   items: NeedsYouItem[]
   workspaceId: string
   onClose(): void
   onOpen(route: string): void
+  /** While an answer is on its way and then shown as given, the card stays, though the item may already be gone. */
+  onSettling?(settling: boolean): void
   /** Over other apps on desktop, rather than docked in the app. */
   floating?: boolean
 }) {
   const { agents } = useAgentDirectory()
   const [index, setIndex] = useState(0)
   const [sent, setSent] = useState<Set<string>>(() => new Set())
+  const [held, setHeld] = useState<NeedsYouItem | null>(null)
   const visible = items.filter(item => !sent.has(askKey(item)))
-  const current = visible[Math.min(index, visible.length - 1)]
+  const current = held ?? visible[Math.min(index, visible.length - 1)]
+  const hold = (item: NeedsYouItem | null) => { setHeld(item); onSettling?.(item !== null) }
   if (!current) return null
   const agent = agentFor(current, agents)
   const name = agent?.name ?? (current.kind === 'review' ? 'A task' : 'Overlay')
-  const position = Math.min(index, visible.length - 1)
+  const position = Math.max(0, Math.min(index, visible.length - 1))
   const done = (item: NeedsYouItem) => setSent(previous => new Set(previous).add(askKey(item)))
   const open = () => onOpen(needsYouRoute(current, workspaceId))
   const title = current.kind === 'review' ? current.title : current.thread.title
-  const pager = visible.length > 1 ? (
+  const pager = visible.length > 1 && !held ? (
     <span className="ml-auto inline-flex shrink-0 items-center text-xs whitespace-nowrap text-(--muted) tabular-nums">
       <Button variant="ghost" size="icon-sm" aria-label="Previous" className="rounded-full" disabled={position === 0} onClick={() => setIndex(position - 1)}><ChevronLeft size={15} /></Button>
       {position + 1} of {visible.length}
@@ -98,31 +102,40 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = f
           <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0 rounded-full" aria-label="Answer later" title="Answer later" onClick={onClose}><X size={15} /></Button>
         </header>
         <div className="mt-3">
-          <NeedsYouBody item={current} name={name} workspaceId={workspaceId} pager={pager} onDone={() => done(current)} />
+          <NeedsYouBody item={current} name={name} workspaceId={workspaceId} pager={pager} onHold={(on) => hold(on ? current : null)} onDone={() => done(current)} />
         </div>
       </div>
     </section>
   )
 }
 
-function NeedsYouBody({ item, name, workspaceId, pager, onDone }: {
+/** How long a given answer shows before the card moves on. */
+const SETTLED_MS = 650
+
+function NeedsYouBody({ item, name, workspaceId, pager, onHold, onDone }: {
   item: NeedsYouItem
   name: string
   workspaceId: string
   pager: ReactNode
+  onHold(on: boolean): void
   onDone(): void
 }) {
   const [busy, setBusy] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   const run = async (action: () => Promise<unknown>, failure: string) => {
     if (busy) return
     setBusy(true)
+    onHold(true)
     try {
       await action()
-      onDone()
+      setSettled(true)
+      timer.current = window.setTimeout(() => { onDone(); onHold(false) }, SETTLED_MS)
     } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : failure)
-    } finally {
+      onHold(false)
       setBusy(false)
+      toast.error(error instanceof Error && error.message ? error.message : failure)
     }
   }
 
@@ -157,14 +170,15 @@ function NeedsYouBody({ item, name, workspaceId, pager, onDone }: {
       </>
     )
   }
-  return <ReviewActions item={item} name={name} workspaceId={workspaceId} busy={busy} run={run} pager={pager} />
+  return <ReviewActions item={item} name={name} workspaceId={workspaceId} busy={busy} settled={settled} run={run} pager={pager} />
 }
 
-function ReviewActions({ item, name, workspaceId, busy, run, pager }: {
+function ReviewActions({ item, name, workspaceId, busy, settled, run, pager }: {
   item: Extract<NeedsYouItem, { kind: 'review' }>
   name: string
   workspaceId: string
   busy: boolean
+  settled: boolean
   run(action: () => Promise<unknown>, failure: string): Promise<void>
   pager: ReactNode
 }) {
@@ -198,16 +212,16 @@ function ReviewActions({ item, name, workspaceId, busy, run, pager }: {
         <div className="flex items-center gap-1.5">
           <Button variant="ghost" size="sm" disabled={busy} className="rounded-full" onClick={() => { setChanging(false); setReply('') }}>Cancel</Button>
           <span className="flex-1" />
-          <Button variant="primary" size="sm" className="rounded-full px-3.5" disabled={busy || !reply.trim()} onClick={sendChanges}>Send back</Button>
+          <Button variant="primary" size="sm" className={`rounded-full px-3.5 ${settled ? 'needs-you-settled' : ''}`} disabled={busy || !reply.trim()} onClick={sendChanges}>{settled ? <><Check size={14} />Sent back</> : 'Send back'}</Button>
         </div>
       </div>
     )
   }
   return (
     <div className="flex items-center gap-1.5">
-      <Button variant="primary" size="sm" disabled={busy} className="rounded-full px-3.5"
-        onClick={() => void run(() => update({ workspaceId, id: item.taskId, status: 'done' }), 'Could not approve the task.')}>Approve</Button>
-      <Button variant="ghost" size="sm" disabled={busy} className="rounded-full px-3" onClick={() => setChanging(true)}>Request changes</Button>
+      <Button variant="primary" size="sm" disabled={busy} className={`rounded-full px-3.5 ${settled ? 'needs-you-settled' : ''}`}
+        onClick={() => void run(() => update({ workspaceId, id: item.taskId, status: 'done' }), 'Could not approve the task.')}>{settled ? <><Check size={14} />Approved</> : 'Approve'}</Button>
+      {settled ? null : <Button variant="ghost" size="sm" disabled={busy} className="rounded-full px-3" onClick={() => setChanging(true)}>Request changes</Button>}
       {pager}
     </div>
   )

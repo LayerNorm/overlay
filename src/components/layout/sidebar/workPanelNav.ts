@@ -2,7 +2,7 @@ import { ChartGantt, List, Network, SquareKanban } from 'lucide-react'
 import type { InlineNavItem } from '@/components/layout/AppSidebarInlinePanels'
 import { type PanelScope } from '@/shared/workspaces/panel-scope'
 import { WORK_VIEWS, WORK_VIEW_LABELS, WORK_VIEW_PARAM, parseWorkView, type WorkView } from '@/shared/work/views'
-import type { SecondaryPanelNav } from './AppSidebarSecondaryPanel'
+import type { SecondaryPanelNav } from '@overlay/shell-react'
 import { buildScopedPanelNav } from './scopedPanelNav'
 
 interface SidebarRouter {

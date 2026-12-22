@@ -2151,6 +2151,14 @@ test('mounted browser pointer text-selection hold freezes the target before sele
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > 24,
       )
     }, { height: selectedHeight, scrollTop: before.scrollTop, selectedText: before.selectedText })
+
+    // Finishing the reply keeps its text in place, so the selection survives.
+    response.status = 'completed'
+    await page.evaluate((value) => {
+      (window as unknown as { __updateNativeTranscript: (snapshot: unknown) => void }).__updateNativeTranscript(value)
+    }, snapshot(view))
+    await page.waitForTimeout(500)
+    assert.equal(await page.evaluate(() => window.getSelection()?.toString()), before.selectedText)
   } finally {
     await browser.close()
   }

@@ -1,7 +1,8 @@
-export const TOUR_NAVIGATION_EVENT = 'overlay:tour-navigation'
+export const NAVIGATION_EVENT = 'overlay:navigation'
 
-export function setTourNavigationOpen(open: boolean) {
-  window.dispatchEvent(new CustomEvent(TOUR_NAVIGATION_EVENT, { detail: { open } }))
+/** Opens or closes the narrow layout's navigation drawer from anywhere in the app. */
+export function setNavigationOpen(open: boolean) {
+  window.dispatchEvent(new CustomEvent(NAVIGATION_EVENT, { detail: { open } }))
 }
 
 export function getMobileTourHost() {

@@ -12,9 +12,8 @@ import { identityRequest, useIdentityProfile, type IdentityProfile } from '@/hoo
 export function ProfileSettings() {
   const { activeWorkspace } = useWorkspace()
   if (!activeWorkspace) return <p className="text-sm text-muted-foreground">Select a workspace to edit your profile.</p>
-  return <section className="mx-auto w-full max-w-[460px] py-6">
-    <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
-    <p className="mt-2 text-sm text-muted-foreground">How you appear in this workspace.</p>
+  return <section className="w-full max-w-[460px]">
+    <p className="text-sm text-muted-foreground">How you appear in this workspace.</p>
     <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><WorkspaceAvatar workspace={activeWorkspace} size="sm" />{activeWorkspace.name}</div>
     <WorkspaceProfile key={activeWorkspace.id} workspaceId={activeWorkspace.id} workspaceName={activeWorkspace.name} />
   </section>

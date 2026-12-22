@@ -1,37 +1,57 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import React from 'react'
+import React, { type ComponentProps } from 'react'
 import { Circle } from 'lucide-react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { TabbedSidebar } from '@overlay/shell-react'
 import { buildWorkPanelNav } from './workPanelNav'
-import { getDesktopSidebarViewportSnapshot, MobileNavStep, MobilePanelStep, SelectedSidebar, SidebarBrandLink, SidebarRailBrand, subscribeToDesktopSidebarViewport } from './AppSidebarChrome'
+import { getDesktopSidebarViewportSnapshot, SelectedSidebar, SidebarBrandLink, SidebarRailBrand, subscribeToDesktopSidebarViewport } from './AppSidebarChrome'
 
-test('desktop and drawer select the same sidebar from the saved setting', () => {
+test('the saved setting picks the sidebar', () => {
   for (const useSecondarySidebar of [true, false, undefined]) {
-    for (const className of ['hidden md:flex', 'mobile-sidebar-layout h-full w-full']) {
-      const html = renderToStaticMarkup(<SelectedSidebar
-        useSecondarySidebar={useSecondarySidebar}
-        brand="Overlay" railBrand="O" title="Agents"
-        collapsed={false} onCollapsedChange={() => {}}
-        items={[{ id: 'agents', label: 'Agents', icon: Circle, active: true, onSelect() {} }]}
-        panelKind="agents" scope="personal" account="Account"
-        className={className}
-      ><span>Thread list</span></SelectedSidebar>)
-      if (useSecondarySidebar === false) {
-        assert.doesNotMatch(html, /data-double-sidebar/)
-        assert.match(html, /aria-label="Sidebar"/)
-      } else {
-        assert.match(html, /data-double-sidebar/)
-        assert.match(html, /aria-label="Primary navigation"/)
-        assert.match(html, /aria-label="Agents sidebar"/)
-      }
-      assert.match(html, /Thread list/)
-      assert.match(html, /Account/)
+    const html = renderToStaticMarkup(<SelectedSidebar
+      useSecondarySidebar={useSecondarySidebar}
+      brand="Overlay" railBrand="O" title="Agents"
+      collapsed={false} onCollapsedChange={() => {}}
+      items={[{ id: 'agents', label: 'Agents', icon: Circle, active: true, onSelect() {} }]}
+      panelKind="agents" scope="personal" account="Account"
+    ><span>Thread list</span></SelectedSidebar>)
+    if (useSecondarySidebar === false) {
+      assert.doesNotMatch(html, /data-double-sidebar/)
+      assert.match(html, /aria-label="Sidebar"/)
+    } else {
+      assert.match(html, /data-double-sidebar/)
+      assert.match(html, /aria-label="Primary navigation"/)
+      assert.match(html, /aria-label="Agents sidebar"/)
     }
+    assert.match(html, /Thread list/)
+    assert.match(html, /Account/)
   }
 })
 
-test('mobile Work panel renders Organization below Timeline and closes the drawer on navigation', () => {
+const ids = ['work', 'agents', 'chat', 'automations', 'files', 'extensions']
+const drawer = (activeId: string, extra: Partial<ComponentProps<typeof TabbedSidebar>> = {}) => renderToStaticMarkup(<TabbedSidebar
+  title={activeId} scope="workspace" account={<span>Account</span>} panelKind={null}
+  items={ids.map((id) => ({ id, label: id, icon: Circle, active: id === activeId, dataTour: `nav-${id}`, onSelect() {} }))}
+  {...extra}
+/>)
+
+test('the drawer shows three pages as tabs and the rest under More', () => {
+  const html = drawer('agents')
+  for (const id of ids.slice(0, 3)) assert.match(html, new RegExp(`data-tour="nav-${id}"`))
+  for (const id of ids.slice(3)) assert.doesNotMatch(html, new RegExp(`data-tour="nav-${id}"`))
+  assert.match(html, />More</)
+  assert.match(html, /Account/)
+  assert.equal(html.match(/aria-current="page"/g)?.length, 1)
+})
+
+test('More takes the name of the page open from it', () => {
+  const html = drawer('files')
+  assert.doesNotMatch(html, />More</)
+  assert.match(html, /data-active="true"[^>]*data-tour="nav-more"[\s\S]*>files</)
+})
+
+test('opening Organization from the drawer closes it', () => {
   for (const scope of ['personal', 'workspace'] as const) {
     let closed = false
     let href = ''
@@ -42,15 +62,7 @@ test('mobile Work panel renders Organization below Timeline and closes the drawe
       router: { push: path => { href = path } },
       closeMobileDrawer: () => { closed = true }, beginSecondaryNavigation() {},
     })
-    const html = renderToStaticMarkup(
-      <MobilePanelStep
-        panelTitle="Work" onBack={() => {}} onClose={() => {}}
-        nav={nav}
-      />,
-    )
     assert.equal(nav.activeChildId, `${scope}:timeline`)
-    assert.match(html, />Organization</)
-    assert.ok(html.indexOf('>Organization<') > html.indexOf('>Timeline<'))
     nav.onSelect(`${scope}:organization`)
     assert.equal(closed, true)
     assert.equal(href, `/app/work/organization?view=timeline&scope=${scope}`)
@@ -93,22 +105,6 @@ test('mobile drawer viewport subscription tracks the desktop breakpoint and clea
     if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
     else Reflect.deleteProperty(globalThis, 'window')
   }
-})
-
-test('mobile navigation exposes the actual rows as tour targets', () => {
-  const ids = ['work', 'agents', 'chat', 'automations', 'files', 'extensions']
-  const html = renderToStaticMarkup(<MobileNavStep
-    brandLink={<span>Overlay</span>}
-    onClose={() => {}}
-    navItems={ids.map((id) => ({
-      id, label: id, icon: Circle, active: false, pending: false,
-      unreadCount: 0, opensPanel: false, onSelect() {},
-    }))}
-
-
-    footer={null}
-  />)
-  for (const id of ids) assert.match(html, new RegExp(`data-tour="nav-${id}"`))
 })
 
 test('default sidebar branding uses the accessible O wordmark', () => {

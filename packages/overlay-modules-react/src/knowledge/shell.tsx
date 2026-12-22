@@ -2,7 +2,7 @@
 import { unstyledButton } from '@overlay/ui/control-reset'
 import type { KnowledgeFile,MemoryRow,OutputSummary } from '@overlay/app-core'
 import type { TreeNode } from '@overlay/app-core/modules'
-import { Badge,Button,EmptyState,TabButton,TabsList,cn } from '@overlay/ui'
+import { Badge,Button,EmptyState,cn } from '@overlay/ui'
 import { type ReactNode } from 'react'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '../shell'
 
@@ -26,26 +26,15 @@ export function KnowledgeModuleShell({
   return (
     <AppScreenShell
       header={
-        <AppScreenHeader className="min-h-14 px-4">
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <h1 className="truncate text-sm font-semibold">{title}</h1>
-            <div className="flex shrink-0 items-center gap-2">
-              <TabsList>
-                {tabs.map((tab) => (
-                  <TabButton
-                    key={tab.id}
-                    active={tab.id === activeTab}
-                    disabled={tab.disabled}
-                    onClick={() => onTabChange?.(tab.id)}
-                  >
-                    {tab.label}
-                  </TabButton>
-                ))}
-              </TabsList>
-              {actions}
-            </div>
-          </div>
-        </AppScreenHeader>
+        <AppScreenHeader
+          title={title}
+          actions={actions}
+          views={{
+            items: tabs.map((tab) => ({ id: tab.id, label: String(tab.label), locked: tab.disabled })),
+            activeId: activeTab,
+            onSelect: (id) => onTabChange?.(id),
+          }}
+        />
       }
     >
       <AppScreenBody padding="none" maxWidth="none">{children}</AppScreenBody>

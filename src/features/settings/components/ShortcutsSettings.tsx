@@ -72,7 +72,7 @@ export function ShortcutsSettings() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Search shortcuts..."
-        className={unstyledInput(`w-full rounded-xl border border-(--border) bg-(--surface-elevated) px-3 py-2 text-sm text-(--foreground) outline-hidden placeholder:text-(--muted-light) focus:border-(--muted-light)`)}
+        className={unstyledInput(`w-full rounded-[18px] bg-(--soft-group) px-3 py-2 text-sm text-(--foreground) outline-hidden placeholder:text-(--muted-light) focus:border-(--muted-light)`)}
       />
 
       {groups.length === 0 ? (

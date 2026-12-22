@@ -56,7 +56,7 @@ export function ConnectedAppsSettings() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+      <div className="rounded-[18px] bg-(--soft-group) p-4">
         <h2 className="text-sm font-semibold text-(--foreground)">Use Overlay in other AI apps</h2>
         <p className="mt-1 text-sm text-(--muted)">
           Let ChatGPT, Claude, Cursor, and other AI apps use your Overlay notes, files, memory, and knowledge. You choose the workspace and what each app can do, and you can disconnect it here at any time.
@@ -80,12 +80,12 @@ export function ConnectedAppsSettings() {
 
       <div className="space-y-2">
         {connections !== null && connections.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-(--border) p-8 text-center text-sm text-(--muted)">
+          <p className="rounded-[18px] bg-(--soft-group) p-8 text-center text-sm text-(--muted)">
             Nothing connected yet. Add Overlay to an app above, or create a token for a local agent.
           </p>
         ) : null}
         {(connections ?? []).map((connection) => (
-          <div key={connection.id} className="flex items-center gap-3 rounded-xl border border-(--border) bg-(--surface-elevated) p-4">
+          <div key={connection.id} className="flex items-center gap-3 rounded-[18px] bg-(--soft-group) p-4">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-(--surface-subtle) text-(--muted)"><Plug size={16} /></span>
             <div className="min-w-0 flex-1">
               <h4 className="truncate text-sm font-medium text-(--foreground)">{connection.name}</h4>

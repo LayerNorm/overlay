@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { createElement, useId, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { Check, ChevronRight, type LucideIcon } from 'lucide-react'
 import { unstyledButton } from '@overlay/ui/control-reset'
@@ -33,19 +34,22 @@ type RowContent = {
   icon?: LucideIcon
   /** In place of an icon, such as a provider's logo. */
   leading?: ReactNode
+  /** The width kept for `leading`, when it is wider than an icon. */
+  leadingWidth?: number
   label: ReactNode
   /** A second line under the label. */
   hint?: ReactNode
 }
 
 /** Where the line above a row starts: under its label, past any icon. */
-const insetOf = ({ icon, leading }: RowContent) => (icon || leading ? { '--settings-inset': '45px' } as CSSProperties : undefined)
+const ICON_WIDTH = 17
+const insetOf = ({ icon, leading, leadingWidth = ICON_WIDTH }: RowContent) => (icon || leading ? { '--settings-inset': `${28 + leadingWidth}px` } as CSSProperties : undefined)
 
-function RowLabel({ icon, leading, label, hint }: RowContent) {
+function RowLabel({ icon, leading, leadingWidth = ICON_WIDTH, label, hint }: RowContent) {
   return (
     <>
       {icon || leading ? (
-        <span className="flex w-[17px] shrink-0 justify-center text-(--muted)">
+        <span className="flex shrink-0 justify-center text-(--muted)" style={{ width: leadingWidth }}>
           {icon ? createElement(icon, { size: 17, strokeWidth: 1.75, 'aria-hidden': true }) : leading}
         </span>
       ) : null}
@@ -57,24 +61,29 @@ function RowLabel({ icon, leading, label, hint }: RowContent) {
   )
 }
 
-/** A setting or fact in a group. With `onClick` it is a button; `chevron` says it opens a page. */
-export function SettingsRow({ icon, leading, label, hint, value, chevron = false, onClick, disabled, trailing, ...props }: RowContent & {
+/** A setting or fact in a group. With `onClick` it is a button, with `href` a link; `chevron` says it opens a page. */
+export function SettingsRow({ icon, leading, leadingWidth, label, hint, value, chevron = false, href, onClick, disabled, trailing, ...props }: RowContent & {
   value?: ReactNode
   chevron?: boolean
+  /** Makes the row a link. */
+  href?: string
   onClick?(): void
   disabled?: boolean
   /** Its own control beside the row, such as delete. */
   trailing?: ReactNode
 } & Omit<ComponentProps<'button'>, 'value' | 'onClick' | 'disabled' | 'children'>) {
-  const content = { icon, leading, label, hint }
+  const content = { icon, leading, leadingWidth, label, hint }
   const body = (
     <>
       <RowLabel {...content} />
-      {value !== undefined && value !== null ? <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 truncate text-(--muted)">{value}</span> : null}
+      {value !== undefined && value !== null ? <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 truncate text-(--muted)">{typeof value === 'string' ? <span className="truncate">{value}</span> : value}</span> : null}
       {chevron ? <ChevronRight size={15} strokeWidth={2} aria-hidden className="-ml-1.5 -mr-1 shrink-0 text-(--muted-light)" /> : null}
     </>
   )
-  if (!onClick) return <div className={ROW} style={insetOf(content)}>{body}{trailing}</div>
+  if (href) {
+    return <Link href={href} style={insetOf(content)} className={`${ROW} transition-colors hover:bg-(--settings-press) focus-visible:bg-(--settings-press) focus-visible:outline-none`}>{body}</Link>
+  }
+  if (!onClick) return <div title={props.title} className={ROW} style={insetOf(content)}>{body}{trailing}</div>
   const button = (
     <Button variant="ghost" type="button" disabled={disabled} onClick={onClick} {...props}
       style={trailing ? undefined : insetOf(content)}

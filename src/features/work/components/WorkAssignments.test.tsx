@@ -27,9 +27,8 @@ test('assignment titles use the same native keyboard activation pattern as task 
 for (const attemptOrdinal of [1, 2, undefined]) {
   test(`peek shows attempt metadata for ordinal ${attemptOrdinal}`, () => {
     const html = renderToStaticMarkup(<WorkAssignmentPeek assignmentId="assignment" items={[{ ...item, attemptOrdinal }]} loading={false} onClose={() => {}} />)
-    assert.match(html, />Attempt<\/div>/)
-    assert.match(html, new RegExp(`>Attempt ${attemptOrdinal ?? 1}(?:<| )`))
-    assert.equal(html.includes('revised in the same thread'), (attemptOrdinal ?? 1) > 1)
+    assert.match(html, new RegExp(`>Attempt</span>.*?>${attemptOrdinal ?? 1}</span>`))
+    assert.equal(html.includes('Revised in the same thread'), (attemptOrdinal ?? 1) > 1)
   })
 }
 
@@ -39,12 +38,12 @@ test('empty groups and unavailable or loading assignments retain their fallback 
   assert.match(renderToStaticMarkup(<WorkAssignmentPeek assignmentId="missing" items={[]} loading onClose={() => {}} />), /Loading assignment/)
 })
 
-test('both parent links open channel parents in Channels rather than the caller agent', () => {
+test('the parent link opens a channel parent in Channels rather than the caller agent', () => {
   const html = renderToStaticMarkup(<WorkAssignmentPeek assignmentId="assignment" items={[{
     ...item, parent: { ...item.parent, scope: 'workspace', conversationType: 'channel' },
   }]} loading={false} onClose={() => {}} />)
   const parentHrefs = [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]).filter(href => href.includes('id=parent'))
-  assert.equal(parentHrefs.length, 2)
+  assert.equal(parentHrefs.length, 1)
   for (const href of parentHrefs) {
     const url = new URL(href.replaceAll('&amp;', '&'), 'https://example.test')
     assert.equal(url.pathname, '/app/chat')

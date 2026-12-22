@@ -69,15 +69,18 @@ function shouldWaitForWorkspaceContent(args: {
   routeTarget: ReturnType<typeof readWorkspaceRouteTarget>
   status: ReturnType<typeof useWorkspace>['status']
   currentWorkspace: ReturnType<typeof useWorkspace>['activeWorkspace']
+  activeWorkspaceId: string | null
   resolvedRouteTargetKey: string | null
   descriptor: ReturnType<typeof readWorkspaceRouteDescriptor>
 }): boolean {
-  const { waitingForNavigation, routeTarget, status, currentWorkspace, resolvedRouteTargetKey, descriptor } = args
+  const {
+    waitingForNavigation, routeTarget, status, currentWorkspace, activeWorkspaceId, resolvedRouteTargetKey, descriptor,
+  } = args
   return Boolean(
     waitingForNavigation
     || (routeTarget?.kind === 'handle' && status !== 'ready')
     || (descriptor && routeTarget && status === 'ready' && !currentWorkspace)
-    || isWorkspaceRouteTargetPending(routeTarget, resolvedRouteTargetKey)
+    || isWorkspaceRouteTargetPending(routeTarget, resolvedRouteTargetKey, activeWorkspaceId)
   )
 }
 
@@ -191,6 +194,7 @@ export function WorkspaceScopedContentGate({
     routeTarget,
     status,
     currentWorkspace,
+    activeWorkspaceId,
     resolvedRouteTargetKey,
     descriptor,
   })) return fallback

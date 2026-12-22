@@ -52,7 +52,7 @@ export function OnboardingShell(props: ShellProps) {
     return (
       <>
         {props.sidebar}
-        <main className="app-main min-w-0 flex-1 overflow-hidden pt-14 md:pt-0">
+        <main className="app-main min-w-0 flex-1 overflow-hidden">
           {props.children}
         </main>
       </>
@@ -186,7 +186,7 @@ function AuthenticatedOnboardingShell({
       </div>
       <main
         data-onboarding-locked={locked}
-        className={`app-main ${styles.main} ${locked ? "" : "pt-14 md:pt-0"}`}
+        className={`app-main ${styles.main}`}
       >
         {desktopSetup && !bypass && user ? (
           <DesktopOnboarding

@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, createContext, useContext, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@overlay/ui/primitives'
 
 export interface AppBreadcrumbItem {
@@ -9,8 +9,18 @@ export interface AppBreadcrumbItem {
   leading?: ReactNode
 }
 
+/** The views a page's title pill can open, such as Work's List, Board and Timeline. */
+export interface AppHeaderViews {
+  items: ReadonlyArray<{ id: string; label: string; icon?: ComponentType<{ size?: number; className?: string }>; locked?: boolean }>
+  activeId: string
+  pendingId?: string | null
+  onSelect(id: string): void
+}
+
 interface BreadcrumbContextValue {
+  /** Where the page sits. Only its last name is shown, and only when the page has no title: the sidebar shows the rest. */
   items: AppBreadcrumbItem[]
+  views?: AppHeaderViews | null
   leading?: ReactNode
   renderLink?: (item: AppBreadcrumbItem, className: string) => ReactNode
 }
@@ -25,7 +35,7 @@ export function AppBreadcrumbs({ title, items = [], leading, 'aria-label': ariaL
   asHeading?: boolean
 }) {
   const context = useContext(AppBreadcrumbContext)
-  const trail = [...context.items]
+  const trail: AppBreadcrumbItem[] = title || items.length > 0 ? [] : context.items.slice(-1)
   for (const item of items) {
     if (item.label !== trail.at(-1)?.label) trail.push(item)
   }
@@ -34,7 +44,6 @@ export function AppBreadcrumbs({ title, items = [], leading, 'aria-label': ariaL
   if (!trail.length) return leadingContent
   return (
     <>
-    {context.leading}
     {leadingContent}
     <Breadcrumb aria-label={ariaLabel} className="min-w-0 flex-1">
       <BreadcrumbList className="min-w-0 flex-nowrap">

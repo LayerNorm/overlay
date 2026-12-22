@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
-import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, toast } from '@overlay/ui/primitives'
+import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, TooltipProvider, toast } from '@overlay/ui/primitives'
 import { announceArchived } from '@/shared/app/archive-toast'
 import { beginNavigationIntent } from '@/shared/app/navigation-intent'
 import { AgentCreature } from '@/components/orb/Creature'
@@ -50,7 +50,8 @@ import { isPinnedChief, pinChiefs } from '@/shared/agents/chief-identity'
 import { useAgentExpansion } from './sidebar/useAgentExpansion'
 import { useFlipReorder } from './sidebar/useFlipReorder'
 import { AgentThreadActivityProvider, useAgentActivityMap, useAgentThreadActivity } from './sidebar/AgentThreadActivityProvider'
-import { AgentActivitySummary } from './sidebar/ThreadActivityIndicator'
+import { AgentStatusBadge, AgentStatusTip, agentStatusText } from './sidebar/ThreadActivityIndicator'
+import { Fold } from './Fold'
 import { hasThreadActivity } from '@/shared/agents/thread-activity'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
 import { useMutation, useQueries } from 'convex/react'
@@ -154,6 +155,11 @@ function useSidebarAgentDirectory(workspaceId: string | null) {
   }, [workspaceId])
 
   return { agents, viewerPrincipalId, draftPreviews, loading }
+}
+
+/** A thread's title for the agent tooltip: null while the agent's threads are loading. */
+function tipTitle(bundle: AgentBundleMap[string] | undefined, conversationId: string): string | null {
+  return !bundle || bundle === 'loading' ? null : bundleThreadTitle(bundle, conversationId)
 }
 
 function useAgentActions({
@@ -335,6 +341,7 @@ function AgentListRow({
   activeConversationId,
   creatingThread,
   onToggleExpanded,
+  onPeek,
   onOpenThread,
   onOpenAutomation,
   onCreateThread,
@@ -353,84 +360,95 @@ function AgentListRow({
   activeConversationId: string | null
   creatingThread: boolean
   onToggleExpanded: (agentId: string) => void
+  /** The pointer or focus reached the agent, so its tooltip may need thread titles. */
+  onPeek: (agentId: string) => void
   onOpenThread: (agent: WorkspaceAgentDirectoryItem, conversationId: string) => void
   onOpenAutomation: (automationId: string) => void
   onCreateThread: (agent: WorkspaceAgentDirectoryItem) => void
   onArchiveThread: (agent: WorkspaceAgentDirectoryItem, conversationId: string, archived: boolean) => void
 }) {
   const activity = useAgentThreadActivity(agent.id)
-  const threads = isExpanded ? (
-    <AgentThreadRows
-      agent={agent}
-      bundle={bundle}
-      activity={activity}
-      activityOnly={activityOnly}
-      activeConversationId={activeConversationId}
-      onOpenThread={onOpenThread}
-      onOpenAutomation={onOpenAutomation}
-      onArchiveThread={onArchiveThread}
-    />
-  ) : null
+  const statusText = agentStatusText(activity)
+  const statusLabel = statusText ? <span className="sr-only">, {statusText}</span> : null
+  const titleOf = (conversationId: string) => tipTitle(bundle, conversationId)
+  const threads = (
+    <Fold open={isExpanded}>
+      <AgentThreadRows
+        agent={agent}
+        bundle={bundle}
+        activity={activity}
+        activityOnly={activityOnly}
+        activeConversationId={activeConversationId}
+        onOpenThread={onOpenThread}
+        onOpenAutomation={onOpenAutomation}
+        onArchiveThread={onArchiveThread}
+      />
+    </Fold>
+  )
   // A pinned chief is a tile (avatar and name) in the row of pinned chiefs above the list, like pinned conversations
-  // in iMessage. The open one is filled; a lone chief is a centred half-width tile. Its threads span the row below the
-  // tiles, a little apart from them.
+  // in iMessage. Its threads span the row below the tiles.
   if (pinned && !activityOnly) {
     return (
       <>
         <div data-agent-row={agent.id} data-pinned-chief={agent.id} className={`row-start-1 min-w-0 ${pinnedAlone ? 'mx-auto w-fit min-w-1/2 max-w-full' : ''}`}>
           <div className="group/tile relative">
-            <Button variant="ghost" type="button" disabled={anyOpening} aria-expanded={isExpanded}
-              aria-current={isActive ? 'page' : undefined} onClick={() => onToggleExpanded(agent.id)}
-              className={`flex h-auto w-full flex-col items-center gap-2 rounded-xl px-3 pb-2.5 pt-3.5 text-[13px] font-normal text-(--foreground) hover:bg-(--surface-subtle) ${
-                isActive || isExpanded ? 'bg-(--surface-subtle)' : 'bg-transparent'
-              }`}>
-              {isOpening
-                ? <span className="flex size-10 items-center justify-center"><Loader2 size={18} className="animate-spin" /></span>
-                : <AgentCreature isDefault={agent.isDefault} agent={agent} size={40} />}
-              <span className="max-w-full truncate">{agent.name}</span>
-            </Button>
+            <AgentStatusTip activity={activity} titleOf={titleOf}>
+              <Button variant="ghost" type="button" disabled={anyOpening} aria-expanded={isExpanded}
+                aria-current={isActive ? 'page' : undefined} onClick={() => onToggleExpanded(agent.id)}
+                onPointerEnter={() => onPeek(agent.id)} onFocus={() => onPeek(agent.id)}
+                className="flex h-auto w-full flex-col items-center gap-[9px] rounded-[18px] px-[30px] pb-[11px] pt-3.5 text-[14.5px] font-medium text-(--foreground) hover:bg-(--surface-subtle)">
+                <span className="relative flex size-[46px] items-center justify-center">
+                  {isOpening
+                    ? <Loader2 size={18} className="animate-spin" />
+                    : <AgentCreature isDefault={agent.isDefault} agent={agent} size={46} />}
+                  <AgentStatusBadge activity={activity} shape={agent.avatarShape} />
+                </span>
+                <span className="max-w-full truncate leading-5">{agent.name}{statusLabel}</span>
+              </Button>
+            </AgentStatusTip>
             <Button variant="ghost" size="icon-xs" type="button" aria-label={`New thread with ${agent.name}`} title="New thread"
               disabled={creatingThread}
               onClick={() => {
                 if (!isExpanded) onToggleExpanded(agent.id)
                 onCreateThread(agent)
               }}
-              className="absolute right-1 top-1 text-(--muted) focus-visible:opacity-100 md:opacity-0 md:group-hover/tile:opacity-100">
+              className="absolute right-1.5 top-1.5 text-(--muted) focus-visible:opacity-100 md:opacity-0 md:group-hover/tile:opacity-100">
               {creatingThread ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
             </Button>
           </div>
         </div>
-        {threads ? <div className="col-span-full row-start-2 pt-2">{threads}</div> : null}
+        <div className="col-span-full row-start-2">{threads}</div>
       </>
     )
   }
   return (
     <SidebarMenuItem data-agent-row={agent.id}>
       <div className="group/agent-row relative">
-        <SidebarMenuButton
-          isActive={isActive}
-          disabled={anyOpening}
-          // Reserve both actions on touch too; they are always visible below md.
-          className="h-10 text-sm font-normal data-[active=true]:font-normal group-has-data-[sidebar=menu-action]/menu-item:pr-14"
-          // The row only expands or collapses its threads; opening happens from a thread.
-          aria-expanded={isExpanded}
-          onClick={() => onToggleExpanded(agent.id)}
-        >
-          <span className="flex size-6 shrink-0 items-center justify-center">
-            {isOpening
-              ? <Loader2 size={16} className="animate-spin" />
-              : <AgentCreature isDefault={agent.isDefault} agent={agent} size={24} />}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5"><span className="truncate">{agent.name}</span>{pinned ? <Pin size={11} className="shrink-0 text-(--muted)" aria-label="Pinned chief of staff" /> : null}</span>
-            <AgentActivitySummary activity={activity} />
-          </span>
-        </SidebarMenuButton>
+        <AgentStatusTip activity={activity} titleOf={titleOf}>
+          <SidebarMenuButton
+            isActive={isActive}
+            disabled={anyOpening}
+            className="h-12 gap-3 rounded-[10px] text-[14.5px] font-medium group-has-data-[sidebar=menu-action]/menu-item:pr-9 md:group-has-data-[sidebar=menu-action]/menu-item:pr-2.5 md:group-hover/agent-row:pr-14! md:group-has-focus-visible/agent-row:pr-14!"
+            // The row only expands or collapses its threads; opening happens from a thread.
+            aria-expanded={isExpanded}
+            onClick={() => onToggleExpanded(agent.id)}
+            onPointerEnter={() => onPeek(agent.id)}
+            onFocus={() => onPeek(agent.id)}
+          >
+            <span className="relative flex size-8 shrink-0 items-center justify-center">
+              {isOpening
+                ? <Loader2 size={18} className="animate-spin" />
+                : <AgentCreature isDefault={agent.isDefault} agent={agent} size={32} />}
+              <AgentStatusBadge activity={activity} shape={agent.avatarShape} />
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5"><span className="truncate">{agent.name}</span>{pinned ? <Pin size={11} className="shrink-0 text-(--muted)" aria-label="Pinned chief of staff" /> : null}{statusLabel}</span>
+          </SidebarMenuButton>
+        </AgentStatusTip>
         <SidebarMenuAction
           aria-label={`New thread with ${agent.name}`}
           title="New thread"
           disabled={creatingThread}
-          className="right-7 top-[10px]"
+          className="right-2 top-[14px] md:right-8 md:opacity-0 md:group-hover/agent-row:opacity-100 md:group-has-focus-visible/agent-row:opacity-100"
           onClick={(event) => {
             event.stopPropagation()
             if (!isExpanded) onToggleExpanded(agent.id)
@@ -440,7 +458,7 @@ function AgentListRow({
           {creatingThread ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
         </SidebarMenuAction>
         <SidebarMenuAction
-          className="top-[10px]"
+          className="right-2 top-[14px] hidden md:flex md:opacity-0 md:group-hover/agent-row:opacity-100 md:group-has-focus-visible/agent-row:opacity-100"
           aria-label={isExpanded ? `Collapse ${agent.name}` : `Expand ${agent.name}`}
           aria-expanded={isExpanded}
           onClick={(event) => {
@@ -448,7 +466,7 @@ function AgentListRow({
             onToggleExpanded(agent.id)
           }}
         >
-          <ChevronRight className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} aria-hidden />
+          <ChevronRight className={`transition-transform duration-(--motion-move) ease-(--motion-ease) ${isExpanded ? 'rotate-90' : ''}`} aria-hidden />
         </SidebarMenuAction>
       </div>
       {threads}
@@ -456,29 +474,33 @@ function AgentListRow({
   )
 }
 
+/** Above the agents that are not pinned chiefs. */
+const TEAM_CAPTION = 'px-2.5 pb-[5px] pt-1 text-[11.5px] font-medium text-(--muted)'
+
 const AGENT_NAME_WIDTHS = ['58%', '44%', '66%']
 
 /**
- * The Agents panel while the directory loads: the pinned chief tile (the `AgentListRow` tile: 40px avatar over its
- * name) above `h-10` agent rows (24px avatar, name). Activity mode lists chiefs as rows, so it has no tile.
+ * The Agents panel while the directory loads: the pinned chief tile (the `AgentListRow` tile: 46px avatar over its
+ * name) above `h-12` agent rows (32px avatar, name). Activity mode lists chiefs as rows, so it has no tile.
  */
 export function AgentsPanelSkeleton({ activityOnly = false }: { activityOnly?: boolean }) {
   return (
     <SidebarMenu role="status" aria-label="Loading agents">
       {activityOnly ? null : (
         <SidebarMenuItem aria-hidden className="pb-2 pt-1">
-          <div className="mx-auto flex w-1/2 flex-col items-center gap-2 px-3 pb-2.5 pt-3.5 text-[13px]">
-            <div className="ui-skeleton-line size-10 shrink-0 rounded-full" />
-            <div className="flex h-[1lh] w-full items-center justify-center">
+          <div className="mx-auto flex w-1/2 flex-col items-center gap-[9px] px-3 pb-[11px] pt-3.5">
+            <div className="ui-skeleton-line size-[46px] shrink-0 rounded-full" />
+            <div className="flex h-5 w-full items-center justify-center">
               <div className="ui-skeleton-line h-2.5 w-3/5 rounded-sm" />
             </div>
           </div>
         </SidebarMenuItem>
       )}
+      {activityOnly ? null : <SidebarMenuItem aria-hidden className={TEAM_CAPTION}>Team</SidebarMenuItem>}
       {AGENT_NAME_WIDTHS.map((width) => (
         <SidebarMenuItem key={width} aria-hidden>
-          <div className="flex h-10 items-center gap-2.5 px-2">
-            <div className="ui-skeleton-line size-6 shrink-0 rounded-full" />
+          <div className="flex h-12 items-center gap-3 px-2">
+            <div className="ui-skeleton-line size-8 shrink-0 rounded-full" />
             <div className="ui-skeleton-line h-2.5 flex-1 rounded-sm" style={{ maxWidth: width }} />
           </div>
         </SidebarMenuItem>
@@ -574,7 +596,13 @@ export function AgentsInlinePanel({
   const listRef = useRef<HTMLUListElement>(null)
   useFlipReorder(listRef, sortedAgents.map((agent) => agent.id).join('|'))
   const activityAgentIds = useMemo(() => sortedAgents.map(agent => agent.id), [sortedAgents])
-  const expandedIds = useMemo(() => activityOnly ? activityAgentIds.filter((id) => !activityCollapsed.has(id)) : [...expanded], [activityOnly, activityAgentIds, activityCollapsed, expanded])
+  // The agent last pointed at also loads its threads, so its tooltip can name them.
+  const [peekedId, setPeekedId] = useState<string | null>(null)
+  const expandedIds = useMemo(() => {
+    const ids = new Set(activityOnly ? activityAgentIds.filter((id) => !activityCollapsed.has(id)) : expanded)
+    if (peekedId && activityAgentIds.includes(peekedId)) ids.add(peekedId)
+    return [...ids]
+  }, [activityOnly, activityAgentIds, activityCollapsed, expanded, peekedId])
   const { bundles, localThreads, copiesUnavailable } = useAgentBundles(workspaceId, expandedIds)
   function toggleAgent(agentId: string) {
     if (!activityOnly) { toggleExpanded(agentId, pinnedIds); return }
@@ -661,6 +689,7 @@ export function AgentsInlinePanel({
           activeConversationId={activeConversationId}
           creatingThread={creatingThreadFor === agent.id}
           onToggleExpanded={toggleAgent}
+          onPeek={setPeekedId}
           onOpenThread={openThread}
           onOpenAutomation={openAutomation}
           onCreateThread={(target) => void createThread(target)}
@@ -676,6 +705,7 @@ export function AgentsInlinePanel({
 
   return (
     <AgentThreadActivityProvider workspaceId={workspaceId} agentIds={activityAgentIds} localThreads={localThreads}>
+    <TooltipProvider delayDuration={260} skipDelayDuration={300}>
     <SidebarMenu ref={listRef}>
       {sortedAgents.length ? (
         [
@@ -685,6 +715,7 @@ export function AgentsInlinePanel({
               {pinnedAgents.map(renderAgent)}
             </SidebarMenuItem>
           ) : null,
+          pinnedAgents.length && listedAgents.length ? <SidebarMenuItem key="team" className={TEAM_CAPTION}>Team</SidebarMenuItem> : null,
           ...listedAgents.map(renderAgent),
         ]
       ) : (
@@ -714,6 +745,7 @@ export function AgentsInlinePanel({
         </SidebarMenuItem>
       ) : null}
     </SidebarMenu>
+    </TooltipProvider>
     </AgentThreadActivityProvider>
   )
 }

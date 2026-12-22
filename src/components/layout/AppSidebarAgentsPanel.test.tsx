@@ -18,11 +18,14 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useSearchParams: () => mocks.search,
 }))
-vi.mock('@overlay/ui/primitives', () => ({
+vi.mock('@overlay/ui/primitives', () => {
+  const Pass = ({ children }: { children: React.ReactNode }) => <>{children}</>
+  return {
   SidebarMenu: 'ul', SidebarMenuItem: 'li',
   SidebarMenuButton: 'button', SidebarMenuAction: 'button', SidebarMenuSubButton: 'button',
-  SidebarMenuSubItem: 'li', Button: 'button', toast: { error: vi.fn() },
-}))
+  SidebarMenuSubItem: 'li', Button: 'button', TooltipProvider: Pass, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, toast: { error: vi.fn() },
+  }
+})
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: mocks.authenticated, isLoading: !mocks.authenticated }),
   useMutation: () => mocks.mutate,
@@ -80,7 +83,7 @@ test('clicking an agent only expands its threads and never navigates', async () 
   let renderer!: ReturnType<typeof create>
   try {
     await act(() => { renderer = create(<AgentsInlinePanel workspaceId="workspace_1" />) })
-    const rows = () => renderer.root.findAllByType('button').filter(row => row.props.className?.includes('h-10'))
+    const rows = () => renderer.root.findAllByType('button').filter(row => row.props.className?.includes('h-12'))
     expect(JSON.stringify(renderer.toJSON())).not.toContain('Loading alpha threads')
     await act(() => { rows()[0].props.onClick?.() })
     expect(JSON.stringify(renderer.toJSON())).toContain('Loading alpha threads')
@@ -96,16 +99,18 @@ test('clicking an agent only expands its threads and never navigates', async () 
   }
 })
 
-test('agents with no in-progress threads show no subtitle', async () => {
-  const { AgentActivitySummary } = await import('./sidebar/ThreadActivityIndicator')
+test('an agent wears one badge for what matters most, and none when nothing is going on', async () => {
+  const { AgentStatusBadge } = await import('./sidebar/ThreadActivityIndicator')
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   let renderer!: ReturnType<typeof create>
-  await act(() => { renderer = create(<AgentActivitySummary activity={[]} />) })
+  await act(() => { renderer = create(<AgentStatusBadge activity={[]} />) })
   expect(renderer.toJSON()).toBeNull()
-  await act(() => renderer.update(<AgentActivitySummary activity={[{ conversationId: 'c', status: 'idle' } as never]} />))
+  await act(() => renderer.update(<AgentStatusBadge activity={[{ conversationId: 'c', status: 'idle' }]} />))
   expect(renderer.toJSON()).toBeNull()
-  await act(() => renderer.update(<AgentActivitySummary activity={[{ conversationId: 'c', status: 'working' } as never]} />))
-  expect(JSON.stringify(renderer.toJSON())).toContain('working')
+  await act(() => renderer.update(<AgentStatusBadge activity={[{ conversationId: 'c', status: 'working' }, { conversationId: 'd', status: 'ready' }]} />))
+  expect(JSON.stringify(renderer.toJSON())).toContain('"data-status":"ready"')
+  await act(() => renderer.update(<AgentStatusBadge activity={['a', 'b'].map((conversationId) => ({ conversationId, status: 'needs_input' as const }))} />))
+  expect(JSON.stringify(renderer.toJSON())).toMatch(/"data-status":"needs_input".*"2"/)
   await act(() => renderer.unmount())
 })
 

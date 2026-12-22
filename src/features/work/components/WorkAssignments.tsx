@@ -1,21 +1,23 @@
 'use client'
 import { unstyledButton } from '@overlay/ui/control-reset'
 
-import Link from 'next/link'
 import { useState, type ReactNode, useEffect } from 'react'
-import { ArrowUpRight, Bot, ChevronDown, CircleAlert, CircleDot, CornerDownRight, RotateCcw } from 'lucide-react'
-import { AppScreenSidePanel } from '@overlay/modules-react/shell'
+import { Bot, CircleAlert, CornerDownRight, MessageSquare, RotateCcw } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
+import { Fold } from '@/components/layout/Fold'
+import { GroupedPanel } from '@/components/layout/GroupedPanel'
+import { SettingsGroup, SettingsRow } from '@/components/layout/SettingsList'
 import { assignmentThreadHref } from '@/components/layout/sidebar-nav'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import type { AssignmentExecution } from '@/shared/work/assignment-execution'
 import { assignmentWorkState, type AssignmentGlyph } from '@/shared/work/assignment-state'
 import { useEscapeToClose } from '../lib/use-work-task'
+import { WorkGroupRows, WorkGroupTitle } from './WorkList'
 import { Avatar, StatusIcon, Tag } from './work-ui'
-import { PropertyGridSkeleton } from './WorkSkeletons'
+import { PanelRowsSkeleton } from './WorkSkeletons'
 
 /** The task status glyph, or an alert for a run that failed. */
-export function AssignmentGlyphIcon({ glyph, size = 16 }: { glyph: AssignmentGlyph; size?: number }) {
+export function AssignmentGlyphIcon({ glyph, size = 18 }: { glyph: AssignmentGlyph; size?: number }) {
   if (glyph === 'failed') return <CircleAlert size={size} strokeWidth={1.6} className="shrink-0 text-red-600 dark:text-red-400" aria-hidden />
   return <StatusIcon status={glyph} size={size} />
 }
@@ -41,11 +43,11 @@ export function WorkAssignmentRow({ item, selected, onOpen }: { item: Assignment
       data-assignment-id={item.assignmentId}
       aria-selected={selected}
       onClick={() => onOpen(item.assignmentId)}
-      className={`flex h-10 cursor-pointer items-center gap-3 px-6 transition-colors hover:bg-(--surface-muted) ${selected ? 'bg-(--surface-subtle)' : ''}`}
+      className="soft-row"
     >
-      <AssignmentGlyphIcon glyph={state.glyph} />
+      <span className="grid size-7 shrink-0 place-items-center"><AssignmentGlyphIcon glyph={state.glyph} /></span>
       <Button variant="ghost" type="button" className={unstyledButton(`min-w-0 flex-1 truncate text-left text-sm leading-5 ${item.status === 'completed' ? 'text-(--muted)' : 'text-(--foreground)'}`)} title={item.title}>{item.title}</Button>
-      <div className="flex shrink-0 items-center gap-3.5 text-[12.5px] text-(--muted)">
+      <div className="flex shrink-0 items-center gap-3 text-[12.5px] text-(--muted)">
         {state.tag ? <Tag tone={state.tag.tone}>{state.tag.text}</Tag> : null}
         <span className="hidden max-w-36 truncate md:inline" title={item.parent.title}>{item.parent.title}</span>
         <Avatar person={agentPerson(item)} title={`${item.agentName} (agent)`} />
@@ -70,56 +72,42 @@ export function WorkAssignmentGroup({ items, selectedId, onOpen, canLoadMore, on
   }, [canLoadMore, items.length, onLoadMore])
   if (items.length === 0) return null
   return (
-    <section role="rowgroup" aria-label="Agent assignments" data-testid="work-group-assignments">
-      <Button variant="ghost"
-        type="button"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed((current) => !current)}
-        className={unstyledButton('flex w-full items-center gap-2.5 px-6 pb-1.5 pt-5 text-left text-[13px] font-medium text-(--foreground)')}
-      >
-        <ChevronDown size={14} className={`text-(--muted-light) transition-transform ${collapsed ? '-rotate-90' : ''}`} aria-hidden />
-        <Bot size={16} strokeWidth={1.6} className="text-(--muted)" aria-hidden />
+    <section role="rowgroup" aria-label="Agent assignments" className="mt-3.5" data-testid="work-group-assignments">
+      <WorkGroupTitle open={!collapsed} travelKey="head:assignments" onToggle={() => setCollapsed((current) => !current)}>
+        <Bot size={17} strokeWidth={1.7} className="text-(--muted)" aria-hidden />
         <span>Agent assignments</span>
-        <span className="font-normal text-(--muted-light)">{items.length}</span>
-      </Button>
-      {collapsed ? null : items.map((item) => (
-        <WorkAssignmentRow key={item.assignmentId} item={item} selected={item.assignmentId === selectedId} onOpen={onOpen} />
-      ))}
-      {!collapsed && canLoadMore ? (
-        <div className="px-6 py-3">
-          <Button variant="secondary" size="sm" onClick={onLoadMore}>Show more</Button>
-        </div>
-      ) : null}
+        <span className="font-normal text-(--muted) tabular-nums">{items.length}</span>
+      </WorkGroupTitle>
+      <Fold open={!collapsed}>
+        <WorkGroupRows travelKey="assignments">
+          {items.map((item) => (
+            <WorkAssignmentRow key={item.assignmentId} item={item} selected={item.assignmentId === selectedId} onOpen={onOpen} />
+          ))}
+        </WorkGroupRows>
+        {canLoadMore ? (
+          <div className="px-3.5 py-3">
+            <Button variant="secondary" size="sm" className="rounded-full" onClick={onLoadMore}>Show more</Button>
+          </div>
+        ) : null}
+      </Fold>
     </section>
   )
 }
 
-function PropertyRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+/** A part of the record, as text on the gray surface. */
+function RecordText({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <>
-      <div className="flex h-[30px] items-center gap-2 text-(--muted)">
-        <span className="flex w-3.5 justify-center" aria-hidden>{icon}</span>
-        {label}
-      </div>
-      <div className="flex h-[30px] min-w-0 items-center gap-2 text-(--foreground)">{children}</div>
-    </>
+    <SettingsGroup title={title}>
+      <p className="px-4 py-3 text-sm leading-[21px] whitespace-pre-wrap text-(--foreground)">{children}</p>
+    </SettingsGroup>
   )
 }
 
-function PeekSection({ title, children }: { title: string; children: ReactNode }) {
+function RecordPanel({ title = '', onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
   return (
-    <section className="mb-6">
-      <h3 className="mb-2 text-[11.5px] font-medium uppercase tracking-[0.06em] text-(--muted-light)">{title}</h3>
-      <div className="text-[13.5px] leading-relaxed text-(--foreground)">{children}</div>
-    </section>
-  )
-}
-
-function PanelMessage({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  return (
-    <AppScreenSidePanel title={<span className="text-(--muted)">Agent assignment</span>} onClose={onClose} closeLabel="Close assignment" data-testid="work-assignment-peek">
+    <GroupedPanel label="Agent assignment" pageKey="assignment" depth={0} title={title} titleAt={64} onBack={onClose} onClose={onClose} closeLabel="Close assignment" className="pt-16" data-testid="work-assignment-peek">
       {children}
-    </AppScreenSidePanel>
+    </GroupedPanel>
   )
 }
 
@@ -139,64 +127,44 @@ export function WorkAssignmentPeek({ assignmentId, items, loading, onClose }: {
 
   if (!item && loading) {
     return (
-      <PanelMessage onClose={onClose}>
-        <div className="px-7 pb-10 pt-6" role="status" aria-label="Loading assignment">
-          <div className="mb-3 flex items-center"><span className="font-serif text-2xl leading-tight" aria-hidden>{'\u200b'}</span><div className="ui-skeleton-line h-5 w-2/3 rounded-md" aria-hidden /></div>
-          <PropertyGridSkeleton rows={4} />
-        </div>
-      </PanelMessage>
+      <RecordPanel onClose={onClose}>
+        <div className="flex h-[26px] items-center px-1" role="status" aria-label="Loading assignment"><div className="ui-skeleton-line h-4 w-2/3 rounded-md" aria-hidden /></div>
+        <PanelRowsSkeleton rows={4} />
+      </RecordPanel>
     )
   }
   if (!item) {
-    return <PanelMessage onClose={onClose}><div className="px-6 py-10 text-center text-sm text-(--muted)">This assignment is not available. It may belong to a thread you cannot see, or it is further down the list.</div></PanelMessage>
+    return <RecordPanel onClose={onClose}><div className="px-6 py-10 text-center text-sm text-(--muted)">This assignment is not available. It may belong to a thread you cannot see, or it is further down the list.</div></RecordPanel>
   }
 
   const state = assignmentWorkState(item)
+  const attempt = item.attemptOrdinal ?? 1
   return (
-    <PanelMessage onClose={onClose}>
-      <div className="px-7 pb-10 pt-6">
-        <h2 className="mb-3 font-serif text-2xl leading-tight tracking-tight text-(--foreground)">{item.title}</h2>
-        <div className="mb-6 grid grid-cols-[92px_minmax(0,1fr)] gap-y-1 text-[13px]" data-testid="work-assignment-properties">
-          <PropertyRow icon={<CircleDot size={13} />} label="Status">
-            <AssignmentGlyphIcon glyph={state.glyph} size={14} />
-            {state.label}
-            {item.disposition === 'accepted' ? <span className="text-(--muted)">· Accepted by the Chief</span> : null}
-          </PropertyRow>
-          <PropertyRow icon={<Bot size={13} />} label="Agent">
-            <Avatar person={agentPerson(item)} size={18} />
-            {item.agentName}
-          </PropertyRow>
-          <PropertyRow icon={<CornerDownRight size={13} />} label="Assigned from">
-            <Link href={threadHref(item.parent)} className="min-w-0 truncate hover:underline" title={item.parent.title}>{item.parent.title}</Link>
-          </PropertyRow>
-          <PropertyRow icon={<RotateCcw size={13} />} label="Attempt">
-            {`Attempt ${item.attemptOrdinal ?? 1}`}
-            {(item.attemptOrdinal ?? 1) > 1 ? <span className="text-(--muted)">· revised in the same thread</span> : null}
-          </PropertyRow>
-        </div>
-        <PeekSection title="Brief"><p className="whitespace-pre-wrap">{item.brief}</p></PeekSection>
-        {state.group === 'review' ? (
-          <div className="mb-6 rounded-xl border border-violet-300/70 bg-(--surface-elevated) p-4 dark:border-violet-500/40" data-testid="work-assignment-waiting">
-            <div className="mb-1 flex items-center gap-2 text-[13px] font-medium text-(--foreground)">
-              <StatusIcon status="review" />
-              Waiting on you
-            </div>
-            <p className="text-[13.5px] leading-relaxed text-(--muted)">The agent asked a question or needs an approval. Answer in the assignment thread; the Chief resumes once it replies.</p>
+    <RecordPanel title={item.title} onClose={onClose}>
+      <h2 className="px-1 text-xl leading-[26px] font-semibold tracking-[-0.01em] text-(--foreground)">{item.title}</h2>
+      {state.group === 'review' ? (
+        <div className="rounded-[18px] bg-(--settings-group) p-4" data-testid="work-assignment-waiting">
+          <div className="mb-1 flex items-center gap-2 text-[13px] font-medium text-(--foreground)">
+            <StatusIcon status="review" />
+            Waiting on you
           </div>
-        ) : null}
-        {item.result?.summary && item.status === 'completed' ? <PeekSection title="Result"><p className="whitespace-pre-wrap">{item.result.summary}</p></PeekSection> : null}
-        {item.result?.failureReason ? <PeekSection title="Failure"><p className="whitespace-pre-wrap">{item.result.failureReason}</p></PeekSection> : null}
-        {item.disposition === 'excluded' && item.dispositionReason ? <PeekSection title="Excluded by the Chief"><p>{item.dispositionReason}</p></PeekSection> : null}
-        <div className="mt-7 flex flex-wrap gap-2">
-          <Button asChild variant="primary" size="sm">
-            <Link href={threadHref(item)}>Open thread<ArrowUpRight size={13} aria-hidden /></Link>
-          </Button>
-          <Button asChild variant="secondary" size="sm">
-            <Link href={threadHref(item.parent)}>Open Chief thread</Link>
-          </Button>
+          <p className="text-[13.5px] leading-relaxed text-(--muted)">The agent asked a question or needs an approval. Answer in the assignment thread; the Chief resumes once it replies.</p>
         </div>
-        <p className="mt-5 text-[12px] leading-relaxed text-(--muted-light)">Read-only record of an agent run. Status, owner and result come from the agent threads; there is nothing to edit here.</p>
-      </div>
-    </PanelMessage>
+      ) : null}
+      <SettingsGroup data-testid="work-assignment-properties">
+        <SettingsRow leading={<AssignmentGlyphIcon glyph={state.glyph} />} label="Status" hint={item.disposition === 'accepted' ? 'Accepted by the Chief' : undefined} value={state.label} />
+        <SettingsRow icon={Bot} label="Agent" value={<><Avatar person={agentPerson(item)} size={20} /><span className="truncate">{item.agentName}</span></>} />
+        <SettingsRow icon={RotateCcw} label="Attempt" hint={attempt > 1 ? 'Revised in the same thread' : undefined} value={attempt} />
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow icon={MessageSquare} label="Open thread" chevron href={threadHref(item)} />
+        <SettingsRow icon={CornerDownRight} label="Open Chief thread" hint={item.parent.title} chevron href={threadHref(item.parent)} />
+      </SettingsGroup>
+      <RecordText title="Brief">{item.brief}</RecordText>
+      {item.result?.summary && item.status === 'completed' ? <RecordText title="Result">{item.result.summary}</RecordText> : null}
+      {item.result?.failureReason ? <RecordText title="Failure">{item.result.failureReason}</RecordText> : null}
+      {item.disposition === 'excluded' && item.dispositionReason ? <RecordText title="Excluded by the Chief">{item.dispositionReason}</RecordText> : null}
+      <p className="px-4 text-xs leading-[1.45] text-(--muted)">A record of an agent run. Status, owner and result come from the agent threads, so there is nothing to edit here.</p>
+    </RecordPanel>
   )
 }

@@ -6,7 +6,7 @@ import type { KnowledgeFile } from '@overlay/app-core'
 import { Button } from '@overlay/ui/primitives'
 import { chatFileKind, fileContentUrl } from '@overlay/chat-react'
 import { useConversationFiles } from '@/hooks/use-file-tree'
-import { SettingsEmpty, SettingsGroup } from './SettingsList'
+import { SettingsEmpty, SettingsGroup } from '@/components/layout/SettingsList'
 
 const LIBRARY_SEEN_KEY = 'overlay:agent-library-seen:'
 

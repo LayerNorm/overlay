@@ -5,7 +5,9 @@ import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
 
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+
+import { takeMessageSent } from './just-sent'
 
 const COLLAPSED_LINE_COUNT = 10
 
@@ -57,6 +59,13 @@ export function UserMessageBubble({
     const observer = new ResizeObserver(measure)
     observer.observe(content)
     return () => observer.disconnect()
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!takeMessageSent()) return
+    const bubble = contentRef.current?.closest<HTMLElement>('.chat-user-bubble')
+    if (!bubble || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    bubble.animate?.([{ transform: 'translateY(56px)', opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' })
   }, [])
 
   const clamped = collapsible && !expanded

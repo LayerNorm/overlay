@@ -10,7 +10,7 @@ import { Button } from '@overlay/ui/primitives'
 import { RunPlan } from '@overlay/chat-react/exchange'
 import { useThreadActivity, type PagedThreadActivity } from '../lib/useThreadActivity'
 import type { ReplyPlan } from '../lib/thread-activity'
-import { SettingsEmpty, SettingsGroup } from './SettingsList'
+import { SettingsEmpty, SettingsGroup } from '@/components/layout/SettingsList'
 
 function ShowMore({ pager, label }: { pager: PagedThreadActivity['olderCalls']; label: string }) {
   const { hasMore, loading, load: onLoad } = pager

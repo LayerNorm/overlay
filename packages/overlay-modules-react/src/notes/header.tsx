@@ -6,7 +6,6 @@ import { ArrowLeft, FolderOpen, Maximize2, MessageCircle, MoveHorizontal, PanelR
 import type { NotebookNote } from '@overlay/app-core'
 import {
   AppScreenHeader,
-  AppBreadcrumbs,
   AppScreenSidePanelActions,
   AppScreenSidePanelClose,
   AppScreenSidePanelHeader,
@@ -16,7 +15,6 @@ import {
 export interface NotebookHeaderProps {
   activeNote: NotebookNote | null
   loading?: boolean
-  compact?: boolean
   title: string
   projectName?: string
   isDirty?: boolean
@@ -44,7 +42,6 @@ export interface NotebookHeaderProps {
 export function NotebookHeader({
   activeNote,
   loading,
-  compact,
   title,
   projectName,
   isDirty,
@@ -61,16 +58,9 @@ export function NotebookHeader({
   onCreateNote,
   onToggleAgentPanel,
 }: NotebookHeaderProps) {
-  // AppScreenHeader's base padding is `px-3 sm:px-6` and cn() concatenates rather
-  // than merges, so a bare `px-0` loses to `sm:px-6` on anything desktop-width.
-  // The responsive variant has to be cancelled too, or the row keeps 24px of dead
-  // space before the back button on top of its own px-3.
-  const headerClassName = compact ? 'h-11 min-h-11 gap-0 px-0 py-0 sm:px-0' : 'px-6'
-  const headerStyle = compact ? { height: 44, minHeight: 44, padding: 0 } : undefined
-
   if (!activeNote && loading) {
     return (
-      <AppScreenHeader className={headerClassName} style={headerStyle} aria-busy="true">
+      <AppScreenHeader aria-busy="true">
         <span className="sr-only">Loading note</span>
       </AppScreenHeader>
     )
@@ -80,8 +70,7 @@ export function NotebookHeader({
     return (
       <AppScreenHeader
         title="Notes"
-        className={headerClassName}
-        style={headerStyle}
+        views
         actions={!hideActions ? (
           <Button variant="primary" size="sm" type="submit"
             onClick={onCreateNote}
@@ -95,37 +84,39 @@ export function NotebookHeader({
   }
 
   return (
-    <AppScreenHeader className={compact ? headerClassName : 'px-0 py-0 sm:px-0'} style={headerStyle}>
-      <div className={`flex flex-1 items-center justify-between gap-2 px-3 ${compact ? 'h-11' : ''}`}>
-        {leading}
-        {!hideBackButton ? (
-          <NotebookHeaderIconButton title="Back to files" compact={compact} onClick={onBackToFiles}>
-            <ArrowLeft size={compact ? 13 : 17} />
-          </NotebookHeaderIconButton>
-        ) : null}
-        {/* The title is edited on the page itself; the breadcrumb only names it. */}
-        <AppBreadcrumbs title={<span className="block min-w-0 truncate text-sm font-medium text-(--foreground)">{title || 'Untitled'}</span>} />
-        {!hideActions ? (
-          <NotebookHeaderActions
-            compact={compact}
-            projectName={projectName}
-            isDirty={isDirty}
-            agentPanelOpen={agentPanelOpen}
-            exportMenu={exportMenu}
-            fullWidth={fullWidth}
-            onToggleFullWidth={onToggleFullWidth}
-            onDeleteNote={onDeleteNote}
-            onToggleAgentPanel={onToggleAgentPanel}
-          />
-        ) : null}
-      </div>
+    <AppScreenHeader
+      leading={(
+        <>
+          {leading}
+          {!hideBackButton ? (
+            <NotebookHeaderIconButton title="Back to files" onClick={onBackToFiles}>
+              <ArrowLeft size={16} />
+            </NotebookHeaderIconButton>
+          ) : null}
+        </>
+      )}
+      // The title is edited on the page itself; the pill only names it.
+      title={title || 'Untitled'}
+      metadata={isDirty ? 'Unsaved' : undefined}
+      actions={!hideActions ? (
+        <NotebookHeaderActions
+          projectName={projectName}
+          agentPanelOpen={agentPanelOpen}
+          exportMenu={exportMenu}
+          fullWidth={fullWidth}
+          onToggleFullWidth={onToggleFullWidth}
+          onDeleteNote={onDeleteNote}
+          onToggleAgentPanel={onToggleAgentPanel}
+        />
+      ) : null}
+    >
       {agentPanelOpen ? assistantHeader : null}
     </AppScreenHeader>
   )
 }
 
 interface NotebookHeaderIconButtonProps {
-  compact?: boolean
+  className?: string
   active?: boolean
   label?: string
   title: string
@@ -133,26 +124,16 @@ interface NotebookHeaderIconButtonProps {
   children: ReactNode
 }
 
-function NotebookHeaderIconButton({ compact, active, label, title, onClick, children }: NotebookHeaderIconButtonProps) {
+function NotebookHeaderIconButton({ active, label, title, className, onClick, children }: NotebookHeaderIconButtonProps) {
   return (
-    <Button variant="ghost"
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-label={label}
-      className={unstyledButton(`inline-flex shrink-0 items-center justify-center text-(--muted) transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground) ${compact ? 'h-7 w-7 rounded-md' : 'h-9 w-9 rounded-lg'} ${
-        active ? 'bg-(--surface-subtle)' : ''
-      }`)}
-    >
+    <Button variant="ghost" size="icon" type="button" onClick={onClick} title={title} aria-label={label ?? title} aria-pressed={active} className={className}>
       {children}
     </Button>
   )
 }
 
 interface NotebookHeaderActionsProps {
-  compact?: boolean
   projectName?: string
-  isDirty?: boolean
   agentPanelOpen?: boolean
   exportMenu?: ReactNode
   fullWidth?: boolean
@@ -162,9 +143,7 @@ interface NotebookHeaderActionsProps {
 }
 
 function NotebookHeaderActions({
-  compact,
   projectName,
-  isDirty,
   agentPanelOpen,
   exportMenu,
   fullWidth,
@@ -173,43 +152,41 @@ function NotebookHeaderActions({
   onToggleAgentPanel,
 }: NotebookHeaderActionsProps) {
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
+    <>
       {projectName && (
         <span className="flex items-center gap-1 whitespace-nowrap rounded-full border border-(--border) bg-(--surface-subtle) px-2 py-0.5 text-[10px] text-(--muted)">
           <FolderOpen size={9} />
           {projectName}
         </span>
       )}
-      {isDirty && <span className="text-[11px] text-(--muted-light)">Unsaved</span>}
       {onToggleFullWidth ? (
         <NotebookHeaderIconButton
           label={fullWidth ? 'Use reading width' : 'Use full width'}
           title={fullWidth ? 'Reading width' : 'Full width'}
-          compact={compact}
+          className="max-md:hidden"
           active={fullWidth}
           onClick={onToggleFullWidth}
         >
-          <MoveHorizontal size={compact ? 13 : 16} />
+          <MoveHorizontal size={16} />
         </NotebookHeaderIconButton>
       ) : null}
       {onDeleteNote ? (
-        <NotebookHeaderIconButton label="Delete note" title="Delete note" compact={compact} onClick={onDeleteNote}>
-          <Trash2 size={compact ? 13 : 15} />
+        <NotebookHeaderIconButton label="Delete note" title="Delete note" onClick={onDeleteNote}>
+          <Trash2 size={16} />
         </NotebookHeaderIconButton>
       ) : null}
       <NotebookHeaderIconButton
         label={agentPanelOpen ? 'Close note assistant' : 'Open note assistant'}
         title="Note assistant"
-        compact={compact}
         active={agentPanelOpen}
         onClick={onToggleAgentPanel}
       >
-        <MessageCircle size={compact ? 13 : 16} />
+        <MessageCircle size={16} />
       </NotebookHeaderIconButton>
       {/* Overflow menu sits last: it is the catch-all, so it belongs at the
           edge rather than between the direct actions. */}
       {exportMenu}
-    </div>
+    </>
   )
 }
 

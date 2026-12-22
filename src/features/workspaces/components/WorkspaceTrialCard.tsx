@@ -39,7 +39,7 @@ export function WorkspaceTrialCard({ client, workspaceId, summary }: {
     }
   }
   return (
-    <div className="rounded-xl border border-(--border) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <p className="text-sm font-medium text-(--foreground)">Free trial</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">
         {state === 'payment_pending' || !running ? 'Checking your card. Your trial will start in a moment.'

@@ -21,7 +21,7 @@ import { AgentAvatarOptions } from './AgentAvatarPicker'
 import { AgentCheckInSetting, useAgentCheckIn } from './AgentCheckInSetting'
 import { AgentComputerSection, MoveToWorkspaceDialog } from './AgentEditorForm'
 import type { useAgentEditorController } from './AgentEditorPage'
-import { SettingsChoice, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSwitch } from './SettingsList'
+import { SettingsChoice, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 
 type Editor = ReturnType<typeof useAgentEditorController>
 

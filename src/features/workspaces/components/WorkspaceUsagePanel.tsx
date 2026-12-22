@@ -21,7 +21,7 @@ export function WorkspaceUsagePanel({ usage }: { usage: WorkspaceBillingUsage })
   const daysLeft = usage.periodEnd ? Math.max(0, Math.ceil((usage.periodEnd - now) / DAY_MS)) : null
 
   return (
-    <div className="rounded-xl border border-(--border)">
+    <div className="rounded-[18px] bg-(--soft-group)">
       <div className="flex items-baseline justify-between gap-3 px-4 pt-4">
         <p className="text-sm font-medium text-(--foreground)">Usage this period</p>
         {daysLeft !== null ? (

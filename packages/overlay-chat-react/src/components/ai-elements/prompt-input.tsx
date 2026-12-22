@@ -10,15 +10,14 @@ function join(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(' ')
 }
 
-/** One outlined composer shell for every chat host; hosts own the field and wiring. */
+/** The message box of every chat host: soft gray, and raised while it is being written in. Hosts own the field and wiring. */
 export function PromptInput({ className, dragging = false, ...props }: ComponentProps<'div'> & { dragging?: boolean }) {
   return (
     <div
       data-slot="prompt-input"
       data-dragging={dragging || undefined}
       className={join(
-        'overflow-visible rounded-2xl border border-(--border) bg-(--surface-elevated) transition-colors duration-150',
-        dragging && 'bg-(--surface-muted)',
+        'prompt-input overflow-visible rounded-[22px] border',
         className,
       )}
       {...props}
@@ -53,7 +52,7 @@ export function PromptInputButton({ className, ...props }: ComponentProps<typeof
       variant="ghost"
       type="button"
       className={unstyledButton(join(
-        'flex size-9 shrink-0 items-center justify-center rounded-lg text-(--muted) transition-colors hover:bg-(--surface-muted) hover:text-(--foreground) disabled:opacity-40',
+        'flex size-9 shrink-0 items-center justify-center rounded-full text-(--muted) transition-colors hover:bg-(--soft-press) hover:text-(--foreground) disabled:opacity-40',
         className,
       ))}
       {...props}
@@ -83,15 +82,14 @@ export function PromptInputSubmit({
       aria-label={stopping ? 'Stop generating' : 'Send message'}
       disabled={stopping ? false : disabled || status === 'submitted'}
       onClick={stopping ? () => onStop?.() : onClick}
-      className={join('shrink-0', className)}
+      className={join('shrink-0 rounded-full', className)}
       {...props}
     >
-      {stopping ? (
-        <span className="size-3.5 rounded-xs bg-current" />
-      ) : status === 'submitted' ? (
-        <Spinner className="size-4" />
-      ) : (
-        <ArrowUp size={17} strokeWidth={2} />
+      {status === 'submitted' ? <Spinner className="size-4" /> : (
+        <span className="prompt-submit-icons" data-stopping={stopping}>
+          <ArrowUp size={17} strokeWidth={2} />
+          <span className="size-3 rounded-[3px] bg-current" />
+        </span>
       )}
     </Button>
   )

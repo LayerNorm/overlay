@@ -5,18 +5,19 @@ import NextLink from 'next/link'
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { CollapsibleSection } from '@overlay/ui/primitives'
-import { ShellAdapterProvider, SidebarAccountAvatar, SidebarAccountMenu, SidebarAccountProfile, type PrimaryRailItem, type ShellAdapter, type SidebarCustomization } from '@overlay/shell-react'
+import { ShellAdapterProvider, SidebarAccountAvatar, SidebarAccountMenu, SidebarAccountProfile, TabbedSidebar, type PrimaryRailItem, type ShellAdapter, type SidebarCustomization } from '@overlay/shell-react'
 import { DEFAULT_SIDEBAR_MORE_PAGE_IDS, moveSidebarPage, resolveSidebarLayout } from '@overlay/app-core'
+import { NavigationFallbackButton } from './AppBreadcrumbProvider'
 import { StorageBar, UsageBar } from './sidebar/SidebarUsageMeters'
 import {
   DesktopAccountSlot,
   MobileDrawer,
   SelectedSidebar,
-  MobileTopBar,
   SecondaryPanelResourceList,
   SidebarBrandLink,
 } from './sidebar/AppSidebarChrome'
 import { signOutToHome } from './sidebar/appSidebarNav'
+import { useNeedsYouCount } from '@/hooks/use-needs-you-count'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
@@ -83,40 +84,6 @@ function renderAccountProfile(
   )
 }
 
-function resolveMobileSidebarProps({
-  classicLayout,
-  railItems,
-  classicFooterItems,
-  unifiedFooterItems,
-  closeMobileDrawer,
-}: {
-  classicLayout: boolean
-  railItems: PrimaryRailItem[]
-  classicFooterItems: PrimaryRailItem[]
-  unifiedFooterItems: PrimaryRailItem[] | undefined
-  closeMobileDrawer: () => void
-}) {
-  const closeAfterSelect = (item: PrimaryRailItem) => ({
-    ...item,
-    onSelect: () => {
-      closeMobileDrawer()
-      item.onSelect()
-    },
-  })
-  if (classicLayout) {
-    return {
-      drawerClassName: 'w-[calc(100vw-1rem)] max-w-[340px]',
-      items: railItems,
-      footerItems: classicFooterItems,
-    }
-  }
-  return {
-    drawerClassName: undefined,
-    items: railItems.map(closeAfterSelect),
-    footerItems: unifiedFooterItems?.map(closeAfterSelect),
-  }
-}
-
 export type {
   AppSidebarChatPanelContext,
   AppSidebarNavigateContext,
@@ -147,7 +114,10 @@ export default function AppSidebar({
   const [bugReportOpen, setBugReportOpen] = useState(false)
   const classicLayout = appSettings?.settings.useSecondarySidebar !== false
   const railExpanded = !classicLayout && !s.sidebarCollapsed
-  const { sidebarCustomization, brandHomeHref } = useSidebarCustomization(s.railItems, classicLayout, s.brandConfig.homeHref)
+  // Agents says when something waits for an answer, even while another page is open.
+  const needsYou = useNeedsYouCount() > 0
+  const railItems = needsYou ? s.railItems.map((item) => (item.id === 'agents' ? { ...item, attention: true } : item)) : s.railItems
+  const { sidebarCustomization, brandHomeHref } = useSidebarCustomization(railItems, classicLayout, s.brandConfig.homeHref)
   const brandLabel = s.brandConfig.shortName ?? s.brandConfig.name
 
   const brandLink = (
@@ -178,7 +148,6 @@ export default function AppSidebar({
   ) : null
   const accountMenuProps = { usageMeters }
   const closeMobileAccountMenus = () => {
-    s.setMobileAccountOpen(false)
     s.closeAccountMenus()
     s.closeMobileDrawer()
   }
@@ -249,13 +218,13 @@ export default function AppSidebar({
       menuRef={s.mobileMenuRef}
       isGuestConfirmed={s.isGuestConfirmed}
       workspace={workspace}
-      railExpanded={!classicLayout}
+      railExpanded
       displayName={s.displayName}
       accountMenuOpen={s.accountMenuOpen}
       onAccountMenuOpenChange={s.setAccountMenuOpen}
       accountHeader={mobileAccountHeader}
       accountMenu={mobileAccountMenu}
-      userAvatar={userAvatar}
+      userAvatar={s.user ? <SidebarAccountAvatar name={s.displayName} photoUrl={s.user.profilePictureUrl} className="size-[34px]" /> : null}
       onSignIn={() => s.requireAuth('send')}
     />
   )
@@ -296,20 +265,13 @@ export default function AppSidebar({
     : renderChatSection
   const sectionRows = workSections ? WORK_SECTION_ROWS : undefined
   const sectionActions = workSections ? { all: s.panelAction } : s.panelSectionActions
-  const mobileSidebarProps = resolveMobileSidebarProps({
-    classicLayout,
-    railItems: s.railItems,
-    classicFooterItems: s.railFooterItems,
-    unifiedFooterItems: s.railFooterItems,
-    closeMobileDrawer: s.closeMobileDrawer,
-  })
   const sidebarProps = {
     useSecondarySidebar: classicLayout,
     brand: brandLink,
     railBrand: <SidebarBrandLink href={brandHomeHref} logoSrc={s.brandConfig.logoSrc} logoAlt={s.brandConfig.logoAlt} label={brandLabel} onNavigate={s.closeMobileDrawer} className="flex size-10 items-center justify-center rounded-lg" labelClassName="sr-only" markOnly />,
     title: s.panelTitle,
     themePreset: appSettings?.settings.theme === 'dark' ? appSettings.settings.darkThemePreset : appSettings?.settings.lightThemePreset,
-    items: s.railItems,
+    items: railItems,
     customization: sidebarCustomization,
     footerItems: s.railFooterItems,
     panelKind: s.routeState.panelKind,
@@ -327,36 +289,6 @@ export default function AppSidebar({
   return (
     <ShellAdapterProvider value={shellAdapter}>
     <>
-      <MobileTopBar
-        hidden={s.hideTemporaryChatChrome}
-        brandLink={
-          <SidebarBrandLink
-            href={brandHomeHref}
-            logoSrc={s.brandConfig.logoSrc}
-            logoAlt={s.brandConfig.logoAlt}
-            label={brandLabel}
-            onNavigate={s.closeMobileDrawer}
-            className="flex min-w-0 max-w-[calc(100vw-8rem)] items-center gap-2"
-            labelClassName="truncate text-lg font-medium tracking-tight text-(--foreground)"
-          />
-        }
-        isGuestConfirmed={s.isGuestConfirmed}
-        workspace={workspace}
-        displayName={s.displayName}
-        mobileAccountOpen={s.mobileAccountOpen}
-        onMobileAccountOpenChange={s.setMobileAccountOpen}
-        accountHeader={mobileAccountHeader}
-        accountMenu={mobileAccountMenu}
-        userAvatar={userAvatar}
-        accountRef={s.mobileAccountRef}
-        onOpenMenu={() => {
-          s.setMobileView('nav')
-          s.setMobileMenuOpen(true)
-        }}
-        onCloseMenu={s.closeMobileDrawer}
-        onSignIn={() => s.requireAuth('send')}
-      />
-
       {!classicLayout || !s.hideTemporaryChatChrome ? (
         <SelectedSidebar
           {...sidebarProps}
@@ -377,23 +309,16 @@ export default function AppSidebar({
         </SelectedSidebar>
       ) : null}
 
-        <MobileDrawer open={s.mobileMenuOpen} hidden={s.hideTemporaryChatChrome} onClose={s.closeMobileDrawer}
-          className={mobileSidebarProps.drawerClassName}>
-          <SelectedSidebar
-            {...sidebarProps}
-            collapsed={false}
-            inlineMore
-            publishSubviews={false}
-            onCollapsedChange={(collapsed) => { if (collapsed) s.closeMobileDrawer() }}
-            items={mobileSidebarProps.items}
-            footerItems={mobileSidebarProps.footerItems}
-            onSearch={() => { s.closeMobileDrawer(); s.openGlobalSearch(null) }}
-            account={mobileAccountSlot}
-            className="mobile-sidebar-layout h-full w-full bg-transparent"
-          >
-            {panelChildren}
-          </SelectedSidebar>
-        </MobileDrawer>
+      {s.hideTemporaryChatChrome ? null : <NavigationFallbackButton />}
+      <MobileDrawer open={s.mobileMenuOpen} hidden={s.hideTemporaryChatChrome} onClose={s.closeMobileDrawer}>
+        <TabbedSidebar
+          {...sidebarProps}
+          onSearch={() => { s.closeMobileDrawer(); s.openGlobalSearch(null) }}
+          account={mobileAccountSlot}
+        >
+          {panelChildren}
+        </TabbedSidebar>
+      </MobileDrawer>
 
       <BugReportDialog open={bugReportOpen} onOpenChange={setBugReportOpen} />
       <GlobalSearchDialog

@@ -4,7 +4,7 @@ import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
-import { TOUR_NAVIGATION_EVENT } from './tour-navigation'
+import { NAVIGATION_EVENT } from './tour-navigation'
 import { MessageSquare } from 'lucide-react'
 import { useConvex } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
@@ -40,7 +40,6 @@ import {
   chatScopeForView,
   isSidebarNavItemActive,
   PANEL_KIND_TITLES,
-  resolveMobileNavItems,
   resolveNavItemDestination,
   resolveResourceAction,
   scopePanelAction,
@@ -150,7 +149,6 @@ function useSidebarNavInteractions(args: {
   sidebarCollapsed: boolean
   setSidebarCollapsed: (next: boolean) => void
   automationsEnabled: boolean
-  setMobileView: Dispatch<SetStateAction<'nav' | 'panel'>>
   closeMobileDrawer: () => void
 }) {
   const {
@@ -173,7 +171,6 @@ function useSidebarNavInteractions(args: {
     sidebarCollapsed,
     setSidebarCollapsed,
     automationsEnabled,
-    setMobileView,
     closeMobileDrawer,
   } = args
 
@@ -223,7 +220,6 @@ function useSidebarNavInteractions(args: {
     router,
     setPendingNav,
     automationsEnabled,
-    openPanel: () => setMobileView('panel'),
     closeDrawer: closeMobileDrawer,
   })
   const beginSecondaryNavigation = (id: string) => {
@@ -270,7 +266,6 @@ function useSidebarPanelChrome(args: {
   primaryNavActionByItemId: ReturnType<typeof useSidebarActions>['primaryNavActionByItemId']
   isGuestConfirmed: boolean
   cumulativeChatUnread: number
-  automationsEnabled: boolean
   setPendingNav: Dispatch<SetStateAction<{ href: string; fromPath: string } | null>>
 }) {
   const {
@@ -301,7 +296,6 @@ function useSidebarPanelChrome(args: {
     primaryNavActionByItemId,
     isGuestConfirmed,
     cumulativeChatUnread,
-    automationsEnabled,
     setPendingNav,
   } = args
 
@@ -423,12 +417,6 @@ function useSidebarPanelChrome(args: {
     onSelectItem: onSelectNavItem,
   })
   const railFooterItems: PrimaryRailItem[] = []
-  const mobileNavItems = resolveMobileNavItems(navItems, {
-    effectivePendingHref,
-    cumulativeChatUnread,
-    automationsEnabled,
-    isActive: isNavItemActive,
-  })
 
   return {
     contextualAction,
@@ -445,7 +433,6 @@ function useSidebarPanelChrome(args: {
 
     railItems,
     railFooterItems,
-    mobileNavItems,
   }
 }
 
@@ -480,8 +467,6 @@ function useSidebarDerivedPanels(args: {
   setPendingNav: Dispatch<SetStateAction<{ href: string; fromPath: string } | null>>
   setPendingSecondaryNav: Dispatch<SetStateAction<{ id: string; fromRouteKey: string } | null>>
   setMobileMenuOpen: Dispatch<SetStateAction<boolean>>
-  setMobileView: Dispatch<SetStateAction<'nav' | 'panel'>>
-  setMobileAccountOpen: Dispatch<SetStateAction<boolean>>
   setAccountMenuOpen: Dispatch<SetStateAction<boolean>>
   mobileMenuOpen: boolean
 }) {
@@ -516,8 +501,6 @@ function useSidebarDerivedPanels(args: {
     setPendingNav,
     setPendingSecondaryNav,
     setMobileMenuOpen,
-    setMobileView,
-    setMobileAccountOpen,
     setAccountMenuOpen,
     mobileMenuOpen,
   } = args
@@ -544,12 +527,9 @@ function useSidebarDerivedPanels(args: {
 
   const closeMobileDrawer = () => {
     setMobileMenuOpen(false)
-    setMobileView('nav')
   }
   const closeOverlayMenus = () => {
     setMobileMenuOpen(false)
-    setMobileView('nav')
-    setMobileAccountOpen(false)
     setAccountMenuOpen(false)
   }
 
@@ -630,7 +610,6 @@ function useSidebarDerivedPanels(args: {
     sidebarCollapsed,
     setSidebarCollapsed,
     automationsEnabled,
-    setMobileView,
     closeMobileDrawer,
   })
   const shouldLoadCollaborationUnread = Boolean(user) && Boolean(activeWorkspaceId)
@@ -648,7 +627,6 @@ function useSidebarDerivedPanels(args: {
 
     railItems,
     railFooterItems,
-    mobileNavItems,
   } = useSidebarPanelChrome({
     routeState,
     pathname,
@@ -677,7 +655,6 @@ function useSidebarDerivedPanels(args: {
     primaryNavActionByItemId,
     isGuestConfirmed,
     cumulativeChatUnread,
-    automationsEnabled,
     setPendingNav,
   })
 
@@ -706,7 +683,6 @@ function useSidebarDerivedPanels(args: {
     panelSectionActions,
     panelSearch,
 
-    mobileNavItems,
     railItems,
     railFooterItems,
     closeMobileDrawer,
@@ -765,16 +741,13 @@ export function useAppSidebarState({
   const [pendingSecondaryNav, setPendingSecondaryNav] = useState<{ id: string; fromRouteKey: string } | null>(null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [mobileView, setMobileView] = useState<'nav' | 'panel'>('nav')
   useEffect(() => {
-    const onTourNavigation = (event: Event) => {
-      setMobileView('nav')
+    const onNavigation = (event: Event) => {
       setMobileMenuOpen((event as CustomEvent<{ open: boolean }>).detail.open)
     }
-    window.addEventListener(TOUR_NAVIGATION_EVENT, onTourNavigation)
-    return () => window.removeEventListener(TOUR_NAVIGATION_EVENT, onTourNavigation)
+    window.addEventListener(NAVIGATION_EVENT, onNavigation)
+    return () => window.removeEventListener(NAVIGATION_EVENT, onNavigation)
   }, [])
-  const [mobileAccountOpen, setMobileAccountOpen] = useState(false)
   const storedSidebarCollapsed = useSyncExternalStore(
     subscribeToSidebarCollapsed,
     getSidebarCollapsedSnapshot,
@@ -789,7 +762,6 @@ export function useAppSidebarState({
   }, [])
   const menuRef = useRef<HTMLDivElement>(null)
   const mobileMenuRef = useRef<HTMLDivElement>(null)
-  const mobileAccountRef = useRef<HTMLDivElement>(null)
   const { sidebarActions, primaryNavActionByItemId } = useSidebarActions({
     appShell,
     allows,
@@ -816,7 +788,6 @@ export function useAppSidebarState({
     panelSectionActions,
     panelSearch,
 
-    mobileNavItems,
     railItems,
     railFooterItems,
     closeMobileDrawer,
@@ -852,8 +823,6 @@ export function useAppSidebarState({
     setPendingNav,
     setPendingSecondaryNav,
     setMobileMenuOpen,
-    setMobileView,
-    setMobileAccountOpen,
     setAccountMenuOpen,
     mobileMenuOpen,
   })
@@ -877,13 +846,8 @@ export function useAppSidebarState({
     setAccountMenuOpen,
     mobileMenuOpen,
     setMobileMenuOpen,
-    mobileView,
-    setMobileView,
-    mobileAccountOpen,
-    setMobileAccountOpen,
     menuRef,
     mobileMenuRef,
-    mobileAccountRef,
     sidebarCollapsed,
     setSidebarCollapsed,
     hideTemporaryChatChrome,
@@ -901,7 +865,6 @@ export function useAppSidebarState({
     panelSectionActions,
     panelSearch,
 
-    mobileNavItems,
     railItems,
     railFooterItems,
     closeMobileDrawer,

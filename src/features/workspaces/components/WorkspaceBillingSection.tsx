@@ -183,7 +183,7 @@ function WorkspaceBillingLoaded({
   return (
     <div data-testid="workspace-billing" className="space-y-4 p-5">
       {summary.storage ? (
-        <dl className="flex items-center justify-between gap-4 rounded-xl border border-(--border) px-4 py-3 text-sm">
+        <dl className="flex items-center justify-between gap-4 rounded-[18px] bg-(--soft-group) px-4 py-3 text-sm">
           <div className="flex w-full items-center justify-between gap-4">
             <dt className="font-medium text-(--foreground)">Storage</dt>
             <dd className="text-(--muted)">{formatBytes(summary.storage.usedBytes)} of {formatBytes(summary.storage.limitBytes)}</dd>
@@ -230,7 +230,7 @@ function WalletSetupCard({
   onPreviewTestPlan?: () => void
 }) {
   return (
-    <div className="rounded-xl border border-(--border) p-5">
+    <div className="rounded-[18px] bg-(--soft-group) p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-medium text-(--foreground)">Free</p>
@@ -376,7 +376,7 @@ function WalletCreditsCard({ summary }: { summary: WorkspaceBillingSummaryRespon
   // Top-ups extend the bar past the monthly allowance; the tick marks where the allowance ends.
   const allowanceEnd = allowance > 0 && allowance < total ? percentOf(allowance, total) : null
   return (
-    <div className="rounded-xl border border-(--border) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <div className="flex items-baseline justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-(--foreground)">Workspace credits</p>
@@ -407,7 +407,7 @@ function WalletCreditsCard({ summary }: { summary: WorkspaceBillingSummaryRespon
 function WalletSubscriptionCard({ summary }: { summary: WorkspaceBillingSummaryResponse }) {
   const tier = summary.subscription.planTier ?? 'personal'
   return (
-    <div className="rounded-xl border border-(--border) p-4">
+    <div className="rounded-[18px] bg-(--soft-group) p-4">
       <p className="text-sm font-medium text-(--foreground)">{summary.subscription.planKind === 'paid' ? `${PLAN_TIER_COPY[tier].name} · $${summary.subscription.planAmountCents / 100}/month` : 'No plan'}</p>
       <p className="mt-1 text-xs leading-5 text-(--muted)">{summary.subscription.planKind === 'paid' ? PLAN_TIER_COPY[tier].description : 'Top-up credit only. Choose a plan for monthly credit.'}</p>
       {summary.subscription.billedBy === 'app_store' ? <p className="mt-2 text-xs leading-5 text-(--muted)">Bought on iPhone and billed by Apple. Change or cancel it on the iPhone in Settings, under your Apple Account’s Subscriptions.</p> : null}
@@ -502,7 +502,7 @@ function WorkspaceChangePlanDialog({
 }
 
 function BillingActionCard({ children, description, title }: { children: ReactNode; description: string; title: string }) {
-  return <div className="rounded-xl border border-(--border) p-4"><p className="text-sm font-medium text-(--foreground)">{title}</p><p className="mt-1 min-h-10 text-xs leading-5 text-(--muted)">{description}</p><div className="mt-4 flex items-center gap-2">{children}</div></div>
+  return <div className="rounded-[18px] bg-(--soft-group) p-4"><p className="text-sm font-medium text-(--foreground)">{title}</p><p className="mt-1 min-h-10 text-xs leading-5 text-(--muted)">{description}</p><div className="mt-4 flex items-center gap-2">{children}</div></div>
 }
 
 function percentOf(part: number, whole: number): number {

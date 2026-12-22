@@ -76,7 +76,7 @@ export function PlainScreen() {
   return (
     <div className="h-[620px] bg-(--background)">
       <AppScreenShell
-        header={<AppScreenHeader title="Projects" subtitle="All workspaces" />}
+        header={<AppScreenHeader title="Projects" metadata="All workspaces" />}
       >
         <AppScreenBody maxWidth="lg">
           <SampleBody />
@@ -93,7 +93,7 @@ export function HeaderActions() {
         header={
           <AppScreenHeader
             title="Files"
-            subtitle="Knowledge base"
+            metadata="Knowledge base"
             search={
               <div className="hidden w-60 sm:block">
                 <Input aria-label="Search files" placeholder="Search files" />
@@ -131,7 +131,7 @@ export function RightPanelOpen() {
         header={
           <AppScreenHeader
             title="Finance"
-            subtitle="Portfolio"
+            metadata="Portfolio"
             leading={<BarChart3 size={17} strokeWidth={1.8} />}
             actions={
               <>
@@ -168,7 +168,7 @@ export function MobileLayout() {
           header={
             <AppScreenHeader
               title="Automations"
-              subtitle="Runs"
+              metadata="Runs"
               actions={
                 <>
                   <IconButton aria-label="Search" size="sm">

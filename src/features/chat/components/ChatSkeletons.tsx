@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SegmentedControl, Textarea } from '@overlay/ui/primitives'
 import { unstyledTextarea } from '@overlay/ui/control-reset'
 import { ContextSidebarToggle } from '@/components/layout/AppBreadcrumbProvider'
-import { FLOATING_BUTTON, FloatingBar } from '@/components/layout/FloatingBar'
+import { FloatingBar } from '@/components/layout/FloatingBar'
 import { peekEarlyComposerDraft, setEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { RouteSkeletonHeader, SkeletonBlock } from '@/app/app/_components/AppRouteSkeletons'
 import { ChatMessageListPlaceholder } from './ChatMessageListSkeleton'
@@ -52,15 +52,15 @@ function EarlyComposerInput() {
 function ComposerSkeleton({ disclaimer }: { disclaimer: boolean }) {
   return (
     <div className="shrink-0 px-3 pb-3 sm:px-4 sm:pb-4">
-      <div className="mx-auto w-full min-w-0 max-w-4xl">
-        <div className="rounded-2xl border border-(--border) bg-(--surface-elevated) p-2.5 sm:p-3">
+      <div className="composer-dock mx-auto w-full min-w-0 max-w-4xl">
+        <div className="prompt-input rounded-[22px] border p-2.5 sm:p-3">
           <EarlyComposerInput />
           <div className="mt-2 flex min-h-9 items-center gap-1.5">
             <div className="flex size-9 items-center justify-center"><SkeletonBlock className="size-4" /></div>
             <div className="flex size-9 items-center justify-center"><SkeletonBlock className="size-4" /></div>
             <div className="flex-1" />
             <SkeletonBlock className="mx-2.5 h-3 w-20" />
-            <div className="ui-skeleton-line size-9 shrink-0 rounded-lg" />
+            <div className="ui-skeleton-line size-9 shrink-0 rounded-full" />
           </div>
         </div>
         {disclaimer ? (
@@ -116,14 +116,14 @@ export function RoomMessageRowsSkeleton() {
 
 /** DM and channel routes: header, bottom-anchored transcript rows and the composer. */
 export function ConversationRouteSkeleton() {
-  return <TranscriptRouteSkeleton label="Loading conversation" header={<RouteSkeletonHeader />} />
+  return <TranscriptRouteSkeleton label="Loading conversation" header={<RouteSkeletonHeader float />} />
 }
 
 /** Agent thread routes: the same rows under the floating agent pill. */
 export function AgentThreadRouteSkeleton({ label = 'Loading conversation' }: { label?: string }) {
   return (
     <TranscriptRouteSkeleton label={label} header={(
-      <FloatingBar left={<ContextSidebarToggle className={FLOATING_BUTTON} />}>
+      <FloatingBar left={<ContextSidebarToggle />}>
         <div aria-hidden className="floating-glass flex h-10 w-36 items-center gap-2 rounded-full pl-2 pr-4">
           <div className="ui-skeleton-line size-[26px] shrink-0 rounded-full" />
           <SkeletonBlock className="h-3 flex-1" />

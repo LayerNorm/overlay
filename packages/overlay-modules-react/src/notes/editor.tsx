@@ -147,7 +147,6 @@ export interface CanonicalNotebookEditorProps {
   hideSidebar?: boolean
   showNotesSidebar?: boolean
   hideBackButton?: boolean
-  compactHeader?: boolean
   selectionPending?: boolean
   headerLeading?: ReactNode
   projectName?: string
@@ -589,7 +588,6 @@ function NotebookHeaderBlock({
   renderHeader,
   activeNote,
   resolvingRequestedNote,
-  compactHeader,
   title,
   projectName,
   isDirty,
@@ -611,7 +609,6 @@ function NotebookHeaderBlock({
   renderHeader: CanonicalNotebookEditorProps['renderHeader']
   activeNote: ReturnType<typeof useEditorLifecycle>['activeNote']
   resolvingRequestedNote: boolean
-  compactHeader: CanonicalNotebookEditorProps['compactHeader']
   title: string
   projectName: CanonicalNotebookEditorProps['projectName']
   isDirty: boolean
@@ -647,7 +644,6 @@ function NotebookHeaderBlock({
     <NotebookHeader
       activeNote={activeNote}
       loading={resolvingRequestedNote}
-      compact={compactHeader}
       title={title}
       projectName={projectName}
       isDirty={isDirty}
@@ -680,7 +676,6 @@ export function CanonicalNotebookEditor({
   hideSidebar,
   showNotesSidebar,
   hideBackButton,
-  compactHeader,
   selectionPending,
   headerLeading,
   projectName,
@@ -821,7 +816,6 @@ export function CanonicalNotebookEditor({
           renderHeader={renderHeader}
           activeNote={activeNote}
           resolvingRequestedNote={resolvingRequestedNote}
-          compactHeader={compactHeader}
           title={title}
           projectName={projectName}
           isDirty={isDirty}

@@ -1,6 +1,6 @@
 'use client'
 
-import { unstyledButton } from '@overlay/ui/control-reset'
+import { unstyledButton, unstyledInput } from '@overlay/ui/control-reset'
 
 import { Suspense, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
@@ -23,7 +23,7 @@ import {
 } from '@overlay/ui/chat'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger, Button, Input } from '@overlay/ui/primitives'
 import { DelayedTooltip } from '@overlay/ui/overlays'
-import { AppBreadcrumbs, AppScreenHeader } from '@overlay/modules-react/shell'
+import { AppScreenHeader } from '@overlay/modules-react/shell'
 import type { ChatModelIndicatorModel } from './ModelIndicators'
 import { ModelQualitiesPanel } from './ModelQualitiesPanel'
 import { ModelProviderLogo, ModelSelector } from './ModelSelector'
@@ -49,16 +49,13 @@ function TemporaryChatButton({
       side="bottom"
     >
       <Button variant="ghost"
+        size="icon"
         type="button"
         aria-pressed={active}
         aria-label={active ? 'Disable temporary chat' : 'Enable temporary chat'}
         disabled={disabled}
         onClick={onClick}
-        className={unstyledButton(`flex h-8 min-h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-[background-color,border-color,box-shadow,color] duration-300 ${
-          active
-            ? 'temporary-chat-inverse-surface border-dashed border-(--temporary-chat-border) shadow-xs'
-            : 'border-transparent bg-transparent text-(--muted) hover:bg-(--surface-subtle) hover:text-(--foreground)'
-        } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`)}
+        className={active ? 'temporary-chat-inverse-surface border-dashed border-(--temporary-chat-border)' : undefined}
       >
         <span
           aria-hidden
@@ -157,80 +154,29 @@ export interface ChatExperienceHeaderProps {
   onReasoningChange?: (level: ReasoningLevel | undefined) => void
 }
 
-function HeaderTitleSection({
-  activeChatId,
-  editingChatId,
-  editingChatTitle,
-  onEditingChatTitleChange,
-  onCommitChatRename,
-  onCancelChatRename,
-  headerTitleInputRef,
-  titleLabel,
-  onBeginHeaderChatRename,
-  showRenameButton,
-  projectName,
-}: Pick<ChatExperienceHeaderProps,
-  | 'activeChatId'
-  | 'editingChatId'
-  | 'editingChatTitle'
-  | 'onEditingChatTitleChange'
-  | 'onCommitChatRename'
-  | 'onCancelChatRename'
-  | 'headerTitleInputRef'
-  | 'titleLabel'
-  | 'onBeginHeaderChatRename'
-  | 'showRenameButton'
-  | 'projectName'
->) {
+/** The chat's name. While renaming, the pill holds a field in its place. */
+function ChatTitle(props: ChatExperienceHeaderProps) {
+  const { activeChatId, headerTitleInputRef } = props
+  if (!activeChatId || props.editingChatId !== activeChatId) return props.titleLabel
   return (
-    <div
-      className={`group/header-title min-w-0 items-center gap-2 md:min-w-0 md:flex-1 ${
-        activeChatId && editingChatId === activeChatId
-          ? 'flex w-full'
-          : 'flex w-full md:w-auto'
-      }`}
-    >
-      {activeChatId && editingChatId === activeChatId ? (
-        <Input
-          ref={headerTitleInputRef}
-          aria-label="Conversation title"
-          className="h-8 min-w-0 flex-1 font-medium md:max-w-[min(100%,20rem)] lg:max-w-[24rem]"
-          value={editingChatTitle}
-          onChange={(e) => onEditingChatTitleChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              void onCommitChatRename(activeChatId)
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              onCancelChatRename()
-            }
-          }}
-          onBlur={() => void onCommitChatRename(activeChatId)}
-        />
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          <AppBreadcrumbs title={titleLabel} />
-          {showRenameButton ? (
-            <Button variant="ghost"
-              type="button"
-              onClick={onBeginHeaderChatRename}
-              className={unstyledButton(`shrink-0 rounded-sm p-1 text-(--muted) opacity-0 transition-opacity hover:bg-(--border) hover:text-(--foreground) group-hover/header-title:opacity-100 focus-visible:opacity-100`)}
-              aria-label="Rename chat"
-            >
-              <Pencil size={14} />
-            </Button>
-          ) : null}
-        </div>
-      )}
-      {projectName ? (
-        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-(--border) bg-(--surface-subtle) px-2 py-0.5 text-[10px] text-(--muted)">
-          <FolderOpen size={9} />
-          <span className="max-w-24 truncate sm:max-w-none">{projectName}</span>
-        </span>
-      ) : null}
-    </div>
+    <Input
+      ref={headerTitleInputRef}
+      aria-label="Conversation title"
+      className={unstyledInput('h-8 w-56 max-w-full min-w-0 bg-transparent font-medium text-(--foreground) outline-hidden')}
+      value={props.editingChatTitle}
+      onChange={(e) => props.onEditingChatTitleChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          void props.onCommitChatRename(activeChatId)
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          props.onCancelChatRename()
+        }
+      }}
+      onBlur={() => void props.onCommitChatRename(activeChatId)}
+    />
   )
 }
 
@@ -789,62 +735,26 @@ export function ChatModelControls({
   )
 }
 
-function ChatHeaderControls(props: ChatExperienceHeaderProps) {
-  const {
-    appMode,
-    isTemporaryChat,
-    isActiveLoading,
-    onTemporaryChatToggle,
-    renderExportMenu,
-  } = props
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-2 md:w-auto md:min-w-0 md:shrink-0 md:flex-row md:items-center md:justify-end md:gap-2">
-      <div className="flex w-full min-w-0 items-center justify-between gap-2 md:contents">
-        {props.modelControlsInComposer ? null : <ChatModelControls {...props} />}
-        <div className="flex shrink-0 items-center gap-1.5 md:hidden">
-          {appMode === 'chat' ? (
-            <TemporaryChatButton
-              active={isTemporaryChat}
-              disabled={isActiveLoading}
-              onClick={onTemporaryChatToggle}
-            />
-          ) : null}
-          {renderExportMenu()}
-        </div>
-      </div>
-      <div className="hidden shrink-0 items-center gap-1.5 md:flex">
-        {appMode === 'chat' ? (
-          <TemporaryChatButton
-            active={isTemporaryChat}
-            disabled={isActiveLoading}
-            onClick={onTemporaryChatToggle}
-          />
-        ) : null}
-        {renderExportMenu()}
-      </div>
-    </div>
-  )
-}
-
 export function ChatExperienceHeader(props: ChatExperienceHeaderProps) {
-  const { hideHeader = false } = props
+  const { hideHeader = false, activeChatId } = props
+  const renaming = Boolean(activeChatId && props.editingChatId === activeChatId)
   return (
-    <AppScreenHeader className={`px-3 py-2.5 md:flex-row md:items-center md:justify-between md:gap-3 md:overflow-visible md:px-4 md:py-0 ${hideHeader ? 'hidden' : ''}`}>
-      <HeaderTitleSection
-        activeChatId={props.activeChatId}
-        editingChatId={props.editingChatId}
-        editingChatTitle={props.editingChatTitle}
-        onEditingChatTitleChange={props.onEditingChatTitleChange}
-        onCommitChatRename={props.onCommitChatRename}
-        onCancelChatRename={props.onCancelChatRename}
-        headerTitleInputRef={props.headerTitleInputRef}
-        titleLabel={props.titleLabel}
-        onBeginHeaderChatRename={props.onBeginHeaderChatRename}
-        showRenameButton={props.showRenameButton}
-        projectName={props.projectName}
-      />
-
-      <ChatHeaderControls {...props} />
-    </AppScreenHeader>
+    <AppScreenHeader
+      className={hideHeader ? 'hidden' : undefined}
+      title={<ChatTitle {...props} />}
+      metadata={props.projectName ? <span className="flex items-center gap-1 text-xs"><FolderOpen size={11} aria-hidden />{props.projectName}</span> : undefined}
+      actions={(
+        <>
+          {props.modelControlsInComposer ? null : <ChatModelControls {...props} />}
+          {props.showRenameButton && !renaming ? (
+            <Button variant="ghost" size="icon" type="button" onClick={props.onBeginHeaderChatRename} aria-label="Rename chat" title="Rename chat" className="max-md:hidden"><Pencil size={15} /></Button>
+          ) : null}
+          {props.appMode === 'chat' ? (
+            <TemporaryChatButton active={props.isTemporaryChat} disabled={props.isActiveLoading} onClick={props.onTemporaryChatToggle} />
+          ) : null}
+          {props.renderExportMenu()}
+        </>
+      )}
+    />
   )
 }

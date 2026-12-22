@@ -562,7 +562,6 @@ export function RoomTranscript({
   footer,
   hideScrollbar,
   guided,
-  floatingHeader,
   earlier,
 }: {
   transcript: ReturnType<typeof useRoomTranscript>
@@ -578,7 +577,6 @@ export function RoomTranscript({
   /** Guided onboarding: plain messages without action toolbars. */
   guided?: boolean
   /** The header floats over the list, which starts below it. */
-  floatingHeader?: boolean
   /** What was said before this thread moved here, shown above its first message (private-threads.md). */
   earlier?: ReactNode
 }) {
@@ -613,7 +611,7 @@ export function RoomTranscript({
       <div
         ref={listRef}
         onScroll={onScroll}
-        className={`h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-4 sm:py-4 ${floatingHeader ? FLOATING_BAR_INSET : ''} ${hideScrollbar ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''}`}
+        className={`h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-4 sm:py-4 ${FLOATING_BAR_INSET} ${hideScrollbar ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''}`}
       >
         <NearbyRows scrollerRef={listRef}>
         <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 && !earlier ? 'justify-center' : 'justify-end'}`}>

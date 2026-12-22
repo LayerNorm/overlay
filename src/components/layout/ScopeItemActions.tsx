@@ -7,6 +7,7 @@ import type { ScopedResourceKind } from '@overlay/app-core'
 import { useScopeItemActions, type ScopedItem } from '@/hooks/use-scope-item-actions'
 import type { ResourceKind } from '@/shared/workspaces/resource-scope'
 import { announceArchived } from '@/shared/app/archive-toast'
+import { SettingsGroup, SettingsRow } from './SettingsList'
 import { MoveToWorkspaceDialog } from './MoveToWorkspaceDialog'
 
 export type ScopeChange =
@@ -23,7 +24,8 @@ const TEXT_BUTTON =
  * Move to Workspace (one-way, after a confirmation), Archive, and Restore for one item. Only what the person may do is shown (the server
  * enforces the same rules), so it renders nothing when there is nothing to offer.
  *
- * `icons` is for hover rows; `header` is for side-panel headers; `buttons` is for dialogs and detail panes.
+ * `icons` is for hover rows; `header` is for side-panel headers; `buttons` is for dialogs and detail panes;
+ * `rows` is a group of its own at the end of a grouped panel.
  */
 export function ScopeItemActions({
   kind,
@@ -36,7 +38,7 @@ export function ScopeItemActions({
   kind: ResourceKind
   resource: ScopedResourceKind
   item: ScopedItem
-  variant?: 'icons' | 'header' | 'buttons'
+  variant?: 'icons' | 'header' | 'buttons' | 'rows'
   /** The item's name, for the "Archived" note; read from the item's `name` or `title` when omitted. */
   label?: string
   onChanged?: (change: ScopeChange) => void
@@ -89,6 +91,16 @@ export function ScopeItemActions({
     />
   ) : null
 
+  if (variant === 'rows') {
+    return (
+      <SettingsGroup>
+        {items.map(({ key, label, icon, onClick }) => (
+          <SettingsRow key={key} icon={icon} label={key === 'archive' ? <span className="text-red-600 dark:text-red-400">{label}</span> : label} disabled={busy} onClick={onClick} />
+        ))}
+        {confirm}
+      </SettingsGroup>
+    )
+  }
   if (variant === 'buttons') {
     return (
       <div className="flex flex-wrap items-center gap-2">

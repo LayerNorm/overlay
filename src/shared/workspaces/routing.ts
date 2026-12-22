@@ -238,10 +238,16 @@ export function workspaceRouteTargetKey(target: WorkspaceRouteTarget | null): st
   return target ? `${target.kind}:${target.value}` : null
 }
 
+/**
+ * Whether the address names a workspace that still has to be looked up. The one already open never does: chat rewrites
+ * `/app/chat` to an address with its ID, and waiting there remounted the page and turned a temporary chat back off.
+ */
 export function isWorkspaceRouteTargetPending(
   target: WorkspaceRouteTarget | null,
   resolvedTargetKey: string | null,
+  activeWorkspaceId: string | null,
 ): boolean {
+  if (target?.kind === 'id' && target.value === activeWorkspaceId) return false
   const key = workspaceRouteTargetKey(target)
   return key !== null && key !== resolvedTargetKey
 }

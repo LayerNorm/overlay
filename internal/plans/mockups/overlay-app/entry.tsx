@@ -43,6 +43,7 @@ async function main() {
     { RouteOutlet },
     { DEFAULT_OVERLAY_CAPABILITIES },
     { NeedsYouHost },
+    { SettingsDialogHost },
   ] = await Promise.all([
     import('@/components/providers/AppClientProviders'),
     import('@/components/desktop/DesktopProvider'),
@@ -63,6 +64,7 @@ async function main() {
     import('./routes'),
     import('@overlay/app-core'),
     import('@/features/attention/NeedsYouHost'),
+    import('@/app/_components/settings/SettingsDialog'),
   ])
 
   const capabilities = {
@@ -86,6 +88,7 @@ async function main() {
                   <CollaborationRealtimeProvider>
                     <AuthorizationProvider authorization={authorization}>
                       <NeedsYouHost />
+                      <SettingsDialogHost />
                       <GuestGateProvider suppressPrompts>
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={null}>

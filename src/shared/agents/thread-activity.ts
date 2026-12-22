@@ -51,16 +51,25 @@ function unreviewed(
 }
 
 export const THREAD_ACTIVITY_LABELS: Record<ThreadActivityStatus, string> = {
-  idle: 'New thread', working: 'Working', needs_input: 'Needs you', ready: 'Ready to review',
+  idle: 'New thread', working: 'Working', needs_input: 'Needs your answer', ready: 'Finished, ready to read',
   completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled',
 }
 
+/** What to look at first: an answer someone waits for, then a failure, then a result to read, then work under way. */
+const ACTIVITY_PRIORITY = [
+  { status: 'needs_input', label: 'needs your answer' },
+  { status: 'failed', label: 'failed' },
+  { status: 'ready', label: 'finished' },
+  { status: 'working', label: 'working' },
+] as const
+
 export function summarizeThreadActivity(activity: readonly ThreadActivity[]) {
-  const count = (status: ThreadActivityStatus) => activity.filter(item => item.status === status).length
-  return [
-    { status: 'working', count: count('working'), label: 'working' },
-    { status: 'ready', count: count('ready'), label: 'ready' },
-    { status: 'needs_input', count: count('needs_input'), label: 'needs you' },
-    { status: 'failed', count: count('failed'), label: 'failed' },
-  ].filter(item => item.count > 0)
+  return ACTIVITY_PRIORITY
+    .map(({ status, label }) => ({ status, label, count: activity.filter(item => item.status === status).length }))
+    .filter(item => item.count > 0)
+}
+
+/** The one status an agent's badge shows, or null when nothing is going on. */
+export function leadingThreadActivity(activity: readonly ThreadActivity[]) {
+  return summarizeThreadActivity(activity)[0] ?? null
 }

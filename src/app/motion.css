@@ -1,0 +1,27 @@
+/*
+ * One curve and three speeds for the whole app.
+ *   --motion-press  140ms  press, hover and colour
+ *   --motion-move   280ms  menus, panels, selection and screens
+ *   --motion-travel 420ms  rows changing place, status changes and opening
+ * Search opens instantly, so it uses none of these.
+ */
+:root {
+  --motion-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-press: 140ms;
+  --motion-move: 280ms;
+  --motion-travel: 420ms;
+
+  /* The shared primitives in @overlay/ui read these. */
+  --overlay-ease: var(--motion-ease);
+  --overlay-duration-fast: var(--motion-press);
+  --overlay-duration: var(--motion-move);
+  --overlay-duration-panel: var(--motion-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press: 1ms;
+    --motion-move: 1ms;
+    --motion-travel: 1ms;
+  }
+}

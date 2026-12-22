@@ -45,7 +45,7 @@ test('reviewing a failed or cancelled thread settles it like a completed one', (
 test('agent summaries count actionable states and omit idle or reviewed threads', () => {
   const statuses: ThreadActivityStatus[] = ['working', 'working', 'ready', 'needs_input', 'completed', 'idle', 'cancelled']
   assert.deepEqual(summarizeThreadActivity(statuses.map((status, i) => ({ conversationId: String(i), status })))
-    .map(item => `${item.count} ${item.label}`), ['2 working', '1 ready', '1 needs you'])
+    .map(item => `${item.count} ${item.label}`), ['1 needs your answer', '1 finished', '2 working'])
   assert.deepEqual(summarizeThreadActivity([]), [])
 })
 

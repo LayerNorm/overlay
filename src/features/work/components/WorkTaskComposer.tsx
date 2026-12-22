@@ -107,8 +107,8 @@ export const WorkTaskComposerForm = forwardRef<WorkTaskComposerHandle, ComposerP
   }
 
   // The same composer box as chat and agent threads: one outlined card, centered at the transcript width.
-  return <div className="shrink-0 px-3 pb-3 sm:px-4 sm:pb-4" data-testid="work-task-composer">
-    <div className="@container/work-composer mx-auto w-full min-w-0 max-w-4xl">
+  return <div className="composer-fade shrink-0 px-3 pb-3 sm:px-4 sm:pb-4" data-testid="work-task-composer">
+    <div className="composer-dock @container/work-composer mx-auto w-full min-w-0 max-w-4xl">
       <PromptInput><PromptInputBody>
         <Textarea ref={input} rows={1} aria-label="Describe a task" placeholder="Describe a task" value={draft.text} disabled={locked} onChange={event => patch({ text: event.target.value })}
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() } }}
@@ -155,8 +155,8 @@ export const WorkTaskComposer = forwardRef<WorkTaskComposerHandle, { disabled?: 
 
 /** The composer as it looks before Work's data loads: the same card and footer, disabled. Used by loading skeletons. */
 export function WorkComposerPlaceholder() {
-  return <div className="shrink-0 px-3 pb-3 sm:px-4 sm:pb-4" aria-hidden>
-    <div className="@container/work-composer mx-auto w-full min-w-0 max-w-4xl">
+  return <div className="composer-fade shrink-0 px-3 pb-3 sm:px-4 sm:pb-4" aria-hidden>
+    <div className="composer-dock @container/work-composer mx-auto w-full min-w-0 max-w-4xl">
       <PromptInput><PromptInputBody>
         <Textarea rows={1} tabIndex={-1} aria-label="Describe a task" placeholder="Describe a task" disabled readOnly
           className={unstyledTextarea('block min-h-11 max-h-40 w-full resize-none overflow-y-auto bg-transparent px-0.5 py-1 text-sm leading-6 text-(--foreground) outline-none placeholder:text-(--muted-light)')} />

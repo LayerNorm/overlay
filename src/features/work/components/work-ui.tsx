@@ -14,36 +14,14 @@ export const STATUS_TEXT: Record<WorkStatus, string> = {
   done: 'text-green-600 dark:text-green-400',
 }
 
-/** The status as a small glyph: the shape says the state before the colour does. */
-export function StatusIcon({ status, size = 16, className = '' }: { status: WorkStatus; size?: number; className?: string }) {
+/** The status as a small glyph: the shape says the state before the colour does. Every status has the same parts, so a change plays (work.css). */
+export function StatusIcon({ status, size = 18, className = '' }: { status: WorkStatus; size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" className={`shrink-0 ${STATUS_TEXT[status]} ${className}`} aria-hidden>
-      {status === 'proposed' ? (
-        <>
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2.2" />
-          <circle cx="8" cy="8" r="2" fill="currentColor" />
-        </>
-      ) : null}
-      {status === 'backlog' ? <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.2 2.2" /> : null}
-      {status === 'todo' ? <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" /> : null}
-      {status === 'progress' ? (
-        <>
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M8 4a4 4 0 0 1 0 8Z" fill="currentColor" />
-        </>
-      ) : null}
-      {status === 'review' ? (
-        <>
-          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M8 4a4 4 0 0 1 0 8a4 4 0 0 1 0-8Z" fill="currentColor" />
-        </>
-      ) : null}
-      {status === 'done' ? (
-        <>
-          <circle cx="8" cy="8" r="7" fill="currentColor" />
-          <path d="m5 8.2 2 2 4-4.2" fill="none" stroke="var(--background)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      ) : null}
+    <svg width={size} height={size} viewBox="0 0 20 20" data-status={status} className={`work-status shrink-0 ${className}`} aria-hidden>
+      <circle className="ring" cx="10" cy="10" r="7.4" />
+      <path className="half" d="M10 5.2a4.8 4.8 0 0 1 0 9.6z" />
+      <circle className="core" cx="10" cy="10" r="8.2" />
+      <path className="tick" d="M6.4 10.4l2.5 2.4 4.7-5.1" />
     </svg>
   )
 }
@@ -116,7 +94,7 @@ const DUE_TONE: Record<ReturnType<typeof dueTone>, string> = {
 
 export function DueLabel({ dueDate, done, today, className = '' }: { dueDate: string | null; done: boolean; today: string; className?: string }) {
   if (!dueDate || done) return null
-  return <span className={`${DUE_TONE[dueTone(dueDate, done, today)]} ${className}`}>{formatWorkDate(dueDate, today)}</span>
+  return <span className={`whitespace-nowrap ${DUE_TONE[dueTone(dueDate, done, today)]} ${className}`}>{formatWorkDate(dueDate, today)}</span>
 }
 
 /** A small label such as "Blocked"; `tone` picks the colour. */
@@ -126,5 +104,5 @@ export function Tag({ children, tone = 'neutral' }: { children: React.ReactNode;
     danger: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
     attention: 'bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400',
   } as const
-  return <span className={`inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] px-1.5 text-[11.5px] ${tones[tone]}`}>{children}</span>
+  return <span className={`inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-[7px] text-[11.5px] font-medium ${tones[tone]}`}>{children}</span>
 }

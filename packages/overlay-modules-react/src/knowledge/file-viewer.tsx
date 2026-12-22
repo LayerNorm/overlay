@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Music, FileQuestion, Download, ExternalLink, FolderSearch, Loader2, FileType } from 'lucide-react'
-import { AppBreadcrumbs, AppScreenBody, AppScreenHeader, AppScreenShell } from '../shell'
+import { AppScreenBody, AppScreenHeader, AppScreenShell } from '../shell'
 import { FileTypeIcon } from '../shared/file-type-icon'
 
 import {
@@ -651,21 +651,17 @@ export function FileViewerPanel({
     <AppScreenShell
       className="overlay-file-viewer-panel flex min-h-0 flex-1 flex-col"
       header={
-        <AppScreenHeader>
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              {headerLeft}
-              <AppBreadcrumbs title={name} />
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {isSaving ? (
-                <span className="flex shrink-0 items-center gap-1 text-xs text-(--muted-light)">Saving...</span>
-              ) : null}
+        <AppScreenHeader
+          leading={headerLeft}
+          title={name}
+          actions={(
+            <>
+              {isSaving ? <span className="shrink-0 text-xs text-(--muted-light)">Saving...</span> : null}
               <ViewerOperationButtons name={name} url={url} operations={operations} />
               {headerRight}
-            </div>
-          </div>
-        </AppScreenHeader>
+            </>
+          )}
+        />
       }
     >
       <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex h-full flex-col">
@@ -746,14 +742,12 @@ export function OutputViewer({
     <AppScreenShell
       className="overlay-output-viewer flex min-h-0 flex-1 flex-col"
       header={(
-        <AppScreenHeader>
-          <div className="flex min-w-0 items-center gap-2">
-            {headerLeft}
-            <FileTypeIcon file={{ name, mimeType, extension: name.split('.').pop() }} size={16} />
-            <AppBreadcrumbs title={name || 'Output'} />
-            <ViewerOperationButtons name={name || 'output'} url={safeDownloadUrl} operations={operations} />
-          </div>
-        </AppScreenHeader>
+        <AppScreenHeader
+          leading={headerLeft}
+          icon={<FileTypeIcon file={{ name, mimeType, extension: name.split('.').pop() }} size={16} />}
+          title={name || 'Output'}
+          actions={<ViewerOperationButtons name={name || 'output'} url={safeDownloadUrl} operations={operations} />}
+        />
       )}
     >
       <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
