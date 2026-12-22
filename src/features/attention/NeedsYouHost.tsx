@@ -4,6 +4,7 @@ import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@overlay/ui/primitives'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { publishNeedsYouCount } from '@/hooks/use-needs-you-count'
 import { needsYouKey } from '@/shared/attention/needs-you'
 import { NeedsYouCard } from './NeedsYouCard'
 import { useNeedsYou } from './use-needs-you'
@@ -32,6 +33,12 @@ export function NeedsYouHost() {
   const floating = Boolean(desktop?.info.capabilities.includes('attention'))
   const panel = desktop?.info.surface === 'panel'
   const announced = useRef<{ workspaceId: string | null; keys: Set<string> } | null>(null)
+
+  const waiting = needs.items.length
+  useEffect(() => {
+    publishNeedsYouCount(waiting)
+    return () => publishNeedsYouCount(0)
+  }, [waiting])
 
   useEffect(() => {
     if (!floating || panel || !desktop || !needs.ready) return

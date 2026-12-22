@@ -8,6 +8,7 @@ import { DelayedTooltip } from '@overlay/ui/overlays'
 import { useShellAdapter } from '../adapter'
 import type { PrimaryRailItem, SecondaryPanelNav } from '../types'
 import { PageSections } from './PageSections'
+import { SelectionGlide } from './SelectionGlide'
 import { SettingsSidebarNav } from './SettingsSidebarNav'
 import { publishPageSubviews } from './pageSubviewStore'
 import { orderSidebarItems } from './CustomizeSidebarDialog'
@@ -155,6 +156,7 @@ export function DoubleSidebar({
             {panelAction ? <DelayedTooltip label={panelAction.label} side="bottom"><Button variant="ghost" size="icon" aria-label={panelAction.label} onClick={panelAction.onClick} className="size-8 text-(--muted)"><Plus size={16} aria-hidden /></Button></DelayedTooltip> : null}
           </div>
           <SidebarContent className="pb-3">
+            <SelectionGlide>
             {settingsNav ? <SettingsSidebarNav nav={settingsNav} collapsed={false} onBack={items.find((item) => item.id === 'settings-close')?.onSelect} settingsGroups={settingsGroups} /> : (
               <>
                 {!groupedResources && scopedNav ? <PanelViews nav={scopedNav} scope={scope} /> : null}
@@ -166,6 +168,7 @@ export function DoubleSidebar({
                 ) : <div className="px-2">{children}</div>}
               </>
             )}
+            </SelectionGlide>
           </SidebarContent>
         </div>
         {resizable && !collapsed ? <PanelResizeHandle edge="right" placement="outside" width={width} onResize={setWidth} onResizingChange={ignoreResizing} livePreview minWidth={220} maxWidth={360} label="Resize contextual sidebar" /> : null}

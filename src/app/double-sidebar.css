@@ -176,20 +176,10 @@
   height: 30px;
   font-size: 13px;
   color: var(--muted);
-  padding-left: 0;
+  padding-left: 52px;
 }
 
-.agent-thread-icon {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  margin-left: 8px;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.agent-thread-tree [data-slot='sidebar-menu-sub-button'][data-active='true'] {
+.agent-thread-tree [data-slot='sidebar-menu-sub-button']:is([data-active='true'], [data-status]) {
   color: var(--foreground);
 }
 
@@ -231,4 +221,141 @@
 .context-sidebar-toggle {
   margin-right: 8px;
   align-self: center;
+}
+
+/* Status signs (ThreadActivityIndicator, AgentStatusBadge) and the dots on the rail's icons. */
+:root {
+  --status-ask: #d97706;
+  --status-ready: #16a34a;
+  --status-failed: #dc2626;
+}
+
+[data-theme='dark'] {
+  --status-ask: #e8a64c;
+  --status-ready: #4ade80;
+  --status-failed: #f87171;
+}
+
+.status-mark {
+  display: grid;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--muted-light);
+  font: 600 10px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-mark[data-status='needs_input'] { background: var(--status-ask); }
+.status-mark[data-status='ready'] { background: var(--status-ready); }
+.status-mark[data-status='failed'] { background: var(--status-failed); }
+
+.status-mark[data-status='working'] {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--border);
+  border-top-color: var(--muted);
+  background: none;
+  animation: status-turn 0.9s linear infinite;
+}
+
+@keyframes status-turn { to { transform: rotate(360deg); } }
+
+/* Worn on the top-right corner of an avatar, with a ring in the panel's colour so it reads as separate. */
+.agent-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  border-radius: 9px;
+  background: var(--sidebar-surface, var(--background));
+  box-shadow: 0 0 0 2.5px var(--sidebar-surface, var(--background));
+}
+
+.agent-badge[data-status='working'] { top: 0; right: -2px; }
+.agent-badge[data-shape='droplet'] { top: 1px; right: 0; }
+
+.agent-badge .status-mark[data-status='needs_input'] {
+  width: auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  color: #fff;
+}
+
+[data-theme='dark'] .agent-badge .status-mark[data-status='needs_input'] { color: #1c1917; }
+
+.agent-status-tip[data-slot='tooltip-content'] {
+  max-width: 290px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.06);
+  text-align: left;
+}
+
+/* The tooltip's arrow. */
+.agent-status-tip > span:has(> svg) { display: none; }
+
+.page-dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 2px var(--shell-chrome, var(--sidebar-surface, var(--background)));
+}
+
+.page-dot[data-inline] {
+  position: static;
+  margin: 0 6px 0 auto;
+  box-shadow: none;
+}
+
+.page-dot[data-tone='ask'] { background: var(--status-ask); }
+
+/* One highlight that slides between the rows of a list (SelectionGlide). */
+.selection-glide { position: relative; }
+
+.selection-glide-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--shell-selected, var(--surface-subtle));
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--motion-move) var(--motion-ease), width var(--motion-move) var(--motion-ease), height var(--motion-move) var(--motion-ease), opacity var(--motion-press);
+}
+
+.selection-glide [data-glide-row][data-glide-row] { background: transparent; }
+
+/* Content that grows open and shrinks closed (Fold). */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--motion-move) var(--motion-ease);
+}
+
+.fold > div {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--motion-move);
+}
+
+.fold[data-open='true'] {
+  grid-template-rows: 1fr;
+  @starting-style { grid-template-rows: 0fr; }
+}
+
+.fold[data-open='true'] > div {
+  opacity: 1;
+  @starting-style { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-mark[data-status='working'] { animation: none; }
 }

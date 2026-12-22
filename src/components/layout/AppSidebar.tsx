@@ -17,6 +17,7 @@ import {
   SidebarBrandLink,
 } from './sidebar/AppSidebarChrome'
 import { signOutToHome } from './sidebar/appSidebarNav'
+import { useNeedsYouCount } from '@/hooks/use-needs-you-count'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
@@ -147,7 +148,10 @@ export default function AppSidebar({
   const [bugReportOpen, setBugReportOpen] = useState(false)
   const classicLayout = appSettings?.settings.useSecondarySidebar !== false
   const railExpanded = !classicLayout && !s.sidebarCollapsed
-  const { sidebarCustomization, brandHomeHref } = useSidebarCustomization(s.railItems, classicLayout, s.brandConfig.homeHref)
+  // Agents says when something waits for an answer, even while another page is open.
+  const needsYou = useNeedsYouCount() > 0
+  const railItems = needsYou ? s.railItems.map((item) => (item.id === 'agents' ? { ...item, attention: true } : item)) : s.railItems
+  const { sidebarCustomization, brandHomeHref } = useSidebarCustomization(railItems, classicLayout, s.brandConfig.homeHref)
   const brandLabel = s.brandConfig.shortName ?? s.brandConfig.name
 
   const brandLink = (
@@ -298,7 +302,7 @@ export default function AppSidebar({
   const sectionActions = workSections ? { all: s.panelAction } : s.panelSectionActions
   const mobileSidebarProps = resolveMobileSidebarProps({
     classicLayout,
-    railItems: s.railItems,
+    railItems,
     classicFooterItems: s.railFooterItems,
     unifiedFooterItems: s.railFooterItems,
     closeMobileDrawer: s.closeMobileDrawer,
@@ -309,7 +313,7 @@ export default function AppSidebar({
     railBrand: <SidebarBrandLink href={brandHomeHref} logoSrc={s.brandConfig.logoSrc} logoAlt={s.brandConfig.logoAlt} label={brandLabel} onNavigate={s.closeMobileDrawer} className="flex size-10 items-center justify-center rounded-lg" labelClassName="sr-only" markOnly />,
     title: s.panelTitle,
     themePreset: appSettings?.settings.theme === 'dark' ? appSettings.settings.darkThemePreset : appSettings?.settings.lightThemePreset,
-    items: s.railItems,
+    items: railItems,
     customization: sidebarCustomization,
     footerItems: s.railFooterItems,
     panelKind: s.routeState.panelKind,

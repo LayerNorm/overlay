@@ -51,7 +51,7 @@ export function AgentThreadRows({
   const [limit, setLimit] = useState(AGENT_THREAD_PAGE)
   if (bundle === 'loading') {
     // As many rows as the agent's live activity says it has threads (none when it has none, like the loaded list),
-    // each a 30px thread row: an empty icon slot, then a bar where the title starts.
+    // each a 30px thread row with a bar where the title starts.
     const known = activityOnly ? activity?.filter((item) => hasThreadActivity(item.status)) : activity
     const count = known?.length ?? 0
     const rows = count > AGENT_THREAD_PAGE ? AGENT_THREAD_PAGE + 1 : count
@@ -59,8 +59,7 @@ export function AgentThreadRows({
       <SidebarMenu className="agent-thread-tree mb-2.5" aria-label={`Loading ${agent.name} threads`} aria-busy>
         {Array.from({ length: rows }).map((_, index) => (
           <SidebarMenuSubItem key={index} aria-hidden>
-            <div data-thread-skeleton className="flex h-[30px] items-center gap-[7px] pr-8">
-              <span className="agent-thread-icon" />
+            <div data-thread-skeleton className="flex h-[30px] items-center pl-[52px] pr-8">
               <span className="ui-skeleton-line h-2.5 flex-1 rounded-sm" style={{ maxWidth: TITLE_WIDTHS[index % TITLE_WIDTHS.length] }} />
             </div>
           </SidebarMenuSubItem>
@@ -112,9 +111,9 @@ export function AgentThreadRows({
               onPointerLeave={prefetch.cancel}
               onFocus={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
               onBlur={prefetch.cancel}
-              className={`agent-thread-button min-w-0 flex-1 gap-[7px] pr-1`}
+              data-status={status}
+              className="agent-thread-button min-w-0 flex-1 gap-[7px] pr-1"
             >
-              <span className="agent-thread-icon"><ThreadActivityIndicator status={status} /></span>
               <span className="flex-1 truncate">{thread.title}</span>
               {thread.origin?.platform === 'slack' ? <SlackMark size={11} className="shrink-0 text-(--muted-light)" /> : null}
             </ThreadButton>
@@ -144,6 +143,7 @@ export function AgentThreadRows({
               </DelayedTooltip>
             ) : null}
             <ThreadPullRequests pullRequests={thread.pullRequests} />
+            {status ? <span className="mr-2 flex shrink-0"><ThreadActivityIndicator status={status} /></span> : null}
           </SidebarMenuSubItem>
         )
       })}
@@ -159,19 +159,17 @@ export function AgentThreadRows({
                 else onOpenAutomation(automation.automationId)
               }}
             >
-              <span className="agent-thread-icon"><Workflow size={14} aria-hidden /></span>
               <span className="flex-1 truncate">{automation.name}</span>
               {!automation.enabled ? <span className="text-[10px] text-(--muted-light)">Paused</span> : null}
+              <Workflow size={14} aria-hidden className="text-(--muted-light)" />
             </ThreadButton>
           </SidebarMenuSubItem>
         )
       })}
       {hasMore ? (
         <SidebarMenuSubItem>
-          {/* Laid out like a thread row, with an empty icon slot, so the label lines up with the thread titles. */}
           <ThreadButton onClick={() => setLimit((current) => current + AGENT_THREAD_PAGE)}
             className="agent-thread-button gap-[7px] text-xs text-(--muted-light) hover:text-(--foreground)">
-            <span className="agent-thread-icon" aria-hidden />
             <span className="flex-1 truncate">Load more</span>
           </ThreadButton>
         </SidebarMenuSubItem>

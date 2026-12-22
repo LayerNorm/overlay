@@ -22,6 +22,8 @@ export interface PrimaryRailItem {
   pending?: boolean
   disabled?: boolean
   badgeCount?: number
+  /** Something on this page waits for the person's answer. */
+  attention?: boolean
   href?: string
   title?: string
   dataTour?: string

@@ -2,8 +2,9 @@
 
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-const DURATION_MS = 260
-const EASING = 'cubic-bezier(0.2, 0, 0, 1)'
+// --motion-travel and --motion-ease (src/app/motion.css).
+const DURATION_MS = 420
+const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 /**
  * FLIP-animates direct children of `listRef` marked with `data-agent-row`

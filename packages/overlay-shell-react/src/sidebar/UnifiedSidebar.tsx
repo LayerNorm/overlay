@@ -66,6 +66,12 @@ function SideTooltip({ label, children }: { label?: string; children: ReactNode 
   )
 }
 
+/** A quiet sign on a page's icon: orange when something waits for an answer, gray for unread messages. */
+export function PageDot({ item, inline = false }: { item: Pick<PrimaryRailItem, 'attention' | 'badgeCount'>; inline?: boolean }) {
+  if (!item.attention && !item.badgeCount) return null
+  return <i aria-hidden className="page-dot" data-inline={inline || undefined} data-tone={item.attention ? 'ask' : 'unread'} />
+}
+
 /**
  * One sidebar page. Its tooltip names the page when the rail is collapsed and adds the shortcut when it is not;
  * `tooltip={false}` drops it where the name is already in view, as in the More menu.
@@ -77,6 +83,7 @@ export function NavRow({ item, collapsed, action, tooltip = true }: { item: Prim
     <>
       <Icon aria-hidden className={item.pending ? 'animate-spin' : undefined} />
       {collapsed ? null : <span>{item.label}</span>}
+      {collapsed || !item.badgeCount ? <PageDot item={item} inline={!collapsed} /> : null}
     </>
   )
   const tooltipLabel = tooltip ? (collapsed ? item.label : item.title) : undefined
@@ -85,8 +92,9 @@ export function NavRow({ item, collapsed, action, tooltip = true }: { item: Prim
     size: 'lg' as const,
     'aria-current': item.active ? ('page' as const) : undefined,
     'data-tour': item.dataTour,
-    className: collapsed ? 'justify-center px-0' : '[&>svg]:mx-1',
+    className: collapsed ? 'relative justify-center px-0' : '[&>svg]:mx-1',
   }
+  const name = item.attention ? `${item.label}, needs your answer` : item.label
   return (
     <SidebarMenuItem>
       <SideTooltip label={tooltipLabel}>
@@ -94,7 +102,7 @@ export function NavRow({ item, collapsed, action, tooltip = true }: { item: Prim
         <SidebarMenuButton asChild {...shared}>
           <Link
             href={item.href}
-            aria-label={item.label}
+            aria-label={name}
             onClick={(event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
@@ -105,7 +113,7 @@ export function NavRow({ item, collapsed, action, tooltip = true }: { item: Prim
           </Link>
         </SidebarMenuButton>
       ) : (
-        <SidebarMenuButton {...shared} disabled={item.disabled} aria-label={item.label} onClick={item.onSelect}>
+        <SidebarMenuButton {...shared} disabled={item.disabled} aria-label={name} onClick={item.onSelect}>
           {content}
         </SidebarMenuButton>
       )}

@@ -4,7 +4,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { AgentThreadRows } from './AppSidebarAgentThreads'
-import { AgentActivitySummary } from './sidebar/ThreadActivityIndicator'
+import { AgentStatusBadge, agentStatusText } from './sidebar/ThreadActivityIndicator'
 import { withLocalActivity } from './sidebar/local-thread-activity'
 import type { ThreadActivity, ThreadActivityStatus } from '@/shared/agents/thread-activity'
 
@@ -59,7 +59,6 @@ test('agent threads expose a scoped tree hook without redundant labels or creati
   assert.match(html, /agent-thread-tree/)
   assert.doesNotMatch(html, /data-slot="sidebar-menu-sub"/)
   assert.doesNotMatch(html, /border-l|ml-3\.5|pl-2/)
-  assert.match(html, /\[&amp;&gt;svg\]:mx-1/)
   for (const label of ['Overlay', 'Q4 launch plan', 'Daily digest', 'PR sweep']) assert.match(html, new RegExp(label))
   // Archived threads belong to Settings → Archived.
   assert.doesNotMatch(html, /Old thread/)
@@ -93,32 +92,26 @@ test('threads that are loading show one placeholder per known thread; a failed l
   assert.equal(render('loading', { activity: Array.from({ length: 9 }, (_, i) => status(`t${i}`, 'idle')) }).match(/data-thread-skeleton/g)?.length, 6)
   assert.match(render('error'), /Could not load threads/)
 })
-test('single-line titles have accessible live status icons without status subtitles', () => {
-  for (const [status, label, icon] of [
-    ['working', 'Working', 'data-working-orb="thinking"'],
-    ['ready', 'Ready to review', 'lucide-check'],
-    ['needs_input', 'Needs you', 'lucide-message-circle-question'],
-    ['failed', 'Failed', 'lucide-circle-alert'],
-    ['cancelled', 'Cancelled', 'lucide-square'],
+test('single-line titles have accessible live status signs at the end of the row, without status subtitles', () => {
+  for (const [status, label] of [
+    ['working', 'Working'], ['ready', 'Finished, ready to read'], ['needs_input', 'Needs your answer'],
+    ['failed', 'Failed'], ['cancelled', 'Cancelled'],
   ] as const) {
     const html = render(bundle, { activity: [{ conversationId: 'c_plan', status }] })
     assert.match(html, new RegExp(`aria-label="Q4 launch plan, ${label}"`))
-    assert.match(html, new RegExp(`data-status="${status}"`))
-    assert.match(html, new RegExp(icon))
+    assert.match(html, new RegExp(`>Q4 launch plan<[\\s\\S]*class="status-mark" data-status="${status}"`))
     assert.doesNotMatch(html, new RegExp(`>${label}<`))
-    assert.match(html, /agent-thread-tree/)
   }
 })
 
-test('threads without activity retain alignment without showing a status icon', () => {
+test('threads without activity show no status sign', () => {
   for (const activity of [undefined, [], [{ conversationId: 'c_plan', status: 'idle' as const }],
     // A reviewed result reads as an ordinary thread.
     [{ conversationId: 'c_plan', status: 'completed' as const }]]) {
     const html = render(bundle, { activity })
     assert.match(html, /Q4 launch plan/)
     assert.match(html, /agent-thread-tree/)
-    assert.doesNotMatch(html, /agent-thread-status/)
-    assert.match(html, /agent-thread-icon/)
+    assert.doesNotMatch(html, /status-mark/)
   }
 })
 
@@ -138,15 +131,13 @@ test('thread pull requests expose lifecycle icons without stealing the thread ac
   assert.doesNotMatch(html, /aria-label="Delete thread"/)
 })
 
-test('agent subtitles show only in-progress counts and nothing for an idle agent', () => {
-  const activity = (['working', 'working', 'ready', 'needs_input'] as ThreadActivityStatus[])
-    .map((status, i) => ({ conversationId: String(i), status }))
-  const html = renderToStaticMarkup(<AgentActivitySummary activity={activity} />)
-  assert.match(html, /2 working/)
-  assert.match(html, /1 ready/)
-  assert.match(html, /1 needs you/)
-  assert.equal(renderToStaticMarkup(<AgentActivitySummary activity={[]} />), '')
-  assert.equal(renderToStaticMarkup(<AgentActivitySummary />), '')
+test('an agent badge counts answers it waits for, and its name says the rest', () => {
+  const activity = (['working', 'working', 'ready', 'needs_input'] as ThreadActivityStatus[]).map((value, i) => status(String(i), value))
+  assert.equal(agentStatusText(activity), '1 needs your answer, 1 finished, 2 working')
+  assert.match(renderToStaticMarkup(<AgentStatusBadge activity={activity} />), /data-status="needs_input">1</)
+  assert.equal(renderToStaticMarkup(<AgentStatusBadge activity={[]} />), '')
+  assert.equal(renderToStaticMarkup(<AgentStatusBadge />), '')
+  assert.equal(agentStatusText(), '')
 })
 
 test('an agent lists five threads, then Load more, and always keeps the open thread', () => {
@@ -174,20 +165,20 @@ test('running desktop threads appear in the sidebar and Activity until the host 
     const html = render(local, { activity, activityOnly })
     assert.match(html, /Local build, Working/)
     assert.match(html, /data-status="working"/)
-    assert.match(html, /Q4 launch plan, Ready to review/)
+    assert.match(html, /Q4 launch plan, Finished, ready to read/)
   }
-  assert.match(renderToStaticMarkup(<AgentActivitySummary activity={activity} />), /1 working · 1 ready/)
+  assert.equal(agentStatusText(activity), '1 finished, 1 working')
   const finished = withLocalActivity(cloud, { threads, running: [] })[agent.id]
   assert.doesNotMatch(render(local, { activity: finished, activityOnly: true }), /Local build/)
   assert.doesNotMatch(render(local, { activity: finished }), /data-status="working"/)
 })
 
-test('both kinds of local thread offer archive beside the device slot and keep working on the left', () => {
+test('both kinds of local thread offer archive beside the device slot with the status last', () => {
   for (const synced of [true, false]) {
     const conversationId = 'private_abcdefgh'
     const html = render({ ...bundle, threads: [{ ...bundle.threads[0]!, conversationId, synced, title: 'Local build' }] },
       { activity: [status(conversationId, 'working')] })
-    assert.match(html, /data-status="working".*Local build<.*aria-label="Archive thread".*Runs on a computer/)
+    assert.match(html, /Local build<.*aria-label="Archive thread".*Runs on a computer.*data-status="working"/)
     assert.equal(html.includes('aria-label="Not synced"'), !synced)
     assert.doesNotMatch(html, /group-hover\/menu-sub-item:opacity-0/)
     assert.match(html, /group-hover\/menu-sub-item:opacity-100/)
