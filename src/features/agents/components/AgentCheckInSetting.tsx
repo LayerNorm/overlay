@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useConvexAuth, useMutation, useQuery } from 'convex/react'
-import { Select, Toggle, toast } from '@overlay/ui/primitives'
+import { Select, toast } from '@overlay/ui/primitives'
 import { api } from '../../../../convex/_generated/api'
 import { CHECK_IN_HOURS, MAX_CHECK_IN_PROPOSALS, formatCheckInTime } from '@/shared/agents/check-in'
 import { formatWorkStartAt } from '@/shared/work/dates'
+import { SettingsGroup, SettingsRow, SettingsSwitch } from './SettingsList'
 
 function browserTimeZone(): string | undefined {
   try {
@@ -25,7 +26,7 @@ function timeZoneName(timeZone: string): string {
   }
 }
 
-/** Whether the agent checks in every day, and when. The summary is what the closed disclosure row shows. */
+/** Whether the agent checks in every day, and when. The summary is what its settings row shows. */
 export function useAgentCheckIn(workspaceId: string | null, agentId: string | null) {
   const { isAuthenticated, isLoading } = useConvexAuth()
   const state = useQuery(api.agents.checkIns.get, workspaceId && agentId && isAuthenticated && !isLoading ? { workspaceId, agentId } : 'skip')
@@ -49,7 +50,7 @@ export function AgentCheckInSetting({ workspaceId, agentId, agentName, state }: 
 }) {
   const set = useMutation(api.agents.checkIns.set)
   const [busy, setBusy] = useState(false)
-  if (!state) return <p className="text-xs text-(--muted)">Loading…</p>
+  if (!state) return <p role="status" className="px-4 text-[13px] text-(--muted)">Loading…</p>
 
   const save = async (patch: { enabled?: boolean; hour?: number }) => {
     setBusy(true)
@@ -72,40 +73,24 @@ export function AgentCheckInSetting({ workspaceId, agentId, agentName, state }: 
 
   const disabled = busy || !state.canEdit
   return (
-    <div className="space-y-3 text-xs" data-testid="agent-check-in">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="font-medium text-(--foreground)">Check in every day</p>
-          <p className="mt-1 leading-5 text-(--muted)">
-            {agentName} reviews its instructions, tasks and threads, then updates tasks, schedules follow-ups or proposes up to {MAX_CHECK_IN_PROPOSALS} tasks.
-          </p>
-        </div>
-        <Toggle
-          checked={state.enabled}
-          disabled={disabled}
-          aria-label="Check in every day"
-          onCheckedChange={(enabled) => void save({ enabled })}
-          className="mt-0.5 h-5 w-9 shrink-0 [&>span]:h-3.5 [&>span]:w-3.5 [&>span]:translate-x-[3px] aria-checked:[&>span]:translate-x-[18px]"
-        />
-      </div>
-      <div className={`flex items-center justify-between gap-3 ${state.enabled ? '' : 'opacity-50'}`}>
-        <span className="text-(--muted)">Time</span>
-        <Select
-          aria-label="Check-in time"
-          disabled={disabled || !state.enabled}
-          value={String(state.hour)}
-          onChange={(event) => void save({ hour: Number(event.target.value) })}
-          className="h-7 w-28 text-xs"
-        >
-          {CHECK_IN_HOURS.map((hour) => <option key={hour} value={String(hour)}>{formatCheckInTime(hour)}</option>)}
-        </Select>
-      </div>
-      <p className="leading-5 text-(--muted)">
+    <div className="flex flex-col gap-[22px]" data-testid="agent-check-in">
+      <SettingsGroup note={`${agentName} reviews its instructions, tasks and threads, then updates tasks, schedules follow-ups or proposes up to ${MAX_CHECK_IN_PROPOSALS} tasks.`}>
+        <SettingsSwitch label="Check in every day" name="Check in every day" checked={state.enabled} disabled={disabled}
+          onCheckedChange={(enabled) => void save({ enabled })} />
+        {state.enabled ? (
+          <SettingsRow label="Time" trailing={(
+            <Select aria-label="Check-in time" disabled={disabled} value={String(state.hour)}
+              onChange={(event) => void save({ hour: Number(event.target.value) })} className="h-8 w-28 border-0 bg-transparent text-sm text-(--muted)">
+              {CHECK_IN_HOURS.map((hour) => <option key={hour} value={String(hour)}>{formatCheckInTime(hour)}</option>)}
+            </Select>
+          )} />
+        ) : null}
+        {state.exists && state.ownedByViewer && state.lastRunAt
+          ? <SettingsRow label="Last check-in" value={formatWorkStartAt(state.lastRunAt, { long: true })} /> : null}
+      </SettingsGroup>
+      <p className="-mt-3 px-4 text-xs leading-[1.45] text-(--muted)">
         {state.timeZone ? `${timeZoneName(state.timeZone)}. ` : ''}Proposals show up in Work under Proposed. Quiet days send nothing.
       </p>
-      {state.exists && state.ownedByViewer && state.lastRunAt ? (
-        <p className="text-(--muted-light)">Last check-in: {formatWorkStartAt(state.lastRunAt, { long: true })}</p>
-      ) : null}
     </div>
   )
 }

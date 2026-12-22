@@ -26,9 +26,6 @@ export function AgentAvatarPicker({ isDefault, shape, color, onShapeChange, onCo
   align?: 'center' | 'start'
 }) {
   const [open, setOpen] = useState(false)
-  // Whether the custom color editor is showing under the swatches. 
-  const isCustomColor = !(AVATAR_COLORS as readonly string[]).includes(color.toLowerCase())
-  const [customOpen, setCustomOpen] = useState(false)
 
   if (isDefault) {
     return (
@@ -39,13 +36,7 @@ export function AgentAvatarPicker({ isDefault, shape, color, onShapeChange, onCo
   }
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setCustomOpen(isCustomColor)
-        setOpen(next)
-      }}
-    >
+    <Popover open={open} onOpenChange={setOpen}>
       <div className="flex justify-center">
         <PopoverTrigger asChild>
           <Button
@@ -62,56 +53,73 @@ export function AgentAvatarPicker({ isDefault, shape, color, onShapeChange, onCo
         </PopoverTrigger>
       </div>
       <PopoverContent align={align} aria-label="Avatar" className="w-[296px] rounded-xl p-3.5">
-        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Avatar shape">
-          {CREATURE_SHAPES.map((option) => (
-            <Button
-              variant="ghost"
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={shape === option}
-              aria-label={`${option} shape`}
-              onClick={() => onShapeChange(option)}
-              className={unstyledButton(`flex aspect-square items-center justify-center rounded-xl border transition-colors ${shape === option ? 'border-(--border) bg-(--surface-subtle)' : 'border-transparent hover:bg-(--surface-subtle)'}`)}
-            >
-              <Creature shape={option} color={color} size={40} animated={false} label="" />
-            </Button>
-          ))}
-        </div>
-        <div
-          className="mt-3 grid grid-cols-6 justify-items-center gap-2 border-t border-(--border) pt-3"
-          role="radiogroup"
-          aria-label="Avatar color"
-        >
-          {AVATAR_COLORS.map((option) => (
-            <Button
-              variant="ghost"
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={color === option}
-              aria-label={`Color ${option}`}
-              onClick={() => onColorChange(option)}
-              style={{ backgroundColor: option }}
-              className={unstyledButton(`h-[26px] w-[26px] rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] ${color === option ? 'ring-[1.5px] ring-(--muted) ring-offset-2 ring-offset-(--surface-elevated)' : ''}`)}
-            />
-          ))}
-          <Button
-            variant="ghost"
-            type="button"
-            role="radio"
-            aria-checked={isCustomColor}
-            aria-label="Custom color"
-            title="Custom color"
-            onClick={() => setCustomOpen((current) => !current)}
-            style={isCustomColor
-              ? { backgroundColor: color }
-              : { backgroundImage: 'conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)' }}
-            className={unstyledButton(`h-[26px] w-[26px] rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] ${isCustomColor ? 'ring-[1.5px] ring-(--muted) ring-offset-2 ring-offset-(--surface-elevated)' : ''}`)}
-          />
-        </div>
-        {customOpen ? <AvatarColorPicker color={color} onChange={onColorChange} /> : null}
+        <AgentAvatarOptions shape={shape} color={color} onShapeChange={onShapeChange} onColorChange={onColorChange} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** Every body shape, previewed in the current color, and the color swatches. */
+export function AgentAvatarOptions({ shape, color, onShapeChange, onColorChange }: {
+  shape: WorkspaceAgentCreatureShape
+  color: string
+  onShapeChange(shape: WorkspaceAgentCreatureShape): void
+  onColorChange(color: string): void
+}) {
+  const isCustomColor = !(AVATAR_COLORS as readonly string[]).includes(color.toLowerCase())
+  // Whether the custom color editor is showing under the swatches.
+  const [customOpen, setCustomOpen] = useState(isCustomColor)
+  return (
+    <>
+      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Avatar shape">
+        {CREATURE_SHAPES.map((option) => (
+          <Button
+            variant="ghost"
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={shape === option}
+            aria-label={`${option} shape`}
+            onClick={() => onShapeChange(option)}
+            className={unstyledButton(`flex aspect-square items-center justify-center rounded-xl border transition-colors ${shape === option ? 'border-(--border) bg-(--surface-subtle)' : 'border-transparent hover:bg-(--surface-subtle)'}`)}
+          >
+            <Creature shape={option} color={color} size={40} animated={false} label="" />
+          </Button>
+        ))}
+      </div>
+      <div
+        className="mt-3 grid grid-cols-6 justify-items-center gap-2 border-t border-(--border) pt-3"
+        role="radiogroup"
+        aria-label="Avatar color"
+      >
+        {AVATAR_COLORS.map((option) => (
+          <Button
+            variant="ghost"
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={color === option}
+            aria-label={`Color ${option}`}
+            onClick={() => onColorChange(option)}
+            style={{ backgroundColor: option }}
+            className={unstyledButton(`h-[26px] w-[26px] rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] ${color === option ? 'ring-[1.5px] ring-(--muted) ring-offset-2 ring-offset-(--surface-elevated)' : ''}`)}
+          />
+        ))}
+        <Button
+          variant="ghost"
+          type="button"
+          role="radio"
+          aria-checked={isCustomColor}
+          aria-label="Custom color"
+          title="Custom color"
+          onClick={() => setCustomOpen((current) => !current)}
+          style={isCustomColor
+            ? { backgroundColor: color }
+            : { backgroundImage: 'conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)' }}
+          className={unstyledButton(`h-[26px] w-[26px] rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)] ${isCustomColor ? 'ring-[1.5px] ring-(--muted) ring-offset-2 ring-offset-(--surface-elevated)' : ''}`)}
+        />
+      </div>
+      {customOpen ? <AvatarColorPicker color={color} onChange={onColorChange} /> : null}
+    </>
   )
 }

@@ -145,25 +145,23 @@ A reply that could not start for a billing reason (`budget_exhausted`,
 Choose a plan when the workspace has no plan; a paid workspace lands on its credits and
 top-ups.
 
-## Thread panel
+## Header and thread panel
 
-The right panel of an agent thread (`ThreadPanel`, rendered by
-`AgentRightSidebar`) shows each surface as a tab: Progress,
-Computer, Changes, Files, the agent's settings (labelled with the
-agent's name) and any opened file. Panels open once and are focused when opened
-again; a file opens once per file. With no tab open the panel is the agent's
-home: avatar, name, role and description above a Computer row and a row per
-panel. The avatar appears only there; opening a panel replaces the home with the
-tabs, and closing the last tab returns to it. A first visit starts on the home.
-"+" (⌥T) opens a launcher with search and the same rows; it turns into the panel
-picked from it. ⌥F opens Files, opening the panel when it is closed. Shortcuts
-use Option only, so they never take a browser or text-editing command, and they
-do nothing while a dialog is open. There is no Terminal tab: commands the agent
-ran are tool rows in the transcript. With four or more tabs, inactive tabs shrink to their icons.
+An agent thread has no solid header. `AgentThreadHeader` (built on `FloatingBar`) floats a pill with the agent's
+avatar and name over the transcript, between the sidebar button and ⋯, and messages blur as they scroll under it.
+The thread title joins the pill only when the sidebar is collapsed. The transcript pads its top with
+`FLOATING_BAR_INSET`, and `useAgentTurnScroll` subtracts that scroll padding so a sent message lands below the bar.
 
-A private thread (not synced) has the same panel without Files, which need a cloud conversation
-(`PRIVATE_THREAD_PANELS`). `tabsShowing` hides those tabs there but keeps them for synced threads, and ⌥F does
-nothing. See `private-threads.md`.
+The pill opens and closes the right panel (`ThreadPanel`, rendered by `AgentRightSidebar`), always on the agent's
+settings. They look like iPhone settings: a large avatar and name, then grouped rows (`SettingsList.tsx`), each opening
+a page with a back button. The agent comes first (model, instructions, tools, memories, daily check-in, approvals,
+cloud computer, access), then **This thread**: Files, Changes, Progress and Assignments. People who can't edit the
+agent see its model and access without controls. The panel has no tabs. `thread-panel-pages.ts` holds the page stack;
+files, notes and links from the conversation open as pages on top of it. ⌥F opens Files, and does nothing while a
+dialog is open. There is no Terminal page: commands the agent ran are tool rows in the transcript.
+
+A private thread (not synced) has the same panel without Files and Assignments, which need a cloud conversation
+(`PRIVATE_THREAD_PANELS`). `pagesShowing` hides those pages there, and ⌥F does nothing. See `private-threads.md`.
 
 ## Assignments
 
@@ -180,8 +178,8 @@ avatar, agent and task and its state, and links to its thread; a failed line is 
 reason underneath. Assignments with no
 traceable response and the "Assigned from" link stay below the transcript.
 `AssignmentsPanel` lists every assignment grouped by response with "Show in
-conversation"; it is the first view of the room sidebar. Agent threads have no
-Assignments tab: a saved Assignments tab opens Progress. Chats and channels have one sidebar button
+conversation"; it is the first view of the room sidebar and the Assignments page
+of an agent thread's panel. Chats and channels have one sidebar button
 (`RoomHeaderActions`) that opens Assignments, with People and Pinned as tabs
 (`RoomViewTabs`) and their counts. The button is hidden when the host supplies
 its own right panel, as agent threads do; there People is in the ⋯ menu. Thread replies keep their own panel.
@@ -204,11 +202,9 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
   diff text, so it shows no line-by-line diff.
 - The panel reads messages through `RoomTranscriptProvider`, which
   `DirectMessageExperience` provides; `threadActivity` derives all three views.
-- `overlay:agent-right-sidebar` remembers whether the panel is open, its panel
-  tabs and selection, its dragged width (480px default, 360px minimum) and
-  whether it is expanded. File tabs and launchers are not remembered, and file
-  tabs close when the thread changes. Preferences saved before tabs map Details
-  to the agent tab and Library to Files.
+- `overlay:agent-panel` remembers whether the panel is open, its last page, its dragged width (392px default,
+  340px minimum) and whether it is expanded. Files, notes and links are not remembered, and close when the
+  thread changes.
 
 ## Sidebar agent rows
 

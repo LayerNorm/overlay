@@ -6,12 +6,23 @@ import type { ReactNode } from 'react'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
-import { AgentEditorPage } from './AgentEditorPage'
+import { AgentEditorPage, type useAgentEditorController } from './AgentEditorPage'
+import { usesOverlayMark } from '@/shared/agents/chief-identity'
 import { agentModeForViewer, agentsForMode } from '@/shared/agents/last-agent-by-workspace'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 
 export function requestedAgentScope(agent: WorkspaceAgentDirectoryItem | null, viewerPrincipalId: string | null) {
   return agent ? agentModeForViewer(agent, viewerPrincipalId) : null
+}
+
+/** The agent as its thread's header shows it, following a name or avatar while it is edited, before it saves. */
+export function threadAgentIdentity(
+  agent: WorkspaceAgentDirectoryItem | null,
+  { agent: loaded, form }: Pick<ReturnType<typeof useAgentEditorController>, 'agent' | 'form'>,
+) {
+  const shown = agent && loaded?.id === agent.id && form.dirty
+    ? { name: form.name.trim() || agent.name, avatarColor: form.avatarColor, avatarShape: form.avatarShape } : agent
+  return { name: shown?.name ?? 'Agent', avatarColor: shown?.avatarColor, avatarShape: shown?.avatarShape, isDefault: usesOverlayMark(agent) }
 }
 
 export function AgentEditorPanel({

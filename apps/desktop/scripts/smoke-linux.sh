@@ -5,7 +5,10 @@ export XDG_CURRENT_DESKTOP=GNOME
 export XDG_RUNTIME_DIR="$(mktemp -d)"
 eval "$(openssl rand -hex 24 | gnome-keyring-daemon --unlock --components=secrets)"
 export GNOME_KEYRING_CONTROL
-echo smoke | secret-tool store --label=smoke test overlay
+# The unlocked keyring joins the session bus a moment after it starts. Asking for it sooner starts a second, locked one
+# that waits for a password nobody can type.
+gdbus wait --session --timeout 20 org.freedesktop.secrets
+echo smoke | timeout 30 secret-tool store --label=smoke test overlay
 overlay &
 pid=$!
 trap 'kill "$pid" || true' EXIT

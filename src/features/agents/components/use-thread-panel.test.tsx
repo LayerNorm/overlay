@@ -8,13 +8,13 @@ import { useThreadPanel } from './use-thread-panel'
 
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
-function ShownTab({ panels }: { panels: readonly ThreadPanelKind[] }) {
-  return <>{useThreadPanel({ threadId: 'thread', threadOpen: true, panels }).shownTab?.kind}</>
+function ShownPage({ panels }: { panels: readonly ThreadPanelKind[] }) {
+  return <>{useThreadPanel({ threadId: 'thread', threadOpen: true, panels }).shownPage?.kind}</>
 }
 
-function shownTab(t: test.TestContext, panels: readonly ThreadPanelKind[]) {
+function shownPage(t: test.TestContext, panels: readonly ThreadPanelKind[]) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
-  const saved = JSON.stringify({ open: true, tabs: ['computer', 'files'], active: 'files' })
+  const saved = JSON.stringify({ open: true, page: 'files' })
   Object.defineProperty(globalThis, 'window', {
     configurable: true, value: { innerWidth: 1400, localStorage: { getItem: () => saved, setItem: () => {} } },
   })
@@ -22,10 +22,10 @@ function shownTab(t: test.TestContext, panels: readonly ThreadPanelKind[]) {
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else Reflect.deleteProperty(globalThis, 'window')
   })
-  return renderToStaticMarkup(<ShownTab panels={panels} />)
+  return renderToStaticMarkup(<ShownPage panels={panels} />)
 }
 
-test('the shown tab is the one on screen, so the computer connects when it replaces a hidden tab', (t) => {
-  assert.equal(shownTab(t, THREAD_PANELS), 'files')
-  assert.equal(shownTab(t, PRIVATE_THREAD_PANELS), 'computer')
+test('a private thread shows the settings when the remembered page needs a cloud thread', (t) => {
+  assert.equal(shownPage(t, THREAD_PANELS), 'files')
+  assert.equal(shownPage(t, PRIVATE_THREAD_PANELS), '')
 })

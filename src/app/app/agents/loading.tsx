@@ -1,1 +1,1 @@
-export { ConversationRouteSkeleton as default } from '@/features/chat/components/ChatSkeletons'
+export { AgentThreadRouteSkeleton as default } from '@/features/chat/components/ChatSkeletons'

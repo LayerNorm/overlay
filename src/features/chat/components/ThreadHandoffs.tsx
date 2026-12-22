@@ -71,22 +71,28 @@ function HandoffRow({ avatar, title, who, status, detail, href, onOpen, action }
     <>
       <span className="flex w-6 shrink-0 justify-center">{avatar}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] text-(--foreground)" title={title}>{title}</span>
-        <span className="block truncate text-[11px] text-(--muted)">
+        <span className="block truncate text-sm text-(--foreground)" title={title}>{title}</span>
+        <span className="mt-0.5 block truncate text-xs text-(--muted)">
           {who} · <span className={STATUS_TONE[status]}>{THREAD_ACTIVITY_LABELS[status]}</span>{detail ? ` · ${detail}` : ''}
         </span>
       </span>
       <ChevronRight className="size-3.5 shrink-0 text-(--muted-light)" aria-hidden />
     </>
   )
-  const className = 'h-auto min-h-12 w-full justify-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left font-normal'
+  const className = 'h-auto min-h-14 w-full min-w-0 flex-1 justify-start gap-3 rounded-none px-4 py-2.5 text-left font-normal hover:bg-(--settings-press)'
   return (
-    <li className="flex items-center gap-1">
+    <li className="settings-row flex items-center gap-1">
       {href ? <Button asChild variant="ghost" className={className}><Link href={href}>{body}</Link></Button>
         : <Button variant="ghost" type="button" className={className} onClick={onOpen}>{body}</Button>}
       {action}
     </li>
   )
+}
+
+/** How much work the open thread handed off, for its settings row. */
+export function HandoffCount() {
+  const assignments = useConversationAssignments()?.assignments.length ?? 0
+  return <>{assignments + useThreadSubagents().length || 'None'}</>
 }
 
 /**
@@ -102,28 +108,25 @@ export function ThreadHandoffs({ emptyState, onKeep }: {
   const subagents = useThreadSubagents()
   if (assignments.length + subagents.length === 0) return emptyState
   return (
-    <section>
-      <h3 className="mb-2 px-1 text-[12px] font-medium text-(--muted)">Handed off</h3>
-      <ul className="flex flex-col gap-0.5">
-        {[...assignments].reverse().map(item => (
-          <HandoffRow key={item.assignmentId} href={item.href} title={item.title} who={item.agentName}
-            status={assignmentActivityStatus(item.status)}
-            detail={item.createdAt ? roomMessageTime(item.createdAt) : undefined}
-            avatar={<AgentCreature isDefault={item.agent?.isDefault}
-              agent={{ name: item.agentName, avatarColor: item.agent?.avatarColor, avatarShape: item.agent?.avatarShape }} size={22} />} />
-        ))}
-        {subagents.map(subagent => (
-          <HandoffRow key={subagent.id} title={subagent.task} who={subagent.name ? `${subagent.name} · Temporary` : 'Subagent'}
-            status={SUBAGENT_STATUS[subagent.status]}
-            detail={subagentTime(subagent)} onOpen={() => showInConversation(subagent.messageId)}
-            action={subagent.name && onKeep ? (
-              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={() => onKeep(subagent)}>Keep as agent</Button>
-            ) : undefined}
-            avatar={<span className="flex size-[22px] items-center justify-center rounded-md bg-(--surface-subtle) text-(--muted)">
-              <Bot className="size-3.5" strokeWidth={1.75} aria-hidden />
-            </span>} />
-        ))}
-      </ul>
-    </section>
+    <ul className="overflow-hidden rounded-[18px] bg-(--settings-group) [--settings-inset:52px]">
+      {[...assignments].reverse().map(item => (
+        <HandoffRow key={item.assignmentId} href={item.href} title={item.title} who={item.agentName}
+          status={assignmentActivityStatus(item.status)}
+          detail={item.createdAt ? roomMessageTime(item.createdAt) : undefined}
+          avatar={<AgentCreature isDefault={item.agent?.isDefault}
+            agent={{ name: item.agentName, avatarColor: item.agent?.avatarColor, avatarShape: item.agent?.avatarShape }} size={22} />} />
+      ))}
+      {subagents.map(subagent => (
+        <HandoffRow key={subagent.id} title={subagent.task} who={subagent.name ? `${subagent.name} · Temporary` : 'Subagent'}
+          status={SUBAGENT_STATUS[subagent.status]}
+          detail={subagentTime(subagent)} onOpen={() => showInConversation(subagent.messageId)}
+          action={subagent.name && onKeep ? (
+            <Button variant="ghost" size="sm" className="mr-2 h-7 shrink-0 px-2 text-xs" onClick={() => onKeep(subagent)}>Keep as agent</Button>
+          ) : undefined}
+          avatar={<span className="flex size-[22px] items-center justify-center rounded-md bg-(--surface-subtle) text-(--muted)">
+            <Bot className="size-3.5" strokeWidth={1.75} aria-hidden />
+          </span>} />
+      ))}
+    </ul>
   )
 }

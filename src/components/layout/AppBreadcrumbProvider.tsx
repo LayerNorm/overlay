@@ -15,11 +15,15 @@ import { getSidebarCollapsedSnapshot, setStoredSidebarCollapsed, subscribeToSide
 
 const getServerCollapsed = () => false
 
-function ContextSidebarToggle() {
+export function useSidebarCollapsed(): boolean {
+  return useSyncExternalStore(subscribeToSidebarCollapsed, getSidebarCollapsedSnapshot, getServerCollapsed)
+}
+
+export function ContextSidebarToggle({ className = 'context-sidebar-toggle size-8 shrink-0 text-(--muted)' }: { className?: string }) {
   const appSettings = useOptionalAppSettings()
-  const collapsed = useSyncExternalStore(subscribeToSidebarCollapsed, getSidebarCollapsedSnapshot, getServerCollapsed)
+  const collapsed = useSidebarCollapsed()
   if (appSettings?.settings.useSecondarySidebar === false) return null
-  return <Button variant="ghost" size="icon" className="context-sidebar-toggle hidden size-8 shrink-0 text-(--muted) md:inline-flex" aria-controls="app-context-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title="Toggle sidebar (⌘B)" onClick={() => setStoredSidebarCollapsed(!collapsed)}><PanelLeft size={16} aria-hidden /></Button>
+  return <Button variant="ghost" size="icon" className={`${className} hidden md:inline-flex`} aria-controls="app-context-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title="Toggle sidebar (⌘B)" onClick={() => setStoredSidebarCollapsed(!collapsed)}><PanelLeft size={16} aria-hidden /></Button>
 }
 
 const PAGE_LABELS: Record<string, string> = {

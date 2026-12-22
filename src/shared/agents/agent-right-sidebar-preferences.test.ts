@@ -6,38 +6,15 @@ import {
   parseAgentRightSidebarPreferences,
 } from './agent-right-sidebar-preferences'
 
-test('missing or malformed preferences fall back to a closed panel with no tabs, so it opens on the home', () => {
-  assert.deepEqual(DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES.tabs, [])
+test('missing or malformed preferences fall back to a closed panel on the agent\'s settings', () => {
+  assert.equal(DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES.page, null)
   assert.deepEqual(parseAgentRightSidebarPreferences(null), DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES)
   assert.deepEqual(parseAgentRightSidebarPreferences('open'), DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES)
 })
 
-test('preferences saved before tabs keep the panel open on the matching new panel', () => {
-  assert.deepEqual(parseAgentRightSidebarPreferences({ open: true, tab: 'details' }), {
-    ...DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES,
-    open: true,
-    tabs: ['agent'],
-    active: 'agent',
-  })
-  const library = parseAgentRightSidebarPreferences({ open: false, tab: 'library' })
-  assert.deepEqual(library.tabs, ['files'])
-  assert.equal(library.active, 'files')
-  assert.equal(parseAgentRightSidebarPreferences({ tab: 'computer' }).active, 'computer')
-})
-
-test('stored tabs drop unknown and repeated panels and keep a valid selection', () => {
-  const parsed = parseAgentRightSidebarPreferences({
-    open: true, tabs: ['changes', 'nope', 'terminal', 'changes', 'library'], active: 'progress', width: 200, expanded: true,
-  })
-  assert.deepEqual(parsed.tabs, ['changes', 'files'])
-  assert.equal(parsed.active, 'changes')
-  assert.equal(parsed.width, THREAD_PANEL_MIN_WIDTH)
-  assert.equal(parsed.expanded, true)
-  assert.equal(parseAgentRightSidebarPreferences({ tabs: [] }).active, null)
-})
-
-test('a saved Assignments tab opens Progress, which now lists the work handed off', () => {
-  const preferences = parseAgentRightSidebarPreferences({ open: true, tabs: ['assignments', 'files'], active: 'assignments' })
-  assert.deepEqual(preferences.tabs, ['progress', 'files'])
-  assert.equal(preferences.active, 'progress')
+test('a stored page is kept only when it is one the panel has, and the width has a minimum', () => {
+  assert.deepEqual(parseAgentRightSidebarPreferences({ open: true, page: 'files', width: 500.4, expanded: true }),
+    { open: true, page: 'files', width: 500, expanded: true })
+  assert.equal(parseAgentRightSidebarPreferences({ page: 'model' }).page, null)
+  assert.equal(parseAgentRightSidebarPreferences({ width: 100 }).width, THREAD_PANEL_MIN_WIDTH)
 })

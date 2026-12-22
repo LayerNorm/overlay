@@ -5,7 +5,7 @@ import { useChatPanels } from '../chat/useChatPanels'
 import { useChatShellPanels } from '../chat/useChatShellPanels'
 import { AttachmentViewer } from '../DirectMessageExperience.parts'
 import { openSettings } from '@/shared/app/settings-location'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
 import { CloudOff, KeyRound, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
@@ -13,9 +13,11 @@ import {
   Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
 } from '@overlay/ui/primitives'
 import { ConfirmDialog } from '@overlay/ui/overlays'
-import { AppScreenBody, AppScreenHeader, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
+import { AppScreenBody, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
+import { FLOATING_BAR_INSET, FLOATING_BUTTON } from '@/components/layout/FloatingBar'
+import { AgentThreadHeader, type AgentPanelControl } from '../AgentThreadHeader'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
@@ -55,13 +57,13 @@ export type PrivateThreadPanel = Pick<AppScreenShellProps, 'rightPanel' | 'right
  * A thread that runs and is stored only on this computer (internal/develop/private-threads.md). It uses the same
  * header, transcript blocks and composer as a synced agent thread; the agent loop runs in the desktop app.
  */
-export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAgent, permissionDraft, headerActions, panel }: {
+export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAgent, permissionDraft, agentPanel, panel }: {
   threadId: string
   workspaceId: string
   agent: WorkspaceAgentLike
   /** The panel's Permissions, which may not be saved yet. */
   permissionDraft: { dirty: boolean; permissionMode: 'ask' | 'auto' }
-  headerActions?: ReactNode
+  agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
 }) {
   const agent = withUnsavedAsk(savedAgent, permissionDraft)
@@ -82,12 +84,12 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
   // Anywhere but its own computer, a synced thread can be read and continued in the cloud.
   if (!bridge || !owner || loaded === 'missing') {
     return (
-      <SyncedThreadCopy workspaceId={workspaceId} threadId={threadId} agent={agent} headerActions={headerActions} panel={panel}
+      <SyncedThreadCopy workspaceId={workspaceId} threadId={threadId} agent={agent} agentPanel={agentPanel} panel={panel}
         fallback={<PrivateNotice title="This thread isn’t synced" body="It runs and is stored only on the computer it was started on. Open Overlay on that computer to read it, and turn on Sync there to read it anywhere." />} />
     )
   }
   if (!loaded) return null
-  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} headerActions={headerActions} panel={panel} />
+  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} agentPanel={agentPanel} panel={panel} />
 }
 
 function PrivateNotice({ title, body }: { title: string; body: string }) {
@@ -114,14 +116,14 @@ function usePrivateThreadPanels(panel?: PrivateThreadPanel) {
   return { previews, activePanel, dialogOpen: Boolean(previews.attachmentPreview && previews.attachmentPreviewMode === 'dialog') }
 }
 
-function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions, panel }: {
+function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, panel }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
   /** The desktop app reads threads in pages. */
   paged: boolean
   agent: WorkspaceAgentLike
   initial: LoadedThread
-  headerActions?: ReactNode
+  agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
 }) {
   const router = useRouter()
@@ -292,36 +294,34 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
     >
       <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col" {...drop.dropZoneProps}>
         {drop.dragging ? <ChatDropOverlay /> : null}
-        <AppScreenHeader
+        <AgentThreadHeader
+          {...agentPanel}
           title={thread.title}
-          breadcrumbs={[{ label: agent.name, leading: <AgentCreature agent={agent} size={22} isDefault={agent.isDefault} working={running} /> }]}
+          working={running}
           actions={(
-            <div className="flex items-center gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Thread options"><MoreHorizontal size={16} /></Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  {canSearch ? (
-                    <DropdownMenuItem onSelect={() => setSearchOpen(true)} className="gap-2 text-xs">
-                      <Search size={14} strokeWidth={1.75} />
-                      Search in thread
-                    </DropdownMenuItem>
-                  ) : null}
-                  {undo.checkpoint ? (
-                    <DropdownMenuItem disabled={running} onSelect={() => setUndoing(true)} className="gap-2 text-xs">
-                      <Undo2 size={14} strokeWidth={1.75} />
-                      Undo last file changes
-                    </DropdownMenuItem>
-                  ) : null}
-                  <DropdownMenuItem onSelect={() => setDeleting(true)} className="gap-2 text-xs text-destructive">
-                    <Trash2 size={14} strokeWidth={1.75} />
-                    Delete from this computer
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" aria-label="Thread options" className={FLOATING_BUTTON}><MoreHorizontal size={16} /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                {canSearch ? (
+                  <DropdownMenuItem onSelect={() => setSearchOpen(true)} className="gap-2 text-xs">
+                    <Search size={14} strokeWidth={1.75} />
+                    Search in thread
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {headerActions}
-            </div>
+                ) : null}
+                {undo.checkpoint ? (
+                  <DropdownMenuItem disabled={running} onSelect={() => setUndoing(true)} className="gap-2 text-xs">
+                    <Undo2 size={14} strokeWidth={1.75} />
+                    Undo last file changes
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem onSelect={() => setDeleting(true)} className="gap-2 text-xs text-destructive">
+                  <Trash2 size={14} strokeWidth={1.75} />
+                  Delete from this computer
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         />
         <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
@@ -337,8 +337,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, headerActions
               </Button>
             ) : null}
             <div ref={listRef} onScroll={onScroll} onClickCapture={(event) => openLocalFileLink(event, openFiles ? bridge : null)}
-              className="h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4">
-              <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 py-6 ${started ? '' : 'justify-center'}`}>
+              className={`h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${FLOATING_BAR_INSET}`}>
+              <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 pb-6 pt-2 ${started ? '' : 'justify-center'}`}>
                 <MovedFromCloud workspaceId={owner.workspaceId} conversationId={thread.continues} hidden={hasOlder} agent={agent}
                   computerName={thisComputer.name} folder={thread.folder} synced={sync.synced} />
                 {started ? null : (

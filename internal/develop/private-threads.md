@@ -196,7 +196,7 @@ Overlay Files still uploads there; opening its preview does not turn on transcri
 - The sidebar doesn't show a thread waiting for an answer or send notifications.
 - Replies support Copy, but not retry, delete or branch. Opening drafts and creating automation drafts from reply blocks are not wired up.
 - Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
-- No pull requests in Changes or on the sidebar row, no Files tab, and Progress shows only the newest plan.
+- No pull requests in Changes or on the sidebar row, no Files or Assignments page, and Progress shows only the newest plan.
 - No sub-agents beyond `explore`, no assignments, and no automations bound to the thread.
 - No share, mute, archive or rename in the thread menu. Sidebar Archive is available per device.
 - Local threads lack per-prompt tool requests. Both the cloud agent DM and local composer hide generation modes. Questions, undo, Chrome and local MCP depend on host capabilities.

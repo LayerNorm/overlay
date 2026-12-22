@@ -2,7 +2,7 @@
 
 import { Button } from '@overlay/ui/primitives'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { CircleAlert } from 'lucide-react'
 import type { WorkspaceLifecycleStatus } from '@/shared/workspaces/types'
@@ -24,7 +24,7 @@ function isWorkspaceStatusUndecided(
 }
 
 function WorkspaceHydrationBoundary({ children }: { children: ReactNode }) {
-  const { status, error, refresh, workspaces } = useWorkspace()
+  const { status, workspaces } = useWorkspace()
   const pathname = usePathname()
   const { isLoading: authLoading, user } = useAuth()
   const [directoryOpen, setDirectoryOpen] = useState(false)
@@ -48,11 +48,26 @@ function WorkspaceHydrationBoundary({ children }: { children: ReactNode }) {
       bootAppShown.markShown()
     }
   })
-  if (gating) {
-    // Same screen as the boot loader, rendered already-settled so the handoff
-    // shows no second splash.
-    return <AppBootLoader settled />
-  }
+  // The boot screen stays over the app for a moment and fades, so the app never appears with a hard cut.
+  const [covered, setCovered] = useState(gating)
+  if (gating && !covered) setCovered(true)
+  const uncover = useCallback(() => setCovered(false), [])
+  return (
+    <>
+      {gating ? null : <WorkspaceContent onDirectoryClose={() => setDirectoryOpen(false)} directoryOpen={emptyAccount || directoryOpen}>{children}</WorkspaceContent>}
+      {gating || covered ? <AppBootLoader leaving={!gating} onLeft={uncover} /> : null}
+    </>
+  )
+}
+
+function WorkspaceContent({ children, directoryOpen, onDirectoryClose }: {
+  children: ReactNode
+  directoryOpen: boolean
+  onDirectoryClose(): void
+}) {
+  const { status, error, refresh } = useWorkspace()
+  const { user } = useAuth()
+  const pathname = usePathname()
   if (status === 'error') {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-(--background) p-6">
@@ -72,11 +87,11 @@ function WorkspaceHydrationBoundary({ children }: { children: ReactNode }) {
       </div>
     )
   }
-  if (invitationRoute && pathname) {
+  if (pathname?.startsWith('/app/invitations/')) {
     return <AcceptWorkspaceInvitation invitationId={pathname.split('/').at(-1) ?? ''} />
   }
-  if (user && (emptyAccount || directoryOpen || pathname === '/app/workspaces')) {
-    return <WorkspaceDirectory onOpen={() => setDirectoryOpen(false)} />
+  if (user && (directoryOpen || pathname === '/app/workspaces')) {
+    return <WorkspaceDirectory onOpen={onDirectoryClose} />
   }
   return children
 }

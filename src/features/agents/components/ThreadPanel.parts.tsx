@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useState, type CSSProperties } from 'react'
 import {
   ChevronDown, ChevronRight, ExternalLink, FileText, GitCompare, GitMerge, GitPullRequest, GitPullRequestClosed,
   GitPullRequestDraft, ListChecks, type LucideIcon,
@@ -10,25 +10,7 @@ import { Button } from '@overlay/ui/primitives'
 import { RunPlan } from '@overlay/chat-react/exchange'
 import { useThreadActivity, type PagedThreadActivity } from '../lib/useThreadActivity'
 import type { ReplyPlan } from '../lib/thread-activity'
-
-function SectionTitle({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
-  return (
-    <div className="mb-2 flex items-baseline justify-between px-1">
-      <h3 className="text-[12px] font-medium text-(--muted)">{children}</h3>
-      {meta ? <span className="text-[11px] text-(--muted-light)">{meta}</span> : null}
-    </div>
-  )
-}
-
-function EmptyPanel({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 py-16 text-center">
-      <Icon className="size-5 text-(--muted)" strokeWidth={1.75} />
-      <p className="text-[13px] font-medium text-(--foreground)">{title}</p>
-      <p className="text-[12px] leading-5 text-(--muted)">{body}</p>
-    </div>
-  )
-}
+import { SettingsEmpty, SettingsGroup } from './SettingsList'
 
 function ShowMore({ pager, label }: { pager: PagedThreadActivity['olderCalls']; label: string }) {
   const { hasMore, loading, load: onLoad } = pager
@@ -44,9 +26,9 @@ function ActivityError({ error }: { error: string | null }) {
   return error ? <p role="alert" className="px-1 text-[12px] text-destructive">{error}</p> : null
 }
 
-function LineCounts({ added, removed }: { added: number; removed: number }) {
+export function LineCounts({ added, removed }: { added: number; removed: number }) {
   return (
-    <span className="shrink-0 text-[11px] tabular-nums">
+    <span className="shrink-0 text-[13px] tabular-nums">
       <span className="text-green-700 dark:text-green-400">+{added}</span>{' '}
       <span className="text-red-600 dark:text-red-400">−{removed}</span>
     </span>
@@ -57,18 +39,24 @@ function settled(plan: ReplyPlan) {
   return plan.steps.filter(step => step.status === 'done' || step.status === 'skipped').length
 }
 
+/** Where a plan stands, for its settings row. */
+export function planState(plan: ReplyPlan) {
+  const done = settled(plan)
+  return done === plan.steps.length ? 'Done' : `${done} of ${plan.steps.length} done`
+}
+
 /** An earlier reply's plan, folded to its time and how much of it was done. */
 function EarlierPlan({ plan }: { plan: ReplyPlan }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="border-t border-(--border) pt-1">
+    <div className="settings-row">
       <Button variant="ghost" type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
-        className="h-8 w-full justify-start gap-1.5 px-1 text-[13px] font-normal text-(--muted)">
+        className="h-[46px] w-full justify-start gap-2 rounded-none px-4 text-sm font-normal text-(--muted) hover:bg-(--settings-press)">
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         <span className="truncate">{replyLabel(plan)}</span>
-        <span className="ml-auto shrink-0 text-[11px] text-(--muted-light)">{`${settled(plan)} of ${plan.steps.length} done`}</span>
+        <span className="ml-auto shrink-0 text-xs text-(--muted)">{`${settled(plan)} of ${plan.steps.length} done`}</span>
       </Button>
-      {open ? <div className="px-1"><RunPlan steps={plan.steps} phase={plan.phase} /></div> : null}
+      {open ? <div className="px-4 pb-3"><RunPlan steps={plan.steps} phase={plan.phase} /></div> : null}
     </div>
   )
 }
@@ -76,36 +64,32 @@ function EarlierPlan({ plan }: { plan: ReplyPlan }) {
 const replyTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const replyLabel = (plan: ReplyPlan) => plan.createdAt === undefined ? 'Earlier plan' : `${replyTime.format(plan.createdAt)} reply`
 
-/**
- * Each plan in the thread, newest first, then the work handed off (`handoffs`, given what to show when there is
- * nothing at all, so it can say "Nothing yet" only when it has nothing either).
- */
-export function ProgressPanel({ agentName, handoffs }: { agentName: string; handoffs(emptyState: ReactNode): ReactNode }) {
+/** Each plan in the thread, newest first. */
+export function ProgressPanel({ agentName }: { agentName: string }) {
   const { plans, error, olderCalls } = useThreadActivity()
   const [latest, ...earlier] = plans
-  const hasPlans = Boolean(latest || olderCalls.hasMore || error)
-  const empty = <EmptyPanel icon={ListChecks} title="Nothing yet" body={`${agentName}'s plans and the work it hands off show up here.`} />
+  if (!latest && !olderCalls.hasMore && !error) {
+    return <SettingsEmpty icon={ListChecks} title="No plans yet" body={`The plans ${agentName} makes in this thread show up here.`} />
+  }
   return (
-    <div className="flex flex-1 flex-col gap-5 px-4 pb-8 pt-3">
+    <>
       <ActivityError error={error} />
-      {latest || olderCalls.hasMore ? (
-        <section>
-          <SectionTitle>Plans</SectionTitle>
-          {latest ? (
-            <div className="relative px-1">
-              {latest.createdAt === undefined ? null
-                : <span className="absolute right-1 top-3.5 text-[11px] text-(--muted-light)">{replyLabel(latest)}</span>}
-              <RunPlan steps={latest.steps} phase={latest.phase} />
-            </div>
-          ) : null}
-          {earlier.map(plan => <EarlierPlan key={plan.messageId ?? plan.steps.map(step => step.id).join()} plan={plan} />)}
-          <ShowMore pager={olderCalls} label="Show earlier plans" />
-        </section>
+      {latest ? (
+        <SettingsGroup title={latest.createdAt === undefined ? undefined : replyLabel(latest)}>
+          <div className="px-4 py-2"><RunPlan steps={latest.steps} phase={latest.phase} /></div>
+        </SettingsGroup>
       ) : null}
-      {handoffs(hasPlans ? null : empty)}
-    </div>
+      {earlier.length ? (
+        <SettingsGroup title="Earlier">
+          {earlier.map(plan => <EarlierPlan key={plan.messageId ?? plan.steps.map(step => step.id).join()} plan={plan} />)}
+        </SettingsGroup>
+      ) : null}
+      <ShowMore pager={olderCalls} label="Show earlier plans" />
+    </>
   )
 }
+
+const ROW_INSET = { '--settings-inset': '45px' } as CSSProperties
 
 const PR_STATE: Record<WorkspaceThreadPullRequest['state'], { label: string; color: string; icon: LucideIcon }> = {
   draft: { label: 'Draft', color: 'text-(--muted)', icon: GitPullRequestDraft },
@@ -118,58 +102,52 @@ const PR_STATE: Record<WorkspaceThreadPullRequest['state'], { label: string; col
 export function ChangesPanel({ pullRequests }: { pullRequests: readonly WorkspaceThreadPullRequest[] }) {
   const { edits, totals, error, moreEdits } = useThreadActivity()
   if (pullRequests.length === 0 && edits.length === 0 && !moreEdits.hasMore && !error) {
-    return <EmptyPanel icon={GitCompare} title="No changes" body="Files this thread edits and its pull requests show up here." />
+    return <SettingsEmpty icon={GitCompare} title="No changes yet" body="Files this thread edits and its pull requests show up here." />
   }
   const files = totals?.files ?? edits.length
   const added = totals?.added ?? edits.reduce((sum, edit) => sum + edit.added, 0)
   const removed = totals?.removed ?? edits.reduce((sum, edit) => sum + edit.removed, 0)
   return (
-    <div className="flex flex-col gap-5 px-4 pb-8 pt-4">
+    <>
       {pullRequests.length ? (
-        <section>
-          <SectionTitle>Pull requests</SectionTitle>
-          <div className="flex flex-col gap-2">
-            {pullRequests.map((pr) => {
-              const { icon: Icon, color, label } = PR_STATE[pr.state]
-              return (
-                <Button key={`${pr.owner}/${pr.repo}#${pr.number}`} asChild variant="ghost"
-                  className="h-auto w-full items-start justify-start gap-2.5 rounded-xl border border-(--border) p-3 text-left font-normal">
-                  <a href={`https://github.com/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pull/${pr.number}`}
-                    target="_blank" rel="noopener noreferrer" title="Open on GitHub">
-                    <Icon className={`mt-0.5 size-4 shrink-0 ${color}`} strokeWidth={1.75} aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-medium leading-[18px] text-(--foreground)">{pr.title || `Pull request #${pr.number}`}</span>
-                      <span className="mt-0.5 block truncate text-[12px] text-(--muted)">
-                        {pr.owner}/{pr.repo} #{pr.number} · <span className={color}>{label}</span>
-                      </span>
+        <SettingsGroup title={pullRequests.length === 1 ? 'Pull request' : 'Pull requests'}>
+          {pullRequests.map((pr) => {
+            const { icon: Icon, color, label } = PR_STATE[pr.state]
+            return (
+              <Button key={`${pr.owner}/${pr.repo}#${pr.number}`} asChild variant="ghost" style={ROW_INSET}
+                className="settings-row h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-none px-4 py-3 text-left font-normal hover:bg-(--settings-press)">
+                <a href={`https://github.com/${encodeURIComponent(pr.owner)}/${encodeURIComponent(pr.repo)}/pull/${pr.number}`}
+                  target="_blank" rel="noopener noreferrer" title="Open on GitHub">
+                  <Icon className={`mt-0.5 size-[17px] shrink-0 ${color}`} strokeWidth={1.75} aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm leading-5 text-(--foreground)">{pr.title || `Pull request #${pr.number}`}</span>
+                    <span className="mt-0.5 block truncate text-xs text-(--muted)">
+                      {pr.owner}/{pr.repo} #{pr.number} · <span className={color}>{label}</span>
                     </span>
-                    <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-(--muted)" aria-hidden />
-                  </a>
-                </Button>
-              )
-            })}
-          </div>
-        </section>
+                  </span>
+                  <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-(--muted)" aria-hidden />
+                </a>
+              </Button>
+            )
+          })}
+        </SettingsGroup>
       ) : null}
       {edits.length ? (
-        <section>
-          <SectionTitle meta={<LineCounts added={added} removed={removed} />}>
-            {`${files}${!totals && moreEdits.hasMore ? '+' : ''} ${files === 1 ? 'file' : 'files'} changed`}
-          </SectionTitle>
-          <ul className="overflow-hidden rounded-xl border border-(--border)">
+        <SettingsGroup title={`${files}${!totals && moreEdits.hasMore ? '+' : ''} ${files === 1 ? 'file' : 'files'} changed`}
+          meta={<LineCounts added={added} removed={removed} />}>
+          <ul>
             {edits.map((edit) => (
-              <li key={edit.path} title={edit.path}
-                className="flex items-center gap-2 border-b border-(--border) px-3 py-2 text-[12px] last:border-b-0">
-                <FileText className="size-3.5 shrink-0 text-(--muted)" strokeWidth={1.75} />
-                <span className="min-w-0 flex-1 truncate text-(--foreground) [direction:rtl] text-left">{edit.path}</span>
+              <li key={edit.path} title={edit.path} style={ROW_INSET} className="settings-row flex min-h-[46px] items-center gap-3 px-4 py-2 text-[13px]">
+                <FileText className="size-[17px] shrink-0 text-(--muted)" strokeWidth={1.75} />
+                <span className="min-w-0 flex-1 truncate text-left text-(--foreground) [direction:rtl]">{edit.path}</span>
                 <LineCounts added={edit.added} removed={edit.removed} />
               </li>
             ))}
           </ul>
-        </section>
+        </SettingsGroup>
       ) : null}
       <ActivityError error={error} />
       <ShowMore pager={moreEdits} label={totals ? 'Show more files' : 'Show earlier work'} />
-    </div>
+    </>
   )
 }

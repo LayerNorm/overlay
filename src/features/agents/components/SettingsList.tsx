@@ -1,0 +1,125 @@
+'use client'
+
+import { createElement, useId, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { Check, ChevronRight, type LucideIcon } from 'lucide-react'
+import { unstyledButton } from '@overlay/ui/control-reset'
+import { Button, Toggle } from '@overlay/ui/primitives'
+
+/** Rows of related settings on one rounded surface, with a quiet title above and a note below. */
+export function SettingsGroup({ title, meta, note, children, ...props }: {
+  title?: ReactNode
+  meta?: ReactNode
+  note?: ReactNode
+  children?: ReactNode
+} & Omit<ComponentProps<'section'>, 'title' | 'children'>) {
+  const titleId = useId()
+  return (
+    <section aria-labelledby={title ? titleId : undefined} {...props}>
+      {title ? (
+        <div className="mb-1.5 flex items-baseline justify-between gap-3 px-4 text-[13px] text-(--muted)">
+          <h3 id={titleId} className="min-w-0 truncate font-normal">{title}</h3>
+          {meta}
+        </div>
+      ) : null}
+      {children ? <div className="overflow-hidden rounded-[18px] bg-(--settings-group)">{children}</div> : null}
+      {note ? <div className="mt-1.5 px-4 text-xs leading-[1.45] text-(--muted)">{note}</div> : null}
+    </section>
+  )
+}
+
+const ROW = 'settings-row flex min-h-[46px] w-full items-center gap-3 px-4 py-2 text-left text-sm text-(--foreground)'
+
+type RowContent = {
+  icon?: LucideIcon
+  /** In place of an icon, such as a provider's logo. */
+  leading?: ReactNode
+  label: ReactNode
+  /** A second line under the label. */
+  hint?: ReactNode
+}
+
+/** Where the line above a row starts: under its label, past any icon. */
+const insetOf = ({ icon, leading }: RowContent) => (icon || leading ? { '--settings-inset': '45px' } as CSSProperties : undefined)
+
+function RowLabel({ icon, leading, label, hint }: RowContent) {
+  return (
+    <>
+      {icon || leading ? (
+        <span className="flex w-[17px] shrink-0 justify-center text-(--muted)">
+          {icon ? createElement(icon, { size: 17, strokeWidth: 1.75, 'aria-hidden': true }) : leading}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {hint ? <span className="mt-0.5 block text-xs leading-[1.4] text-(--muted)">{hint}</span> : null}
+      </span>
+    </>
+  )
+}
+
+/** A setting or fact in a group. With `onClick` it is a button; `chevron` says it opens a page. */
+export function SettingsRow({ icon, leading, label, hint, value, chevron = false, onClick, disabled, trailing, ...props }: RowContent & {
+  value?: ReactNode
+  chevron?: boolean
+  onClick?(): void
+  disabled?: boolean
+  /** Its own control beside the row, such as delete. */
+  trailing?: ReactNode
+} & Omit<ComponentProps<'button'>, 'value' | 'onClick' | 'disabled' | 'children'>) {
+  const content = { icon, leading, label, hint }
+  const body = (
+    <>
+      <RowLabel {...content} />
+      {value !== undefined && value !== null ? <span className="flex max-w-[55%] shrink-0 items-center gap-1.5 truncate text-(--muted)">{value}</span> : null}
+      {chevron ? <ChevronRight size={15} strokeWidth={2} aria-hidden className="-ml-1.5 -mr-1 shrink-0 text-(--muted-light)" /> : null}
+    </>
+  )
+  if (!onClick) return <div className={ROW} style={insetOf(content)}>{body}{trailing}</div>
+  const button = (
+    <Button variant="ghost" type="button" disabled={disabled} onClick={onClick} {...props}
+      style={trailing ? undefined : insetOf(content)}
+      className={unstyledButton(`${trailing ? ROW.replace('settings-row ', '') : ROW} hover:bg-(--settings-press) hover:text-(--foreground) focus-visible:bg-(--settings-press) disabled:opacity-45`)}>
+      {body}
+    </Button>
+  )
+  return trailing ? <div className="settings-row flex items-center pr-3" style={insetOf(content)}>{button}{trailing}</div> : button
+}
+
+/** One choice of several in a group; the chosen one carries a check. */
+export function SettingsChoice({ selected, ...row }: RowContent & {
+  selected: boolean
+  onClick(): void
+  disabled?: boolean
+  trailing?: ReactNode
+}) {
+  return (
+    <SettingsRow {...row} aria-pressed={selected}
+      value={selected ? <Check size={16} strokeWidth={2.25} aria-hidden className="text-(--foreground)" /> : undefined} />
+  )
+}
+
+export function SettingsSwitch({ checked, onCheckedChange, disabled, name, ...row }: RowContent & {
+  checked: boolean
+  onCheckedChange(checked: boolean): void
+  disabled?: boolean
+  /** The switch's accessible name. */
+  name: string
+}) {
+  return (
+    <div className={ROW} style={insetOf(row)}>
+      <RowLabel {...row} />
+      <Toggle checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} aria-label={name} />
+    </div>
+  )
+}
+
+/** What a page says when it has nothing to list. */
+export function SettingsEmpty({ icon: Icon, title, body }: { icon: LucideIcon; title: string; body?: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 py-16 text-center">
+      <Icon size={20} strokeWidth={1.75} aria-hidden className="mb-1 text-(--muted)" />
+      <p className="text-sm font-medium text-(--foreground)">{title}</p>
+      {body ? <p className="text-[13px] leading-5 text-(--muted)">{body}</p> : null}
+    </div>
+  )
+}

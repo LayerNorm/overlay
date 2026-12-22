@@ -89,7 +89,7 @@ account defaults by clearing workspace overrides rather than copying current val
 Human avatars fall back to initials when images are missing or fail to load;
 agents retain their creature avatars.
 
-`AppScreenHeader` and custom module headers use the shared `AppBreadcrumbs` component,
+`AppScreenHeader` and custom module headers, except agent threads', use the shared `AppBreadcrumbs` component,
 composed from the shadcn Radix Breadcrumb primitives in `@overlay/ui/primitives`.
 `AppBreadcrumbContext` supplies the active Workspace/Personal mode and page; callers add
 subpages or selected records through `breadcrumbs` and the final title. Preserve scope in
@@ -659,23 +659,16 @@ The agent settings (`AgentEditorPage`) have several independent loaders (the age
 
 ## One boot loader
 
-The loader uses `OverlayMark motion="look"`, never an opacity or size pulse.
-Reduced motion disables eye motion and the workspace spinner; entrance elements
-settle immediately, with the workspace status text remaining visible.
-The brand entrance (mark fade + word reveal) is claimed once per boot through
-`createBootEntranceClaim` in `src/components/layout/boot-loader-state.ts`:
-the first loader to mount plays it and records it played, so every later gate
-renders the settled screen and the word never re-reveals. The loader is also
-always the first paint: `WorkspaceHydrationBoundary` only treats 'idle' as
-decided once the auth check has resolved (guests settle there; a session user
-enables workspaces after first paint), so children stay gated until status is
-'ready' and the app can never paint before the loader. The wordmark uses Libre
-Baskerville Regular. The loader is boot-only:
-once the app has rendered real content, `bootAppShown` is marked
-module-wide, so `WorkspaceHydrationBoundary` remounts (workspace switches)
-can never re-gate and `InitialAppLoading`/`AppShellLoadingFallback` swap to
-the work-route skeleton. Post-boot navigation must never show the brand
-screen again.
+Starting the app passes through several gates (the layout, the shell, the workspace). Each renders the same
+`AppBootLoader`, and it holds still: no entrance, no tagline, no spinner. Its animations follow the page's clock, so one
+gate's copy replacing another's can't be seen. "Opening your workspace…" fades in only when starting takes over 2.5
+seconds. The last gate (`WorkspaceHydrationBoundary`) keeps its copy over the app and fades it out, so the app never
+appears with a hard cut. The eyes look around (`motion="look"`), never an opacity or size pulse; reduced motion stops
+them and the fade.
+
+`WorkspaceHydrationBoundary` only treats 'idle' as decided once the auth check has resolved, so the app never paints
+before the loader. Once the app has rendered, `bootAppShown` is marked module-wide and the boot screen never shows
+again: later waits, including switching workspace, use route skeletons, never a centred spinner.
 
 ## Brand lockup
 
@@ -683,9 +676,9 @@ Tool, reasoning, worked-for, trace, confirmation and approval rows are logo-free
 
 A failed response shows `ExchangeErrorDisclosure` (`@overlay/chat-react/transcript`) in both chat exchanges and agent/room replies: one red 13px line, "I ran into an error!", with a ChevronRight that rotates when expanded to reveal the raw error text (including its diagnostic ID) below it. It has no border, fill or icon. Usage-exhausted errors in chat keep `UsageExhaustedNotice`, since that notice carries an action.
 
-`BrandLockup` (`src/components/brand/BrandLockup.tsx`, re-exported from `@overlay/ui`) is the canonical "Overlay" wordmark: the O-with-eyes `OverlayMark` followed by "verlay" in Libre Baskerville Regular. Size it with `font-size`. Shared styles in `packages/overlay-ui/src/styles.css` use a `0.86em` mark, a `0.043em` gap and a `0.045em` baseline translation. The word sits inside the overflow-hidden `.brand-lockup-mask` so the boot entrance can reveal it from behind the mark. Use the shared component for loader, auth, marketing and shell branding rather than composing a separate mark and full word.
+`BrandLockup` (`src/components/brand/BrandLockup.tsx`, re-exported from `@overlay/ui`) is the canonical "Overlay" wordmark: the O-with-eyes `OverlayMark` followed by "verlay" in Libre Baskerville Regular. Size it with `font-size`. Shared styles in `packages/overlay-ui/src/styles.css` use a `0.86em` mark, a `0.043em` gap and a `0.045em` baseline translation. The word sits inside the overflow-hidden `.brand-lockup-mask`. Use the shared component for loader, auth, marketing and shell branding rather than composing a separate mark and full word.
 
-App startup renders a single loading screen wherever the shell is still resolving: `AppBootLoader` (`src/components/layout/AppBootLoader.tsx`) behind `InitialAppLoading`/`AppShellLoadingFallback`, the `/` entry fallback, and the workspace-hydration gate (`WorkspaceAppBoundary`, which renders it `settled` so the handoff shows no second splash). It renders `BrandLockup` at `24px`; the mark fades in, the word reveals from behind it, the eyes look around without pulsing the lockup, with the "Opening workspace..." line beneath on the same screen. The reveal plays once per boot; later mounts render the settled screen.
+App startup renders a single loading screen wherever the shell is still resolving: `AppBootLoader` (`src/components/layout/AppBootLoader.tsx`) behind `InitialAppLoading`/`AppShellLoadingFallback`, the `/` entry fallback, and the workspace-hydration gate (`WorkspaceAppBoundary`).
 
 ## Avatar colors
 
@@ -831,18 +824,16 @@ while open, one open at a time (`useAgentExpansion` exclusive ids) with its thre
 (`AGENT_THREAD_PAGE`), then "Load more", laid out as a thread row so its label lines up with the titles;
 the open thread always stays listed.
 
-An agent thread's right panel has no rule under its header. With no tab open it shows the agent's home:
-avatar, name and description, then one plain list of panels (Settings, Computer with its status,
-Assignments, Progress, Changes, Files), with no search and no shortcut hints. "+" opens the same home as
-a new tab, which turns into the panel picked from it.
+An agent thread uses a floating header and an iPhone-style settings panel (`agent-thread-ui.md`, "Header and thread
+panel"). Styles are in `src/app/floating-panel.css`: a page in the panel's own color, light gray (lighter gray in dark mode) groups with an 18px
+radius, 46px rows, hairlines inset to the label, and round 36px glass buttons. Build new agent settings from
+`SettingsGroup`, `SettingsRow`, `SettingsChoice` and `SettingsSwitch`: a row shows its current value and opens a page,
+never an inline disclosure or a tab. Explain a setting in the note under its group.
 
-A link opened "in Overlay" from an agent thread becomes a tab of that panel (`openLink` in
-`thread-panel-tabs.ts`, id `link:<url>`, so opening it again focuses the tab): a quiet host row with
-reload and open-in-new-tab above the sandboxed page (`LinkPreviewTab`), never a second right panel.
-Link and file tabs close when the thread changes. Taking control of a computer happens in the panel's
-Computer tab: the stream turns interactive in place with Release control below it, and the panel
-expands for it (`showComputerExpanded`). Releasing returns the panel to its earlier width. Nothing
-covers the conversation.
+A link opened "in Overlay" from an agent thread becomes a page of that panel (`LinkPreviewTab`), with reload and
+open-in-new-tab, never a second right panel. Taking control of a computer happens on the Cloud computer page: the
+stream turns interactive in place with Release control below it, and the panel expands for it
+(`showComputerExpanded`). Releasing returns the panel to its earlier width. Nothing covers the conversation.
 
 The working orb's line has no left padding and pulls the orb back by its 5.5px inset, so its first
 dots line up with the agent's name.
@@ -910,7 +901,7 @@ When an agent's run blocks on a question (`harness_report_blocker`) or a tool
 approval, or a task it worked on reaches Review with this person as reviewer,
 `NeedsYouCard` shows it with the answer right there: the questionnaire, Approve or
 Deny for tools, and Approve, Request changes (an inline reply left as a task
-comment, then the task goes back to In progress) and Open for tasks. Several stack
+comment, then the task goes back to In progress) for tasks. Several stack
 as "1 of N": questions and approvals first, since they hold an agent up, then the
 newest reviews. The list holds 20, so a review backlog must never push a question
 out. Closing the card (Answer later) sets everything in it aside in this browser,
@@ -918,8 +909,9 @@ only something newer opens it again, and all of it stays in the count: the menu 
 card's corner on the web once the card is closed. The thread or task link opens it without losing the card.
 
 The list is the live `collaboration/needsYou:list` query for the active
-workspace. In a browser the card docks in the bottom-right of every app page, above the
-message box so it never covers Send. In
+workspace. In a browser the card docks 12px from the bottom-right corner of every app page and folds into the count
+when the person starts typing elsewhere, so it never sits on a message being written. On phones it starts as the count.
+Below 1380px the count sits just above the message box. Styles are in `src/app/needs-you.css`. In
 the desktop app it floats over every app in its own window instead (see
 `desktop-web-shell.md`). Private threads on this computer still ask in the thread.
 

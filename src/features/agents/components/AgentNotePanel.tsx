@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, ExternalLink, X } from 'lucide-react'
+import { ChevronLeft, ExternalLink, X } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { CanonicalNotebookEditor, type NotebookEditorHeaderRenderProps } from '@overlay/modules-react/notes'
+import { FLOATING_BUTTON, FloatingBar } from '@/components/layout/FloatingBar'
 import { useLiveNote } from '@/hooks/use-file-tree'
 import { useNotebookRepository } from '@/hooks/use-notebook-repository'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
@@ -24,15 +25,21 @@ function NotePanelHeader({
   onClose(): void
 }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1 px-2">
-      <Button variant="ghost" size="icon-sm" type="button" aria-label="Back to Library" onClick={onBack}>
-        <ArrowLeft size={16} />
-      </Button>
-      <span className="flex min-w-0 flex-1 flex-col px-1">
+    <FloatingBar
+      flow
+      left={<Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Back" title="Back" onClick={onBack}><ChevronLeft size={18} /></Button>}
+      right={(
+        <>
+          <Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Open in Files" title="Open in Files" onClick={onOpenInFiles}><ExternalLink size={15} /></Button>
+          <Button variant="ghost" type="button" className={FLOATING_BUTTON} aria-label="Close panel" title="Close panel" onClick={onClose}><X size={17} /></Button>
+        </>
+      )}
+    >
+      <span className="flex min-w-0 flex-col text-center">
         <span className="truncate text-[13px] font-medium text-(--foreground)">
           {header.activeNote ? header.title || 'Untitled' : 'Loading…'}
         </span>
-        <span className="flex items-center gap-1.5 text-[11.5px] text-(--muted)" aria-live="polite">
+        <span className="flex items-center justify-center gap-1.5 text-[11.5px] text-(--muted)" aria-live="polite">
           <span
             aria-hidden="true"
             className={`size-1.5 rounded-full transition-colors ${
@@ -42,13 +49,7 @@ function NotePanelHeader({
           {header.saveFailed ? 'Not saved yet' : header.isDirty ? 'Saving…' : 'Saved'}
         </span>
       </span>
-      <Button variant="ghost" size="icon-sm" type="button" aria-label="Open in Files" title="Open in Files" onClick={onOpenInFiles}>
-        <ExternalLink size={15} />
-      </Button>
-      <Button variant="ghost" size="icon-sm" type="button" aria-label="Close" onClick={onClose}>
-        <X size={16} />
-      </Button>
-    </div>
+    </FloatingBar>
   )
 }
 
@@ -78,7 +79,7 @@ export function AgentNotePanel({
     <aside
       data-slot="right-sidebar"
       aria-label="Note"
-      className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-(--sidebar-surface)"
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden"
     >
       <CanonicalNotebookEditor
         key={fileId}

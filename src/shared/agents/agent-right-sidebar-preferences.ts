@@ -1,57 +1,38 @@
-const STORAGE_KEY = 'overlay:agent-right-sidebar'
+const STORAGE_KEY = 'overlay:agent-panel'
 
-/** What an agent thread's right panel can show; each opens as one tab. */
-export type ThreadPanelKind = 'progress' | 'computer' | 'changes' | 'files' | 'agent'
+/** What an agent thread's right panel shows about the thread; each is a page opened from the agent's settings. */
+export type ThreadPanelKind = 'computer' | 'files' | 'changes' | 'progress' | 'assignments'
 
-export const THREAD_PANEL_KINDS: readonly ThreadPanelKind[] = ['progress', 'computer', 'changes', 'files', 'agent']
+export const THREAD_PANEL_KINDS: readonly ThreadPanelKind[] = ['computer', 'files', 'changes', 'progress', 'assignments']
 
-export const THREAD_PANEL_DEFAULT_WIDTH = 480
-export const THREAD_PANEL_MIN_WIDTH = 360
+export const THREAD_PANEL_DEFAULT_WIDTH = 392
+export const THREAD_PANEL_MIN_WIDTH = 340
 
 export type AgentRightSidebarPreferences = {
   open: boolean
-  /** The panels left open, in tab order. File previews and new-tab launchers are not remembered. */
-  tabs: ThreadPanelKind[]
-  /** The selected panel, or null when the selected tab was not a remembered panel. */
-  active: ThreadPanelKind | null
+  /** The page left open, or null for the agent's settings. Settings pages, files and web pages are not remembered. */
+  page: ThreadPanelKind | null
   /** The width the person dragged the panel to. */
   width: number
-  /** Whether the panel is widened over most of the thread. */
+  /** Whether the computer and web pages are widened over most of the thread. */
   expanded: boolean
 }
 
 export const DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES: AgentRightSidebarPreferences = {
   open: false,
-  tabs: [],
-  active: null,
+  page: null,
   width: THREAD_PANEL_DEFAULT_WIDTH,
   expanded: false,
-}
-
-/** Tabs named before the panel became tabbed (Details, Library), and Assignments, now in Progress, map to their panels. */
-const LEGACY_TABS: Record<string, ThreadPanelKind> = { details: 'agent', library: 'files', computer: 'computer', assignments: 'progress' }
-
-function panelKind(value: unknown): ThreadPanelKind | null {
-  if (typeof value !== 'string') return null
-  if ((THREAD_PANEL_KINDS as readonly string[]).includes(value)) return value as ThreadPanelKind
-  return LEGACY_TABS[value] ?? null
 }
 
 /** Reads a stored value, keeping only what is valid and falling back to the defaults for the rest. */
 export function parseAgentRightSidebarPreferences(value: unknown): AgentRightSidebarPreferences {
   const fallback = DEFAULT_AGENT_RIGHT_SIDEBAR_PREFERENCES
   if (!value || typeof value !== 'object') return fallback
-  const stored = value as { open?: unknown; tabs?: unknown; active?: unknown; tab?: unknown; width?: unknown; expanded?: unknown }
-  const listed = Array.isArray(stored.tabs)
-    ? [...new Set(stored.tabs.map(panelKind).filter((kind): kind is ThreadPanelKind => kind !== null))]
-    : null
-  const legacyTab = panelKind(stored.tab)
-  const tabs = listed ?? (legacyTab && !fallback.tabs.includes(legacyTab) ? [...fallback.tabs, legacyTab] : fallback.tabs)
-  const active = panelKind(stored.active ?? stored.tab)
+  const stored = value as { open?: unknown; page?: unknown; width?: unknown; expanded?: unknown }
   return {
     open: stored.open === true,
-    tabs,
-    active: active && tabs.includes(active) ? active : tabs[0] ?? null,
+    page: THREAD_PANEL_KINDS.find((kind) => kind === stored.page) ?? null,
     width: typeof stored.width === 'number' && Number.isFinite(stored.width)
       ? Math.max(THREAD_PANEL_MIN_WIDTH, Math.round(stored.width))
       : fallback.width,

@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation } from 'convex/react'
-import { ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, MessageSquare, X } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { ToolApproval } from '@overlay/chat-react'
 import { Button, Textarea, toast } from '@overlay/ui/primitives'
+import { unstyledButton } from '@overlay/ui/control-reset'
 import { decodeRunQuestions } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { AgentCreature } from '@/components/orb/Creature'
@@ -68,51 +69,48 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, floating = f
   const name = agent?.name ?? (current.kind === 'review' ? 'A task' : 'Overlay')
   const position = Math.min(index, visible.length - 1)
   const done = (item: NeedsYouItem) => setSent(previous => new Set(previous).add(askKey(item)))
+  const open = () => onOpen(needsYouRoute(current, workspaceId))
+  const title = current.kind === 'review' ? current.title : current.thread.title
+  const pager = visible.length > 1 ? (
+    <span className="ml-auto inline-flex shrink-0 items-center text-xs whitespace-nowrap text-(--muted) tabular-nums">
+      <Button variant="ghost" size="icon-sm" aria-label="Previous" className="rounded-full" disabled={position === 0} onClick={() => setIndex(position - 1)}><ChevronLeft size={15} /></Button>
+      {position + 1} of {visible.length}
+      <Button variant="ghost" size="icon-sm" aria-label="Next" className="rounded-full" disabled={position >= visible.length - 1} onClick={() => setIndex(position + 1)}><ChevronRight size={15} /></Button>
+    </span>
+  ) : null
 
   return (
     <section
       role="dialog"
       aria-label={`${name} ${headline(current, agent)}`}
-      className={`w-full rounded-[14px] border border-(--border) bg-(--surface-elevated) px-3 pt-2.5 pb-2.5 text-(--foreground) shadow-[0_16px_48px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.15)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 ${floating ? 'shadow-none' : ''}`}
+      className={`needs-you w-full overflow-hidden rounded-[20px] p-3.5 text-(--foreground) ${floating ? 'needs-you--window' : ''}`}
     >
-      <header className="flex min-h-7 items-center gap-2">
-        {agent ? <AgentCreature agent={agent} isDefault={agent.isDefault} size={20} /> : <CheckCircle2 size={18} className="text-(--muted)" />}
-        <span className="min-w-0 truncate text-[13px] text-(--muted)"><strong className="font-medium text-(--foreground)">{name}</strong> {headline(current, agent)}</span>
-        <span className="flex-1" />
-        {visible.length > 1 ? (
-          <span className="inline-flex items-center text-[11px] whitespace-nowrap text-(--muted-light)">
-            <Button variant="ghost" size="icon-sm" aria-label="Previous" disabled={position === 0} onClick={() => setIndex(position - 1)}><ChevronLeft size={14} /></Button>
-            {position + 1} of {visible.length}
-            <Button variant="ghost" size="icon-sm" aria-label="Next" disabled={position >= visible.length - 1} onClick={() => setIndex(position + 1)}><ChevronRight size={14} /></Button>
-          </span>
-        ) : null}
-        <Button variant="ghost" size="icon-sm" aria-label="Answer later" onClick={onClose}><X size={14} /></Button>
-      </header>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => onOpen(needsYouRoute(current, workspaceId))}
-        className="mt-0.5 mb-2 ml-7 h-auto max-w-[calc(100%-28px)] justify-start gap-1.5 px-0 py-0 text-left text-xs font-normal text-(--muted) hover:bg-transparent hover:text-(--foreground)"
-      >
-        {current.kind === 'review' ? <CheckCircle2 size={13} className="shrink-0" /> : <MessageSquare size={13} className="shrink-0" />}
-        <span className="truncate">{current.kind === 'review' ? current.title : current.thread.title}</span>
-        <ArrowUpRight size={12} className="shrink-0" />
-      </Button>
-      <NeedsYouBody key={needsYouKey(current)} item={current} name={name} workspaceId={workspaceId} onDone={() => done(current)}
-        onOpen={() => onOpen(needsYouRoute(current, workspaceId))} />
-      <p className="mt-2.5 border-t border-(--border) pt-2 text-[11px] text-(--muted-light)">
-        {floating ? 'Stays here until you answer or close it' : current.kind === 'review' ? 'You stay on this page' : 'Answers go to the thread · You stay on this page'}
-      </p>
+      <div key={askKey(current)} className="needs-you-item">
+        <header className="flex items-start gap-3">
+          {agent ? <AgentCreature agent={agent} isDefault={agent.isDefault} size={34} /> : <CheckCircle2 size={24} className="mt-1 shrink-0 text-(--muted)" />}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs leading-4 text-(--muted)">{name} {headline(current, agent)}</p>
+            <Button variant="ghost" title={title} onClick={open}
+              className={unstyledButton('mt-0.5 block w-full text-left text-sm leading-5 font-medium whitespace-normal text-(--foreground) hover:underline')}>
+              <span className="line-clamp-2">{title}</span>
+            </Button>
+          </div>
+          <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0 rounded-full" aria-label="Answer later" title="Answer later" onClick={onClose}><X size={15} /></Button>
+        </header>
+        <div className="mt-3">
+          <NeedsYouBody item={current} name={name} workspaceId={workspaceId} pager={pager} onDone={() => done(current)} />
+        </div>
+      </div>
     </section>
   )
 }
 
-function NeedsYouBody({ item, name, workspaceId, onDone, onOpen }: {
+function NeedsYouBody({ item, name, workspaceId, pager, onDone }: {
   item: NeedsYouItem
   name: string
   workspaceId: string
+  pager: ReactNode
   onDone(): void
-  onOpen(): void
 }) {
   const [busy, setBusy] = useState(false)
   const run = async (action: () => Promise<unknown>, failure: string) => {
@@ -138,11 +136,13 @@ function NeedsYouBody({ item, name, workspaceId, onDone, onOpen }: {
             })
             if (!result.success) throw new Error('Could not send your answer.')
           }, 'Could not send your answer.')} />
+        {pager ? <div className="mt-2 flex">{pager}</div> : null}
       </div>
     )
   }
   if (item.kind === 'approval') {
     return (
+      <>
       <ToolApproval
         requests={item.requests.map(request => ({ id: request.approvalId, toolName: request.toolName, input: request.input }))}
         disabled={busy}
@@ -153,18 +153,20 @@ function NeedsYouBody({ item, name, workspaceId, onDone, onOpen }: {
           if (!result.success) throw new Error('Could not send your decision.')
         }, 'Could not send your decision.')}
       />
+      {pager ? <div className="mt-2 flex">{pager}</div> : null}
+      </>
     )
   }
-  return <ReviewActions item={item} name={name} workspaceId={workspaceId} busy={busy} run={run} onOpen={onOpen} />
+  return <ReviewActions item={item} name={name} workspaceId={workspaceId} busy={busy} run={run} pager={pager} />
 }
 
-function ReviewActions({ item, name, workspaceId, busy, run, onOpen }: {
+function ReviewActions({ item, name, workspaceId, busy, run, pager }: {
   item: Extract<NeedsYouItem, { kind: 'review' }>
   name: string
   workspaceId: string
   busy: boolean
   run(action: () => Promise<unknown>, failure: string): Promise<void>
-  onOpen(): void
+  pager: ReactNode
 }) {
   const update = useMutation(api.work.browse.update)
   const move = useMutation(api.work.browse.move)
@@ -194,20 +196,19 @@ function ReviewActions({ item, name, workspaceId, busy, run, onOpen }: {
             }
           }} />
         <div className="flex items-center gap-1.5">
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setChanging(false); setReply('') }}>Cancel</Button>
+          <Button variant="ghost" size="sm" disabled={busy} className="rounded-full" onClick={() => { setChanging(false); setReply('') }}>Cancel</Button>
           <span className="flex-1" />
-          <Button variant="primary" size="sm" disabled={busy || !reply.trim()} onClick={sendChanges}>Send back</Button>
+          <Button variant="primary" size="sm" className="rounded-full px-3.5" disabled={busy || !reply.trim()} onClick={sendChanges}>Send back</Button>
         </div>
       </div>
     )
   }
   return (
-    <div className="flex items-center gap-1.5 px-0.5">
-      <Button variant="primary" size="sm" disabled={busy}
+    <div className="flex items-center gap-1.5">
+      <Button variant="primary" size="sm" disabled={busy} className="rounded-full px-3.5"
         onClick={() => void run(() => update({ workspaceId, id: item.taskId, status: 'done' }), 'Could not approve the task.')}>Approve</Button>
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => setChanging(true)}>Request changes</Button>
-      <span className="flex-1" />
-      <Button variant="ghost" size="sm" onClick={onOpen}>Open</Button>
+      <Button variant="ghost" size="sm" disabled={busy} className="rounded-full px-3" onClick={() => setChanging(true)}>Request changes</Button>
+      {pager}
     </div>
   )
 }
