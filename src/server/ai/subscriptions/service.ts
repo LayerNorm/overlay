@@ -14,6 +14,7 @@ import {
   type BridgeCredential,
   type BridgePendingState,
 } from './bridge-client'
+import { DispatchCredentialReader } from './dispatch-credential'
 import { ConvexSubscriptionRepository, type SubscriptionRepository } from './repository'
 import type {
   SubscriptionAuthorization,
@@ -22,15 +23,10 @@ import type {
 import {
   allowedProviders,
   credentialPurpose,
-  dispatchAuthorizationMatches,
-  dispatchStateMatches,
-  isCredentialNearExpiry,
-  isDispatchCredentialUsable,
   parseCredential,
   parsePendingState,
   pendingWriteStaleAgeMs,
   publicError,
-  sameDispatchAuthorization,
   type WrittenSecret,
 } from './service-helpers'
 
@@ -253,60 +249,21 @@ export class SubscriptionService {
     await this.repository.forgetDisconnected({ userId, connectionId })
   }
 
+  /** The credential for one model call, renewed first when it is about to expire. */
   async credentialForDispatch(
     actorUserId: string,
     connectionId: string,
     modelId: string,
     workspaceId?: string,
+    signal?: AbortSignal,
   ): Promise<BridgeCredential> {
-    const authorized = await this.repository.forDispatch({
-      actorUserId, workspaceId, connectionId, modelId,
-    })
-    if (!authorized || !this.isEnabled(authorized.providerId)) {
-      throw new Error('Subscription connection is unavailable or this model is not enabled.')
-    }
-    const userId = authorized.ownerUserId
-    const state = await this.repository.get({ userId, connectionId })
-    if (!state || !dispatchStateMatches(state, authorized)) {
-      throw new Error('Subscription connection is unavailable or this model is not enabled.')
-    }
-    let currentAuthorization = authorized
-    let credential = await this.readDispatchCredential(currentAuthorization)
-    if (isCredentialNearExpiry(credential)) {
-      const refreshed = await this.refresh(userId, connectionId)
-      if (refreshed.status !== 'connected') {
-        throw new Error(refreshed.status === 'error' ? refreshed.error : 'Reconnect your subscription to continue.')
-      }
-      const refreshedAuthorization = await this.repository.forDispatch({
-        actorUserId, workspaceId, connectionId, modelId,
-      })
-      if (!dispatchAuthorizationMatches(authorized, refreshedAuthorization)) {
-        throw new Error('Subscription connection is unavailable or this model is not enabled.')
-      }
-      currentAuthorization = refreshedAuthorization
-      credential = await this.readDispatchCredential(currentAuthorization)
-      if (!isDispatchCredentialUsable(credential, currentAuthorization.providerId)) {
-        throw new Error('Reconnect your subscription to continue.')
-      }
-    }
-    const revalidated = await this.repository.forDispatch({
-      actorUserId, workspaceId, connectionId, modelId,
-    })
-    if (!sameDispatchAuthorization(currentAuthorization, revalidated)) {
-      throw new Error('Subscription connection is unavailable or this model is not enabled.')
-    }
-    return credential
-  }
-
-  private async readDispatchCredential(
-    authorized: NonNullable<Awaited<ReturnType<SubscriptionRepository['forDispatch']>>>,
-  ): Promise<BridgeCredential> {
-    const secret = await this.credentials.read(authorized.credentialRef)
-    const credential = secret ? parseCredential(secret) : null
-    if (!credential || credential.providerId !== authorized.providerId) {
-      throw new Error('Reconnect your subscription to continue.')
-    }
-    return credential
+    return await new DispatchCredentialReader({
+      repository: this.repository,
+      isEnabled: (providerId) => this.isEnabled(providerId),
+      readSecret: async (ref) => await this.credentials.read(ref),
+      refresh: async (userId, id) => await this.refresh(userId, id),
+      sleep: this.sleep,
+    }, { actorUserId, workspaceId, connectionId, modelId }, signal).read()
   }
 
   async revokeAllForUser(userId: string): Promise<void> {

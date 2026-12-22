@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents that start at the same moment on one connected subscription no longer fail while its sign-in is being renewed: they wait for the renewal and carry on. A sign-in problem is also no longer reported as a message or attachment the model couldn't accept.
 - Switching models in the middle of a chat keeps the whole conversation, on web and phone. Before, the new model couldn't see other models' replies, so it answered your earlier questions again.
 - The model list no longer offers models that can't answer in a chat (Batch versions, Grok Multi-Agent and models without tool support). Picking one always ended in "Response unavailable", an error like the one App Review reported.
 - The iPhone and iPad app asks permission before it shares anything with outside AI providers, naming what is sent and which companies get it, as App Review requires. From the next build. The public provider list names the same companies.

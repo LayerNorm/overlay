@@ -10,6 +10,8 @@ import {
 const implementedProviders = new Set<SubscriptionProviderId>(SUBSCRIPTION_PROVIDERS.map(({ id }) => id))
 
 export const credentialPurpose = 'subscription-credential' as const
+export const genericSubscriptionError = 'The subscription operation failed. Retry or reconnect.'
+export const subscriptionUnavailableError = 'Subscription connection is unavailable or this model is not enabled.'
 export const pendingWriteStaleAgeMs = 5 * 60_000
 
 export type WrittenSecret = {
@@ -21,13 +23,6 @@ type DispatchAuthorization = {
   providerId: string
   credentialRef: string
   ownerUserId: string
-  generation: number
-  revision: number
-}
-
-type DispatchState = {
-  userId: string
-  providerId: string
   generation: number
   revision: number
 }
@@ -69,24 +64,7 @@ export function publicError(error: unknown): string {
         .includes(error.code)) return error.message
   if (error instanceof Error && error.message.startsWith('Reconnect your subscription')) return error.message
   if (error instanceof Error && error.message.startsWith('Subscriptions are unavailable')) return error.message
-  return 'The subscription operation failed. Retry or reconnect.'
-}
-
-export function dispatchStateMatches(state: DispatchState, authorization: DispatchAuthorization): boolean {
-  return state.userId === authorization.ownerUserId &&
-    state.providerId === authorization.providerId &&
-    state.generation === authorization.generation &&
-    state.revision === authorization.revision
-}
-
-export function dispatchAuthorizationMatches(
-  expected: DispatchAuthorization,
-  refreshed: DispatchAuthorization | null,
-): refreshed is DispatchAuthorization {
-  return Boolean(refreshed &&
-    refreshed.ownerUserId === expected.ownerUserId &&
-    refreshed.providerId === expected.providerId &&
-    refreshed.generation === expected.generation)
+  return genericSubscriptionError
 }
 
 export function sameDispatchAuthorization(

@@ -5,6 +5,7 @@ import { wrapLanguageModel } from 'ai'
 import type { LanguageModel } from '@/server/ai/provider-types'
 import { SubscriptionBridgeClient, SubscriptionBridgeError } from './bridge-client'
 import { createSubscriptionService, type SubscriptionService } from './service'
+import { subscriptionUnavailableError } from './service-helpers'
 import { assertSupportedCodexRequest, assertSupportedSubscriptionRequest, subscriptionStatelessRequest } from './request-validation'
 import { withoutUnsupportedSubscriptionFiles } from './unsupported-files-prompt'
 import { logger } from '@/server/observability/logger'
@@ -20,6 +21,7 @@ const safeStreamError = 'The subscription did not complete the response'
 const safeErrors: Record<string, { message: string; status: number }> = {
   reconnect_required: { message: 'Reconnect your subscription to continue.', status: 401 },
   rate_limited: { message: 'The provider is rate-limiting requests. Retry later.', status: 429 },
+  connection_unavailable: { message: subscriptionUnavailableError, status: 403 },
   model_unavailable: { message: 'This model is unavailable for the connected account.', status: 400 },
   provider_unavailable: { message: 'The provider is temporarily unavailable. Retry later.', status: 502 },
   temporary_failure: { message: 'The subscription service is temporarily unavailable. Retry later.', status: 502 },
@@ -332,8 +334,9 @@ async function credentialForProvider(
   modelId: string,
   providerId: string,
   workspaceId?: string,
+  signal?: AbortSignal,
 ) {
-  const credential = await service.credentialForDispatch(actorUserId, connectionId, modelId, workspaceId)
+  const credential = await service.credentialForDispatch(actorUserId, connectionId, modelId, workspaceId, signal)
   if (credential.providerId !== providerId) {
     throw new Error(safeErrors.reconnect_required!.message)
   }
@@ -366,6 +369,8 @@ export function createSubscriptionLanguageModel(args: {
       const validated = await validateSubscriptionRequest(input, init, args.providerId, args.modelId)
       if ('response' in validated) return validated.response
       const { body, requestedStream } = validated
+      // Until the bridge has the request, a failure is Overlay's own and says nothing about the content.
+      let sent = false
       try {
         const credential = await credentialForProvider(
           args.dispatchService ?? createSubscriptionService(),
@@ -374,7 +379,9 @@ export function createSubscriptionLanguageModel(args: {
           args.modelId,
           args.providerId,
           args.workspaceId,
+          init?.signal ?? undefined,
         )
+        sent = true
         const upstream = await bridge.infer({
           connectionId: args.connectionId,
           credential,
@@ -412,8 +419,13 @@ export function createSubscriptionLanguageModel(args: {
         }
         logger.warn('[subscription] request failed without a known cause', {
           providerId: args.providerId, modelId: args.modelId,
+          stage: sent ? 'inference' : 'sign-in',
           failureKind: error instanceof Error ? error.constructor.name : typeof error,
         })
+        if (!sent) {
+          const safe = safeErrors.temporary_failure!
+          return errorResponse(safe.status, safe.message, 'temporary_failure')
+        }
         return errorResponse(400, safeUpstreamError)
       }
     },
