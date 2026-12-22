@@ -26,13 +26,16 @@ test('only the typed 409 denotes workspace setup, never auth or server failures'
 test('session gate renders the approved WorkspaceGate only for setup-required sessions', () => {
   const session = { isInitialized: false, workspaceSetupRequired: true, error: 'Workspace setup required' }
   const WorkspaceGate = () => null
-  const react = { createElement: (type, props) => ({ type, props }), useState: () => [null, () => {}] }
+  const react = { createElement: (type, props) => ({ type, props }), useState: () => [null, () => {}],
+    useEffect: () => {}, useSyncExternalStore: (_subscribe, read) => read() }
   const { SessionGate } = load('components/shell/SessionGate.tsx', {
     react: { ...react, default: react }, 'react-native': { View: 'View', ActivityIndicator: 'Spinner' },
     '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, signOut: async () => {} }) },
     '../../contexts/AppSessionContext': { useAppSession: () => session },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
     '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
+    '../../services/aiConsentService': { getAiConsent: () => 'given', subscribeAiConsent: () => () => {}, loadAiConsent: async () => {}, giveAiConsent: async () => {} },
+    './AiConsentScreen': { AiConsentScreen: 'AiConsentScreen' },
     './primitives': { Button: 'Button', T: 'T' }, './EntryScreens': { WorkspaceGate },
   })
   assert.equal(SessionGate({ children: 'app' }).type, WorkspaceGate)

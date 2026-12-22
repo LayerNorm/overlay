@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The iPhone and iPad app asks permission before it shares anything with outside AI providers, naming what is sent and which companies get it, as App Review requires. From the next build. The public provider list names the same companies.
 - overlay.works/support is a real page again, with how to reach us, cancel a plan and delete an account. The App Store listing linked to a missing page.
 - The phone app's agent settings test knows about the new question bubbles, so the Mobile app check passes again.
 - The sidebar has its own rounder icon set, one bubble for Activity, search and New, and thread rows whose highlight fits the title and holds the archive button. Closing an agent's list moves the highlight to the agent at once, and every unread dot is the same color.

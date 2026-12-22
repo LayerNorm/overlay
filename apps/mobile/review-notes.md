@@ -6,19 +6,10 @@ This app requires account authentication. Please use the following demo account:
 **Email:** 
 **Password:** 
 
-## Demo Account Data
-The demo account has pre-populated sample data including:
-- 1–2 sample projects
-- 2–3 sample notes
-- 1 saved memory
-- 1 knowledge file
-- 1 sample chat thread
+## Notes for the reviewer
+The text to paste is in `app-store-submission.md` §5. Keep it only there.
 
-## Additional Notes
-- Sign-in is accessible from the landing screen
-- Users can also create their own free accounts via "Sign Up"
-- The demo account never sends real emails/notifications to real users
-- Deep link scheme: `overlay://`
+The demo account needs one workspace with an active plan and one without, so the reviewer can both chat and buy. Never commit its password.
 
 ## Contact Information
 - **Email:** divyansh@layernorm.co
@@ -33,4 +24,4 @@ The demo account has pre-populated sample data including:
 > Overlay is an account-based productivity workspace app. Users must authenticate to access their personal projects, notes, and AI conversations. This is standard for workspace/productivity apps and is clearly documented in the review notes.
 
 ### If rejected for 5.1.1 (Data collection & privacy)
-> Our privacy policy at https://getoverlay.io/privacy clearly describes our data handling practices, including AI data processing. We do not sell user data and users can delete their accounts and all associated data at any time.
+> Our privacy policy at https://overlay.works/privacy clearly describes our data handling practices, including AI data processing. We do not sell user data and users can delete their accounts and all associated data at any time.
