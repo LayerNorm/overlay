@@ -28,6 +28,8 @@ const ModeContext = createContext<ModeContextValue>({ mode: DEFAULT_PANEL_SCOPE,
 const chiefsEnsured = new Set<string>()
 
 const storageKey = (workspaceId: string) => `overlay:panel-scope:${workspaceId}`
+/** Whether the workspace had Workspace mode last time, so the switch doesn't appear and vanish while its plan loads. */
+const availableKey = (workspaceId: string) => `overlay:workspace-mode:${workspaceId}`
 
 export const MODE_OPTIONS: ReadonlyArray<{ value: AppMode; label: string; icon: 'building.2' | 'person' }> = [
   { value: 'workspace', label: 'Workspace', icon: 'building.2' },
@@ -40,19 +42,24 @@ export function modeIcon(mode: AppMode): 'building.2' | 'person' {
 
 export function ModeProvider({ children }: { children: React.ReactNode }) {
   const { activeWorkspaceId } = useWorkspace()
-  const [state, setState] = useState<{ workspaceId: string | null; mode: AppMode }>({
+  const [state, setState] = useState<{ workspaceId: string | null; mode: AppMode; hadSwitch: boolean }>({
     workspaceId: null,
     mode: DEFAULT_PANEL_SCOPE,
+    hadSwitch: true,
   })
 
   useEffect(() => {
     if (!activeWorkspaceId) return
     let cancelled = false
-    AsyncStorage.getItem(storageKey(activeWorkspaceId))
-      .catch(() => null)
-      .then((stored) => {
-        if (!cancelled) setState({ workspaceId: activeWorkspaceId, mode: parsePanelScope(stored) ?? DEFAULT_PANEL_SCOPE })
+    Promise.all([storageKey(activeWorkspaceId), availableKey(activeWorkspaceId)].map((key) =>
+      AsyncStorage.getItem(key).catch(() => null),
+    )).then(([stored, available]) => {
+      if (!cancelled) setState({
+        workspaceId: activeWorkspaceId,
+        mode: parsePanelScope(stored) ?? DEFAULT_PANEL_SCOPE,
+        hadSwitch: available !== 'no',
       })
+    })
     return () => {
       cancelled = true
     }
@@ -65,11 +72,16 @@ export function ModeProvider({ children }: { children: React.ReactNode }) {
     activeWorkspaceId,
   ).data
   // The remembered choice is kept for when the workspace moves to Teams.
-  const canSwitch = tier == null || tierHasWorkspaceScope(tier)
-  const remembered = state.workspaceId === activeWorkspaceId ? state.mode : DEFAULT_PANEL_SCOPE
+  const loaded = state.workspaceId === activeWorkspaceId
+  const canSwitch = tier == null ? !loaded || state.hadSwitch : tierHasWorkspaceScope(tier)
+  const remembered = loaded ? state.mode : DEFAULT_PANEL_SCOPE
   const mode: AppMode = canSwitch ? remembered : 'personal'
   setCurrentMode(mode)
   setWorkspaceModeAvailable(tier == null ? null : canSwitch)
+  useEffect(() => {
+    if (tier == null || !activeWorkspaceId) return
+    AsyncStorage.setItem(availableKey(activeWorkspaceId), tierHasWorkspaceScope(tier) ? 'yes' : 'no').catch(() => undefined)
+  }, [activeWorkspaceId, tier])
 
   // Every member gets the workspace's Overlay agent and their own personal chief as soon as the workspace opens,
   // once the backend has accepted the sign-in (as on the web).
@@ -87,7 +99,7 @@ export function ModeProvider({ children }: { children: React.ReactNode }) {
     (next: AppMode) => {
       if (!activeWorkspaceId) return
       void Haptics.selectionAsync().catch(() => undefined)
-      setState({ workspaceId: activeWorkspaceId, mode: next })
+      setState((current) => ({ ...current, workspaceId: activeWorkspaceId, mode: next }))
       AsyncStorage.setItem(storageKey(activeWorkspaceId), next).catch(() => undefined)
     },
     [activeWorkspaceId],
