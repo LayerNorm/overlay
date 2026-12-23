@@ -3,18 +3,17 @@ import { Alert } from 'react-native'
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import {
   Button,
-  ContentUnavailableView,
   ContextMenu,
-  Form,
   HStack,
   Host,
   Image as Symbol,
-  Section,
   Spacer,
   Text,
   VStack,
 } from '@expo/ui/swift-ui'
-import { font, foregroundStyle, frame, lineLimit, tint } from '@expo/ui/swift-ui/modifiers'
+import { CreatureEmpty } from '../creatures/CreatureEmpty'
+import { AppForm, RowArrow, Section } from '../ui/AppForm'
+import { font, foregroundStyle, frame, lineLimit } from '@expo/ui/swift-ui/modifiers'
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import type { ChatMeta } from '../../services/chatTypes'
@@ -37,7 +36,7 @@ function archivedOn(chat: ChatMeta) {
  * and hold a chat to unarchive or delete it.
  */
 export function ArchivedScreen(): React.ReactElement {
-  const { theme, isDark } = useTheme()
+  const { isDark } = useTheme()
   const router = useRouter()
   const { capabilities } = useAppSession()
   const [chats, setChats] = useState<ChatMeta[] | null>(null)
@@ -85,7 +84,7 @@ export function ArchivedScreen(): React.ReactElement {
     <>
       <Stack.Screen
         options={{
-          headerSearchBarOptions: {
+          headerSearchBarOptions: !chats?.length ? undefined : {
             placeholder: 'Search archived chats',
             hideWhenScrolling: true,
             onChangeText: (event) => setQuery(event.nativeEvent.text),
@@ -93,15 +92,16 @@ export function ArchivedScreen(): React.ReactElement {
           },
         }}
       />
-      <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        {chats !== null && !visible.length ? (
-          <ContentUnavailableView
-            title={needle ? 'No matches' : 'No archived chats'}
-            systemImage={needle ? 'magnifyingglass' : 'archivebox'}
-            description={needle ? 'Try a different search.' : 'Chats you archive show up here.'}
-          />
-        ) : (
-          <Form modifiers={[tint(theme.foreground as string)]}>
+      {chats !== null && !visible.length ? (
+        <CreatureEmpty
+          title={needle ? 'No matches' : 'Nothing archived'}
+          detail={needle ? 'Try a different search.' : 'Chats you archive show up here. You can bring them back any time.'}
+          shape="cloud"
+          color="#2563eb"
+        />
+      ) : (
+        <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
+          <AppForm>
             {chats === null ? <FormSkeletonSection rows={6} /> : null}
             <Section footer={chats === null ? undefined : <Text>Touch and hold a chat to unarchive it.</Text>}>
               {visible.map((chat) => {
@@ -123,12 +123,12 @@ export function ArchivedScreen(): React.ReactElement {
                           />
                           <VStack alignment="leading" spacing={2}>
                             <Text modifiers={[lineLimit(1)]}>{chat.title || 'Chat'}</Text>
-                            <Text modifiers={[secondary, font({ size: 13 })]}>
+                            <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 })]}>
                               {kind ? `${kind === 'dm' ? 'Direct message' : 'Channel'} · ${archivedOn(chat)}` : archivedOn(chat)}
                             </Text>
                           </VStack>
                           <Spacer />
-                          <Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />
+                          <RowArrow />
                         </HStack>
                       </Button>
                     </ContextMenu.Trigger>
@@ -136,9 +136,9 @@ export function ArchivedScreen(): React.ReactElement {
                 )
               })}
             </Section>
-          </Form>
-        )}
-      </Host>
+          </AppForm>
+        </Host>
+      )}
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
     </>
   )

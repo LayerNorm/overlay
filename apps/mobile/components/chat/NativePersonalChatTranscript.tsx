@@ -6,6 +6,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { ActivityIndicator, AppState, Keyboard, StyleSheet, Text, View } from 'react-native'
 import type { ChatTranscriptView, DraftModalState } from '@overlay/chat-core'
+import { useChatTextSize } from '../../hooks/useChatTextSize'
 import { useTheme } from '../../hooks/useTheme'
 import { OVERLAY_LINK_HOSTS } from '../../lib/incomingLinks'
 import {
@@ -24,6 +25,9 @@ import { getNativeTranscriptCitationEntries, isNativeTranscriptResourceId } from
 import { NativeTranscriptResourceRegistry } from '../../lib/nativeTranscriptResources'
 import { nativeTranscriptShareAdapters, shareNativeTranscriptText } from '../../lib/nativeTranscriptShareCache'
 import { validateNativeMarkdownLink } from '../../lib/sharedMarkdownBridge'
+import type { Theme } from '../../constants/theme'
+import { agentBubbleColors } from '../../lib/agentBubbleColors'
+import { T } from '../shell/primitives'
 import { DraftReviewSheet } from './DraftReviewSheet'
 import NativeSharedTranscript from './NativeSharedTranscript.dom'
 
@@ -164,6 +168,7 @@ function NativePersonalChatTranscriptScope({
   onPage,
 }: NativePersonalChatTranscriptProps): React.ReactElement {
   const { theme, isDark } = useTheme()
+  const textSize = useChatTextSize()
   const router = useRouter()
   const [mountNonce] = useState(opaqueId)
   const [focusNonce, setFocusNonce] = useState(() => `${mountNonce}_focus_0`)
@@ -251,10 +256,10 @@ function NativePersonalChatTranscriptScope({
     contextRef.current = null
   }, [authorityActive, retireSession])
 
-  const navigateResource = useCallback((kind: 'file' | 'output', id: string) => {
+  const navigateResource = useCallback((_kind: 'file' | 'output', id: string) => {
     if (!isNativeTranscriptResourceId(id)) throw safeActionError()
-    if (kind === 'file') router.push({ pathname: '/(tabs)/files/file/[id]', params: { id } })
-    else router.push({ pathname: '/(tabs)/files/output/[id]', params: { id } })
+    // What an agent made is a file like any other.
+    router.push({ pathname: '/file/[id]', params: { id } })
   }, [router])
 
   const openTranscriptUrl = useCallback(async (value: string, scope: NativeTranscriptScope): Promise<void> => {
@@ -538,6 +543,9 @@ function NativePersonalChatTranscriptScope({
     scheduleRetry()
     return () => { if (timeout !== null) clearTimeout(timeout) }
   }, [active, focusNonce, ready])
+  // A chat's first message shows the moment it is sent, not after the transcript has loaded.
+  const first = effectiveView.exchanges.length === 1 && !paging.hasOlder ? effectiveView.exchanges[0] : null
+  const opening = first?.user.text && first.status !== 'completed' && !first.user.images.length ? first.user : null
   const domOptions = useMemo(() => ({ style: { flex: 1, backgroundColor: theme.background } }), [theme.background])
 
   return (
@@ -546,6 +554,7 @@ function NativePersonalChatTranscriptScope({
         key={`${mountNonce}:${conversationId}`}
         dom={domOptions}
         snapshot={snapshot}
+        textSize={textSize}
         onAction={onAction}
         onReady={onReady}
         onPage={onPageRequest}
@@ -553,7 +562,9 @@ function NativePersonalChatTranscriptScope({
       />
       {!ready ? (
         <View pointerEvents="auto" style={[styles.cover, { backgroundColor: theme.background }]}>
-          {authorityActive && appActive && navigationFocused ? <TranscriptSkeleton style={{ alignSelf: 'stretch' }} /> : null}
+          {!(authorityActive && appActive && navigationFocused) ? null
+            : opening ? <OpeningMessage text={opening.text} at={opening.createdAt} theme={theme} dark={isDark} />
+              : <TranscriptSkeleton style={{ alignSelf: 'stretch' }} />}
         </View>
       ) : null}
       <DraftReviewSheet
@@ -567,10 +578,29 @@ function NativePersonalChatTranscriptScope({
   )
 }
 
+/** The first message of a chat, exactly where the transcript will draw it. */
+function OpeningMessage({ text, at, theme, dark }: { text: string; at?: number; theme: Theme; dark: boolean }) {
+  const colors = agentBubbleColors({}, dark)
+  const size = useChatTextSize()
+  const [now] = useState(Date.now)
+  return (
+    <View style={styles.opening}>
+      <T style={{ alignSelf: 'center', color: theme.muted, fontSize: 12.5, lineHeight: 18 }}>
+        {new Date(at ?? now).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+      </T>
+      <View style={[styles.openingBubble, { backgroundColor: colors.background }]}>
+        <T style={{ color: colors.text, fontSize: size, lineHeight: size * 1.47 }}>{text}</T>
+      </View>
+    </View>
+  )
+}
+
 /** Closes the keyboard when the reader drags the transcript down. */
 const dismissKeyboard = async () => { Keyboard.dismiss() }
 
 const styles = StyleSheet.create({
   surface: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  opening: { flex: 1, alignSelf: 'stretch', paddingTop: 20, paddingHorizontal: 12, gap: 9 },
+  openingBubble: { alignSelf: 'flex-end', maxWidth: '92%', borderRadius: 21, borderCurve: 'continuous', paddingHorizontal: 15, paddingVertical: 10 },
   cover: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
 })

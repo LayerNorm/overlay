@@ -589,6 +589,9 @@ export function roomMessageView(message: Awaited<ReturnType<typeof hydrateRemote
     deletedAt: message.deletedAt,
     clientNonce: message.clientNonce,
     threadRootMessageId: message.threadRootMessageId,
+    ...(message.replyToTurnId ? { replyToTurnId: message.replyToTurnId, replySnippet: message.replySnippet } : {}),
+    ...(message.includedItems?.some(item => item.type === 'file')
+      ? { attachedFileIds: message.includedItems.filter(item => item.type === 'file').map(item => item.id) } : {}),
     status: message.status,
     publicStreamCheckpoint: message.publicStreamCheckpoint,
     currentTab: message.currentTab,

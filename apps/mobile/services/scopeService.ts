@@ -13,3 +13,8 @@ export async function moveToWorkspace(resource: ScopedResource, id: string, opti
     json: { resource, id, action: 'move', to: 'workspace', ...(options.withAgent ? { withAgent: true } : {}) },
   })
 }
+
+/** Takes an item out of the lists. It can be restored on the web. */
+export async function archiveScopedItem(resource: ScopedResource, id: string): Promise<void> {
+  await appJson('/api/v1/scope', { method: 'POST', json: { resource, id, action: 'archive' } })
+}

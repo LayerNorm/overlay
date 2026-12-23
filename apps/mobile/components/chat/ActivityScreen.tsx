@@ -70,12 +70,13 @@ function ActivityBody() {
   const { workspaceId, theme, router } = useResourceScope()
   const feed = useLiveResource(api.collaboration.activity.notifications, workspaceId ? { workspaceId } : null)
   const people = useLiveResource(api.collaboration.management.view, workspaceId ? { workspaceId, view: 'people' } : null)
-  const agents = useLiveResource(api.collaboration.management.view, workspaceId ? { workspaceId, view: 'chats-agents' } : null)
-  const actors: Record<string, Actor> = Object.fromEntries(
-    [...(people.data?.items ?? []), ...(agents.data?.items ?? [])]
+  const agents = useLiveResource(api.agents.directory.list, workspaceId ? { workspaceId, includeArchived: true } : null)
+  const actors: Record<string, Actor> = Object.fromEntries([
+    ...(people.data?.items ?? [])
       .filter((item) => item.kind === 'member' && item.principalId)
       .map((item) => [item.principalId!, item as Actor]),
-  )
+    ...(agents.data?.agents ?? []).map((agent) => [agent.principalId, { ...agent, principalType: 'agent' }]),
+  ])
   const [filter, setFilter] = useState<WorkspaceNotificationFilter>('all')
   // Marked read here before the live query catches up, so the dot clears at once.
   const [readIds, setReadIds] = useState<string[]>([])

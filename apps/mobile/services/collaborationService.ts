@@ -1,3 +1,4 @@
+import type { OutgoingMessage } from '../lib/outgoingMessage'
 import type {
   ChannelCreateInput, ChannelSummary, ConversationParticipantStateInput,
   DirectMessageSummary, WorkspaceNotification, WorkspaceNotificationFilter,
@@ -106,16 +107,11 @@ export function subscribeListedMessages(list: 'pinned' | 'saved', conversationId
 export async function sendRoomMessage(input: {
   conversationId: string
   turnId: string
-  content: string
   clientNonce: string
   mentionedPrincipalIds: string[]
   memoryEnabled: boolean
   threadRootMessageId?: string
-  parts?: Array<Record<string, unknown>>
-  attachmentNames?: string[]
-  replyToTurnId?: string
-  replySnippet?: string
-}): Promise<void> {
+} & OutgoingMessage): Promise<void> {
   await mobileOverlayAppClient.conversations.addMessage({
     conversationId: input.conversationId,
     turnId: input.turnId,
@@ -129,6 +125,7 @@ export async function sendRoomMessage(input: {
     threadRootMessageId: input.threadRootMessageId,
     ...(input.parts?.length ? { parts: input.parts } : {}),
     ...(input.attachmentNames?.length ? { attachmentNames: input.attachmentNames } : {}),
+    ...(input.includedItems?.length ? { includedItems: input.includedItems } : {}),
     ...(input.replyToTurnId
       ? { replyToTurnId: input.replyToTurnId, replySnippet: input.replySnippet ?? '' }
       : {}),

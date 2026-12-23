@@ -7,6 +7,7 @@ import { accessibilityLabel, contentShape, frame, shapes } from '@expo/ui/swift-
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { MODE_OPTIONS, modeIcon, useMode } from '../../contexts/ModeContext'
+import { useTabUnread } from '../../lib/tabUnread'
 
 /**
  * On iOS 26 the tab bar is a floating Liquid Glass capsule. UIKit's default
@@ -37,6 +38,8 @@ export default function TabLayout(): React.ReactElement {
   const { mode, setMode, canSwitch } = useMode()
   const { bottom } = useSafeAreaInsets()
   const { width } = useWindowDimensions()
+  const unreadAgents = useTabUnread('agents')
+  const unreadChats = useTabUnread('chats')
   const label = MODE_OPTIONS.find((option) => option.value === mode)?.label ?? 'Workspace'
   // iPad shows the tabs as a top bar or sidebar, where there is no circle to cover.
   const compact = width < 700
@@ -52,6 +55,7 @@ export default function TabLayout(): React.ReactElement {
         <NativeTabs.Trigger name="agents" hidden={!isFeatureEnabled('agents')}>
           <NativeTabs.Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} md="group" />
           <NativeTabs.Trigger.Label>Agents</NativeTabs.Trigger.Label>
+          {unreadAgents ? <NativeTabs.Trigger.Badge>{String(unreadAgents)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="chats" hidden={!capabilities.chat}>
           <NativeTabs.Trigger.Icon
@@ -59,6 +63,7 @@ export default function TabLayout(): React.ReactElement {
             md="forum"
           />
           <NativeTabs.Trigger.Label>Chats</NativeTabs.Trigger.Label>
+          {unreadChats ? <NativeTabs.Trigger.Badge>{String(unreadChats)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="files" hidden={!capabilities.files}>
           <NativeTabs.Trigger.Icon sf={{ default: 'folder', selected: 'folder.fill' }} md="folder" />

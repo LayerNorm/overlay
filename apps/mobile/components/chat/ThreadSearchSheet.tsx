@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, TextInput, View } from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native'
 import { useNetInfo } from '@react-native-community/netinfo'
-import { Search } from 'lucide-react-native'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { useTheme } from '../../hooks/useTheme'
 import { useThreadSearch } from '../../hooks/useThreadSearch'
 import type { ThreadSearch, ThreadSearchMatch } from '../../services/threadSearch'
 import { T } from '../shell/primitives'
+import { Field } from '../ui/Field'
 import { NativePageSheet } from '../ui/NativePageSheet'
 import { ListRow } from '../ui/primitives'
 
@@ -55,23 +55,19 @@ export function ThreadSearchContent({ search, authorOf, onOpenResult }: Props) {
   )
   return (
     <View style={{ flex: 1, gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.surfaceSubtle, paddingHorizontal: 12, borderRadius: 8 }}>
-        <Search size={15} color={theme.muted} />
-        <TextInput
-          accessibilityLabel="Search in thread"
-          placeholder="Search in thread"
-          placeholderTextColor={theme.muted}
-          value={query}
-          onChangeText={setQuery}
-          editable={signedIn}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-          style={{ flex: 1, paddingVertical: 11, color: theme.foreground, fontFamily: 'Geist', fontSize: 15 }}
-        />
-      </View>
+      <Field
+        symbol="magnifyingglass"
+        accessibilityLabel="Search in thread"
+        placeholder="Search in thread"
+        value={query}
+        onChangeText={setQuery}
+        editable={signedIn}
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+      />
       {status ? (
         <View style={{ paddingVertical: 24, gap: 4 }}>
           <T accessibilityLiveRegion="polite" style={{ color: theme.muted, fontSize: 14, textAlign: 'center' }}>{status}</T>

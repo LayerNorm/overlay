@@ -72,6 +72,7 @@ function nodes(tree) {
     ? []
     : [tree, ...(tree.props?.children ?? []).flat(Infinity).flatMap(nodes)]
 }
+const appAutomations = load('../../packages/overlay-app-core/src/automations.ts', { './contracts': { AUTOMATION_GRAPH_VERSION: 1 } })
 function views(h) {
   return load('components/knowledge/ResourceViews.tsx', {
     react: h.react,
@@ -84,7 +85,8 @@ function views(h) {
     '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' },
     '../shell/AgentAvatar': { AgentAvatar: 'Avatar' },
     '../../lib/activity': load('lib/activity.ts', {}),
-    '../../lib/automationSchedule': load('lib/automationSchedule.ts', {}),
+    '../../lib/fileKinds': load('lib/fileKinds.ts', {}),
+    '../../lib/markdownBlocks': { markdownBlockStyles: () => ({}), markdownSource: (markdown) => ({ markdown }) },
     '../ui/AppChrome': { BottomSheet: 'Sheet' },
     '../ui/Skeleton': { SkeletonRows: 'SkeletonRows' },
     '../../services/noteContentFormat': { normalizeHtmlForMobileMarkdown: (value) => value },
@@ -92,6 +94,21 @@ function views(h) {
     './FileActions': { FileContextMenu: 'FileContextMenu' },
     '../creatures/CreatureEmpty': { CreatureEmpty: 'CreatureEmpty' },
     'expo-router': { Stack: { Toolbar: Object.assign(() => null, { Button: 'ToolbarButton' }) } },
+  })
+}
+function automationViews(ui) {
+  const draft = load('../../src/shared/automations/schedule-draft.ts', { '@overlay/app-core/automations': appAutomations })
+  return load('components/automations/AutomationViews.tsx', {
+    react: hooks().react,
+    'react-native': native,
+    'expo-router': { Stack: { Toolbar: Object.assign(() => null, { Button: 'ToolbarButton' }) } },
+    '@overlay/app-core': appAutomations,
+    '../../../../src/shared/automations/schedule-draft': draft,
+    '../../lib/automationSchedule': load('lib/automationSchedule.ts', { '@overlay/app-core': appAutomations, '../../../src/shared/automations/schedule-draft': draft }),
+    '../creatures/CreatureEmpty': { CreatureEmpty: 'CreatureEmpty' },
+    '../knowledge/ResourceViews': ui,
+    '../shell/primitives': { T: 'T' },
+    '../ui/Grouped': { Group: 'Group', GroupRow: 'GroupRow' },
   })
 }
 function backend() {
@@ -173,7 +190,7 @@ test('files use native list/get/tree/conversation reads and validated rename/mov
   assert.equal(b.calls.at(-1), 'unsubscribed')
 })
 
-test('automation list/detail/runs and ordered workflow events are native; execution remains HTTP', async () => {
+test('automation list/detail/runs are native; execution remains HTTP', async () => {
   const b = backend(),
     http = [],
     service = load('services/automationsService.ts', {
@@ -193,21 +210,6 @@ test('automation list/detail/runs and ordered workflow events are native; execut
   await service.listAutomationRuns('a')
   assert.deepEqual(clean(b.calls.map((call) => call[0])), ['auto.list', 'auto.get', 'auto.runs'])
   assert.equal(b.calls[0][1].view, 'personal')
-  const values = [],
-    errors = [],
-    stop = service.subscribeWorkflowSteps(
-      { userId: 'user', accessToken: 'fixture', workflowRunId: 'run' },
-      (value) => values.push(value),
-      (error) => errors.push(error),
-    )
-  b.watches[0][2]([])
-  b.watches[0][2]([{ _id: '1', stepName: 'brief', stepStatus: 'step_started', createdAt: 0 }])
-  b.watches[0][3]('offline')
-  stop()
-  assert.deepEqual(clean(values[0]), [])
-  assert.equal(values[1][0].eventType, 'step_started')
-  assert.equal(values[1][0].createdAt, '1970-01-01T00:00:00.000Z')
-  assert.deepEqual(errors, ['offline'])
   await service.runAutomationNow('a')
   assert.equal(http[0][0], '/api/v1/automations/a/run')
   assert.equal(http[0][1].workspaceId, 'workspace')
@@ -364,24 +366,18 @@ test('activity filters and empty/error states retain web labels and public bug-r
   assert.ok(nodes(failed).some((node) => node.props.accessibilityRole === 'alert'))
 })
 
-test('authenticated image preview preserves its source and exposes a retryable error', () => {
-  const h = hooks(),
-    ui = views(h),
-    source = {
-      uri: 'https://isolated.invalid/api/v1/files/image/download',
-      headers: { Authorization: 'Bearer fixture' },
-    }
-  let tree = h.render(ui.FileImage, { theme: {}, source })
-  assert.equal(tree.props.source, source)
-  assert.equal(tree.props.alt, 'File preview')
-  tree.props.onError()
-  tree = h.render(ui.FileImage, { theme: {}, source })
-  assert.equal(tree.props.error, 'Could not load this image.')
-  tree.props.onRetry()
-  assert.equal(
-    h.render(ui.FileImage, { theme: {}, source }).props.accessibilityLabel,
-    'File preview',
-  )
+test('every kind of file has a full-page view, and a PDF shows the original instead of its extracted text', () => {
+  const { fileView } = load('lib/fileKinds.ts')
+  const stored = { downloadUrl: '/api/v1/files/f/content' }
+  assert.equal(fileView({ name: 'beach.heic', ...stored }), 'photo')
+  assert.equal(fileView({ name: 'plan.pdf', textContent: 'Extracted', ...stored }), 'native')
+  assert.equal(fileView({ name: 'deck.pptx', ...stored }), 'native')
+  assert.equal(fileView({ name: 'prices.csv', ...stored }), 'sheet')
+  assert.equal(fileView({ name: 'clip.mp4', ...stored }), 'native')
+  assert.equal(fileView({ name: 'report.html', textContent: '<p>Hi</p>', ...stored }), 'page')
+  assert.equal(fileView({ name: 'notes.md', textContent: '# Hi', ...stored }), 'text')
+  assert.equal(fileView({ name: 'mystery.bin', ...stored }), 'native')
+  assert.equal(fileView({ name: 'Plan', kind: 'note', content: 'Hi' }), 'text')
 })
 
 test('files filter/folder actions, unsupported preview, automation empty/history/live and search groups', () => {
@@ -407,33 +403,32 @@ test('files filter/folder actions, unsupported preview, automation empty/history
   assert.equal(ui.fileMatches(files[1], ' PLAN '), true)
   assert.ok(
     nodes(
-      ui.FilePaper({
+      ui.TextFile({
         theme: {},
         file: {
           name: 'Binary',
           kind: 'upload',
           textContent: '',
-          content: '/api/v1/files/x/download',
         },
-        onDownload() {},
       }),
     ).some((node) => node.type === ui.ResourceState),
   )
+  const automations = automationViews(ui)
   assert.ok(
-    nodes(ui.AutomationList({ theme: {}, items: [], onOpen() {}, onNew() {} })).some(
+    nodes(automations.AutomationList({ items: [], onOpen() {}, onNew() {} })).some(
       (node) => node.type === 'CreatureEmpty' && node.props.title === 'No automations yet',
     ),
   )
-  assert.ok(
-    nodes(
-      ui.AutomationDetail({
-        theme: {},
-        item: { name: 'Brief' },
-        runs: [{ _id: 'r', status: 'running', createdAt: 0 }],
-        schedule: 'Daily',
-      }),
-    ).some((node) => node.props.accessibilityLabel === 'View live run'),
-  )
+  const rows = nodes(
+    automations.AutomationDetail({
+      theme: {},
+      item: { name: 'Brief', instructions: 'Say hello', schedule: { kind: 'daily', hour: 9, minute: 0, hourUTC: 17, minuteUTC: 0 }, timezone: 'UTC' },
+      runs: [{ _id: 'r', status: 'running', createdAt: 0 }, { _id: 'old', status: 'failed', error: 'No access', createdAt: 0 }],
+    }),
+  ).filter((node) => node.type === 'GroupRow').map((node) => node.props)
+  assert.match(rows[0].title, /^Every day · 9:00 AM/)
+  assert.ok(rows.some((row) => row.title === 'Running now'))
+  assert.ok(rows.some((row) => row.detail === 'No access'))
   assert.ok(
     nodes(
       h.render(ui.SearchResults, {

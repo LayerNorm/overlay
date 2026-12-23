@@ -304,6 +304,9 @@ export function TranscriptList<Row extends { id: string }>({
   const onHeight = useCallback((id: string, height: number) => {
     if (heights.current.get(id) === height) return
     heights.current.set(id, height)
+    // In a conversation shorter than the screen a taller row doesn't change the content size, yet the scroll view still
+    // moves to hold the first row where it was, which puts the last line behind the message bar.
+    if (following.current) goingToEnd.current = true
     updateSoon()
   }, [updateSoon])
   const loadNewer = useCallback(() => request({ near: [], load: 'newer' }), [request])
@@ -346,7 +349,8 @@ export function TranscriptList<Row extends { id: string }>({
         <ScrollView
           ref={scroll}
           style={{ flex: 1 }}
-          contentContainerStyle={[{ flexGrow: 1 }, contentContainerStyle]}
+          // A short conversation sits at the bottom, next to where you type.
+          contentContainerStyle={[{ flexGrow: 1, justifyContent: rows.length ? 'flex-end' : undefined }, contentContainerStyle]}
           keyboardShouldPersistTaps={keyboardShouldPersistTaps}
           // The first child is the header, which stays put while rows load under it.
           maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
@@ -435,7 +439,7 @@ export function TranscriptList<Row extends { id: string }>({
             hitSlop={4}
             onPress={() => { showLatest(); follow() }}
             style={{
-              width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+              width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
               backgroundColor: theme.surfaceElevated, borderWidth: 1, borderColor: theme.border,
             }}
           >

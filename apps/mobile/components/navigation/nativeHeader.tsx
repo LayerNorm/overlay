@@ -1,4 +1,3 @@
-import { Image } from 'expo-image'
 import React from 'react'
 import { Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
@@ -6,6 +5,7 @@ import type { NativeStackNavigationOptions } from '@react-navigation/native-stac
 import { useTheme } from '../../hooks/useTheme'
 import { useAccountIdentity } from '../../hooks/useAccountIdentity'
 import { UserAvatar } from '../identity/IdentityAvatar'
+import { GlassSurface } from '../ui/GlassSurface'
 
 /**
  * Native iOS navigation bar for every stack: system back button, large
@@ -90,9 +90,9 @@ export function TabToolbar({ children }: { children?: React.ReactNode }) {
 
 /**
  * Navigation bar for a conversation (agent thread, DM, channel, personal
- * chat): an opaque bar so the transcript and keyboard handling keep their
- * layout, with an avatar + title/subtitle in the center and actions in the
- * trailing toolbar (pass `Stack.Toolbar.*` items as children).
+ * chat): who you are talking to sits in a pill in the exact center, with the
+ * back button on one side and at most one button on the other. The bar is the
+ * page color, so nothing shows through it.
  */
 export function ConversationHeader({
   title,
@@ -109,8 +109,8 @@ export function ConversationHeader({
 }) {
   const { theme } = useTheme()
   const { width } = useWindowDimensions()
-  // Leave room for the back button and the trailing toolbar buttons.
-  const titleWidth = Math.max(140, width - (avatar ? 132 : 200))
+  // The same room on both sides, so the pill stays centered however long the name is.
+  const pillWidth = width - 2 * (16 + 44 + 12)
   return (
     <>
       <Stack.Screen
@@ -122,50 +122,43 @@ export function ConversationHeader({
           headerStyle: { backgroundColor: theme.background },
           headerTintColor: theme.foreground,
           headerBackButtonDisplayMode: 'minimal',
+          headerTitleAlign: 'center',
           title,
-          headerTitleStyle: { fontFamily: 'GeistSemibold', color: theme.foreground },
-          // A plain title uses the system label (native centering and truncation).
-          headerTitle: !avatar && !subtitle ? undefined : () => (
-            <Pressable
-              accessibilityRole={onPressTitle ? 'button' : 'header'}
-              accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
-              disabled={!onPressTitle}
-              onPress={onPressTitle}
-              style={({ pressed }) => ({
-                maxWidth: titleWidth,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-                ...(avatar
-                  ? {
-                      paddingLeft: 8,
-                      paddingRight: 12,
-                      height: 44,
-                      borderRadius: 16,
-                      gap: 10,
-                      backgroundColor: pressed ? theme.surfaceMuted : 'transparent',
-                    }
-                  : {}),
-              })}
+          headerTitle: () => (
+            <GlassSurface
+              interactive={Boolean(onPressTitle)}
+              style={{ maxWidth: pillWidth, height: 44, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden' }}
             >
-              {avatar}
-              <View style={{ flexShrink: 1, alignItems: avatar ? 'flex-start' : 'center' }}>
-                <Text
-                  numberOfLines={1}
-                  style={{ fontFamily: 'GeistSemibold', fontSize: 16, letterSpacing: -0.2, color: theme.foreground }}
-                >
-                  {title}
-                </Text>
-                {subtitle ? (
-                  <Text numberOfLines={1} style={{ fontFamily: 'Geist', fontSize: 12, color: theme.muted }}>
-                    {subtitle}
+              <Pressable
+                accessibilityRole={onPressTitle ? 'button' : 'header'}
+                accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+                disabled={!onPressTitle}
+                onPress={onPressTitle}
+                style={{
+                  height: 44,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingLeft: avatar ? 8 : 18,
+                  paddingRight: 18,
+                }}
+              >
+                {avatar}
+                <View style={{ flexShrink: 1, alignItems: avatar ? 'flex-start' : 'center' }}>
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontFamily: 'GeistSemibold', fontSize: 16, lineHeight: 20, letterSpacing: -0.2, color: theme.foreground }}
+                  >
+                    {title}
                   </Text>
-                ) : null}
-              </View>
-              {avatar && onPressTitle ? (
-                <Image source="sf:chevron.down" style={{ width: 10, height: 6 }} contentFit="contain" tintColor={theme.mutedLight as string} />
-              ) : null}
-            </Pressable>
+                  {subtitle ? (
+                    <Text numberOfLines={1} style={{ fontFamily: 'Geist', fontSize: 12, lineHeight: 15, color: theme.muted }}>
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            </GlassSurface>
           ),
         }}
       />

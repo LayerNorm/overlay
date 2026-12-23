@@ -10,15 +10,14 @@ import { getTheme } from '../constants/theme'
 import { T } from '../components/shell/primitives'
 import {
   ActivityFeed,
-  AutomationDetail,
-  AutomationList,
-  FilePaper,
+  TextFile,
   FilesBrowser,
   NoteDocument,
   ResourcePage,
   ResourceState,
   SearchResults,
 } from '../components/knowledge/ResourceViews'
+import { AutomationDetail, AutomationList } from '../components/automations/AutomationViews'
 
 const time = new Date(2026, 10, 11, 10, 32).getTime()
 const noteText =
@@ -195,10 +194,9 @@ export function ResourceFixture({
       }}
     />
   ) : screen === 'file-preview' ? (
-    <FilePaper theme={theme} file={files[3]} onDownload={() => act('download')} />
+    <TextFile theme={theme} file={files[3]} />
   ) : screen === 'automations-list' ? (
     <AutomationList
-      theme={theme}
       items={
         empty
           ? []
@@ -228,10 +226,8 @@ export function ResourceFixture({
       item={{ ...automation, enabled: !paused }}
       runs={empty ? [] : runs}
       step="Preparing today’s briefing"
-      schedule="Every day at 9:00 AM"
       onRun={() => act('run-now')}
       onToggle={() => setPaused((value) => !value)}
-      onEdit={() => act('edit-automation')}
       onOpenRun={() => act('open-run')}
     />
   ) : (

@@ -45,6 +45,8 @@ interface Props {
   onReady: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>) => void | Promise<void>
   onPage?: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>, request: TranscriptPageRequest) => Promise<void>
   /** A downward drag on the transcript: the app closes the keyboard, as in Messages. */
+  /** The message text size chosen in Settings, in pixels. */
+  textSize?: number
   onDragDown?: () => Promise<void>
   dom?: DOMProps
 }
@@ -536,7 +538,7 @@ export default function NativeSharedTranscript(props: Props) {
   return <ScopedNativeSharedTranscript key={key} {...props} />
 }
 
-function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage, onDragDown }: Props) {
+function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, onPage, onDragDown }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const scrollerRef = useRef<Scroller | null>(null)
   const processedIntents = useRef<string[]>([])
@@ -1434,7 +1436,7 @@ function ScopedNativeSharedTranscript({ snapshot, onAction, onReady, onPage, onD
   return (
     <MessageScrollerProvider defaultScrollPosition="start" autoScroll={followsLatest} scrollEdgeThreshold={SCROLL_EDGE_THRESHOLD}>
       <MessageScrollerScrollBridge bind={bindScrollToMessage} />
-      <MessageScroller className="overlay-chat-surface relative h-full min-h-0 w-full overflow-hidden bg-(--background) text-(--foreground)" data-theme={snapshot.theme}>
+      <MessageScroller className="overlay-chat-surface relative h-full min-h-0 w-full overflow-hidden bg-(--background) text-(--foreground)" data-theme={snapshot.theme} style={textSize ? { '--chat-text-size': `${textSize}px` } as React.CSSProperties : undefined}>
         <MessageScrollerViewport ref={viewportRef} aria-label="Conversation" onClickCapture={onClickCapture} onScroll={handleViewportScroll} onWheel={handleWheel} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} onTouchCancel={handleTouchEnd} onKeyDown={handleScrollKeyDown} onPointerDown={dragStart} onPointerMove={dragMove} className="overflow-x-hidden px-3 py-3 sm:px-4 sm:py-4">
           {/* Outside the content, so the scroller doesn't take it for a message. */}
           {snapshot.paging.hasOlder ? <TranscriptLoader label="Load earlier messages" loadingLabel="Loading earlier messages…"

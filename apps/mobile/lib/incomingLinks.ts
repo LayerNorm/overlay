@@ -53,10 +53,12 @@ export function incomingRoute(value: string): string {
       url.searchParams.set('id', automation[1])
       return `/automations?${url.searchParams}`
     }
+    const file = /^\/files\/(?:file|output)\/([A-Za-z0-9_-]+)$/.exec(path)
+    if (file) return `/file/${file[1]}${url.search}`
     if (
       /^\/(?:work|agents|chat|files|automations|settings|activity|search)$/.test(path) ||
-      /^\/(?:work|agent|dm|chat|channel|thread|note)\/[A-Za-z0-9_-]+$/.test(path) ||
-      /^\/files\/(?:file|output|memory)\/[A-Za-z0-9_-]+$/.test(path)
+      /^\/(?:work|agent|dm|chat|channel|thread|note|file)\/[A-Za-z0-9_-]+$/.test(path) ||
+      /^\/files\/memory\/[A-Za-z0-9_-]+$/.test(path)
     )
       return path + url.search
     return '/'

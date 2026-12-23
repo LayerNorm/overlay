@@ -19,9 +19,8 @@ function NativeDataReady({ children }: { children: React.ReactNode }) {
 function useNativeConvexAuth() {
   const { user, isLoading } = useAuth()
   const userId = user?.id ?? null
-  const currentIdentity = useRef(userId)
-  currentIdentity.current = userId
   const [retry, setRetry] = useState({ failures: 0, waiting: false })
+  // One mount per person (IdentityScope is keyed by them), so a live mount is still the same person.
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -31,11 +30,12 @@ function useNativeConvexAuth() {
     if (!retry.waiting) return
     return scheduleConvexTokenRetry(retry.failures, () => setRetry(state => ({ failures: state.failures + 1, waiting: false })))
   }, [retry])
+  // eslint-disable-next-line react-hooks/refs -- isCurrent runs after a renewal comes back, never during render.
   const fetchAccessToken = useMemo(() => createNativeConvexTokenFetcher(userId, {
     load: loadAuthSession,
     refresh: refreshAuthSession,
     save: saveRefreshedAuthSession,
-    isCurrent: () => alive.current && currentIdentity.current === userId,
+    isCurrent: () => alive.current,
     onFailure: () => setRetry(state => state.waiting ? state : { ...state, waiting: true }),
   }), [userId, retry.failures])
   return useMemo(() => ({ isLoading, isAuthenticated: Boolean(userId), fetchAccessToken }), [isLoading, userId, fetchAccessToken])
@@ -56,7 +56,11 @@ function NativeAvailability({ children }: { children: React.ReactNode }) {
 }
 
 function IdentityScope({ children }: { children: React.ReactNode }) {
-  const [client] = useState(() => convexUrl ? new ConvexReactClient(convexUrl, { unsavedChangesWarning: false }) : null)
+  const [client] = useState(() => convexUrl ? new ConvexReactClient(convexUrl, {
+    unsavedChangesWarning: false,
+    // Renew the sign-in only when it is about to end, not on every launch: that ran into the server's limit.
+    initialAuthTokenReuse: true,
+  }) : null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [ready, setReady] = useState(false)
   useEffect(() => {

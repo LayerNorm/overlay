@@ -3,20 +3,24 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FileContextMenu, type FileActions } from './FileActions'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { Stack } from 'expo-router'
-import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native'
 import {
   AtSign,
+  AudioLines,
   Bell,
   Bug,
   Check,
   ChevronRight,
   File,
   FileText,
+  Film,
   Folder,
   Hash,
+  Image as Picture,
   ListChecks,
   Plus,
   Search,
+  Table2,
   Workflow,
   X,
   type LucideIcon,
@@ -28,12 +32,13 @@ import type {
   WorkspaceNotificationFilter,
 } from '@overlay/workspace-contracts'
 import type { Theme } from '../../constants/theme'
+import { fileTypeLabel } from '../../lib/fileKinds'
+import { markdownBlockStyles, markdownSource } from '../../lib/markdownBlocks'
 import { T, Button, IconButton } from '../shell/primitives'
 import type { WorkspaceSearchResult } from '../../services/searchService'
 import { BottomSheet } from '../ui/AppChrome'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { activityPreview, filterNotifications } from '../../lib/activity'
-import { formatSchedule } from '../../lib/automationSchedule'
 import { normalizeHtmlForMobileMarkdown } from '../../services/noteContentFormat'
 import { SkeletonRows } from '../ui/Skeleton'
 
@@ -60,13 +65,18 @@ export function readableStep(name: string) {
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replaceAll('_', ' ')
 }
+/** One plain picture per kind of file, so a photo and a spreadsheet look different in a list. */
+const FILE_ICONS: Record<string, LucideIcon> = {
+  Note: FileText, Document: FileText, Text: FileText, PDF: FileText,
+  Spreadsheet: Table2, Photo: Picture, Video: Film, Audio: AudioLines,
+}
 export function resourceDate(time: number) {
   return new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 export function fileSubtitle(file: KnowledgeFile) {
   return file.kind === 'note'
     ? `Note · Edited ${resourceDate(file.updatedAt)}`
-    : `${file.extension?.toUpperCase() || file.kind || 'File'}${file.sizeBytes ? ' · ' + (file.sizeBytes >= 1048576 ? (file.sizeBytes / 1048576).toFixed(1) + ' MB' : Math.ceil(file.sizeBytes / 1024) + ' KB') : ''}`
+    : `${fileTypeLabel(file)}${file.sizeBytes ? ' · ' + (file.sizeBytes >= 1048576 ? (file.sizeBytes / 1048576).toFixed(1) + ' MB' : Math.ceil(file.sizeBytes / 1024) + ' KB') : ''}`
 }
 
 /**
@@ -106,7 +116,7 @@ export function ResourcePage({
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 }}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 }}
       >
         {children}
       </ScrollView>
@@ -465,6 +475,7 @@ export function FilesBrowser({
   onOpen,
   onAdd,
   query: nativeQuery,
+  uploading,
   actions,
 }: {
   theme: Theme
@@ -475,6 +486,8 @@ export function FilesBrowser({
   onAdd?: () => void
   /** When set, rows and folder cards get a native long-press menu. */
   actions?: FileActions
+  /** Name of a file being uploaded here. */
+  uploading?: string
   /** Search text from the native navigation-bar search field. */
   query?: string
 }) {
@@ -520,15 +533,24 @@ export function FilesBrowser({
       ) : null}
       {[
         { label: 'Folders', rows: folders, folder: true },
-        { label: query.trim() ? 'Results' : 'Recent', rows: recent, folder: false },
-      ].map(({ label, rows, folder }) => rows.length ? (
+        { label: query.trim() ? 'Results' : parentId ? 'Files' : 'Recent', rows: recent, folder: false },
+      ].map(({ label, rows, folder }) => rows.length || (uploading && !folder) ? (
         <View key={label}>
-          <Text style={{ color: theme.foreground, fontWeight: '700', fontSize: 21, marginTop: 16, marginBottom: 6 }}>
+          <T style={{ color: theme.foreground, fontWeight: '700', fontSize: 21, marginTop: 16, marginBottom: 6 }}>
             {label}
-          </Text>
+          </T>
+          {uploading && !folder ? (
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Uploading ${uploading}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <View style={{ width: 30 }}><ActivityIndicator color={theme.muted} /></View>
+              <View style={{ flex: 1, gap: 3, minHeight: 60, paddingVertical: 10 }}>
+                <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 17 }}>{uploading}</T>
+                <T style={{ color: theme.muted, fontSize: 13 }}>Uploading…</T>
+              </View>
+            </View>
+          ) : null}
           {rows.map((file, index) => {
             const count = counts.get(file._id) ?? 0
-            const Icon = folder ? Folder : file.kind === 'note' ? FileText : File
+            const Icon = folder ? Folder : FILE_ICONS[fileTypeLabel(file)] ?? File
             const open = () => {
               if (!folder) return onOpen(file)
               setQuery('')
@@ -553,12 +575,12 @@ export function FilesBrowser({
                   borderBottomColor: theme.border,
                 }}>
                   <View style={{ flex: 1, gap: 3 }}>
-                    <Text numberOfLines={1} ellipsizeMode="middle" style={{ color: theme.foreground, fontSize: 17 }}>
+                    <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 17 }}>
                       {file.name}
-                    </Text>
-                    <Text numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>
+                    </T>
+                    <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>
                       {folder ? `${count} ${count === 1 ? 'item' : 'items'}` : fileSubtitle(file)}
-                    </Text>
+                    </T>
                   </View>
                   <ChevronRight size={16} color={theme.mutedLight} />
                 </View>
@@ -567,7 +589,7 @@ export function FilesBrowser({
           })}
         </View>
       ) : null)}
-      {!visible.length ? (
+      {!visible.length && !uploading ? (
         query.trim() ? (
           <ResourceState theme={theme} empty="No matching files" />
         ) : (
@@ -583,91 +605,41 @@ export function FilesBrowser({
   )
 }
 
-export function FilePaper({
-  theme,
-  file,
-  image,
-}: {
-  theme: Theme
-  file: KnowledgeFile
-  /** Unused: saving a copy lives in the navigation-bar menu. */
-  onDownload?: () => void
-  image?: { uri: string; headers: Record<string, string> }
-}) {
-  const text = file.textContent ?? (file.kind === 'note' ? file.content : '') ?? ''
+const PLAIN_TEXT = /\.(txt|log|json|xml|ya?ml|csv|tsv|[cm]?[jt]sx?|py|rb|go|rs|swift|java|kt|c|cpp|h|cs|php|sh|sql|css|toml|ini)$/i
+
+/** A text file at reading size, filling its page. Code and data keep their own line breaks. */
+export function TextFile({ theme, file }: { theme: Theme; file: KnowledgeFile }) {
+  const text = file.textContent ?? file.content ?? ''
   return (
     <>
-      <T style={{ color: theme.muted, fontSize: 12, marginTop: 4, marginBottom: 16 }}>
-        {fileSubtitle(file)}
-      </T>
-      <View
-        style={{
-          padding: 24,
-          borderWidth: 1,
-          borderColor: theme.border,
-          borderRadius: 6,
-          minHeight: 390,
-          backgroundColor: theme.surfaceMuted,
-        }}
-      >
-        {image ? (
-          <FileImage source={image} theme={theme} />
-        ) : text ? (
-          <DocumentMarkdown compact theme={theme} text={text} />
-        ) : (
-          <ResourceState
-            theme={theme}
-            empty="Preview is unavailable on this device. Download the file to open it in another app."
-          />
-        )}
-      </View>
+      <T style={{ color: theme.muted, fontSize: 13, marginTop: 4, marginBottom: 18 }}>{fileSubtitle(file)}</T>
+      {!text.trim() ? (
+        <ResourceState theme={theme} empty="This file is empty." />
+      ) : PLAIN_TEXT.test(file.name) ? (
+        <T selectable style={{ color: theme.foreground, ...(/\.txt$/i.test(file.name) ? { fontSize: 16, lineHeight: 24 } : { fontFamily: 'Menlo', fontSize: 14, lineHeight: 21 }) }}>{text}</T>
+      ) : (
+        <DocumentMarkdown theme={theme} text={text} />
+      )}
     </>
   )
 }
 
-export function FileImage({
-  source,
-  theme,
-}: {
-  source: { uri: string; headers: Record<string, string> }
-  theme: Theme
-}) {
-  const [failed, setFailed] = useState(false)
-  return failed ? (
-    <ResourceState
-      theme={theme}
-      error="Could not load this image."
-      onRetry={() => setFailed(false)}
-    />
-  ) : (
-    <Image
-      alt="File preview"
-      accessibilityLabel="File preview"
-      source={source}
-      resizeMode="contain"
-      style={{ width: '100%', aspectRatio: 1 }}
-      onError={() => setFailed(true)}
-    />
-  )
-}
 export function DocumentMarkdown({
   theme,
   text,
-  compact = false,
 }: {
   theme: Theme
   text: string
-  compact?: boolean
 }) {
   return (
     <EnrichedMarkdownText
-      markdown={text}
-      flavor="github"
+      {...markdownSource(text)}
       markdownStyle={{
+        ...markdownBlockStyles(theme),
         paragraph: {
           fontFamily: 'Geist',
-          fontSize: compact ? 12 : 14,
-          lineHeight: compact ? 20 : 25,
+          fontSize: 16,
+          lineHeight: 24,
           color: theme.foreground,
           marginBottom: 16,
         },
@@ -681,10 +653,10 @@ export function DocumentMarkdown({
         },
         h3: {
           fontFamily: 'GeistMedium',
-          fontSize: 14,
+          fontSize: 17,
           color: theme.foreground,
           marginTop: 18,
-          marginBottom: 12,
+          marginBottom: 10,
         },
         strong: { color: theme.foreground },
         taskList: {
@@ -694,7 +666,7 @@ export function DocumentMarkdown({
           checkedTextColor: theme.muted,
           checkedStrikethrough: true,
         },
-        list: { color: theme.foreground, fontSize: 14 },
+        list: { color: theme.foreground, fontSize: 16, lineHeight: 24 },
         link: { color: theme.foreground },
       }}
     />
@@ -881,163 +853,6 @@ export function NoteDocument({
         </Pressable>
       )}
       {error ? <ResourceState theme={theme} error={error} /> : null}
-    </>
-  )
-}
-
-export function AutomationList({
-  theme,
-  items,
-  onOpen,
-  onNew,
-}: {
-  theme: Theme
-  items: AutomationSummary[]
-  onOpen: (item: AutomationSummary) => void
-  onNew: () => void
-}) {
-  return (
-    <>
-      <ResourceHeading theme={theme} title="Automations" />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel="New automation" onPress={onNew} />
-      </Stack.Toolbar>
-      {!items.length ? (
-        <CreatureEmpty
-          title="No automations yet"
-          detail="Schedule work for Overlay to do on its own, like a daily digest. Tap + to create one."
-          shape="clover"
-          color="#0d9488"
-          action="New automation"
-          onAction={onNew}
-        />
-      ) : null}
-      {[true, false].map((enabled) => (
-        <View key={String(enabled)}>
-          {items.some((item) => (item.enabled !== false) === enabled) ? (
-            <ResourceLabel theme={theme}>{enabled ? 'Active' : 'Paused'}</ResourceLabel>
-          ) : null}
-          {items
-            .filter((item) => (item.enabled !== false) === enabled)
-            .map((item) => (
-              <ResourceRow
-                key={item._id}
-                theme={theme}
-                icon={Workflow}
-                title={item.name || item.title || 'Automation'}
-                subtitle={formatSchedule(item.schedule)}
-                onPress={() => onOpen(item)}
-                trailing={
-                  <T
-                    style={{
-                      color: theme.muted,
-                      fontSize: 10,
-                      backgroundColor: theme.surfaceSubtle,
-                      borderRadius: 12,
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                    }}
-                  >
-                    {enabled ? 'Active' : 'Paused'}
-                  </T>
-                }
-              />
-            ))}
-        </View>
-      ))}
-    </>
-  )
-}
-export function AutomationDetail({
-  theme,
-  item,
-  runs,
-  step,
-  schedule,
-  onRun,
-  onToggle,
-  onOpenRun,
-  busy = false,
-}: {
-  theme: Theme
-  item: AutomationSummary
-  runs: AutomationRunSummary[]
-  step?: string
-  schedule: string
-  onRun: () => void
-  onToggle: () => void
-  /** Unused: Edit lives in the screen's toolbar menu. */
-  onEdit?: () => void
-  onOpenRun: (run: AutomationRunSummary) => void
-  busy?: boolean
-}) {
-  const active = runs.find((run) => !RUN_TERMINAL.has(run.status))
-  const history = runs.filter((run) => RUN_TERMINAL.has(run.status))
-  return (
-    <>
-      {/* Edit and Delete live in the screen's "…" toolbar menu. */}
-      <ResourceHeading theme={theme} title={item.name || item.title || 'Automation'} />
-      <T
-        style={{
-          color: theme.muted,
-          fontSize: 13,
-          lineHeight: 22,
-          marginTop: -8,
-          marginBottom: 20,
-        }}
-      >
-        {item.description}
-      </T>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 }}>
-        <T style={{ color: theme.muted, fontSize: 12 }}>Schedule</T>
-        <T style={{ color: theme.foreground, fontSize: 12 }}>{schedule}</T>
-      </View>
-      {active ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View live run"
-          onPress={() => onOpenRun(active)}
-          style={{
-            padding: 16,
-            borderWidth: 1,
-            borderColor: theme.border,
-            borderRadius: 10,
-            marginVertical: 20,
-            gap: 14,
-          }}
-        >
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-            <ActivityIndicator size="small" color={theme.muted} />
-            <T
-              style={{ color: theme.foreground, fontSize: 13, fontFamily: 'GeistMedium', flex: 1 }}
-            >
-              {step ? readableStep(step) : 'Running automation'}
-            </T>
-          </View>
-          <View style={{ height: 3, borderRadius: 2, backgroundColor: theme.surfaceSubtle }} />
-          <T style={{ color: theme.muted, fontSize: 11 }}>{active.status.replaceAll('_', ' ')}</T>
-        </Pressable>
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: 12, marginVertical: 18 }}>
-        <Button theme={theme} secondary onPress={onRun} disabled={busy}>
-          Run now
-        </Button>
-        <Button theme={theme} onPress={onToggle} disabled={busy}>
-          {item.enabled === false ? 'Resume' : 'Pause'}
-        </Button>
-      </View>
-      <ResourceLabel theme={theme}>Run history</ResourceLabel>
-      {!history.length ? <ResourceState theme={theme} empty="No completed runs yet" /> : null}
-      {history.map((run) => (
-        <ResourceRow
-          theme={theme}
-          key={run._id}
-          icon={Check}
-          title={new Date(run.createdAt).toLocaleString()}
-          subtitle={run.status + (run.error ? ' · ' + run.error : '')}
-          onPress={() => onOpenRun(run)}
-        />
-      ))}
     </>
   )
 }

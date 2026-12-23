@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Picker, Section, Text } from '@expo/ui/swift-ui'
+import { Picker, Text } from '@expo/ui/swift-ui'
+import { Section } from '../ui/AppForm'
 import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers'
 import { api, mutateConvex, type Id } from '../../services/convexClient'
 import { getRequestWorkspaceId } from '../../services/appApi'

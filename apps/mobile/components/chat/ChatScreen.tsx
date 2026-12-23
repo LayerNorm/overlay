@@ -7,6 +7,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { Feather } from '@expo/vector-icons'
+import { formatSchedule } from '../../lib/automationSchedule'
 import { hapticImpact } from '../../lib/haptics'
 import * as ImagePicker from 'expo-image-picker'
 import type { ChatModel } from '../../services/chatTypes'
@@ -49,6 +51,7 @@ import {
   renameConversation,
   setConversationShareVisibility,
   submitRunApproval,
+  submitRunInput,
 } from '../../services/conversationActionsService'
 import { mentionToRequestBody } from '../../lib/chatMentions'
 import { submitPersonalTurn, watchPersonalExecution, type PersonalRun, type PersonalTurn } from '../../services/personalChatService'
@@ -58,6 +61,8 @@ import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisib
 import { resolveAutoModel, sortChatModels } from '../../lib/chatModels'
 import { getComposerBottomInset } from '../../lib/keyboardLayout'
 import { ModelPicker } from './ModelPicker'
+import { AgentQuestionCard } from '../agents/AgentQuestionCard'
+import { ApprovalCard } from './cards'
 import { ChatHeader, EmptyPersonalChat } from './ChatViews'
 import { NativePageSheet } from '../ui/NativePageSheet'
 import { appendPersonalBlock } from '../../lib/personalStream'
@@ -205,8 +210,9 @@ function applyStreamChunk(
       : appendPersonalBlock(response.blocks ?? message.blocks ?? [], chunk)
     message = { ...message, blocks, responses: [{ ...response, blocks }] }
 
-    if (chunk.type === 'text') {
-      const content = `${message.content}${chunk.content}`
+    if (chunk.type === 'text' || chunk.type === 'reset') {
+      const content = chunk.type === 'text' ? `${message.content}${chunk.content}`
+        : message.content.slice(0, Math.max(0, message.content.length - (chunk.removed?.text ?? 0)))
       return {
         ...message,
         content,
@@ -409,7 +415,6 @@ function ChatScreenOwner({
   const [execution, setExecution] = useState<{ workspaceId: string; run: PersonalRun } | null>(null)
   const currentRun = execution?.workspaceId === activeWorkspaceId && execution.run?.conversationId === activeChatId &&
     (routeKind !== 'detail' || conversationId === activeChatId) ? execution.run : null
-  const [approvalSubmitting, setApprovalSubmitting] = useState(false)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const [searchOpenFor, setSearchOpenFor] = useState<string | null>(null)
   const [showingCachedCopy, setShowingCachedCopy] = useState(false)
@@ -464,7 +469,6 @@ function ChatScreenOwner({
     activeDataSendRef.current = null
     sendLockOwnerRef.current = null
     approvalFlightRef.current = null
-    setApprovalSubmitting(false)
     setInputValue('')
     setImageBase64(null)
     setPendingDocuments([])
@@ -572,7 +576,6 @@ function ChatScreenOwner({
         activeDataSendRef.current = null
         sendLockOwnerRef.current = null
         approvalFlightRef.current = null
-        setApprovalSubmitting(false)
         setPendingDocuments(current => current.filter(document => document.status !== 'uploading'))
         setAttachmentError(null)
       } else {
@@ -608,7 +611,6 @@ function ChatScreenOwner({
       invalidateOperations(true)
       setModelPickerVisible(false)
       setConfirmation(null)
-      setApprovalSubmitting(false)
       approvalFlightRef.current = null
       setPendingDocuments(current => current.filter(document => document.status !== 'uploading'))
     }
@@ -749,6 +751,7 @@ function ChatScreenOwner({
     Platform.OS === 'android' ? spacing.sm : 0,
   )
 
+  const openDictationPlans = useCallback(() => openPlans(activeWorkspaceId, activeWorkspace?.name), [activeWorkspace?.name, activeWorkspaceId, openPlans])
   const handleOpenDrawer = useCallback(() => {
     textInputRef.current?.blur()
     Keyboard.dismiss()
@@ -1248,31 +1251,23 @@ function ChatScreenOwner({
     return () => { active = false }
   }, [nativeReady, activeWorkspaceId, activeChatId, isTemporary, routeMatchesCurrentChat])
 
-  const handleSubmitApproval = useCallback(
-    async (approved: boolean) => {
+  /** Sends what the person decided to the run that is waiting for it, and only while it is still that run. */
+  const answerRun = useCallback(
+    async (kind: 'approval' | 'input', token: string, send: (scope: { conversationId: string; agentRunId: string; token: string },
+      options: { workspaceId?: string; signal: AbortSignal }) => Promise<void>) => {
       const run = currentRun
-      if (!activeChatId || !routeMatchesCurrentChat || !run?.approval || run.status !== 'waiting_for_approval') return
-      const flightKey = `${activeChatId}:${run.id}:${run.approval.token}`
+      if (!activeChatId || !routeMatchesCurrentChat || !run) return
+      const flightKey = `${activeChatId}:${run.id}:${token}`
       if (approvalFlightRef.current === flightKey) return
       approvalFlightRef.current = flightKey
-      const operation = beginOperation(`approval:${activeChatId}:${run.id}`, activeChatId)
-      if (!operation.isCurrent()) {
-        approvalFlightRef.current = null
-        operation.finish()
-        return
-      }
-      setApprovalSubmitting(true)
+      const operation = beginOperation(`${kind}:${activeChatId}:${run.id}`, activeChatId)
       try {
-        await submitRunApproval({
-          conversationId: activeChatId,
-          agentRunId: run.id,
-          token: run.approval.token,
-          approved,
-        }, { workspaceId: operation.workspaceId ?? undefined, signal: operation.signal })
+        if (!operation.isCurrent()) return
+        await send({ conversationId: activeChatId, agentRunId: run.id, token }, { workspaceId: operation.workspaceId ?? undefined, signal: operation.signal })
       } catch {
-        if (operation.isCurrent()) Alert.alert('Could not submit approval', 'Please try again.')
+        // The card says so and keeps the answer; a chat that is no longer open says nothing.
+        if (operation.isCurrent()) throw new Error('Could not send your answer. Try again.')
       } finally {
-        if (operation.isCurrent()) setApprovalSubmitting(false)
         if (approvalFlightRef.current === flightKey) approvalFlightRef.current = null
         operation.finish()
       }
@@ -2199,18 +2194,11 @@ function ChatScreenOwner({
         if (!operation.isCurrent() || !isTranscriptScopeCurrent(scope)) throw new Error('This draft is no longer current.')
         return
       }
-      const schedule = state.draft.schedule.kind === 'interval'
-        ? `Every ${state.draft.schedule.intervalMinutes} minutes`
-        : state.draft.schedule.kind === 'daily'
-          ? `Daily at ${String(state.draft.schedule.hourUTC).padStart(2, '0')}:${String(state.draft.schedule.minuteUTC).padStart(2, '0')} UTC`
-          : state.draft.schedule.kind === 'weekly'
-            ? `Weekly on day ${state.draft.schedule.dayOfWeekUTC} at ${String(state.draft.schedule.hourUTC).padStart(2, '0')}:${String(state.draft.schedule.minuteUTC).padStart(2, '0')} UTC`
-            : `Monthly on day ${state.draft.schedule.dayOfMonthUTC} at ${String(state.draft.schedule.hourUTC).padStart(2, '0')}:${String(state.draft.schedule.minuteUTC).padStart(2, '0')} UTC`
       const preset = [
         `Create an automation from this approved draft: ${state.draft.name}`,
         state.draft.description ? `Description: ${state.draft.description}` : '',
         `Instructions:\n${state.draft.instructions}`,
-        `Schedule: ${schedule}`,
+        `Schedule: ${formatSchedule(state.draft.schedule, state.draft.timezone)}`,
         `Time zone: ${state.draft.timezone || 'UTC'}`,
         state.draft.detectedIntegrations.length ? `Integrations: ${state.draft.detectedIntegrations.join(', ')}` : '',
         state.draft.missingFields.length ? `Still to confirm: ${state.draft.missingFields.join(', ')}` : '',
@@ -2277,6 +2265,9 @@ function ChatScreenOwner({
       // iOS shares `url` as a link; adding it as the message too would share it twice.
       if (url) await Share.share(Platform.OS === 'ios' ? { url } : { message: url })
     })
+  const modelLabel = (generationKind === 'image' ? imageModels.find(model => model.id === selectedImageModelId)?.name ?? 'Image'
+    : generationKind === 'video' ? videoModels.find(model => model.id === selectedVideoModelId)?.name ?? 'Video'
+      : autoSelected ? 'Auto' : selectedModel?.name) ?? 'Auto'
   const chatMenu = [
     <Stack.Toolbar.MenuAction
       key="temporary"
@@ -2338,7 +2329,8 @@ function ChatScreenOwner({
           enabled={Platform.OS !== 'android' || keyboardVisible}
           keyboardVerticalOffset={headerHeight}
         >
-          <ChatHeader theme={theme} busy={isSwitchingChat} title={chatTitle || 'New chat'} topInset={insets.top} onDrawer={handleOpenDrawer} onNew={() => void startFreshConversation()} menu={chatMenu} />
+          <ChatHeader theme={theme} busy={isSwitchingChat} title={!chatTitle || chatTitle === 'New Chat' ? 'New chat' : chatTitle} topInset={insets.top} onDrawer={handleOpenDrawer} onNew={() => void startFreshConversation()} menu={chatMenu}
+            subtitle={isTemporary ? `Temporary · ${modelLabel}` : modelLabel} onPressTitle={() => { Keyboard.dismiss(); setModelPickerVisible(true) }} />
 
           <View style={styles.threadSurface}>
             {showingCachedCopy ? (
@@ -2381,58 +2373,31 @@ function ChatScreenOwner({
 
           <View style={[styles.composerSurface, { paddingBottom: composerFooterInset }, !transcriptAuthorityActive && { display: 'none' }]}>
             {currentRun?.status === 'waiting_for_approval' && currentRun.approval ? (
-              <View style={[styles.approvalCard, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
-                <View style={styles.approvalHeader}>
-                  <Feather name="shield" size={14} color={theme.textSecondary} />
-                  <Text style={[styles.approvalTitle, { color: theme.text }]}>Approval needed</Text>
-                  <Text style={[styles.approvalCount, { color: theme.textSecondary }]}>
-                    {currentRun.approval.requests.length} tool
-                    {currentRun.approval.requests.length === 1 ? '' : 's'}
-                  </Text>
-                </View>
-                <View style={styles.approvalChips}>
-                  {currentRun.approval.requests.slice(0, 4).map((tool) => (
-                    <View key={tool.toolCallId} style={[styles.approvalChip, { backgroundColor: theme.surfaceSubtle }]}>
-                      <Feather name="tool" size={10} color={theme.textSecondary} />
-                      <Text style={[styles.approvalChipText, { color: theme.textSecondary }]} numberOfLines={1}>
-                        {tool.toolName}
-                      </Text>
-                    </View>
-                  ))}
-                  {currentRun.approval.requests.length > 4 ? (
-                    <Text style={[styles.approvalChipText, { color: theme.textSecondary }]}>
-                      +{currentRun.approval.requests.length - 4} more
-                    </Text>
-                  ) : null}
-                </View>
-                <View style={styles.approvalActions}>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    disabled={approvalSubmitting}
-                    style={[styles.approvalButton, { backgroundColor: theme.foreground }]}
-                    onPress={() => void handleSubmitApproval(true)}
-                  >
-                    {approvalSubmitting ? (
-                      <ActivityIndicator size="small" color={theme.background} />
-                    ) : (
-                      <Text style={[styles.approvalButtonTextPrimary, { color: theme.background }]}>Approve</Text>
-                    )}
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    disabled={approvalSubmitting}
-                    style={[styles.approvalButton, { borderColor: theme.border, borderWidth: StyleSheet.hairlineWidth }]}
-                    onPress={() => void handleSubmitApproval(false)}
-                  >
-                    <Text style={[styles.approvalButtonText, { color: theme.text }]}>Deny</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <ScrollView style={styles.request} contentContainerStyle={styles.requestContent} keyboardShouldPersistTaps="handled">
+                <ApprovalCard
+                  key={currentRun.approval.token}
+                  requests={currentRun.approval.requests}
+                  canRespond
+                  theme={theme}
+                  dark={isDark}
+                  onDecide={(approved) => answerRun('approval', currentRun.approval!.token, (scope, options) => submitRunApproval({ ...scope, approved }, options))}
+                />
+              </ScrollView>
+            ) : currentRun?.status === 'waiting_for_input' && currentRun.inputRequest ? (
+              <ScrollView style={styles.request} contentContainerStyle={styles.requestContent} keyboardShouldPersistTaps="handled">
+                <AgentQuestionCard
+                  key={currentRun.inputRequest.token}
+                  question={currentRun.inputRequest.question}
+                  canAnswer
+                  theme={theme}
+                  onAnswer={(text) => answerRun('input', currentRun.inputRequest!.token, (scope, options) => submitRunInput({ ...scope, text }, options))}
+                />
+              </ScrollView>
             ) : null}
             <Composer
               theme={theme}
-              modelLabel={generationKind === 'image' ? imageModels.find(model => model.id === selectedImageModelId)?.name ?? 'Image' : generationKind === 'video' ? videoModels.find(model => model.id === selectedVideoModelId)?.name ?? 'Video' : autoSelected ? 'Auto' : selectedModel?.name}
-              onModel={() => setModelPickerVisible(true)}
+              workspaceId={activeWorkspaceId}
+              onPlans={openDictationPlans}
               inputValue={inputValue}
               onChangeInput={(value) => { composerRevisionRef.current += 1; setInputValue(value) }}
               onSend={() => void handleSend()}
@@ -2515,6 +2480,9 @@ function ChatScreenOwner({
 }
 
 const styles = StyleSheet.create({
+  // A long question scrolls instead of pushing the chat and the keyboard apart.
+  request: { flexGrow: 0, maxHeight: 420 },
+  requestContent: { paddingHorizontal: 14 },
   loadingScreen: {
     flex: 1,
     alignItems: 'center',
@@ -2527,313 +2495,13 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingBottom: spacing.sm,
   },
-  floatingModelPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  topBarModelName: {
-    fontSize: fontSize.md,
-    fontWeight: '700',
-    flexShrink: 1,
-    fontFamily: 'LibreBaskerville',
-  },
-  providerDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 999,
-  },
   threadSurface: {
     flex: 1,
     minHeight: 0,
     overflow: 'hidden',
   },
-  emptySurface: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    paddingBottom: 60,
-  },
-  overlayLogo: {
-    width: 56,
-    height: 56,
-  },
-  emptyTitle: {
-    fontSize: 28,
-    lineHeight: 36,
-    fontWeight: '400',
-    fontFamily: 'LibreBaskerville',
-    textAlign: 'center',
-    maxWidth: 300,
-  },
-  messageList: {
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
   composerSurface: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    marginTop: spacing.sm,
     gap: spacing.sm,
-  },
-  attachmentBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingLeft: spacing.md,
-    paddingRight: 6,
-    paddingVertical: 6,
-  },
-  attachmentInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  attachmentText: {
-    fontSize: fontSize.sm,
-  },
-  pendingDocsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 8,
-    paddingHorizontal: 2,
-  },
-  pendingDocChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    maxWidth: '100%',
-  },
-  pendingDocChipInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 1,
-  },
-  pendingDocChipText: {
-    fontSize: fontSize.sm,
-    fontWeight: '500',
-    maxWidth: 160,
-  },
-  attachmentErrorBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 8,
-  },
-  attachmentErrorText: {
-    fontSize: fontSize.sm,
-    fontWeight: '500',
-    flexShrink: 1,
-  },
-  composerBox: {
-    borderWidth: 1,
-    borderRadius: 26,
-    paddingHorizontal: spacing.md,
-    paddingTop: 10,
-    paddingBottom: 8,
-    gap: spacing.sm,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  composerInput: {
-    minHeight: 58,
-    maxHeight: 150,
-    fontSize: 17,
-    lineHeight: 26,
-    textAlignVertical: 'top',
-  },
-  composerFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  composerIconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  composerRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modelList: {
-    gap: 0,
-  },
-  modelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 4,
-  },
-  modelRowContent: {
-    flex: 1,
-    gap: 3,
-  },
-  modelRowTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: '500',
-  },
-  modelRowDesc: {
-    fontSize: fontSize.sm,
-  },
-  modelSeparator: {
-    height: StyleSheet.hairlineWidth,
-    marginHorizontal: 4,
-  },
-  modelRowLocked: {
-    opacity: 0.55,
-  },
-  lockedOpacity: {
-    opacity: 0.6,
-  },
-  modelRowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  logoContainer: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
-    backgroundColor: '#FFFFFF',
-    padding: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  providerLogo: {
-    width: '100%',
-    height: '100%',
-  },
-  providerLogoPlaceholder: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
-    padding: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  providerInitial: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  attachSheetGrid: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  attachSheetCell: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    borderRadius: borderRadius.xl,
-    paddingVertical: spacing.lg,
-  },
-  attachSheetLabel: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-  },
-  modelRowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  chevronButton: {
-    padding: 4,
-  },
-  metricsContainer: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    gap: 6,
-    borderRadius: borderRadius.md,
-    marginHorizontal: 4,
-    marginBottom: 8,
-  },
-  metricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  metricLabelGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  metricLabel: {
-    fontSize: fontSize.sm,
-    fontWeight: '500',
-  },
-  metricValue: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-  },
-  attributionContainer: {
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(128,128,128,0.2)',
-    marginTop: 4,
-  },
-  attributionText: {
-    fontSize: fontSize.xs,
-    fontWeight: '500',
-  },
-  centerSlotRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minWidth: 0,
-  },
-  rightSlotRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tempBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  tempBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
   },
   offlineBanner: {
     alignSelf: 'center',
@@ -2850,80 +2518,5 @@ const styles = StyleSheet.create({
   offlineBannerText: {
     fontSize: 11,
     fontWeight: '600',
-  },
-  suggestionsWrap: {
-    marginTop: spacing.lg,
-    gap: spacing.sm,
-    alignSelf: 'stretch',
-    paddingHorizontal: spacing.md,
-  },
-  suggestionChip: {
-    borderRadius: borderRadius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-  },
-  suggestionChipText: {
-    fontSize: fontSize.sm,
-    fontWeight: '500',
-    lineHeight: 19,
-  },
-  approvalCard: {
-    borderRadius: borderRadius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    gap: spacing.sm,
-  },
-  approvalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  approvalTitle: {
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-    flex: 1,
-  },
-  approvalCount: {
-    fontSize: fontSize.xs,
-    fontWeight: '600',
-  },
-  approvalChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  approvalChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: 180,
-  },
-  approvalChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  approvalActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  approvalButton: {
-    flex: 1,
-    borderRadius: borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-  },
-  approvalButtonTextPrimary: {
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  approvalButtonText: {
-    fontSize: fontSize.sm,
-    fontWeight: '700',
   },
 })

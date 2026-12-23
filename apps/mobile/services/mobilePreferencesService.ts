@@ -12,7 +12,11 @@ export interface MobilePreferences {
   transcriptionRetentionDays: TranscriptionRetentionDays
   showAdvancedDiagnostics: boolean
   notificationBannersEnabled: boolean
+  /** Message text size in points, from Settings → Look and text size. */
+  chatTextSize: number
 }
+
+export const CHAT_TEXT_SIZE = { min: 15, max: 23, default: 16 } as const
 
 const MOBILE_PREFERENCES_KEY = 'overlay-mobile-preferences-v1'
 
@@ -23,6 +27,7 @@ export const DEFAULT_MOBILE_PREFERENCES: MobilePreferences = {
   transcriptionRetentionDays: 30,
   showAdvancedDiagnostics: false,
   notificationBannersEnabled: true,
+  chatTextSize: CHAT_TEXT_SIZE.default,
 }
 
 type MobilePreferencesListener = (preferences: MobilePreferences) => void
@@ -73,6 +78,10 @@ function normalizePreferences(value: unknown): MobilePreferences {
       typeof candidate.notificationBannersEnabled === 'boolean'
         ? candidate.notificationBannersEnabled
         : DEFAULT_MOBILE_PREFERENCES.notificationBannersEnabled,
+    chatTextSize:
+      typeof candidate.chatTextSize === 'number' && Number.isFinite(candidate.chatTextSize)
+        ? Math.min(CHAT_TEXT_SIZE.max, Math.max(CHAT_TEXT_SIZE.min, Math.round(candidate.chatTextSize)))
+        : DEFAULT_MOBILE_PREFERENCES.chatTextSize,
   }
 }
 

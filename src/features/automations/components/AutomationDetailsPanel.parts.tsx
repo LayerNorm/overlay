@@ -6,7 +6,7 @@ import type { AutomationRunSummary } from '@overlay/app-core'
 import { formatAutomationRunError } from '@overlay/app-core/automations'
 import { Button, Input } from '@overlay/ui/primitives'
 import { SettingsRow } from '@/components/layout/SettingsList'
-import { formatRunTime } from '../lib/automation-schedule'
+import { formatRunTime } from '@/shared/automations/schedule-draft'
 
 /** The name in the panel's hero, edited in place like an agent's name. */
 export function InlineName({ value, onCommit }: { value: string; onCommit: (next: string) => void }) {

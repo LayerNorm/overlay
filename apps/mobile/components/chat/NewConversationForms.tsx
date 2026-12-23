@@ -1,32 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
+import { Image } from 'expo-image'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import {
-  Button,
-  Form,
-  HStack,
-  Host,
-  Image as Symbol,
-  Picker,
-  Section,
-  Spacer,
-  Text,
-  TextField,
-  VStack,
-} from '@expo/ui/swift-ui'
-import {
-  autocorrectionDisabled,
-  font,
-  foregroundStyle,
-  frame,
-  lineLimit,
-  pickerStyle,
-  tag,
-  textInputAutocapitalization,
-  tint,
-} from '@expo/ui/swift-ui/modifiers'
 import type { ChannelVisibility } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
+import { useAgentDirectory } from '../../hooks/useAgentDirectory'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { errorText } from '../../lib/errorText'
+import { hapticSelect } from '../../lib/haptics'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import {
   addRoomParticipant,
@@ -35,20 +16,22 @@ import {
   searchWorkspacePrincipals,
   type RoomPrincipalOption,
 } from '../../services/collaborationService'
+import { agentRoleLine } from '../agents/AgentDirectory'
+import { MemberAvatar } from '../identity/IdentityAvatar'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { T } from '../shell/primitives'
+import { Group, GroupRow, Hint } from '../ui/Grouped'
+import { Field } from '../ui/Field'
+import { SkeletonRows } from '../ui/Skeleton'
 
-const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
-
-/** Form sheet chrome: Cancel on the left, ✓ on the right, a native Form body. */
-function SheetForm({
-  title,
-  done,
-  children,
-}: {
+/** Sheet with Cancel on the left and one word on the right that finishes it. */
+function FormSheet({ title, done, error, children }: {
   title: string
   done: { label: string; disabled: boolean; onPress: () => void }
+  error?: string | null
   children: React.ReactNode
 }) {
-  const { theme, isDark } = useTheme()
+  const { theme } = useTheme()
   const router = useRouter()
   return (
     <>
@@ -57,18 +40,19 @@ function SheetForm({
         <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
       </Stack.Toolbar>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="checkmark"
-          variant="prominent"
-          tintColor={theme.foreground as string}
-          accessibilityLabel={done.label}
-          disabled={done.disabled}
-          onPress={done.onPress}
-        />
+        <Stack.Toolbar.Button variant="prominent" tintColor={theme.foreground as string} disabled={done.disabled} onPress={done.onPress}>{done.label}</Stack.Toolbar.Button>
       </Stack.Toolbar>
-      <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
-      </Host>
+      {/* No automaticallyAdjustKeyboardInsets: in a sheet it scrolls the focused field under the title bar. */}
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        style={{ backgroundColor: theme.background }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40, gap: 14 }}
+      >
+        {error ? <T accessibilityRole="alert" style={{ color: theme.foreground, fontSize: 15, lineHeight: 21, paddingHorizontal: 16 }}>{error}</T> : null}
+        {children}
+      </ScrollView>
     </>
   )
 }
@@ -81,69 +65,58 @@ function usePrincipals(workspaceId: string | null) {
     let active = true
     searchWorkspacePrincipals(workspaceId)
       .then(({ options }) => { if (active) setState({ options, error: null }) })
-      .catch(() => { if (active) setState({ options: [], error: 'Could not load workspace members.' }) })
+      .catch(() => { if (active) setState({ options: [], error: 'People could not load. Check your connection.' }) })
     return () => { active = false }
   }, [workspaceId])
   return state
 }
 
-/** Search field plus a tappable list of people; ticked rows are selected. */
-function PeoplePicker({
-  options,
-  selected,
-  onToggle,
-  title,
-  footer,
-}: {
+/** Everyone you can pick, with their picture and a round check. */
+function PeoplePicker({ options, selected, onToggle, empty = 'Nobody else is in this workspace yet.' }: {
+  empty?: string
   options: RoomPrincipalOption[] | null
   selected: readonly string[]
   onToggle: (principalId: string) => void
-  title?: string
-  footer?: string
 }) {
+  const { theme, isDark } = useTheme()
+  const { activeWorkspaceId } = useWorkspace()
+  const { agents } = useAgentDirectory(activeWorkspaceId)
+  const agentsById = useMemo(() => new Map((agents ?? []).map((agent) => [agent.principalId, agent])), [agents])
   const [query, setQuery] = useState('')
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return (options ?? []).filter((option) => !needle || `${option.name} ${option.description ?? ''}`.toLowerCase().includes(needle))
   }, [options, query])
   return (
-    <>
-      <Section title={title}>
-        <HStack spacing={8}>
-          <Symbol systemName="magnifyingglass" size={15} modifiers={[secondary]} />
-          <TextField
-            placeholder="Search people and agents"
-            onValueChange={setQuery}
-            modifiers={[textInputAutocapitalization('never'), autocorrectionDisabled()]}
-          />
-        </HStack>
-      </Section>
-      <Section
-        footer={
-          <Text>
-            {options === null ? 'Loading…' : !matches.length ? (query.trim() ? 'No matches.' : 'Nobody else is in this workspace yet.') : (footer ?? '')}
-          </Text>
-        }
-      >
-        {matches.map((option) => (
-          <Button key={option.principalId} onPress={() => onToggle(option.principalId)}>
-            <HStack spacing={12}>
-              <Symbol
-                systemName={option.principalType === 'agent' ? 'sparkles' : 'person.crop.circle'}
-                size={20}
-                modifiers={[frame({ width: 26 }), secondary]}
-              />
-              <VStack alignment="leading" spacing={2}>
-                <Text modifiers={[lineLimit(1)]}>{option.name}</Text>
-                {option.description ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{option.description}</Text> : null}
-              </VStack>
-              <Spacer />
-              {selected.includes(option.principalId) ? <Symbol systemName="checkmark" size={15} /> : null}
-            </HStack>
-          </Button>
-        ))}
-      </Section>
-    </>
+    <View style={{ gap: 6 }}>
+      {options === null || options.length > 7 ? <Field symbol="magnifyingglass" placeholder="Find someone" accessibilityLabel="Find someone" autoCapitalize="none" autoCorrect={false} onChangeText={setQuery} /> : null}
+      {options === null ? <View style={{ paddingHorizontal: 4, paddingTop: 10 }}><SkeletonRows rows={5} avatar /></View> : null}
+      {options && !matches.length ? <Hint>{query.trim() ? 'Nobody by that name.' : empty}</Hint> : null}
+      {matches.map((option) => {
+        const agent = agentsById.get(option.principalId)
+        const on = selected.includes(option.principalId)
+        const detail = agent ? agentRoleLine(agent) ?? 'Agent' : option.principalType === 'agent' ? 'Agent' : option.description
+        return (
+          <Pressable
+            key={option.principalId}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={[option.name, detail].filter(Boolean).join(', ')}
+            onPress={() => { hapticSelect(); onToggle(option.principalId) }}
+            style={({ pressed }) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 6, borderRadius: 16, backgroundColor: pressed ? theme.surfaceSubtle : 'transparent' })}
+          >
+            {agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={40} /> : <MemberAvatar name={option.name} size={40} />}
+            <View style={{ flex: 1 }}>
+              <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 17, lineHeight: 22, fontFamily: 'GeistMedium' }}>{option.name}</T>
+              {detail ? <T numberOfLines={1} style={{ color: theme.muted, fontSize: 14, lineHeight: 19 }}>{detail}</T> : null}
+            </View>
+            <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 1.5, borderColor: theme.mutedLight, backgroundColor: on ? theme.foreground : 'transparent' }}>
+              {on ? <Image alt="" source="sf:checkmark" style={{ width: 12, height: 12 }} contentFit="contain" tintColor={theme.background as string} /> : null}
+            </View>
+          </Pressable>
+        )
+      })}
+    </View>
   )
 }
 
@@ -152,9 +125,8 @@ function toggled(values: readonly string[], id: string) {
 }
 
 /**
- * `/new-message` — start a DM or group DM. With `add` (and `type`), adds
- * people to that room instead; with `source`, continues a personal chat
- * with people.
+ * `/new-message` — pick one person or agent, or several for a group. With `add` (and `type`), adds people to that
+ * room instead; with `source`, continues a personal chat with people.
  */
 export function NewMessageScreen() {
   const router = useRouter()
@@ -170,7 +142,7 @@ export function NewMessageScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const addingToChannel = Boolean(params.add) && params.type !== 'dm'
-  const title = params.add ? (addingToChannel ? 'Add people' : 'Start a group DM') : params.source ? 'Continue with people' : 'New message'
+  const title = params.add ? 'Add someone' : params.source ? 'Continue with people' : 'New message'
 
   async function submit() {
     if (!workspaceId || busy || !selected.length) return
@@ -190,25 +162,21 @@ export function NewMessageScreen() {
       router.back()
       router.push(`/dm/${dm.conversationId}` as never)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not start the message.')
+      setError(errorText(reason, 'That did not work. Try again in a moment.'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <SheetForm title={title} done={{ label: title, disabled: busy || !selected.length, onPress: () => void submit() }}>
-      <PeoplePicker
-        options={options}
-        selected={selected}
-        onToggle={(id) => setSelected((values) => toggled(values, id))}
-        footer={error ?? principals.error ?? (selected.length > 1 ? `${selected.length} people · starts a group message` : undefined)}
-      />
-    </SheetForm>
+    <FormSheet title={title} error={error ?? principals.error} done={{ label: 'Done', disabled: busy || !selected.length, onPress: () => void submit() }}>
+      {params.add ? (addingToChannel ? null : <Hint>This starts a new group with everyone in it.</Hint>) : <Hint>Pick one, or several for a group.</Hint>}
+      <PeoplePicker options={options} empty={params.add ? 'Everyone in this workspace is already here.' : undefined} selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} />
+    </FormSheet>
   )
 }
 
-/** `/new-channel` — name, topic, visibility, and members for private channels. */
+/** `/new-channel` — name, topic, who can see it, and members for private channels. */
 export function NewChannelScreen() {
   const router = useRouter()
   const { activeWorkspaceId: workspaceId } = useWorkspace()
@@ -236,46 +204,22 @@ export function NewChannelScreen() {
       router.back()
       router.push(`/channel/${channel.conversationId}` as never)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not create the channel.')
+      setError(errorText(reason, 'The channel could not be created. Try again in a moment.'))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <SheetForm title="New channel" done={{ label: 'Create channel', disabled: busy || !name.trim(), onPress: () => void submit() }}>
-      <Section footer={error ? <Text>{error}</Text> : undefined}>
-        <HStack spacing={6}>
-          <Text modifiers={[secondary]}>#</Text>
-          <TextField
-            placeholder="channel-name"
-            onValueChange={setName}
-            modifiers={[textInputAutocapitalization('never'), autocorrectionDisabled()]}
-          />
-        </HStack>
-        <TextField placeholder="Topic (optional)" onValueChange={setTopic} />
-      </Section>
-      <Section
-        footer={
-          <Text>
-            {visibility === 'public' ? 'Everyone in the workspace can find and join this channel.' : 'Only the people you add can see this channel.'}
-          </Text>
-        }
-      >
-        <Picker selection={visibility} onSelectionChange={(value: ChannelVisibility) => setVisibility(value)} modifiers={[pickerStyle('segmented')]}>
-          <Text modifiers={[tag('public')]}>Public</Text>
-          <Text modifiers={[tag('private')]}>Private</Text>
-        </Picker>
-      </Section>
-      {visibility === 'private' ? (
-        <PeoplePicker
-          title="Members"
-          options={principals.options}
-          selected={selected}
-          onToggle={(id) => setSelected((values) => toggled(values, id))}
-          footer={principals.error ?? undefined}
-        />
-      ) : null}
-    </SheetForm>
+    <FormSheet title="New channel" error={error ?? principals.error} done={{ label: 'Create', disabled: busy || !name.trim(), onPress: () => void submit() }}>
+      <Field symbol="number" placeholder="Name" accessibilityLabel="Channel name" autoCapitalize="none" autoCorrect={false} autoFocus maxLength={80} onChangeText={setName} />
+      <Field placeholder="What it’s about (optional)" accessibilityLabel="Topic" maxLength={200} onChangeText={setTopic} />
+      <View style={{ height: 4 }} />
+      <Group label="Who can see it" inset={16}>
+        <GroupRow title="Everyone in the workspace" chosen={visibility === 'public'} chevron={false} onPress={() => setVisibility('public')} />
+        <GroupRow title="Only people you add" chosen={visibility === 'private'} chevron={false} onPress={() => setVisibility('private')} />
+      </Group>
+      {visibility === 'private' ? <PeoplePicker options={principals.options} selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} /> : null}
+    </FormSheet>
   )
 }

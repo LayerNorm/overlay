@@ -4,7 +4,6 @@ import { api, convexWorkspaceId, queryConvex, subscribeConvex, type Id } from '.
 import { getCurrentMode } from './modeState'
 import type {
   AutomationRunDetail,
-  AutomationRunEvent,
   AutomationRunSummary,
   AutomationSchedule,
   AutomationSummary,
@@ -28,18 +27,15 @@ export function subscribeAutomationRuns(workspaceId: string, automationId: strin
   return subscribeConvex(api.automations.browse.runs, { workspaceId, automationId: automationId as Id<'automations'> }, onValue, onError)
 }
 
-export function subscribeWorkflowSteps(args: { userId: string; accessToken: string; workflowRunId: string }, onValue: (events: AutomationRunEvent[]) => void, onError: (error: unknown) => void) {
-  return subscribeConvex(api.automations.workflowEvents.watchWorkflowStepEvents, args, events => onValue(events.map(event => ({ eventId: event._id, eventType: event.stepStatus, stepName: event.stepName, attempt: event.attempt, error: event.error, stack: event.stack, createdAt: new Date(event.createdAt).toISOString() }))), onError)
-}
-
 export async function createAutomation(input: {
   name: string
-  description: string
+  description?: string
   instructions: string
   enabled?: boolean
   schedule: AutomationSchedule
   timezone?: string
   modelId?: string
+  agentId?: string
   concurrencyPolicy?: 'skip' | 'queue'
 }): Promise<{ success: boolean; id: string }> {
   return appJson<{ success: boolean; id: string }>('/api/v1/automations', { workspaceId: getRequestWorkspaceId(),

@@ -36,6 +36,7 @@ test('session gate renders the approved WorkspaceGate only for setup-required se
     '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
     '../../services/aiConsentService': { getAiConsent: () => 'given', subscribeAiConsent: () => () => {}, loadAiConsent: async () => {}, giveAiConsent: async () => {} },
     './AiConsentScreen': { AiConsentScreen: 'AiConsentScreen' },
+    '../creatures/PillButton': { PillButton: 'PillButton' },
     './primitives': { Button: 'Button', T: 'T' }, './EntryScreens': { WorkspaceGate },
   })
   assert.equal(SessionGate({ children: 'app' }).type, WorkspaceGate)

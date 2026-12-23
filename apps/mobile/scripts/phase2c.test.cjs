@@ -89,12 +89,12 @@ test('archive/remove use Convex mutations and preserve backend errors', async ()
 
 test('send and stop preserve web HTTP commands, stable nonce, empty and failure behavior', async () => {
   const s = service()
-  await s.adapter.sendAgentMessage('ws', 'c', ' hello ', 'nonce'); await s.adapter.stopAgentReply('ws', 'c', 'reply')
+  await s.adapter.sendAgentMessage('ws', 'c', { content: ' hello ' }, 'nonce'); await s.adapter.stopAgentReply('ws', 'c', 'reply')
   assert.deepEqual(s.calls[0], ['addMessage', { conversationId: 'c', content: 'hello', turnId: 'nonce', clientNonce: 'nonce', role: 'user', mode: 'act', contentType: 'text', mentionedPrincipalIds: [], memoryEnabled: true }, { headers: { 'x-overlay-workspace-id': 'ws' }, idempotencyKey: 'agent:nonce' }])
   assert.deepEqual(s.calls[1][1], { conversationId: 'c', messageId: 'reply' })
-  await assert.rejects(s.adapter.sendAgentMessage('ws', 'c', ' ', 'nonce'), /Write a message/)
-  s.result({ success: false, ok: false }); await assert.rejects(s.adapter.sendAgentMessage('ws', 'c', 'hello', 'nonce'), /Could not send/); await assert.rejects(s.adapter.stopAgentReply('ws', 'c', 'reply'), /may still be running/)
-  s.workspace('changed'); await assert.rejects(s.adapter.sendAgentMessage('ws', 'c', 'hello', 'nonce'), /Workspace changed/)
+  await assert.rejects(s.adapter.sendAgentMessage('ws', 'c', { content: ' ' }, 'nonce'), /Write a message/)
+  s.result({ success: false, ok: false }); await assert.rejects(s.adapter.sendAgentMessage('ws', 'c', { content: 'hello' }, 'nonce'), /Could not send/); await assert.rejects(s.adapter.stopAgentReply('ws', 'c', 'reply'), /may still be running/)
+  s.workspace('changed'); await assert.rejects(s.adapter.sendAgentMessage('ws', 'c', { content: 'hello' }, 'nonce'), /Workspace changed/)
 })
 
 test('approval, denial and ask answers enforce request owner/conversation and web run payloads', async () => {
@@ -178,25 +178,10 @@ test('agent editor reads are Convex projections and writes retain web endpoints'
   failure = new Error('denied'); await assert.rejects(api.getAgent('ws', 'agent'), /denied/); await assert.rejects(api.updateAgent('ws', 'agent', {}), /denied/)
 })
 
-test('Computer tab renders only status and Open on web with accurate loading/empty/error states', () => {
-  const element = (type, props, ...children) => ({ type, props, children })
-  const dependencies = {
-    react: { default: { createElement: element }, memo: fn => fn, useRef: value => ({ current: value }), useState: () => ['Computer', () => {}] },
-    'react-native': { ...Object.fromEntries(['View', 'Pressable', 'ScrollView', 'TextInput', 'Switch', 'KeyboardAvoidingView', 'Share'].map(key => [key, key])), Platform: { OS: 'ios' } },
-    'lucide-react-native': {}, '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' }, '../shell/AgentAvatar': {}, '../work/WorkMarkdown': {},
-    '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' }, '@react-navigation/elements': {}, 'expo-clipboard': {}, 'expo-image': {},
-    '../../lib/haptics': {}, '../chat/MessageCapsule': {}, '../chat/AnsweredQuestions': {}, '../chat/TranscriptList': {}, '../../lib/agentThread': {}, '../../lib/agentCreature': {}, './AgentQuestionCard': {}, './AgentMentions': {}, '../identity/IdentityAvatar': {},
-    '../../contexts/AppSessionContext': { useAppSession: () => ({ chatModels: [] }) },
-  }
-  const { AgentDetailsView } = load('components/agents/AgentThreadViews.tsx', dependencies)
-  const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === 'object' ? [value, ...nodes(value.children)] : []
-  const props = { agent: { name: 'Overlay' }, theme: {}, dark: false }
-  for (const [computer, computerError, expected] of [[undefined, false, 'Loading computer status…'], [null, false, 'No computer connected'], [{ status: 'running' }, false, 'Computer running'], [null, true, 'Computer status unavailable']]) {
-    const tree = nodes(AgentDetailsView({ ...props, computer, computerError }))
-    assert.ok(tree.some(node => node.type === 'T' && node.children.includes(expected)))
-    const buttons = tree.filter(node => node.type === 'Button'); assert.equal(buttons.length, 1); assert.deepEqual(buttons[0].children, ['Open on web'])
-    assert.ok(!tree.some(node => ['WebView', 'Image', 'Video'].includes(node.type)))
-  }
+test('an agent page never says there is no computer before it has loaded', () => {
+  const { computerStatusLabel } = load('lib/computerStatus.ts')
+  const labels = [undefined, null, { status: 'ready' }, { status: 'stopped' }, { status: 'provisioning' }, { status: 'error' }, { status: 'new-status' }].map(computerStatusLabel)
+  assert.equal(labels.join('|'), '|None|On|Off|Getting ready|Needs attention|Unavailable')
 })
 
 test('question card: choices pick like web, Other replaces a single choice, Send waits for an answer and sends formatRunAnswers', async () => {

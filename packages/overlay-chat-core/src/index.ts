@@ -1,5 +1,6 @@
 export * from './agent-assistant-text'
 export * from './constants'
+export { collectCreatedFileIds } from './created-files'
 export * from './gating'
 export * from './generated-ui'
 export * from './markdown-table-fix'

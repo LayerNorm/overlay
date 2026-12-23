@@ -10,6 +10,7 @@ function load(source, mocks, globals = {}) {
   const loaded = { exports: {} }
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 } }).outputText
   vm.runInNewContext('(function(require,module,exports){' + code + '\n})', { console: { log() {}, warn() {}, error() {} }, Error, Date, Headers, URL, Request, AbortController, setTimeout, clearTimeout, ...globals })(id => {
+    if (id === '../lib/accessToken') return require('../lib/accessToken.ts')
     assert.ok(Object.hasOwn(mocks, id), 'Unexpected import ' + id)
     return mocks[id]
   }, loaded, loaded.exports)
@@ -17,7 +18,7 @@ function load(source, mocks, globals = {}) {
 }
 const session = (token = 'old', id = 'user') => ({ accessToken: token, refreshToken: `refresh-${token}`, user: { id }, expiresAt: Date.now() + 3600000 })
 function http(statuses, options = {}) {
-  let stored = options.empty ? null : session(), refreshes = 0
+  let stored = options.empty ? null : (options.stored ?? session()), refreshes = 0
   const calls = []
   const service = load(fs.readFileSync(path.join(root, 'services/appApi.ts'), 'utf8'), {
     './appConfig': { AUTH_BASE_URL: 'https://example.test' },
@@ -48,6 +49,17 @@ test('bootstrap transport refreshes once after a 401, preserving request scope a
   assert.equal(state.calls[1].init.headers.get('Authorization'), 'Bearer new')
   assert.equal(state.calls[1].init.headers.get('x-overlay-workspace-id'), 'original-workspace')
   assert.equal(state.calls[1].init.headers.get('X-Request-Test'), 'preserve')
+})
+
+test('a token about to end is renewed before the request; a busy sign-in server does not waste one that still works', async () => {
+  const ending = { ...session(), expiresAt: Date.now() + 30_000 }
+  const renewed = http([200], { stored: ending })
+  assert.equal((await renewed.service.appRequest('/api/v1/example')).status, 200)
+  assert.equal(renewed.calls.length, 1)
+  assert.equal(renewed.calls[0].init.headers.get('Authorization'), 'Bearer new')
+  const busy = http([200], { stored: ending, failRefresh: true })
+  assert.equal((await busy.service.appRequest('/api/v1/example')).status, 200)
+  assert.equal(busy.calls[0].init.headers.get('Authorization'), 'Bearer old')
 })
 
 test('JSON requests retry once with refreshed credentials and the same idempotency key', async () => {

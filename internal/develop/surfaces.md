@@ -167,16 +167,37 @@ the hybrid. Signed desktop releases install without a restored cache.
   `components/identity/IdentityAvatar.tsx`, which sends the bearer token only to the app's own `/api/` image
   routes. Loading states use `components/ui/Skeleton.tsx` (React Native screens) or
   `components/ui/FormSkeleton.tsx` (SwiftUI forms), not spinners or "Loading…" text.
-- **Mobile agent threads** are one tap from the Agents tab: each agent row has a threads button, and touching and
-  holding any agent opens the same sheet as **More → Threads** inside a thread. Typing `@` lists the thread's agents
+- **Mobile agent threads** are listed on the agent's page, which the pill in its header opens. Typing `@` lists the thread's agents
   and the other agents of its scope ("Add to this thread"); a picked agent joins before the message goes out. A reply
   from an agent other than the thread's own shows that agent's creature and name above it.
 - **Mobile proposals** show the agent’s reason and a slide-to-approve control on editable, unarchived proposals.
   Approval updates the task to Todo with the revision the person saw. The existing assignment flow starts the
   agent and respects scheduled starts. A cancelled gesture leaves the proposal unchanged.
-- **Mobile channels** align both sides in a single column and keep timestamps separate from message text.
-  Personal chats keep keyboard focus after send. The composer grows to 150 points before scrolling.
-- **Mobile Files** uses a single list with folders first, then recent files. Long press opens the file menu.
+- **Mobile conversations share one design** (owner approved, 2026-12-22): agent threads, DMs, groups, channels and
+  personal chats. A pill in the exact center of the header names who you are talking to, with Back on one side and at
+  most one button on the other. The pill opens a full page about them (`AgentPage`, `RoomPage`); in a personal chat it
+  opens the model picker. `MessageCapsule` is every message bar: a + menu, a field that grows to 150 points, and one
+  button that is Speak, Send or Stop. `MessageSheet` is what holding a message opens.
+- **Mobile replies are bubbles.** `lib/replyBubbles.ts` splits a reply: short paragraphs are bubbles of their own, and
+  from the first table, list or code block (or past four paragraphs or 600 characters) the rest is one wide bubble. The
+  split never changes text already shown, so streaming doesn't make bubbles jump.
+- **Mobile replies read prices as text.** Pass Markdown through `markdownSource` (`lib/markdownBlocks.ts`), which turns
+  on math only where a formula exists. Otherwise "$5 and $10" is set as math.
+- **Mobile settings-style pages** are built from `Group` and `GroupRow` (`components/ui/Grouped.tsx`); forms use `AppForm`.
+  SwiftUI content sits in `HostedView`. In a sheet, don't set `automaticallyAdjustKeyboardInsets`: it scrolls the focused
+  field under the title. `SwipeRow` takes the touch from its row during a swipe, or letting go would open the row.
+- **Mobile automations** share web's schedule code (`src/shared/automations/schedule-draft.ts`), so both save the local
+  time and the server works out UTC. An agent's automation reports in one of that agent's threads, so link to `/dm/<id>`.
+- **Mobile agent tools** come from `src/shared/agents/tool-groups.ts`. Don't copy the list into the app: a stale copy
+  removes tools from agents when someone changes a switch.
+- **Mobile Markdown colors**: the renderer's defaults suit light pages only. Set every block in `markdownBlockStyles`.
+- **Mobile sign-in** renews the access token only when it is about to end, and the start screen retries by itself. The
+  server allows 20 renewals per address every 10 minutes, so renewing on each launch locked people out.
+- **Mobile Files** uses a single list with folders first, then recent files. Long press opens the file menu. Every file,
+  and every photo or file in a message, opens as its own full page (`fileView` in `lib/fileKinds.ts` picks how): photos
+  zoom, PDFs use the local `modules/overlay-pdf` module (Apple's web viewer puts them on gray), CSV files use
+  `SheetView`, and other documents use the system viewer. React Native can't make a Blob from bytes, so uploads send the
+  bytes themselves (`uploadToR2`).
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
   exchanges, and the app accepts only ones it has loaded. CSS `content-visibility` draws only rows near
   the screen but leaves the rest for screen readers. iOS 17 and earlier draw every loaded row. Measure a

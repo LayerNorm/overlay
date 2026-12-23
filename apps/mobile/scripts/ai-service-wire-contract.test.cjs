@@ -30,7 +30,8 @@ async function* appXhrStreamSse(url, options) {
   state.requests.push({ url, options })
   const response = state.responses.shift() ?? { type: 'text-delta', delta: 'ok' }
   if (response instanceof Error) throw response
-  yield response
+  if (Array.isArray(response)) yield* response
+  else yield response
 }
 
 const originalLoad = Module._load
@@ -188,4 +189,37 @@ test('HTTP failure after persistence retries the same turn and ownership', async
     ['conversation-a', 'conversation-a'],
   )
   assert.equal(new Set(state.submissions.map(({ workspaceId, turn }) => `${workspaceId}:${turn.conversationId}:${turn.turnId}`)).size, 1)
+})
+
+const { appendPersonalBlock } = require('../lib/personalStream.ts')
+
+/** What the chat shows after a reply the server sent as `stream`. */
+async function shown(stream) {
+  reset()
+  state.responses.push(stream)
+  const chunks = await collect({ workspaceId: 'workspace-a', conversationId: 'conversation-a', turnId: 'turn-steps' })
+  return { chunks, blocks: chunks.reduce((blocks, chunk) => appendPersonalBlock(blocks, chunk), []) }
+}
+const question = [
+  { type: 'tool-input-available', toolCallId: 'q', toolName: 'harness_report_blocker', input: {} },
+  { type: 'tool-output-available', toolCallId: 'q', output: { answer: 'Green' } },
+]
+
+test('a step the server confirms is shown once, and a question is never a tool row', async () => {
+  const { chunks, blocks } = await shown([
+    { type: 'start-step' }, { type: 'text-delta', delta: 'Let me ' }, { type: 'text-delta', delta: 'ask.' },
+    { type: 'reset-step' }, { type: 'start-step' }, { type: 'text-delta', delta: 'Let me ask.' }, ...question, { type: 'finish-step' },
+    { type: 'start-step' }, { type: 'text-delta', delta: 'Tea is a plant.' }, { type: 'finish-step' },
+  ])
+  assert.deepEqual(blocks.map(block => [block.kind, block.text]), [['text', 'Let me ask.\n\nTea is a plant.']])
+  assert.equal(chunks.some(chunk => chunk.type === 'reset'), false, 'nothing on screen is taken back')
+})
+
+test('a confirmed step that differs replaces only its own words', async () => {
+  const { blocks } = await shown([
+    { type: 'start-step' }, { type: 'text-delta', delta: 'First.' }, { type: 'finish-step' },
+    { type: 'start-step' }, { type: 'text-delta', delta: '<think>hm</think>Draft' },
+    { type: 'reset-step' }, { type: 'start-step' }, { type: 'text-delta', delta: 'Final.' }, { type: 'finish-step' },
+  ])
+  assert.deepEqual(blocks.map(block => [block.kind, block.text]), [['text', 'First.\n\nFinal.']])
 })

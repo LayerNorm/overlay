@@ -3,19 +3,18 @@ import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
 import { Stack } from 'expo-router'
 import {
   Button,
-  Form,
   HStack,
   Host,
   Image as SwiftSymbol,
   LabeledContent,
-  RNHostView,
-  Section,
   Spacer,
   Text as SwiftText,
   TextField,
   VStack,
   type TextFieldRef,
 } from '@expo/ui/swift-ui'
+import { AppForm, RowArrow, Section } from '../ui/AppForm'
+import { HostedView } from '../ui/HostedView'
 import {
   disabled as swiftDisabled,
   font as swiftFont,
@@ -24,7 +23,6 @@ import {
   lineLimit,
   scrollDismissesKeyboard,
   submitLabel,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import { ProposalSlider } from './ProposalSlider'
 import { FormSkeletonRow } from '../ui/FormSkeleton'
@@ -75,6 +73,7 @@ import {
   WorkDateRows,
   WorkDependsOnMenu,
   WorkTaskMenu,
+  WorkPriorityPicker,
   WorkStatusPicker,
 } from './WorkForms'
 
@@ -88,7 +87,7 @@ function useWorkClock() {
   return now
 }
 
-export function WorkStatusIcon({ status, theme }: { status: WorkStatus; theme: Theme }) {
+export function WorkStatusIcon({ status, theme, size = 17 }: { status: WorkStatus; theme: Theme; size?: number }) {
   const color =
     status === 'proposed'
       ? '#5b9bc8'
@@ -100,7 +99,7 @@ export function WorkStatusIcon({ status, theme }: { status: WorkStatus; theme: T
           ? '#6b9476'
           : theme.muted
   return (
-    <Svg width={17} height={17} viewBox="0 0 16 16">
+    <Svg width={size} height={size} viewBox="0 0 16 16">
       <Circle
         cx={8}
         cy={8}
@@ -131,10 +130,12 @@ export function WorkAvatar({
   person,
   theme,
   dark,
+  size = 24,
 }: {
   person?: WorkPerson | null
   theme: Theme
   dark: boolean
+  size?: number
 }) {
   if (person?.type === 'agent')
     return (
@@ -142,16 +143,16 @@ export function WorkAvatar({
         agent={{ ...person, name: person.displayName }}
         dark={dark}
         foreground={theme.foreground}
-        size={24}
+        size={size}
       />
     )
   return (
     <View
       accessibilityLabel={person?.displayName ?? 'Unassigned'}
       style={{
-        width: 24,
-        height: 24,
-        borderRadius: 12,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
         // Unassigned is a dashed circle, as on web.
@@ -160,7 +161,7 @@ export function WorkAvatar({
           : { borderWidth: 1, borderStyle: 'dashed' as const, borderColor: theme.muted }),
       }}
     >
-      <T style={{ color: theme.muted, fontSize: 9 }}>
+      <T style={{ color: theme.muted, fontSize: size * 0.375 }}>
         {person
           ? person.displayName
               .trim()
@@ -282,8 +283,9 @@ export function WorkListView({
               style={{
                 paddingHorizontal: 18,
                 paddingTop: 20,
-                paddingBottom: 8,
-                fontSize: 12,
+                paddingBottom: 6,
+                fontSize: layout === 'Board' ? 12 : 14,
+                fontFamily: 'GeistMedium',
                 color: theme.muted,
               }}
             >
@@ -321,11 +323,11 @@ export function WorkListView({
                     }}
                     style={{ justifyContent: 'center', paddingLeft: layout === 'Board' ? 10 : 18, paddingRight: 12 }}
                   >
-                    <WorkStatusIcon status={item.status} theme={theme} />
+                    <WorkStatusIcon status={item.status} theme={theme} size={layout === 'Board' ? 17 : 24} />
                   </Pressable>
                 ) : (
                   <View style={{ justifyContent: 'center', paddingLeft: layout === 'Board' ? 10 : 18, paddingRight: 12 }}>
-                    <WorkStatusIcon status={item.status} theme={theme} />
+                    <WorkStatusIcon status={item.status} theme={theme} size={layout === 'Board' ? 17 : 24} />
                   </View>
                 )}
                 <Pressable
@@ -339,7 +341,8 @@ export function WorkListView({
                     flexDirection: 'row',
                     gap: 12,
                     paddingRight: layout === 'Board' ? 10 : 18,
-                    paddingVertical: 14,
+                    paddingVertical: layout === 'Board' ? 14 : 12,
+                    minHeight: layout === 'Board' ? undefined : 60,
                     alignItems: 'center',
                     backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
                   })}
@@ -349,14 +352,14 @@ export function WorkListView({
                       numberOfLines={1}
                       style={{
                         color: item.status === 'done' ? theme.muted : theme.foreground,
-                        fontSize: 14,
+                        ...(layout === 'Board' ? { fontSize: 14 } : { fontSize: 17, lineHeight: 23 }),
                         textDecorationLine: item.status === 'done' ? 'line-through' : 'none',
                       }}
                     >
                       {item.title}
                     </T>
                     {item.dueDate || item.blocked ? (
-                      <T style={{ color: theme.muted, fontSize: 11, marginTop: 5 }}>
+                      <T style={{ color: theme.muted, ...(layout === 'Board' ? { fontSize: 11, marginTop: 5 } : { fontSize: 14, lineHeight: 19, marginTop: 2 }) }}>
                         {item.blocked
                           ? 'Blocked'
                           : item.dueDate === today
@@ -369,6 +372,7 @@ export function WorkListView({
                     person={people.get(item.assigneePrincipalId ?? '')}
                     theme={theme}
                     dark={dark}
+                    size={layout === 'Board' ? 24 : 32}
                   />
                 </Pressable>
               </View>
@@ -530,6 +534,7 @@ export function WorkDetailView({
   onStatus,
   onComment,
   onMoveToWorkspace,
+  onArchive,
   busy,
   error,
   editable = true,
@@ -547,6 +552,7 @@ export function WorkDetailView({
   onComment: (body: string) => Promise<boolean>
   /** Personal tasks only: moves the task into the workspace (one-way). */
   onMoveToWorkspace?: () => void
+  onArchive?: () => void
   busy: boolean
   error?: string | null
   editable?: boolean
@@ -617,17 +623,24 @@ export function WorkDetailView({
             onPress={() => void editorField.current?.blur()}
           />
         </Stack.Toolbar>
-      ) : onMoveToWorkspace && item.scope === 'personal' ? (
+      ) : editable && (onArchive || (onMoveToWorkspace && item.scope === 'personal')) ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Task options">
-            <Stack.Toolbar.MenuAction icon="building.2" disabled={busy} onPress={onMoveToWorkspace}>
-              Move to workspace
-            </Stack.Toolbar.MenuAction>
+            {onMoveToWorkspace && item.scope === 'personal' ? (
+              <Stack.Toolbar.MenuAction icon="building.2" disabled={busy} onPress={onMoveToWorkspace}>
+                Move to workspace
+              </Stack.Toolbar.MenuAction>
+            ) : null}
+            {onArchive ? (
+              <Stack.Toolbar.MenuAction icon="archivebox" disabled={busy} onPress={onArchive}>
+                Archive
+              </Stack.Toolbar.MenuAction>
+            ) : null}
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
       ) : null}
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string), scrollDismissesKeyboard('interactively')]}>
+        <AppForm modifiers={[scrollDismissesKeyboard('interactively')]}>
           <Section>
             {editableField('title')}
             {editableField('description')}
@@ -635,13 +648,13 @@ export function WorkDetailView({
               <VStack spacing={12}>
                 {item.proposal?.reason ? <SwiftText modifiers={[secondary]}>{item.proposal.reason}</SwiftText> : null}
                 <HStack modifiers={[swiftFrame({ height: 52 })]}>
-                  <RNHostView>
+                  <HostedView fill>
                     <ProposalSlider
                       key={item.id}
                       disabled={locked || editing !== null}
                       onApprove={() => onPatch({ status: 'todo' })}
                     />
-                  </RNHostView>
+                  </HostedView>
                 </HStack>
               </VStack>
             ) : null}
@@ -655,6 +668,7 @@ export function WorkDetailView({
                   value={item.assigneePrincipalId ?? ''}
                   onChange={(id) => { if (!busy) void onPatch({ assigneePrincipalId: id || null }) }}
                 />
+                <WorkPriorityPicker value={item.priority} onChange={(priority) => { if (!busy) void onPatch({ priority }) }} />
                 <WorkDateRows
                   start={item.startDate ?? null}
                   due={item.dueDate ?? null}
@@ -724,7 +738,7 @@ export function WorkDetailView({
                     <SwiftSymbol systemName="bubble.left.and.bubble.right" size={17} modifiers={[swiftFrame({ width: 26 })]} />
                     <SwiftText>View thread</SwiftText>
                     <Spacer />
-                    <SwiftSymbol systemName="chevron.right" size={13} modifiers={[secondary]} />
+                    <RowArrow />
                   </HStack>
                 </Button>
               ) : null}
@@ -774,7 +788,7 @@ export function WorkDetailView({
               </HStack>
             </Section>
           ) : null}
-        </Form>
+        </AppForm>
       </Host>
     </>
   )

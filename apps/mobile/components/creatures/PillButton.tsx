@@ -6,6 +6,7 @@ import { useTheme } from '../../hooks/useTheme'
 /** Full-width capsule button used for primary steps (onboarding, create). */
 export function PillButton({
   label,
+  icon,
   onPress,
   variant = 'primary',
   disabled = false,
@@ -13,6 +14,8 @@ export function PillButton({
   accessibilityLabel,
 }: {
   label: string
+  /** Shown before the words. */
+  icon?: React.ReactNode
   onPress: () => void
   variant?: 'primary' | 'secondary' | 'plain'
   disabled?: boolean
@@ -46,7 +49,7 @@ export function PillButton({
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        {busy ? <ActivityIndicator color={color as string} /> : null}
+        {busy ? <ActivityIndicator color={color as string} /> : icon}
         <Text style={{ fontFamily: 'GeistSemibold', fontSize: 17, color }}>{label}</Text>
       </View>
     </Pressable>

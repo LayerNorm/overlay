@@ -20,7 +20,7 @@ import { usePanelScope } from '@/hooks/use-panel-scope'
 import {
   DEFAULT_SCHEDULE_DRAFT, MAX_MONTH_DAY, SCHEDULE_FREQUENCIES, browserTimeZone, scheduleFromDraft, scheduleLabel,
   timeZoneLabel, type ScheduleDraft,
-} from '../lib/automation-schedule'
+} from '@/shared/automations/schedule-draft'
 
 /** No agent is a plain Overlay chat, shown with the Overlay mark; an agent shows its creature. */
 export function AutomationAvatar({ agent, size = 16 }: { agent: WorkspaceAgentDirectoryItem | null | undefined; size?: number }) {

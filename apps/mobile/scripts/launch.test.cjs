@@ -52,7 +52,7 @@ test('universal and custom links use existing native destinations', () => {
     '/chat/chat',
     '/channel/room',
     '/thread/root',
-    '/files/file/file',
+    '/file/file',
     '/note/note',
     '/settings',
     '/automations',
@@ -64,6 +64,8 @@ test('universal and custom links use existing native destinations', () => {
     assert.equal(incomingRoute('https://getoverlay.io' + route), route)
     assert.equal(incomingRoute('https://overlay.works' + route), route)
   }
+  assert.equal(incomingRoute('https://getoverlay.io/files/file/id'), '/file/id')
+  assert.equal(incomingRoute('https://getoverlay.io/files/output/id'), '/file/id')
   assert.equal(incomingRoute('https://getoverlay.io/automations/id'), '/automations?id=id')
   assert.equal(incomingRoute('https://getoverlay.io/settings/account'), '/settings?section=account')
   assert.equal(incomingRoute('overlay://dm/id'), '/dm/id')

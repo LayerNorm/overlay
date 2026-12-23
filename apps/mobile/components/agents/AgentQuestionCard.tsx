@@ -28,9 +28,8 @@ export function writeAnswer(draft: Draft, text: string, multiple: boolean): Draf
 
 /**
  * An agent's questions in a thread: the question as body text, its choices as
- * an inset-grouped list (circles for one answer, squares for several), an
- * Other field when the agent allows its own answer, and one Send button that
- * stays disabled until every required question has an answer. The text sent
+ * lettered rows, a Something else field when the agent allows its own
+ * answer, and one Send button that stays disabled until every required question has an answer. The text sent
  * is the web's: `formatRunAnswers`.
  */
 export function AgentQuestionCard({
@@ -53,6 +52,8 @@ export function AgentQuestionCard({
   const valid = questions.every((question, index) => question.optional || answers[index].length > 0)
   const skipping = valid && answers.every((answer) => !answer.length)
   const busy = state === 'busy'
+  const dark = theme.preference === 'dark'
+  const sendText = dark ? '#f5f5f5' : '#ffffff'
 
   async function submit() {
     if (lock.current || !valid || state === 'sent') return
@@ -71,13 +72,13 @@ export function AgentQuestionCard({
   }
 
   if (state === 'sent') {
-    return <T style={{ color: theme.muted, marginVertical: 12, fontSize: 15 }}>Answer sent. Continuing…</T>
+    return <T style={{ color: theme.muted, paddingLeft: 15, paddingVertical: 8, fontSize: 15 }}>Answer sent. Continuing…</T>
   }
   const update = (index: number, next: (draft: Draft) => Draft) =>
     setDrafts((old) => ({ ...old, [index]: next(old[index] ?? EMPTY) }))
 
   return (
-    <View style={{ gap: 18, paddingVertical: 12 }}>
+    <View style={{ width: 326, maxWidth: '100%', padding: 15, gap: 16, borderRadius: 22, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
       {questions.map((question, index) => (
         <QuestionBlock
           key={index}
@@ -108,18 +109,21 @@ export function AgentQuestionCard({
           disabled={!valid || busy}
           onPress={() => void submit()}
           style={({ pressed }) => ({
-            height: 46,
-            borderRadius: 12,
+            height: 44,
+            alignSelf: 'flex-start',
+            minWidth: 88,
+            paddingHorizontal: 20,
+            borderRadius: 22,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: theme.buttonPrimaryBg,
+            backgroundColor: dark ? '#4b4b54' : '#0a0a0a',
             opacity: !valid ? 0.45 : pressed ? 0.75 : 1,
           })}
         >
           {busy ? (
-            <ActivityIndicator color={theme.buttonPrimaryText} />
+            <ActivityIndicator color={sendText} />
           ) : (
-            <T style={{ color: theme.buttonPrimaryText, fontSize: 16, fontWeight: '600' }}>{skipping ? 'Skip' : 'Send'}</T>
+            <T style={{ color: sendText, fontSize: 15.5, fontFamily: 'GeistMedium' }}>{skipping ? 'Skip' : 'Send'}</T>
           )}
         </Pressable>
       ) : (
@@ -154,18 +158,13 @@ function QuestionBlock({
   const writesOwn = !choices.length || !!question.allowCustomAnswer
   const multiple = !!question.multiple
   const hint = [multiple && choices.length ? 'Choose any that apply' : '', showOptional ? 'Optional' : ''].filter(Boolean).join(' · ')
-  const group = {
-    borderRadius: 12,
-    overflow: 'hidden' as const,
-    backgroundColor: theme.preference === 'dark' ? theme.surfaceSubtle : theme.surfaceElevated,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: theme.border,
-  }
-  const separator = { height: StyleSheet.hairlineWidth, backgroundColor: theme.border, marginLeft: 50 }
+  const dark = theme.preference === 'dark'
+  const group = { borderRadius: 16, borderCurve: 'continuous' as const, overflow: 'hidden' as const, backgroundColor: dark ? '#2a2a2f' : '#ffffff' }
+  const separator = { height: StyleSheet.hairlineWidth, backgroundColor: theme.border, marginLeft: 48 }
   return (
     <View style={{ gap: 10 }}>
       <View style={{ gap: 4 }}>
-        <T style={{ color: theme.foreground, fontSize: 16, lineHeight: 23, fontWeight: '500' }}>{question.prompt}</T>
+        <T style={{ color: theme.foreground, fontSize: 16, lineHeight: 22, fontFamily: 'GeistMedium' }}>{question.prompt}</T>
         {question.description ? <T style={{ color: theme.muted, fontSize: 14, lineHeight: 20 }}>{question.description}</T> : null}
         {hint && canAnswer ? <T style={{ color: theme.muted, fontSize: 13 }}>{hint}</T> : null}
       </View>
@@ -184,24 +183,22 @@ function QuestionBlock({
                   disabled={disabled}
                   onPress={() => onPick(choice.label)}
                   style={({ pressed }) => ({
-                    minHeight: 50,
+                    minHeight: 48,
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 12,
-                    paddingHorizontal: 14,
-                    paddingVertical: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
                     backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
                   })}
                 >
-                  <Image
-                    alt=""
-                    source={`sf:${multiple ? (selected ? 'checkmark.square.fill' : 'square') : selected ? 'checkmark.circle.fill' : 'circle'}`}
-                    style={{ width: 24, height: 24 }}
-                    contentFit="contain"
-                    tintColor={(selected ? theme.foreground : theme.mutedLight) as string}
-                  />
+                  <View style={{ width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? (dark ? '#f5f5f5' : '#0a0a0a') : theme.surfaceSubtle }}>
+                    {selected
+                      ? <Image alt="" source="sf:checkmark" style={{ width: 12, height: 12 }} contentFit="contain" tintColor={dark ? '#0a0a0a' : '#ffffff'} />
+                      : <T style={{ color: theme.muted, fontSize: 12.5, fontFamily: 'GeistMedium' }}>{String.fromCharCode(65 + index)}</T>}
+                  </View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <T style={{ color: theme.foreground, fontSize: 16, lineHeight: 21 }}>{choice.label}</T>
+                    <T style={{ color: theme.foreground, fontSize: 15.5, lineHeight: 20 }}>{choice.label}</T>
                     {choice.description ? <T style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>{choice.description}</T> : null}
                   </View>
                 </Pressable>
@@ -211,7 +208,7 @@ function QuestionBlock({
           {writesOwn ? (
             <>
               {choices.length ? <View style={separator} /> : null}
-              <View style={{ minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 }}>
+              <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 }}>
                 {choices.length ? (
                   <Image
                     alt=""
@@ -225,7 +222,7 @@ function QuestionBlock({
                   accessibilityLabel={`Answer: ${question.prompt}`}
                   editable={!disabled}
                   multiline={!choices.length}
-                  placeholder={choices.length ? 'Other' : 'Your answer'}
+                  placeholder={choices.length ? 'Something else' : 'Your answer'}
                   placeholderTextColor={theme.mutedLight}
                   value={draft.written}
                   onChangeText={onWrite}

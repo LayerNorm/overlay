@@ -224,7 +224,7 @@ export function OutputsGallery({
   }
 
   function openOutput(output: OutputSummary) {
-    router.push(`/files/output/${encodeURIComponent(output._id)}`)
+    router.push(`/file/${encodeURIComponent(output._id)}`)
   }
 
   const listHeader = (

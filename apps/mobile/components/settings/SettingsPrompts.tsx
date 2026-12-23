@@ -1,6 +1,7 @@
 import React from 'react'
 import { View } from 'react-native'
-import { Button as SwiftButton, Section, Text as SwiftText, TextField } from '@expo/ui/swift-ui'
+import { Button as SwiftButton, Text as SwiftText, TextField } from '@expo/ui/swift-ui'
+import { Section } from '../ui/AppForm'
 import { autocorrectionDisabled, disabled as swiftDisabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers'
 import { Bell } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'

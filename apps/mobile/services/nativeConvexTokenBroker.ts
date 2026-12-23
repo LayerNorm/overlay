@@ -1,3 +1,4 @@
+import { accessTokenExpiresAt, isAccessTokenFresh } from '../lib/accessToken'
 import type { AuthSession } from './authService'
 
 export function convexTokenRetryDelay(failures: number): number {
@@ -27,10 +28,10 @@ export function createNativeConvexTokenFetcher(
     const run = async () => {
       let session = await dependencies.load()
       if (!dependencies.isCurrent() || session?.user.id !== userId) return null
-      if (forceRefreshToken) {
+      if (forceRefreshToken || !isAccessTokenFresh(session)) {
         // A failed refresh (rate limit, flaky network) keeps live data working while the current token is still valid.
         const refreshed = await dependencies.refresh(session).catch((error: unknown) => {
-          if (session && typeof session.expiresAt === 'number' && session.expiresAt > Date.now() + 30_000) return session
+          if (session && accessTokenExpiresAt(session) > Date.now() + 5_000) return session
           throw error
         })
         const current = await dependencies.load()

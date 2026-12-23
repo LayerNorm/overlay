@@ -17,6 +17,16 @@ export function appendPersonalBlock(blocks: AssistantVisualBlock[], chunk: Strea
     const tool = { kind: 'tool' as const, key: chunk.toolCallId ?? `tool-${next.length}`, name: chunk.toolName ?? (previous?.kind === 'tool' ? previous.name : 'Tool'), state: chunk.state ?? 'input-available', toolInput: chunk.input as Record<string, unknown> | undefined, toolOutput: chunk.output ?? (chunk.state === 'output-error' ? { error: chunk.content } : undefined) }
     if (previous?.kind === 'tool') next[index] = { ...previous, ...tool, toolInput: tool.toolInput ?? previous.toolInput, toolOutput: tool.toolOutput ?? previous.toolOutput }
     else next.push(tool)
+  } else if (chunk.type === 'reset') {
+    const left = { text: 0, reasoning: 0, ...chunk.removed }
+    for (let index = next.length - 1; index >= 0; index -= 1) {
+      const block = next[index]!
+      if ((block.kind !== 'text' && block.kind !== 'reasoning') || !left[block.kind]) continue
+      const text = block.text.slice(0, Math.max(0, block.text.length - left[block.kind]))
+      left[block.kind] -= block.text.length - text.length
+      if (text) next[index] = { ...block, text }
+      else next.splice(index, 1)
+    }
   } else if (chunk.type === 'file' && chunk.url) next.push({ kind: 'file', url: chunk.url, mediaType: chunk.mediaType })
   return next
 }

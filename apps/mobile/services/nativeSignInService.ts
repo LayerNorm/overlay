@@ -1,15 +1,15 @@
 import * as WebBrowser from 'expo-web-browser'
 import { Linking } from 'react-native'
 import { AUTH_BASE_URL } from './appConfig'
-import { buildNativeAuthRequest, completeNativeAuthCallback, isNativeAuthCallbackUrl, type AuthSession } from './authService'
+import { buildNativeAuthRequest, completeNativeAuthCallback, isNativeAuthCallbackUrl, type AuthSession, type NativeAuthProvider } from './authService'
 
 WebBrowser.maybeCompleteAuthSession()
 
 export async function signInWithNativeAuth(
-  options: { forceSignIn?: boolean } = {},
+  options: { forceSignIn?: boolean; provider?: NativeAuthProvider } = {},
 ): Promise<AuthSession | null> {
   const request = await buildNativeAuthRequest({
-    provider: 'authkit',
+    provider: options.provider ?? 'authkit',
     redirectUri: new URL('/auth/native/callback', AUTH_BASE_URL).href,
     forceSignIn: options.forceSignIn,
   })

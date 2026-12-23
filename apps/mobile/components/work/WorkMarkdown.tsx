@@ -1,6 +1,7 @@
 import React from 'react'
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
 import type { Theme } from '../../constants/theme'
+import { markdownBlockStyles, markdownSource } from '../../lib/markdownBlocks'
 
 /**
  * Native markdown. `variant="chat"` is the reading size for assistant replies
@@ -11,22 +12,33 @@ export function WorkMarkdown({
   text,
   theme,
   variant = 'compact',
+  fontSize,
+  codeBackground,
 }: {
   text: string
   theme: Theme
   variant?: 'compact' | 'chat'
+  /** Message text size, when it is not the variant's own. */
+  fontSize?: number
+  /** Code's fill, for text that already sits on the usual code color (a chat bubble). */
+  codeBackground?: string
 }) {
   const chat = variant === 'chat'
   const body = {
     fontFamily: 'Geist',
     color: (chat ? theme.foreground : theme.muted) as string,
-    fontSize: chat ? 16 : 14,
-    lineHeight: chat ? 24 : 22,
+    fontSize: fontSize ?? (chat ? 16 : 14),
+    lineHeight: fontSize ? Math.round(fontSize * 1.38) : chat ? 24 : 22,
   }
+  const codeFill = (codeBackground ?? theme.surfaceSubtle) as string
+  const blocks = markdownBlockStyles(theme)
   return (
     <EnrichedMarkdownText
-      markdown={text}
+      {...markdownSource(text)}
+      selectable={fontSize === undefined}
       markdownStyle={{
+        ...blocks,
+        table: { ...blocks.table, fontSize: Math.max(14, body.fontSize - 1), headerBackgroundColor: codeFill, marginBottom: 8 },
         paragraph: { ...body, marginTop: 0, marginBottom: chat ? 8 : 0 },
         list: {
           fontFamily: body.fontFamily,
@@ -52,30 +64,17 @@ export function WorkMarkdown({
         // outline, so a value in backticks reads as text rather than a boxed chip.
         code: {
           color: theme.foreground as string,
-          backgroundColor: theme.surfaceSubtle as string,
-          borderColor: theme.surfaceSubtle as string,
+          backgroundColor: codeFill,
+          borderColor: codeFill,
           fontFamily: 'Menlo',
           fontSize: Math.round(body.fontSize * 0.9 * 10) / 10,
         },
-        codeBlock: {
-          fontFamily: 'Menlo',
-          fontSize: 13.5,
-          lineHeight: 20,
-          color: theme.foreground as string,
-          backgroundColor: theme.surfaceSubtle as string,
-          borderColor: theme.border as string,
-          borderWidth: 0.5,
-          borderRadius: 14,
-          padding: 14,
-          marginTop: 4,
-          marginBottom: 12,
-        },
+        codeBlock: { ...blocks.codeBlock, backgroundColor: codeFill },
         blockquote: {
+          ...blocks.blockquote,
           ...body,
           color: theme.muted as string,
-          borderColor: theme.border as string,
-          borderWidth: 3,
-          gapWidth: 12,
+          marginBottom: 0,
         },
       }}
     />

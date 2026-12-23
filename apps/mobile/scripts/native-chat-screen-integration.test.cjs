@@ -13,7 +13,7 @@ const state = {
   workspaceId: 'workspace-a', user: { id: 'user-a' }, nativeReady: true, models: [], loads: [], pendingLoad: null, createGate: null, createError: null, history: [], stream: null, streamArgs: null,
   picker: null, documentPicker: null, uploadGate: null, uploadCalls: [], mediaGate: null, mediaCalls: [],
  preferenceGate: null, modelPreferences: [], saveCalls: [], createCalls: [], lastOpenedWrites: [], lastOpenedGate: null, lastOpenedError: null, skillCalls: [],
- skillGate: null, approvalGate: null, approvalCalls: [], runListeners: [], runStops: 0, snapshots: [], domRenders: 0,
+ skillGate: null, approvalGate: null, approvalCalls: [], answers: [], answerError: null, runListeners: [], runStops: 0, snapshots: [], domRenders: 0,
   composer: null, modelPicker: null, nativeProps: null, draftReviewProps: null, domProps: null, search: null, appState: new Set(), headerProps: null, draftIds: [], prompts: [], shares: [], lifecycle: [], confirmation: null,
   stopCalls: [], stopGate: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, historyLoads: 0, replaceCalls: [],
   routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
@@ -34,7 +34,7 @@ const fixture = id => ({ id, title: id, createdAt: 1, updatedAt: 2, modelId: 'mo
   { id: id + '-a', turnId: id + '-turn', role: 'assistant', content: 'Answer', timestamp: 2, selectedModelId: 'model-a', responses: [{ id: id + '-r', modelId: 'model-a', modelName: 'Model A', provider: 'test', content: 'Answer', isLoading: false }] },
 ] })
 const appState = { currentState: 'active', addEventListener: (_e, fn) => { state.appState.add(fn); return { remove: () => state.appState.delete(fn) } } }
-const rn = { ActivityIndicator: 'ActivityIndicator', Alert: { alert() {}, prompt: (...args) => { state.prompts.push(args) } }, Share: { share: async value => { state.shares.push(value) } }, AppState: appState, BackHandler: { addEventListener: () => ({ remove() {} }) }, Keyboard: { dismiss() {} }, Modal: 'Modal', Platform: { OS: 'ios' }, Pressable: 'Pressable', ScrollView: 'ScrollView', StyleSheet: { absoluteFillObject: {}, hairlineWidth: 1, create: x => x }, Text: 'Text', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity', View: 'View', KeyboardAvoidingView: 'KeyboardAvoidingView' }
+const rn = { ActivityIndicator: 'ActivityIndicator', Alert: { alert() {}, prompt: (...args) => { state.prompts.push(args) } }, Share: { share: async value => { state.shares.push(value) } }, AppState: appState, BackHandler: { addEventListener: () => ({ remove() {} }) }, Keyboard: { dismiss() {} }, Modal: 'Modal', Platform: { OS: 'ios' }, Pressable: 'Pressable', ScrollView: 'ScrollView', StyleSheet: { flatten: (style) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)), absoluteFillObject: {}, hairlineWidth: 1, create: x => x }, Text: 'Text', TextInput: 'TextInput', TouchableOpacity: 'TouchableOpacity', View: 'View', KeyboardAvoidingView: 'KeyboardAvoidingView' }
 const focus = callback => React.useEffect(() => {
   const subscription = { callback, cleanup: null }
   state.focusSubscriptions.add(subscription)
@@ -185,6 +185,7 @@ Module._load = function (request, parent, isMain) {
         deleteConversation: async id => { state.lifecycle.push(['delete', id]) },
         renameConversation: async (id, title) => { state.lifecycle.push(['rename', id, title]) },
         setConversationShareVisibility: async (id, visibility) => { state.lifecycle.push(['share', id, visibility]); return { visibility, url: 'https://example.test/s/' + id } },
+        submitRunInput: async (input, options) => { state.answers.push({ input, options }); if (state.answerError) throw state.answerError },
         submitRunApproval: async (input, options) => { state.approvalCalls.push({ input, options }); return state.approvalGate ? state.approvalGate.promise : undefined },
       },
       '../../lib/chatMentions': { mentionToRequestBody: x => x }, '../../services/personalChatService': {
@@ -193,7 +194,7 @@ Module._load = function (request, parent, isMain) {
       },
       '../../services/appApi': { getRequestWorkspaceId: () => state.workspaceId }, '../../hooks/useFavoriteModels': { useFavoriteModels: () => ({ favoriteIds: [], toggleFavorite() {} }) },
       '../../hooks/useComposerKeyboardVisible': { useComposerKeyboardVisible: () => false }, '../../lib/chatModels': { resolveAutoModel: x => x[0], sortChatModels: x => x }, '../../lib/keyboardLayout': { getComposerBottomInset: () => 0 },
-      '@react-navigation/elements': { useHeaderHeight: () => 0 }, './ModelPicker': { ModelPicker: MockModelPicker }, './ChatViews': { ChatHeader: MockChatHeader, EmptyPersonalChat: () => null }, '../ui/NativePageSheet': { NativePageSheet: p => p.children || null },
+      '@react-navigation/elements': { useHeaderHeight: () => 0 }, './ModelPicker': { ModelPicker: MockModelPicker }, '../agents/AgentQuestionCard': { AgentQuestionCard: 'AgentQuestionCard' }, './cards': { ApprovalCard: 'ApprovalCard' }, './ChatViews': { ChatHeader: MockChatHeader, EmptyPersonalChat: () => null }, '../ui/NativePageSheet': { NativePageSheet: p => p.children || null },
       '../../lib/personalStream': { appendPersonalBlock: (blocks, chunk) => {
         const next = [...(blocks ?? [])]
         const last = next.at(-1)
@@ -220,7 +221,7 @@ Module._load = function (request, parent, isMain) {
   // The Chats tab defers mounting until navigation settles; render it at once here.
   if (filename.endsWith('/app/chat/index.tsx') && request === '../../components/navigation/DeferredScreen') return { DeferredScreen: (props) => props.children }
   if (filename.endsWith('/components/chat/NativePersonalChatTranscript.tsx')) {
-    const mocks = { 'expo-clipboard': { setStringAsync: async () => {} }, 'expo-crypto': { randomUUID: () => 'native-transcript-' + String(++uuid).padStart(16, '0') }, 'expo-web-browser': { openBrowserAsync: async () => {} }, '../../hooks/useTheme': { useTheme }, '../../lib/nativeTranscriptShareCache': { nativeTranscriptShareAdapters: { isAvailable: async () => false }, shareNativeTranscriptText: async () => false }, './NativeSharedTranscript.dom': MockDom, './DraftReviewSheet': { DraftReviewSheet: props => { state.draftReviewProps = props; return null } }, '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) } }
+    const mocks = { 'expo-clipboard': { setStringAsync: async () => {} }, 'expo-crypto': { randomUUID: () => 'native-transcript-' + String(++uuid).padStart(16, '0') }, 'expo-web-browser': { openBrowserAsync: async () => {} }, '../../hooks/useTheme': { useTheme }, '../../hooks/useChatTextSize': { useChatTextSize: () => 16 }, '../../lib/nativeTranscriptShareCache': { nativeTranscriptShareAdapters: { isAvailable: async () => false }, shareNativeTranscriptText: async () => false }, './NativeSharedTranscript.dom': MockDom, './DraftReviewSheet': { DraftReviewSheet: props => { state.draftReviewProps = props; return null } }, '../ui/Skeleton': { TranscriptSkeleton: () => React.createElement('View', { accessibilityLabel: 'Loading' }) } }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
   return originalLoad.call(this, request, parent, isMain)
@@ -239,7 +240,7 @@ function reset() {
     createGate: null, createError: null, history: [],
     loads: [], pendingLoad: null, stream: null, streamArgs: null, picker: null, documentPicker: null, uploadGate: null,
     uploadCalls: [], mediaGate: null, mediaCalls: [], preferenceGate: null, modelPreferences: [], saveCalls: [], createCalls: [],
-    lastOpenedWrites: [], lastOpenedGate: null, lastOpenedError: null, skillCalls: [], skillGate: null, approvalGate: null, approvalCalls: [], runListeners: [], runStops: 0,
+    lastOpenedWrites: [], lastOpenedGate: null, lastOpenedError: null, skillCalls: [], skillGate: null, approvalGate: null, approvalCalls: [], answers: [], answerError: null, runListeners: [], runStops: 0,
    snapshots: [], domRenders: 0, composer: null, modelPicker: null, nativeProps: null, draftReviewProps: null, search: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, headerProps: null, draftIds: [], prompts: [], shares: [], lifecycle: [], confirmation: null,
     historyLoads: 0, replaceCalls: [],
     domProps: null, stopCalls: [], stopGate: null, personalChatListeners: [], pageCalls: [], openTurn: true, refreshed: null,
@@ -444,7 +445,7 @@ test('Chats compose new-chat route hides prior transcript and controls while rou
 
   await act(async () => { preferredModelLoad.resolve(); await tick() })
   assert.equal(state.localRouteParams.newChatIntent, undefined)
-  assert.equal(state.headerProps.title, 'New Chat')
+  assert.equal(state.headerProps.title, 'New chat')
   assert.equal(state.composer.inputValue, '')
   assert.notEqual(state.draftIds.at(-1), CHAT_A)
   assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0)
@@ -492,7 +493,7 @@ test('Chats compose New Chat from a loaded tab invalidates captured actions and 
 
   await act(async () => { preferredModelLoad.resolve(); await tick() })
   assert.equal(state.localRouteParams.newChatIntent, undefined)
-  assert.equal(state.headerProps.title, 'New Chat')
+  assert.equal(state.headerProps.title, 'New chat')
   assert.equal(state.composer.inputValue, '')
   assert.equal(state.composer.replyContext, null, 'the captured old native reply action cannot seed the new composer')
   await act(async () => { oldListener.onValue(lateChat); await tick() })
@@ -518,7 +519,7 @@ test('mounted tab resumes last-opened after settings; drawer and header New Chat
   const drafts = []
   for (const entry of ['header-new-chat', 'header-new-chat', 'header-new-chat']) {
     await pressNewChat(renderer, entry)
-    assert.equal(state.headerProps.title, 'New Chat')
+    assert.equal(state.headerProps.title, 'New chat')
     assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0)
     assert.equal(state.loads.length, loadsAfterResume, 'an explicit New Chat must not hydrate last-opened content')
     assert.deepEqual(state.localRouteParams, {}, 'local New Chat keeps the existing direct fresh-chat path')
@@ -544,7 +545,7 @@ test('tab New Chat intent cancels late last-opened hydration and first-send prom
   assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0)
 
   await setNewChatRouteIntent('late-load-new-chat')
-  assert.equal(state.headerProps.title, 'New Chat')
+  assert.equal(state.headerProps.title, 'New chat')
   assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0)
   await act(async () => { renderer.root.findByType('ComposerProbe').props.onChangeInput('Fresh first send'); await tick() })
   await act(async () => { renderer.root.findByType('ComposerProbe').props.onSend(); await tick() })
@@ -1227,10 +1228,8 @@ test('approval callbacks cannot update a replacement workspace', async () => {
     await tick()
   })
   assert.equal(JSON.stringify(state.snapshots.at(-1)).includes('private-approval-token'), false)
-  const approve = renderer.root.findAllByType('TouchableOpacity').find(node =>
-    node.findAllByType('Text').some(child => child.props.children === 'Approve'))
-  assert.ok(approve)
-  await act(async () => { approve.props.onPress(); await tick() })
+  const card = renderer.root.findByType('ApprovalCard')
+  await act(async () => { void card.props.onDecide(true).catch(() => {}); await tick() })
   assert.equal(state.approvalCalls[0].options.workspaceId, 'workspace-a')
   const approvalSignal = state.approvalCalls[0].options.signal
   state.workspaceId = 'workspace-b'
@@ -1243,6 +1242,28 @@ test('approval callbacks cannot update a replacement workspace', async () => {
   state.approvalGate.resolve()
   await act(async () => { await tick() })
   assert.equal(state.snapshots.at(-1).view.exchanges[0].turnId, CHAT_B + '-turn')
+  await act(async () => renderer.unmount())
+})
+
+test('a question a run waits on shows its card, and a failed answer says so instead of looking sent', async () => {
+  reset()
+  const renderer = await mount(CHAT_A)
+  const listener = state.runListeners.find(item => item.conversationId === CHAT_A)
+  await act(async () => {
+    listener.onValue({
+      id: 'run-a', conversationId: CHAT_A, turnId: CHAT_A + '-turn', status: 'waiting_for_input',
+      inputRequest: { token: 'private-input-token', requestedAt: 1, question: 'Which tea?' },
+    })
+    await tick()
+  })
+  const card = renderer.root.findByType('AgentQuestionCard')
+  assert.equal(card.props.question, 'Which tea?')
+  state.answerError = new Error('offline')
+  await act(async () => { await assert.rejects(card.props.onAnswer('Green'), /Could not send your answer/) })
+  state.answerError = null
+  await act(async () => { await card.props.onAnswer('Green') })
+  assert.equal(JSON.stringify(state.answers.at(-1).input), JSON.stringify({ conversationId: CHAT_A, agentRunId: 'run-a', token: 'private-input-token', text: 'Green' }))
+  assert.equal(state.answers.at(-1).options.workspaceId, 'workspace-a')
   await act(async () => renderer.unmount())
 })
 
@@ -1519,8 +1540,7 @@ test('accepted automation Draft handoff releases Save while native approval stay
     })
     await tick()
   })
-  assert.ok(renderer.root.findAllByType('TouchableOpacity').some(node =>
-    node.findAllByType('Text').some(child => child.props.children === 'Approve')))
+  assert.equal(renderer.root.findAllByType('ApprovalCard').length, 1)
   assert.equal(JSON.stringify(state.snapshots.at(-1)).includes('private-approval-token'), false)
   streamGate.resolve()
   await act(async () => { await tick() })

@@ -51,6 +51,8 @@ export function SwipeRow({
   const swipe = useRef<SwipeableMethods>(null)
   const translation = useRef<SharedValue<number> | null>(null)
   const full = width * 0.55
+  const touchX = useRef(0)
+  const open = useRef(false)
   if (!leading.length && !trailing.length) return <>{children}</>
 
   const run = (action: SwipeAction) => {
@@ -77,6 +79,8 @@ export function SwipeRow({
         rightThreshold={48}
         renderLeftActions={panel('leading', leading)}
         renderRightActions={panel('trailing', trailing)}
+        onSwipeableOpen={() => { open.current = true }}
+        onSwipeableWillClose={() => { open.current = false }}
         // 'right' is the swipe direction that opens the leading actions.
         onSwipeableWillOpen={(direction) => {
           const actions = direction === 'right' ? leading : trailing
@@ -87,7 +91,21 @@ export function SwipeRow({
           }
         }}
       >
-        <View style={{ backgroundColor: theme.background }}>{children}</View>
+        <View
+          style={{ backgroundColor: theme.background }}
+          // A sideways drag takes the touch from the row, or letting go would also open it.
+          // A tap on a row that is swiped open closes it, like Mail.
+          onStartShouldSetResponderCapture={(event) => {
+            touchX.current = event.nativeEvent.pageX
+            return open.current
+          }}
+          onMoveShouldSetResponderCapture={(event) => Math.abs(event.nativeEvent.pageX - touchX.current) > 8}
+          onResponderRelease={(event) => {
+            if (open.current && Math.abs(event.nativeEvent.pageX - touchX.current) <= 8) swipe.current?.close()
+          }}
+        >
+          {children}
+        </View>
       </ReanimatedSwipeable>
     </GestureHandlerRootView>
   )

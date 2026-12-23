@@ -12,6 +12,8 @@ export function agentModelName(modelId: string | null | undefined, models: Reado
   if (known) return known.name
   const slug = id.split('/').pop()!.replace(/\[.*\]$/, '').replace(/-\d{4}$/, '')
   return slug
+    // "opus-5-5" is version 5.5.
+    .replace(/(^|-)(\d{1,2})-(\d{1,2})(?=-|$)/, '$1$2.$3')
     .split('-')
     .filter(Boolean)
     .map((word) => (/^\d/.test(word) ? word : word[0]!.toUpperCase() + word.slice(1)))

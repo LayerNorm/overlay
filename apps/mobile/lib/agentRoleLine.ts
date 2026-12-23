@@ -6,3 +6,10 @@ export function agentRoleLine(agent: Pick<AgentRecord, 'agentRole' | 'isDefault'
   if (agent.agentRole === 'workspace_chief' || agent.isDefault) return 'Workspace chief of staff'
   return agent.description?.trim() || undefined
 }
+
+/** The same in a word or two, for the tag beside the name in a list. */
+export function agentRoleTag(agent: Pick<AgentRecord, 'agentRole' | 'isDefault' | 'description'>): string | undefined {
+  if (agent.agentRole === 'personal_chief') return 'Personal'
+  if (agent.agentRole === 'workspace_chief' || agent.isDefault) return 'Workspace'
+  return agentRoleLine(agent)
+}

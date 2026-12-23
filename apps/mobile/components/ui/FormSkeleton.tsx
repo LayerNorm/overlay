@@ -1,5 +1,6 @@
 import React from 'react'
-import { Capsule, HStack, Section, Spacer } from '@expo/ui/swift-ui'
+import { Capsule, HStack, Spacer } from '@expo/ui/swift-ui'
+import { Section } from './AppForm'
 import { accessibilityLabel, foregroundStyle, frame } from '@expo/ui/swift-ui/modifiers'
 
 const WIDTHS = [190, 140, 220, 160, 200, 120]

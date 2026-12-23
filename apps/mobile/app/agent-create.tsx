@@ -1,66 +1,67 @@
 import React, { useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { ScrollView, TextInput, View, useWindowDimensions } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Image } from 'expo-image'
 import type { WorkspaceAgentCreatureShape } from '@overlay/workspace-contracts'
 import { useTheme } from '../hooks/useTheme'
 import { useAppSession } from '../contexts/AppSessionContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useMode } from '../contexts/ModeContext'
+import { LookPicker } from '../components/agents/LookPicker'
+import { PillButton } from '../components/creatures/PillButton'
 import { AgentAvatar } from '../components/shell/AgentAvatar'
-import { CREATURE_COLORS, CREATURE_SHAPES } from '../lib/agentCreature'
+import { T } from '../components/shell/primitives'
+import { Group } from '../components/ui/Grouped'
+import { CREATURE_COLORS } from '../lib/agentCreature'
 import { DEFAULT_AGENT_TOOL_GROUP_IDS } from '../lib/agentToolGroups'
 import { agentSaveErrorMessage, buildWorkspaceAgentInput } from '../lib/agentEditorInput'
-import { hapticSelect } from '../lib/haptics'
+import { defaultAgentModelId } from '../lib/agentModelChoice'
+import { SUGGESTED_AGENTS } from '../lib/suggestedAgents'
 import { createAgent } from '../services/agentsService'
 import { openAgentThread } from '../services/shellService'
 
-const COLORS = CREATURE_COLORS
+type NewAgent = { name: string; description: string; instructions: string; color: string; shape: WorkspaceAgentCreatureShape }
 
 /**
- * Create-agent sheet: pick a creature, a name and what it should help with,
- * then land in its chat. Model and tools start from the defaults and are tuned
- * later from the agent's Edit screen.
+ * A new agent: pick a ready-made one, or make your own with a name, a job and a look. Either way you land in its
+ * chat. Model and tools start from the defaults and are changed later on the agent's page.
  */
 export default function CreateAgentSheet(): React.ReactElement {
   const router = useRouter()
   const { theme, isDark } = useTheme()
+  const { width, height } = useWindowDimensions()
+  // Fills the sheet so both buttons sit at the bottom, on any phone.
+  const pageHeight = Math.min(560, Math.max(320, height - 380))
   const { chatModels, uiSettings } = useAppSession()
   const { activeWorkspaceId } = useWorkspace()
   // New agents belong to the mode they are made in: only you in Personal.
   const { mode } = useMode()
+  const [own, setOwn] = useState(false)
+  const [page, setPage] = useState(0)
   const [name, setName] = useState('')
   const [purpose, setPurpose] = useState('')
-  const [shape, setShape] = useState<WorkspaceAgentCreatureShape>('cloud')
-  const [color, setColor] = useState<string>(COLORS[9])
+  const [shape, setShape] = useState<WorkspaceAgentCreatureShape>('blob')
+  const [color, setColor] = useState<string>(CREATURE_COLORS[6])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const modelId = useMemo(() => defaultAgentModelId(chatModels, uiSettings.defaultActModelId), [chatModels, uiSettings.defaultActModelId])
 
-  const modelId = useMemo(() => {
-    const preferred = uiSettings.defaultActModelId
-    if (preferred && chatModels.some((model) => model.id === preferred)) return preferred
-    const sorted = [...chatModels].sort((a, b) => b.intelligence - a.intelligence)
-    return sorted.find((model) => model.cost === 0)?.id ?? sorted[0]?.id ?? ''
-  }, [chatModels, uiSettings.defaultActModelId])
-
-  const create = async () => {
-    if (!activeWorkspaceId || !name.trim() || !modelId) return
+  const create = async (agent: NewAgent) => {
+    if (!activeWorkspaceId || busy) return
+    if (!modelId) { setError('Models are still loading. Try again in a moment.'); return }
     setBusy(true)
     setError(null)
     try {
-      const agent = await createAgent(activeWorkspaceId, buildWorkspaceAgentInput({
-        name,
-        description: purpose.trim(),
-        instructions: purpose.trim()
-          ? `You are ${name.trim()}. Help with: ${purpose.trim()}`
-          : 'You are a helpful assistant.',
+      const made = await createAgent(activeWorkspaceId, buildWorkspaceAgentInput({
+        name: agent.name,
+        description: agent.description,
+        instructions: agent.instructions,
         modelId,
-        avatarColor: color,
-        avatarShape: shape,
+        avatarColor: agent.color,
+        avatarShape: agent.shape,
         enabledToolGroups: new Set(DEFAULT_AGENT_TOOL_GROUP_IDS),
         visibility: mode === 'personal' ? 'creator' : 'workspace',
       }))
-      const thread = await openAgentThread(activeWorkspaceId, agent.id)
+      const thread = await openAgentThread(activeWorkspaceId, made.id)
       router.dismiss()
       if (thread) router.push(`/dm/${thread.conversationId}` as never)
     } catch (reason) {
@@ -69,177 +70,96 @@ export default function CreateAgentSheet(): React.ReactElement {
       setBusy(false)
     }
   }
-
-  const shuffle = () => {
-    hapticSelect()
-    setShape(CREATURE_SHAPES[Math.floor(Math.random() * CREATURE_SHAPES.length)])
-    setColor(COLORS[Math.floor(Math.random() * COLORS.length)])
-  }
-  const ready = Boolean(name.trim() && modelId) && !busy
+  const createOwn = () => void create({
+    name: name.trim(),
+    description: purpose.trim(),
+    instructions: purpose.trim() ? `You are ${name.trim()}. Help with: ${purpose.trim()}` : 'You are a helpful assistant.',
+    color,
+    shape,
+  })
+  const alert = error ? <T accessibilityRole="alert" style={{ color: theme.foreground, fontSize: 15, lineHeight: 21, textAlign: 'center', paddingHorizontal: 24 }}>{error}</T> : null
 
   return (
     <>
+      <Stack.Screen options={{ title: '' }} />
       <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.dismiss()} />
+        <Stack.Toolbar.Button icon={own ? 'chevron.left' : 'xmark'} accessibilityLabel={own ? 'Back' : 'Close'} onPress={() => { setError(null); if (own) setOwn(false); else router.dismiss() }} />
       </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon="checkmark"
-          variant="prominent"
-          tintColor={theme.foreground as string}
-          accessibilityLabel="Create agent"
-          disabled={!ready}
-          onPress={() => void create()}
-        />
-      </Stack.Toolbar>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 32, gap: 28, alignItems: 'center' }}
-      >
-        <View style={{ paddingTop: 8 }}>
-          <AgentAvatar
-            agent={{ name: name || 'New agent', avatarShape: shape, avatarColor: color }}
-            dark={isDark}
-            foreground={theme.foreground}
-            size={150}
-            working
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Random look"
-            onPress={shuffle}
-            hitSlop={8}
-            style={({ pressed }) => ({
-              position: 'absolute',
-              right: -8,
-              bottom: 4,
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
-            })}
+      {own ? (
+        <ScrollView
+          key="own"
+          contentInsetAdjustmentBehavior="automatic"
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          style={{ backgroundColor: theme.background }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 14 }}
+        >
+          <View style={{ alignItems: 'center', paddingTop: 4 }}>
+            <AgentAvatar agent={{ name: name || 'New agent', avatarShape: shape, avatarColor: color }} dark={isDark} foreground={theme.foreground} size={132} working />
+          </View>
+          <View style={{ gap: 2, paddingBottom: 8 }}>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Name your agent"
+              placeholderTextColor={theme.mutedLight}
+              accessibilityLabel="Agent name"
+              textContentType="none"
+              autoComplete="off"
+              returnKeyType="done"
+              maxLength={60}
+              style={{ textAlign: 'center', paddingVertical: 6, fontFamily: 'GeistSemibold', fontSize: 26, letterSpacing: -0.6, color: theme.foreground }}
+            />
+            <TextInput
+              value={purpose}
+              onChangeText={setPurpose}
+              placeholder="What is it for?"
+              placeholderTextColor={theme.mutedLight}
+              accessibilityLabel="What is it for?"
+              textContentType="none"
+              autoComplete="off"
+              multiline
+              submitBehavior="blurAndSubmit"
+              returnKeyType="done"
+              maxLength={500}
+              style={{ textAlign: 'center', paddingHorizontal: 20, paddingVertical: 6, fontFamily: 'Geist', fontSize: 17, lineHeight: 24, color: theme.foreground }}
+            />
+          </View>
+          <Group><LookPicker shape={shape} color={color} onShape={setShape} onColor={setColor} /></Group>
+          {alert}
+          <PillButton label="Create" busy={busy} disabled={!name.trim()} onPress={createOwn} />
+        </ScrollView>
+      ) : (
+        <ScrollView key="ready" contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ paddingBottom: 24 }}>
+          <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 26, lineHeight: 32, fontFamily: 'GeistSemibold', letterSpacing: -0.6, textAlign: 'center' }}>Meet your new agent</T>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0 }}
+            onScroll={(event) => setPage(Math.max(0, Math.min(SUGGESTED_AGENTS.length - 1, Math.round(event.nativeEvent.contentOffset.x / width))))}
+            scrollEventThrottle={32}
           >
-            <Image alt="" source="sf:shuffle" style={{ width: 18, height: 18 }} contentFit="contain" tintColor={theme.foreground as string} />
-          </Pressable>
-        </View>
-        <TextInput
-          value={name}
-          onChangeText={setName}
-          placeholder="Name your agent"
-          placeholderTextColor={theme.muted}
-          accessibilityLabel="Agent name"
-          textContentType="none"
-          autoComplete="off"
-          returnKeyType="done"
-          maxLength={60}
-          style={{
-            alignSelf: 'stretch',
-            height: 60,
-            borderRadius: 20,
-            borderCurve: 'continuous',
-            backgroundColor: theme.surfaceSubtle,
-            textAlign: 'center',
-            fontFamily: 'GeistMedium',
-            fontSize: 22,
-            color: theme.foreground,
-          }}
-        />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
-          {CREATURE_SHAPES.map((option) => {
-            const selected = option === shape
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityLabel={`${option} shape`}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  hapticSelect()
-                  setShape(option)
-                }}
-                style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 32,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 2,
-                  borderColor: selected ? theme.foreground : 'transparent',
-                }}
-              >
-                <AgentAvatar agent={{ name: option, avatarShape: option, avatarColor: color }} dark={isDark} foreground={theme.foreground} size={46} />
-              </Pressable>
-            )
-          })}
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, maxWidth: 320 }}>
-          {COLORS.map((option) => {
-            const selected = option === color
-            return (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityLabel={`Color ${option}`}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  hapticSelect()
-                  setColor(option)
-                }}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 20,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 2,
-                  borderColor: selected ? theme.foreground : 'transparent',
-                }}
-              >
-                <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: option, borderWidth: 0.5, borderColor: theme.border }} />
-              </Pressable>
-            )
-          })}
-        </View>
-        <View style={{ alignSelf: 'stretch', gap: 8 }}>
-          <Text style={{ fontFamily: 'GeistMedium', fontSize: 13, color: theme.muted, paddingHorizontal: 4 }}>
-            What should this agent help with?
-          </Text>
-          <TextInput
-            value={purpose}
-            onChangeText={setPurpose}
-            placeholder="Plan trips, triage email, or keep an eye on a project."
-            placeholderTextColor={theme.muted}
-            accessibilityLabel="What should this agent help with?"
-            textContentType="none"
-            autoComplete="off"
-            multiline
-            maxLength={500}
-            style={{
-              minHeight: 96,
-              borderRadius: 20,
-              borderCurve: 'continuous',
-              backgroundColor: theme.surfaceSubtle,
-              paddingHorizontal: 16,
-              paddingTop: 14,
-              paddingBottom: 14,
-              fontFamily: 'Geist',
-              fontSize: 16,
-              lineHeight: 22,
-              color: theme.foreground,
-              textAlignVertical: 'top',
-            }}
-          />
-        </View>
-        {error ? (
-          <Text accessibilityRole="alert" selectable style={{ fontFamily: 'Geist', color: theme.foreground, textAlign: 'center' }}>
-            {error}
-          </Text>
-        ) : null}
-      </ScrollView>
+            {SUGGESTED_AGENTS.map((agent) => (
+              <View key={agent.name} accessible accessibilityLabel={`${agent.name}. ${agent.role}`} style={{ width, height: pageHeight, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 48 }}>
+                <AgentAvatar agent={{ name: agent.name, avatarShape: agent.shape, avatarColor: agent.color }} dark={isDark} foreground={theme.foreground} size={150} working />
+                <T style={{ marginTop: 34, color: theme.foreground, fontSize: 24, lineHeight: 30, fontFamily: 'GeistSemibold', letterSpacing: -0.5 }}>{agent.name}</T>
+                <T style={{ marginTop: 8, color: theme.muted, fontSize: 17, lineHeight: 25, textAlign: 'center', maxWidth: 280 }}>{agent.role}</T>
+              </View>
+            ))}
+          </ScrollView>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, paddingBottom: 26 }}>
+            {SUGGESTED_AGENTS.map((agent, index) => (
+              <View key={agent.name} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: index === page ? theme.foreground : theme.border }} />
+            ))}
+          </View>
+          <View style={{ paddingHorizontal: 24, gap: 6 }}>
+            {alert}
+            <PillButton label="Start chat" busy={busy} onPress={() => void create(SUGGESTED_AGENTS[page]!)} />
+            <PillButton label="Make my own" variant="plain" disabled={busy} onPress={() => { setError(null); setOwn(true) }} />
+          </View>
+        </ScrollView>
+      )}
     </>
   )
 }

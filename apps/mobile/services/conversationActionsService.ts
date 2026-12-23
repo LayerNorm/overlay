@@ -93,6 +93,20 @@ export async function submitRunApproval(input: {
   })
 }
 
+export async function submitRunInput(input: {
+  conversationId: string
+  agentRunId: string
+  token: string
+  text: string
+}, options: { workspaceId?: string; signal?: AbortSignal } = {}): Promise<void> {
+  if (options.signal?.aborted) throw Object.assign(new Error('The operation was cancelled.'), { name: 'AbortError' })
+  const result = await mobileOverlayAppClient.conversations.submitRunInput(input, {
+    signal: options.signal,
+    headers: options.workspaceId ? { 'x-overlay-workspace-id': options.workspaceId } : undefined,
+  })
+  if (!result.success) throw new Error('Could not send your answer. Try again.')
+}
+
 // ---------------------------------------------------------------------------
 // Chat suggestions — `GET /api/v1/chat-suggestions` → `{ prompts, stale }`.
 // ---------------------------------------------------------------------------

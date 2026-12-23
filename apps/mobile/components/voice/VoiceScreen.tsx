@@ -2,16 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Alert, AppState, Linking } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
-import { Button, Host, List, Section, Text, Toggle, VStack } from '@expo/ui/swift-ui'
+import { Button, Host, List, Text, Toggle, VStack } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../ui/AppForm'
 import {
   buttonStyle,
   disabled,
   font,
   foregroundStyle,
   lineLimit,
-  listStyle,
   multilineTextAlignment,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
@@ -127,7 +126,7 @@ export function VoiceScreen(): React.ReactElement {
 
   return (
     <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-      <List modifiers={[listStyle('insetGrouped'), tint(theme.foreground as string)]}>
+      <AppForm>
         <Section
           footer={
             <Text>
@@ -168,7 +167,7 @@ export function VoiceScreen(): React.ReactElement {
               <Button key={item.id} onPress={() => void Clipboard.setStringAsync(item.text)} modifiers={[buttonStyle('borderless')]}>
                 <VStack alignment="leading" spacing={4}>
                   <Text modifiers={[lineLimit(4), multilineTextAlignment('leading')]}>{item.text}</Text>
-                  <Text modifiers={[secondary, font({ size: 13 })]}>{formatTranscriptionDate(item.createdAt)}</Text>
+                  <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 })]}>{formatTranscriptionDate(item.createdAt)}</Text>
                 </VStack>
               </Button>
             ))}
@@ -182,7 +181,7 @@ export function VoiceScreen(): React.ReactElement {
             onPress={() => router.push({ pathname: '/settings', params: { section: 'voice' } })}
           />
         </Section>
-      </List>
+      </AppForm>
     </Host>
   )
 }

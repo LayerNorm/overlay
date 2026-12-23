@@ -27,7 +27,7 @@ Module._load = function (request, parent, isMain) {
   const mocks = {
     react: React, 'react/jsx-runtime': jsxRuntime, 'react-native': rn,
     '@react-native-community/netinfo': { useNetInfo: () => state.network },
-    'lucide-react-native': { Search: 'Search' },
+    'expo-image': { Image: 'Image' },
     '../../contexts/ConvexAuthProvider': { useNativeDataReady: () => state.signedIn },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
     '../shell/primitives': { T: props => React.createElement('T', props) },

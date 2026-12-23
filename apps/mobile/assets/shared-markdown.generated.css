@@ -6432,6 +6432,70 @@ body {
 [data-native-prompt-exchange="true"] [data-slot="message"][data-align="start"] {
   display: none;
 }
+[data-chat-transcript] {
+  --chat-bubble-size: var(--chat-text-size, 16px);
+  --chat-mine: #0a0a0a;
+  --chat-mine-text: #ffffff;
+}
+[data-theme="dark"] [data-chat-transcript] {
+  --chat-mine: #3a3a41;
+  --chat-mine-text: #f5f5f5;
+}
+[data-chat-transcript] .reply-column div:has(> .markdown-content > :not(:empty):not(.overlay-stream-marker)) {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 21px;
+  background: var(--surface-subtle);
+  padding: 10px 15px;
+  font-size: var(--chat-bubble-size);
+  line-height: 1.45;
+}
+[data-chat-transcript] .reply-column div:has(> .markdown-content):has(table, pre) {
+  width: 100%;
+}
+[data-chat-transcript] .markdown-content {
+  --typeset-size: var(--chat-bubble-size);
+  --typeset-leading: 1.4;
+  font-size: var(--chat-bubble-size);
+}
+[data-chat-transcript] .markdown-content > :last-child,
+[data-chat-transcript] .markdown-content > :last-child > :last-child {
+  margin-bottom: 0;
+}
+[data-chat-transcript] .chat-user-bubble {
+  border-radius: 21px;
+  padding: 10px 15px;
+  background: var(--chat-mine);
+  color: var(--chat-mine-text);
+  font-size: var(--chat-bubble-size);
+  --foreground: var(--chat-mine-text);
+  --color-foreground: var(--chat-mine-text);
+  --surface-subtle: var(--chat-mine);
+}
+[data-chat-transcript] [aria-label="Delete this turn from history"]:disabled {
+  display: none;
+}
+[data-chat-transcript] [data-slot="message"][data-align="end"] .chat-exchange-actions--hover {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-chat-transcript] [data-testid="chat-day-divider"] {
+  font-size: 12.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-chat-transcript] [data-slot="answered-questions"] {
+  font-size: var(--chat-bubble-size);
+}
+[data-chat-transcript] [data-slot="answered-questions"] [data-slot="bubble-content"] {
+  border-radius: 21px;
+  padding: 10px 15px;
+  font-size: inherit;
+}
 @property --tw-translate-x {
   syntax: "*";
   inherits: false;

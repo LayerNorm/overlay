@@ -1,9 +1,8 @@
 import { NativeSegmented } from '../navigation/NativeSegmented'
 import { agentRoleLine } from '../../lib/agentRoleLine'
 import { useHeaderHeight } from '@react-navigation/elements'
-import * as Clipboard from 'expo-clipboard'
-import { Image } from 'expo-image'
 import { hapticSelect } from '../../lib/haptics'
+import { Starters } from '../chat/Starters'
 import { MessageCapsule } from '../chat/MessageCapsule'
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -11,15 +10,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   View,
+  type TextInput,
 } from 'react-native'
 import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  MoreHorizontal,
-  PanelLeft,
   X,
 } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
@@ -29,12 +26,12 @@ import type {
   AgentRecord,
 } from '../../services/agentThreadService'
 import type { RoomMessageRecord } from '../../lib/roomMessages'
-import { MemberAvatar } from '../identity/IdentityAvatar'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { TranscriptList, type TranscriptTarget } from '../chat/TranscriptList'
 import {
   TOOL_UI_DONE_STATES,
   buildAssistantVisualSegments,
+  collectCreatedFileIds,
   describeToolCall,
   getDescriptiveToolLabel,
   planAssistantWorkCollapse,
@@ -47,9 +44,20 @@ import {
 import { AnsweredQuestions } from '../chat/AnsweredQuestions'
 import { agentMessageProjection } from '../../lib/agentThread'
 import { AgentQuestionCard } from './AgentQuestionCard'
+import { AuthorName, Bubble, Delivery, LiveStatus, PlainText, ReactionRow, ReplyCount, ReplyQuote, ReplyText, SystemLine, TimeLine, WorkRow, WorkSteps, type ReactionChip } from '../chat/bubbles'
+import { ApprovalCard, FileCards, GeneratedCard, LinkedFile, MessageImage } from '../chat/cards'
+import { MessageSheet, type SheetAction } from '../chat/MessageSheet'
+import { UserMessageBody } from '../chat/UserMessageBody'
+import { errorText } from '../../lib/errorText'
+import { outgoingMessage, type Attachment, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
+import { LOCAL_MESSAGE_ID, withLocalMessages } from '../../lib/roomMessages'
+import { messageText } from '../../lib/messageText'
+import type { Attachments } from '../../hooks/useAttachments'
+import type { Dictation } from '../../hooks/useDictation'
+import { chatTimeLabel, startsNewStretch } from '../../lib/replyBubbles'
 import { AgentMentionList, insertMention, mentionedAgents, trailingMention, type MentionableAgent } from './AgentMentions'
 import { AgentAvatar } from '../shell/AgentAvatar'
-import { contrastTextColor, hexToRgb, themeCreatureFills } from '../../lib/agentCreature'
+import { agentBubbleColors } from '../../lib/agentBubbleColors'
 import { Button, IconButton, T } from '../shell/primitives'
 import { WorkMarkdown } from '../work/WorkMarkdown'
 import { useAppSession } from '../../contexts/AppSessionContext'
@@ -70,77 +78,26 @@ export type AgentActions = {
   ) => Promise<unknown>
 }
 
-const NO_PAGE_ACTIONS = { loadOlder() {}, loadNewer() {}, showLatest() {}, keepPages() {} }
-
-export function AgentHeader({
-  theme,
-  dark,
-  agent,
-  title,
-  onDrawer,
-  onDetails,
-  onOptions,
-}: {
-  theme: Theme
-  dark: boolean
-  agent: AgentIdentity
-  title: string
-  onDrawer: () => void
-  onDetails: () => void
-  onOptions: () => void
-}) {
-  return (
-    <View
-      style={{
-        height: 50,
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 10,
-        gap: 3,
-        borderBottomWidth: 1,
-        borderColor: theme.border,
-      }}
-    >
-      <IconButton
-        icon={PanelLeft}
-        label="Open navigation"
-        theme={theme}
-        onPress={onDrawer}
-      />
-      <T style={{ color: theme.muted, fontSize: 11 }}>Workspace</T>
-      <ChevronRight size={11} color={theme.muted} />
-      <T style={{ color: theme.muted, fontSize: 11 }}>Agents</T>
-      <ChevronRight size={11} color={theme.muted} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${agent.name} details`}
-        onPress={onDetails}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-      >
-        <AgentAvatar
-          agent={agent}
-          dark={dark}
-          foreground={theme.foreground}
-          size={18}
-        />
-        <T style={{ color: theme.foreground, fontSize: 11 }}>{agent.name}</T>
-      </Pressable>
-      <ChevronRight size={11} color={theme.muted} />
-      <T
-        numberOfLines={1}
-        style={{ flex: 1, color: theme.muted, fontSize: 11 }}
-      >
-        {title}
-      </T>
-      <IconButton
-        icon={MoreHorizontal}
-        label="Thread options"
-        theme={theme}
-        onPress={onOptions}
-      />
-    </View>
-  )
+/** What a conversation knows about its messages beyond their text, and what can be done with one. */
+export type ThreadRoom = {
+  workspaceId: string
+  reactions: Readonly<Record<string, readonly ReactionChip[]>>
+  replyCounts: ReadonlyMap<string, number>
+  onReact: (messageId: string, emoji: string) => void
+  onThread: (messageId: string) => void
+  onShare: (text: string) => void
+  onCopy: (text: string) => void
+  onMarkUnread: () => void
+  onReport: (messageId: string) => void
+  /** Goes to the message a reply answers. */
+  onShowTurn: (turnId: string) => void
 }
+
+const messageKey = (message: RoomMessageRecord) => message.clientNonce ?? message.id
+/** How long "Thinking" may stand in for a reply that has not started. */
+const REPLY_GRACE_MS = 25_000
+
+const NO_PAGE_ACTIONS = { loadOlder() {}, loadNewer() {}, showLatest() {}, keepPages() {} }
 
 type ToolBlock = Extract<ReturnType<typeof agentMessageProjection>['blocks'][number], { kind: 'tool' }>
 
@@ -231,26 +188,6 @@ function AgentToolGroup({ items, theme }: { items: ToolGroupItem[]; theme: Theme
   )
 }
 
-/** The settled turn's top row; tapping it shows the work back in place. */
-function WorkedForRow({ label, expanded, onToggle, theme }: { label: string; expanded: boolean; onToggle: () => void; theme: Theme }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ expanded }}
-      accessibilityLabel={label}
-      onPress={() => {
-        hapticSelect()
-        onToggle()
-      }}
-      hitSlop={4}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, alignSelf: 'flex-start' }}
-    >
-      <T style={{ fontSize: 14, color: theme.muted }}>{label}</T>
-      {expanded ? <ChevronDown size={14} color={theme.mutedLight} /> : <ChevronRight size={14} color={theme.mutedLight} />}
-    </Pressable>
-  )
-}
-
 export function AgentFold({
   title,
   children,
@@ -299,87 +236,6 @@ export function AgentFold({
   )
 }
 
-function AgentDecision({
-  theme,
-  title,
-  children,
-  run,
-  canRespond,
-}: {
-  theme: Theme
-  title: string
-  children?: React.ReactNode
-  run: (value: boolean) => Promise<unknown>
-  canRespond: boolean
-}) {
-  const pending = useRef(false)
-  const [state, set] = useState<'idle' | 'busy' | 'sent'>('idle')
-  const [error, setError] = useState('')
-  const submit = async (approved: boolean) => {
-    if (pending.current || state === 'sent') return
-    pending.current = true
-    set('busy')
-    setError('')
-    try {
-      await run(approved)
-      set('sent')
-    } catch (reason) {
-      set('idle')
-      setError(
-        reason instanceof Error ? reason.message : 'Unable to send decision.',
-      )
-    } finally {
-      pending.current = false
-    }
-  }
-  return (
-    <View
-      style={{
-        padding: 14,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: theme.border,
-        gap: 10,
-        marginVertical: 10,
-        backgroundColor: theme.surfaceSubtle,
-      }}
-    >
-      <T style={{ color: theme.foreground, fontWeight: '600' }}>{title}</T>
-      {children}
-      {error ? (
-        <T accessibilityRole="alert" style={{ color: theme.foreground }}>
-          {error}
-        </T>
-      ) : null}
-      {state === 'sent' ? (
-        <T style={{ color: theme.muted }}>Decision sent</T>
-      ) : !canRespond ? (
-        <T style={{ color: theme.muted, fontSize: 12 }}>
-          Waiting for the person who started this run.
-        </T>
-      ) : (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button
-            theme={theme}
-            secondary
-            disabled={state === 'busy'}
-            onPress={() => void submit(true)}
-          >
-            Approve
-          </Button>
-          <Button
-            theme={theme}
-            disabled={state === 'busy'}
-            onPress={() => void submit(false)}
-          >
-            Deny
-          </Button>
-        </View>
-      )}
-    </View>
-  )
-}
-
 function AgentQuestion({
   request,
   userId,
@@ -402,11 +258,22 @@ function AgentQuestion({
 }
 
 /** One piece of an agent reply, in the order the agent produced it. */
-const AgentSegment = memo(function AgentSegment({ segment, theme }: { segment: AssistantVisualSegment; theme: Theme }) {
+const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, onHold }: {
+  agent: AgentIdentity
+  segment: AssistantVisualSegment
+  theme: Theme
+  dark: boolean
+  onHold?: () => void
+}) {
   if (segment.kind === 'text') {
-    return segment.block.text ? <WorkMarkdown text={segment.block.text} theme={theme} variant="chat" /> : null
+    return segment.block.text ? <ReplyText text={segment.block.text} theme={theme} dark={dark} onHold={onHold} /> : null
   }
-  if (segment.kind === 'question') return <AnsweredQuestions items={segment.block.items} theme={theme} />
+  if (segment.kind === 'file') {
+    const { url, mediaType } = segment.block
+    return !mediaType || mediaType.startsWith('image/') ? <MessageImage url={url} onHold={onHold} theme={theme} /> : <LinkedFile url={url} mediaType={mediaType} onHold={onHold} theme={theme} dark={dark} />
+  }
+  if (segment.kind === 'generated-ui') return <GeneratedCard part={segment.block.part} theme={theme} dark={dark} />
+  if (segment.kind === 'question') return <AnsweredQuestions items={segment.block.items} theme={theme} mine={agentBubbleColors(agent, dark)} />
   if (segment.kind === 'tools') return <AgentToolGroup items={segment.items} theme={theme} />
   if (segment.kind === 'reasoning') {
     return segment.block.text.trim() ? (
@@ -418,7 +285,21 @@ const AgentSegment = memo(function AgentSegment({ segment, theme }: { segment: A
   return null
 })
 
-const AgentReply = memo(function AgentReply({
+/** What the agent is doing at this moment, in a few plain words. */
+function liveLabel(segments: readonly AssistantVisualSegment[]): string {
+  const last = segments.at(-1)
+  if (last?.kind === 'text') return 'Writing'
+  if (last?.kind !== 'tools') return 'Thinking'
+  const running = last.items.findLast((item) => item.kind === 'tool' && !TOOL_UI_DONE_STATES.has(item.state)
+    && item.state !== 'input-error' && item.state !== 'output-error')
+  if (running?.kind !== 'tool') return 'Thinking'
+  const description = describeToolCall(running.name, running.toolInput, running.toolOutput, 'running')
+  return description ? toolCallDescriptionText(description) : getDescriptiveToolLabel(running.name, running.toolInput, 'running')
+}
+
+const isWork = (segment: AssistantVisualSegment) => segment.kind === 'tools' || segment.kind === 'reasoning'
+
+export const AgentReply = memo(function AgentReply({
   message,
   agent,
   theme,
@@ -429,7 +310,11 @@ const AgentReply = memo(function AgentReply({
   readOnly,
   foldWork = true,
   author,
+  workspaceId,
+  onHold,
 }: {
+  workspaceId: string | null
+  onHold?: (message: RoomMessageRecord) => void
   message: RoomMessageRecord
   agent: AgentIdentity
   /** The agent that wrote this reply, when it is not the thread's own agent. */
@@ -457,25 +342,18 @@ const AgentReply = memo(function AgentReply({
     !projection.approval &&
     !projection.question &&
     !projection.remoteRequest
-  const replyText = projection.blocks
-    .filter((block) => block.kind === 'text')
-    .map((block) => block.text)
-    .join('\n\n')
-    .trim()
   const guest = author && author.id !== agent.id ? author : undefined
   const writer = guest ?? agent
+  const hidden = (segment: AssistantVisualSegment, index: number) =>
+    !workOpen && (settled ? collapsed.has(index) : foldWork && isWork(segment))
+  const steps = segments.some(isWork)
+  const created = useMemo(() => settled ? collectCreatedFileIds(projection.blocks) : [], [projection.blocks, settled])
+  const hold = useMemo(() => onHold && settled ? () => onHold(message) : undefined, [message, onHold, settled])
   return (
     <View style={{ gap: 4 }}>
-      {guest ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 2 }}>
-          <AgentAvatar agent={guest} dark={dark} foreground={theme.foreground} size={20} />
-          <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13, fontFamily: 'GeistMedium' }}>
-            {guest.name}
-          </T>
-        </View>
-      ) : null}
+      {guest ? <AuthorName name={guest.name} theme={theme} /> : null}
       {collapse && collapse.collapsedIndexes.length ? (
-        <WorkedForRow
+        <WorkRow
           theme={theme}
           expanded={workOpen}
           onToggle={() => setWorkOpen(!workOpen)}
@@ -485,52 +363,33 @@ const AgentReply = memo(function AgentReply({
           )}
         />
       ) : null}
-      {segments.map((segment, index) =>
-        !workOpen && collapsed.has(index) ? null : (
-          <AgentSegment key={`${segment.kind}:${segment.originIndex}`} segment={segment} theme={theme} />
-        ),
-      )}
+      {segments.map((segment, index) => {
+        if (hidden(segment, index)) return null
+        const piece = <AgentSegment segment={segment} agent={agent} theme={theme} dark={dark} onHold={hold} />
+        const key = `${segment.kind}:${segment.originIndex}`
+        return isWork(segment)
+          ? <WorkSteps key={key} theme={theme}>{piece}</WorkSteps>
+          : <React.Fragment key={key}>{piece}</React.Fragment>
+      })}
+      {created.length ? <FileCards ids={created} workspaceId={workspaceId} onHold={hold} theme={theme} dark={dark} /> : null}
       {working ? (
-        <View style={{ paddingTop: 6 }}>
-          <AgentAvatar
-            agent={writer}
-            dark={dark}
-            foreground={theme.foreground}
-            size={24}
-            working
-            reducedMotion={reducedMotion}
-          />
-        </View>
-      ) : null}
-      {message.status !== 'generating' && replyText ? (
-        <ReplyActions theme={theme} text={replyText} />
+        <LiveStatus
+          avatar={<AgentAvatar agent={writer} dark={dark} foreground={theme.foreground} size={30} working reducedMotion={reducedMotion} />}
+          label={liveLabel(segments)}
+          theme={theme}
+          expanded={workOpen}
+          onToggle={steps && foldWork ? () => setWorkOpen(!workOpen) : undefined}
+        />
       ) : null}
       {projection.approval ? (
-        <AgentDecision
+        <ApprovalCard
           key={projection.approval.token}
-          title="Agent needs your approval"
-          theme={theme}
+          requests={projection.approval.requests}
           canRespond={!readOnly && userId === projection.approval.userId}
-          run={(approved) => actions.approval(projection.approval!, approved)}
-        >
-          <AgentFold
-            title={projection.approval.requests
-              .map((request) => request.toolName)
-              .join(', ')}
-            theme={theme}
-          >
-            <T selectable style={{ color: theme.muted, fontSize: 12 }}>
-              {JSON.stringify(
-                projection.approval.requests.map((request) => ({
-                  tool: request.toolName,
-                  input: request.input,
-                })),
-                null,
-                2,
-              )}
-            </T>
-          </AgentFold>
-        </AgentDecision>
+          onDecide={(approved) => actions.approval(projection.approval!, approved)}
+          theme={theme}
+          dark={dark}
+        />
       ) : null}
       {projection.question && !readOnly ? (
         <AgentQuestion
@@ -542,70 +401,19 @@ const AgentReply = memo(function AgentReply({
         />
       ) : null}
       {message.status === 'error' ? (
-        <T accessibilityRole="alert" style={{ color: theme.muted }}>
-          The response could not be completed.
+        <T accessibilityRole="alert" style={{ color: theme.muted, fontSize: 14, paddingLeft: 15, paddingVertical: 4 }}>
+          {agent.name} could not finish this reply.
         </T>
       ) : null}
     </View>
   )
 })
 
-/** Copy / share under a settled reply. */
-function ReplyActions({ theme, text }: { theme: Theme; text: string }) {
-  const [copied, setCopied] = useState(false)
-  const button = (symbol: string, label: string, onPress: () => void) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={6}
-      style={({ pressed }) => ({
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
-      })}
-    >
-      <Image source={`sf:${symbol}`} style={{ width: 16, height: 16 }} contentFit="contain" tintColor={theme.muted as string} />
-    </Pressable>
-  )
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -7 }}>
-      {button(copied ? 'checkmark' : 'square.on.square', copied ? 'Copied' : 'Copy reply', () => {
-        void Clipboard.setStringAsync(text)
-        hapticSelect()
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1400)
-      })}
-      {button('square.and.arrow.up', 'Share reply', () => void Share.share({ message: text }))}
-    </View>
-  )
-}
-
-/**
- * Your messages to an agent wear its body color, so each conversation reads as
- * that agent's. The default Overlay agent is monochrome and keeps the neutral
- * bubble; text picks dark or light from the fill.
- */
-function agentBubbleColors(
-  agent: { isDefault?: boolean; avatarColor?: string },
-  dark: boolean,
-  theme: Theme,
-): { background: string; text: string } {
-  // Unparseable (non-hex) colors keep the neutral bubble rather than guess contrast.
-  if (agent.isDefault || !agent.avatarColor || !hexToRgb(agent.avatarColor)) {
-    return { background: theme.surfaceSubtle as string, text: theme.foreground as string }
-  }
-  const fills = themeCreatureFills(agent.avatarColor)
-  const background = dark ? fills.dark : fills.light
-  return { background, text: contrastTextColor(background) }
-}
+const STARTERS = ['What can you do for me?', 'Help me plan my week', 'Look something up for me'] as const
 
 export function AgentThreadView({
   agent,
-  messages,
+  messages: savedMessages,
   theme,
   dark,
   userId,
@@ -624,8 +432,17 @@ export function AgentThreadView({
   people,
   currentPrincipalId,
   notice,
+  room,
+  attachments,
+  dictation,
+  draftRef,
 }: {
   foldWork?: boolean
+  room?: ThreadRoom
+  attachments?: Attachments
+  dictation?: Dictation
+  /** Lets speech add to what is typed. */
+  draftRef?: React.RefObject<((text: string) => void) | null>
   /** People by principal id, so in a shared thread someone else's message shows who wrote it. */
   people?: ReadonlyMap<string, { name: string; photoUrl?: string }>
   /** The signed-in member's principal: their messages are the right-hand bubbles. */
@@ -642,7 +459,7 @@ export function AgentThreadView({
   dark: boolean
   userId: string
   actions: AgentActions
-  onSend: (text: string, nonce: string, mentioned: readonly MentionableAgent[]) => Promise<unknown>
+  onSend: (message: OutgoingMessage, nonce: string, mentioned: readonly MentionableAgent[]) => Promise<unknown>
   onStop: (id: string) => Promise<unknown>
   canSend?: boolean
   error?: string
@@ -652,24 +469,77 @@ export function AgentThreadView({
   target?: TranscriptTarget | null
 }) {
   const headerHeight = useHeaderHeight()
-  const bubble = agentBubbleColors(agent, dark, theme)
+  const bubble = agentBubbleColors(agent, dark)
   const [draft, setDraft] = useState('')
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   /** Messages held (long press on send) until the running reply finishes, oldest first. */
-  const [queued, setQueued] = useState<Array<{ text: string; agents: MentionableAgent[] }>>([])
+  const [queued, setQueued] = useState<Array<{ text: string; message: OutgoingMessage; agents: MentionableAgent[] }>>([])
   const lock = useRef(false)
   // Agents the person picked from the @ list: only these are added or addressed, never a guess from the text.
   const picked = useRef<MentionableAgent[]>([])
   const nonce = useRef<string | null>(null)
   /** Goes up with each message sent from here, which takes the reader to the newest messages. */
   const [sentCount, setSentCount] = useState(0)
+  const [reply, setReply] = useState<ReplyTarget | null>(null)
+  const [held, setHeld] = useState<RoomMessageRecord | null>(null)
+  const inputRef = useRef<TextInput | null>(null)
+  /** Messages on their way, shown at once. Each goes when the saved one arrives. */
+  const [sendingNow, setSendingNow] = useState<RoomMessageRecord[]>([])
+  const messages = useMemo(() => withLocalMessages(savedMessages, sendingNow), [savedMessages, sendingNow])
+  useEffect(() => {
+    if (!sendingNow.length) return
+    const arrived = new Set(savedMessages.map((message) => message.clientNonce))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- A saved message replaces its local copy.
+    if (sendingNow.some((message) => arrived.has(message.clientNonce))) setSendingNow((items) => items.filter((message) => !arrived.has(message.clientNonce)))
+  }, [savedMessages, sendingNow])
+  useEffect(() => {
+    if (!draftRef) return
+    draftRef.current = (text) => {
+      nonce.current = null
+      setDraft((current) => current.trim() ? `${current.trimEnd()} ${text}` : text)
+      setTimeout(() => inputRef.current?.focus(), 60)
+    }
+    return () => { draftRef.current = null }
+  }, [draftRef])
+  /** From sending until the reply starts, the agent already shows as thinking. */
+  const [awaiting, setAwaiting] = useState<string | null>(null)
+  useEffect(() => {
+    if (!awaiting) return
+    const timer = setTimeout(() => setAwaiting(null), REPLY_GRACE_MS)
+    return () => clearTimeout(timer)
+  }, [awaiting])
+  const lastMessage = messages.findLast((message) => !message.deletedAt)
+  const awaitingKey = awaiting && lastMessage?.clientNonce === awaiting ? awaiting : null
   const liveIds = useMemo(
-    () => new Set(messages.filter((message) => message.status === 'generating').map((message) => message.id)),
+    () => new Set(messages.filter((message) => message.status === 'generating').map(messageKey)),
     [messages],
   )
   const { background: bubbleColor, text: bubbleText } = bubble
+  // Where a new stretch of the conversation starts, and how close each message sits to the one before. As one string,
+  // so a reply being written does not draw every row again.
+  const layoutKey = JSON.stringify(messages.map((message, index) => {
+    const previous = messages.slice(0, index).findLast((item) => !item.deletedAt)
+    return [
+      message.id,
+      startsNewStretch(previous?.createdAt, message.createdAt) ? message.createdAt : 0,
+      previous && previous.authorKind === message.authorKind && previous.authorPrincipalId === message.authorPrincipalId ? 1 : 0,
+    ]
+  }))
+  const layout = useMemo(() => new Map((JSON.parse(layoutKey) as [string, number, number][])
+    .map(([id, stretch, together]) => [id, { stretch, together: Boolean(together) }])), [layoutKey])
+  const openReply = useCallback((message: RoomMessageRecord) => {
+    setReply({
+      turnId: message.turnId ?? message.id,
+      snippet: messageText(message).replace(/\s+/g, ' ').slice(0, 140) || 'Photo',
+      author: message.authorKind === 'human'
+        ? (message.authorPrincipalId === currentPrincipalId ? 'yourself' : people?.get(message.authorPrincipalId ?? '')?.name)
+        : (colleagues?.get(message.authorPrincipalId ?? '') ?? agent).name,
+    })
+    setTimeout(() => inputRef.current?.focus(), 320)
+  }, [agent, colleagues, currentPrincipalId, people])
+  const hold = room ? setHeld : undefined
   // Deleted messages keep an empty row, so a page of them still has a place.
   const renderRow = useCallback((message: RoomMessageRecord) => {
     if (message.deletedAt) return null
@@ -678,99 +548,139 @@ export function AgentThreadView({
       && message.authorPrincipalId !== currentPrincipalId && !message.delivery
       ? people?.get(message.authorPrincipalId) ?? { name: 'Someone' }
       : null
+    const place = layout.get(message.id)
     return (
-      <View style={{ paddingBottom: 26 }}>
-        {other ? (
-          <View style={{ alignSelf: 'flex-start', maxWidth: '82%', gap: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <MemberAvatar name={other.name} photoUrl={other.photoUrl} size={18} />
-              <T style={{ color: theme.muted, fontSize: 13, fontFamily: 'GeistMedium' }}>{other.name}</T>
-            </View>
-            <View
-              style={{
-                paddingHorizontal: 16,
-                paddingVertical: 10,
-                backgroundColor: theme.surfaceSubtle,
-                borderRadius: 22,
-                borderCurve: 'continuous',
-              }}
-            >
-              <T selectable style={{ color: theme.foreground, fontSize: 16, lineHeight: 22 }}>
-                {message.content}
-              </T>
-            </View>
-          </View>
-        ) : message.authorKind === 'human' ? (
-          <View
-            style={{
-              alignSelf: 'flex-end',
-              maxWidth: '82%',
-              paddingHorizontal: 16,
-              paddingVertical: 10,
-              backgroundColor: bubbleColor,
-              borderRadius: 22,
-              borderCurve: 'continuous',
-            }}
-          >
-            <T selectable style={{ color: bubbleText, fontSize: 16, lineHeight: 22 }}>
-              {message.content}
-            </T>
-          </View>
+      <View style={{ paddingTop: place?.stretch ? 0 : place?.together ? 4 : 14 }}>
+        {place?.stretch ? <TimeLine label={chatTimeLabel(place.stretch)} theme={theme} /> : null}
+        {message.authorKind === 'system' ? (
+          <SystemLine text={message.content} theme={theme} />
         ) : (
-          <AgentReply
-            readOnly={!canSend}
-            message={message}
-            agent={agent}
-            author={message.authorPrincipalId ? colleagues?.get(message.authorPrincipalId) : undefined}
-            theme={theme}
-            dark={dark}
-            userId={userId}
-            actions={actions}
-            reducedMotion={reducedMotion}
-            foldWork={foldWork}
-          />
+          <View>
+            {message.replySnippet ? (
+              <ReplyQuote text={message.replySnippet} mine={message.authorKind === 'human' && !other} theme={theme}
+                onPress={room && message.replyToTurnId ? () => room.onShowTurn(message.replyToTurnId!) : undefined} />
+            ) : null}
+            {message.authorKind === 'human' ? (
+              <>
+                {other && !place?.together ? <AuthorName name={other.name} theme={theme} /> : null}
+                <UserMessageBody
+                  message={message}
+                  mine={!other}
+                  workspaceId={room?.workspaceId ?? null}
+                  background={other ? theme.surfaceSubtle as string : bubbleColor}
+                  color={other ? theme.foreground as string : bubbleText}
+                  onHold={hold && !message.delivery ? () => hold(message) : undefined}
+                  theme={theme}
+                  dark={dark}
+                />
+                <Delivery state={message.delivery} dark={dark} theme={theme} />
+              </>
+            ) : (
+              <AgentReply
+                readOnly={!canSend}
+                message={message}
+                agent={agent}
+                author={message.authorPrincipalId ? colleagues?.get(message.authorPrincipalId) : undefined}
+                theme={theme}
+                dark={dark}
+                userId={userId}
+                actions={actions}
+                reducedMotion={reducedMotion}
+                foldWork={foldWork}
+                workspaceId={room?.workspaceId ?? null}
+                onHold={hold}
+              />
+            )}
+            <ReactionRow reactions={room?.reactions[message.id] ?? []} mine={message.authorKind === 'human' && !other} theme={theme}
+              onToggle={(emoji) => room?.onReact(message.id, emoji)} />
+            <ReplyCount count={room?.replyCounts.get(message.id) ?? 0} mine={message.authorKind === 'human' && !other} dark={dark}
+              onPress={() => room?.onThread(message.id)} />
+            {awaitingKey && messageKey(message) === awaitingKey ? (
+              <View style={{ paddingTop: 10 }}>
+                <LiveStatus
+                  avatar={<AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={30} working reducedMotion={reducedMotion} />}
+                  label="Thinking"
+                  theme={theme}
+                />
+              </View>
+            ) : null}
+          </View>
         )}
       </View>
     )
-  }, [actions, agent, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, foldWork, people, reducedMotion, theme, userId])
+  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, foldWork, hold, layout, people, reducedMotion, room, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )
   const mentionQuery = mentionable.length ? trailingMention(draft) : null
+  /** Shows the message at once, sends it, and takes it back if it could not go. */
+  async function deliver(message: OutgoingMessage, id: string, agents: readonly MentionableAgent[]) {
+    const local: RoomMessageRecord = {
+      id: `${LOCAL_MESSAGE_ID}${id}`,
+      turnId: id,
+      clientNonce: id,
+      authorKind: 'human',
+      authorPrincipalId: currentPrincipalId,
+      content: message.content,
+      parts: message.parts as RoomMessageRecord['parts'],
+      createdAt: Math.max(Date.now(), (messages.at(-1)?.createdAt ?? 0) + 1),
+      delivery: 'sending',
+      replyToTurnId: message.replyToTurnId,
+      replySnippet: message.replySnippet,
+      attachedFileIds: message.includedItems?.map((item) => item.id),
+    }
+    setSendingNow((items) => [...items.filter((item) => item.clientNonce !== id), local])
+    setSentCount((count) => count + 1)
+    setAwaiting(id)
+    try {
+      await onSend(message, id, agents)
+      setSendingNow((items) => items.map((item) => item.clientNonce === id ? { ...item, delivery: undefined } : item))
+    } catch (reason) {
+      setSendingNow((items) => items.filter((item) => item.clientNonce !== id))
+      setAwaiting(null)
+      throw reason
+    }
+  }
   /** Sends now. While a reply runs this steers: the reply stops first, then the message goes and a new reply starts. */
   async function send() {
-    if (!draft.trim() || lock.current || !canSend) return
+    const files: Attachment[] = attachments?.items ?? []
+    const message = outgoingMessage(draft, files, reply)
+    if ((!message.content && !message.parts?.length) || lock.current || !canSend) return
     lock.current = true
-    setBusy(true)
     setFailure('')
     nonce.current ??= `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`
-    // Clear the field right away; the text comes back if sending fails.
+    // Clear the field right away; everything comes back if sending fails.
     const text = draft
+    const answering = reply
     setDraft('')
-    setSentCount((count) => count + 1)
+    setReply(null)
+    attachments?.setItems([])
     try {
       // The stop lands before the send, so it can never stop the reply this message starts.
       if (generating) await onStop(generating.id).catch(() => undefined)
-      await onSend(text, nonce.current, mentionedAgents(text, picked.current))
+      await deliver(message, nonce.current, mentionedAgents(text, picked.current))
       picked.current = []
       nonce.current = null
     } catch (reason) {
       setDraft((current) => current || text)
+      setReply((current) => current ?? answering)
+      attachments?.setItems((current) => current.length ? current : files)
       setFailure(
-        reason instanceof Error ? reason.message : 'Could not send message.',
+        errorText(reason, 'Your message could not be sent. Try again.'),
       )
     } finally {
       lock.current = false
-      setBusy(false)
     }
   }
   function queue() {
-    const text = draft.trim()
-    if (!text) return
-    setQueued((items) => [...items, { text: draft, agents: mentionedAgents(draft, picked.current) }])
+    const message = outgoingMessage(draft, attachments?.items, reply)
+    if (!message.content && !message.parts?.length) return
+    setQueued((items) => [...items, { text: draft.trim() || 'Photo', message, agents: mentionedAgents(draft, picked.current) }])
     picked.current = []
     nonce.current = null
     setDraft('')
+    setReply(null)
+    attachments?.setItems([])
   }
   // A held message goes once the reply settles, one per reply: after each one, the next waits for its reply to start.
   const [recheck, setRecheck] = useState(0)
@@ -787,17 +697,18 @@ export function AgentThreadView({
     lock.current = true
     setQueued(rest)
     setBusy(true)
-    setSentCount((count) => count + 1)
-    void onSend(next.text, `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, next.agents)
+    void deliver(next.message, `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, next.agents)
       .catch((reason: unknown) => {
         setQueued((items) => [next, ...items])
-        setFailure(reason instanceof Error ? reason.message : 'Could not send message.')
+        setFailure(errorText(reason, 'Your message could not be sent. Try again.'))
       })
       .finally(() => {
         startGrace.current = Date.now() + 3_000
         lock.current = false
         setBusy(false)
       })
+    // `deliver` only reads the latest messages for the time it stamps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canSend, generating, onSend, queued, recheck])
   async function stop() {
     if (!generating || lock.current) return
@@ -808,7 +719,7 @@ export function AgentThreadView({
       await onStop(generating.id)
     } catch (reason) {
       setFailure(
-        reason instanceof Error ? reason.message : 'Unable to stop response.',
+        errorText(reason, 'The reply could not be stopped. Try again.'),
       )
     } finally {
       lock.current = false
@@ -823,6 +734,7 @@ export function AgentThreadView({
     >
       <TranscriptList
         rows={messages}
+        keyOf={messageKey}
         renderRow={renderRow}
         paging={paging}
         actions={pageActions}
@@ -830,17 +742,22 @@ export function AgentThreadView({
         followKey={sentCount}
         target={target}
         keepMounted={liveIds}
-        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 16 }}
+        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 10 }}
         keyboardShouldPersistTaps="handled"
         empty={
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingVertical: 40 }}>
-            <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={96} working reducedMotion={reducedMotion} />
-            <T style={{ color: theme.foreground, fontSize: 22, fontFamily: 'GeistMedium', letterSpacing: -0.4 }}>
-              {agent.name}
-            </T>
-            <T style={{ color: theme.muted, fontSize: 15, textAlign: 'center' }}>
-              Hand me a task to get started.
-            </T>
+          <View style={{ flex: 1, justifyContent: 'space-between', paddingTop: 60, paddingBottom: 6 }}>
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 30 }}>
+              <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={96} working reducedMotion={reducedMotion} />
+              <T style={{ marginTop: 8, color: theme.foreground, fontSize: 24, lineHeight: 30, fontFamily: 'GeistSemibold', letterSpacing: -0.5 }}>
+                {agent.name}
+              </T>
+              <T style={{ color: theme.muted, fontSize: 16, lineHeight: 23, textAlign: 'center', maxWidth: 270 }}>
+                {agentRoleLine(agent) ?? 'Ask for help the way you’d text a friend.'}
+              </T>
+            </View>
+            {canSend ? (
+              <Starters texts={STARTERS} theme={theme} onPick={(text) => { setDraft(text); setTimeout(() => inputRef.current?.focus(), 60) }} />
+            ) : null}
           </View>
         }
       />
@@ -864,7 +781,7 @@ export function AgentThreadView({
       {queued.length > 0 ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 6 }}>
           <T numberOfLines={1} style={{ flex: 1, color: theme.muted, fontSize: 13 }}>
-            {queued.length === 1 ? `Sends after the reply: ${queued[0].text.trim()}` : `${queued.length} messages send after the reply`}
+            {queued.length === 1 ? `Sends after the reply: ${queued[0].text}` : `${queued.length} messages send after the reply`}
           </T>
           <Pressable accessibilityRole="button" accessibilityLabel="Cancel waiting messages" hitSlop={8}
             onPress={() => setQueued([])}>
@@ -898,183 +815,40 @@ export function AgentThreadView({
           onQueue={queue}
           generating={Boolean(generating)}
           sending={busy || stopping}
+          attachments={attachments}
+          dictation={dictation}
+          reply={reply ? { label: reply.author ? `Replying to ${reply.author}` : 'Replying', text: reply.snippet } : null}
+          onClearReply={() => setReply(null)}
+          inputRef={inputRef}
+        />
+      ) : null}
+      {room ? (
+        <MessageSheet
+          visible={Boolean(held)}
+          onClose={() => setHeld(null)}
+          onReact={held ? (emoji) => room.onReact(held.id, emoji) : undefined}
+          groups={held ? messageActions(held, room, canSend ? openReply : undefined) : []}
         />
       ) : null}
     </KeyboardAvoidingView>
   )
 }
 
-export function AgentDetailsView({
-  agent,
-  computer,
-  computerError,
-  files,
-  onFile,
-  theme,
-  dark,
-  onWeb,
-  onEdit,
-  onClose,
-}: {
-  agent: AgentRecord
-  computer: AgentComputer | null | undefined
-  computerError?: boolean
-  files?: AgentFiles
-  onFile?: (file: NonNullable<AgentFiles>[number]) => void
-  theme: Theme
-  dark: boolean
-  onWeb: () => void
-  onEdit: () => void
-  onClose: () => void
-}) {
-  const [tab, setTab] = useState('Details')
-  const { chatModels } = useAppSession()
-  return (
-    <View
-      style={{
-        backgroundColor: theme.surface,
-        borderTopLeftRadius: 18,
-        borderTopRightRadius: 18,
-        padding: 20,
-        paddingBottom: 34,
-        minHeight: 430,
-      }}
-    >
-      <View
-        style={{
-          alignSelf: 'center',
-          width: 32,
-          height: 4,
-          borderRadius: 3,
-          backgroundColor: theme.border,
-          marginBottom: 14,
-        }}
-      />
-      <View
-        style={{
-          flexDirection: 'row',
-          gap: 14,
-          alignItems: 'center',
-          marginBottom: 20,
-        }}
-      >
-        <AgentAvatar
-          agent={agent}
-          dark={dark}
-          foreground={theme.foreground}
-          size={52}
-        />
-        <View style={{ flex: 1, gap: 5 }}>
-          <T
-            style={{ color: theme.foreground, fontSize: 23, fontWeight: '600' }}
-          >
-            {agent.name}
-          </T>
-          <T style={{ color: theme.muted, fontSize: 12 }}>
-            {agentRoleLine(agent)}
-          </T>
-        </View>
-        <IconButton
-          icon={X}
-          label="Close agent details"
-          theme={theme}
-          onPress={onClose}
-        />
-      </View>
-      <NativeSegmented
-        value={tab}
-        onChange={setTab}
-        options={['Details', 'Library', 'Computer'].map((value) => ({ label: value, value }))}
-      />
-      {tab === 'Details' ? (
-        <>
-          <T style={{ color: theme.muted, lineHeight: 22, marginVertical: 20 }}>
-            {agent.description ||
-              'Keeps work moving, connects the dots, and brings you in when it matters.'}
-          </T>
-          {[
-            ['Model', agentModelName(agent.modelId, chatModels)],
-            [
-              'Access',
-              agent.visibility === 'creator' ? 'Only me' : 'Workspace',
-            ],
-            ['Tools', `${agent.allowedToolIds.length} enabled`],
-          ].map(([label, value]) => (
-            <View
-              key={label}
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                paddingVertical: 12,
-                borderBottomWidth: 1,
-                borderColor: theme.border,
-              }}
-            >
-              <T style={{ color: theme.muted, fontSize: 13 }}>{label}</T>
-              <T style={{ color: theme.foreground, fontSize: 13 }}>{value}</T>
-            </View>
-          ))}
-          {agent.canEdit ? (
-            <Button theme={theme} onPress={onEdit}>
-              Edit agent
-            </Button>
-          ) : null}
-        </>
-      ) : tab === 'Library' ? (
-        <ScrollView
-          style={{ maxHeight: 300 }}
-          contentContainerStyle={{ paddingVertical: 20, gap: 12 }}
-        >
-          {files?.length ? (
-            files.map((file) => (
-              <Button
-                key={file._id}
-                secondary
-                theme={theme}
-                onPress={() => onFile?.(file)}
-              >
-                {file.name}
-              </Button>
-            ))
-          ) : (
-            <T style={{ color: theme.muted }}>
-              {files === undefined
-                ? 'Loading files…'
-                : files === null
-                  ? 'Could not load files.'
-                  : 'No files yet'}
-            </T>
-          )}
-        </ScrollView>
-      ) : (
-        <View
-          style={{
-            padding: 18,
-            borderWidth: 1,
-            borderColor: theme.border,
-            borderRadius: 10,
-            marginTop: 20,
-            gap: 12,
-          }}
-        >
-          <T style={{ color: theme.foreground, fontWeight: '600' }}>
-            {computerError
-              ? 'Computer status unavailable'
-              : computer === undefined
-                ? 'Loading computer status…'
-                : computer
-                  ? `Computer ${computer.status}`
-                  : 'No computer connected'}
-          </T>
-          <T style={{ color: theme.muted, fontSize: 12 }}>
-            Open on web to view the desktop.
-          </T>
-          <Button theme={theme} secondary icon={ExternalLink} onPress={onWeb}>
-            Open on web
-          </Button>
-        </View>
-      )}
-    </View>
-  )
+/** The rows under a held message. */
+function messageActions(message: RoomMessageRecord, room: ThreadRoom, onReply?: (message: RoomMessageRecord) => void): SheetAction[][] {
+  const text = messageText(message)
+  return [
+    [
+      ...(onReply ? [{ label: 'Reply', icon: 'arrowshape.turn.up.left', onPress: () => onReply(message) }] : []),
+      { label: 'Start a thread', icon: 'bubble.left.and.bubble.right', onPress: () => room.onThread(message.id) },
+      ...(text ? [
+        { label: 'Copy', icon: 'doc.on.doc', onPress: () => room.onCopy(text) },
+        { label: 'Share', icon: 'square.and.arrow.up', onPress: () => room.onShare(text) },
+      ] : []),
+    ],
+    [
+      { label: 'Mark as unread', icon: 'envelope.badge', onPress: room.onMarkUnread },
+      ...(message.authorKind === 'human' ? [] : [{ label: 'Report', icon: 'flag', onPress: () => room.onReport(message.id) }]),
+    ],
+  ]
 }
-

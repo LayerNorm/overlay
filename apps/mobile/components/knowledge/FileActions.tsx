@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { Stack } from 'expo-router'
-import { Button, ContextMenu, Divider, Host, Menu, RNHostView } from '@expo/ui/swift-ui'
+import { Button, ContextMenu, Divider, Host, Menu } from '@expo/ui/swift-ui'
+import { HostedView } from '../ui/HostedView'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAppSession } from '../../contexts/AppSessionContext'
@@ -150,9 +151,9 @@ export function FileContextMenu({
           <MenuItems file={file} files={files} actions={actions} onOpen={onOpen} />
         </ContextMenu.Items>
         <ContextMenu.Trigger>
-          <RNHostView matchContents>
+          <HostedView>
             <View style={{ width, backgroundColor: theme.background }}>{children}</View>
-          </RNHostView>
+          </HostedView>
         </ContextMenu.Trigger>
       </ContextMenu>
     </Host>

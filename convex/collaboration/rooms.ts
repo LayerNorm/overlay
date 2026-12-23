@@ -172,6 +172,28 @@ export const messages = query({
   },
 })
 
+/** Most messages one screen can ask about, and the most replies counted for each. */
+const REPLY_COUNT_IDS = 100
+const REPLY_COUNT_MAX = 50
+
+/** How many replies are under each of these messages, for the ones that have any. At most 50 are counted. */
+export const replyCounts = query({
+  args: { ...roomArgs, messageIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    if (!await readableRoom(ctx, args)) return []
+    const ids = [...new Set(args.messageIds)].slice(-REPLY_COUNT_IDS)
+      .map(id => ctx.db.normalizeId('conversationMessages', id)).filter(id => id !== null)
+    const counts = await Promise.all(ids.map(async messageId => {
+      const replies = await ctx.db.query('conversationMessages')
+        .withIndex('by_conversationId_threadRootMessageId_createdAt', q => q
+          .eq('conversationId', args.conversationId).eq('threadRootMessageId', messageId))
+        .take(REPLY_COUNT_MAX)
+      return { messageId, count: replies.filter(reply => reply.deletedAt === undefined).length }
+    }))
+    return counts.filter(({ count }) => count > 0)
+  },
+})
+
 /**
  * One page of the main timeline or a reply thread, between exact positions, newest first. A page can be read from
  * either end, dropped and read again, or opened around one message; `readMessagePage` has the limits.

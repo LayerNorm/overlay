@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Button, ConfirmationDialog, Form, HStack, Host, Image as Symbol, Picker, SecureField, Section, Spacer, Text, TextField } from '@expo/ui/swift-ui'
+import { Button, ConfirmationDialog, HStack, Host, Image as Symbol, Picker, SecureField, Spacer, Text, TextField } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../ui/AppForm'
 import {
   autocorrectionDisabled,
   foregroundStyle,
@@ -11,7 +12,6 @@ import {
   pickerStyle,
   tag,
   textInputAutocapitalization,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import type { McpAuthType, McpServerSummary, SkillSummary } from '@overlay/app-core'
 import { useTheme } from '../../hooks/useTheme'
@@ -43,7 +43,7 @@ function SheetChrome({ title, save, children }: { title: string; save: { label: 
         <Stack.Toolbar.Button icon="checkmark" variant="prominent" tintColor={theme.foreground as string} accessibilityLabel={save.label} disabled={save.disabled} onPress={save.onPress} />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
+        <AppForm>{children}</AppForm>
       </Host>
     </>
   )

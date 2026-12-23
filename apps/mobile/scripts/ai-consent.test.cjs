@@ -70,6 +70,7 @@ test('nothing in the app mounts until permission is given', () => {
       giveAiConsent: async id => calls.push(id),
     },
     './AiConsentScreen': { AiConsentScreen: 'AiConsentScreen' },
+    '../creatures/PillButton': { PillButton: 'PillButton' },
     './primitives': { Button: 'Button', T: 'T' }, './EntryScreens': { WorkspaceGate: 'WorkspaceGate' },
   })
   const render = () => SessionGate({ children: 'app' })

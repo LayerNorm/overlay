@@ -8,6 +8,8 @@ import {
 import { OverlayMark } from './Brand'
 import { useAgentEyes } from '../../hooks/useAgentEyes'
 
+export type AgentAvatarIdentity = { name: string; agentRole?: string; isDefault?: boolean; avatarShape?: string; avatarColor?: string }
+
 export function AgentAvatar({
   agent,
   dark,
@@ -16,7 +18,7 @@ export function AgentAvatar({
   working = false,
   reducedMotion,
 }: {
-  agent: { name: string; agentRole?: string; isDefault?: boolean; avatarShape?: string; avatarColor?: string }
+  agent: AgentAvatarIdentity
   dark: boolean
   foreground: string
   size?: number

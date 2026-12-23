@@ -20,10 +20,15 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     }
 
     const raw = form.get('file')
+    // The phone sends the name on its own: React Native percent-encodes a multipart filename.
+    const name = form.get('name')
+    const file = raw instanceof File && typeof name === 'string' && name.trim()
+      ? new File([raw], name, { type: raw.type })
+      : raw
     const result = await fileService.ingestDocument({
       userId: auth.userId,
       workspaceId: context.workspace.workspace.id,
-      file: raw instanceof File ? raw : null,
+      file: file instanceof File ? file : null,
       parentId: typeof form.get('parentId') === 'string' ? form.get('parentId') as string : undefined,
       scope: parseResourceScope(form.get('scope')),
     })

@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Linking, ScrollView, View } from 'react-native'
-import { Stack, useRouter } from 'expo-router'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Linking, ScrollView, Share, View } from 'react-native'
+import * as Clipboard from 'expo-clipboard'
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -33,19 +34,24 @@ import {
   type ThreadBundle,
   type ThreadCompatibility,
 } from '../../services/agentThreadService'
-import { AgentThreadView, type AgentActions } from './AgentThreadViews'
+import { AgentThreadView, type AgentActions, type ThreadRoom } from './AgentThreadViews'
+import { useAttachments } from '../../hooks/useAttachments'
+import { useDictation } from '../../hooks/useDictation'
+import { useOpenPlans } from '../billing/AppStorePlans'
+import { useReplyCounts } from '../../hooks/useReplyCounts'
+import { reactionsByMessage } from '../../lib/reactions'
 import { AgentDirectoryView } from './AgentDirectory'
 import { RoomScreen } from '../chat/RoomScreen'
 import { ThreadSearchSheet } from '../chat/ThreadSearchSheet'
 import type { TranscriptTarget } from '../chat/TranscriptList'
-import { addRoomParticipant, removeRoomParticipant, subscribeRoomState, type NativeRoomState } from '../../services/collaborationService'
+import { addRoomParticipant, removeRoomParticipant, reportRoomMessage, setRoomReaction, subscribeRoomState, updateRoomParticipantState, type NativeRoomState } from '../../services/collaborationService'
 import { agentScope } from '@overlay/workspace-contracts/agent-scope'
 import type { MentionableAgent } from './AgentMentions'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { T } from '../shell/primitives'
 import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
-import { AgentProfileSheet } from './AgentProfileSheet'
+import { AgentComputerScreen } from './AgentComputerPreview'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { CardSkeleton, TranscriptSkeleton } from '../ui/Skeleton'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
@@ -235,13 +241,19 @@ function ConnectedAgentThread({
     keepPages: (near: ReadonlySet<number>) => window.current?.keepPages(near),
   }))
   const [error, setError] = useState('')
-  const [details, setDetails] = useState(false)
+  const [screenOpen, setScreenOpen] = useState(false)
   const [searching, setSearching] = useState(false)
+  // "Search in thread" is on the agent's page, which comes back here with a new `search` each time.
+  const { search: searchRequest } = useLocalSearchParams<{ search?: string }>()
+  const [searchSeen, setSearchSeen] = useState(searchRequest)
+  if (searchRequest !== searchSeen) {
+    setSearchSeen(searchRequest)
+    if (searchRequest) setSearching(true)
+  }
   const [room, setRoom] = useState<NativeRoomState | null>(null)
   const [target, setTarget] = useState<TranscriptTarget | null>(null)
   const search = useMemo(() => roomSearch(workspaceId, conversationId), [workspaceId, conversationId])
   const [computers, setComputers] = useState<AgentComputer[] | null>()
-  const [files, setFiles] = useState<AgentFiles>()
   const [busy, setBusy] = useState(false)
   const allowed = Boolean(
     bundle?.threads.some((thread) => thread.conversationId === conversationId),
@@ -336,6 +348,80 @@ function ConnectedAgentThread({
       setRoom(null)
     }
   }, [conversationId])
+  // Reactions show at once and settle on what the server says.
+  const [reacting, setReacting] = useState<Record<string, boolean>>({})
+  const reactions = useMemo(() => {
+    const map = reactionsByMessage(room?.reactions)
+    for (const [key, on] of Object.entries(reacting)) {
+      const [messageId, emoji] = key.split('|') as [string, string]
+      const list = (map[messageId] ??= [])
+      const chip = list.find((item) => item.emoji === emoji)
+      if (on && !chip) list.push({ emoji, count: 1, reactedByCurrentPrincipal: true })
+      else if (chip && chip.reactedByCurrentPrincipal !== on) {
+        chip.count += on ? 1 : -1
+        chip.reactedByCurrentPrincipal = on
+        if (!chip.count) list.splice(list.indexOf(chip), 1)
+      }
+    }
+    return map
+  }, [reacting, room?.reactions])
+  const reactionsNow = useRef(reactions)
+  useEffect(() => { reactionsNow.current = reactions }, [reactions])
+  const messageIds = useMemo(() => (loaded?.messages ?? []).map((message) => message.id), [loaded?.messages])
+  const replyCounts = useReplyCounts(allowed ? workspaceId : null, conversationId, messageIds)
+  const attachments = useAttachments(workspaceId)
+  const openPlans = useOpenPlans()
+  const addToDraft = useRef<((text: string) => void) | null>(null)
+  const dictation = useDictation({
+    workspaceId,
+    onText: useCallback((text: string) => addToDraft.current?.(text), []),
+    onPlans: useCallback(() => openPlans(workspaceId), [openPlans, workspaceId]),
+  })
+  const loadedMessages = useRef<AgentMessages['messages']>([])
+  useEffect(() => { loadedMessages.current = loaded?.messages ?? [] }, [loaded?.messages])
+  const threadRoom = useMemo<ThreadRoom>(() => ({
+    workspaceId,
+    reactions,
+    replyCounts,
+    onReact: (messageId, emoji) => {
+      const on = !reactionsNow.current[messageId]?.find((item) => item.emoji === emoji)?.reactedByCurrentPrincipal
+      const key = `${messageId}|${emoji}`
+      setReacting((current) => ({ ...current, [key]: on }))
+      void setRoomReaction(conversationId, messageId, emoji, on)
+        .catch(() => Alert.alert('Could not add your reaction', 'Try again in a moment.'))
+        .finally(() => setReacting(({ [key]: _done, ...rest }) => rest))
+    },
+    onThread: (messageId) => router.push({ pathname: '/thread/[id]', params: { id: messageId, conversation: conversationId, type: 'dm' } }),
+    onCopy: (text) => void Clipboard.setStringAsync(text),
+    // The hold sheet is a modal of its own: iOS shows the share sheet only once that one has left.
+    onShare: (text) => { setTimeout(() => void Share.share({ message: text }).catch(() => undefined), 350) },
+    onMarkUnread: () => {
+      keepUnread.current = true
+      void updateRoomParticipantState(conversationId, { markUnread: true }).catch(() => undefined)
+      router.back()
+    },
+    onReport: (messageId) => {
+      setTimeout(() => Alert.alert('Report this reply?', 'Workspace admins will review it.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Report', style: 'destructive', onPress: () => void reportRoomMessage(conversationId, { messageId, reason: 'inappropriate' })
+          .then(() => Alert.alert('Reported', 'Thanks for telling us.'))
+          .catch(() => Alert.alert('Could not send the report', 'Try again in a moment.')) },
+      ]), 350)
+    },
+    onShowTurn: (turnId) => {
+      const found = loadedMessages.current.find((message) => message.turnId === turnId || message.id === turnId)
+      if (found) setTarget({ id: found.id })
+    },
+  }), [conversationId, reactions, replyCounts, router, workspaceId])
+  // Reading a thread clears its unread badge, here and on every other device.
+  const keepUnread = useRef(false)
+  const joined = Boolean(room?.participants.some((person) => person.principalId === room.currentPrincipalId && person.status === 'active'))
+  const newest = loaded?.messages.at(-1)
+  const readKey = joined && newest ? `${newest.id}:${newest.status ?? ''}` : null
+  useFocusEffect(useCallback(() => {
+    if (!readKey || keepUnread.current) return
+    void updateRoomParticipantState(conversationId, { markRead: true }).catch(() => undefined)
+  }, [conversationId, readKey]))
   // Agents of the thread's scope (your own in Personal, shared ones in Workspace) can be brought in by @mention.
   const threadMode = agent ? agentScope(agent) : undefined
   const { agents: scopeAgents } = useAgentDirectory(threadMode ? workspaceId : null, 0, threadMode)
@@ -350,46 +436,23 @@ function ConnectedAgentThread({
     }
   }, [room?.participants, scopeAgents])
   useEffect(() => {
-    if (!details) return
     let active = true
-    const stops: Array<() => void> = []
+    let stop: (() => void) | undefined
     try {
-      stops.push(
-        watchAgentComputers(
-          workspaceId,
-          (value) => {
-            if (active) setComputers(value)
-          },
-          () => {
-            if (active) setComputers(null)
-          },
-        ),
-      )
-      stops.push(
-        watchAgentFiles(
-          workspaceId,
-          conversationId,
-          (value) => {
-            if (active) setFiles(value)
-          },
-          () => {
-            if (active) setFiles(null)
-          },
-        ),
+      stop = watchAgentComputers(
+        workspaceId,
+        (value) => { if (active) setComputers(value) },
+        () => { if (active) setComputers(null) },
       )
     } catch {
-      void Promise.resolve().then(() => {
-        if (active) {
-          setComputers(null)
-          setFiles(null)
-        }
-      })
+      // Without the list there is no computer button; the thread itself still works.
     }
     return () => {
       active = false
-      stops.forEach((stop) => stop())
+      stop?.()
     }
-  }, [details, workspaceId, conversationId])
+  }, [workspaceId])
+  const computer = computers?.find((item) => item.ownerType === 'agent' && item.ownerId === agentId)
   const actions = useMemo<AgentActions>(
     () => ({
       approval: (request, approved) =>
@@ -506,80 +569,22 @@ function ConnectedAgentThread({
   const joinNotice = shared && room && !me
     ? `${starterName ? `${starterName} started this thread.` : 'Someone in the workspace started this thread.'} Reply to join it.`
     : undefined
-  const startedByOther = Boolean(thread?.startedBy)
+  const openPage = () => router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId } })
+  const openComputer = () => {
+    if (computer?.status === 'ready') setScreenOpen(true)
+    else router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId, section: 'computer' } })
+  }
   return (
     <View style={{ flex: 1, backgroundColor: theme.background, paddingBottom: insets.bottom }}>
       <ConversationHeader
         title={agent.name}
         subtitle={thread?.title && thread.title !== agent.name ? thread.title : undefined}
         avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={30} />}
-        onPressTitle={() => setDetails(true)}
+        onPressTitle={openPage}
       >
-        <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Thread options">
-          <Stack.Toolbar.MenuAction
-            icon="square.and.pencil"
-            disabled={busy}
-            onPress={() =>
-              void command(async () => {
-                const result = await openAgentThread(workspaceId, agentId, true)
-                if (result && getRequestWorkspaceId() === workspaceId)
-                  router.replace(`/dm/${result.conversationId}` as never)
-              })
-            }
-          >
-            New thread
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="list.bullet" onPress={() => setThreadsOpen(true)}>
-            Threads
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearching(true)}>
-            Search in thread
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="info.circle" onPress={() => setDetails(true)}>
-            Agent details
-          </Stack.Toolbar.MenuAction>
-          {shared && me ? (
-            <Stack.Toolbar.MenuAction
-              icon="rectangle.portrait.and.arrow.right"
-              disabled={busy}
-              onPress={() => void command(() => removeRoomParticipant(conversationId, me.principalId))}
-            >
-              Leave thread
-            </Stack.Toolbar.MenuAction>
-          ) : null}
-          <Stack.Toolbar.MenuAction
-            icon={thread?.archivedAt ? 'tray.and.arrow.up' : 'archivebox'}
-            hidden={startedByOther && !thread?.joined}
-            disabled={busy}
-            onPress={() =>
-              void command(
-                () => archiveAgentThread(workspaceId, agentId, conversationId, !thread?.archivedAt),
-                !thread?.archivedAt,
-              )
-            }
-          >
-            {thread?.archivedAt ? 'Unarchive thread' : 'Archive thread'}
-          </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction
-            icon="trash"
-            destructive
-            hidden={startedByOther}
-            disabled={busy}
-            onPress={() =>
-              Alert.alert('Delete thread?', 'This cannot be undone.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: () =>
-                    void command(() => removeAgentThread(workspaceId, agentId, conversationId), true),
-                },
-              ])
-            }
-          >
-            Delete thread
-          </Stack.Toolbar.MenuAction>
-        </Stack.Toolbar.Menu>
+        {computer ? (
+          <Stack.Toolbar.Button icon="desktopcomputer" accessibilityLabel={`${agent.name}’s computer`} onPress={openComputer} />
+        ) : null}
       </ConversationHeader>
       <AgentThreadView
         agent={agent}
@@ -603,11 +608,15 @@ function ConnectedAgentThread({
         people={people}
         currentPrincipalId={room?.currentPrincipalId}
         notice={joinNotice}
-        onSend={async (text, nonce, mentioned) => {
+        room={threadRoom}
+        attachments={attachments}
+        dictation={dictation}
+        draftRef={addToDraft}
+        onSend={async (message, nonce, mentioned) => {
           // Agents @mentioned from "Add to this thread" join it first, so they answer here.
           await Promise.all(mentioned.filter((item) => !item.inThread)
             .map((item) => addRoomParticipant(conversationId, item.principalId)))
-          await sendAgentMessage(workspaceId, conversationId, text, nonce, mentioned.map((item) => item.principalId))
+          await sendAgentMessage(workspaceId, conversationId, message, nonce, mentioned.map((item) => item.principalId))
         }}
         onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
         foldWork={uiSettings.collapseAgentWork !== false}
@@ -619,78 +628,7 @@ function ConnectedAgentThread({
         authorOf={searchAuthor}
         onOpenResult={(id) => void openMessage(id)}
       />
-      <AgentThreadsSheet
-        visible={threadsOpen}
-        agent={agent}
-        bundle={bundle}
-        activity={activity}
-        currentId={conversationId}
-        onClose={() => setThreadsOpen(false)}
-        onOpen={(id) => {
-          setThreadsOpen(false)
-          if (id !== conversationId) router.replace(`/dm/${id}` as never)
-        }}
-        onNewThread={() => {
-          setThreadsOpen(false)
-          void command(async () => {
-            const result = await openAgentThread(workspaceId, agentId, true)
-            if (result && getRequestWorkspaceId() === workspaceId)
-              router.replace(`/dm/${result.conversationId}` as never)
-          })
-        }}
-      />
-      <AgentProfileSheet
-        visible={details}
-        agent={agent}
-        computerError={computers === null}
-        computer={
-          computers?.find(
-            (computer) => computer.ownerType === 'agent' && computer.ownerId === agent.id,
-          ) ?? (computers === undefined ? undefined : null)
-        }
-        files={files}
-        archived={Boolean(thread?.archivedAt)}
-        threadCount={bundle?.threads.filter((item) => !item.archivedAt).length}
-        onThreads={() => {
-          setDetails(false)
-          setThreadsOpen(true)
-        }}
-        onClose={() => setDetails(false)}
-        onFile={(file) => {
-          setDetails(false)
-          router.push(
-            (file.kind === 'note'
-              ? `/note/${file._id}`
-              : file.kind === 'output'
-                ? `/(tabs)/files/output/${file._id}`
-                : `/(tabs)/files/file/${file._id}`) as never,
-          )
-        }}
-        onEdit={() => {
-          setDetails(false)
-          router.push(`/agent/${agentId}` as never)
-        }}
-        onWeb={() => {
-          void Linking.openURL(
-            `${AUTH_BASE_URL}/app/agents?agent=${encodeURIComponent(agentId)}&id=${encodeURIComponent(conversationId)}`,
-          ).catch(() => setError('Unable to open web.'))
-        }}
-        onNewThread={() => {
-          setDetails(false)
-          void command(async () => {
-            const result = await openAgentThread(workspaceId, agentId, true)
-            if (result && getRequestWorkspaceId() === workspaceId)
-              router.replace(`/dm/${result.conversationId}` as never)
-          })
-        }}
-        onArchive={() => {
-          setDetails(false)
-          void command(
-            () => archiveAgentThread(workspaceId, agentId, conversationId, !thread?.archivedAt),
-            !thread?.archivedAt,
-          )
-        }}
-      />
+      {screenOpen && computer ? <AgentComputerScreen computer={computer} theme={theme} onClose={() => setScreenOpen(false)} /> : null}
     </View>
   )
 }
@@ -770,13 +708,12 @@ function ConnectedAgentDirectory({
         workspaceId={workspaceId}
         theme={theme}
         dark={isDark}
-        onCreate={canCreate ? () => router.push('/agent-create') : undefined}
-        onThreads={workspaceId ? (agent) => {
-          hapticSelect()
-          setThreadsAgent(agent)
-        } : undefined}
-        onOpen={(agent) => {
-          if (workspaceId)
+        // The held row's sheet has to leave before another one can open.
+        onThreads={(agent) => { setTimeout(() => setThreadsAgent(agent), 350) }}
+        onProfile={(agent) => router.push({ pathname: '/agent/[id]', params: { id: agent.id } })}
+        onOpen={(agent, conversationId) => {
+          if (conversationId) router.push(`/dm/${conversationId}` as never)
+          else if (workspaceId)
             void openAgentThread(workspaceId, agent.id)
               .then((result) => {
                 if (result && getRequestWorkspaceId() === workspaceId)

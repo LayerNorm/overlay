@@ -14,16 +14,14 @@ import {
 } from '../../services/automationsService'
 import { useResourceScope } from '../knowledge/ResourceScreens'
 import {
-  AutomationDetail,
-  AutomationList,
   ResourcePage,
   ResourceState,
   RUN_TERMINAL,
 } from '../knowledge/ResourceViews'
+import { AutomationDetail, AutomationList } from './AutomationViews'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
 import { AutomationRunSheet } from './AutomationRunSheet'
-import { formatSchedule } from '../../lib/automationSchedule'
 import { useMode } from '../../contexts/ModeContext'
 import { moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
@@ -91,9 +89,10 @@ export function AutomationBrowserScreen() {
     <>
       <ResourcePage
         theme={theme}
-        title="Automations"
+        title={id ? detail.data?.name || detail.data?.title || '' : 'Automations'}
+        // Opened from somewhere else, such as an agent: the system back button returns there.
         onBack={
-          id
+          id && selection
             ? () => {
                 setSelection({ scope: workspaceId, id: null })
                 setError(null)
@@ -109,7 +108,6 @@ export function AutomationBrowserScreen() {
                 item={detail.data}
                 runs={runs.data ?? []}
                 step={steps.data?.at(-1)?.stepName}
-                schedule={formatSchedule(detail.data.schedule)}
                 busy={busy}
                 onRun={() => {
                   void action(async () => {
@@ -134,7 +132,6 @@ export function AutomationBrowserScreen() {
                 onToggle={() => {
                   void action(() => setAutomationEnabled(id, detail.data?.enabled === false))
                 }}
-                onEdit={() => router.push({ pathname: '/automation-edit', params: { id } })}
                 onOpenRun={(run) => setSelectedRun(run._id)}
               />
               {runs.error || steps.error ? (
@@ -161,7 +158,6 @@ export function AutomationBrowserScreen() {
           )
         ) : items.data ? (
           <AutomationList
-            theme={theme}
             items={items.data}
             onOpen={(item) => {
               setSelection({ scope: workspaceId, id: item._id })
@@ -220,7 +216,9 @@ export function AutomationBrowserScreen() {
                     run: () =>
                       void action(async () => {
                         await deleteAutomation(id)
-                        if (getRequestWorkspaceId() === workspaceId) setSelection({ scope: workspaceId, id: null })
+                        if (getRequestWorkspaceId() !== workspaceId) return
+                        if (selection) setSelection({ scope: workspaceId, id: null })
+                        else router.back()
                       }),
                   })
                 }
@@ -243,9 +241,11 @@ export function AutomationBrowserScreen() {
             : null
         }
         onClose={() => setSelectedRun(null)}
-        onOpenChat={(conversationId) =>
-          router.push({ pathname: '/chat/[id]', params: { id: conversationId } })
-        }
+        onOpenChat={(conversationId) => {
+          setSelectedRun(null)
+          // An agent's automation reports in one of that agent's threads.
+          router.push({ pathname: detail.data?.agentId ? '/dm/[id]' : '/chat/[id]', params: { id: conversationId } })
+        }}
         onChanged={() => {}}
       />
     </>
