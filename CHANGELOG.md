@@ -4,6 +4,10 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The card for things waiting on you can be closed. It flies to Work in the sidebar, and a "waiting" button on the Work page brings it back.
+- An automation an agent drafts appears as a card in the thread: change its name, schedule, agent or instructions there, create it, then turn it on or off, run it or open it from the same card. The old card opened a separate dialog and did nothing once created.
+- Replies feel smoother everywhere: steps draw a check when they finish and say what was done, plans fill in as they go, long step lists fold before the answer, and text and syncing threads fade in. Replies also stop short of the right edge so lines are easier to read.
+- The app opens straight from the Overlay wordmark, with no loading dots after it, and the sidebar slides between pages and between Workspace and Personal.
 - Buying a plan on iPhone no longer hangs: the app confirms as soon as Apple does, and a cheaper plan says which day it starts. If your Apple Account already pays for another workspace, the app says which one before you pay, because Apple allows only one Overlay plan per Apple Account.
 - New chats on iPhone work in workspaces without the Teams plan. They were started in Workspace mode, which needs Teams, so every message failed; that mode is now hidden there, as on the web. A chat that needs a plan says so, with a See plans button.
 - When a sign-in expires, the iPhone app returns to the sign-in screen instead of getting stuck on "Unable to open your workspace", and being offline no longer signs you out.

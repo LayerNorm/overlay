@@ -54,8 +54,8 @@ export function MemoryToolBlock({
   const isError = block.state === 'output-error' || block.state === 'output-denied'
   const running = !isDone && !isError
   const contents = extractMemoryContents(block.name, block.toolInput)
-  const baseLabel = getDescriptiveToolLabel(block.name, block.toolInput)
-  const label = contents.length > 1 ? `Saving ${contents.length} memories` : baseLabel
+  const baseLabel = getDescriptiveToolLabel(block.name, block.toolInput, isDone ? 'complete' : 'running')
+  const label = contents.length > 1 ? `${isDone ? 'Saved' : 'Saving'} ${contents.length} memories` : baseLabel
   const [userExpanded, setUserExpanded] = useState(false)
 
   if (isError) {

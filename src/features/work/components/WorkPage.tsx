@@ -125,7 +125,7 @@ function WaitingButton() {
   const { count, away, reopen } = useNeedsYouStatus()
   if (!away || count === 0) return null
   return (
-    <Button variant="ghost" type="button" aria-label={`Show ${count} waiting`} onClick={reopen} className="needs-you-return h-[38px] gap-2 rounded-full px-3.5 text-[13px] font-medium">
+    <Button variant="ghost" type="button" aria-label={`Show ${count} waiting`} onClick={reopen} className="floating-glass h-[38px] gap-2 rounded-full px-3.5 text-[13px] font-medium">
       <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />{count}<span className="-ml-1 max-md:hidden">waiting</span>
     </Button>
   )

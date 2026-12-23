@@ -45,3 +45,11 @@ test('a connected agent’s terminal, file edits, and plan are named for what th
   assert.equal(getDescriptiveToolLabel('remote_diff', {}), 'File changes')
   assert.equal(getDescriptiveToolLabel('remote_plan', {}), 'Plan')
 })
+
+test('a finished step says what it did', () => {
+  assert.equal(getDescriptiveToolLabel('search_knowledge', {}, 'complete'), 'Searched your knowledge')
+  assert.equal(getDescriptiveToolLabel('web_search', { query: 'x' }, 'complete'), 'Searched the web')
+  assert.equal(getDescriptiveToolLabel('read_file', {}, 'complete'), 'Read a file')
+  assert.equal(getDescriptiveToolLabel('read_file', {}, 'error'), 'Reading a file')
+  assert.equal(getDescriptiveToolLabel('remote_action', { title: 'Running tests' }, 'complete'), 'Running tests')
+})
