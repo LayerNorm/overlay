@@ -3,6 +3,7 @@
 User-visible and operational changes that reach `main`. Add one or two plain sentences under **Unreleased** in the same change; details belong in the PR. Older entries move to `internal/changelog/` each month.
 
 ## Unreleased
+- Updated the Teams messaging dependency to a patched WebSocket release.
 
 - Added a Microsoft Teams pilot for configured workspaces. Linked members can ask Overlay in Teams, respond to approvals and continue conversations on the web.
 - The sign-in buttons on iPad keep a comfortable width instead of stretching across the screen. From the next build.

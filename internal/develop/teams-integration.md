@@ -1,6 +1,8 @@
 # Microsoft Teams pilot
 
 One Microsoft tenant and one Overlay workspace per deployment. No self-service tenant installation. Register a single-tenant Microsoft Entra application and Azure Bot, enable its Teams channel and set its messaging endpoint to the app origin plus `/api/v1/integrations/teams/events`. On the web server only, provide the app ID (`TEAMS_APP_ID`), client secret value (`TEAMS_APP_PASSWORD`), directory ID (`TEAMS_APP_TENANT_ID`) and the destination Overlay workspace ID (`TEAMS_WORKSPACE_ID`). A missing setting disables delivery. Do not reuse a production registration for preview QA.
+For preview QA, confirm the endpoint reaches the bot handler rather than redirecting to Vercel login. Browser sign-in alone cannot authorize Microsoft callbacks. Keep deployment protection enabled and use only an approved test ingress.
+
 
 Replace both `REPLACE_APP_ID` values in `teams/manifest.template.json` with that application ID. Package as `manifest.json` alongside approved 192px color and 32px transparent outline PNGs named as in the manifest at the zip root. Validate in Teams Developer Portal, then have a tenant admin upload and install for personal and team scopes. No Graph history permissions needed. Public Microsoft cloud only.
 
