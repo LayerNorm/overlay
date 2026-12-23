@@ -38,6 +38,7 @@ Module._load = function loadAiServiceMocks(request, parent, isMain) {
   if (parent?.filename === aiServicePath) {
     if (request === './appApi') {
       return {
+        OverlayApiError: class OverlayApiError extends Error {},
         appRequest: async () => ({ ok: true, json: async () => ({}) }),
         appXhrStreamSse,
         getRequestWorkspaceId: () => 'workspace-a',

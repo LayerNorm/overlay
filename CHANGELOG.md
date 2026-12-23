@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Buying a plan on iPhone no longer hangs: the app confirms as soon as Apple does, and a cheaper plan says which day it starts. If your Apple Account already pays for another workspace, the app says which one before you pay, because Apple allows only one Overlay plan per Apple Account.
+- New chats on iPhone work in workspaces without the Teams plan. They were started in Workspace mode, which needs Teams, so every message failed; that mode is now hidden there, as on the web. A chat that needs a plan says so, with a See plans button.
+- When a sign-in expires, the iPhone app returns to the sign-in screen instead of getting stuck on "Unable to open your workspace", and being offline no longer signs you out.
 - Agents that start at the same moment on one connected subscription no longer fail while its sign-in is being renewed: they wait for the renewal and carry on. A sign-in problem is also no longer reported as a message or attachment the model couldn't accept.
 - Switching models in the middle of a chat keeps the whole conversation, on web and phone. Before, the new model couldn't see other models' replies, so it answered your earlier questions again.
 - The model list no longer offers models that can't answer in a chat (Batch versions, Grok Multi-Agent and models without tool support). Picking one always ended in "Response unavailable", an error like the one App Review reported.

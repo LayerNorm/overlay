@@ -3,7 +3,8 @@ import {
   loadAuthSession,
   saveRefreshedAuthSession,
   refreshAuthSession,
-  clearAuthSession,
+  endRejectedSession,
+  isSessionRejected,
   type AuthSession,
 } from './authService'
 
@@ -105,18 +106,19 @@ function createUrl(
 // 5 min early avoids racing against the clock during long API calls.
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
 
-async function recoverRefreshFailure(session: AuthSession): Promise<AuthSession> {
+async function recoverRefreshFailure(session: AuthSession, error: unknown): Promise<AuthSession> {
   const current = await loadAuthSession()
   if (!current || current.user.id !== session.user.id) throw new Error('Session changed. Please sign in again.')
   if (current.refreshToken !== session.refreshToken || current.accessToken !== session.accessToken) return current
-  await clearAuthSession()
+  if (!isSessionRejected(error)) throw error
+  await endRejectedSession(session)
   throw new Error('Session expired. Please sign in again.')
 }
 
 /**
  * Return a session with a still-valid access token, refreshing it proactively
- * if it has expired (or is about to expire). If refresh fails, the stored
- * session is cleared and an error is thrown so callers can redirect to sign-in.
+ * if it has expired (or is about to expire). If the server refuses the refresh,
+ * the stored session ends and the app returns to sign-in.
  */
 async function getValidSession(): Promise<AuthSession | null> {
   const session = await loadAuthSession()
@@ -137,7 +139,7 @@ async function getValidSession(): Promise<AuthSession | null> {
       return refreshed
     } catch (error) {
       console.error('[appApi] getValidSession: refresh failed for legacy session', error)
-      return recoverRefreshFailure(session)
+      return recoverRefreshFailure(session, error)
     }
   }
 
@@ -159,7 +161,7 @@ async function getValidSession(): Promise<AuthSession | null> {
     return refreshed
   } catch (error) {
     console.error('[appApi] getValidSession: refresh failed', error)
-    return recoverRefreshFailure(session)
+    return recoverRefreshFailure(session, error)
   }
 }
 
@@ -179,7 +181,8 @@ async function fetchWithSessionRetry(send: (session: AuthSession | null) => Prom
     try {
       const refreshed = await refreshAuthSession(current)
       await saveRefreshedAuthSession(refreshed, current)
-    } catch {
+    } catch (error) {
+      if (isSessionRejected(error)) await endRejectedSession(current)
       return response
     }
   }
@@ -311,7 +314,10 @@ export async function appList<T>(path: string, options: AppRequestOptions = {}):
 }
 
 async function toOverlayApiError(response: Response): Promise<OverlayApiError> {
-  const text = await response.text().catch(() => '')
+  return apiErrorFrom(response.status, await response.text().catch(() => ''))
+}
+
+function apiErrorFrom(status: number, text: string): OverlayApiError {
   let payload: { error?: unknown; message?: unknown; code?: unknown } | null = null
   try {
     payload = text ? JSON.parse(text) as { error?: unknown; message?: unknown; code?: unknown } : null
@@ -323,20 +329,20 @@ async function toOverlayApiError(response: Response): Promise<OverlayApiError> {
   const raw = String(payload?.message || payload?.error || text || '').trim()
   const lower = raw.toLowerCase()
   let message: string
-  if (response.status === 401) {
+  if (status === 401) {
     message = 'Session expired. Please sign in again.'
-  } else if (response.status === 403 && (lower.includes('storage') || lower.includes('quota'))) {
+  } else if (status === 403 && (lower.includes('storage') || lower.includes('quota'))) {
     message = 'Not enough Overlay storage remaining.'
-  } else if (response.status === 403 && (lower.includes('paid plan') || lower.includes('upgrade'))) {
+  } else if (status === 403 && (lower.includes('paid plan') || lower.includes('upgrade'))) {
     message = 'This needs a paid plan. Choose one in Settings → Billing.'
-  } else if (response.status === 402 || lower.includes('budget') || lower.includes('credits')) {
+  } else if (status === 402 || lower.includes('budget') || lower.includes('credits')) {
     message = 'This workspace is out of credit. Choose or change its plan in Settings → Billing.'
-  } else if (response.status >= 500) {
+  } else if (status >= 500) {
     message = raw || 'Overlay backend is temporarily unavailable.'
   } else {
-    message = raw || `Request failed with status ${response.status}`
+    message = raw || `Request failed with status ${status}`
   }
-  return new OverlayApiError(message, response.status, code)
+  return new OverlayApiError(message, status, code)
 }
 
 export async function readJsonSseStream<T>(
@@ -450,7 +456,7 @@ function xhrRawStream(
     signal?.removeEventListener('abort', abort)
     if (xhr.status < 200 || xhr.status >= 300) {
       finished = true
-      push({ error: new Error(`HTTP ${xhr.status}: ${xhr.statusText || 'Request failed'} — ${xhr.responseText.slice(0, 200)}`) })
+      push({ error: apiErrorFrom(xhr.status, xhr.responseText) })
       push(null)
       return
     }

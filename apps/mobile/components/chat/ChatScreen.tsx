@@ -392,6 +392,8 @@ function ChatScreenOwner({
   }, [activeWorkspace?.name, activeWorkspaceId, openPlans])
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocument[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  /** The error a plan would fix, shown with a See plans button. */
+  const [planError, setPlanError] = useState<string | null>(null)
 
   // ── Phase 2 composer state ────────────────────────────────────────────────
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
@@ -1930,6 +1932,7 @@ function ChatScreenOwner({
     // POST /conversations with the draft id as clientId; on failure the act
     // body still carries `conversationClientId` so the turn creates it lazily.
     let failed = false
+    let refusal: { reason?: string; needsPlan?: boolean } = {}
     scrollToBottom()
 
     try {
@@ -1983,7 +1986,7 @@ function ChatScreenOwner({
         const scopedChunk = chunk.type === 'error'
           ? { ...chunk, content: userSafeTransportError(new Error(chunk.content), 'Could not send. Please try again.') }
           : chunk
-        if (scopedChunk.type === 'error') failed = true
+        if (chunk.type === 'error') { failed = true; refusal = chunk }
         setMessages((current) => applyStreamChunk(current, assistantId, sentModel, scopedChunk))
       }
       if (!operation.isCurrent() || pendingTurn.current?.turnId !== assistantId) return
@@ -1996,7 +1999,8 @@ function ChatScreenOwner({
           setMentions(sentMentions)
           setReplyContext(sentReply)
         }
-        setAttachmentError('Could not send. Your draft is ready to retry.')
+        setAttachmentError(refusal.reason ?? 'Could not send. Your draft is ready to retry.')
+        setPlanError(refusal.needsPlan ? refusal.reason ?? null : null)
         return
       }
       pendingTurn.current = null
@@ -2444,6 +2448,9 @@ function ChatScreenOwner({
               pendingDocuments={pendingDocuments}
               onRemoveDocument={(clientId) => { composerRevisionRef.current += 1; setPendingDocuments((prev) => prev.filter((d) => d.clientId !== clientId)) }}
               attachmentError={attachmentError}
+              attachmentErrorAction={attachmentError && attachmentError === planError
+                ? { label: 'See plans', onPress: () => openPlans(activeWorkspaceId, activeWorkspace?.name) }
+                : null}
               mentions={mentions}
               onAddMention={(item) => { composerRevisionRef.current += 1; setMentions((current) => [...current, item]) }}
               onRemoveMention={(item) =>

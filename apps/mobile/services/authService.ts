@@ -161,6 +161,26 @@ export function saveRefreshedAuthSessionIfCurrent(session: AuthSession, previous
   })
 }
 
+const sessionEndedListeners = new Set<() => void>()
+
+/** Runs when the server has ended the saved sign-in, wherever that was found out, so the app can ask for a new one. */
+export function subscribeSessionEnded(listener: () => void): () => void {
+  sessionEndedListeners.add(listener)
+  return () => { sessionEndedListeners.delete(listener) }
+}
+
+/** The sign-in server refused this session. Being offline or a busy server is not that, and never signs anyone out. */
+export function isSessionRejected(error: unknown): boolean {
+  return error instanceof Error && /invalid|expired/i.test(error.message)
+}
+
+/** Forgets a session the server has ended, unless a newer one was saved meanwhile. */
+export async function endRejectedSession(expected: AuthSession): Promise<boolean> {
+  const ended = await clearAuthSessionIfCurrent(expected)
+  if (ended) for (const listener of sessionEndedListeners) listener()
+  return ended
+}
+
 export function clearAuthSessionIfCurrent(expected: AuthSession): Promise<boolean> {
   return serializeSessionWrite(async () => {
     const current = await loadAuthSession()

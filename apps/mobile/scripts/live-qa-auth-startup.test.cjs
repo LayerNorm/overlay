@@ -23,7 +23,9 @@ function http(statuses, options = {}) {
     './appConfig': { AUTH_BASE_URL: 'https://example.test' },
     './authService': {
       loadAuthSession: async () => stored,
-      refreshAuthSession: async () => { refreshes++; if (options.failRefresh) throw new Error('Unavailable'); options.onRefresh?.(service); return session('new') },
+      isSessionRejected: error => /invalid|expired/i.test(error.message),
+      endRejectedSession: async () => { stored = null; return true },
+      refreshAuthSession: async () => { refreshes++; if (options.failRefresh) throw new Error(options.failRefresh === 'rejected' ? 'Invalid or expired refresh token' : 'Unavailable'); options.onRefresh?.(service); return session('new') },
       saveRefreshedAuthSession: async (next, previous) => { if (stored?.user.id !== previous.user.id) throw new Error('Session changed'); stored = next },
       clearAuthSession: async () => { stored = null },
     },
@@ -270,6 +272,15 @@ test('missing sessions, failed refresh and account changes retain the original e
     assert.equal((await state.service.appFetch('/api/v1/bootstrap')).status, 401)
     assert.equal(state.calls.length, 1)
   }
+})
+
+test('a sign-in the server has ended is forgotten, so the app returns to sign-in; a busy server never signs anyone out', async () => {
+  const rejected = http([401], { failRefresh: 'rejected' })
+  await rejected.service.appFetch('/api/v1/bootstrap')
+  assert.equal(rejected.stored(), null)
+  const busy = http([401], { failRefresh: true })
+  await busy.service.appFetch('/api/v1/bootstrap')
+  assert.equal(busy.stored().accessToken, 'old')
 })
 
 test('a token rotated by another request is reused without refreshing twice', async () => {

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { appRequest, appXhrStreamSse, getRequestWorkspaceId } from './appApi'
+import { appRequest, appXhrStreamSse, getRequestWorkspaceId, OverlayApiError } from './appApi'
 import type { ChatModel } from './chatTypes'
 import { AUTH_BASE_URL } from './appConfig'
 import { getAppBootstrap } from './bootstrapService'
@@ -50,6 +50,9 @@ export interface StreamChunk {
     | 'error'
     | 'done'
   content: string
+  /** On an error: what to tell the person, when they can act on it. */
+  reason?: string
+  needsPlan?: boolean
   id?: string
   toolCallId?: string
   toolName?: string
@@ -312,7 +315,9 @@ export async function* chatStream(
     yield { type: 'done', content: '' }
   } catch (error) {
     console.error('[aiService] act failed')
-    yield { type: 'error', content: getChatErrorMessage(error) }
+    // Only refusals the person can act on are explained; anything else stays a plain "try again".
+    const refusal = error instanceof OverlayApiError && [402, 403, 429].includes(error.status) ? error : null
+    yield { type: 'error', content: getChatErrorMessage(error), reason: refusal?.message, needsPlan: refusal?.isBudgetExceeded }
   }
 }
 

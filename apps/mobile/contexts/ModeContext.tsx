@@ -5,7 +5,9 @@ import { DEFAULT_PANEL_SCOPE, parsePanelScope } from '../../../src/shared/worksp
 import { useWorkspace } from './WorkspaceContext'
 import { useNativeDataReady } from './ConvexAuthProvider'
 import { api, mutateConvex } from '../services/convexClient'
-import { setCurrentMode } from '../services/modeState'
+import { setCurrentMode, setWorkspaceModeAvailable } from '../services/modeState'
+import { useLiveResource } from '../hooks/useLiveResource'
+import { tierHasWorkspaceScope } from '../../../src/shared/billing/billing-pricing'
 
 /**
  * Workspace or Personal: one switch for the whole app, as on the web
@@ -17,9 +19,11 @@ export type AppMode = 'personal' | 'workspace'
 type ModeContextValue = {
   mode: AppMode
   setMode: (mode: AppMode) => void
+  /** Workspace mode needs the Teams plan, so without it there is nothing to switch and the control is hidden. */
+  canSwitch: boolean
 }
 
-const ModeContext = createContext<ModeContextValue>({ mode: DEFAULT_PANEL_SCOPE, setMode: () => undefined })
+const ModeContext = createContext<ModeContextValue>({ mode: DEFAULT_PANEL_SCOPE, setMode: () => undefined, canSwitch: true })
 
 const chiefsEnsured = new Set<string>()
 
@@ -54,12 +58,21 @@ export function ModeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [activeWorkspaceId])
 
-  const mode = state.workspaceId === activeWorkspaceId ? state.mode : DEFAULT_PANEL_SCOPE
+  const ready = useNativeDataReady()
+  const tier = useLiveResource(
+    api.billing.planTier.forWorkspace,
+    ready && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
+    activeWorkspaceId,
+  ).data
+  // The remembered choice is kept for when the workspace moves to Teams.
+  const canSwitch = tier == null || tierHasWorkspaceScope(tier)
+  const remembered = state.workspaceId === activeWorkspaceId ? state.mode : DEFAULT_PANEL_SCOPE
+  const mode: AppMode = canSwitch ? remembered : 'personal'
   setCurrentMode(mode)
+  setWorkspaceModeAvailable(tier == null ? null : canSwitch)
 
   // Every member gets the workspace's Overlay agent and their own personal chief as soon as the workspace opens,
   // once the backend has accepted the sign-in (as on the web).
-  const ready = useNativeDataReady()
   useEffect(() => {
     if (!activeWorkspaceId || !ready) return
     const key = `${activeWorkspaceId}:personal`
@@ -80,7 +93,7 @@ export function ModeProvider({ children }: { children: React.ReactNode }) {
     [activeWorkspaceId],
   )
 
-  const value = useMemo(() => ({ mode, setMode }), [mode, setMode])
+  const value = useMemo(() => ({ mode, setMode, canSwitch }), [canSwitch, mode, setMode])
   return <ModeContext value={value}>{children}</ModeContext>
 }
 

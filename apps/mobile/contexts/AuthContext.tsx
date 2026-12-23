@@ -21,6 +21,7 @@ import {
   saveAuthSession,
   saveNativeAuthSession,
   saveRefreshedAuthSessionIfCurrent,
+  subscribeSessionEnded,
 } from '../services/authService'
 import { clearBootstrapCache } from '../services/bootstrapService'
 import { unregisterPushRegistration } from '../services/pushRegistrationService'
@@ -72,6 +73,13 @@ export function AuthProvider({
     sessionRef.current = null
     setSession(null)
   }, [])
+
+  // A request can find out that the server ended the sign-in; go to the sign-in screen instead of a dead end.
+  useEffect(() => subscribeSessionEnded(() => {
+    authGenerationRef.current += 1
+    applySignedOutState()
+    setAuthError('Your sign-in expired. Please sign in again.')
+  }), [applySignedOutState])
 
   const hydrateSession = useCallback(async (nextSession: AuthSession) => {
     sessionRef.current = nextSession
