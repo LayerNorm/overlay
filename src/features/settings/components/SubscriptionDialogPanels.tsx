@@ -1,10 +1,12 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { ArrowUpRight, Check, Copy, Loader2, LockKeyhole, UserRound, UsersRound } from 'lucide-react'
 import { Button, Input } from '@overlay/ui/primitives'
 import { ProviderLogo } from '@overlay/ui/ai'
 import type { ByokConnectionRow } from '@/shared/ai/gateway/byok-model-conversion'
 import { safeHttpUrl } from '@/shared/security/safe-url'
+import { callbackAddress, CallbackAddressGuide, callbackProblem } from './CallbackAddressGuide'
 import { subscriptionLogo, type SubscriptionScope } from './subscription-connection-client'
 import type { useSubscriptionConnection } from './use-subscription-connection'
 
@@ -70,20 +72,57 @@ export function AuthorizationPanel({
   onCompleteCallback(): void
 }) {
   const url = safeHttpUrl(authorization.url)
+  const name = providerLabel ?? 'your provider'
+  const open = url && !flow.stopped ? <Button asChild variant="secondary" className="w-full"><a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open {providerLabel ?? 'provider'}<ArrowUpRight size={14} /></a></Button> : null
+  if (authorization.callbackRequired) return flow.stopped ? null : <CallbackSteps name={name} open={open} address={callbackAddress(authorization.url)}
+    value={callbackUrl} busy={flow.busy} onChange={onCallbackUrlChange} onComplete={onCompleteCallback} />
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">Sign in with your provider to connect your account.</p>
     {authorization.userCode ? <div className="flex items-center justify-between rounded-lg border border-(--border) px-4 py-3">
       <div><p className="text-xs text-muted-foreground">Enter this code</p><p className="mt-1 font-mono text-lg tracking-widest">{authorization.userCode}</p></div>
       <Button variant="ghost" size="icon-sm" aria-label={copied ? 'Code copied' : 'Copy sign-in code'} onClick={onCopyCode}>{copied ? <Check size={15} /> : <Copy size={15} />}</Button>
     </div> : null}
-    {url && !flow.stopped ? <Button asChild variant="secondary" className="w-full"><a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open {providerLabel ?? 'provider'}<ArrowUpRight size={14} /></a></Button> : null}
-    {authorization.callbackRequired && !flow.stopped ? <div className="space-y-2">
-      <label htmlFor="subscription-callback" className="text-xs text-muted-foreground">After sign-in, paste the final callback URL here.</label>
-      <Input id="subscription-callback" type="password" autoComplete="off" value={callbackUrl} maxLength={8192} onChange={(event) => onCallbackUrlChange(event.target.value)} placeholder="Callback URL" />
-      <Button size="sm" disabled={!callbackUrl.trim() || flow.busy} onClick={onCompleteCallback}>Complete sign-in</Button>
-    </div> : null}
+    {open}
     {!flow.stopped ? <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><Loader2 size={13} className="animate-spin" />Waiting for sign-in. This updates automatically.</p> : null}
   </div>
+}
+
+/** Claude and Devin finish on an address only the person's own browser can see, so they copy it back here. */
+function CallbackSteps({ name, open, address, value, busy, onChange, onComplete }: {
+  name: string
+  open: ReactNode
+  address: string | null
+  value: string
+  busy: boolean
+  onChange(value: string): void
+  onComplete(): void
+}) {
+  const problem = value.trim() ? callbackProblem(value, address) : null
+  const ready = Boolean(value.trim()) && !problem && !busy
+  return <ol className="space-y-5">
+    <CallbackStep number={1} title={`Open ${name} and approve`}>{open}</CallbackStep>
+    <CallbackStep number={2} title="Copy the address of the page you land on" detail={`The page won’t load, and that’s expected.${address ? ` Its address starts with ${address.split('/')[0]}.` : ''}`}>
+      <CallbackAddressGuide address={address ?? 'localhost/callback'} />
+    </CallbackStep>
+    <CallbackStep number={3} title="Paste it here">
+      <div className="flex gap-2">
+        <Input id="subscription-callback" aria-label="Address from your browser" aria-invalid={Boolean(problem)} autoComplete="off" spellCheck={false} value={value} maxLength={8192}
+          placeholder={`http://${address ?? 'localhost'}?code=…`} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && ready) onComplete() }} />
+        <Button variant="primary" disabled={!ready} onClick={onComplete}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Connect</Button>
+      </div>
+      {problem ? <p role="alert" className="text-xs text-destructive">{problem}</p> : null}
+    </CallbackStep>
+  </ol>
+}
+
+function CallbackStep({ number, title, detail, children }: { number: number; title: string; detail?: string; children: ReactNode }) {
+  return <li className="grid grid-cols-[20px_minmax(0,1fr)] gap-2.5">
+    <span aria-hidden className="grid size-5 place-items-center rounded-full bg-(--surface-subtle) text-[11px] font-medium text-muted-foreground">{number}</span>
+    <div className="space-y-2">
+      <div><p className="text-sm font-medium">{title}</p>{detail ? <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p> : null}</div>
+      {children}
+    </div>
+  </li>
 }
 
 export function ProviderChoicePanel({

@@ -13,7 +13,6 @@ import {
   preparedOnboardingReply,
   onboardingProfileSteps,
   type OnboardingAction,
-  type OnboardingPrefill,
   type OnboardingProfile,
   type OnboardingReply,
   type OnboardingSession,
@@ -53,7 +52,7 @@ export type OnboardingServiceDependencies = {
   effects: OnboardingEffects
   reply?: OnboardingReplyFactory
   createRunId?: () => string
-  /** The flow new sessions use; saved sessions keep theirs. Defaults to flow 4. Overlay Desktop's prefilled start always uses flow 4. */
+  /** The flow new sessions use; saved sessions keep theirs. Defaults to flow 4. */
   flowVersion?: 3 | 4 | 5
 }
 export type OnboardingSessionResponse = { completed: boolean; session: OnboardingSession | null }
@@ -72,7 +71,7 @@ function taskFlow(session: Pick<OnboardingSession, 'flowVersion'>) {
 
 /** Where a session goes once its profile questions are answered. */
 function stepAfterProfile(session: Pick<OnboardingSession, 'flowVersion' | 'member'>): OnboardingStep {
-  if (session.flowVersion === 5) return 'connections'
+  if (session.flowVersion === 5) return 'memories'
   if (session.flowVersion === 4) return 'task'
   return session.member ? 'connections' : 'employees'
 }
@@ -114,7 +113,7 @@ export class ConversationalOnboardingService {
     return { completed: false, session: state.session }
   }
 
-  async start(userId: string, workspaceId: string, options: { member?: boolean; prefill?: OnboardingPrefill } = {}): Promise<OnboardingSessionResponse> {
+  async start(userId: string, workspaceId: string, options: { member?: boolean } = {}): Promise<OnboardingSessionResponse> {
     const record = await this.deps.repository.get(userId)
     if (!record) throw new OnboardingServiceError('Onboarding state is unavailable', 500, 'state_unavailable')
     if (record.hasSeenOnboarding) return { completed: true, session: null }
@@ -130,19 +129,12 @@ export class ConversationalOnboardingService {
     if (!overlay) throw new OnboardingServiceError('Overlay agent is unavailable', 409, 'overlay_agent_unavailable')
     const thread = await this.deps.effects.agents.resolveMainThread({ actorUserId: userId, workspaceId, agentId: overlay.id })
     const workspaceContext = await this.deps.effects.workspaces.getOnboardingContext({ actorUserId: userId, workspaceId })
-    const configured = this.deps.flowVersion ?? 4
-    const flow = options.prefill && configured === 5 ? 4 : configured
+    const flow = this.deps.flowVersion ?? 4
     const intro = workspaceContext.invited
       ? `Welcome to ${workspaceContext.workspaceName}. ${workspaceContext.inviterName ? `${workspaceContext.inviterName} invited you to work here with Overlay.` : "I'll help you get set up here with Overlay."}`
       : flow === 5 ? ONBOARDING_INTRO_V5 : flow === 4 ? ONBOARDING_INTRO_V4 : ONBOARDING_INTRO
-    // Overlay Desktop's setup may already have asked the first questions; the conversation continues after them.
-    // After that setup the chat opens on the work itself, not on how the person heard about Overlay.
-    const prefill = options.prefill
-    const profile: OnboardingProfile = prefill
-      ? { name: prefill.name, about: prefill.about, daily: '', ...(prefill.team ? { team: prefill.team } : {}) }
-      : { name: '', about: '', daily: '' }
-    const firstStep = onboardingProfileSteps({ flowVersion: flow, member: options.member ?? false })
-      .find((candidate) => !(prefill && candidate === 'heard') && !profile[onboardingProfileKey(candidate)]) ?? (flow >= 4 ? 'task' : 'daily')
+    const profile: OnboardingProfile = { name: '', about: '', daily: '' }
+    const firstStep = onboardingProfileSteps({ flowVersion: flow, member: options.member ?? false })[0]!
     const reply = await this.makeReply(firstStep, profile, false, { flowVersion: flow })
     const runId = this.deps.createRunId?.() ?? randomUUID()
     if (!OnboardingRunIdSchema.safeParse(runId).success) throw new OnboardingServiceError('Onboarding run is invalid', 500, 'run_invalid')
@@ -237,7 +229,7 @@ export class ConversationalOnboardingService {
     }
     const steps = onboardingProfileSteps(current)
     let nextIndex = steps.indexOf(current.step) + 1
-    // Overlay Desktop's setup may already have answered later questions; flow 4 asks only what's missing.
+    // An older session may already hold a later answer; it isn't asked again.
     const answered = (next: OnboardingStep) => taskFlow(current)
       ? Boolean(profile[onboardingProfileKey(next)])
       : (next === 'team' && Boolean(profile.team)) || (next === 'website' && Boolean(profile.website))
@@ -338,7 +330,7 @@ export class ConversationalOnboardingService {
 
   private stepAfter(current: OnboardingSession): OnboardingStep {
     const solo = /^(just me|solo|on my own|by myself)[.!]?$/i.test(current.profile.team?.trim() ?? '')
-    if (current.flowVersion === 5) return current.step === 'connections' ? 'tour' : 'task'
+    if (current.flowVersion === 5) return current.step === 'memories' ? 'connections' : current.step === 'connections' ? 'tour' : 'task'
     if (current.step === 'employees') return 'connections'
     if (current.step === 'connections') return current.flowVersion === 2 ? 'external' : 'memories'
     if (current.step === 'external') return 'memories'

@@ -22,8 +22,6 @@ import { OnboardingHandoff } from "@/components/providers/OnboardingHandoff";
 import { agentThreadHref } from "@/components/layout/sidebar-nav";
 import { AppBootLoader, BootCover } from "@/components/layout/AppBootLoader";
 import { OnboardingIntro } from "./OnboardingIntro";
-import { resumesDesktopTeam } from "./desktop/desktop-setup-state";
-import { DesktopOnboarding } from "./desktop/DesktopOnboarding";
 import { requestOnboarding, skipOnboarding } from "./onboarding-client";
 import styles from "./onboarding.module.css";
 import { trackOnboarding } from "./onboarding-analytics";
@@ -74,8 +72,7 @@ function AuthenticatedOnboardingShell({
 }: ShellProps & { workspaceId: string }) {
   const router = useRouter();
   const billingSummary = useLiveWorkspaceBilling(workspaceId);
-  const { activeWorkspace, workspaces } = useWorkspace();
-  const personalId = workspaces.find((item) => item.kind === "personal")?.id ?? workspaceId;
+  const { activeWorkspace } = useWorkspace();
   const buildWorkspaceHref = useWorkspaceHref();
   const pathname = usePathname();
   const [result, setResult] = useState<OnboardingSessionResponse | null>(null);
@@ -85,18 +82,14 @@ function AuthenticatedOnboardingShell({
   const [intro, setIntro] = useState(false);
   const [active, setActive] = useState(false);
   const [handoff, setHandoff] = useState<{ view: OnboardingSession; finished: OnboardingSession } | null>(null);
-  // New desktop accounts finish in setup without starting the web conversation. The app's
-  // preload exposes its bridge before the page runs, so this is known before the bridge's handshake finishes.
-  const [desktopApp] = useState(() => typeof window !== "undefined" && "overlayDesktop" in window);
   const { user } = useAuth();
   const userId = user?.id;
-  const [desktopSetup, setDesktopSetup] = useState(false);
   const conversation = useRef<HTMLDivElement>(null);
   const dismissIntro = useCallback(() => setIntro(false), []);
   // Setup finished on an earlier visit, so the app opens at once while the server confirms it.
   const [knownDone] = useState(() => setupKnownDone(userId, workspaceId));
   const undecided = !result && !knownDone;
-  const revealed = !bypass && (undecided || desktopSetup || (active && !result?.completed)) ? 'hidden' : handoff ? 'handoff' : 'open';
+  const revealed = !bypass && (undecided || (active && !result?.completed)) ? 'hidden' : handoff ? 'handoff' : 'open';
   const leave = useLeaveToAgents(router, pathname, revealed);
   const skip = useCallback(() => {
     enableChecklist(workspaceId, false);
@@ -114,11 +107,6 @@ function AuthenticatedOnboardingShell({
     const abort = new AbortController();
     void (async () => {
       let next = await requestOnboarding(workspaceId, undefined, abort.signal);
-      if (desktopApp && !next.completed && !next.session && (next.desktopSetup ||
-          (userId && resumesDesktopTeam(userId, workspaceId)))) {
-        if (!abort.signal.aborted) { setDesktopSetup(true); setResult(next); }
-        return;
-      }
       if (!next.completed) {
         void import("./story/OnboardingStory");
         const fresh = !next.session;
@@ -142,7 +130,7 @@ function AuthenticatedOnboardingShell({
         );
     });
     return () => abort.abort();
-  }, [workspaceId, retry, desktopApp, userId]);
+  }, [workspaceId, retry]);
   const openChat = useCallback((session: OnboardingSession, replace = false) => {
     const thread = onboardingThread(session);
     const href = agentThreadHref(buildWorkspaceHref(workspaceId, "/app/agents", thread.scope), thread.agentId, thread.conversationId, thread.scope);
@@ -178,11 +166,11 @@ function AuthenticatedOnboardingShell({
     setResult(next);
   };
   const billingRecovery = pathname?.endsWith('/settings') && result?.session?.step === 'task';
-  const locked = !bypass && !billingRecovery && (undecided || desktopSetup || (active && !result?.completed) || Boolean(handoff));
+  const locked = !bypass && !billingRecovery && (undecided || (active && !result?.completed) || Boolean(handoff));
   const visibleSession = handoff?.view ?? result?.session;
   const failed = Boolean(error) || billingSummary === null;
   // The boot screen stays until it is known whether to show setup or the app.
-  const preparing = !bypass && !desktopSetup && (undecided || (active && !result?.completed && !billingSummary));
+  const preparing = !bypass && (undecided || (active && !result?.completed && !billingSummary));
   const showConversation =
     !bypass && !billingRecovery && billingSummary && visibleSession && (active || Boolean(handoff));
   return (
@@ -199,13 +187,7 @@ function AuthenticatedOnboardingShell({
         data-onboarding-locked={locked}
         className={`app-main ${styles.main}`}
       >
-        {desktopSetup && !bypass && user ? (
-          <DesktopOnboarding
-            userId={user.id}
-            userName={[user.firstName, user.lastName].filter(Boolean).join(" ")}
-            personalWorkspaceId={personalId}
-          />
-        ) : preparing && failed ? (
+        {preparing && failed ? (
           <div className="flex h-full items-center justify-center px-6">
             <div className="max-w-sm space-y-4 text-center">
               <p role="alert" className="text-sm text-muted-foreground">

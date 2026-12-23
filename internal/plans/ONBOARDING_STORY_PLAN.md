@@ -1,6 +1,6 @@
 # Onboarding story
 
-Status: Phase 1 (web and the Chrome side panel) is built and tested on its PR Preview in light and dark: Free, a paid workspace, Teams opening Stripe sandbox checkout, and Skip setup. The iPhone app passes over the tour with Continue. Phases 2 and 3 are not started.
+Status: Phase 1 (web and the Chrome side panel) is live. Phase 2 (Overlay Desktop, plus the provider and memory chapters everywhere) is built; its testing is listed below. Phase 3 is not started; the iPhone app passes over the new steps with Continue.
 
 New accounts get an animated story told by Overlay instead of a question-and-answer chat. The
 approved design is the Proposed → Newcomers view of
@@ -13,6 +13,10 @@ workspace and the app opens.
 | --- | --- | --- |
 | Hi, I'm Overlay | The O appears. Overlay introduces itself and asks for a name, filled in from sign-up. | `name` |
 | Learn about you | What do you do (one choice), and what do you want to use me for (several). | `about`, `daily` |
+| Connect your AI | A plan (ChatGPT, Claude and others) or an API key. On desktop, also a key kept only on that computer. Connections are personal. Can be skipped. | `memories` |
+| Bring your memories | Paste what another assistant knows. Saved as personal memories. Can be skipped. | `memories` |
+| Bring your AI tools (desktop) | Instructions, skills, agents and MCP servers from Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI. Can be skipped. | `connections` |
+| Work on this computer (desktop) | Says what connecting allows, with one button to connect. Folders and permissions follow once connected. Can be skipped. | `connections` |
 | Connect your apps | Real connections, as in Extensions. Can be skipped. | `connections` |
 | Show you around | The empty sidebar slides in. | `tour` |
 | Chief of Staff | Agents pop in. Agents, Work, Files, Extensions and Automations each fly into the sidebar. | `tour` |
@@ -25,6 +29,7 @@ saved to the Overlay thread. The animation and copy live in the client.
 
 - Flow 5 profile steps are name, about and daily for everyone, members included. "How did you hear
   about Overlay?" and the team question are gone: the plan chapter decides the team.
+- A reload inside a server step replays that step's first chapter; what was connected or imported shows as done.
 - A new `tour` step sits between `connections` and `task`, so a reload during the tour resumes there.
 - The first task runs with the personal chief in a personal workspace and with Overlay elsewhere, as
   in flow 4.
@@ -36,10 +41,9 @@ saved to the Overlay thread. The animation and copy live in the client.
 
 ## Phases
 
-1. **Web and Chrome (this change).** `src/app/_components/onboarding/story/`. `start` without a
-   prefill uses flow 5; Overlay Desktop's prefilled start stays on flow 4.
-2. **Overlay Desktop.** Run the story after the welcome and drop the Who and About screens.
-   Desktop's own step (bring your setup, this computer) is asked during the story, with Free.
+1. **Web and Chrome.** `src/app/_components/onboarding/story/`.
+2. **Overlay Desktop.** The same story after the welcome, with its two own chapters. The separate setup screens, the
+   `desktopSetup` flag and the prefilled start are removed. A team is chosen in the plan chapter, as on the web.
 3. **iPhone.** Replace the four-page intro with the story, using native controls, and remove the
    account-wide "seen" completion (`/api/v1/onboarding/complete` from mobile).
 

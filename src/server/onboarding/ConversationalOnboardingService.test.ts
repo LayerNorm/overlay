@@ -531,20 +531,6 @@ test('Finish setup completes an unpaid saved draft without executing, validates 
   assert.deepEqual(task, { id: 'task-1', title: 'Review the launch plan', workspaceId: 'workspace-1', createdBy: 'user-1' })
 })
 
-test('answers from Overlay Desktop setup start the conversation after them', async () => {
-  const f = fixture()
-  const result = await f.service.start('user-1', 'workspace-1', { prefill: { name: 'Sam', about: 'Operations', team: 'Just me' } })
-  assert.equal(result.session?.step, 'daily')
-  assert.deepEqual(result.session?.profile, { name: 'Sam', about: 'Operations', daily: '', team: 'Just me' })
-  assert.equal(f.messages.length, 1)
-  // Without a team answer, an owner is still asked about their team.
-  const g = fixture()
-  assert.equal((await g.service.start('user-1', 'workspace-1', { prefill: { name: 'Sam', about: 'Operations' } })).session?.step, 'team')
-  // A start with answers is a normal start action.
-  assert.ok(OnboardingActionSchema.safeParse({ action: 'start', prefill: { name: 'Sam', about: 'Operations' } }).success)
-  assert.ok(!OnboardingActionSchema.safeParse({ action: 'start', prefill: { name: '', about: 'Operations' } }).success)
-})
-
 function v4Fixture(options: { personalChief?: boolean } = {}) {
   const f = fixture()
   const baseList = f.effects.agents.list
@@ -627,22 +613,6 @@ test('flow 4 keeps the saved task when the session loads again, as it does after
   assert.equal((await f.service.get('user-1', 'workspace-1')).session?.taskDraft, 'Plan my week')
 })
 
-test('flow 4 asks only what Overlay Desktop setup did not', async () => {
-  const f = v4Fixture()
-  // After desktop setup the chat opens on the task, not on how the person heard about Overlay.
-  let result = await f.service.start('user-1', 'workspace-1', { prefill: { name: 'Ada', about: 'Engineering', team: 'Just me' } })
-  assert.equal(result.session?.step, 'task')
-  assert.equal(result.session?.profile.name, 'Ada')
-  assert.equal(result.session?.profile.heardFrom, undefined)
-  assert.match(f.messages.at(-1)!.content, /one task I can take off your plate/)
-  // Without a team answer, the team question comes next and then the task.
-  const g = v4Fixture()
-  result = await g.service.start('user-1', 'workspace-1', { prefill: { name: 'Ada', about: 'Engineering' } })
-  assert.equal(result.session?.step, 'team')
-  result = await g.service.act('user-1', 'workspace-1', { action: 'answer', runId: result.session!.runId, revision: result.session!.revision, value: 'With a team' })
-  assert.equal(result.session?.step, 'task')
-})
-
 function v5Fixture() {
   const f = v4Fixture()
   const service = new ConversationalOnboardingService({ repository: f.repository, effects: f.effects, flowVersion: 5,
@@ -652,7 +622,7 @@ function v5Fixture() {
   return { ...f, service }
 }
 
-test('flow 5 tells the story: name, work, uses, apps, the tour, then the task', async () => {
+test('flow 5 tells the story: name, work, uses, memories, apps, the tour, then the task', async () => {
   const f = v5Fixture()
   let result = await f.service.start('user-1', 'workspace-1')
   assert.equal(result.session?.flowVersion, 5)
@@ -663,8 +633,11 @@ test('flow 5 tells the story: name, work, uses, apps, the tour, then the task', 
     result = await f.service.act('user-1', 'workspace-1', { action: 'answer', runId: result.session!.runId, revision: result.session!.revision, value })
     steps.push(result.session!.step)
   }
-  assert.deepEqual(steps, ['name', 'about', 'daily', 'connections'])
+  assert.deepEqual(steps, ['name', 'about', 'daily', 'memories'])
   assert.equal(result.session?.profile.name, 'Ada')
+  result = await f.service.act('user-1', 'workspace-1', { action: 'advance', runId: result.session!.runId, revision: result.session!.revision })
+  assert.equal(result.session?.step, 'connections')
+  assert.equal(f.messages.at(-2)!.content, 'Not right now.')
   result = await f.service.act('user-1', 'workspace-1', { action: 'advance', runId: result.session!.runId, revision: result.session!.revision, connectedTools: ['gmail'] })
   assert.equal(result.session?.step, 'tour')
   assert.equal(f.messages.at(-2)!.content, 'Connected Gmail.')
@@ -675,11 +648,4 @@ test('flow 5 tells the story: name, work, uses, apps, the tour, then the task', 
   // Overlay asks for the first task, so it runs with Overlay even in a personal workspace.
   result = await f.service.act('user-1', 'workspace-1', { action: 'draft_task', runId: result.session!.runId, revision: result.session!.revision, value: 'Plan my week' })
   assert.equal(result.session?.taskAgentId, 'overlay')
-})
-
-test('Overlay Desktop setup keeps flow 4 even where new accounts get the story', async () => {
-  const f = v5Fixture()
-  const result = await f.service.start('user-1', 'workspace-1', { prefill: { name: 'Ada', about: 'Engineering', team: 'Just me' } })
-  assert.equal(result.session?.flowVersion, 4)
-  assert.equal(result.session?.step, 'task')
 })

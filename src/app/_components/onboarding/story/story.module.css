@@ -4,6 +4,11 @@
 .stage { position: fixed; inset: 0; z-index: 30; display: flex; min-height: 0; overflow: hidden; background: var(--sidebar-surface); transition: opacity 400ms ease; }
 .stage[data-gone='true'] { opacity: 0; }
 
+/* The Mac app draws its window buttons over the page, so the story leaves the same strip above it as the app does. */
+:global(html[data-desktop='mac']) .stage { padding-top: 32px; }
+:global(html[data-desktop='mac']) .stage::before { content: ''; position: absolute; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
+:global(html[data-desktop='mac']) .main { margin-top: 0; }
+
 .rail { display: flex; width: 0; flex: none; flex-direction: column; align-items: center; gap: 6px; overflow: hidden; padding-top: 10px; transition: width 600ms cubic-bezier(.65,0,.25,1); }
 .stage[data-rail='true'] .rail { width: 60px; }
 .railMark { display: grid; flex: none; width: 36px; height: 36px; margin-bottom: 4px; place-items: center; }
@@ -52,6 +57,11 @@
 .chips > * { animation: enter 420ms cubic-bezier(.2,.8,.2,1) both; }
 .apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .app { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-elevated); animation: enter 420ms cubic-bezier(.2,.8,.2,1) both; }
+.list { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-elevated); }
+.list > * + * { border-top: 1px solid var(--border); }
+.row { display: flex; min-height: 52px; align-items: center; gap: 12px; padding: 9px 12px; }
+.rowIcon { display: grid; flex: none; width: 28px; height: 28px; place-items: center; border-radius: 8px; background: var(--surface-subtle); color: var(--muted-foreground); }
+.label { margin: 4px 0 -4px; font-size: 13px; font-weight: 500; }
 .logo { display: grid; width: 28px; height: 28px; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .task { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-elevated); box-shadow: 0 6px 20px rgba(0,0,0,.05); }
 .task input { width: 100%; border: 0; background: none; outline: none; font-size: 15px; font-weight: 500; }

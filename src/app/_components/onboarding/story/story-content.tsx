@@ -24,7 +24,7 @@ export const PLANS: Array<{ id: Plan; name: string; price: string; detail: strin
 export const STORY_APPS: ToolSlug[] = ['gmail', 'googlecalendar', 'slack', 'notion', 'github']
 export const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
 
-export type Control = 'name' | 'role' | 'uses' | 'apps' | 'show' | 'task' | 'plan' | 'payment' | 'retry'
+export type Control = 'name' | 'role' | 'uses' | 'providers' | 'memories' | 'context' | 'computer' | 'apps' | 'show' | 'task' | 'plan' | 'payment' | 'retry'
 export type Item = { id: number; kind: 'overlay' | 'user' | 'typing' | 'control'; body?: ReactNode; control?: Control; wide?: boolean }
 export type Waiting = { control: Control; run: number; resolve(value: string): void; reject(reason: unknown): void }
 export const STOP = Symbol('stop')
@@ -40,14 +40,23 @@ export function writeInvites(workspaceId: string, emails: string[]) {
   } catch { /* Blocked storage only loses the invites; the person can send them from Settings. */ }
 }
 
+/** The story in order. `context` and `computer` play only on Overlay Desktop; the first task then starts, or stays a draft. */
+export const CHAPTERS = ['hello', 'about', 'providers', 'memories', 'context', 'computer', 'apps', 'show', 'tour', 'task', 'plan'] as const
+export type Chapter = typeof CHAPTERS[number]
+export type Ending = 'start' | 'draft'
+export const reached = (from: Chapter | Ending, chapter: Chapter) =>
+  from === 'start' || from === 'draft' || CHAPTERS.indexOf(from) >= CHAPTERS.indexOf(chapter)
+
 /** Where a saved session picks the story back up. */
-export function chapterFor(session: OnboardingSession, checkoutReturn: boolean): number {
+export function chapterFor(session: OnboardingSession, checkoutReturn: boolean): Chapter | Ending {
   switch (session.step) {
-    case 'name': return 0
-    case 'about': case 'daily': return 1
-    case 'connections': return 2
-    case 'tour': return 3
-    case 'task': return session.taskId && (session.taskDraft || checkoutReturn) ? 6 : 5
-    default: return 7
+    case 'name': return 'hello'
+    case 'about': case 'daily': return 'about'
+    // The iPhone app knows only these server steps, so each one covers more than one chapter.
+    case 'memories': return 'providers'
+    case 'connections': return 'context'
+    case 'tour': return 'show'
+    case 'task': return session.taskId && (session.taskDraft || checkoutReturn) ? 'plan' : 'task'
+    default: return 'start'
   }
 }

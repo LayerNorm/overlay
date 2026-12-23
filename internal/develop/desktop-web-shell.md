@@ -112,15 +112,11 @@ connected once, in Settings → Providers. With `threadMoves` (bundled host `ove
 cloud thread can move to this computer: `localThreads.create` takes `continues`, and the app reads the earlier messages
 itself from `/api/v1/private-threads/earlier`. `internal/develop/private-threads.md` has the contract and rules.
 
-Desktop first-run setup uses the existing `desktopSetup` flag from `GET /api/v1/onboarding/session` for a new account
-with only its own personal workspace. An unfinished team setup can resume on the same Mac in that team while the
-account still has no session and has not completed onboarding. Existing sessions keep their original route.
-
-The Connect your AI step offers the same subscriptions and online provider keys as Settings. Local model keys
-stay in Keychain. Provider requests target the chosen workspace, since creating a team can change the active
-workspace before the page reloads. Sharing requires workspace scope and explicit selection.
-Plan selection uses `POST /api/v1/onboarding/complete` and returns to `/app` without creating a conversation or task.
-Paid plans open checkout in the browser. Only billing confirmation grants paid access.
+Desktop first-run setup is the web's onboarding story (`src/app/_components/onboarding/story/`), with two chapters
+only the desktop app plays: importing other AI tools' settings (capability `localSetup`) and connecting this computer
+(`localComputer` and `agentHost`). An app without a capability skips its chapter. New provider connections made there are
+personal; local model keys stay in Keychain. Checkout opens in the browser while the story waits, and only billing
+confirmation grants paid access.
 
 `localSetup.scan` lists Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI instructions, skills, subagents and
 MCP servers by name, plus model keys in the login shell (variable and last four characters).
@@ -259,7 +255,7 @@ Scope is retained from canonical chat paths even without a view query.
 First replies wait for the persisted conversation ID; temporary replies do not
 produce saved-chat links. A later workspace switch cannot retarget a notification.
 
-The desktop onboarding provider list renders the choices supplied by the setup step. Keep selection, scope and expansion state in the step so switching between subscriptions and API keys preserves them.
+The story's window leaves the same 32px strip above it as the app does on a Mac, for the window buttons and dragging.
 
 The browser handoff offers fresh sign-in when desktop link creation returns 401 or 409. The return path keeps the original PKCE challenge. Only the explicit sign-in action forces a fresh browser session.
 

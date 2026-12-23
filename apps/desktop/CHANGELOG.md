@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Skills and agents whose description is written over several lines import with that description. It used to come over as ">".
+
 ## [0.14.2] - 2026-12-21
 
 - On a Mac, Restart to update works after the floating question card has been shown. If an older version stays open after Restart to update, use Force Quit (Option-Command-Escape): the update then installs and Overlay opens again.
