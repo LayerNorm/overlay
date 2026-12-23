@@ -7,6 +7,7 @@ import {
   PAID_STORAGE_BASE_BYTES,
   FREE_PLAN_STORAGE_BYTES,
   FREE_PLAN_LIMIT_LABELS,
+  FREE_PLAN_WEB_SEARCHES_PER_MONTH,
   applyMarkupToDollars,
   parseUsageMarkupBasisPoints,
   getMarkupBasisPoints,
@@ -40,6 +41,7 @@ test('Free storage is 1 GB, and its label says so', () => {
   assert.equal(getStorageLimitBytes({ planKind: 'free', planAmountCents: 0 }), FREE_PLAN_STORAGE_BYTES)
   assert.equal(getStorageLimitBytes({ planKind: 'free', planAmountCents: 5_000 }), FREE_PLAN_STORAGE_BYTES)
   assert.equal(FREE_PLAN_LIMIT_LABELS.storage, '1 GB')
+  assert.equal(FREE_PLAN_LIMIT_LABELS.webSearches, String(FREE_PLAN_WEB_SEARCHES_PER_MONTH))
 })
 
 test('markup applies to provider spend', () => {

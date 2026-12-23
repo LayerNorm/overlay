@@ -1,6 +1,7 @@
 import { saveCliSession } from '@/server/auth/native-cli-session'
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateNativeWithCode } from '@/server/auth/actions'
+import { createAccountDeletionProof } from '@/server/auth/account-deletion-proof'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { enforceRateLimits, getClientIp } from '@/server/security/rate-limit'
 import { logSecurityEvent } from '@/server/observability/security-events'
@@ -29,6 +30,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch((_error) => ({})) as {
       code?: unknown
       codeVerifier?: unknown
+      purpose?: unknown
     }
 
     const code = typeof body.code === 'string' ? body.code.trim() : ''
@@ -44,6 +46,14 @@ export async function POST(request: NextRequest) {
     }
 
     const session = await authenticateNativeWithCode(code, codeVerifier)
+
+    // Signing in to delete an account must not also recreate or change it.
+    if (body.purpose === 'account-deletion') {
+      return NextResponse.json(
+        { success: true, session, deletionProof: createAccountDeletionProof(session.user.id) },
+        { headers: NO_STORE_HEADERS },
+      )
+    }
 
     await getOverlayServerContext().userService.upsertFromSession(session)
     await ensureNativeMemberRole(session.user?.id)

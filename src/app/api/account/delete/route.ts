@@ -1,6 +1,7 @@
 import { logger } from '@/server/observability/logger'
 import { NextRequest, NextResponse } from 'next/server'
 
+import { isValidAccountDeletionProof } from '@/server/auth/account-deletion-proof'
 import { AccountDeletionService } from '@/server/account/AccountDeletionService'
 import { resolveAuthenticatedAppUser } from '@/server/auth/app-api-auth'
 import { clearOverlaySession, getOverlaySession } from '@/server/auth/session'
@@ -21,15 +22,20 @@ export async function POST(request: NextRequest) {
   if (!auth) {
     return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
   }
-  if (auth.authType !== 'session') {
-    return NextResponse.json(
-      { error: 'Account deletion requires an interactive signed-in browser session.' },
-      { status: 403 },
+  if (auth.authType === 'session') {
+    const origin = request.headers.get('origin')
+    if (origin !== request.nextUrl.origin || request.headers.get('sec-fetch-site') === 'cross-site') {
+      return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 })
+    }
+  } else if (
+    // Native apps have no cookie to forge a request with, so they prove a new sign-in instead.
+    auth.authType !== 'access-token' ||
+    !isValidAccountDeletionProof(
+      body && typeof body === 'object' ? (body as { deletionProof?: unknown }).deletionProof : undefined,
+      auth.userId,
     )
-  }
-  const origin = request.headers.get('origin')
-  if (origin !== request.nextUrl.origin || request.headers.get('sec-fetch-site') === 'cross-site') {
-    return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 })
+  ) {
+    return NextResponse.json({ error: 'Sign in again to delete your account.' }, { status: 403 })
   }
   if (
     !body ||
