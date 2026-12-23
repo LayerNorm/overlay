@@ -304,6 +304,9 @@ export function TranscriptList<Row extends { id: string }>({
   const onHeight = useCallback((id: string, height: number) => {
     if (heights.current.get(id) === height) return
     heights.current.set(id, height)
+    // In a conversation shorter than the screen a taller row doesn't change the content size, yet the scroll view still
+    // moves to hold the first row where it was, which puts the last line behind the message bar.
+    if (following.current) goingToEnd.current = true
     updateSoon()
   }, [updateSoon])
   const loadNewer = useCallback(() => request({ near: [], load: 'newer' }), [request])

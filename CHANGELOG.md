@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- In a short conversation on iPhone, the "1 reply" line no longer slides behind the message bar when it loads a moment late. From the next build.
 - The check that runs before a push no longer fails on leftover build output on a developer's own computer.
 - An agent no longer answers twice in one reply. After using several tools it checks its work, and if that changes the answer, the corrected one now replaces the first instead of appearing below it.
 - Replies write at one steady pace instead of in bursts, on web, desktop and phone. New lines and steps open smoothly, one at a time, several opened notes become one "Opened 3 notes" line, and text and steps are evenly spaced.
