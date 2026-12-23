@@ -378,7 +378,7 @@ function ChatScreenOwner({
   /** A native alert, never a custom modal: it always shows, and See plans opens the plans sheet on the first tap. */
   const askForPlan = useCallback((what: 'model' | 'image' | 'video', fromPicker = false) => {
     const copy = what === 'model'
-      ? { title: 'This model needs a plan', message: 'Free models are always available. Choose a plan to use every model.' }
+      ? { title: 'This model needs a plan', message: 'Choose a plan for this workspace to use it.' }
       : { title: `${what === 'image' ? 'Images' : 'Videos'} need a plan`, message: `Choose a plan for this workspace to create ${what === 'image' ? 'images' : 'videos'}.` }
     Alert.alert(copy.title, copy.message, [
       { text: 'Not now', style: 'cancel' },
@@ -1999,8 +1999,11 @@ function ChatScreenOwner({
           setMentions(sentMentions)
           setReplyContext(sentReply)
         }
-        setAttachmentError(refusal.reason ?? 'Could not send. Your draft is ready to retry.')
-        setPlanError(refusal.needsPlan ? refusal.reason ?? null : null)
+        const reason = refusal.needsPlan && needsPlan
+          ? `${activeWorkspace?.name ?? 'This workspace'} needs a plan to chat. Your draft is saved.`
+          : refusal.reason
+        setAttachmentError(reason ?? 'Could not send. Your draft is ready to retry.')
+        setPlanError(refusal.needsPlan ? reason ?? null : null)
         return
       }
       pendingTurn.current = null

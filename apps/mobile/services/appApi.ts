@@ -335,6 +335,8 @@ function apiErrorFrom(status: number, text: string): OverlayApiError {
     message = 'Not enough Overlay storage remaining.'
   } else if (status === 403 && (lower.includes('paid plan') || lower.includes('upgrade'))) {
     message = 'This needs a paid plan. Choose one in Settings → Billing.'
+  } else if (status === 402 && lower.includes('spending limit')) {
+    message = raw
   } else if (status === 402 || lower.includes('budget') || lower.includes('credits')) {
     message = 'This workspace is out of credit. Choose or change its plan in Settings → Billing.'
   } else if (status >= 500) {
