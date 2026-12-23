@@ -33,7 +33,7 @@ you still need to clear before you can hit "Submit for Review."
 
 - **Price tier:** Free
 - **In-App Purchases:** two auto-renewing monthly subscriptions in the group "Overlay Workspace": Personal ($9.99) and Teams ($59.99). The first ones must be submitted together with an app version, each with a review screenshot of the plans screen.
-- **Availability:** All territories (recommended). China mainland also needs the security assessment and AI content filing shown in App Compliance.
+- **Availability:** Every territory except China mainland, which needs a security assessment and an AI content filing. The owner left it out of the first launch.
 - **Pre-order:** No
 
 ---
@@ -123,9 +123,10 @@ this against your privacy policy, so be honest and consistent.
 | **Photos** (only when user attaches) | Yes | Yes | No | App Functionality |
 | **Audio** (only when user records) | Yes | Yes | No | App Functionality |
 | **Other User Content** (chat messages, notes, knowledge files) | Yes | Yes | No | App Functionality |
-| **Crash Data** | Yes | No | No | Analytics |
-| **Performance Data** | Yes | No | No | Analytics |
-| **Product Interaction** | Yes | No | No | Analytics |
+| **Purchase History** | Yes | Yes | No | App Functionality |
+| **Product Interaction** | Yes | Yes | No | Analytics |
+
+The app has no crash or performance reporting tool, so don't declare those.
 
 > ⚠️ **Tracking:** Mark **"No"** for "Used to track you" everywhere. The app
 > does not currently integrate any ad SDK or cross-app tracking. If you ever
@@ -267,7 +268,7 @@ risks. Each one maps to a specific guideline.
 
 | # | Guideline | Risk before | Fix |
 |---|---|---|---|
-| 1 | **5.1.1(v) — Account deletion** | No in-app way to delete account. Automatic rejection since 2022-06-30. | Settings → Legal & privacy → **Delete account** opens an in-app confirmation, then routes to the web flow. |
+| 1 | **5.1.1(v) — Account deletion** | No in-app way to delete account. Automatic rejection since 2022-06-30. | Settings → Legal & privacy → **Delete account** opens an in-app confirmation, asks for a new sign-in and deletes the account without leaving the app. |
 | 2 | **3.1.1 / 3.1.3 — Out-of-app purchase** (replaced on 2026-12-18: plans are now sold with In-App Purchase) | `UpgradePrompt` showed monthly prices ($8/$24/$96) and a "See all plans" button that opened Stripe Checkout. Classic anti-steering rejection. | Modal now shows no prices and no external link. Just a generic "available on a paid plan" notice with a single "Got it" button. Auto-popup for free-tier users on chat load was also removed. |
 | 3 | **5.1.1 — Privacy policy in app** | Privacy/Terms only reachable from the auth screen. | Added Privacy policy + Terms of service rows in Settings. |
 | 4 | **5.1.1(i) — Specific purpose strings** | `Info.plist` had generic "Allow Overlay to access your camera." | Rewrote `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription` to describe the exact in-app feature that triggers the prompt. |

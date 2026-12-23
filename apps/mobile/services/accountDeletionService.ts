@@ -3,7 +3,7 @@ import { Linking } from 'react-native'
 import { AUTH_BASE_URL } from './appConfig'
 import {
   buildNativeAuthRequest,
-  exchangeNativeAuthCode,
+  exchangeAccountDeletionCode,
   loadAuthSession,
   clearPkceVerifier,
 } from './authService'
@@ -108,7 +108,10 @@ export async function deleteAccountWithReauthentication(
     const code = callback.searchParams.get('code')
     if (!code || callback.searchParams.has('error'))
       throw new Error('Sign-in did not complete. Your account has not been deleted.')
-    const fresh = await exchangeNativeAuthCode({ code, codeVerifier: request.codeVerifier })
+    const { session: fresh, deletionProof } = await exchangeAccountDeletionCode({
+      code,
+      codeVerifier: request.codeVerifier,
+    })
     if (fresh.user.id !== userId || (await loadAuthSession())?.user.id !== userId)
       throw new Error('Sign in with the account you are deleting. No account was deleted.')
     const controller = new AbortController()
@@ -122,7 +125,12 @@ export async function deleteAccountWithReauthentication(
           Authorization: `Bearer ${fresh.accessToken}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ confirmation: 'DELETE', userId, accessToken: fresh.accessToken }),
+        body: JSON.stringify({
+          confirmation: 'DELETE',
+          userId,
+          accessToken: fresh.accessToken,
+          deletionProof,
+        }),
       })
       const data = (await response.json().catch(() => null)) as {
         success?: boolean
