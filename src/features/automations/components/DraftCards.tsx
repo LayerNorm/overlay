@@ -15,7 +15,7 @@ import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { computeNextRunAt } from '@/shared/automations/schedule'
 import { newItemScope } from '@/shared/workspaces/panel-scope'
-import { browserTimeZone, formatRunTime, scheduleDraftFromSchedule, scheduleFromDraft, scheduleLabel, type ScheduleDraft } from '../lib/automation-schedule'
+import { browserTimeZone, formatRunTime, otherClockLabel, scheduleDraftFromSchedule, scheduleFromDraft, scheduleLabel, type ScheduleDraft } from '../lib/automation-schedule'
 import { patchAutomation } from '../lib/patch-automation'
 import { rememberCreated, rememberedCreated } from '../lib/created-drafts'
 import { AgentOptions, AutomationAvatar, ScheduleFields, useAutomationAgents } from './AutomationComposerPickers'
@@ -138,7 +138,7 @@ function AutomationFields({ form, agents, agentFixed, timeZone, onChange }: {
     <div className="pt-3.5">
       <Field label="Name"><Input aria-label="Name" value={form.name} maxLength={200} onChange={(event) => onChange({ name: event.target.value })} className={FIELD_INPUT} /></Field>
       <Field label="Repeats">
-        <FieldPicker label="Repeats" value={<span className="truncate">{scheduleLabel(form.schedule)}</span>} width="w-64">
+        <FieldPicker label="Repeats" value={<span className="truncate">{scheduleLabel(form.schedule)}{otherClockLabel(form.schedule, timeZone)}</span>} width="w-64">
           {() => <ScheduleFields value={form.schedule} timeZone={timeZone} onChange={(schedule) => onChange({ schedule })} />}
         </FieldPicker>
       </Field>
@@ -286,7 +286,7 @@ function AutomationDraftCard({ toolKey, draft, output }: { toolKey: string; draf
     if (ok) setEdited(null)
   }
   const when = runLabel(live, shown, timeZone, now)
-  const summary = `${scheduleLabel(shown.schedule)} · ${agent?.name ?? 'Overlay'}`
+  const summary = `${scheduleLabel(shown.schedule)}${otherClockLabel(shown.schedule, timeZone)} · ${agent?.name ?? 'Overlay'}`
   return (
     <Card
       icon={<Workflow size={19} aria-hidden />}

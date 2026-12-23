@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- A drafted automation's card appears as soon as the draft is ready, with the schedule you asked for in your own time zone. Declining a step marks it Declined instead of leaving it "Running".
+- A drafted automation's card appears as soon as the draft is ready, and names the time zone when it isn't yours. Declining a step marks it Declined instead of leaving it "Running".
 - The card for things waiting on you can be closed. It flies to Work in the sidebar, and a "waiting" button on the Work page brings it back.
 - An automation an agent drafts appears as a card in the thread: change its name, schedule, agent or instructions there, create it, then turn it on or off, run it or open it from the same card. The old card opened a separate dialog and did nothing once created.
 - Replies feel smoother everywhere: steps draw a check when they finish and say what was done, plans fill in as they go, long step lists fold before the answer, and text and syncing threads fade in. Replies also stop short of the right edge so lines are easier to read.
