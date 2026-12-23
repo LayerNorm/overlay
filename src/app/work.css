@@ -323,7 +323,7 @@
 [data-theme='dark'] .draft-card-actions > .draft-card-primary,
 [data-theme='dark'] .draft-card-actions > .draft-card-primary:hover { background: #4a4a4e; color: var(--foreground); }
 .draft-card-primary[data-phase='created']:disabled { opacity: 1; }
-.draft-card-actions > .draft-card-button { background: var(--soft-press); }
+.draft-card-actions > .draft-card-button { background: var(--soft-press); color: var(--foreground); }
 .draft-card-actions > .draft-card-button:hover { background: color-mix(in srgb, var(--foreground) 14%, var(--background)); }
 @media (max-width: 640px) { .draft-card-when { order: 9; width: 100%; margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .draft-card-part, .draft-card-in, .draft-card-actions > * { animation: none; } }

@@ -64,7 +64,7 @@ function FieldPicker({ label, value, width, children }: { label: string; value: 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" type="button" aria-label={label} className="-ml-[9px] h-[30px] min-w-0 gap-1.5 rounded-full px-[9px] text-sm font-normal hover:bg-(--soft-press)">
+        <Button variant="ghost" type="button" aria-label={label} className="-ml-[9px] h-[30px] min-w-0 gap-1.5 rounded-full px-[9px] text-sm font-normal text-(--foreground) hover:bg-(--soft-press)">
           {value}<ChevronsUpDown size={13} aria-hidden className="shrink-0 text-(--muted-light)" />
         </Button>
       </PopoverTrigger>
@@ -216,10 +216,12 @@ function LiveActions({ automation, editing, disabled, busy, setBusy, onEdit, onS
   )
 }
 
+const inSentence = (when: string) => when.replace(/^(Today|Tomorrow)/, (day) => day.toLowerCase())
+
 function runLabel(live: AutomationSummary | null, form: AutomationForm, timeZone: string, now: number): string {
-  if (!live) return `First run ${formatRunTime(computeNextRunAt(scheduleFromDraft(form.schedule), now, timeZone), now)}`
+  if (!live) return `First run ${inSentence(formatRunTime(computeNextRunAt(scheduleFromDraft(form.schedule), now, timeZone), now))}`
   if (live.enabled === false) return 'Paused'
-  return live.nextRunAt ? `Next run ${formatRunTime(live.nextRunAt, now)}` : ''
+  return live.nextRunAt ? `Next run ${inSentence(formatRunTime(live.nextRunAt, now))}` : ''
 }
 
 function formOf(live: AutomationSummary, draft: AutomationDraft, timeZone: string): AutomationForm {
