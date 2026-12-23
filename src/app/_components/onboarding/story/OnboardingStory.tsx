@@ -295,7 +295,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         if (!await desktopCan('localComputer', 'agentHost')) return
         await clear()
         await say('Do you want me to work on this computer too?')
-        await say('If you connect it, I can:')
+        await say('I only use what you allow. You can change it later in Settings.')
         const connected = await ask('computer') === 'connected'
         reply(connected ? 'This computer is connected' : 'Not now')
         await say(connected ? 'Perfect. I’ll ask before I do anything important here.' : 'No problem. You can connect it anytime in Settings → Desktop.')

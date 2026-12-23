@@ -20,6 +20,9 @@ export function StoryAgentContext({ workspaceId, onAnswer }: { workspaceId: stri
     <Button variant="primary" size="sm" onClick={() => onAnswer(0)}>Continue</Button>
   </div>
   const total = picked.size
+  const items = scan.apps.flatMap((app) => app.items).filter((item) => item.importable)
+  // Coming back to this step after an import: there is nothing left to choose.
+  const done = items.length > 0 && items.every((item) => item.imported)
   const run = async () => { if (await importPicked()) onAnswer(total) }
   return <div className="flex flex-col gap-3">
     <LocalSetupList scan={scan} picked={picked} busy={busy} onToggle={toggle} startCollapsed />
@@ -27,11 +30,11 @@ export function StoryAgentContext({ workspaceId, onAnswer }: { workspaceId: stri
     {result?.failed.length ? <p role="alert" className="text-xs text-destructive">
       Imported {result.imported.length}. {result.failed.map((item) => `${item.name}: ${item.error}`).join(' ')}</p> : null}
     {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-    <div className="flex items-center gap-2">
+    {done && !busy ? <div><Button variant="primary" size="sm" onClick={() => onAnswer(items.length)}>Continue</Button></div> : <div className="flex items-center gap-2">
       <Button variant="primary" size="sm" disabled={busy || !total} onClick={() => void run()}>{busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
         {busy ? `Importing ${total} ${total === 1 ? 'item' : 'items'}` : `${result?.failed.length ? 'Retry' : 'Import'} ${total} ${total === 1 ? 'item' : 'items'}`}</Button>
-      <Button variant="ghost" size="sm" disabled={busy} onClick={() => onAnswer(result?.imported.length ?? 0)}>Skip for now</Button>
-    </div>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => onAnswer(result?.imported.length ?? 0)}>{result?.imported.length ? 'Continue without them' : 'Skip for now'}</Button>
+    </div>}
   </div>
 }
 

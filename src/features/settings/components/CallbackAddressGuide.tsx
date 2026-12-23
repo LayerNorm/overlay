@@ -30,8 +30,8 @@ export function CallbackAddressGuide({ address }: { address: string }) {
         {address}<span className="text-muted-foreground">?code=Xk29…&amp;state=8fQ…</span>
       </span>
     </div>
-    <div aria-hidden className="flex flex-col items-center gap-1 px-4 pt-2 pb-4 text-center">
-      <span className="mb-2 flex flex-col items-center text-xs font-medium text-foreground"><span className="h-3 w-px bg-(--foreground)" />Copy this whole address</span>
+    <div aria-hidden className="flex flex-col items-center gap-1 px-4 pb-4 text-center">
+      <span className="mb-2 flex flex-col items-center text-xs font-medium text-foreground"><span className="-mt-1 mb-1 h-4 w-px bg-(--foreground)" />Copy this whole address</span>
       <span className="text-sm text-muted-foreground">This site can’t be reached</span>
       <span className="text-xs text-(--muted-light)">{address.split(/[:/]/)[0]} refused to connect.</span>
     </div>

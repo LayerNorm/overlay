@@ -211,7 +211,7 @@ export function scanLocalSetup(home: string, platform: NodeJS.Platform = process
     const instructions = source.instructions ? readText(source.instructions) : null
     if (instructions?.trim()) {
       const file = source.instructions!.split(/[\\/]/).at(-1)!
-      items.push({ id: itemId(source.app, 'instructions', file), kind: 'instructions', name: 'Instructions', detail: `${file} · ${lineCount(instructions)} lines`, importable: true })
+      items.push({ id: itemId(source.app, 'instructions', file), kind: 'instructions', name: 'Instructions', detail: `${file} · ${lineCount(instructions)} ${lineCount(instructions) === 1 ? 'line' : 'lines'}`, importable: true })
     }
     for (const path of markdownFiles(source.skillsDir, true)) {
       const skill = skillOrAgent(path, 'skill')

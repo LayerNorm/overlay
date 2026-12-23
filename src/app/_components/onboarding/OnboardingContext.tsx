@@ -28,7 +28,7 @@ export function OnboardingContext({ disabled, onSave, onSkip }: { disabled: bool
     <div>
       <div className="space-y-3.5 rounded-xl border border-(--border) bg-(--surface-elevated) p-3.5">
         <Step number={1} title="Ask ChatGPT, Claude, or Gemini this">
-          <p className="mt-2 line-clamp-2 rounded-lg bg-(--surface-muted) px-3 py-2.5 text-xs leading-[18px] text-muted-foreground">{CONTEXT_IMPORT_PROMPT}</p>
+          <div className="mt-2 rounded-lg bg-(--surface-muted) px-3 py-2.5"><p className="line-clamp-2 text-xs leading-[18px] text-muted-foreground">{CONTEXT_IMPORT_PROMPT}</p></div>
           <Button variant="secondary" size="xs" className="mt-2 h-7 px-2.5" onClick={copy}>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? 'Copied' : 'Copy prompt'}</Button>
         </Step>
         <Step number={2} title="Paste its reply">

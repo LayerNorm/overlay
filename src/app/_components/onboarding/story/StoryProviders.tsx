@@ -70,7 +70,7 @@ export function StoryProviders({ workspaceId, workspaceName, onAnswer }: {
       {offered.length > 3 ? <Button variant="ghost" size="sm" className="w-full rounded-none font-normal text-muted-foreground" onClick={() => setMore(!more)}>
         {more ? 'Show fewer' : 'More plans'}{more ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
       </Button> : null}
-      <StoryRow title="API key" detail="Anthropic, OpenAI, Google, OpenRouter and more" icon={<KeyRound size={15} />}
+      <StoryRow title="API key" detail="OpenRouter, Vercel AI Gateway, Groq and more" icon={<KeyRound size={15} />}
         end={<Button variant="outline" size="xs" onClick={() => setSelected('api-key')}>Add key</Button>} />
       {desktop?.info.capabilities.includes('localThreads') ? <StoryRow title="A key only on this computer" detail="Stays in your keychain, for private threads" icon={<Laptop size={15} />}
         end={<Button variant="outline" size="xs" aria-expanded={local} onClick={() => setLocal(!local)}>{local ? 'Hide' : 'Choose'}</Button>} /> : null}

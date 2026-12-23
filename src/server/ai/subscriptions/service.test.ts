@@ -1113,7 +1113,7 @@ test('callback completion retries invalid input and a replay does not exchange a
   const failed = await service.poll('owner-1', 'connection-1', callbackUrl)
   assert.deepEqual(failed, {
     status: 'error',
-    error: 'The callback does not match this authorization. Check the URL and retry.',
+    error: 'That address is from a different sign-in. Open the sign-in page again and copy the new address.',
     retryable: true,
   })
   assert.equal(repository.state?.phase, 'pending')
