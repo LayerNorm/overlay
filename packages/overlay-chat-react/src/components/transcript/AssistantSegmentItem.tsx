@@ -122,8 +122,8 @@ function ToolsSegmentItem({ seg, ctx }: SegmentItemProps<'tools'>) {
   const renderDraftCard = useDraftCardRenderer()
   const steps = <ToolSteps items={seg.items} isStreaming={ctx.isStreaming} animateNew={ctx.animateNew} />
   if (only?.kind !== 'tool') return steps
-  // A draft shows as an ordinary step until the reply is finished, then as its card.
-  const draft = ctx.isStreaming ? null : getDraftFromToolBlock(only)
+  // The card shows as soon as the draft is ready. The iPhone's own card waits for the reply to finish.
+  const draft = ctx.isStreaming && !renderDraftCard ? null : getDraftFromToolBlock(only)
   if (!draft) return isOverlayGatedToolOutput(only.toolOutput) ? <GatedPaidFeatureCallout block={only} /> : steps
   if (renderDraftCard) return renderDraftCard({ toolKey: only.key, state: draft, output: only.toolOutput as Record<string, unknown> })
   const isAutomationDraft = draft.kind === 'automation'

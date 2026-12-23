@@ -155,9 +155,9 @@ function describeMcpToolSearch(input: Record<string, unknown> | undefined, phase
 
 const DONE_VERB: Record<string, string> = {
   Adding: 'Added', Archiving: 'Archived', Asking: 'Asked', Checking: 'Checked', Commenting: 'Commented',
-  Controlling: 'Controlled', Creating: 'Created', Deleting: 'Deleted', Editing: 'Edited', Exploring: 'Explored',
+  Controlling: 'Controlled', Creating: 'Created', Deleting: 'Deleted', Drafting: 'Drafted', Editing: 'Edited', Exploring: 'Explored',
   Fetching: 'Fetched', Finding: 'Found', Generating: 'Generated', Interacting: 'Interacted', Listing: 'Listed',
-  Looking: 'Looked', Managing: 'Managed', Moving: 'Moved', Opening: 'Opened', Reading: 'Read', Recording: 'Recorded',
+  Looking: 'Looked', Managing: 'Managed', Moving: 'Moved', Opening: 'Opened', Pausing: 'Paused', Reading: 'Read', Recording: 'Recorded',
   Researching: 'Researched', Restoring: 'Restored', Running: 'Ran', Saving: 'Saved', Scheduling: 'Scheduled',
   Searching: 'Searched', Sending: 'Sent', Taking: 'Took', Updating: 'Updated', Using: 'Used', Viewing: 'Viewed',
   Waiting: 'Waited', Writing: 'Wrote',
@@ -231,6 +231,14 @@ const TOOL_LABELS: Record<string, string> = {
   computer_browser: 'Controlling the browser on the computer',
   chrome_browser: 'Using your browser',
   computer_terminal: 'Managing a terminal session on the computer',
+  ask_agent: 'Asking an agent',
+  list_automations: 'Listing automations',
+  create_automation: 'Creating an automation',
+  update_automation: 'Updating an automation',
+  pause_automation: 'Pausing an automation',
+  delete_automation: 'Deleting an automation',
+  draft_automation_from_chat: 'Drafting an automation',
+  draft_skill_from_chat: 'Drafting a skill',
   harness_wait: 'Waiting',
   computer_recording: 'Recording the computer screen',
 }

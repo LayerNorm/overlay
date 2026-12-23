@@ -22,6 +22,7 @@ test('the draft has exactly the fields the iPhone app accepts', () => {
 test('weekdays reach the iPhone app as daily, with a note, and the card as weekdays', () => {
   const result = buildAutomationDraft({ ...input, schedule: { kind: 'weekdays', hour: 8 }, timezone: 'not/a-zone' }, NOW)
   assert.equal(result.schedule.kind, 'weekdays')
+  assert.match(result.cardShows, /^Every weekday/)
   assert.equal(result.draft.schedule.kind, 'daily')
   assert.equal(result.draft.missingFields.length, 1)
   assert.equal(result.timezone, undefined)

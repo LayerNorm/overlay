@@ -260,7 +260,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
       hour: localHour,
       minute: localMinute,
     }),
-  ]).describe('When to run, as wall-clock time in `timezone` (set `timezone` to the user\'s IANA time zone). Weekdays means Monday to Friday.')
+  ]).describe('When to run, as wall-clock time in `timezone`. Weekdays means Monday to Friday.')
 
   tools.present_generated_ui = tool({
     description:
@@ -481,7 +481,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
         instructions: z.string().min(1).describe('What each run does, written to the agent that runs it'),
         description: z.string().max(200).optional().describe('One sentence on what it is for'),
         schedule: automationScheduleSchema,
-        timezone: z.string().optional().describe('The user\'s IANA time zone, such as America/New_York, if known'),
+        timezone: z.string().optional().describe('An IANA time zone, only when the user named one or it is certain. Never guess: left out, the card uses the time zone of the user\'s device'),
       }),
       execute: async (input) => {
         assertToolAllowed('draft_automation_from_chat')

@@ -1,4 +1,5 @@
 import type { AutomationDraftSummary, AutomationScheduleDraft } from '@overlay/chat-core'
+import { scheduleDraftFromSchedule, scheduleLabel } from './automation-schedule'
 import { isValidTimeZone, normalizeSchedule, withUtcFields, type AutomationSchedule } from '@/shared/automations/schedule'
 
 export type AutomationDraftInput = {
@@ -29,12 +30,15 @@ export function buildAutomationDraft(input: AutomationDraftInput, nowMs: number)
   draft: AutomationDraftSummary
   schedule: AutomationSchedule
   timezone?: string
+  /** For the agent: `draft.schedule` is the iPhone's rougher version, and must not be described as the card's. */
+  cardShows: string
 } {
   const timezone = isValidTimeZone(input.timezone) ? input.timezone : undefined
   const schedule = normalizeSchedule(input.schedule)
   const description = input.description?.trim() || 'Runs on a schedule.'
   return {
     schedule,
+    cardShows: `${scheduleLabel(scheduleDraftFromSchedule(schedule, timezone ?? 'UTC'))}, ${timezone ? `${timezone} time` : 'in the time zone of the person reading it'}`,
     ...(timezone ? { timezone } : {}),
     draft: {
       name: input.name.trim(),

@@ -219,6 +219,8 @@ export function buildAssistantVisualSequence(
     }
   }
 
+  settleSkippedCalls(out)
+
   const remoteActionStates = new Map<string, ToolVisualBlock['state']>()
   for (const block of out) {
     if (block.kind === 'tool' && block.name === 'remote_action') remoteActionStates.set(block.key, block.state)
@@ -248,6 +250,18 @@ export function buildAssistantVisualSequence(
   }
 
   return out
+}
+
+/**
+ * A reply only writes on once every call before the text has settled, so a call still open by then never ran: the person
+ * declined it. Left open, its row would say "Running" for good and hide the "Thinking" line.
+ */
+function settleSkippedCalls(blocks: AssistantVisualBlock[]) {
+  const lastText = blocks.findLastIndex((block) => block.kind === 'text')
+  for (const block of blocks.slice(0, Math.max(0, lastText))) {
+    if (block.kind !== 'tool' || block.name.startsWith('remote_') || TOOL_UI_DONE_STATES.has(block.state)) continue
+    if (block.state !== 'output-error' && block.state !== 'input-error') block.state = 'output-denied'
+  }
 }
 
 type RemoteRunOutcome = 'completed' | 'failed' | 'cancelled' | 'recoverable'

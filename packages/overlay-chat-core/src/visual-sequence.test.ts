@@ -90,3 +90,10 @@ test('a call waiting for approval stays about to run in a settled reply, and set
   const failed = buildAssistantVisualSequence(parts as never, { terminalState: 'error' })
   assert.equal(failed.find((block) => block.kind === 'tool')?.state, 'output-error')
 })
+
+test('a call the reply moved past without running reads as declined, not running', () => {
+  const call = (id: string, state: string) => ({ type: 'tool-invocation', toolInvocation: { toolCallId: id, toolName: 'computer_exec', state } })
+  const states = (parts: unknown[]) => buildAssistantVisualSequence(parts).flatMap((block) => block.kind === 'tool' ? [block.state] : [])
+  assert.deepEqual(states([{ type: 'text', text: 'One.' }, call('a', 'input-available')]), ['input-available'])
+  assert.deepEqual(states([call('a', 'input-available'), { type: 'text', text: 'Moving on.' }, call('b', 'input-available')]), ['output-denied', 'input-available'])
+})
