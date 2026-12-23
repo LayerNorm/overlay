@@ -5,6 +5,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - Overlay Desktop now welcomes new people with the same animated story and tour as the web, instead of its own set of forms. The story also gained steps to connect an AI plan or key and to bring memories from another assistant, and on desktop to import other AI tools' settings and to connect the computer, with a plain list of what connecting allows.
+- Finishing setup now always opens Work, where the first task is. When setup had opened over Agents, that page could cancel the move as it loaded and leave people there.
 - Connecting Claude or Devin now shows a picture of the page people land on after approving, with the address to copy highlighted. That page looks broken, so it wasn't clear its address was what Overlay needed; a wrong or cut-off address is now explained too.
 - The sign-in buttons on iPad keep a comfortable width instead of stretching across the screen. From the next build.
 - The pricing page now says Free includes 50 web searches a month. It used to show web search as paid only, which undersold Free.

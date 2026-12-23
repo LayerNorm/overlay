@@ -50,7 +50,7 @@ saved to the Overlay thread. The animation and copy live in the client.
 ## Not tested yet
 
 - Finishing a Stripe sandbox payment and returning into the plan chapter.
-- Reduced motion and a workspace member's run.
+- A run by someone who joined a team by invitation.
 - Connecting a computer from the story with a live Agent Host: a protected Preview refuses the host, so only the failure
   message and a sample of the connected step were checked.
 - Finishing a real Claude or Devin sign-in from the story, and saving a key to the keychain there.
