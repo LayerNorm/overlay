@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The pricing page now says Free includes 50 web searches a month. It used to show web search as paid only, which undersold Free.
 - In a short conversation on iPhone, the "1 reply" line no longer slides behind the message bar when it loads a moment late. From the next build.
 - The check that runs before a push no longer fails on leftover build output on a developer's own computer.
 - An agent no longer answers twice in one reply. After using several tools it checks its work, and if that changes the answer, the corrected one now replaces the first instead of appearing below it.

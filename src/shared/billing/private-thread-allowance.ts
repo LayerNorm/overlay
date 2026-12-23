@@ -7,16 +7,15 @@
  * storage amount (`FREE_PLAN_STORAGE_BYTES`). A paid workspace gets the agent's whole grant, charged as usual.
  */
 import { toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
+import { FREE_PLAN_WEB_SEARCHES_PER_MONTH } from './billing-pricing'
 
 /** Tool groups a private thread may use without a paid plan. Everything else (computers, media, automations, connected apps, MCP servers, asking agents) is paid. */
 export const PRIVATE_THREAD_FREE_TOOL_GROUP_IDS = ['memory', 'files', 'tasks', 'skills', 'web_search'] as const
 
-export const PRIVATE_THREAD_FREE_WEB_SEARCHES_PER_MONTH = 50
-
 export type PrivateThreadAllowanceResource = 'web_search'
 
 export const PRIVATE_THREAD_ALLOWANCE_LIMITS: Record<PrivateThreadAllowanceResource, number> = {
-  web_search: PRIVATE_THREAD_FREE_WEB_SEARCHES_PER_MONTH,
+  web_search: FREE_PLAN_WEB_SEARCHES_PER_MONTH,
 }
 
 /** The agent's grant, narrowed to what the free tier includes. */
@@ -32,6 +31,6 @@ export function allowancePeriod(now: number): string {
 }
 
 export const PRIVATE_THREAD_ALLOWANCE_MESSAGES = {
-  web_search: `You've used this month's ${PRIVATE_THREAD_FREE_WEB_SEARCHES_PER_MONTH} free web searches. ` +
+  web_search: `You've used this month's ${FREE_PLAN_WEB_SEARCHES_PER_MONTH} free web searches. ` +
     'Upgrade the workspace to keep searching, or carry on without web search.',
 } satisfies Record<PrivateThreadAllowanceResource, string>

@@ -57,6 +57,7 @@ export function PricingPlans({ appHref }: { appHref: string }) {
               <Item muted>{FREE_PLAN_LIMIT_LABELS.storage} of cloud storage</Item>
               <Item muted>{FREE_PLAN_LIMIT_LABELS.memories} memories</Item>
               <Item muted>{FREE_PLAN_LIMIT_LABELS.syncedThreads} threads synced to the cloud</Item>
+              <Item muted>{FREE_PLAN_LIMIT_LABELS.webSearches} web searches a month</Item>
             </ul>
           </div>
           <div className={`${s.kind} ${s.tier}`}>
