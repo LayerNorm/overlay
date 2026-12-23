@@ -17,7 +17,7 @@ you still need to clear before you can hit "Submit for Review."
 | **Primary Category** | Productivity |
 | **Secondary Category** | Utilities |
 | **Content Rights** | Does NOT contain, show, or access third-party content |
-| **Age Rating** | 17+ (Frequent/Intense Mature/Suggestive Themes — Unrestricted Web Access; AI-generated content) |
+| **Age Rating** | 18+, set with "Override to Higher Age Rating", because the Terms require users to be 18. Answer Yes to Unrestricted Web Access (cloud computers have a browser), User-Generated Content, and Messaging and Chat. |
 
 ### URLs
 
@@ -162,11 +162,11 @@ Password: [fill in]
 The demo account has two workspaces:
 - "Overlay Demo" has an active plan, so chat works with every model.
 - "Plan test" has no plan, so you can try the purchase flow.
-Switch between them from the account button at the top of any tab.
+Switch between them in Settings > Workspace.
 
 CHANGES SINCE BUILD 20
 - Guideline 3.1.1: Personal and Teams are now sold in the app with
-  In-App Purchase. Open Settings > Billing > Choose a plan. The screen
+  In-App Purchase. Open Settings > Plan. The screen
   has Subscribe, Restore purchases and Manage subscription.
 - Guideline 2.1(a): we retested chat with different models on an
   iPad Air 11-inch (M3).
@@ -182,7 +182,7 @@ note and file belongs to an account and syncs with
 https://overlay.works.
 
 ACCOUNT DELETION
-Settings > Account > Delete account. It is completed in the app after
+Settings > your name > Delete account. It is completed in the app after
 the user confirms and signs in again.
 
 PERMISSIONS
@@ -239,7 +239,7 @@ Suggested screen list (use real demo content — no Lorem ipsum):
 3. Notes editor with AI rewrite menu.
 4. Knowledge view (memories or files).
 5. Sidebar / multi-surface overview.
-6. Settings → Legal & privacy (shows account deletion is in-app).
+6. Settings.
 
 > Apple's reviewer specifically checks that screenshots match what's
 > actually shippable. Don't show the Voice tab — it's grandfathered out.
@@ -268,7 +268,7 @@ risks. Each one maps to a specific guideline.
 
 | # | Guideline | Risk before | Fix |
 |---|---|---|---|
-| 1 | **5.1.1(v) — Account deletion** | No in-app way to delete account. Automatic rejection since 2022-06-30. | Settings → Legal & privacy → **Delete account** opens an in-app confirmation, asks for a new sign-in and deletes the account without leaving the app. |
+| 1 | **5.1.1(v) — Account deletion** | No in-app way to delete account. Automatic rejection since 2022-06-30. | Settings → your name → **Delete account** opens an in-app confirmation, asks for a new sign-in and deletes the account without leaving the app. |
 | 2 | **3.1.1 / 3.1.3 — Out-of-app purchase** (replaced on 2026-12-18: plans are now sold with In-App Purchase) | `UpgradePrompt` showed monthly prices ($8/$24/$96) and a "See all plans" button that opened Stripe Checkout. Classic anti-steering rejection. | Modal now shows no prices and no external link. Just a generic "available on a paid plan" notice with a single "Got it" button. Auto-popup for free-tier users on chat load was also removed. |
 | 3 | **5.1.1 — Privacy policy in app** | Privacy/Terms only reachable from the auth screen. | Added Privacy policy + Terms of service rows in Settings. |
 | 4 | **5.1.1(i) — Specific purpose strings** | `Info.plist` had generic "Allow Overlay to access your camera." | Rewrote `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription` to describe the exact in-app feature that triggers the prompt. |
@@ -350,7 +350,7 @@ Typical review time: 24–48 hours for the first build.
 ## 10. In-App Purchase (guideline 3.1.1)
 
 Apple rejected 1.0 under 3.1.1 because the app gives access to plans bought on the web. The app now sells the
-Personal and Teams plans with StoreKit 2 (`expo-iap`): Settings → Billing, Workspace → Billing and the premium-model
+Personal and Teams plans with StoreKit 2 (`expo-iap`): Settings → Plan, Workspace → Billing and the premium-model
 prompt open `AppStorePlansSheet`, which shows the App Store price, Subscribe, Restore purchases, Manage subscription,
 the auto-renewal terms and the Terms and Privacy links (3.1.2). No screen links to web checkout. See
 `internal/develop/workspace-billing.md` → Plans bought on iPhone.

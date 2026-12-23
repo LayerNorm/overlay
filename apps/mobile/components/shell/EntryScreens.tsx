@@ -110,7 +110,7 @@ export function SignInScreen({ theme, busy, error, onSignIn }: {
         </T>
         <T style={{ color: theme.muted, fontSize: 17, lineHeight: 25, textAlign: 'center' }}>Ask for help the way you’d text a friend.</T>
       </View>
-      <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 10 }}>
+      <View style={{ width: '100%', maxWidth: 468, alignSelf: 'center', paddingHorizontal: 24, paddingBottom: 12, gap: 10 }}>
         {error ? (
           <T accessibilityRole="alert" style={{ color: theme.foreground, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>{error}</T>
         ) : null}
