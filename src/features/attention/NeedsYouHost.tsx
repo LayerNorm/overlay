@@ -2,10 +2,13 @@
 
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@overlay/ui/primitives'
+import { X } from 'lucide-react'
+import { Button, toast } from '@overlay/ui/primitives'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
-import { publishNeedsYouCount } from '@/hooks/use-needs-you-count'
+import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
+import { publishNeedsYou } from '@/hooks/use-needs-you-count'
 import { needsYouKey } from '@/shared/attention/needs-you'
+import { flyToWork } from './fly-to-work'
 import { NeedsYouCard } from './NeedsYouCard'
 import { useNeedsYou } from './use-needs-you'
 
@@ -22,23 +25,19 @@ export class NeedsYouBoundary extends Component<{ children: ReactNode }, { faile
 
 /**
  * Brings what needs the person to them, wherever they are. In a browser the card docks in the bottom-right corner of
- * every app page. It folds into "N waiting" when the person closes it or starts typing elsewhere, so it never sits on
- * a message being written. In the desktop app it floats over every app instead, in its own window, with a count in the menu
- * bar; this (main) window only tells that window when something new arrives.
+ * every app page. It folds into "N waiting" when the person starts typing elsewhere, so it never sits on a message being
+ * written. Closing the card or the count puts both away until the person brings them back from Work. In the desktop app it
+ * floats over every app instead, in its own window, with a count in the menu bar; this (main) window only tells that window
+ * when something new arrives.
  */
 export function NeedsYouHost() {
   const desktop = useDesktopBridge()
   const router = useRouter()
   const needs = useNeedsYou()
+  const { capabilities } = useOverlayCapabilities()
   const floating = Boolean(desktop?.info.capabilities.includes('attention'))
   const panel = desktop?.info.surface === 'panel'
   const announced = useRef<{ workspaceId: string | null; keys: Set<string> } | null>(null)
-
-  const waiting = needs.items.length
-  useEffect(() => {
-    publishNeedsYouCount(waiting)
-    return () => publishNeedsYouCount(0)
-  }, [waiting])
 
   useEffect(() => {
     if (!floating || panel || !desktop || !needs.ready) return
@@ -54,6 +53,23 @@ export function NeedsYouHost() {
   // Where the card would cover the message box, it stays a count until it is opened.
   const [foldedAt, setFoldedAt] = useState(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 1179px)').matches ? Infinity : 0))
   const dock = useRef<HTMLDivElement>(null)
+
+  const waiting = needs.items.length
+  const away = floating ? needs.open.length === 0 : needs.hidden
+  const { reopenAll } = needs
+  useEffect(() => {
+    publishNeedsYou({
+      count: waiting,
+      away,
+      reopen: () => {
+        setFoldedAt(0)
+        reopenAll()
+        if (floating) void desktop?.bridge.call('attention.show', undefined).catch(() => {})
+      },
+    })
+    return () => publishNeedsYou(null)
+  }, [away, desktop, floating, reopenAll, waiting])
+
   useEffect(() => {
     if (floating || panel) return
     const fold = (event: Event) => {
@@ -66,19 +82,30 @@ export function NeedsYouHost() {
   // An answered card stays long enough to say so, even when it was the last one.
   const [settling, setSettling] = useState(false)
 
-  if (floating || panel || !needs.workspaceId || (needs.items.length === 0 && !settling)) return null
+  if (floating || panel || !needs.workspaceId || ((waiting === 0 || needs.hidden) && !settling)) return null
   // Something newer than what was folded opens the card again.
   const open = settling || (needs.open.length > 0 && newest > foldedAt)
+  // Without Work there is nowhere to bring it back from, so closing only folds the card.
+  const canClose = Boolean(capabilities.work)
+  const close = () => {
+    const from = dock.current?.getBoundingClientRect()
+    needs.hide()
+    if (from) flyToWork(from, `${waiting} waiting`)
+    toast('Closed. Find it on Work.')
+  }
   return (
     <div ref={dock} className="needs-you-dock" data-open={open}>
       {open ? (
         <div key="card" className="needs-you-pop w-[min(380px,calc(100vw-24px))]">
-          <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} onClose={needs.close} onSettling={setSettling} onOpen={(route) => router.push(route)} />
+          <NeedsYouCard items={needs.open} workspaceId={needs.workspaceId} closeLabel={canClose ? 'Close' : undefined} onClose={canClose ? close : needs.close} onSettling={setSettling} onOpen={(route) => router.push(route)} />
         </div>
       ) : (
-        <Button key="count" variant="ghost" size="sm" onClick={() => { setFoldedAt(0); needs.reopenAll() }} className="needs-you needs-you-pop h-8 rounded-full px-3 text-xs">
-          <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />{needs.items.length} waiting
-        </Button>
+        <div key="count" className="needs-you needs-you-count needs-you-pop">
+          <Button variant="ghost" size="sm" onClick={() => { setFoldedAt(0); needs.reopenAll() }} className={`h-[30px] gap-2 rounded-full pl-3 text-xs ${canClose ? 'pr-1.5' : 'pr-3'}`}>
+            <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />{waiting} waiting
+          </Button>
+          {canClose ? <Button variant="ghost" size="icon-sm" aria-label="Close" title="Close" onClick={close} className="mr-[3px] size-6 rounded-full text-(--muted)"><X size={13} /></Button> : null}
+        </div>
       )}
     </div>
   )

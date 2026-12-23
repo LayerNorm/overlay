@@ -11,7 +11,6 @@ import type { EmptyChatSuggestionId } from '../ChatEmptyState'
 import type { useGuestGate } from '@/components/providers/GuestGateProvider'
 import type { useChatSendController } from './useChatSendController'
 import type { useChatPreferences } from './useChatPreferences'
-import type { useDraftReviewActions } from './useDraftReviewActions'
 import type { useComposerTextState } from './useComposerTextState'
 import type { useComposerTools } from './useComposerTools'
 import type { useChatMentions } from '../use-chat-mentions'
@@ -27,7 +26,6 @@ export function useComposerActions({
   personMentions,
   setPersonalMentionConfirmationOpen,
   handleSend,
-  setDraftModalState,
   setGenerationMode,
   setGenerationChip,
   setInput,
@@ -45,7 +43,6 @@ export function useComposerActions({
   personMentions: ReturnType<typeof useChatMentions>['personMentions']
   setPersonalMentionConfirmationOpen: ReturnType<typeof useChatMentions>['setPersonalMentionConfirmationOpen']
   handleSend: ReturnType<typeof useChatSendController>['handleSend']
-  setDraftModalState: ReturnType<typeof useDraftReviewActions>['setDraftModalState']
   setGenerationMode: ChatPrefs['setGenerationMode']
   setGenerationChip: ChatPrefs['setGenerationChip']
   setInput: ReturnType<typeof useComposerTextState>['setInput']
@@ -149,19 +146,6 @@ export function useComposerActions({
     handleSendRef.current = effectiveHandleSend
   }, [effectiveHandleSend])
 
-  const handleCreateAutomationDraftViaChat = useCallback(async () => {
-    if (isActiveLoadingRef.current) return
-    setDraftModalState(null)
-    setGenerationMode('text')
-    setGenerationChip(null)
-    setInput('Create automation')
-    await new Promise<void>((resolve) => {
-      window.setTimeout(() => {
-        void handleSendRef.current().finally(resolve)
-      }, 0)
-    })
-  }, [setDraftModalState, setGenerationChip, setGenerationMode, setInput])
-
   // Auto-continue: when the latest assistant message contains a timeout sentinel
   // and the user has enabled auto-continue, automatically send "continue".
   useEffect(() => {
@@ -201,6 +185,5 @@ export function useComposerActions({
     handleGenerationModeChange,
     handleGenerationChipChange,
     handleEmptySuggestion,
-    handleCreateAutomationDraftViaChat,
   }
 }

@@ -29,6 +29,7 @@ import {
   setAgentEditorPanelMode,
 } from '@/shared/agents/agent-editor-presentation'
 import { PRIVATE_THREAD_PANELS, THREAD_PANELS } from './ThreadPanel'
+import { ThreadAgentProvider } from '@/components/providers/ThreadAgentProvider'
 import { useThreadPanel } from './use-thread-panel'
 import { AgentRightSidebar } from './AgentRightSidebar'
 import { sendAgentGreeting, startAgentChat } from '../lib/agent-chat'
@@ -496,6 +497,7 @@ function AgentConversationWorkspaceContent() {
   if (conversationId && threadScope.allowed) {
     return threadSwitchView(requestedThreadId,
       <>
+        <ThreadAgentProvider value={requestedAgent?.isDefault ? null : agentId}>
         <ChatFilesProvider value={filesHost}>
         <DirectMessageExperience
           key={conversationId}
@@ -511,6 +513,7 @@ function AgentConversationWorkspaceContent() {
           onOpenFile={panel.openFile}
         />
         </ChatFilesProvider>
+        </ThreadAgentProvider>
         {dialogEditor}
         {createDialog}
       </>

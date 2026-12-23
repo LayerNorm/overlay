@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect } from 'react'
 
-const FADE_MS = 420
+const FADE_MS = 520
 /** `::highlight(reply-fade-1)` (faintest) to `reply-fade-5` in chat-surface.css. */
 const STEPS = 5
 

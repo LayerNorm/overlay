@@ -1,5 +1,5 @@
 import { MessageFooter } from '@overlay/ui/ai'
-import { FlashCopyIconButton } from '../DraftReviewModal'
+import { FlashCopyIconButton } from '../FlashCopyIconButton'
 import { messageActionVisibilityClass } from './message-action-visibility'
 
 export function UserMessageActions({

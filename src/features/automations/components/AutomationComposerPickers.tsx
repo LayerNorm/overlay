@@ -153,7 +153,7 @@ export function ScheduleFields({ value, onChange, timeZone }: {
   )
 }
 
-function AgentOptions({ agents, value, onChange }: {
+export function AgentOptions({ agents, value, onChange }: {
   agents: WorkspaceAgentDirectoryItem[]
   value: string | null
   onChange: (next: string | null) => void

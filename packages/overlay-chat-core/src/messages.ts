@@ -99,6 +99,13 @@ function buildAssistantVisualSegmentsRaw(blocks: AssistantVisualBlock[]): Assist
       const group: ToolGroupItem[] = []
       while (i < blocks.length) {
         const item = blocks[i]!
+        if (item.kind === 'tool' && getDraftFromToolBlock(item)) {
+          // A draft is a card to act on. Grouped with the calls around it, it would fold away with them.
+          if (group.length > 0) break
+          group.push(item)
+          i++
+          break
+        }
         if (item.kind === 'tool') {
           group.push(item)
           i++
@@ -207,18 +214,6 @@ export function planAssistantWorkCollapse(
     }
   }
   return { collapsedIndexes, collapsedToolCallCount: collapsedToolCallKeys.size }
-}
-
-function isToolChainSegment(segment: AssistantVisualSegment): boolean {
-  return segment.kind === 'tools'
-}
-
-export function computeToolChainFlags(segments: AssistantVisualSegment[]): Array<{ chainTop: boolean; chainBottom: boolean }> {
-  return segments.map((segment, index) => ({
-    chainTop: index > 0 && isToolChainSegment(segments[index - 1]!) && isToolChainSegment(segment),
-    chainBottom:
-      index < segments.length - 1 && isToolChainSegment(segment) && isToolChainSegment(segments[index + 1]!),
-  }))
 }
 
 function extensionFromMediaType(mediaType?: string): string {

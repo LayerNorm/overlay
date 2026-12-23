@@ -24,11 +24,9 @@ import type { GeneratedUiConnectorActions } from '../GeneratedUiCard'
 import {
   DraftSuggestionCard,
   GatedPaidFeatureCallout,
-  MemoryToolBlock,
   ReasoningBlock,
-  SingleToolCallRow,
-  ToolCallsCollapsedGroup,
-  WebSearchToolBlock,
+  ToolSteps,
+  useDraftCardRenderer,
 } from '../exchange'
 
 const GeneratedUiCard = lazy(() =>
@@ -36,15 +34,6 @@ const GeneratedUiCard = lazy(() =>
 )
 
 type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }>
-
-const WEB_SEARCH_TOOL_NAMES = new Set([
-  'perplexity_search',
-  'parallel_search',
-  'web_search',
-  'deep_search',
-  'web_fetch',
-])
-const MEMORY_TOOL_NAMES = new Set(['save_memory', 'save_memory_batch', 'update_memory'])
 
 /** Everything a segment needs that does not vary per segment. */
 export interface AssistantSegmentRenderContext {
@@ -58,13 +47,16 @@ export interface AssistantSegmentRenderContext {
   lastTextBlockIndex: number
   isStreaming: boolean
   isTextStreaming: boolean
+  /** The reply is arriving on screen, so new steps may grow in. */
+  animateNew: boolean
   sourceCitations?: SourceCitationMap
   webSources?: WebSourceItem[]
   suppressTypingIndicator?: boolean
   resolveFileHref?: ComponentProps<typeof MarkdownMessage>['resolveFileHref']
   toolResourceHrefs?: ComponentProps<typeof MarkdownMessage>['toolResourceHrefs']
-  onOpenDraft: (state: DraftModalState) => void
-  onCreateAutomationDraft: (state: AutomationDraftModalState) => void | Promise<void>
+  /** Only where no `DraftCardProvider` draws the draft (the iPhone app). */
+  onOpenDraft?: (state: DraftModalState) => void
+  onCreateAutomationDraft?: (state: AutomationDraftModalState) => void | Promise<void>
   onOpenAttachmentPreview?: (
     preview: AttachmentPreview,
     options?: AttachmentPreviewOpenOptions,
@@ -76,8 +68,6 @@ export interface AssistantSegmentRenderContext {
 
 type SegmentItemProps<K extends AssistantVisualSegment['kind']> = {
   seg: Extract<AssistantVisualSegment, { kind: K }>
-  chainTop: boolean
-  chainBottom: boolean
   ctx: AssistantSegmentRenderContext
 }
 
@@ -88,36 +78,32 @@ type SegmentItemProps<K extends AssistantVisualSegment['kind']> = {
  */
 export function AssistantSegmentItem({
   seg,
-  chainTop,
-  chainBottom,
   ctx,
 }: {
   seg: AssistantVisualSegment
-  chainTop: boolean
-  chainBottom: boolean
   ctx: AssistantSegmentRenderContext
 }) {
   if (seg.kind === 'reasoning') {
     return (
-      <ReasoningSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
+      <ReasoningSegmentItem seg={seg} ctx={ctx} />
     )
   }
   if (seg.kind === 'tools') {
     return (
-      <ToolsSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
+      <ToolsSegmentItem seg={seg} ctx={ctx} />
     )
   }
   if (seg.kind === 'file') {
-    return <FileSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
+    return <FileSegmentItem seg={seg} ctx={ctx} />
   }
   if (seg.kind === 'question') return <AnsweredQuestions items={seg.block.items} />
   if (seg.kind === 'generated-ui') {
-    return <GeneratedUiSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
+    return <GeneratedUiSegmentItem seg={seg} ctx={ctx} />
   }
-  return <TextSegmentItem seg={seg} chainTop={chainTop} chainBottom={chainBottom} ctx={ctx} />
+  return <TextSegmentItem seg={seg} ctx={ctx} />
 }
 
-function ReasoningSegmentItem({ seg, chainTop, chainBottom, ctx }: SegmentItemProps<'reasoning'>) {
+function ReasoningSegmentItem({ seg, ctx }: SegmentItemProps<'reasoning'>) {
   // Actively streaming = still emitting reasoning deltas (or message-level stream and
   // this part has not been explicitly marked `done`). Everything else collapses.
   const active =
@@ -127,103 +113,33 @@ function ReasoningSegmentItem({ seg, chainTop, chainBottom, ctx }: SegmentItemPr
     <ReasoningBlock
       text={seg.block.text}
       streaming={active}
-      connectTop={chainTop}
-      connectBottom={chainBottom}
     />
   )
 }
 
-function ToolsSegmentItem({ seg, chainTop, chainBottom, ctx }: SegmentItemProps<'tools'>) {
-  const onlyTools = seg.items.every((it): it is ToolVisualBlock => it.kind === 'tool')
-  if (onlyTools && seg.items.length === 1) {
-    return (
-      <SingleToolSegmentItem
-        block={seg.items[0] as ToolVisualBlock}
-        chainTop={chainTop}
-        chainBottom={chainBottom}
-        ctx={ctx}
-      />
-    )
-  }
+function ToolsSegmentItem({ seg, ctx }: SegmentItemProps<'tools'>) {
+  const only = seg.items.length === 1 ? seg.items[0]! : null
+  const renderDraftCard = useDraftCardRenderer()
+  const steps = <ToolSteps items={seg.items} isStreaming={ctx.isStreaming} animateNew={ctx.animateNew} />
+  if (only?.kind !== 'tool') return steps
+  // A draft shows as an ordinary step until the reply is finished, then as its card.
+  const draft = ctx.isStreaming ? null : getDraftFromToolBlock(only)
+  if (!draft) return isOverlayGatedToolOutput(only.toolOutput) ? <GatedPaidFeatureCallout block={only} /> : steps
+  if (renderDraftCard) return renderDraftCard({ toolKey: only.key, state: draft, output: only.toolOutput as Record<string, unknown> })
+  const isAutomationDraft = draft.kind === 'automation'
   return (
-    <ToolCallsCollapsedGroup
-      items={seg.items}
-      connectTop={chainTop}
-      connectBottom={chainBottom}
-    />
-  )
-}
-
-function SingleToolSegmentItem({
-  block,
-  chainTop,
-  chainBottom,
-  ctx,
-}: {
-  block: ToolVisualBlock
-  chainTop: boolean
-  chainBottom: boolean
-  ctx: AssistantSegmentRenderContext
-}) {
-  // Only promote a draft to its card once the turn is finished. Mid-stream
-  // this segment is a lone tool block, so the card mounts, then unmounts the
-  // moment the next tool call regroups the segment, then remounts at the end
-  // — reading as a card that flickers in and collapses. While streaming, let
-  // it render as an ordinary tool block instead.
-  const draft = ctx.isStreaming ? null : getDraftFromToolBlock(block)
-  if (draft) {
-    const isAutomationDraft = draft.kind === 'automation'
-    return (
-      <DraftSuggestionCard
-        title={draft.draft.name}
-        description={draft.draft.description}
-        badge={isAutomationDraft ? 'Automation Draft' : 'Skill Draft'}
-        reason={draft.draft.reason}
-        primaryLabel="Review draft"
-        secondaryLabel={isAutomationDraft ? 'Create automation' : 'Save skill'}
-        onPrimary={() => ctx.onOpenDraft(draft)}
-        onSecondary={() => {
-          if (draft.kind === 'automation') {
-            void ctx.onCreateAutomationDraft(draft)
-          } else {
-            ctx.onOpenDraft(draft)
-          }
-        }}
-      />
-    )
-  }
-  if (isOverlayGatedToolOutput(block.toolOutput)) {
-    return (
-      <GatedPaidFeatureCallout
-        block={block}
-        connectTop={chainTop}
-        connectBottom={chainBottom}
-      />
-    )
-  }
-  if (WEB_SEARCH_TOOL_NAMES.has(block.name)) {
-    return (
-      <WebSearchToolBlock
-        block={block}
-        connectTop={chainTop}
-        connectBottom={chainBottom}
-      />
-    )
-  }
-  if (MEMORY_TOOL_NAMES.has(block.name)) {
-    return (
-      <MemoryToolBlock
-        block={block}
-        connectTop={chainTop}
-        connectBottom={chainBottom}
-      />
-    )
-  }
-  return (
-    <SingleToolCallRow
-      block={block}
-      connectTop={chainTop}
-      connectBottom={chainBottom}
+    <DraftSuggestionCard
+      title={draft.draft.name}
+      description={draft.draft.description}
+      badge={isAutomationDraft ? 'Automation Draft' : 'Skill Draft'}
+      reason={draft.draft.reason}
+      primaryLabel="Review draft"
+      secondaryLabel={isAutomationDraft ? 'Create automation' : 'Save skill'}
+      onPrimary={() => ctx.onOpenDraft?.(draft)}
+      onSecondary={() => {
+        if (draft.kind === 'automation') void ctx.onCreateAutomationDraft?.(draft)
+        else ctx.onOpenDraft?.(draft)
+      }}
     />
   )
 }
@@ -299,7 +215,6 @@ export function assistantSegmentKey(
       if (isOverlayGatedToolOutput(t.toolOutput)) {
         return `${keyPrefix}-gated-${seg.originIndex}-${t.key}`
       }
-      return `${keyPrefix}-seq-${seg.originIndex}-${t.key}`
     }
     return `${keyPrefix}-seq-tools-${seg.originIndex}`
   }

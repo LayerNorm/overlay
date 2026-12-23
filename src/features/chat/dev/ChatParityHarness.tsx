@@ -182,8 +182,6 @@ function WebTextFixture({
       actionsLocked={false}
       replyThreadMeta={scenario.replyThreadMeta}
       onJumpToReply={() => undefined}
-      onOpenDraft={() => undefined}
-      onCreateAutomationDraft={() => undefined}
       onOpenSources={() => undefined}
       isSourcesOpenForThis={false}
       onRetry={() => undefined}

@@ -9,12 +9,12 @@ import { api } from '../../../convex/_generated/api'
 const NO_ITEMS: NeedsYouItem[] = []
 const storageKey = (workspaceId: string) => `overlay:needs-you:closed:${workspaceId}`
 
-/** Everything asked up to this time was set aside. */
+/** Everything asked up to this time was set aside: `Infinity` once the person closed the card for good. */
 function readClosedAt(workspaceId: string | null): number {
   if (!workspaceId) return 0
   try {
     const value = Number(window.localStorage.getItem(storageKey(workspaceId)) ?? 0)
-    return Number.isFinite(value) ? value : 0
+    return Number.isNaN(value) ? 0 : value
   } catch {
     return 0
   }
@@ -35,8 +35,12 @@ export type NeedsYou = {
   /** What the card shows: everything except what the person closed for later. */
   open: NeedsYouItem[]
   ready: boolean
+  /** Closed until the person brings it back from Work: nothing new opens it either. */
+  hidden: boolean
   /** Sets everything aside for later. It stays in the count, and only something newer opens the card again. */
   close(): void
+  /** Closes the card and its count until `reopenAll`. */
+  hide(): void
   /** Shows every card again. */
   reopenAll(): void
 }
@@ -69,8 +73,9 @@ export function useNeedsYou(): NeedsYou {
     setClosed({ workspaceId, at })
   }, [workspaceId])
   const close = useCallback(() => setAside(closeNeedsYouAt(items, closed.at)), [closed.at, items, setAside])
+  const hide = useCallback(() => setAside(Infinity), [setAside])
   const reopenAll = useCallback(() => setAside(0), [setAside])
   const open = useMemo(() => openNeedsYou(items, closed.at), [closed.at, items])
 
-  return { workspaceId, items, open, ready: result !== undefined, close, reopenAll }
+  return { workspaceId, items, open, ready: result !== undefined, hidden: closed.at === Infinity, close, hide, reopenAll }
 }

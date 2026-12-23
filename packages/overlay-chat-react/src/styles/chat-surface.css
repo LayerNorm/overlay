@@ -5,6 +5,7 @@
  * The :where() scope keeps the selectors from leaking outside chat without
  * increasing the specificity of the web rules this stylesheet replaces.
  */
+@import './reply-steps.css';
 
 @keyframes overlayChatMdBlockAppear {
   from {

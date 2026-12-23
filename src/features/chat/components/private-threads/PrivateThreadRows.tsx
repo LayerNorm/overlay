@@ -16,7 +16,6 @@ import { RunQuestions } from '../chat/RunQuestions'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { userMessageContent } from './private-message-files'
 
-const NOOP = () => {}
 
 /** Loads by itself as the reader gets near; the button is for the keyboard, and to try again. */
 export function LoadMessages({ label, loading, onLoad }: { label: 'earlier' | 'newer'; loading: boolean; onLoad(): void }) {
@@ -124,7 +123,7 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
         <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="reply-column min-w-0 flex-1">
         <p className="mb-0.5 text-[13px] font-medium text-(--foreground)">{agent.name}</p>
         <AssistantVisualBlocks
           blocks={blocks}
@@ -135,12 +134,10 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
           plan={plan ?? undefined}
           planPhase={waiting ? 'waiting' : streaming ? 'active' : 'ended'}
           suppressTypingIndicator
-          onOpenDraft={NOOP}
-          onCreateAutomationDraft={NOOP}
+          workingLine={working
+            ? <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, true, blocks).loadingPresentation} blocks={blocks} />
+            : null}
         />
-        {working
-          ? <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, true, blocks).loadingPresentation} blocks={blocks} />
-          : null}
         {errors.map(error => (
           <p key={error} role="alert" className="mt-2 wrap-anywhere text-sm text-destructive">{error}</p>
         ))}

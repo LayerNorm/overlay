@@ -13,7 +13,7 @@ import { webSourceDisplayKey } from '../../lib/web-sources'
 
 import { TraceStep } from './trace-step'
 
-/** Web search as a Trace step: open with the query and top sources while it runs, then collapsed. */
+/** A web search or page read as one step; its query and top sources open on click. */
 export function WebSearchToolBlock({
   block,
 }: {
@@ -27,7 +27,7 @@ export function WebSearchToolBlock({
   const queryRaw =
     pickFirstStringFromInput(block.toolInput, ['query', 'q', 'objective']) ?? ''
   const query = queryRaw.trim()
-  const label = getDescriptiveToolLabel(block.name, block.toolInput)
+  const label = getDescriptiveToolLabel(block.name, block.toolInput, running ? 'running' : 'complete')
   const [userExpanded, setUserExpanded] = useState(false)
   const sources = useMemo(() => collectWebSourcesFromSingleBlock(block), [block])
   const hasDetails = !isError && (query.length > 0 || sources.length > 0)
@@ -35,12 +35,11 @@ export function WebSearchToolBlock({
     <TraceStep
       label={isError ? `${label}, couldn’t complete` : label}
       running={running}
+      kind="searching"
       error={isError}
-      open={running || userExpanded}
-      onOpenChange={(open) => {
-        if (!running) setUserExpanded(open)
-      }}
-      expandLabel={running ? undefined : userExpanded ? 'Collapse web search details' : 'Expand web search details'}
+      open={userExpanded}
+      onOpenChange={setUserExpanded}
+      expandLabel={userExpanded ? 'Collapse web search details' : 'Expand web search details'}
     >
       {hasDetails ? <WebSearchToolDetails query={query} sources={sources} /> : null}
     </TraceStep>

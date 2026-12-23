@@ -34,7 +34,7 @@ function roomSubtitle(guided: boolean, participants: number, online: number) {
 }
 
 /** A conversation's header: an agent thread's floats over the transcript, any other room has the usual row. */
-export function RoomHeader({ agentPanel, header, guidedActions, audience, participants, slackOrigin, online, working, actions }: {
+export function RoomHeader({ agentPanel, header, guidedActions, audience, participants, slackOrigin, online, working, syncing, actions }: {
   agentPanel?: AgentPanelControl
   header: ReturnType<typeof roomHeaderPresentation>
   /** A guided room's own actions, or null for none; undefined in any other room. */
@@ -44,11 +44,12 @@ export function RoomHeader({ agentPanel, header, guidedActions, audience, partic
   slackOrigin: SlackThreadOriginValue | null
   online: number
   working: boolean
+  syncing: boolean
   actions: ReactNode
 }) {
   if (agentPanel) {
     return (
-      <AgentThreadHeader {...agentPanel} title={header.title} working={working}
+      <AgentThreadHeader {...agentPanel} title={header.title} working={working} syncing={syncing}
         actions={slackOrigin ? <><SlackThreadOriginButton origin={slackOrigin} />{actions}</> : actions}
         note={<AgentThreadAudienceLabel audience={audience} participants={participants} fallback={null} iconOnly />} />
     )

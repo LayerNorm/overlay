@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Loader2 } from 'lucide-react'
 import { Bell, Plus, Search } from '@overlay/ui/icons'
 import { cn } from '@overlay/ui'
-import { Button, PanelResizeHandle, Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@overlay/ui/primitives'
+import { Button, PanelResizeHandle, Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem, Swap } from '@overlay/ui/primitives'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { useShellAdapter } from '../adapter'
 import type { PrimaryRailItem, SecondaryPanelNav } from '../types'
@@ -75,7 +75,11 @@ function HeaderButton({ label, name = label, pressed, onClick, children }: { lab
 export function PanelHeader({ title, activityOnly, onToggleActivity, onSearch, panelAction, className }: Pick<DoubleSidebarProps, 'title' | 'activityOnly' | 'onToggleActivity' | 'onSearch' | 'panelAction' | 'className'>) {
   return (
     <div className={cn('flex h-16 min-h-16 items-center gap-2 pl-4 pr-3', className)}>
-      <h2 className="min-w-0 flex-1 truncate text-base font-semibold capitalize tracking-[-0.01em]">{title}</h2>
+      <div className="relative min-w-0 flex-1">
+        <Swap id={title} axis="y" position={0} distance={8}>
+          <h2 className="truncate text-base font-semibold capitalize tracking-[-0.01em]">{title}</h2>
+        </Swap>
+      </div>
       {onToggleActivity || onSearch || panelAction ? (
         <div className="glass-group floating-glass" role="group" aria-label={`${title} actions`}>
           {onToggleActivity ? <HeaderButton label="Show activity only" pressed={Boolean(activityOnly)} onClick={onToggleActivity}><Bell size={18} aria-hidden /></HeaderButton> : null}
@@ -92,7 +96,10 @@ export function PanelBody({ title, items, panelKind, panelNav, scope, sectionAct
   const settingsNav = panelKind === 'settings' ? panelNav : undefined
   const scopedNav = settingsNav ? undefined : panelNav
   const grouped = panelKind === 'chat' || panelKind === 'work'
+  const place = items.findIndex((item) => item.active)
   return (
+    <Swap id={`scope:${scope}`} axis="x" position={scope === 'personal' ? 1 : 0}>
+    <Swap id={`page:${title}`} axis="y" position={place}>
     <SelectionGlide>
       {settingsNav ? <SettingsSidebarNav nav={settingsNav} collapsed={false} onBack={items.find((item) => item.id === 'settings-close')?.onSelect} settingsGroups={settingsGroups} /> : (
         <>
@@ -105,6 +112,8 @@ export function PanelBody({ title, items, panelKind, panelNav, scope, sectionAct
         </>
       )}
     </SelectionGlide>
+    </Swap>
+    </Swap>
   )
 }
 
@@ -163,12 +172,14 @@ export function DoubleSidebar({
         <div className="mb-1 flex size-10 shrink-0 items-center justify-center">{railBrand}</div>
         <SidebarContent className="overflow-visible">
           <nav aria-label="Primary">
-            <SidebarMenu className="gap-1">
-              {railDestinations.map((item) => (
-                <NavRow key={item.id} item={item} collapsed />
-              ))}
-              <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
-            </SidebarMenu>
+            <SelectionGlide>
+              <SidebarMenu className="gap-1">
+                {railDestinations.map((item) => (
+                  <NavRow key={item.id} item={item} collapsed />
+                ))}
+                <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
+              </SidebarMenu>
+            </SelectionGlide>
           </nav>
           {modeSwitch ? <ModeSwitch scope={scope} onChange={changeScope} /> : null}
         </SidebarContent>

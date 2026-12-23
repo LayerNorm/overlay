@@ -3,10 +3,10 @@ import test from 'node:test'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {buildAssistantVisualSequence, type ToolGroupItem} from '@overlay/chat-core'
-import {ToolCallsCollapsedGroup} from './tool-call-rows'
+import {ToolCallsCollapsedGroup, ToolSteps} from './tool-call-rows'
 
 function markup(items: ToolGroupItem[]) {
-  return renderToStaticMarkup(<ToolCallsCollapsedGroup items={items} connectTop={false} connectBottom={false} />)
+  return renderToStaticMarkup(<ToolCallsCollapsedGroup items={items} />)
 }
 
 test('native terminal output belongs to its one running action', () => {
@@ -60,4 +60,19 @@ test('mixed work reports the actual running count, including after an earlier in
   ]
   assert.match(markup(items), /3 tools · 1 running/)
   assert.doesNotMatch(markup(items), /3 tools in progress/)
+})
+
+test('a long run of steps keeps the latest five in view and folds the earlier ones', () => {
+  const items: ToolGroupItem[] = Array.from({length: 9}, (_, index) => ({kind: 'tool', key: `t${index}`, name: 'remote_action', state: 'output-available', toolInput: {title: `step ${index}`}}))
+  const rows = (list: ToolGroupItem[]) => renderToStaticMarkup(<ToolSteps items={list} isStreaming={false} animateNew={false} />)
+  assert.match(rows(items), /4 tools called/)
+  assert.equal(rows(items).match(/data-state="done"/g)?.length, 6, 'five steps and the folded group')
+  assert.doesNotMatch(rows(items.slice(0, 6)), /tools called/)
+})
+
+test('a running step shows moving dots and a finished one only its check', () => {
+  const row = (state: string) => renderToStaticMarkup(<ToolSteps items={[{kind: 'tool', key: 'a', name: 'read_file', state}]} isStreaming animateNew={false} />)
+  assert.match(row('input-available'), /data-working-orb="searching"/)
+  assert.match(row('input-available'), /step-shimmer/)
+  assert.doesNotMatch(row('output-available'), /data-working-orb|step-shimmer/)
 })

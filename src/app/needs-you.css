@@ -13,6 +13,23 @@
 /* The desktop window draws its own shadow. */
 .needs-you.needs-you--window { box-shadow: none; }
 
+.needs-you-count { display: flex; align-items: center; border-radius: 999px; }
+
+/* A closed count on its way to Work in the sidebar (fly-to-work.ts). */
+.needs-you-fly {
+  position: fixed;
+  z-index: 95;
+  display: grid;
+  height: 32px;
+  padding: 0 14px;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .needs-you-dock {
   position: fixed;
   right: 12px;
@@ -22,7 +39,7 @@
 
 /* On a narrow window the message box reaches the corner, so the count sits just above it. */
 @media (max-width: 1380px) {
-  .needs-you-dock:has(> button) { bottom: 144px; }
+  .needs-you-dock:has(> .needs-you-count) { bottom: 144px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

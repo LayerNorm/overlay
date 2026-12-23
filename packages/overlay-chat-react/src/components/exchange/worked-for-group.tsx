@@ -1,10 +1,10 @@
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
-import { Trace, TraceIcon, TraceLine, TraceTitle } from '@overlay/ui/ai'
+import { Trace, TraceIcon, TraceLine } from '@overlay/ui/ai'
 import { ChevronRight } from 'lucide-react'
 import { workedForLabel } from '@overlay/chat-core'
 
-import { TraceMark } from './tool-rail'
+import { StepLabel } from './step-line'
 import { DiffStats } from './tool-call-description-line'
 
 export { formatWorkDuration } from '@overlay/chat-core'
@@ -20,6 +20,7 @@ export function WorkedForGroup({
   expanded,
   onToggle,
   diff,
+  enter = false,
 }: {
   /** Measured turn time; absent on reloaded messages, which read "Worked". */
   durationMs?: number | null
@@ -28,20 +29,21 @@ export function WorkedForGroup({
   onToggle: () => void
   /** Lines the turn's file edits added and removed, when any edit reported counts. */
   diff?: { added: number; removed: number } | null
+  /** The work folded just now, on screen. */
+  enter?: boolean
 }) {
   const label = workedForLabel(durationMs, toolCallCount)
 
   return (
-    <Trace className="pr-1 py-0.5">
+    <Trace className={enter ? 'step-enter' : undefined}>
       <Button
         variant="ghost"
         onClick={onToggle}
         aria-expanded={expanded}
-        className={unstyledButton('h-auto w-fit max-w-full rounded-lg p-0 py-1 text-[13px] leading-snug hover:bg-transparent')}
+        className={unstyledButton('h-auto w-fit max-w-full rounded-lg p-0 min-h-7 text-[13px] leading-snug hover:bg-transparent')}
       >
         <TraceLine>
-          <TraceMark />
-          <TraceTitle>{label}</TraceTitle>
+          <StepLabel id={label}>{label}</StepLabel>
           {diff ? <DiffStats added={diff.added} removed={diff.removed} /> : null}
           <TraceIcon className={`transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`}>
             <ChevronRight />

@@ -306,3 +306,29 @@
   background: none;
 }
 .work-markdown .markdown-content blockquote { border-color: var(--muted-light); }
+
+/* The card for an automation or skill an agent drafted (src/features/automations/components/DraftCards.tsx). */
+.draft-card { margin: 6px 0 4px; padding: 16px; border-radius: 22px; background: var(--soft-group); }
+.draft-card-part { animation: draft-card-in var(--motion-travel) var(--motion-ease) backwards; }
+.draft-card-part:nth-child(2) { animation-delay: 70ms; }
+.draft-card-part:nth-child(3) { animation-delay: 140ms; }
+.draft-card-in, .draft-card-actions > * { animation: draft-card-in var(--motion-move) var(--motion-ease) backwards; }
+@keyframes draft-card-in { from { opacity: 0; transform: translateY(6px); } }
+.draft-card-field { display: flex; min-height: 44px; gap: 12px; border-top: 1px solid var(--soft-line); font-size: 13.5px; }
+.draft-card-actions { display: flex; min-height: 34px; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 15px; }
+.draft-card-when { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.draft-card-actions > button { height: 34px; padding: 0 15px; border-radius: 17px; font-size: 13.5px; font-weight: 500; }
+.draft-card-actions > .draft-card-primary,
+.draft-card-actions > .draft-card-primary:hover { background: var(--foreground); color: var(--background); }
+[data-theme='dark'] .draft-card-actions > .draft-card-primary,
+[data-theme='dark'] .draft-card-actions > .draft-card-primary:hover { background: #4a4a4e; color: var(--foreground); }
+.draft-card-primary[data-phase='created']:disabled { opacity: 1; }
+.draft-card-actions > .draft-card-button { background: var(--soft-press); }
+.draft-card-actions > .draft-card-button:hover { background: color-mix(in srgb, var(--foreground) 14%, var(--background)); }
+@media (max-width: 640px) { .draft-card-when { order: 9; width: 100%; margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .draft-card-part, .draft-card-in, .draft-card-actions > * { animation: none; } }
+
+/* A thread's messages fade in where their skeleton was. */
+[data-chat-transcript][data-arrived] { animation: transcript-in var(--motion-travel) var(--motion-ease); }
+@keyframes transcript-in { from { opacity: 0; } }
+.sync-state { animation: transcript-in var(--motion-move); }

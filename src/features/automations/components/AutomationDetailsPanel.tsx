@@ -1,5 +1,6 @@
 'use client'
 
+import { patchAutomation } from '../lib/patch-automation'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bot, CalendarClock, Check, CirclePlay, Globe, Power, Sparkles, Trash2 } from 'lucide-react'
@@ -36,15 +37,6 @@ export type AutomationModelField = {
 
 const NO_RUNS: AutomationRunSummary[] = []
 const RECENT_RUN_COUNT = 5
-
-async function patchAutomation(body: Parameters<typeof overlayAppClient.automations.update>[0], failure: string) {
-  try {
-    const result = await overlayAppClient.automations.update(body)
-    if (result.success === false) throw new Error(result.error || failure)
-  } catch (error) {
-    toast.error(error instanceof Error && error.message ? error.message : failure)
-  }
-}
 
 /** A setting with a page of its own. */
 type AutomationPage = 'schedule' | 'timezone'

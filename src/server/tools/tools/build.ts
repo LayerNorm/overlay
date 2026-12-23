@@ -473,14 +473,15 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('draft_automation_from_chat')) {
     tools.draft_automation_from_chat = tool({
       description:
-        'Create an automation draft from the current chat turn. Use this when the user describes a recurring, scheduled, or background workflow. ' +
-        'The draft instructions must be a detailed numbered pointer list with concrete tool calls, queries, parallelization notes, formatting instructions, and final delivery steps. ' +
-        'After drafting, show the numbered instructions to the user in a fenced code block so they can copy them. This only drafts the automation and never saves or enables it.',
+        'Show the user a card with a drafted automation, which they can edit and create with one click. Use this when they describe recurring, scheduled, or background work. ' +
+        'Runs do not read this conversation, so the instructions must stand on their own: say what to look at, what to produce, where to deliver it, and every fact, account, link and preference a run needs, in plain sentences or a short numbered list. ' +
+        'The card already shows the name, schedule and instructions, so do not repeat them; one short sentence is enough. This only drafts the automation: nothing is saved or runs until the user creates it.',
       inputSchema: z.object({
-        userText: z.string().describe('The user request to turn into an automation draft'),
-        assistantText: z.string().optional().describe('Optional assistant summary of the workflow'),
-        reason: z.string().optional().describe('Why this should become a scheduled automation'),
-        timezone: z.string().optional().describe('The user timezone if known; default UTC'),
+        name: z.string().min(1).max(80).describe('A short title for the job itself, such as "Weekly launch review". Leave out the schedule and words like "automation".'),
+        instructions: z.string().min(1).describe('What each run does, written to the agent that runs it'),
+        description: z.string().max(200).optional().describe('One sentence on what it is for'),
+        schedule: automationScheduleSchema,
+        timezone: z.string().optional().describe('The user\'s IANA time zone, such as America/New_York, if known'),
       }),
       execute: async (input) => {
         assertToolAllowed('draft_automation_from_chat')

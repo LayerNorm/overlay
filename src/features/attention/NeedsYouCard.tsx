@@ -51,9 +51,10 @@ const askKey = (item: NeedsYouItem) => `${needsYouKey(item)}:${item.requestedAt}
  * One thing waiting on the person, with the answer right here: an agent's questions, a tool approval, or a finished
  * task to approve or send back. Several stack as "1 of N"; closing the card keeps them all in the count for later.
  */
-export function NeedsYouCard({ items, workspaceId, onClose, onOpen, onSettling, floating = false }: {
+export function NeedsYouCard({ items, workspaceId, closeLabel = 'Answer later', onClose, onOpen, onSettling, floating = false }: {
   items: NeedsYouItem[]
   workspaceId: string
+  closeLabel?: string
   onClose(): void
   onOpen(route: string): void
   /** While an answer is on its way and then shown as given, the card stays, though the item may already be gone. */
@@ -99,7 +100,7 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, onSettling, 
               <span className="line-clamp-2">{title}</span>
             </Button>
           </div>
-          <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0 rounded-full" aria-label="Answer later" title="Answer later" onClick={onClose}><X size={15} /></Button>
+          <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0 rounded-full" aria-label={closeLabel} title={closeLabel} onClick={onClose}><X size={15} /></Button>
         </header>
         {/* Everything asked lines up with the title, past the avatar and its gap. */}
         <div className="mt-2.5 pl-[46px]">

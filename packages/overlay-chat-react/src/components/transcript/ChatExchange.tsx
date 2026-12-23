@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- shared renderer must stay platform-neutral */
+import { useState } from 'react'
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
 import { AlertCircle, FileText, Play, Reply } from 'lucide-react'
@@ -81,8 +82,9 @@ export interface ChatExchangeProps {
   isExiting?: boolean
   replyThreadMeta: { replyToTurnId: string; replySnippet: string } | null
   onJumpToReply: (turnId: string) => void
-  onOpenDraft: (state: DraftModalState) => void
-  onCreateAutomationDraft: (state: AutomationDraftModalState) => void | Promise<void>
+  /** Only where no `DraftCardProvider` draws the draft (the iPhone app). */
+  onOpenDraft?: (state: DraftModalState) => void
+  onCreateAutomationDraft?: (state: AutomationDraftModalState) => void | Promise<void>
   /** Open the shared sources sidebar with these web sources (lifted to ChatInterface). */
   onOpenSources?: (turnId: string, sources: WebSourceItem[]) => void
   /** Whether the shared sidebar is currently showing this exchange's sources. */
@@ -124,6 +126,7 @@ export function ChatExchange({
       responseSettled &&
       (assistantPlainText.length > 0 || !!errorMessage || interrupted)
     const densityClass = presentation?.density === 'compact' ? 'gap-1' : 'gap-2'
+    const [wasLive] = useState(isStreaming || responseInProgress)
     const entranceClass = useMessageEntrance(isStreaming || responseInProgress)
     return (
       <div
@@ -152,7 +155,7 @@ export function ChatExchange({
         />
 
         <Message>
-          <MessageContent className="gap-2">
+          <MessageContent className="reply-column gap-2 [--reply-gap:8px]">
             <AssistantVisualBlocks
               blocks={assistantVisualBlocks}
               blockKeyPrefix={exchIdx}
@@ -176,9 +179,8 @@ export function ChatExchange({
               onWorkExpandedChange={onWorkExpandedChange}
               workDetails={workDetails}
               replyDetails={replyDetails}
+              workingLine={errorMessage ? null : <ExchangeLoadingState presentation={loadingPresentation} blocks={assistantVisualBlocks} />}
             />
-
-            {!errorMessage ? <ExchangeLoadingState presentation={loadingPresentation} blocks={assistantVisualBlocks} /> : null}
 
             {errorMessage && !responseInProgress && (
               <ExchangeErrorNotice errorMessage={errorMessage} />
@@ -192,7 +194,7 @@ export function ChatExchange({
             />
 
             {showFooter && (
-              <ExchangeActions
+              <div className={wasLive ? 'reply-actions-enter' : undefined}><ExchangeActions
                 copyPlainText={copyPlainText}
                 isExiting={isExiting}
                 onRetry={onRetry}
@@ -209,7 +211,7 @@ export function ChatExchange({
                 modelLabel={modelLabel}
                 actionVisibility={presentation?.actionVisibility}
                 showModelLabel={presentation?.showModelLabel}
-              />
+              /></div>
             )}
           </MessageContent>
         </Message>

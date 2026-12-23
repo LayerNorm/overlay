@@ -5,7 +5,6 @@
 // Orbs adapted from AICSS (https://github.com/kvnkld/aicss, packages/react/src/orbs), MIT licensed. Lattice family
 // only: S1 Thinking, S2 Processing, S3 Working, S4 Searching. Styles live in chat-surface.css (`.working-orb`).
 import type { CSSProperties } from 'react'
-import { useEffect, useState } from 'react'
 import { TOOL_UI_DONE_STATES, describeToolCall, redactCommand, type AssistantVisualBlock, type ToolVisualBlock } from '@overlay/chat-core'
 import { getDescriptiveToolLabel } from '../../lib/tool-labels'
 
@@ -88,40 +87,5 @@ export function WorkingOrb({ kind, small = false }: { kind: WorkingOrbKind; smal
     <span className={`working-orb ${kind}${small ? ' small' : ''}`} aria-hidden data-working-orb={kind}>
       <span className="working-orb-stage">{dots}</span>
     </span>
-  )
-}
-
-/** Whole seconds this step has been running. Keyed by the step, so a new step starts again from zero. */
-function StepSeconds() {
-  const [seconds, setSeconds] = useState(0)
-  useEffect(() => {
-    const timer = setInterval(() => setSeconds((value) => value + 1), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  return seconds > 0 ? <span className="shrink-0 tabular-nums text-(--muted-light)">{seconds}s</span> : null
-}
-
-/** The line at the bottom of a live response between tool calls: "Thinking" or "Writing the reply", and for how long. */
-export function WorkingLine({ blocks }: { blocks: readonly AssistantVisualBlock[] }) {
-  const step = currentWorkingStep(blocks)
-  return (
-    <div
-      className="flex min-w-0 items-center gap-2 py-1 pr-1 text-[13px] leading-5 text-(--muted)"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      data-loading-presentation="standalone"
-      data-working-line
-    >
-      {/* The lattice sits 5.5px inside its box; pull it back so its first dots line up with the agent's name. */}
-      <span className="-ml-[5.5px] inline-flex">
-        <WorkingOrb kind={step.orb} />
-      </span>
-      <span className="min-w-0 truncate">
-        <span className="font-medium text-(--foreground)">{step.lead}</span>
-        {step.rest ? <span>: {step.rest}</span> : null}
-      </span>
-      <StepSeconds key={step.lead} />
-    </div>
   )
 }

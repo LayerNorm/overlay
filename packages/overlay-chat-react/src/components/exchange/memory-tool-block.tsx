@@ -66,6 +66,7 @@ export function MemoryToolBlock({
     <TraceStep
       label={label}
       running={running}
+      kind="tooling"
       open={userExpanded}
       onOpenChange={setUserExpanded}
       expandLabel={userExpanded ? 'Collapse saved memories' : 'Expand saved memories'}

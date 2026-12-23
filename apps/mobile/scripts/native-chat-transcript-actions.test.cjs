@@ -49,11 +49,11 @@ const { createNativeTranscriptDomSnapshot } = load('lib/nativeChatTranscriptProj
 const { toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
 const { mapNativePersonalMessageRows } = load('lib/toNativeChatMessage.ts')
 const { collectWebSourcesFromBlocks } = load('../../packages/overlay-chat-core/src/sources.ts')
-const { buildAutomationDraftFromTurn } = load('../../src/features/automations/lib/automation-drafts.ts')
+const { savedAutomationDraft } = require('./automation-draft-fixture.cjs')
 const { MAX_AUTOMATION_GRAPH_SOURCE_LENGTH, MAX_NATIVE_TRANSCRIPT_SOURCE_COUNT } = load('lib/nativeTranscriptLimits.ts')
 
 function realAutomationDraft() {
-  return buildAutomationDraftFromTurn({ userText: 'Create a daily tech news digest email using Gmail' })
+  return savedAutomationDraft()
 }
 
 function realAutomationView(draft) {

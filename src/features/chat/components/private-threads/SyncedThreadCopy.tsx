@@ -103,7 +103,7 @@ function CopyView({ workspaceId, copy, agent, agentPanel, panel }: {
     <RoomTranscriptProvider value={transcript as never}>
       <AppScreenShell contentClassName="flex min-h-0" {...panel} rightPanelOpen={Boolean(panel?.rightPanel)} rightPanelOverlayLabel="Thread panel">
         <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col">
-          <AgentThreadHeader {...agentPanel} title={copy.title} />
+          <AgentThreadHeader {...agentPanel} title={copy.title} syncing={status === 'LoadingFirstPage'} />
           <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
             <div className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${FLOATING_BAR_INSET}`}>
               <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 pb-6 pt-2">

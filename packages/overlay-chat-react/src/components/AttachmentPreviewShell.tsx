@@ -96,7 +96,7 @@ export function AttachmentPreviewDialog({
   onModeChange: (mode: AttachmentPreviewMode) => void
   renderViewer: (props: AttachmentViewerRenderProps) => ReactNode
 }) {
-  // Keep the last preview while the exit animation plays (same pattern as DraftReviewModal).
+  // Keep the last preview while the exit animation plays .
   const [cachedPreview, setCachedPreview] = useState(preview)
   if (preview && preview !== cachedPreview) setCachedPreview(preview)
   const activePreview = preview ?? cachedPreview

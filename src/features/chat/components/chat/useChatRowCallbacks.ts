@@ -12,8 +12,6 @@ export function useChatRowCallbacks(actions: ChatMessageListActions): ChatMessag
     onReplyToMediaPrompt: (...args) => latest.current.onReplyToMediaPrompt(...args),
     onReplyToAssistantText: (...args) => latest.current.onReplyToAssistantText(...args),
     onBranch: (...args) => latest.current.onBranch(...args),
-    onOpenDraft: (...args) => latest.current.onOpenDraft(...args),
-    onCreateAutomationDraft: (...args) => latest.current.onCreateAutomationDraft(...args),
     onOpenSources: (...args) => latest.current.onOpenSources(...args),
     onRetry: (...args) => latest.current.onRetry(...args),
     onOpenFilePreview: (...args) => latest.current.onOpenFilePreview(...args),

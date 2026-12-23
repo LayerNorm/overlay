@@ -4,17 +4,18 @@ import {
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceLine,
-  TraceTitle,
 } from '@overlay/ui/ai'
 import type { ReactNode } from 'react'
 
-import { TraceMark } from './tool-rail'
+import { StepLabel, StepMark } from './step-line'
+import type { WorkingOrbKind } from './working-orb'
 
 /** One work step: a title, plus details behind a collapsible trigger when there are any. */
 export function TraceStep({
   label,
   running,
   error = false,
+  kind = 'thinking',
   open = false,
   onOpenChange,
   expandLabel,
@@ -23,24 +24,23 @@ export function TraceStep({
   label: ReactNode
   running: boolean
   error?: boolean
+  kind?: WorkingOrbKind
   open?: boolean
   onOpenChange?: (open: boolean) => void
   expandLabel?: string
   children?: ReactNode
 }) {
   const line = (
-    <TraceLine status={running ? 'running' : error ? 'error' : undefined}>
-      <TraceMark running={running} />
-      <TraceTitle className="whitespace-normal">{label}</TraceTitle>
+    <TraceLine status={running ? 'running' : error ? 'error' : undefined} className="step-line">
+      <StepMark running={running} error={error} kind={kind} />
+      <StepLabel id={running ? 'running' : 'done'} running={running}>{label}</StepLabel>
     </TraceLine>
   )
-  if (!children) {
-    return <Trace className="max-w-[min(100%,36rem)] pr-1 py-1 text-[13px] leading-snug">{line}</Trace>
-  }
+  if (!children) return line
   return (
-    <Trace className="max-w-[min(100%,36rem)] pr-1 py-0.5">
+    <Trace>
       <TraceCollapsible open={open} onOpenChange={onOpenChange ?? (() => {})}>
-        <TraceCollapsibleTrigger className="py-1 text-[13px] leading-snug" aria-label={expandLabel}>
+        <TraceCollapsibleTrigger aria-label={expandLabel}>
           {line}
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>{children}</TraceCollapsibleContent>
