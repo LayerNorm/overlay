@@ -38,7 +38,8 @@
     "src/features/automations/lib/event-rule.ts"
   ],
   "automations.create": [
-    "src/features/automations/components/AutomationComposerPickers.tsx"
+    "src/features/automations/components/AutomationComposerPickers.tsx",
+    "src/features/automations/components/DraftCards.tsx"
   ],
   "automations.deleteResponse": [
     "src/features/automations/components/AutomationDetailsPanel.tsx",
@@ -52,10 +53,11 @@
   ],
   "automations.runDurable": [
     "src/features/automations/components/AutomationComposerPickers.tsx",
-    "src/features/automations/components/AutomationDetailsPanel.tsx"
+    "src/features/automations/components/AutomationDetailsPanel.tsx",
+    "src/features/automations/components/DraftCards.tsx"
   ],
   "automations.update": [
-    "src/features/automations/components/AutomationDetailsPanel.tsx"
+    "src/features/automations/lib/patch-automation.ts"
   ],
   "automations.updateResponse": [
     "src/features/automations/components/AutomationsInlinePanel.tsx",
@@ -290,7 +292,7 @@
     "src/components/share/ShareDialog.tsx"
   ],
   "skills.createResponse": [
-    "src/features/chat/components/chat/useDraftReviewActions.ts"
+    "src/features/automations/components/DraftCards.tsx"
   ],
   "skills.deleteResponse": [
     "src/features/settings/lib/archived-actions.ts"
